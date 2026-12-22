@@ -2,6 +2,7 @@
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
     content::{Content, World, WorldExtension},
+    effects::ExplosionSound,
     entities::{self, ENTITY_ALIVE, EntitiesExtension, Entity},
     mob_ai, mobs,
     native_entity::{Event, Phase},
@@ -402,12 +403,34 @@ impl mob_ai::StatefulGoal for Fuse {
     fn tick(&mut self, _: World<'_>, mob: Entity<'_>) {
         if self.advance()
             && let Ok(effects) = moddedmc_api::effects::require()
-            && effects.fluid_transparent_mob_explosion(mob, 5.0, "alexscaves:unmovable")
         {
-            // The engine authenticates the live direct source and excludes
-            // that source from damage; only remove it after acceptance.
-            mob.discard();
-            return;
+            // Select at detonation, not at ignition: this is the live medium
+            // passed to 2.0.2 MineExplosion rather than a property of the map.
+            let id = if mob.water_contact().is_some_and(|contact| contact.0) {
+                "alexscaves:mine_guardian_explode"
+            } else {
+                "alexscaves:mine_guardian_land_explode"
+            };
+            let stop = "alexscaves:unmovable";
+            let accepted = effects
+                .fluid_transparent_mob_explosion_sound(
+                    mob,
+                    5.0,
+                    stop,
+                    ExplosionSound {
+                        id,
+                        volume: 4.0,
+                        base_pitch: 0.7,
+                        pitch_spread: 0.2,
+                    },
+                )
+                .unwrap_or_else(|| effects.fluid_transparent_mob_explosion(mob, 5.0, stop));
+            if accepted {
+                // The engine authenticates the live direct source and excludes
+                // it from damage. Only remove it after acceptance.
+                mob.discard();
+                return;
+            }
         }
         if let Some(view) = mob.view() {
             let [x, y, z] = view.motion;

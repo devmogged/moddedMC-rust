@@ -748,6 +748,7 @@ impl MechanicalPiston {
             return false;
         };
         let transform = StructureTransform {
+            incline: None,
             anchor: piston.at(base, current),
             axis: 0,
             angle: 0.0,
@@ -868,6 +869,7 @@ impl MechanicalPiston {
                 world,
                 &contraption.blocks,
                 StructureTransform {
+                    incline: None,
                     anchor: base,
                     axis: 0,
                     angle: 0.0,

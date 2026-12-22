@@ -1,12 +1,12 @@
 //! Journal vanilla consumption with the exact source record.
 use crate::{
-    block_output::archive_edit,
+    block_output::{archive_edit, owned_guarded_archive},
     content,
     menu_checkpoint::{
         self, DropPlan,
         transfer::{
             Edit, ReplayError, Storage, Target, Transfer,
-            block::{ContentEntitySettlement, decode_participant, wait, with_fenced_content},
+            block::{ConsumableSource, decode_participant, wait},
             entity::{self, LiveEntityStorage},
             player::{
                 PlayerStorage, consumption_image, potion_image, vitals_image, write_potion_image,
@@ -37,7 +37,7 @@ use uuid::Uuid;
 
 enum Source {
     Archive(Option<Edit>),
-    Placed(Vec<ContentEntitySettlement>),
+    Placed(ConsumableSource),
 }
 
 pub unsafe extern "C" fn finish(
@@ -80,6 +80,56 @@ pub unsafe extern "C" fn finish_placed_cells(
     count: usize,
     return_food_container: bool,
 ) -> bool {
+    // SAFETY: forward the same borrowed source descriptors.
+    unsafe {
+        finish_placed_source(
+            raw_world,
+            raw,
+            stack,
+            source,
+            count,
+            None,
+            return_food_container,
+        )
+    }
+}
+
+pub unsafe extern "C" fn finish_placed_archive_cells(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    stack: Str,
+    source: *const abi::ContentEntityEdit,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+    return_food_container: bool,
+) -> bool {
+    // SAFETY: the archive descriptor belongs to the caller through this call.
+    let Some(archive) = (unsafe { archive.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: forward the same borrowed source descriptors.
+    unsafe {
+        finish_placed_source(
+            raw_world,
+            raw,
+            stack,
+            source,
+            count,
+            Some(archive),
+            return_food_container,
+        )
+    }
+}
+
+unsafe fn finish_placed_source(
+    raw_world: WorldRef,
+    raw: EntityRef,
+    stack: Str,
+    source: *const abi::ContentEntityEdit,
+    count: usize,
+    archive: Option<&abi::OutputArchiveEdit>,
+    return_food_container: bool,
+) -> bool {
     if !content::in_world_tick(raw_world)
         || saved_data::external_checkpoint().is_some()
         || source.is_null()
@@ -88,7 +138,7 @@ pub unsafe extern "C" fn finish_placed_cells(
         return false;
     }
     // SAFETY: the world, target and count initialized descriptors are borrowed for this call.
-    let (Some(world), Some(base), Some(source), Some(stack)) = (
+    let (Some(world), Some(base), Some(cells), Some(stack)) = (
         unsafe { content::world(raw_world) },
         unsafe { content::entity(raw) },
         unsafe { std::slice::from_raw_parts(source, count) }
@@ -109,6 +159,15 @@ pub unsafe extern "C" fn finish_placed_cells(
     {
         return false;
     }
+    let archive = if let Some(archive) = archive {
+        let Some(edit) = owned_guarded_archive(raw_world, &cells, archive) else {
+            return false;
+        };
+        Some(edit)
+    } else {
+        None
+    };
+    let source = ConsumableSource { cells, archive };
     if let Some(player) = base.get_player() {
         if player.is_creative()
             || player.is_spectator()
@@ -331,7 +390,7 @@ fn commit_native_use(
         }
         Source::Placed(source) => {
             let publication = crate::player_transactions::publication(&plan)?;
-            settle_placed(&world, &source, Some(publication)).then_some(())
+            settle_placed(&world, source, Some(publication)).then_some(())
         }
     }
 }
@@ -339,7 +398,7 @@ fn commit_native_use(
 fn settle(world: &World, source: Source, actor: Option<Edit>, storage: &mut impl Storage) -> bool {
     let archive = match source {
         Source::Archive(archive) => archive,
-        Source::Placed(source) => return settle_placed(world, &source, actor),
+        Source::Placed(source) => return settle_placed(world, source, actor),
     };
     let edits: Vec<_> = archive.into_iter().chain(actor).collect();
     if edits.is_empty() {
@@ -362,7 +421,7 @@ fn settle(world: &World, source: Source, actor: Option<Edit>, storage: &mut impl
     }
 }
 
-fn settle_placed(world: &World, source: &[ContentEntitySettlement], output: Option<Edit>) -> bool {
+fn settle_placed(world: &World, source: ConsumableSource, output: Option<Edit>) -> bool {
     let Some(gate) = world.try_entity_checkpoint() else {
         return false;
     };
@@ -398,47 +457,41 @@ impl Storage for PlacedActor<'_, '_, '_> {
 fn settle_placed_fenced(
     world: &World,
     gate: &tokio::sync::MutexGuard<'_, ()>,
-    source: &[ContentEntitySettlement],
+    source: ConsumableSource,
     output: Option<Edit>,
     entity: Option<&mut LiveEntityStorage<'_, '_>>,
 ) -> bool {
-    with_fenced_content(
-        world,
-        gate,
-        &[],
-        source,
-        |server, _, _, _, mut edits, storage| {
-            edits.extend(output);
-            let transfer = Transfer {
-                id: Uuid::new_v4(),
-                edits,
-            };
-            let path = saved_data::world_save_path(world);
-            let result = if let Some(actor) = entity {
-                crate::player_transactions::commit_with_publications(
-                    &path,
-                    &transfer,
-                    world,
-                    server,
-                    &mut PlacedActor {
-                        actor,
-                        cells: storage,
-                    },
-                )
-            } else {
-                crate::player_transactions::commit_with_publications(
-                    &path, &transfer, world, server, storage,
-                )
-            };
-            match result {
-                TransferOutcome::Rejected(_) => false,
-                TransferOutcome::Applied => true,
-                TransferOutcome::CommittedPending(_) => {
-                    saved_data::fail_stop("placed consumable requires recovery")
-                }
+    source.with_fenced(world, gate, |server, mut edits, storage| {
+        edits.extend(output);
+        let transfer = Transfer {
+            id: Uuid::new_v4(),
+            edits,
+        };
+        let path = saved_data::world_save_path(world);
+        let result = if let Some(actor) = entity {
+            crate::player_transactions::commit_with_publications(
+                &path,
+                &transfer,
+                world,
+                server,
+                &mut PlacedActor {
+                    actor,
+                    cells: storage,
+                },
+            )
+        } else {
+            crate::player_transactions::commit_with_publications(
+                &path, &transfer, world, server, storage,
+            )
+        };
+        match result {
+            TransferOutcome::Rejected(_) => false,
+            TransferOutcome::Applied => true,
+            TransferOutcome::CommittedPending(_) => {
+                saved_data::fail_stop("placed consumable requires recovery")
             }
-        },
-    )
+        }
+    })
 }
 
 #[expect(
@@ -560,7 +613,7 @@ fn commit_potion(
             });
             Some(match source {
                 Source::Placed(source) => {
-                    settle_placed_fenced(world, &gate, &source, actor, Some(&mut storage))
+                    settle_placed_fenced(world, &gate, source, actor, Some(&mut storage))
                 }
                 Source::Archive(_) => settle(world, source, actor, &mut storage),
             })

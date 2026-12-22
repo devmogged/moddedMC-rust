@@ -1,12 +1,11 @@
 use crate::release_triggers::{self, ARMORED_ACID, RUST};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
-    block_ticks::{self, ScheduledBlock},
     content::{World, WorldExtension},
     effects,
-    entities::{self, EntitiesExtension, Entity},
-    equipment,
-    fluid_world::{self, VaporizeBucket},
+    entities::{self, ENTITY_NON_LIVING, EntitiesExtension, Entity},
+    equipment::{self, Equipment, Slot},
+    fluid_world::{self, ResidentFluid, VaporizeBucket},
     loaded_volume, mobs, stacks, tags,
 };
 
@@ -26,11 +25,15 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::Damage)?;
     entities.require_registry_id()?;
     moddedmc_api::content::require()?.require_extension(WorldExtension::FluidId)?;
-    block_ticks::require()?.require_neighbor()?;
+    fluid_world::require_reactions()?;
     loaded_volume::require_cell_replace()?;
     fluid_world::require_bucket_vaporize()?;
     fluid_world::require_geometry()?;
-    equipment::require()?.require_living_armor()?;
+    let equipment = equipment::require()?;
+    equipment.require_living_armor()?;
+    if equipment.require_living_slot_wear().is_ok() {
+        entities.require_extension(EntitiesExtension::CombatRandom)?;
+    }
     mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
     mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
     stacks::require()?.require_extension(stacks::StacksExtension::Component)?;
@@ -42,9 +45,23 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let missing = |_| RegistrationError::InvalidDefinition;
     let advancement = mobs::require().map_err(missing)?;
     release_triggers::register(registry, &advancement)?;
-    let ticks = block_ticks::require().map_err(missing)?;
-    ticks.register::<Acid>(registry, ACID)?;
-    ticks.register::<Soda>(registry, SODA)?;
+    let reactions = fluid_world::require_reactions().map_err(missing)?;
+    // ACFluidRegistry.postInit in 2.0.2 registers each direction separately.
+    // The resident cell alone is replaced; neither source level nor bucket
+    // admission changes the constant products in these ten callbacks.
+    const WATER: &str = "minecraft:water";
+    const LAVA: &str = "minecraft:lava";
+    for (a, b, product) in [
+        (ACID, WATER, "minecraft:mud"),
+        (ACID, LAVA, "alexscaves:radrock"),
+        (SODA, WATER, "alexscaves:rock_candy_blue"),
+        (SODA, LAVA, "alexscaves:rock_candy_orange"),
+        (SODA, ACID, "alexscaves:rock_candy_green"),
+    ] {
+        reactions.register(registry, a, b, product)?;
+        reactions.register(registry, b, a, product)?;
+    }
+    reactions.after_update::<Acid>(registry, ACID)?;
     let vaporization = fluid_world::require_bucket_vaporize().map_err(missing)?;
     vaporization.register::<Acid>(registry, "alexscaves:acid_bucket")?;
     vaporization.register::<Soda>(registry, "alexscaves:purple_soda_bucket")?;
@@ -56,61 +73,15 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 struct Acid;
 struct Soda;
 
-impl ScheduledBlock for Acid {
-    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
-    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
-
-    fn tick(world: World<'_>, pos: Pos, state: u32) {
-        react(world, pos, state, true);
-    }
-}
-
-impl ScheduledBlock for Soda {
-    const PLACED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
-    const NEIGHBOR_CHANGED: Option<fn(World<'_>, Pos, u32)> = Some(schedule);
-
-    fn tick(world: World<'_>, pos: Pos, state: u32) {
-        react(world, pos, state, false);
-    }
-}
-
-fn schedule(world: World<'_>, pos: Pos, _state: u32) {
-    if let Ok(ticks) = block_ticks::require() {
-        ticks.schedule(world, pos, 1);
-    }
-}
-
-fn react(world: World<'_>, pos: Pos, state: u32, acid: bool) {
-    let (Some(content), Ok(cells)) = (crate::CONTENT.get(), loaded_volume::require_cell_replace())
-    else {
-        return;
-    };
-    // LiquidBlock.POSSIBLE_FLOW_DIRECTIONS checks the horizontal cells and above.
-    let product = HORIZONTAL
-        .into_iter()
-        .chain([[0, 1, 0]])
-        .find_map(|offset| {
-            let fluid = world.fluid_id(shift(pos, offset))?;
-            match (acid, fluid.as_str()) {
-                (true, "minecraft:water" | "minecraft:flowing_water") => Some("minecraft:mud"),
-                (true, "minecraft:lava" | "minecraft:flowing_lava") => Some("alexscaves:radrock"),
-                (false, "minecraft:water" | "minecraft:flowing_water") => {
-                    Some("alexscaves:rock_candy_blue")
-                }
-                (false, "minecraft:lava" | "minecraft:flowing_lava") => {
-                    Some("alexscaves:rock_candy_orange")
-                }
-                (true, SODA | "alexscaves:purple_soda_flowing")
-                | (false, ACID | "alexscaves:acid_flowing") => Some("alexscaves:rock_candy_green"),
-                _ => None,
-            }
-        });
-    if let Some(product) = product.and_then(|id| content.state(id)) {
-        cells.replace_state(world, pos, state, product);
-    }
-    // Java's AcidBlock calls the LiquidBlock callback first, then corrodes
-    // horizontal neighbors even if that callback converted the acid cell.
-    if acid {
+impl ResidentFluid for Acid {
+    fn after_update(world: World<'_>, pos: Pos) {
+        let (Some(content), Ok(cells)) =
+            (crate::CONTENT.get(), loaded_volume::require_cell_replace())
+        else {
+            return;
+        };
+        // AcidBlock invokes LiquidBlock first, then corrodes horizontal
+        // neighbors even if that first action consumed the original acid.
         let neighbors = HORIZONTAL.map(|offset| shift(pos, offset));
         let mut states = [abi::UNLOADED_STATE; HORIZONTAL.len()];
         world.read(&neighbors, &mut states);
@@ -121,6 +92,18 @@ fn react(world: World<'_>, pos: Pos, state: u32, acid: bool) {
                 .and_then(|id| content.state(&id))
                 && cells.replace_state(world, position, state, next)
             {
+                if let Ok(effects) = effects::require() {
+                    let center =
+                        [position.x, position.y, position.z].map(|axis| f64::from(axis) + 0.5);
+                    effects.play_sound(
+                        world,
+                        center,
+                        "alexscaves:acid_corrosion",
+                        abi::SOUND_BLOCKS,
+                        0.5,
+                        0.8 + world.random_float().unwrap_or(0.5) * 0.4,
+                    );
+                }
                 rust_advancement(world, position);
             }
         }
@@ -250,7 +233,8 @@ fn vaporize(world: World<'_>, position: Pos, product: &str, particle: &str) -> b
 }
 
 fn fluid_contact(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
-    if crate::muck::inside(world, pos, state, entity) {
+    if crate::volcanic_core::inside(state, entity) || crate::muck::inside(world, pos, state, entity)
+    {
         return;
     }
     match world.fluid_id(pos).as_deref() {
@@ -277,6 +261,7 @@ fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
     {
         return;
     }
+    let protected = entity.flags() & ENTITY_NON_LIVING == 0 && corrode_armor(equipment, entity);
     let armor = equipment.living_armor(entity);
     let hazmat = armor.as_ref().map_or(0, |armor| {
         armor
@@ -286,12 +271,6 @@ fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
             .count()
     });
     let scale = 1.0 - 0.25 * hazmat as f32;
-    let protected = armor.as_ref().is_some_and(|slots| {
-        slots
-            .iter()
-            .any(|id| id != "minecraft:air" && !HAZMAT.contains(&id.as_str()))
-            && player_has_damageable_non_hazmat(entity)
-    });
     // In 2.0.2 the criterion observes immersion with eligible armor, not a
     // successful damage or durability roll. Acid immunity/depth are above it.
     if protected && let Ok(mobs) = mobs::require() {
@@ -318,20 +297,51 @@ fn acid_contact(world: World<'_>, pos: Pos, entity: Entity<'_>) {
     }
 }
 
-fn player_has_damageable_non_hazmat(entity: Entity<'_>) -> bool {
-    let Ok(stacks) = stacks::require() else {
+fn corrode_armor(equipment: Equipment, entity: Entity<'_>) -> bool {
+    #[derive(serde::Deserialize)]
+    struct EquippedId<'a> {
+        id: &'a str,
+    }
+    let (Ok(stacks), Ok(mobs)) = (stacks::require(), mobs::require()) else {
         return false;
     };
-    (36..40).any(|slot| {
-        let Some(id) = entity.player_inventory_item(slot) else {
-            return false;
+    let native_wear = equipment.require_living_slot_wear().is_ok();
+    // The original samples each populated damageable non-Hazmat slot using
+    // the wearer's random stream, irrespective of the later acid damage roll.
+    // No re-roll when Unbreaking or a stale slot vetoes the native attempt.
+    let mut protected = false;
+    for (slot, player_slot) in [
+        (Slot::Head, 39),
+        (Slot::Chest, 38),
+        (Slot::Legs, 37),
+        (Slot::Feet, 36),
+    ] {
+        let stack = if native_wear {
+            equipment.living_slot_stack(entity, slot)
+        } else {
+            // Earlier hosts retain the shipped exact player-slot attenuation
+            // and criterion, but cannot debit chemical armor durability.
+            entity.player_inventory_stack(player_slot)
         };
-        !HAZMAT.contains(&id.as_str())
-            && entity.player_inventory_stack(slot).is_some_and(|stack| {
-                stacks.component(&stack, "minecraft:max_damage").is_some()
-                    && stacks.component(&stack, "minecraft:unbreakable").is_none()
-            })
-    })
+        let Some(stack) = stack else { continue };
+        let Ok(item) = fastnbt::from_bytes::<EquippedId<'_>>(&stack) else {
+            continue;
+        };
+        if HAZMAT.contains(&item.id)
+            || stacks.component(&stack, "minecraft:max_damage").is_none()
+            || stacks.component(&stack, "minecraft:unbreakable").is_some()
+        {
+            continue;
+        }
+        protected = true;
+        if native_wear
+            && entity.combat_random_float().is_some_and(|roll| roll < 0.05)
+            && mobs.game_mode(entity) != Some(1)
+        {
+            equipment.wear_armor_slot(entity, slot, &stack, 1);
+        }
+    }
+    protected
 }
 
 fn acid_damage(scale: f32, weak_bonus: f32, protected: bool) -> f32 {

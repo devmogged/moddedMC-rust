@@ -5,9 +5,6 @@ use super::{
     parse_cells, player_inventory, read, redraw, same_stack, slot_edits, still_valid, uuid_key,
 };
 
-// ConfigRegistry.jeiMaximumRecipeTags is applied to each ingredient in order.
-const MAX_ALTERNATIVES: usize = 64;
-
 pub(super) fn submit(world: World<'_>, player: &Player<'_>, id: u64, recipe: Recipe<'_>) {
     let (Some(api), Some(grid_api), Ok(_guard)) = (
         RUNTIME.get().copied(),
@@ -72,11 +69,13 @@ fn fill(
     let mut entries = inventory::linked_list(&live(api, world), &net)?;
     let mut paid_by_player = Vec::new();
     let mut extracted = false;
+    // RequestRecipeTransferHandler caps each ordered ingredient independently.
+    let max_alternatives = crate::settings::active().recipe_max_alternatives;
     for (cell, alternatives) in recipe.cells.into_iter().enumerate() {
         if state.matrix[cell].is_some() {
             continue;
         }
-        for id in alternatives.into_iter().take(MAX_ALTERNATIVES) {
+        for id in alternatives.into_iter().take(max_alternatives) {
             let sample = Stack::parse(&crate::indicator(id)?)?;
             if let Some(slot) = slots[..MAIN]
                 .iter_mut()

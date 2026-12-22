@@ -1,0 +1,216 @@
+# Real Survival bucket payments prove every 2.0.2 directed product.
+# Each donor has a lower drain, leaving its adjacent paid cell open before use.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty peaceful
+botstart chemist
+await 25 \[bot\] joined as chemist
+bot physics manual
+cmd gamemode survival chemist
+cmd forceload add 1024 1024 1042 1128
+await-cmd 45 ^Test passed$ && execute if loaded 1030 105 1030 if loaded 1030 105 1102
+
+# alexscaves:acid is already standing; the paid minecraft:water must react in its own cell.
+cmd fill 1026 102 1028 1033 108 1035 minecraft:smooth_stone
+cmd fill 1027 105 1029 1032 107 1034 minecraft:air
+cmd fill 1029 103 1030 1029 104 1030 minecraft:air
+cmd setblock 1029 105 1030 alexscaves:acid
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1030 alexscaves:acid[level=0] if block 1030 105 1030 minecraft:air
+cmd tp chemist 1030.5 105 1032.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with minecraft:water_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1030 alexscaves:acid[level=0] if block 1030 105 1030 minecraft:mud
+
+# minecraft:water is already standing; the paid alexscaves:acid must react in its own cell.
+cmd fill 1026 102 1036 1033 108 1043 minecraft:smooth_stone
+cmd fill 1027 105 1037 1032 107 1042 minecraft:air
+cmd fill 1029 103 1038 1029 104 1038 minecraft:air
+cmd setblock 1029 105 1038 minecraft:water
+cmd setblock 1031 105 1038 alexscaves:metal_barrel[facing=east]
+cmd setblock 1030 105 1037 minecraft:iron_block
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1038 minecraft:water[level=0] if block 1030 105 1038 minecraft:air
+cmd tp chemist 1030.5 105 1040.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with alexscaves:acid_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1038 minecraft:water[level=0] if block 1030 105 1038 minecraft:mud
+await-cmd 8 ^Test passed$ && execute if block 1031 105 1038 alexscaves:rusty_barrel[facing=east] if block 1030 105 1037 minecraft:iron_block
+
+# minecraft:lava is already standing; the paid alexscaves:acid must react in its own cell.
+cmd fill 1026 102 1044 1033 108 1051 minecraft:smooth_stone
+cmd fill 1027 105 1045 1032 107 1050 minecraft:air
+cmd fill 1029 103 1046 1029 104 1046 minecraft:air
+cmd setblock 1029 105 1046 minecraft:lava
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1046 minecraft:lava[level=0] if block 1030 105 1046 minecraft:air
+cmd tp chemist 1030.5 105 1048.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with alexscaves:acid_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1046 minecraft:lava[level=0] if block 1030 105 1046 alexscaves:radrock
+
+# alexscaves:acid is already standing; the paid minecraft:lava must react in its own cell.
+cmd fill 1026 102 1052 1033 108 1059 minecraft:smooth_stone
+cmd fill 1027 105 1053 1032 107 1058 minecraft:air
+cmd fill 1029 103 1054 1029 104 1054 minecraft:air
+cmd setblock 1029 105 1054 alexscaves:acid
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1054 alexscaves:acid[level=0] if block 1030 105 1054 minecraft:air
+cmd tp chemist 1030.5 105 1056.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with minecraft:lava_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1054 alexscaves:acid[level=0] if block 1030 105 1054 alexscaves:radrock
+
+# minecraft:water is already standing; the paid alexscaves:purple_soda must react in its own cell.
+cmd fill 1026 102 1060 1033 108 1067 minecraft:smooth_stone
+cmd fill 1027 105 1061 1032 107 1066 minecraft:air
+cmd fill 1029 103 1062 1029 104 1062 minecraft:air
+cmd setblock 1029 105 1062 minecraft:water
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1062 minecraft:water[level=0] if block 1030 105 1062 minecraft:air
+cmd tp chemist 1030.5 105 1064.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with alexscaves:purple_soda_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1062 minecraft:water[level=0] if block 1030 105 1062 alexscaves:rock_candy_blue
+
+# alexscaves:purple_soda is already standing; the paid minecraft:water must react in its own cell.
+cmd fill 1026 102 1068 1033 108 1075 minecraft:smooth_stone
+cmd fill 1027 105 1069 1032 107 1074 minecraft:air
+cmd fill 1029 103 1070 1029 104 1070 minecraft:air
+cmd setblock 1029 105 1070 alexscaves:purple_soda
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1070 alexscaves:purple_soda[level=0] if block 1030 105 1070 minecraft:air
+cmd tp chemist 1030.5 105 1072.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with minecraft:water_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1070 alexscaves:purple_soda[level=0] if block 1030 105 1070 alexscaves:rock_candy_blue
+
+# minecraft:lava is already standing; the paid alexscaves:purple_soda must react in its own cell.
+cmd fill 1026 102 1076 1033 108 1083 minecraft:smooth_stone
+cmd fill 1027 105 1077 1032 107 1082 minecraft:air
+cmd fill 1029 103 1078 1029 104 1078 minecraft:air
+cmd setblock 1029 105 1078 minecraft:lava
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1078 minecraft:lava[level=0] if block 1030 105 1078 minecraft:air
+cmd tp chemist 1030.5 105 1080.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with alexscaves:purple_soda_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1078 minecraft:lava[level=0] if block 1030 105 1078 alexscaves:rock_candy_orange
+
+# alexscaves:purple_soda is already standing; the paid minecraft:lava must react in its own cell.
+cmd fill 1026 102 1084 1033 108 1091 minecraft:smooth_stone
+cmd fill 1027 105 1085 1032 107 1090 minecraft:air
+cmd fill 1029 103 1086 1029 104 1086 minecraft:air
+cmd setblock 1029 105 1086 alexscaves:purple_soda
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1086 alexscaves:purple_soda[level=0] if block 1030 105 1086 minecraft:air
+cmd tp chemist 1030.5 105 1088.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with minecraft:lava_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1086 alexscaves:purple_soda[level=0] if block 1030 105 1086 alexscaves:rock_candy_orange
+
+# alexscaves:purple_soda is already standing; the paid alexscaves:acid must react in its own cell.
+cmd fill 1026 102 1092 1033 108 1099 minecraft:smooth_stone
+cmd fill 1027 105 1093 1032 107 1098 minecraft:air
+cmd fill 1029 103 1094 1029 104 1094 minecraft:air
+cmd setblock 1029 105 1094 alexscaves:purple_soda
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1094 alexscaves:purple_soda[level=0] if block 1030 105 1094 minecraft:air
+cmd tp chemist 1030.5 105 1096.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with alexscaves:acid_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1094 alexscaves:purple_soda[level=0] if block 1030 105 1094 alexscaves:rock_candy_green
+
+# alexscaves:acid is already standing; the paid alexscaves:purple_soda must react in its own cell.
+cmd fill 1026 102 1100 1033 108 1107 minecraft:smooth_stone
+cmd fill 1027 105 1101 1032 107 1106 minecraft:air
+cmd fill 1029 103 1102 1029 104 1102 minecraft:air
+cmd setblock 1029 105 1102 alexscaves:acid
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1102 alexscaves:acid[level=0] if block 1030 105 1102 minecraft:air
+cmd tp chemist 1030.5 105 1104.5 180 35
+await 10 \[bot\] teleported
+cmd item replace entity chemist weapon.mainhand with alexscaves:purple_soda_bucket
+await 10 Replaced a slot on chemist
+bot look 180 35
+bot use-item main
+await-cmd 8 Found 1 matching item && clear chemist minecraft:bucket 0
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1102 alexscaves:acid[level=0] if block 1030 105 1102 alexscaves:rock_candy_green
+
+
+# A waterlogged support below Acid is not a qualifying neighbor or resident.
+cmd tick freeze
+cmd fill 1037 103 1105 1042 106 1111 minecraft:smooth_stone
+cmd setblock 1039 104 1108 minecraft:oak_slab[type=top,waterlogged=true]
+cmd setblock 1039 105 1108 alexscaves:acid
+await-cmd 6 ^Test passed$ && execute if block 1039 104 1108 minecraft:oak_slab[type=top,waterlogged=true] if block 1039 105 1108 alexscaves:acid[level=0]
+# Above wins over Lava at the side; the comparison occurs on placement.
+cmd fill 1037 103 1114 1042 107 1118 minecraft:smooth_stone
+cmd setblock 1039 106 1116 minecraft:water
+cmd setblock 1040 105 1116 minecraft:lava
+cmd setblock 1038 105 1116 minecraft:cut_copper_stairs[facing=east,half=top,shape=straight,waterlogged=false]
+cmd setblock 1039 105 1115 minecraft:weathered_cut_copper_slab[type=top,waterlogged=false]
+cmd setblock 1039 105 1117 minecraft:waxed_copper_block
+cmd setblock 1039 105 1116 alexscaves:acid
+await-cmd 6 ^Test passed$ && execute if block 1039 105 1116 minecraft:mud if block 1040 105 1116 minecraft:lava[level=0] if block 1039 106 1116 minecraft:water[level=0]
+await-cmd 6 ^Test passed$ && execute if block 1038 105 1116 minecraft:weathered_cut_copper_stairs[facing=east,half=top,shape=straight,waterlogged=false] if block 1039 105 1115 minecraft:exposed_cut_copper_slab[type=top,waterlogged=false] if block 1039 105 1117 minecraft:waxed_copper_block
+# A flowing vanilla resident follows its family rule, not only a source.
+cmd fill 1037 103 1119 1042 107 1121 minecraft:smooth_stone
+cmd setblock 1038 105 1120 alexscaves:acid
+cmd setblock 1039 105 1120 minecraft:lava[level=3]
+await-cmd 6 ^Test passed$ && execute if block 1038 105 1120 alexscaves:acid[level=0] if block 1039 105 1120 alexscaves:radrock
+# The Caves participant does not replace vanilla Lava versus Water rules.
+cmd fill 1037 103 1123 1042 107 1129 minecraft:smooth_stone
+cmd setblock 1038 105 1124 minecraft:water
+cmd setblock 1039 105 1124 minecraft:lava
+cmd setblock 1038 105 1127 minecraft:water
+cmd setblock 1039 105 1127 minecraft:lava[level=3]
+await-cmd 6 ^Test passed$ && execute if block 1038 105 1124 minecraft:water[level=0] if block 1039 105 1124 minecraft:obsidian if block 1038 105 1127 minecraft:water[level=0] if block 1039 105 1127 minecraft:cobblestone
+cmd tick unfreeze
+
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024 1042 1128
+await-cmd 45 ^Test passed$ && execute if loaded 1030 105 1030 if loaded 1030 105 1102
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1030 alexscaves:acid[level=0] if block 1030 105 1030 minecraft:mud
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1038 minecraft:water[level=0] if block 1030 105 1038 minecraft:mud
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1046 minecraft:lava[level=0] if block 1030 105 1046 alexscaves:radrock
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1054 alexscaves:acid[level=0] if block 1030 105 1054 alexscaves:radrock
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1062 minecraft:water[level=0] if block 1030 105 1062 alexscaves:rock_candy_blue
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1070 alexscaves:purple_soda[level=0] if block 1030 105 1070 alexscaves:rock_candy_blue
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1078 minecraft:lava[level=0] if block 1030 105 1078 alexscaves:rock_candy_orange
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1086 alexscaves:purple_soda[level=0] if block 1030 105 1086 alexscaves:rock_candy_orange
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1094 alexscaves:purple_soda[level=0] if block 1030 105 1094 alexscaves:rock_candy_green
+await-cmd 8 ^Test passed$ && execute if block 1029 105 1102 alexscaves:acid[level=0] if block 1030 105 1102 alexscaves:rock_candy_green
+await-cmd 8 ^Test passed$ && execute if block 1031 105 1038 alexscaves:rusty_barrel[facing=east] if block 1030 105 1037 minecraft:iron_block
+reject-log (?i)panicked|failed to register|missing.*fluid reaction
+stop

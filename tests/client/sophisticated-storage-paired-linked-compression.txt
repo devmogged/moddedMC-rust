@@ -1,0 +1,130 @@
+# Stock Survival: enroll two real doubles, pay the shared reserve, and mine opposite halves.
+properties save-player-data=true
+seed 20261221
+area -5 148 -3 13 156 9
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 149 -3 13 149 9 minecraft:smooth_stone
+cmd fill -5 150 -3 13 156 9 minecraft:air
+cmd setworldspawn 3 150 1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:iron_chest 4
+client hotbar_select {"slot":5}
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,149.99,3.5]}
+client-step 24 use {"ticks":1}
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.99,3.5]}
+client-step 24 use {"ticks":1}
+client camera {"pos":[8.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[8.5,149.99,3.5]}
+client-step 24 use {"ticks":1}
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,149.99,3.5]}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:iron_chest[type=left] if block 4 150 3 sophisticatedstorage:iron_chest[type=right] if block 8 150 3 sophisticatedstorage:iron_chest[type=left] if block 9 150 3 sophisticatedstorage:iron_chest[type=right] unless data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:iron_chest"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={DoubleCompression:201}]
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client-step 20 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute if data block 4 150 3 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{DoubleCompression:201}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+client close_screen
+cmd setblock 4 151 3 minecraft:hopper[facing=down]
+cmd item replace block 4 151 3 container.0 with minecraft:blue_ice 8
+tick 88
+cmd execute if data block 4 150 3 Items[{Slot:0b,id:"minecraft:blue_ice",count:8}] unless data block 4 151 3 Items[0]
+expect ^Test passed$
+cmd setblock 4 151 3 minecraft:air
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={DoubleCompression:202}]
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data block 4 150 3 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 3 150 3 {"sophisticatedstorage:paired_bank_side":{Group:1L,Member:1L}} unless data block 4 150 3 Items[0] unless data block 4 150 3 UpgradeItems[0] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,150.53,3.08]}
+client-step 24 use {"ticks":1}
+cmd execute if data block 9 150 3 {"sophisticatedstorage:shared_bank":{Group:1L}} if data block 8 150 3 {"sophisticatedstorage:paired_bank_side":{Group:1L}} unless data block 8 150 3 Items[0] unless data block 9 150 3 Items[0] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+client camera {"pos":[8.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[8.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":64}
+client-step 18 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":64}
+client assert_result {"pointer":"/slots/1/count","equals":8}
+client-step 18 slot_click {"slot":87,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:64}]
+expect ^Test passed$
+client close_screen
+
+# A paid upgrade resolves the left half to the main; one kit cannot buy two blocks.
+client camera {"pos":[3.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[3.5,150.53,3.08]}
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={DoubleCompression:204}]
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:iron_chest[type=left] if block 4 150 3 sophisticatedstorage:iron_chest[type=right] if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:iron_to_gold_tier_upgrade",count:1}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={DoubleCompression:204}] 2
+client-step 24 use {"ticks":1}
+cmd execute if block 3 150 3 sophisticatedstorage:gold_chest[type=left] if block 4 150 3 sophisticatedstorage:gold_chest[type=right] if block 8 150 3 sophisticatedstorage:iron_chest[type=left] if block 9 150 3 sophisticatedstorage:iron_chest[type=right] unless data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:iron_to_gold_tier_upgrade"}]
+expect ^Test passed$
+client camera {"pos":[8.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[8.5,150.53,3.08]}
+
+# Native fixture mines the secondary right and primary left. Stock mines the other orientations.
+cmd item replace entity TestClient hotbar.7 with minecraft:netherite_axe[minecraft:custom_data={DoubleCompression:203}]
+client hotbar_select {"slot":7}
+client look_at {"pos":[8.5,150.53,3.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,3]}
+client-step 95 attack {"ticks":65}
+tick 20
+cmd execute if block 8 150 3 minecraft:air if block 9 150 3 sophisticatedstorage:iron_chest[type=single] if data block 9 150 3 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data block 9 150 3 Items[0] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_axe",components:{"minecraft:custom_data":{DoubleCompression:203},"minecraft:damage":1}}]
+expect ^Test passed$
+client camera {"pos":[4.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,150.53,3.08]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,3]}
+client-step 95 attack {"ticks":65}
+tick 20
+cmd execute if block 3 150 3 minecraft:air if block 4 150 3 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:packed_ice"}}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:netherite_axe",components:{"minecraft:custom_data":{DoubleCompression:203},"minecraft:damage":2}}]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=4,y=150,z=3,distance=..3,nbt={Item:{id:"sophisticatedstorage:gold_chest",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:packed_group":{cells:[{"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}},{"sophisticatedstorage:paired_bank_side":{Group:1L,Member:1L}}]}}}}}]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":24}
+client look_at {"pos":[9.5,150.53,3.08]}
+client hotbar_select {"slot":8}
+client-step 24 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":8}
+client-step 18 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":8}
+client-step 18 slot_click {"slot":86,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:packed_ice",count:8}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:64}] unless data block 9 150 3 Items[0]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client assert_no_render_errors
+client disconnect
+stop

@@ -65,6 +65,56 @@ class Box extends AbstractContainerMenu {
 
 
 class LayoutTest(JavaFixture):
+    def test_centered_value_box_requires_authored_voxel_vector(self):
+        draw = [("INSTANCE",), ("DOUBLE","8.0"), ("DOUBLE","8.0"), ("DOUBLE","12.5"),
+                ("INVOKESTATIC","net/createmod/catnip/math/VecHelper","voxelSpace",
+                 "(DDD)Lnet/minecraft/world/phys/Vec3;"), ("ARETURN",)]
+        self.assertEqual(port_layouts.value_box_south(draw), 4.5)
+        with self.assertRaisesRegex(ValueError, "center"):
+            port_layouts.value_box_south([*draw[:1],("DOUBLE","8.25"),*draw[2:]])
+        with self.assertRaisesRegex(ValueError, "center"):
+            port_layouts.value_box_south([*draw[:3],("DOUBLE","NaN"),*draw[4:]])
+
+    def test_value_box_lowers_explicit_branch_polarity_from_bytecode(self):
+        tail = [("IF_ACMPNE","8"),("INT","1"),("GOTO","9"),("INT","0"),("IRETURN",)]
+        self.assertTrue(port_layouts.value_box_comparison(tail, 5))
+        inverse = [("IF_ACMPNE","8"),("INT","0"),("GOTO","9"),("INT","1"),("IRETURN",)]
+        self.assertFalse(port_layouts.value_box_comparison(inverse, 5))
+        with self.assertRaisesRegex(ValueError, "branches"):
+            port_layouts.value_box_comparison([*tail[:2],("GOTO","8"),*tail[3:]], 5)
+
+    def test_unsided_capability_rejects_a_side_gate_or_rebound_inventory(self):
+        # The provider is static and returns the current block's published field;
+        # a callback that inspects Direction cannot inherit an all-face result.
+        o, h, reg = "demo/Machine", "demo/Handler", "demo/Entries"
+        cap = port_layouts.NF_CAP
+        c, p, e = (cap+n for n in ("BlockCapability","ICapabilityProvider","RegisterCapabilitiesEvent"))
+        entity = "net/minecraft/world/level/block/entity/BlockEntityType"
+        entry = "com/tterrag/registrate/util/entry/BlockEntityEntry"
+        ih = port_layouts.ITEM_HANDLER
+        desc = f"(L{o};{port_layouts.DIRECTION}){ih}"
+        ctor = ("INVOKESPECIAL",h,"<init>",f"(L{o};)V")
+        body = [("STATIC",),("LOAD","0"),("GETSTATIC",cap+"Capabilities$ItemHandler","BLOCK",f"L{c};"),
+                ("GETSTATIC",reg,"TEST",f"L{entry};"),("INVOKEVIRTUAL",entry,"get","()Ljava/lang/Object;"),
+                ("CHECKCAST",entity),("LAMBDA","getCapability",f"()L{p};","STATIC",o,"callback",desc),
+                ("INVOKEVIRTUAL",e,"registerBlockEntity",f"(L{c};L{entity};L{p};)V"),("RETURN",)]
+        getter = [("STATIC",),("LOAD","0"),("GETFIELD",o,"inventory",ih),("ARETURN",)]
+        init = [("INSTANCE",),("LOAD","0"),("NEW",h),("DUP",),("LOAD","0"),ctor,("PUTFIELD",o,"inventory",ih),("RETURN",)]
+        methods = {(o,"registerCapabilities",""):body, (o,"callback",desc):getter, (o,"<init>",""):init}
+        rule = dict(registration=[o,reg,"TEST"],wrapper=h)
+        self.assertEqual(port_layouts.unsided_wrapper(methods, rule), h)
+        methods[o,"callback",desc] = getter[:1] + [("LOAD","1"),("IFNONNULL","3")] + getter[1:]
+        with self.assertRaisesRegex(ValueError, "capability"):
+            port_layouts.unsided_wrapper(methods, rule)
+        methods[o,"callback",desc] = getter
+        methods[o,"<init>",""] = init[:1] + [("LOAD","1"),("IFNULL","8")] + init[1:]
+        with self.assertRaisesRegex(ValueError, "capability"):
+            port_layouts.unsided_wrapper(methods, rule)
+        methods[o,"<init>",""] = init
+        methods[o,"change","()V"] = [("INSTANCE",),("PUTFIELD",o,"inventory",ih),("RETURN",)]
+        with self.assertRaisesRegex(ValueError, "capability"):
+            port_layouts.unsided_wrapper(methods, rule)
+
     def jar(self, name, grid=GRID, screen=SCREEN):
         self.compile_fixture({"demo/Grid": grid, "demo/Screen": screen,
                               "net/minecraft/world/inventory/AbstractContainerMenu": "public class AbstractContainerMenu {}",
@@ -201,6 +251,135 @@ class LayoutTest(JavaFixture):
                 port_layouts.constructor_width(methods, policy(methods))
         with self.assertRaisesRegex(ValueError, "review changed constructor width"):
             port_layouts.check_update({"constructor_widths": {"SIZE": 8}}, {"constructor_widths": {"SIZE": 9}})
+
+    def test_physical_inventory_field_distinguishes_receiver_delegate_and_empty_value(self):
+        owner = "demo/Device"
+        stack, items = "net/minecraft/world/item/ItemStack", "net/minecraft/core/NonNullList"
+        container, handler = "net/minecraft/world/SimpleContainer", "net/neoforged/neoforge/items/ItemStackHandler"
+        this, literal = ("LOAD", "0"), ("INT", "5")
+        tests = [
+            ("item_handler", handler, [this, ("NEW", handler), ("DUP",), literal,
+                                       ("INVOKESPECIAL", handler, "<init>", "(I)V")]),
+            ("fixed_empty_list", items, [this, literal, ("GETSTATIC", stack, "f_41583_", f"L{stack};"),
+                                         ("INVOKESTATIC", items, "m_122780_", f"(ILjava/lang/Object;)L{items};")]),
+            ("forwarded_container", container, [this, ("NEW", owner+"$Slots"), ("DUP",), this, literal,
+                                                ("INVOKESPECIAL", owner+"$Slots", "<init>", f"(L{owner};I)V")]),
+        ]
+        for kind, storage, wire in tests:
+            with self.subTest(kind=kind):
+                rule = {"field": [owner, "inventory"], "kind": kind}
+                more = {}
+                if kind == "forwarded_container":
+                    rule["delegate"] = owner+"$Slots"
+                    key = (rule["delegate"], "<init>", f"(L{owner};I)V")
+                    more[key] = [("INSTANCE",), this, ("LOAD", "2"),
+                                 ("INVOKESPECIAL", container, "<init>", "(I)V"), ("RETURN",)]
+                port_layouts.width_rules({"WIDTH": rule})
+                store = ("PUTFIELD", owner, "inventory", f"L{storage};")
+                ctor = (owner, "<init>", "()V")
+                def methods(code):
+                    return {**more, ctor: [("INSTANCE",), *code, ("RETURN",)]}
+                self.assertEqual(port_layouts.constructor_width(methods(wire + [store]), rule), 5)
+                mutated = methods(wire + [store])
+                mutated[(owner, "reload", "()V")] = [("INSTANCE",), *wire, store, ("RETURN",)]
+                with self.assertRaisesRegex(ValueError, "reassigned"):
+                    port_layouts.constructor_width(mutated, rule)
+                with self.assertRaisesRegex(ValueError, "duplicate physical"):
+                    port_layouts.width_rules({"WIDTH": rule, "OTHER_WIDTH": rule})
+                wrong = ([("LOAD", "1"), *wire[1:], store], [*wire, store, *wire, store],
+                         [("GOTO", "4"), *wire, store],
+                         [("LOAD", "3") if op == literal else op for op in wire] + [store])
+                for code in wrong:
+                    with self.assertRaises(ValueError):
+                        port_layouts.constructor_width(methods(code), rule)
+                if kind == "fixed_empty_list":
+                    code = [op if op[0] != "GETSTATIC" else (op[0], op[1], "other", op[3]) for op in wire]
+                    with self.assertRaises(ValueError):
+                        port_layouts.constructor_width(methods(code+[store]), rule)
+                if "delegate" in rule:
+                    changed = methods(wire + [store])
+                    changed[key] = [("INT", "5") if op == ("LOAD", "2") else op for op in changed[key]]
+                    with self.assertRaises(ValueError):
+                        port_layouts.constructor_width(changed, rule)
+
+    def test_physical_device_coordinates_follow_real_backings_and_constructor(self):
+        # View order is not storage identity: this range starts at native slot 4,
+        # its middle member is intentionally off screen, and player data is separate.
+        body = MENU_IMPORTS + """
+        class Panel extends AbstractContainerMenu {
+            Panel(int id, Container bank, Inventory player) { super(null,id);
+                int[] xs = {21, -10000, 57};
+                for (int i=0; i<3; ++i)
+                    addSlot(new DeviceSlot(bank,i,xs[i],i==1 ? -10000 : 23));
+        """ + PLAYER_SLOTS + "}}"
+        slot = MENU_IMPORTS + """
+        class DeviceSlot extends Slot {
+            DeviceSlot(Container b,int i,int x,int y) { super(b,i,x,y); }
+        }"""
+        entry = ["demo/Panel", "<init>", "(ILnet/minecraft/world/Container;Lnet/minecraft/world/entity/player/Inventory;)V"]
+        rule = {"entry": entry, "banks": [[2,4,3]], "classes": ["demo/DeviceSlot"]}
+        policies = {"device_slots":{"BANK":rule}}
+        examples = {"Panel":body, "DeviceSlot":slot}
+        for name, old, new in [
+                ("Dynamic", "xs[i]", "id"),
+                ("Moved", "new DeviceSlot(bank,i,", "new DeviceSlot(bank,2-i,"),
+                ("WrongBank", "new DeviceSlot(bank,", "new DeviceSlot(player,"),
+                ("OutOfFrame", "? -10000 : 23", "? -1 : 23")]:
+            examples[name] = body.replace("Panel",name).replace(old,new)
+        jar = self.menu_jar({"demo/"+k:v for k,v in examples.items()})
+        chosen = port_layouts.select(jar,policies)
+        self.assertEqual(chosen["device_slots"]["BANK"],
+                         {"slots":[[4,21,23],[6,57,23]], "inventory":[8,84,142]})
+        for name in ("Dynamic","Moved","WrongBank","OutOfFrame"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                port_layouts.select(jar,{"device_slots":{"BANK":dict(rule,entry=["demo/"+name,*entry[1:]])}})
+        for banks in ([[2,53,2]], [[2,0,3],[4,2,1]], [[2,0,3],[2,9,1]]):
+            with self.subTest(banks=banks), self.assertRaises(ValueError):
+                port_menu_slots.physical_rules({"BANK": dict(rule,banks=banks)})
+
+    def test_inherited_menu_uses_initialized_inventory_not_a_field_spelling(self):
+        base = MENU_IMPORTS + """
+        abstract class PanelBase<T> extends AbstractContainerMenu {
+            Inventory pack; net.minecraft.world.entity.player.Player actor; T contents;
+            PanelBase(MenuType t,int id,Inventory inv,T source){super(t,id); setup(inv,source);}
+            void setup(Inventory inv,T source) {
+                actor=inv.player; pack=inv; contents=source; accept(contents); bind();
+            }
+            abstract void accept(T source); abstract void bind();
+            void appendPlayer(){""" + PLAYER_SLOTS.replace("player", "pack") + "}}"
+        child = MENU_IMPORTS + """
+        class Tray extends PanelBase<Rack> {
+            Tray(MenuType t,int id,Inventory inv,Rack rack){super(t,id,inv,rack);}
+            void accept(Rack rack) {}
+            void bind(){Container source=((Rack)contents).bank;
+                addSlot(new Slot(source,0,45,31));appendPlayer();}
+        }"""
+        archive = self.menu_jar({
+            "demo/PanelBase":base, "demo/Tray":child,
+            "demo/Changed":child.replace("Tray","Changed").replace("void accept(Rack rack) {}",
+                        "void accept(Rack rack) {pack=null;}"),
+            "demo/Rack":"class Rack { net.minecraft.world.Container bank; }",
+            "net/minecraft/world/entity/player/Inventory":"""public class Inventory
+                implements net.minecraft.world.Container {public Player player;}""",
+            "net/minecraft/world/entity/player/Player":"public class Player {}"})
+        def read(name):
+            rule = {"entry":["demo/"+name,"bind","()V"], "banks":[[0,0,1]], "classes":["demo/PanelBase"]}
+            return port_layouts.select(archive,{"device_slots":{"TRAY":rule}})["device_slots"]["TRAY"]
+        self.assertEqual(read("Tray"), {"slots":[[0,45,31]], "inventory":[8,84,142]})
+        with self.assertRaises(ValueError):
+            read("Changed")
+
+    def test_intermediary_device_layout_preserves_mod_owners(self):
+        alias = "net/minecraft/class_1263"
+        owner = "example/" + alias
+        signature = f"(L{alias};L{owner};)V"
+        key = (owner, "hold", signature)
+        result = port_menu_slots.intermediary({key:[("NEW", alias),("NEW", owner)]})
+        bank = port_menu_slots.CONTAINER
+        self.assertEqual(result, {(owner, "hold", f"(L{bank};L{owner};)V"):[
+            ("NEW", bank), ("NEW", owner)]})
+        with self.assertRaises(ValueError):
+            port_menu_slots.physical_rules({"1_BAD":{}})
 
     def test_fixed_inventory_slots_and_refused_geometry(self):
         screen = SCREEN.replace("Screen(AbstractContainerMenu", "Screen(Box").replace("176, 220", "176, 166")

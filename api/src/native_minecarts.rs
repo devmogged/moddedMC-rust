@@ -10,6 +10,79 @@ const BLOCK_USE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, enable_block_
 const STRAIGHT_RAIL_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, register_straight_rail);
 const CART_CARGO_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mounted_cells);
 
+const PORTABLE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, place_portable);
+
+/// The argument has no raw player/world/entity handle. The archive owner describes its
+/// released cargo only; the host handles the real interaction and physical item.
+pub struct PortableCart<'a> {
+    pub placing: bool,
+    pub creative: bool,
+    pub facing: u8,
+    /// Existing carrier when packing, newly generated native UUID when placing.
+    pub cart: [u8; 16],
+    pub dimension: &'a str,
+    pub position: Pos,
+    pub archive: Option<&'a [u8]>,
+    pub payload: &'a [u8],
+}
+
+pub struct PortablePlan {
+    pub archive: Vec<u8>,
+    /// Required when packing, absent when placing.
+    pub payload: Option<Vec<u8>>,
+}
+
+pub type PortablePlanner = fn(PortableCart<'_>) -> Option<PortablePlan>;
+static PORTABLE: OnceLock<PortablePlanner> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_portable(
+    raw: *const abi::NativePortableCart,
+    out: abi::Sink,
+) -> bool {
+    crate::guard("native portable cart", false, || {
+        // SAFETY: the host borrows all input bytes, context and sink for this callback.
+        let Some((raw, planner)) = (unsafe { raw.as_ref() }).zip(PORTABLE.get()) else {
+            return false;
+        };
+        // SAFETY: the host lends each bounded descriptor until this exact callback returns.
+        let (dimension, archive, payload) = unsafe {
+            (
+                raw.dimension.str(),
+                raw.archive.bytes(),
+                raw.payload.bytes(),
+            )
+        };
+        let Some(plan) = planner(PortableCart {
+            placing: raw.placing,
+            creative: raw.creative,
+            facing: raw.facing,
+            cart: raw.cart,
+            dimension,
+            position: raw.position,
+            archive: raw.archive_present.then_some(archive),
+            payload,
+        }) else {
+            return false;
+        };
+        if raw.placing == plan.payload.is_some()
+            || plan.archive.len() > abi::MAX_SAVED_DATA_BYTES
+            || plan
+                .payload
+                .as_ref()
+                .is_some_and(|data| data.is_empty() || data.len() > abi::MAX_STACK_DATA)
+        {
+            return false;
+        }
+        // SAFETY: output buffers live until the synchronous sink returns.
+        unsafe {
+            (out.put)(out.ctx, 0, abi::Str::new(&plan.archive));
+            if let Some(data) = &plan.payload {
+                (out.put)(out.ctx, 1, abi::Str::new(data));
+            }
+        }
+        true
+    })
+}
 /// Discharge the marked cart's cargo when ordinary vehicle damage would remove it.
 pub type CartPreDestroy = fn(World<'_>, crate::entities::Entity<'_>) -> bool;
 
@@ -35,6 +108,54 @@ pub fn require() -> Result<Minecarts, InterfaceUnavailable> {
 }
 
 impl Minecarts {
+    pub fn require_portable(self) -> Result<Self, InterfaceUnavailable> {
+        self.0
+            .upto(PORTABLE_OFFSET)
+            .map(|_| self)
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:native_minecarts.place_portable",
+                version: 1,
+            })
+    }
+
+    /// Call after registering this module's mounted cart cargo archive.
+    pub fn register_portable(
+        self,
+        registry: &mut Registry<'_>,
+        wrench: &str,
+        item: &str,
+        planner: PortablePlanner,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(PORTABLE_OFFSET)
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if PORTABLE.get().is_some() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the interface covers the tail; strings and registrar are borrowed at startup.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_portable).read())(
+                registry.reg,
+                wrench.into(),
+                item.into(),
+                dispatch_portable,
+            )
+        })?;
+        PORTABLE
+            .set(planner)
+            .map_err(|_| RegistrationError::DuplicateId)
+    }
+
+    /// Request placement from the portable item's active ordinary on-block callback. The
+    /// server resolves the exact hand and clicked rail; the mod supplies no position or stack.
+    pub fn place_portable(self, player: crate::entities::Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(PORTABLE_OFFSET) else {
+            return false;
+        };
+        // SAFETY: this table includes the appended entry and the actor is borrowed.
+        unsafe { ((&raw const (*api).place_portable).read())(player.raw()) }
+    }
     pub fn require_block_use(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(BLOCK_USE_OFFSET)

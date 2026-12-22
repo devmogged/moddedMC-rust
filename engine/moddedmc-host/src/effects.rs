@@ -2388,6 +2388,45 @@ unsafe extern "C" fn fluid_transparent_mob_explosion(
     power: f32,
     stop_tag: Str,
 ) -> bool {
+    // SAFETY: the caller borrows the live source and tag through the call.
+    unsafe { fluid_mob_explosion(raw, power, stop_tag, None) }
+}
+
+unsafe extern "C" fn fluid_transparent_mob_explosion_sound(
+    raw: abi::EntityRef,
+    power: f32,
+    stop_tag: Str,
+    cue: *const abi::ExplosionSound,
+) -> bool {
+    // SAFETY: the ABI borrows the cue and its resource ID through this callback.
+    let Some(cue) = (unsafe { cue.as_ref() }) else {
+        return false;
+    };
+    if cue.id.ptr.is_null()
+        || !(1..=256).contains(&cue.id.len)
+        || !(0.0..=16.0).contains(&cue.volume)
+        || !(0.01..=4.0).contains(&cue.base_pitch)
+        || !(0.0..=1.0).contains(&cue.pitch_spread)
+    {
+        return false;
+    }
+    // SAFETY: the resource ID is bounded and still borrowed.
+    let Ok(id) = std::str::from_utf8(unsafe { cue.id.bytes() }) else {
+        return false;
+    };
+    if !crate::valid_resource_id(id) {
+        return false;
+    }
+    // SAFETY: the caller borrows the live source, tag and validated cue.
+    unsafe { fluid_mob_explosion(raw, power, stop_tag, Some((id, cue))) }
+}
+
+unsafe fn fluid_mob_explosion(
+    raw: abi::EntityRef,
+    power: f32,
+    stop_tag: Str,
+    cue: Option<(&str, &abi::ExplosionSound)>,
+) -> bool {
     use pumpkin_core::world::explosion::ExplosionInteraction;
     if !valid_explosion_power(power) || !(1..=256).contains(&stop_tag.len) || stop_tag.ptr.is_null()
     {
@@ -2464,7 +2503,29 @@ unsafe extern "C" fn fluid_transparent_mob_explosion(
     )
     .with_source(source)
     .with_fluid_transparent_rays(stops);
+    let blast = if cue.is_some() {
+        blast.with_particles_and_sound(
+            Particle::Explosion,
+            Particle::ExplosionEmitter,
+            Sound::IntentionallyEmpty,
+        )
+    } else {
+        blast
+    };
     world.run_explosion(&blast);
+    if let Some((id, cue)) = cue {
+        // Audio draws happen after the physical blast. They never perturb its
+        // ray calculation, change the source, or trigger a second explosion.
+        let n = world.next_gameplay_float() - world.next_gameplay_float();
+        let pitch = (1.0 + n * cue.pitch_spread) * cue.base_pitch;
+        world.play_sound_event_fine(
+            &sound_event(id),
+            SoundCategory::Blocks,
+            &position,
+            cue.volume,
+            pitch,
+        );
+    }
     true
 }
 
@@ -2762,6 +2823,7 @@ pub static EFFECTS: abi::EffectsV1 = abi::EffectsV1 {
     set_living_health: crate::custom_effects::set_living_health,
     spawn_registered_cloud,
     fluid_transparent_mob_explosion,
+    fluid_transparent_mob_explosion_sound,
 };
 
 pub static LIGHTNING: abi::LightningV1 = abi::LightningV1 {

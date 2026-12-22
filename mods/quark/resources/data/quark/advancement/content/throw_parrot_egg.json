@@ -1,0 +1,25 @@
+{
+  "parent": "minecraft:husbandry/breed_an_animal",
+  "criteria": {
+    "throw_parrot_egg": {
+      "trigger": "quark:throw_parrot_egg"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "quark:egg_parrot_red_blue"
+    },
+    "title": {
+      "translate": "advancements.quark.throw_parrot_egg.title",
+      "fallback": "Just the Parrots"
+    },
+    "description": {
+      "translate": "advancements.quark.throw_parrot_egg.description",
+      "fallback": "Feed Beetroot Seeds to a Parrot and toss the egg it lays"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "requirements": [["throw_parrot_egg"]]
+}

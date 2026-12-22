@@ -1,0 +1,31 @@
+{
+  "source": {
+    "release": "7d768aaaecbd0228c57d3a3c1fcee0c04469a42ea218925f93763ed33afe566c",
+    "serializer": "storagedrawers:add_detached_upgrade",
+    "recipe_member": "40a3dc8247e8045ca5126185115c76be1cc9d16bb5577e7000c5db18f78cc8b5",
+    "assemble_class": "6f2da6ee9c279fd53d0ff1a409f60a4c9d2419250717cb8be55bdde75af3ea5f",
+    "data_class": "1dc7fb10d50bf04bf09ec58f7a59e2ff34d7c747207358d534e14648cf82470a",
+    "display_class": "cbde785003a183c89b024beb7386b088a67ea55afa244ea0d5bb59e77a894e0e"
+  },
+  "drawer": "storagedrawers:detached_drawer",
+  "grid": [
+    "storagedrawers:detached_drawer",
+    "storagedrawers:copper_storage_upgrade"
+  ],
+  "state": {
+    "storage_mult": 96,
+    "stored_item": "minecraft:gold_ingot",
+    "stored_count": 37,
+    "heavy": true,
+    "donor_marker": true
+  },
+  "base_stack_storage": 1,
+  "units_per_slot": 32,
+  "upgrade_factors": {
+    "storagedrawers:copper_storage_upgrade": 4,
+    "storagedrawers:iron_storage_upgrade": 8
+  },
+  "foreign_items": [
+    "minecraft:dirt"
+  ]
+}

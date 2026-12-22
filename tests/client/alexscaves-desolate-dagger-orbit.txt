@@ -1,0 +1,70 @@
+# Stock Survival hits once, walks away from the active dagger to prove the
+# released delayed follow-up is its own apparition and not an extra attack.
+seed 12345
+area 1030 147 1032 1053 158 1053
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1033 149 1034 1049 149 1049 minecraft:smooth_stone
+cmd fill 1033 150 1034 1049 155 1049 minecraft:air
+cmd summon minecraft:cow 1040.5 150 1040.5 {PersistenceRequired:1b,NoAI:1b,Tags:["stock_desolate_target"]}
+cmd attribute @e[tag=stock_desolate_target,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=stock_desolate_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=stock_desolate_target,limit=1] {Health:80f}
+cmd summon minecraft:cow 1040.5 150 1044.5 {PersistenceRequired:1b,NoAI:1b,Tags:["stock_desolate_break"]}
+cmd attribute @e[tag=stock_desolate_break,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=stock_desolate_break,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=stock_desolate_break,limit=1] {Health:80f}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1038.5,150,1040.5],"yaw":-90,"pitch":6}
+client wait_chunks
+cmd tp TestClient 1038.5 150 1040.5 -90 6
+client wait_position {"pos":[1038.5,150,1040.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:desolate_dagger[minecraft:custom_data={StockDagger:79}]
+cmd item replace entity TestClient hotbar.1 with minecraft:stick
+client hotbar_select {"slot":0}
+tick 25
+client look_at {"pos":[1040.5,151.25,1040.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 attack {"ticks":1}
+cmd execute if entity @e[tag=stock_desolate_target,nbt={Health:76f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:desolate_dagger",components:{"minecraft:damage":1,"minecraft:custom_data":{StockDagger:79}}}] if entity @e[type=alexscaves:desolate_dagger]
+expect ^Test passed. Count: 1$
+client assert_sound {"id":"alexscaves:desolate_dagger_summon","since_tick":0}
+client hotbar_select {"slot":1}
+cmd tp TestClient 1035.5 150 1040.5 -90 0
+client wait_position {"pos":[1035.5,150,1040.5],"tolerance":0.2}
+tick 36
+cmd execute if entity @e[tag=stock_desolate_target,nbt={Health:74f}] unless entity @e[type=alexscaves:desolate_dagger] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:desolate_dagger"}}]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:desolate_dagger_hit","since_tick":0}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if entity @e[tag=stock_desolate_target,nbt={Health:74f}] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:desolate_dagger",components:{"minecraft:damage":1,"minecraft:custom_data":{StockDagger:79}}}] unless entity @e[type=alexscaves:desolate_dagger]
+expect ^Test passed$
+# The released physical 360-use capacity is measured by the final legal
+# attack breaking a pristine marked item with exactly 359 prior wear.
+cmd item replace entity TestClient hotbar.2 with alexscaves:desolate_dagger[minecraft:damage=359,minecraft:custom_data={LastSwing:96}]
+client hotbar_select {"slot":2}
+tick 25
+cmd tp TestClient 1038.5 150 1044.5 -90 7
+client wait_position {"pos":[1038.5,150,1044.5],"tolerance":0.2}
+client look_at {"pos":[1040.5,151.25,1044.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 7 attack {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:2b}] if entity @e[tag=stock_desolate_break,nbt={Health:76f}]
+expect ^Test passed\. Count: 1$
+tick 36
+cmd execute if entity @e[tag=stock_desolate_break,nbt={Health:74f}] unless entity @e[type=alexscaves:desolate_dagger]
+expect ^Test passed$
+client disconnect
+stop

@@ -4,12 +4,141 @@ use std::{marker::PhantomData, sync::OnceLock};
 use super::{WORLD_TABLE, World};
 use crate::{InterfaceUnavailable, RegistrationError, Registry, abi, guard, require_interface, s};
 
+/// A release-derived direction only. Position, permission, water, item components and
+/// payment remain decisions of each caller's real placement transaction.
+#[derive(Clone, Copy, Debug)]
+pub enum LookRule {
+    /// Horizontal direction opposite to the player's look.
+    HorizontalOpposite,
+    /// Nearest cardinal direction opposite to the player's look.
+    NearestOpposite,
+    /// Horizontal facing except when the release's strict pitch cutoffs are crossed.
+    Oriented { down: f32, up: f32 },
+}
+
+const HORIZONTAL_NAMES: [&str; 4] = ["north", "east", "south", "west"];
+const UP_NAMES: [&str; 4] = ["up_north", "up_east", "up_south", "up_west"];
+const DOWN_NAMES: [&str; 4] = ["down_north", "down_east", "down_south", "down_west"];
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LookFacing {
+    /// Native down, up, north, south, west, east.
+    face: u8,
+    /// North, east, south, west, including the horizontal roll of a vertical face.
+    horizontal: usize,
+}
+
+impl LookFacing {
+    pub fn face(self) -> u8 {
+        self.face
+    }
+    pub fn horizontal(self) -> usize {
+        self.horizontal
+    }
+    pub fn oriented_name(self) -> &'static str {
+        match self.face {
+            0 => DOWN_NAMES[self.horizontal],
+            1 => UP_NAMES[self.horizontal],
+            _ => HORIZONTAL_NAMES[self.horizontal],
+        }
+    }
+}
+
+impl LookRule {
+    pub fn project(self, yaw: f32, pitch: f32) -> Option<LookFacing> {
+        if !yaw.is_finite() || !pitch.is_finite() {
+            return None;
+        }
+        let horizontal = ((f64::from(yaw) / 90.0 + 0.5).floor() as i64).rem_euclid(4) as usize;
+        let side = [2, 5, 3, 4][horizontal];
+        let (face, horizontal) = match self {
+            Self::HorizontalOpposite => (side, horizontal),
+            Self::Oriented { up, .. } if pitch > up => (1, (horizontal + 2) % 4),
+            Self::Oriented { down, .. } if pitch < down => (0, horizontal),
+            Self::Oriented { .. } => (side, horizontal),
+            Self::NearestOpposite => {
+                // Direction.orderedByNearest uses the 26.3 65,536-entry Mth table.
+                // Reconstruct the four entries needed for a placement, not a table per mod.
+                let sample = |rad: f32, quarter: f64| {
+                    let index = ((f64::from(rad) * (65536.0 / std::f64::consts::TAU) + quarter)
+                        as i64
+                        & 65535) as f64;
+                    (index * (std::f64::consts::TAU / 65536.0)).sin() as f32
+                };
+                let (yaw, pitch) = ((-yaw).to_radians(), pitch.to_radians());
+                let (x, y, z) = (sample(yaw, 0.0), sample(pitch, 0.0), sample(yaw, 16384.0));
+                let pitch_cos = sample(pitch, 16384.0);
+                let (h, side) = if x.abs() > z.abs() {
+                    (x.abs(), if x > 0.0 { 4 } else { 5 })
+                } else {
+                    (z.abs(), if z > 0.0 { 2 } else { 3 })
+                };
+                let face = if y.abs() > h * pitch_cos {
+                    if y < 0.0 { 0 } else { 1 }
+                } else {
+                    side
+                };
+                (face, horizontal)
+            }
+        };
+        Some(LookFacing { face, horizontal })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct BlockPlacement(&'static abi::BlockPlacementV1);
 
 pub struct Context<'a> {
     pub world: World<'a>,
     pub hit: abi::PlacementContext,
+}
+
+#[cfg(test)]
+mod look_tests {
+    use super::LookRule::{HorizontalOpposite, NearestOpposite, Oriented};
+    #[test]
+    fn same_steep_look_has_three_release_meanings() {
+        assert_eq!(
+            HorizontalOpposite
+                .project(-90., 80.)
+                .unwrap()
+                .oriented_name(),
+            "west"
+        );
+        assert_eq!(NearestOpposite.project(-90., 80.).unwrap().face(), 1);
+        let rule = Oriented {
+            down: -65.,
+            up: 65.,
+        };
+        for (pitch, name) in [
+            (-65.01, "down_west"),
+            (-65., "west"),
+            (65., "west"),
+            (65.01, "up_east"),
+        ] {
+            assert_eq!(rule.project(-90., pitch).unwrap().oriented_name(), name);
+        }
+        assert!(NearestOpposite.project(f32::NAN, 0.).is_none());
+    }
+
+    #[test]
+    fn nearest_ties_and_horizontal_quadrants_follow_the_native_release() {
+        for (yaw, pitch, face) in [
+            (0., 0., 2),
+            (-90., 0., 4),
+            (90., 0., 5),
+            (180., 0., 3),
+            (-90., 45., 4),
+            (-90., 45.1, 1),
+            (0., -89., 0),
+        ] {
+            assert_eq!(NearestOpposite.project(yaw, pitch).unwrap().face(), face);
+        }
+        assert_eq!(
+            HorizontalOpposite.project(45., 0.).unwrap().oriented_name(),
+            "east"
+        );
+    }
 }
 
 pub type Select = fn(Context<'_>) -> Option<u32>;

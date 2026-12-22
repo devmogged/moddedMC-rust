@@ -397,6 +397,10 @@ pub(crate) fn use_on_pipe(context: &UseOnBlock<'_>) -> Option<UseResult> {
         _ => return None,
     };
 
+    let opened_window = selected.is_some()
+        && context.item == WRENCH
+        && matches!(kind, Kind::Normal(_))
+        && has_flow(world, pos);
     // FlowRuntime keeps each connection at the same position and face across a state swap.
     if !selected.is_some_and(|state| {
         world.write(&[BlockUpdate {
@@ -406,6 +410,11 @@ pub(crate) fn use_on_pipe(context: &UseOnBlock<'_>) -> Option<UseResult> {
         }]) == 1
     }) {
         return Some(UseResult::Fail);
+    }
+    if opened_window
+        && let (Some(player), Ok(mobs)) = (context.player, moddedmc_api::mobs::require())
+    {
+        mobs.award_advancement(player, "create:glass_pipe", "0");
     }
     if context.item == COPPER_CASING
         && matches!(kind, Kind::Normal(_))
@@ -986,6 +995,59 @@ pub(crate) fn has_transport(state: u32) -> bool {
     index().is_some_and(|ids| ids.kinds.contains_key(&state))
 }
 
+fn has_flow(world: World<'_>, pos: Pos) -> bool {
+    let cache = PRESSURES.lock().unwrap_or_else(PoisonError::into_inner);
+    cache
+        .as_ref()
+        .and_then(|worlds| worlds.get(&world.id()))
+        .is_some_and(|pressure| pressure.flow.has_flow(pos))
+}
+
+pub(crate) fn uses_pipe_placer(state: u32) -> bool {
+    has_transport(state)
+        && CONTENT
+            .get()
+            .is_some_and(|&content| !crate::addon_pumps::states(content).contains_key(&state))
+}
+
+pub(crate) fn save_pump_kinetics(
+    world: World<'_>,
+    pos: Pos,
+    kinetic: &mut crate::KineticData,
+) -> bool {
+    let Some(mut previous) = super::smart_tank::read(world, pos) else {
+        return false;
+    };
+    let old_speed = match previous.get("Speed") {
+        Some(fastnbt::Value::Float(speed)) => *speed,
+        _ => 0.0,
+    };
+    let owner = crate::advancements::owner(&previous);
+    kinetic.owner = owner.map(crate::advancements::encode_owner);
+    // Preserve the pipe faces when flushing the kinetic fields of the same entity.
+    let Ok(bytes) = fastnbt::to_bytes(kinetic) else {
+        return false;
+    };
+    let Ok(mut next) = fastnbt::from_bytes::<HashMap<String, fastnbt::Value>>(&bytes) else {
+        return false;
+    };
+    for face in DIRECTIONS {
+        if let Some(data) = previous.remove(face) {
+            next.insert(face.to_owned(), data);
+        }
+    }
+    if !super::smart_tank::write(world, pos, &next) {
+        return false;
+    }
+    if let Some(owner) = owner
+        && kinetic.speed != 0.0
+        && old_speed.abs() != kinetic.speed.abs()
+    {
+        crate::advancements::award(world, owner, "create:mechanical_pump_0");
+    }
+    true
+}
+
 pub(crate) fn completed_inbound(
     world: World<'_>,
     pos: Pos,
@@ -1156,16 +1218,15 @@ pub fn pressure_tick(
     let faces = if refresh {
         drop(cache);
         let mut faces = HashMap::new();
+        let range = crate::server_settings::mechanical_pump_range();
         for pump in &pumps {
             if pump.speed == 0.0 {
                 continue;
             }
             for side in [pump.facing, pump.facing ^ 1] {
                 let pull = side != pump.facing;
-                for face in distribute_pressure(
-                    &topology, pump.pos, side, pull, pump.speed,
-                    16, // CFluids.mechanicalPumpRange default (configurable in Java)
-                ) {
+                for face in distribute_pressure(&topology, pump.pos, side, pull, pump.speed, range)
+                {
                     add_pressure(&mut faces, face);
                 }
             }

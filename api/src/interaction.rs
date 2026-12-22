@@ -222,6 +222,57 @@ pub struct PlacedConsumable(&'static abi::PlacedConsumableV1);
 #[derive(Clone, Copy)]
 pub struct PlacedConsumableCells(&'static abi::PlacedConsumableV2);
 
+#[derive(Clone, Copy)]
+pub struct PlacedConsumableArchiveCells(&'static abi::PlacedConsumableV3);
+
+pub fn require_placed_consumable_archive_cells()
+-> Result<PlacedConsumableArchiveCells, InterfaceUnavailable> {
+    // SAFETY: this is the complete v3 table.
+    unsafe { crate::require_interface(abi::PLACED_CONSUMABLE, 3) }.map(PlacedConsumableArchiveCells)
+}
+
+impl PlacedConsumableArchiveCells {
+    /// In the owning mod's world tick, consume a single detached item from an
+    /// existing owned archive. Supply all loaded source cells with their full
+    /// native preimages; the replacements must match those preimages exactly.
+    /// The archive accounts for the debit and any native remainder, except
+    /// when the food fallback returns a remainder to a real player.
+    pub fn finish(
+        self,
+        world: World<'_>,
+        target: Entity<'_>,
+        stack: &[u8],
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+        return_food_container: bool,
+    ) -> bool {
+        let Some(cells) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        let Some(expected) = archive.expected else {
+            return false;
+        };
+        let archive = abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: true,
+            expected: abi::Str::new(expected),
+            replacement: abi::Str::new(archive.replacement),
+        };
+        // SAFETY: all handles, descriptors and their buffers are borrowed through return.
+        unsafe {
+            (self.0.finish_archive_cells)(
+                world.raw(),
+                target.raw(),
+                abi::Str::new(stack),
+                cells.as_ptr(),
+                cells.len(),
+                &raw const archive,
+                return_food_container,
+            )
+        }
+    }
+}
+
 pub fn require_placed_consumable_cells() -> Result<PlacedConsumableCells, InterfaceUnavailable> {
     // SAFETY: this is the complete v2 table.
     unsafe { crate::require_interface(abi::PLACED_CONSUMABLE, 2) }.map(PlacedConsumableCells)
@@ -690,6 +741,8 @@ pub enum InteractionExtension {
     CaptureTargetMob,
     RestoreHeldMob,
     BlockUseAllowed,
+    /// `Interaction::on_player_melee_action`.
+    PlayerMeleeAdmission,
 }
 
 pub type RecipeDroppedCallback = fn(World<'_>, Entity<'_>, Entity<'_>, &[u8]);
@@ -1201,6 +1254,63 @@ static PLAYER_BLOCK_PERMISSION: OnceLock<PlayerBlockPermissionCallback> = OnceLo
 pub type PreMine = fn(World<'_>, Entity<'_>, Pos, u32);
 /// Called before the server evaluates the player's attack weapon.
 pub type PreAttack = fn(World<'_>, Entity<'_>, Entity<'_>);
+
+#[derive(Clone, Copy)]
+pub enum PlayerMeleeKind<'a> {
+    Attack { target: Entity<'a> },
+    Swing { main_hand: bool },
+}
+
+/// Borrowed, read-only state just before a player's native attack or swing.
+pub struct PlayerMeleeAction<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub kind: PlayerMeleeKind<'a>,
+    pub attack_strength: f64,
+    pub swing_progress: f32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum PlayerMeleeDecision {
+    Vanilla = abi::player_melee_action::VANILLA,
+    Suppress = abi::player_melee_action::SUPPRESS,
+    RestartSwing = abi::player_melee_action::RESTART,
+}
+
+pub type PlayerMeleeCallback = fn(PlayerMeleeAction<'_>) -> PlayerMeleeDecision;
+static PLAYER_MELEE: OnceLock<PlayerMeleeCallback> = OnceLock::new();
+
+unsafe extern "C" fn player_melee_action(raw: *const abi::PlayerMeleeAction) -> u8 {
+    let vanilla = PlayerMeleeDecision::Vanilla as u8;
+    guard("player melee admission", vanilla, || {
+        // SAFETY: the host lends this context for the synchronous callback.
+        let Some(raw) = (unsafe { raw.as_ref() }) else {
+            return vanilla;
+        };
+        let (Some(callback), Some(world), Some(player)) = (
+            PLAYER_MELEE.get(),
+            World::borrowed(raw.world),
+            Entity::borrowed(raw.player),
+        ) else {
+            return vanilla;
+        };
+        let kind = if let Some(target) = Entity::borrowed(raw.target) {
+            PlayerMeleeKind::Attack { target }
+        } else {
+            PlayerMeleeKind::Swing {
+                main_hand: raw.main_hand,
+            }
+        };
+        callback(PlayerMeleeAction {
+            world,
+            player,
+            kind,
+            attack_strength: raw.attack_strength,
+            swing_progress: raw.swing_progress,
+        }) as u8
+    })
+}
 static PRE_MINE: OnceLock<PreMine> = OnceLock::new();
 static PRE_ATTACK: OnceLock<PreAttack> = OnceLock::new();
 
@@ -1960,6 +2070,30 @@ pub struct UseBlock<'a> {
 }
 
 pub type UseBlockCallback = fn(&mut UseBlock<'_>) -> BlockUseResult;
+
+#[derive(Clone, Copy)]
+pub struct HeldFacePattern(&'static abi::HeldFacePatternV1);
+
+pub fn require_held_face_pattern() -> Result<HeldFacePattern, InterfaceUnavailable> {
+    // SAFETY: v1 publishes this entire table.
+    unsafe { crate::require_interface(abi::HELD_FACE_PATTERN, 1) }.map(HeldFacePattern)
+}
+
+impl HeldFacePattern {
+    /// Replace a full face-aligned 3 by 3 plane centered on this real block use. Order is
+    /// irrelevant: each position names its resulting state. All nine source states must be
+    /// the same actual entityless clicked state and all destinations must belong to its owner.
+    /// Success spends one unit of the original held stack unless the actor is in Creative.
+    /// Refusal leaves both hand and world alone; it does not authorize a second operation.
+    pub fn replace(self, event: &UseBlock<'_>, cells: [(Pos, u32); 9]) -> bool {
+        if !event.with_item || event.player.is_none() {
+            return false;
+        }
+        let cells = cells.map(|(position, state)| abi::FacePatternCell { position, state });
+        // SAFETY: the active event and fixed-size array outlive the synchronous call.
+        unsafe { (self.0.replace)(event.raw_player, event.stack.raw, &raw const cells) }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct BlockReplacementSelection(&'static abi::BlockReplacementSelectionV1);
@@ -2829,6 +2963,10 @@ impl Interaction {
                 std::mem::offset_of!(abi::InteractionV1, block_use_allowed),
                 "moddedmc:interaction.block_use_allowed",
             ),
+            InteractionExtension::PlayerMeleeAdmission => (
+                std::mem::offset_of!(abi::InteractionV1, on_player_melee_action),
+                "moddedmc:interaction.player_melee_admission",
+            ),
             InteractionExtension::ExplosionBlocks => (
                 std::mem::offset_of!(abi::InteractionV1, on_explosion_blocks),
                 "moddedmc:interaction.explosion_blocks",
@@ -3251,6 +3389,24 @@ impl Interaction {
                 reg.reg,
                 global_block_permission,
             )
+        })
+    }
+
+    /// Register a read-only controller of direct attacks or native swings. Suppression precedes
+    /// native hit effects and cooldown resets. Restart is meaningful only for a swing.
+    pub fn on_player_melee_action(
+        self,
+        reg: &mut Registry<'_>,
+        callback: PlayerMeleeCallback,
+    ) -> Result<(), RegistrationError> {
+        self.require_extension(InteractionExtension::PlayerMeleeAdmission)
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        PLAYER_MELEE
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the extension is present and the registration is borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).on_player_melee_action).read())(reg.reg, player_melee_action)
         })
     }
 

@@ -105,7 +105,27 @@ def ingredient_choices(cells, loader, path, review, *, recolor=None, live_option
         yield spec, sorted(items)
 
 
-def witnesses(fields, loader, path, review, *, live_tags=False, union_options=()):
+def required_mixed_pair(spec, loader, *, literal_only=False):
+    """Only direct items or fully required local tag trees can supply this witness."""
+    candidates = set()
+    for choice in spec.split(","):
+        if choice.startswith("#"):
+            if literal_only:
+                continue
+            try:
+                candidates.update(members(choice[1:], loader, {}, {}))
+            except ValueError:
+                # Optional or unresolved branches are not inputs for a mixed proof.
+                continue
+        else:
+            candidates.add(choice)
+        if len(candidates) > 50_000:
+            raise ValueError("more than 50000 required alternatives, narrow the selection")
+    if len(candidates) >= 2:
+        return sorted(candidates)[:2]
+
+
+def witnesses(fields, loader, path, review, *, live_tags=False, union_options=(), mixed_repeats=False):
     """Vary one ingredient at a time, including every occurrence of a repeated key."""
     yield fields, None
     if loader is None:
@@ -121,6 +141,19 @@ def witnesses(fields, loader, path, review, *, live_tags=False, union_options=()
             if live_tags and choice in optional[spec]:
                 variation["optional"] = True
             yield fields[:6] + inputs, variation
+        if mixed_repeats and fields[0] in TYPES:
+            slots = [index for index, cell in enumerate(cells) if cell == spec]
+            # Lowered tag alternatives deliberately make each tag branch optional.
+            literal_only = live_tags and frozenset(spec.split(",")) in union_options
+            if len(slots) > 1 and (pair := required_mixed_pair(spec, loader, literal_only=literal_only)):
+                first, second = pair
+                inputs = list(cells)
+                for slot in slots:
+                    inputs[slot] = first
+                inputs[slots[0]] = second
+                yield (fields[:6] + tuple(inputs), dict(
+                    ingredient=spec, choice=second,
+                    mixed_repeats=dict(other=first, slot=slots[0], slots=slots)))
 
 
 def prepare(entries, directory, packages, patterns, *, mods=None, loader=None):

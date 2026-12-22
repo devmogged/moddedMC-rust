@@ -30,7 +30,7 @@ struct SidedTank {
     capacity: u32,
 }
 
-struct Sided<'w> {
+pub(crate) struct Sided<'w> {
     api: Runtime,
     world: World<'w>,
     endpoint: Endpoint,
@@ -41,7 +41,7 @@ struct Sided<'w> {
 }
 
 impl<'w> Sided<'w> {
-    fn open(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<Self> {
+    pub(crate) fn open(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<Self> {
         let handlers = fluid_handlers::require().ok()?;
         let mut state = [UNLOADED_STATE];
         if !world.read(&[endpoint.pos], &mut state) {
@@ -104,6 +104,84 @@ impl<'w> Sided<'w> {
             handlers,
             tanks,
         })
+    }
+
+    /// Only registered storage cells that can plan an exact, reversible edit
+    /// are eligible external root storage for a paid task. A visible sample
+    /// alone does not establish that the sided provider allows extraction.
+    pub(crate) fn task_move(
+        &self,
+        key: &Resource,
+        limit: u32,
+        insert: bool,
+    ) -> Option<(&EntitySnapshot, item_fluid::Fluid, u32)> {
+        let before = self.provider.as_ref()?;
+        let room = if insert {
+            self.tanks
+                .iter()
+                .filter(|tank| tank.resource.as_ref().is_none_or(|stored| stored == key))
+                .map(|tank| u64::from(tank.capacity.saturating_sub(tank.amount)))
+                .sum()
+        } else {
+            self.amount(key)
+        };
+        let limit = u64::from(limit).min(room) as u32;
+        let amount = self.quote(key, limit, !insert);
+        if amount == 0 || amount > limit {
+            return None;
+        }
+        let fluid = item_fluid::Fluid {
+            id: key.id.clone(),
+            components: if key.components.is_empty() {
+                Vec::new()
+            } else {
+                fastnbt::to_bytes(&key.components).ok()?
+            },
+        };
+        let plans = fluid_world::require_provider_plans().ok()?;
+        let Endpoint { pos, face } = self.endpoint;
+        let next = plans.plan(self.world, (pos, face, before), &fluid, amount, insert)?;
+        let original = fastnbt::from_bytes::<crate::settings::Compound>(&before.nbt).ok()?;
+        if fastnbt::from_bytes::<crate::settings::Compound>(&next).ok()? == original {
+            return None;
+        }
+        if insert {
+            // A deliberate void may admit an offer but does not return stock.
+            // Require that exactly what was returned can also come back.
+            let filled = EntitySnapshot {
+                state: before.state,
+                incarnation: before.incarnation,
+                nbt: next,
+            };
+            let restored = plans.plan(self.world, (pos, face, &filled), &fluid, amount, false)?;
+            if fastnbt::from_bytes::<crate::settings::Compound>(&restored).ok()? != original {
+                return None;
+            }
+        }
+        Some((before, fluid, amount))
+    }
+
+    pub(crate) fn task_contents(
+        &self,
+        policy: &crate::transfer::External,
+        list: &mut crate::task::List<crate::autocrafting::Resource>,
+    ) {
+        let mut offered = Vec::new();
+        for tank in &self.tanks {
+            let Some(key) = tank.resource.as_ref() else {
+                continue;
+            };
+            if !key.valid() || offered.contains(&key) || !policy.allows_fluid(key) {
+                continue;
+            }
+            offered.push(key);
+            if let Some((_, _, count)) = self.task_move(key, u32::MAX, false) {
+                list.add(
+                    &crate::autocrafting::Resource::Fluid(key.clone()),
+                    u64::from(count),
+                );
+            }
+        }
     }
 
     fn amount(&self, resource: &Resource) -> u64 {

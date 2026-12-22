@@ -656,7 +656,7 @@ impl Filter {
         raw: Option<&[u8]>,
         native: Option<&impl Native>,
     ) -> bool {
-        if matches!(kind, Kind::Io | Kind::Pickup) {
+        if matches!(kind, Kind::Io | Kind::Pickup) || (kind == Kind::Refill && raw.is_some()) {
             native.is_some_and(|native| self.set_io_template(slot, raw, native))
         } else {
             self.set_template(slot, raw)
@@ -869,5 +869,142 @@ mod slot_tests {
                 .unwrap()
                 .valid()
         );
+    }
+}
+
+#[cfg(test)]
+mod refill_template_identity_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[derive(Default)]
+    struct NativeFixture {
+        comparisons: Cell<usize>,
+    }
+
+    impl Native for NativeFixture {
+        fn components(&self, a: &[u8], b: &[u8], components: bool, damage: bool) -> Option<bool> {
+            assert!(components && damage);
+            self.comparisons.set(self.comparisons.get() + 1);
+            Some(effective(a)? == effective(b)?)
+        }
+
+        fn tag(&self, _raw: &[u8], _tag: &str) -> Option<bool> {
+            None
+        }
+    }
+
+    // Model only the actual pinned defaults represented in this fixture.
+    // The existing production Io/Pickup comparator and dispatcher are tested
+    // directly; this stand-in supplies the effective map at the host boundary.
+    fn effective(raw: &[u8]) -> Option<Value> {
+        let id = item_id(raw)?;
+        let (key, default) = match id.as_str() {
+            "minecraft:iron_pickaxe" => ("minecraft:damage", Value::Int(0)),
+            "minecraft:shulker_box" => ("minecraft:container", Value::List(Vec::new())),
+            _ => return None,
+        };
+        let fields = stack_fields(raw)?;
+        match fields.get("components") {
+            None => Some(default),
+            Some(Value::Compound(patch)) => Some(patch.get(key).cloned().unwrap_or(default)),
+            _ => None,
+        }
+    }
+
+    fn item(id: &str, patch: Option<(&str, Value)>) -> Vec<u8> {
+        let mut fields = HashMap::<String, Value>::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        if let Some((key, value)) = patch {
+            fields.insert(
+                "components".into(),
+                Value::Compound(HashMap::from([(key.into(), value)])),
+            );
+        }
+        fastnbt::to_bytes(&fields).unwrap()
+    }
+
+    fn box_with_one_diamond() -> Vec<u8> {
+        item(
+            "minecraft:shulker_box",
+            Some((
+                "minecraft:container",
+                Value::List(vec![Value::Compound(HashMap::from([
+                    ("slot".into(), Value::Int(0)),
+                    (
+                        "item".into(),
+                        Value::Compound(HashMap::from([
+                            ("id".into(), Value::String("minecraft:diamond".into())),
+                            ("count".into(), Value::Int(1)),
+                        ])),
+                    ),
+                ]))]),
+            )),
+        )
+    }
+
+    fn assert_existing_identity_applies_to_refill(plain: &[u8], alias: &[u8]) {
+        let native = NativeFixture::default();
+        for kind in [Kind::Io, Kind::Refill] {
+            let mut filter = Filter::cooking(2);
+            assert!(filter.set_upgrade_template(kind, 0, Some(plain), Some(&native)));
+            filter.targets[0] = 2;
+            let previous = filter.templates.clone();
+            let comparisons = native.comparisons.get();
+            assert!(!filter.set_upgrade_template(kind, 1, Some(alias), Some(&native)));
+            assert_eq!(native.comparisons.get(), comparisons + 1);
+            assert_eq!(filter.templates, previous);
+            assert_eq!(filter.targets, vec![2, 0]);
+        }
+    }
+
+    #[test]
+    fn refill_rejects_explicit_default_wear_as_an_existing_resource() {
+        let plain = item("minecraft:iron_pickaxe", None);
+        let alias = item(
+            "minecraft:iron_pickaxe",
+            Some(("minecraft:damage", Value::Int(0))),
+        );
+        assert_existing_identity_applies_to_refill(&plain, &alias);
+    }
+
+    #[test]
+    fn refill_rejects_explicit_empty_container_as_an_existing_resource() {
+        let plain = item("minecraft:shulker_box", None);
+        let alias = item(
+            "minecraft:shulker_box",
+            Some(("minecraft:container", Value::List(Vec::new()))),
+        );
+        assert_existing_identity_applies_to_refill(&plain, &alias);
+    }
+
+    #[test]
+    fn nonzero_wear_and_filled_container_stay_distinct_and_clear_resets_one_target() {
+        let native = NativeFixture::default();
+        for (plain, different) in [
+            (
+                item("minecraft:iron_pickaxe", None),
+                item(
+                    "minecraft:iron_pickaxe",
+                    Some(("minecraft:damage", Value::Int(7))),
+                ),
+            ),
+            (item("minecraft:shulker_box", None), box_with_one_diamond()),
+        ] {
+            let original = different.clone();
+            let mut filter = Filter::cooking(2);
+            assert!(filter.set_upgrade_template(Kind::Refill, 0, Some(&plain), Some(&native)));
+            filter.targets[0] = 2;
+            assert!(filter.set_upgrade_template(Kind::Refill, 1, Some(&different), Some(&native)));
+            filter.targets[1] = 4;
+            assert_eq!(different, original);
+            let retained = filter.templates[1].clone();
+            assert!(filter.set_upgrade_template(Kind::Refill, 0, None, None::<&NativeFixture>));
+            assert_eq!(filter.targets, vec![0, 4]);
+            assert!(filter.templates[0].is_none());
+            assert_eq!(filter.templates[1], retained);
+        }
     }
 }

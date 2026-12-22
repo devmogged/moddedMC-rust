@@ -32,6 +32,7 @@ bot expect cursor minecraft:air 0
 await 8 \[bot\] expect inventory ok cursor air 0
 await-cmd 8 ^Test passed$ && execute if data block 0 150 -1 refinedstorage_storage_block.items[1] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:499L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] unless data entity tester Inventory[{id:"minecraft:bucket"}]
 cmd data modify block -1 150 0 refinedstorage_storage_block.fluids[0].amount set value 500L
+await-cmd 8 following block data: 500L$ && data get block -1 150 0 refinedstorage_storage_block.fluids[0].amount
 bot inventory-click 0 left
 bot expect inventory-within 6 cursor minecraft:water_bucket 1
 await 7 \[bot\] expect inventory ok cursor water_bucket 1

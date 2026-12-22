@@ -1,0 +1,62 @@
+# Both transactions are actual Survival right-clicks using the ordinary stock client.
+# The server load uses the original local 2.0.2 art without putting it in the mod archive.
+seed 30
+area 1025 149 1025 1044 154 1034
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd weather clear
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1071 1055
+# The hillside is above this room in seed 30; a real lit floor shows the original paint.
+cmd fill 1025 149 1025 1044 149 1034 minecraft:sea_lantern
+cmd fill 1025 150 1025 1044 154 1034 minecraft:air
+cmd fill 1027 150 1028 1029 152 1028 alexscaves:smooth_limestone
+cmd setblock 1027 152 1028 minecraft:stone
+cmd fill 1039 150 1028 1041 152 1028 alexscaves:smooth_limestone
+tick 4
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1028.5 150 1031.5 180 0
+client wait_position {"pos":[1028.5,150,1031.5],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:charcoal[minecraft:custom_data={Marker:81}] 2
+client hotbar_select {"slot":0}
+live 30000
+client look_at {"pos":[1028.5,151.5,1028.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,151,1028]}
+client use
+client wait_ticks {"ticks":8}
+cmd execute if block 1028 151 1028 #alexscaves:cave_paintings[facing=south] unless block 1028 151 1028 alexscaves:cave_painting_mystery_5 if block 1029 151 1028 alexscaves:smooth_limestone
+expect ^Test passed
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{Marker:81}}}]
+expect ^Test passed
+client screenshot {"name":"paid-ordinary-cave-painting"}
+cmd tp TestClient 1040.5 150 1031.5 180 0
+client wait_position {"pos":[1040.5,150,1031.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[1040.5,151.5,1028.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1040,151,1028]}
+client use
+client wait_ticks {"ticks":8}
+cmd execute if block 1041 150 1028 alexscaves:cave_painting_mystery_9[facing=south] if block 1040 151 1028 alexscaves:cave_painting_mystery_5[facing=south] if block 1039 152 1028 alexscaves:cave_painting_mystery_1[facing=south]
+expect ^Test passed
+cmd execute unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client assert_model {"pos":[1040,151,1028],"expected":"alexscaves:block/cave_painting_mystery_5"}
+client screenshot {"name":"paid-cave-painting-mural"}
+client assert_no_render_errors
+freeze
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[1040.5,150,1031.5],"tolerance":0.2}
+client wait_chunks
+cmd execute if block 1041 150 1028 alexscaves:cave_painting_mystery_9[facing=south] if block 1040 151 1028 alexscaves:cave_painting_mystery_5[facing=south] if block 1039 152 1028 alexscaves:cave_painting_mystery_1[facing=south] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client assert_model {"pos":[1040,151,1028],"expected":"alexscaves:block/cave_painting_mystery_5"}
+client disconnect
+stop

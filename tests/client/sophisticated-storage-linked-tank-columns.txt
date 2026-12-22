@@ -1,0 +1,178 @@
+# Two paid Tank segments become one 16-bucket bank. The upper face, a remote member and a cold login see the same water and paid upgrade.
+properties save-player-data=true
+seed 20261219
+area 1 71 1 16 82 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0 15 15
+cmd fill 1 62 1 15 74 15 minecraft:smooth_stone
+cmd fill 1 75 1 15 81 15 minecraft:air
+cmd fill 7 76 10 11 76 12 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 3
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[8.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:tank
+expect Test passed
+client look_at {"pos":[8.5,75.874,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:tank[form=bottom] if block 8 76 8 sophisticatedstorage:tank[form=top]
+expect Test passed
+client camera {"pos":[10.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[10.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 10 75 8 sophisticatedstorage:tank unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
+expect Test passed
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":10}
+client look_at {"pos":[8.5,76.5,8.1]}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client hotbar_select {"slot":1}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+client hotbar_select {"slot":2}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+client hotbar_select {"slot":3}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.4 with minecraft:water_bucket
+client hotbar_select {"slot":4}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket
+client hotbar_select {"slot":5}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.6 with minecraft:water_bucket
+client hotbar_select {"slot":6}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.7 with minecraft:water_bucket
+client hotbar_select {"slot":7}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd item replace entity TestClient hotbar.8 with minecraft:water_bucket
+client hotbar_select {"slot":8}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd execute if data block 8 75 8 {tankFluid:{id:"minecraft:water",amount:8000}} if data block 8 76 8 {tankFluid:{id:"minecraft:water",amount:1000}}
+expect Test passed
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_name="Camp overflow",minecraft:custom_data={ColumnOwner:517,"sophisticatedstorage:filter_settings":{enabled:0b}}]
+client hotbar_select {"slot":7}
+client look_at {"pos":[8.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 8 75 8 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",count:1}] unless data entity TestClient Inventory[{Slot:7b}]
+expect Test passed
+cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker
+client hotbar_select {"slot":1}
+client look_at {"pos":[8.5,76.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 8 75 8 tankFluid.Group if data block 8 76 8 tankFluid.Member unless data block 8 75 8 tankFluid.amount unless data block 8 76 8 tankFluid.amount unless data block 8 75 8 UpgradeItems[]
+expect Test passed
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":20}
+client look_at {"pos":[10.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 10 75 8 tankFluid.Member unless data entity TestClient Inventory[{Slot:1b}]
+expect Test passed
+client hotbar_select {"slot":1}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"9000 / 16000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp overflow"}
+client close_screen
+client camera {"pos":[8.0,75,4.7],"yaw":0,"pitch":8}
+client look_at {"pos":[9.1,76,8.3]}
+client screenshot {"name":"linked-water-column-and-member"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":10}
+client wait_chunks
+client look_at {"pos":[8.5,76.5,8.1]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] unless data block 8 76 8 tankFluid.amount
+expect Test passed
+client hotbar_select {"slot":1}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"8000 / 16000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp overflow"}
+client screenshot {"name":"linked-column-cold-gauge"}
+client close_screen
+# A hit on the upper segment buys the whole primary; an underfunded or remote click cannot pay.
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:basic_to_copper_tier_upgrade[minecraft:custom_data={TowerKit:3}]
+client hotbar_select {"slot":3}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:tank[form=bottom] if block 8 76 8 sophisticatedstorage:tank[form=top] if data entity TestClient Inventory[{Slot:3b,count:1,components:{"minecraft:custom_data":{TowerKit:3}}}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:basic_to_copper_tier_upgrade[minecraft:custom_data={TowerKit:3}] 3
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":20}
+client look_at {"pos":[10.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if block 10 75 8 sophisticatedstorage:tank if data entity TestClient Inventory[{Slot:3b,count:3}]
+expect ^Test passed$
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":10}
+client look_at {"pos":[8.5,76.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:copper_tank[form=bottom] if block 8 76 8 sophisticatedstorage:copper_tank[form=top] if data entity TestClient Inventory[{Slot:3b,count:1,components:{"minecraft:custom_data":{TowerKit:3}}}] unless data block 8 75 8 tankFluid.amount unless data block 8 76 8 UpgradeItems[]
+expect ^Test passed$
+client assert_model {"pos":[8,75,8],"expected":"sophisticatedstorage:block/copper_tank_bottom"}
+client assert_model {"pos":[8,76,8],"expected":"sophisticatedstorage:block/copper_tank_top"}
+# Use an ordinary, placed Controller with the primary and remote both in range.
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:controller
+client hotbar_select {"slot":4}
+client camera {"pos":[9.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[9.5,74.999,8.5]}
+client-step 24 use {"ticks":1}
+client assert_model {"pos":[9,75,8],"expected":"sophisticatedstorage:block/controller"}
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={TowerKit:4}] 3
+client hotbar_select {"slot":5}
+client camera {"pos":[9.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[9.5,75.5,8.1]}
+client-step 24 use {"ticks":1}
+cmd execute if block 8 75 8 sophisticatedstorage:iron_tank[form=bottom] if block 8 76 8 sophisticatedstorage:iron_tank[form=top] if block 10 75 8 sophisticatedstorage:tank if data entity TestClient Inventory[{Slot:5b,count:1,components:{"minecraft:custom_data":{TowerKit:4}}}] unless data block 8 75 8 tankFluid.amount unless data block 8 76 8 tankFluid.amount
+expect ^Test passed$
+client assert_model {"pos":[8,75,8],"expected":"sophisticatedstorage:block/iron_tank_bottom"}
+client assert_model {"pos":[8,76,8],"expected":"sophisticatedstorage:block/iron_tank_top"}
+client assert_model {"pos":[10,75,8],"expected":"sophisticatedstorage:block/tank"}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":20}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":7}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"8000 / 32000 mB minecraft:water"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"Camp overflow"}
+client screenshot {"name":"iron-column-paid-remote-gauge"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

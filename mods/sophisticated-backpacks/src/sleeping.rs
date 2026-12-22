@@ -14,6 +14,15 @@ const COLOR: &str = "sophisticatedbackpacks:sleeping_bag_color";
 const DEPLOYMENT: &str = "sophisticatedbackpacks:sleeping_bag_deployment";
 
 pub(super) fn finish(finish: &Finish<'_>) -> Option<Finished> {
+    finish_with_dye_component(finish, |raw| {
+        HOST.get()?.stacks.component(raw, "minecraft:dye")
+    })
+}
+
+fn finish_with_dye_component(
+    finish: &Finish<'_>,
+    dye_component: impl Fn(&[u8]) -> Option<Vec<u8>>,
+) -> Option<Finished> {
     if item_id(finish.result)?.as_str() != SLEEPING_UPGRADE.0 {
         return None;
     }
@@ -29,7 +38,14 @@ pub(super) fn finish(finish: &Finish<'_>) -> Option<Finished> {
                     return None;
                 }
             } else {
-                dyes.push(dye::dye_rgb(&id)?);
+                // Only known vanilla DyeItems are admitted; the stack's effective
+                // dye component supplies the color and may explicitly be absent.
+                dye::dye_rgb(&id)?;
+                let component = stack_fields(&dye_component(raw)?)?;
+                let Value::String(color) = component.get("value")? else {
+                    return None;
+                };
+                dyes.push(dye::color_rgb(color)?);
             }
         } else if id != "sophisticatedbackpacks:upgrade_base" {
             wool.push(raw);
@@ -963,5 +979,182 @@ pub(super) fn reconcile(world: World<'_>) {
         {
             let _ = pack(world, &mut fresh, &before, id, None);
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn stock_sleeping_preview_assets_use_vanilla_tint_without_release_art() {
+    let descriptor: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        "../resources/assets/sophisticatedbackpacks/",
+        "moddedmc/item_definitions/sleeping_bag_preview.json",
+    )))
+    .unwrap();
+    assert_eq!(
+        descriptor,
+        serde_json::json!({
+            "model": {
+                "type": "minecraft:model",
+                "model": "sophisticatedbackpacks:item/sleeping_bag_stock_preview",
+                "tints": [{
+                    "type": "minecraft:custom_model_data",
+                    "index": 0,
+                    "default": 0xff6f8598u32 as i32,
+                }],
+            },
+        })
+    );
+    let geometry: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        "../resources/assets/sophisticatedbackpacks/",
+        "models/item/sleeping_bag_stock_preview.json",
+    )))
+    .unwrap();
+    assert_eq!(
+        geometry["textures"],
+        serde_json::json!({
+            "cloth": "minecraft:block/white_wool",
+            "strap": "minecraft:block/brown_wool",
+            "lining": "minecraft:block/light_gray_wool",
+            "particle": "#cloth",
+        })
+    );
+    let mut seen = std::collections::HashSet::new();
+    for element in geometry["elements"].as_array().unwrap() {
+        for face in element["faces"].as_object().unwrap().values() {
+            let texture = face["texture"].as_str().unwrap();
+            seen.insert(texture);
+            match texture {
+                "#cloth" => assert_eq!(face["tintindex"].as_u64(), Some(0)),
+                "#strap" | "#lining" => assert!(face.get("tintindex").is_none()),
+                _ => panic!("unexpected stock sleeping bag face texture: {texture}"),
+            }
+        }
+    }
+    assert_eq!(
+        seen,
+        std::collections::HashSet::from(["#cloth", "#strap", "#lining"])
+    );
+}
+
+#[cfg(test)]
+mod dye_component_tests {
+    use super::*;
+
+    fn saved(id: &str, count: i32, components: HashMap<String, Value>) -> Vec<u8> {
+        let mut data = HashMap::from([
+            ("id".to_string(), Value::String(id.to_owned())),
+            ("count".to_string(), Value::Int(count)),
+        ]);
+        if !components.is_empty() {
+            data.insert("components".to_string(), Value::Compound(components));
+        }
+        fastnbt::to_bytes(&data).unwrap()
+    }
+
+    fn dye_result(id: &str, patch: Option<(&str, Value)>) -> Option<Finished> {
+        let dye = saved(
+            id,
+            1,
+            patch
+                .into_iter()
+                .map(|(key, component)| (key.to_string(), component))
+                .collect(),
+        );
+        let upgrade = saved(
+            SLEEPING_UPGRADE.0,
+            2,
+            HashMap::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(HashMap::from([("kept_marker".into(), Value::Int(17))])),
+            )]),
+        );
+        let plain = saved(SLEEPING_UPGRADE.0, 1, HashMap::new());
+        let finish = Finish {
+            recipe: RECIPES[1],
+            grid: vec![&upgrade, &dye],
+            result: &plain,
+        };
+        let result = finish_with_dye_component(&finish, fixture_effective_dye);
+        assert_eq!(stack_count(&upgrade), Some(2));
+        assert!(!custom_data(&upgrade).unwrap().contains_key(COLOR));
+        result
+    }
+
+    fn fixture_effective_dye(raw: &[u8]) -> Option<Vec<u8>> {
+        let fields = stack_fields(raw)?;
+        let patch = match fields.get("components") {
+            Some(Value::Compound(patch)) => Some(patch),
+            None => None,
+            _ => return None,
+        };
+        if patch.is_some_and(|patch| patch.contains_key("!minecraft:dye")) {
+            return None;
+        }
+        // The test models the pinned red-dye prototype only. Production
+        // always asks the host for the effective value, including defaults.
+        let value = patch
+            .and_then(|patch| patch.get("minecraft:dye").cloned())
+            .or_else(|| {
+                (item_id(raw).as_deref() == Some("minecraft:red_dye"))
+                    .then(|| Value::String("red".into()))
+            })?;
+        fastnbt::to_bytes(&HashMap::from([("value".to_string(), value)])).ok()
+    }
+
+    fn assert_color(result: Finished, rgb: u32) {
+        assert_eq!(stack_count(&result.result), Some(1));
+        assert!(result.remainders.is_empty());
+        let data = custom_data(&result.result).unwrap();
+        assert_eq!(data.get(COLOR), Some(&Value::Int(rgb as i32)));
+        assert_eq!(data.get("kept_marker"), Some(&Value::Int(17)));
+    }
+
+    #[test]
+    fn sleeping_recipe_uses_effective_color_instead_of_vanilla_dye_id() {
+        let result = dye_result(
+            "minecraft:red_dye",
+            Some(("minecraft:dye", Value::String("blue".into()))),
+        )
+        .unwrap();
+        assert_color(result, dye::color_rgb("blue").unwrap());
+    }
+
+    #[test]
+    fn removed_dye_component_refuses_sleeping_recipe() {
+        assert!(
+            dye_result(
+                "minecraft:red_dye",
+                Some(("!minecraft:dye", Value::Compound(HashMap::new()))),
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn invalid_effective_dye_color_refuses_sleeping_recipe() {
+        assert!(
+            dye_result(
+                "minecraft:red_dye",
+                Some(("minecraft:dye", Value::String("invalid".into()))),
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn ordinary_dye_keeps_default_color_and_one_marked_output() {
+        let result = dye_result("minecraft:red_dye", None).unwrap();
+        assert_color(result, dye::color_rgb("red").unwrap());
+    }
+
+    #[test]
+    fn unrelated_item_with_dye_data_is_not_a_vanilla_dye_item() {
+        assert!(
+            dye_result(
+                "minecraft:paper",
+                Some(("minecraft:dye", Value::String("blue".into()))),
+            )
+            .is_none()
+        );
     }
 }

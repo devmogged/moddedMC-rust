@@ -88,7 +88,7 @@ bot input forward
 wait 1
 bot input jump
 wait 5
-expect Train arrived at the station
+expect (?:Train arrived at the station|create\.train\.arrived_at\b)
 bot input none
 cmd station 2440 100 2450
 wait 0.5

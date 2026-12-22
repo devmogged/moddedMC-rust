@@ -8,8 +8,8 @@ cmd difficulty peaceful
 cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:anvil_upgrade
-cmd item replace entity tester hotbar.2 with minecraft:iron_pickaxe[minecraft:damage=1]
-cmd item replace entity tester hotbar.3 with minecraft:iron_ingot 2
+cmd item replace entity tester hotbar.2 with minecraft:iron_pickaxe[minecraft:damage=1,minecraft:custom_data={CampToken:8,notes:{shaft:"west"}}]
+cmd item replace entity tester hotbar.3 with minecraft:iron_ingot[minecraft:custom_data={CampIngot:19}] 2
 cmd experience set tester 0 levels
 bot hotbar 0
 bot use-item main
@@ -60,7 +60,7 @@ await-cmd 8 tester has 4 experience levels && experience query tester levels
 # Menu slot 83 is hotbar.2. Reopening the menu used to dump it in hotbar.1.
 bot expect inventory-within 8 slot 38 minecraft:iron_pickaxe 1
 await 10 expect inventory ok slot 38 iron_pickaxe 1
-await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_pickaxe",count:1}] unless data entity tester Inventory[{Slot:1b}]
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{CampToken:8,notes:{shaft:"west"}}}}] unless data entity tester Inventory[{Slot:1b}]
 cmd data get entity tester Inventory
 await 8 has the following entity data:.*minecraft:iron_pickaxe
 reject (?i)panicked|failed to register|\[bot\] error
@@ -81,6 +81,15 @@ bot expect inventory-within 8 slot 10 minecraft:anvil 1
 bot inventory-click 85 shift-left
 bot expect inventory-within 8 slot 11 minecraft:furnace 1
 await 10 expect inventory ok slot 11 furnace 1
+# The partially paid material stayed in the actual upgrade through restart.
+# The guest will pay the one that remains; no copy is written to the tool.
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 1 minecraft:iron_ingot 1
+bot inventory-click 1 swap-3
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{CampIngot:19}}}] unless data entity tester Inventory[{Slot:2b}].components."minecraft:custom_data".CampIngot
+bot inventory-click 1 swap-3
+bot expect inventory-within 8 slot 1 minecraft:iron_ingot 1
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:iron_ingot"}]
 bot inventory-close
 bot inventory-click 36 left
 bot expect inventory-within 8 cursor sophisticatedbackpacks:netherite_backpack 1

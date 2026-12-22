@@ -26,7 +26,9 @@ pub(crate) fn settle(
     let use_info = interaction::require_durable_consumable()
         .ok()?
         .describe(stack)?;
-    let transaction = interaction::require_placed_consumable_cells().ok()?;
+    if !container.is_tick_owner() {
+        return None;
+    }
     let mut updated = inventory.clone();
     updated.take_one(slot, Some(stack))?;
     let mut return_container = false;
@@ -49,9 +51,15 @@ pub(crate) fn settle(
             return None;
         }
     }
-    if !container.commit_with(updated, |cells| {
-        transaction.finish(world, target, stack, cells, return_container)
-    }) {
+    let committed = if let Some(bank) = container.shared_bank() {
+        bank.commit_consumable(world, target, container, updated, stack, return_container)?
+    } else {
+        let transaction = interaction::require_placed_consumable_cells().ok()?;
+        container.commit_with(updated, |cells| {
+            transaction.finish(world, target, stack, cells, return_container)
+        })
+    };
+    if !committed {
         return None;
     }
     container.update_comparators(world);

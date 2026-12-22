@@ -1,0 +1,10 @@
+# A paid straight service cruises at 0.2 blocks/tick but needs 80 ticks to accelerate.
+[trains.trainStats]
+trainTopSpeed = 0
+trainTurningTopSpeed = 0
+trainAcceleration = 1
+
+[trains.poweredTrainStats]
+poweredTrainTopSpeed = 4
+poweredTrainTurningTopSpeed = 2
+poweredTrainAcceleration = 1

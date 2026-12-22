@@ -62,11 +62,13 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<BlockState, Identifier> opaqueConnectedTextures = Map.of();
         private volatile SlidingDoorShapes slidingDoors = SlidingDoorShapes.EMPTY;
         private volatile CarrierShapes carrierShapes = CarrierShapes.EMPTY;
+        private volatile Set<BlockState> noteCarriers = Set.of();
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
         private volatile DisplayVisibility displayVisibility = DisplayVisibility.EMPTY;
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
         private volatile Map<Integer, BlockState> hiddenCarriers = Map.of();
         private volatile Set<Integer> fixedTripwire = Set.of();
+        private volatile Set<BlockState> miningCarriers = Set.of();
         private volatile Map<Integer, MultiblockChestResources<SpriteId>> chestMaterials = Map.of();
         private volatile Map<BlockState, FurnaceAnimations> furnaceAnimations = Map.of();
         private volatile Map<BlockState, CrystalParticles> crystalParticles = Map.of();
@@ -256,6 +258,11 @@ public final class Companion implements ClientModInitializer {
         return current == null ? null : current.carrierShapes.shapes().get(state);
     }
 
+    public static boolean isNoteCarrier(BlockState state) {
+        var current = session;
+        return current != null && canUsePreUseRay() && current.noteCarriers.contains(state);
+    }
+
     public static boolean carrierMayHaveLargeCollision(BlockState state) {
         var current = session;
         return current != null
@@ -282,6 +289,11 @@ public final class Companion implements ClientModInitializer {
     static LogicalBlockShapes.Shape logicalShape(int id) {
         var current = session;
         return current == null ? null : current.logicalShapes.get(id);
+    }
+
+    static boolean mayHaveMiningMaterial(BlockState state) {
+        var current = session;
+        return current != null && current.miningCarriers.contains(state);
     }
 
     static boolean fixedTripwire(int id) {
@@ -452,12 +464,14 @@ public final class Companion implements ClientModInitializer {
         current.opaqueConnectedTextures = OpaqueConnectedTextures.load(local);
         current.slidingDoors = SlidingDoorShapes.load(local);
         current.carrierShapes = CarrierShapes.load(local);
+        current.noteCarriers = NoteCarriers.load(local);
         current.blockSounds = BlockSoundProfiles.load(local);
         current.displayVisibility = DisplayVisibility.load(local);
         var logical = LogicalBlockShapes.load(local);
         current.logicalShapes = logical.shapes();
         current.hiddenCarriers = logical.hiddenCarriers();
         current.fixedTripwire = logical.fixedTripwire();
+        current.miningCarriers = logical.miningCarriers();
         current.chestMaterials = ChestMaterials.load(local);
         current.furnaceAnimations = FurnaceAnimations.load(local);
         current.crystalParticles = CrystalParticles.load(local);

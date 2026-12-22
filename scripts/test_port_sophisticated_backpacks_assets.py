@@ -4,6 +4,7 @@ from hashlib import sha256
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -42,6 +43,17 @@ class SleepingPreviewAssets(unittest.TestCase):
         self.assertEqual(json.loads(result[descriptor])["model"]["tints"], [
             {"type": "minecraft:custom_model_data", "index": 0, "default": -9468520},
         ])
+
+    def test_release_packer_preserves_stock_preview_and_only_replaces_the_selected_descriptor(self):
+        pack_test = Path(__file__).with_name("pack-sophisticated-backpacks-release.test.ps1")
+        result = subprocess.run(
+            ["pwsh", "-NoProfile", "-NonInteractive", "-File", str(pack_test.resolve())],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        marker = "Backpack stock and optional preview packaging checks passed."
+        self.assertIn(marker, result.stdout)
+        print(marker)
 
     def test_wrong_jar_and_unrecognized_tint_fail_closed(self):
         with TemporaryDirectory() as directory:

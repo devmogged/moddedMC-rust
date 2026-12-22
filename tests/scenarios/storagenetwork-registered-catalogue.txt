@@ -1,0 +1,67 @@
+# Simple Storage Network 1.13.2 uses its linked item's sided capability, not
+# a guessed vanilla slot number: both request and Drawer are real Survival input.
+mods target/mods/storagenetwork.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 153 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1026 150 1026 storagenetwork:inventory
+cmd setblock 1026 150 1028 storagenetwork:drawer[facing=south]
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}]}
+await-cmd 8 ^Test passed$ && execute if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:gold_ingot",count:8}]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1024.5
+await 10 \[bot\] teleported to
+bot look-at 1026.5 150.5 1026.0
+wait 0.45
+bot use 1026 150 1026 north
+bot expect inventory-within 6 slot 0 minecraft:gold_ingot 8
+await 8 expect inventory ok slot 0 gold_ingot 8
+bot inventory-click 0 right
+bot expect inventory-within 6 cursor minecraft:gold_ingot 4
+await 8 expect inventory ok cursor gold_ingot 4
+bot inventory-click 81 left
+await-cmd 8 SSN_REGISTERED_PAID_MENU$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{SSNRegister:51}}}] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{SSNRegister:51}}}] run say SSN_REGISTERED_PAID_MENU
+# Return all four from a real player slot; then ordinary full pull must see the
+# newly merged result in the existing menu, without re-opening.
+bot inventory-click 81 shift-left
+await-cmd 8 SSN_REGISTERED_RETURNED$ && execute unless data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot"}] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] run say SSN_REGISTERED_RETURNED
+bot expect inventory-within 6 slot 0 minecraft:gold_ingot 8
+await 8 expect inventory ok slot 0 gold_ingot 8
+# A request on the old visible sample cannot spend either side after link
+# removal. Repair the physical link, reopen and pay from the same provider.
+cmd setblock 1027 150 1027 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 1027 150 1027 minecraft:air
+bot inventory-click 0 shift-left
+wait 0.4
+await-cmd 8 SSN_REGISTERED_CUT_UNPAID$ && execute unless data entity tester Inventory[{id:"minecraft:gold_ingot"}] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] run say SSN_REGISTERED_CUT_UNPAID
+bot inventory-close
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+await-cmd 8 ^Test passed$ && execute if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+bot use 1026 150 1026 north
+bot expect inventory-within 6 slot 0 minecraft:gold_ingot 8
+await 8 expect inventory ok slot 0 gold_ingot 8
+bot inventory-click 0 shift-left
+await-cmd 8 SSN_REGISTERED_SHIFT_PAID$ && execute if data entity tester Inventory[{id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] unless data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:gold_ingot"}] run say SSN_REGISTERED_SHIFT_PAID
+bot inventory-close
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+await-cmd 30 ^Test passed$ && execute if loaded 1028 150 1027
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 SSN_REGISTERED_COLD_PAID$ && execute if data entity tester Inventory[{id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] unless data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:gold_ingot"}] run say SSN_REGISTERED_COLD_PAID
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

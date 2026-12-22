@@ -1,0 +1,20 @@
+{
+  "sha256": "131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0",
+  "namespace": "alexscaves",
+  "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+  "tools": [
+    "magic_conch",
+    "ortholance",
+    "primitive_club",
+    "sea_staff",
+    "sugar_staff"
+  ],
+  "fire_opt_ins": {
+    "owner": "com/github/alexmodguy/alexscaves/server/item/ACItemRegistry",
+    "items": [
+      "extinction_spear",
+      "ominous_catalyst",
+      "tectonic_shard"
+    ]
+  }
+}

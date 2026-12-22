@@ -1,0 +1,53 @@
+# A real 26.3 client pays for both original reaction directions.
+seed 89
+area -6 145 -7 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -4 146 -4 8 155 7 minecraft:smooth_stone
+cmd fill -3 150 -3 7 155 6 minecraft:air
+cmd fill -2 148 0 -2 149 0 minecraft:air
+cmd fill 4 148 0 4 149 0 minecraft:air
+cmd setblock -2 150 0 alexscaves:acid
+cmd setblock 4 150 0 minecraft:water
+cmd setblock 6 150 0 alexscaves:metal_barrel[facing=east]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[-0.5,149.98,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,149,0]}
+client-step 8 use {"ticks":1}
+tick 10
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd execute if block -2 150 0 alexscaves:acid[level=0] if block -1 150 0 minecraft:mud
+expect ^Test passed
+client assert_sound {"id":"minecraft:block.lava.extinguish","since_tick":0}
+cmd item replace entity TestClient hotbar.0 with alexscaves:acid_bucket
+client camera {"pos":[5.5,150,2.5],"yaw":180,"pitch":30}
+client look_at {"pos":[5.5,149.98,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,0]}
+client-step 8 use {"ticks":1}
+tick 10
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd execute if block 4 150 0 minecraft:water[level=0] if block 5 150 0 minecraft:mud if block 6 150 0 alexscaves:rusty_barrel[facing=east]
+expect ^Test passed
+client assert_sound {"id":"alexscaves:acid_corrosion","since_tick":0}
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block -2 150 0 alexscaves:acid[level=0] if block -1 150 0 minecraft:mud if block 4 150 0 minecraft:water[level=0] if block 5 150 0 minecraft:mud if block 6 150 0 alexscaves:rusty_barrel[facing=east]
+expect ^Test passed
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+client disconnect
+stop

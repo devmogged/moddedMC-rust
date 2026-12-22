@@ -1,0 +1,38 @@
+# Java 26.3 Survival, Alex's Caves 2.0.2. No command grants progress.
+seed 12345
+area 799 10 591 815 20 607
+properties gamemode=survival
+properties difficulty=peaceful
+gamerules deterministic
+start
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute if block 801 12 596 alexscaves:spelunkery_table if block 805 12 599 minecraft:barrel
+expect ^Test passed$
+# A safe, flat approach into the real structure. Its original barrel and table remain.
+cmd fill 804 11 596 804 11 606 minecraft:stone
+cmd fill 804 12 596 804 13 606 minecraft:air
+cmd setblock 804 12 595 minecraft:stone
+cmd setblock 804 14 596 minecraft:light[level=15]
+client camera {"pos":[804.5,12,606.5],"yaw":180,"pitch":0}
+client wait_chunks
+tick 48
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=804,y=12,z=606,dx=0,dy=1,dz=0,advancements={alexscaves:alexscaves/root=false}]
+expect ^Test passed\. Count: 1$
+client look_at {"yaw":180,"pitch":0}
+client-step 85 move {"direction":"forward","ticks":78}
+tick 48
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=803,y=11,z=595,dx=2,dy=2,dz=3,advancements={alexscaves:alexscaves/root=true}]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[805.5,12.5,599.1]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 8 close_screen
+client open_screen {"screen":"advancements","tab":"alexscaves:alexscaves/root"}
+client read_screen {"advancement":"alexscaves:alexscaves/root"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"underground-cabin-root-in-advancements"}
+client assert_no_render_errors
+client disconnect
+stop

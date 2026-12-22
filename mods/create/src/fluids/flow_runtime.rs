@@ -25,6 +25,7 @@ use super::{
     tank_connectivity::Connectivity,
     tank_runtime,
     transport::{TickOutcome, Transport},
+    world_liquids::lava_food_product,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,6 +104,15 @@ pub struct FlowRuntime {
 }
 
 impl FlowRuntime {
+    pub(super) fn has_flow(&self, pos: Pos) -> bool {
+        self.pipes.get(&pos).is_some_and(|pipe| {
+            pipe.connections
+                .iter()
+                .flatten()
+                .any(|connection| connection.flow.is_some())
+        })
+    }
+
     pub(super) fn completed_inbound(
         &self,
         pos: Pos,
@@ -265,8 +275,16 @@ impl FlowRuntime {
         for (pos, provided) in provided {
             if let Some(TickOutcome::Collision { first, second }) =
                 self.pipes.get_mut(&pos).map(|pipe| pipe.tick(&provided))
-                && world.destroy(pos, true)
             {
+                let owner = crate::advancements::block_data(world, pos)
+                    .as_ref()
+                    .and_then(crate::advancements::owner);
+                if !world.destroy(pos, true) {
+                    continue;
+                }
+                if let Some(owner) = owner {
+                    crate::advancements::award(world, owner, "create:cross_streams");
+                }
                 self.pipes.remove(&pos);
                 self.networks.clear();
                 if let Some(state) = collision_state(&first.id, &second.id) {
@@ -322,11 +340,10 @@ fn collision_state(first: &str, second: &str) -> Option<u32> {
         ("minecraft:lava", other) | (other, "minecraft:lava") => other,
         _ => return None,
     };
-    let result = match other {
-        "minecraft:water" => "minecraft:cobblestone",
-        "create:honey" => "create:limestone",
-        "create:chocolate" => "create:scoria",
-        _ => return None,
+    let result = if other == "minecraft:water" {
+        "minecraft:cobblestone"
+    } else {
+        lava_food_product(other)?
     };
     crate::CONTENT.get()?.state(result)
 }

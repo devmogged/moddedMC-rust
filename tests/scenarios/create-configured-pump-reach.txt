@@ -1,0 +1,59 @@
+# Released range shared by Create and Additions: paid fluid cannot reach the far tanks.
+mods target/mods/create.mmc target/mods/createaddition.mmc
+config-file ../fixtures/create-hydraulics-config/server.toml create/server.toml
+start
+cmd forceload add -5 -4 9 9
+await-cmd 45 ^Test passed$ && execute if loaded -5 99 -4 if loaded 9 112 9
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd fill -5 100 -4 9 112 9 minecraft:air
+cmd fill -5 99 -4 9 99 9 minecraft:smooth_stone
+cmd fill -2 104 -4 2 104 -2 minecraft:smooth_stone
+cmd fill -2 104 2 2 104 3 minecraft:smooth_stone
+cmd setblock -1 102 -1 create:creative_motor[facing=east]
+cmd setblock 0 102 -1 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 -1 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 0 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 104 0 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 1 104 5 createaddition:electric_pump[facing=east,powered=false,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd fill 2 104 0 5 104 0 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 6 104 0 create:fluid_tank
+cmd setblock 0 104 5 create:item_drain
+cmd fill 2 104 5 5 104 5 create:fluid_pipe[down=false,up=false,north=false,south=false,west=true,east=true,waterlogged=false]
+cmd setblock 6 104 5 create:fluid_tank
+cmd kinetics -1 102 -1 0
+await-cmd 12 Tank\(empty 0/8000 mB\) && fluidpipe 6 104 0
+await-cmd 12 Tank\(empty 0/8000 mB\) && fluidpipe 6 104 5
+cmd tp tester 0.5 105 -1.5 0 30
+await 12 \[bot\] teleported
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+wait 0.5
+bot use 0 104 0 up
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+cmd tp tester 0.5 105 3.5 0 30
+await 12 \[bot\] teleported
+cmd item replace entity tester weapon.mainhand with minecraft:water_bucket
+wait 0.5
+bot use 0 104 5 up
+await-cmd 10 Found 1 matching item && clear tester minecraft:bucket 0
+cmd kinetics -1 102 -1 64
+cmd createaddition_energy 1 104 5 128
+cmd setblock 1 104 6 createaddition:creative_energy
+await-cmd 12 active=true set_rpm=128 rpm=128 && createaddition_energy 1 104 5
+wait 6
+cmd data get block 6 104 0 TankContent.Fluid
+cmd data get block 6 104 5 TankContent.Fluid
+await-cmd 12 ^Test passed$ && execute if data block 0 104 0 Tanks[0].TankContent.Fluid{amount:1000} if data block 0 104 5 Tanks[0].TankContent.Fluid{amount:1000} unless data block 6 104 0 TankContent.Fluid unless data block 6 104 5 TankContent.Fluid
+cmd setblock 3 104 0 create:fluid_tank
+cmd setblock 3 104 5 create:fluid_tank
+await-cmd 20 ^Test passed$ && execute if data block 3 104 0 TankContent.Fluid{amount:1000} if data block 3 104 5 TankContent.Fluid{amount:1000} unless data block 0 104 0 Tanks[0].TankContent.Fluid unless data block 0 104 5 Tanks[0].TankContent.Fluid unless data block 6 104 0 TankContent.Fluid unless data block 6 104 5 TankContent.Fluid
+bot quit
+stop
+start
+cmd forceload add -5 -4 9 9
+await-cmd 45 ^Test passed$ && execute if loaded -5 99 -4 if loaded 9 112 9
+await-cmd 16 ^Test passed$ && execute if data block 3 104 0 TankContent.Fluid{amount:1000} if data block 3 104 5 TankContent.Fluid{amount:1000} unless data block 0 104 0 Tanks[0].TankContent.Fluid unless data block 0 104 5 Tanks[0].TankContent.Fluid unless data block 6 104 0 TankContent.Fluid unless data block 6 104 5 TankContent.Fluid
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

@@ -29,8 +29,6 @@ use crate::{
 
 pub(crate) const COPPER: &str = "create:copper_backtank";
 pub(crate) const NETHERITE: &str = "create:netherite_backtank";
-const MAX_AIR: i32 = 900;
-const CAPACITY_PER_LEVEL: i32 = 300;
 const CHEST_SLOT: u32 = 38;
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 // The release registers the component under this spelling.
@@ -262,22 +260,44 @@ fn integer(value: Option<&Value>) -> i32 {
     }
 }
 
-fn max_air(data: &Compound) -> i32 {
-    MAX_AIR + CAPACITY_PER_LEVEL * integer(data.get("CapacityEnchantment")).clamp(0, 255)
+fn capacity_air(level: i32) -> i32 {
+    let bonus = crate::server_settings::enchanted_backtank_capacity();
+    crate::server_settings::backtank_air().saturating_add(bonus.saturating_mul(level.clamp(0, 255)))
 }
 
-/// Prepare a tool's air debit for the same transaction as its gameplay action.
-pub(crate) fn spend_tool_air(
-    player: moddedmc_api::entities::Entity<'_>,
-    uses: i32,
-) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+fn max_air(data: &Compound) -> i32 {
+    capacity_air(integer(data.get("CapacityEnchantment")))
+}
+
+/// One currently equipped, pressurized stack, read without modifying its components.
+pub(crate) struct AirSource {
+    slot: u32,
+    air: i32,
+    before: Vec<u8>,
+    stack: Compound,
+}
+
+impl AirSource {
+    /// Prepare the exact slot edit for a successful air-consuming action.
+    pub(crate) fn spend(mut self, units: i32) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+        let Value::Compound(parts) = self.stack.get_mut("components")? else {
+            return None;
+        };
+        let Value::Compound(custom) = parts.get_mut(CUSTOM_DATA)? else {
+            return None;
+        };
+        custom.insert(AIR_COMPONENT.into(), Value::Int((self.air - units).max(0)));
+        Some((self.slot, self.before, fastnbt::to_bytes(&self.stack).ok()?))
+    }
+}
+
+/// The original armor supplier excludes carried/offhand stacks and sorts by remaining air.
+pub(crate) fn first_air_source(player: moddedmc_api::entities::Entity<'_>) -> Option<AirSource> {
     let tags = crate::TAGS.get()?;
-    let cost = (MAX_AIR.checked_div(uses)?).max(1);
-    // The release takes air from the emptiest equipped tank first.
-    let (slot, air, expected, mut stack) = (36..=39)
+    (36..=39)
         .filter_map(|slot| {
-            let saved = player.player_inventory_stack(slot)?;
-            let stack = fastnbt::from_bytes::<Compound>(&saved).ok()?;
+            let before = player.player_inventory_stack(slot)?;
+            let stack = fastnbt::from_bytes::<Compound>(&before).ok()?;
             let Value::String(id) = stack.get("id")? else {
                 return None;
             };
@@ -288,19 +308,24 @@ pub(crate) fn spend_tool_air(
             let custom = compound(parts.get(CUSTOM_DATA))?;
             let capacity = compound(parts.get("minecraft:enchantments"))
                 .map_or(0, |levels| integer(levels.get("create:capacity")));
-            let air = integer(custom.get(AIR_COMPONENT))
-                .min(MAX_AIR + CAPACITY_PER_LEVEL * capacity.clamp(0, 255));
-            (air > 0).then_some((slot, air, saved, stack))
+            let air = integer(custom.get(AIR_COMPONENT)).min(capacity_air(capacity));
+            (air > 0).then_some(AirSource {
+                slot,
+                air,
+                before,
+                stack,
+            })
         })
-        .min_by_key(|(_, air, _, _)| *air)?;
-    let Value::Compound(parts) = stack.get_mut("components")? else {
-        return None;
-    };
-    let Value::Compound(custom) = parts.get_mut(CUSTOM_DATA)? else {
-        return None;
-    };
-    custom.insert(AIR_COMPONENT.into(), Value::Int((air - cost).max(0)));
-    Some((slot, expected, fastnbt::to_bytes(&stack).ok()?))
+        .min_by_key(|source| source.air)
+}
+
+/// Prepare a tool's air debit for the same transaction as its gameplay action.
+pub(crate) fn spend_tool_air(
+    player: moddedmc_api::entities::Entity<'_>,
+    uses: i32,
+) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+    let cost = (crate::server_settings::backtank_air().checked_div(uses)?).max(1);
+    first_air_source(player)?.spend(cost)
 }
 
 fn comparator(data: &Compound) -> u8 {

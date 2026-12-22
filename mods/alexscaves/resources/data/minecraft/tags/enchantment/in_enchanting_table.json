@@ -11,6 +11,10 @@
     "alexscaves:seapairing",
     "alexscaves:charting_call",
     "alexscaves:lasting_morale",
-    "alexscaves:taxing_bellow"
+    "alexscaves:taxing_bellow",
+    "alexscaves:energy_efficiency",
+    "alexscaves:x_ray",
+    "alexscaves:gamma_ray",
+    "alexscaves:solar"
   ]
 }

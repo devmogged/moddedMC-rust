@@ -35,5 +35,56 @@ client-step 16 use {"ticks":1}
 cmd execute if data block 9 151 8 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}]
 expect Test passed
 client screenshot {"name":"held-tank-transferred-water"}
+# The same real hand modes work against either physical endpoint of a shared
+# Tank bank, while the ordinary Copper Tank above keeps its separate 1000 mB.
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank
+client hotbar_select {"slot":0}
+client camera {"pos":[11.5,151,5.5],"yaw":0,"pitch":30}
+client look_at {"pos":[11.5,150.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 11 151 8 sophisticatedstorage:tank unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:tank"}]
+expect Test passed
+cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker
+client hotbar_select {"slot":1}
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,151.5,8.1]}
+client-step 22 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 8 151 8 tankFluid.Group
+expect Test passed
+client camera {"pos":[11.5,151,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[11.5,151.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}] if data block 11 151 8 tankFluid.Member
+expect Test passed
+client hotbar_select {"slot":4}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":-1}
+client-step 8 sneak {"phase":"release","ticks":3}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}]
+expect Test passed
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"minecraft:water",amount:1000}}}}}] if data block 9 151 8 {tankFluid:{id:"minecraft:water",amount:1000}}
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"2000 / 8000 mB minecraft:water"}
+client close_screen
+client hotbar_select {"slot":4}
+client-step 8 sneak {"phase":"hold","ticks":3}
+client-step 12 scroll {"amount":1}
+client-step 8 sneak {"phase":"release","ticks":3}
+client camera {"pos":[8.5,151,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,151.5,8.1]}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedstorage:tank",components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}] unless data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid
+expect Test passed
+client hotbar_select {"slot":8}
+client camera {"pos":[11.5,151,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[11.5,151.5,8.1]}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"3000 / 8000 mB minecraft:water"}
+client close_screen
 client assert_no_render_errors
 stop

@@ -23,6 +23,8 @@ use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 use uuid::Uuid;
 
 mod archive_drops;
+pub mod player_split;
+pub mod secondary;
 pub use archive_drops::TABLE as ARCHIVE_DROPS;
 pub use archive_drops::TABLE_V2 as ARCHIVE_DROPS_V2;
 pub use archive_drops::TABLE_V3 as ARCHIVE_DROPS_V3;
@@ -132,6 +134,35 @@ pub fn archive_edit(raw: &abi::OutputArchiveEdit) -> Option<Edit> {
         before,
         after,
     })
+}
+
+/// Authorize an existing owned archive debit/credit with only read-only source
+/// cells. The eventual settlement must still pin and compare the live cells.
+pub fn owned_guarded_archive(
+    world: WorldRef,
+    cells: &[block::ContentEntitySettlement],
+    archive: &abi::OutputArchiveEdit,
+) -> Option<Edit> {
+    let owner = content::owner(cells.first()?.expected.state)?;
+    if !content::in_owned_tick(world, owner)
+        || !archive.expected_present
+        || archive.expected.len == 0
+        || archive.replacement.len == 0
+        || cells.iter().any(|cell| {
+            content::owner(cell.expected.state) != Some(owner)
+                || cell.expected.entity.as_ref() != Some(&cell.replacement)
+        })
+    {
+        return None;
+    }
+    let edit = archive_edit(archive)?;
+    let Target::Archive(key) = &edit.target else {
+        return None;
+    };
+    let module = crate::module(owner)?;
+    key.split_once(':')
+        .is_some_and(|(namespace, _)| namespace == module.id)
+        .then_some(edit)
 }
 
 pub fn archive_drop_transfer(archive: Edit, plan: &DropPlan) -> Option<Transfer> {

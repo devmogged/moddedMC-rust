@@ -4,14 +4,23 @@ use std::ffi::c_void;
 
 use crate::{InterfaceUnavailable, Pos, abi, content::World, require_interface};
 
-pub use abi::BeaconBeamSection;
+pub use abi::{BeaconBeamSection, LoadedBlockMatch};
 
 #[derive(Clone, Copy)]
-pub struct WorldPoints(&'static abi::WorldPointsV1);
+pub struct WorldPoints(
+    &'static abi::WorldPointsV1,
+    Option<&'static abi::WorldPointsV1LoadedBlocks>,
+);
 
 pub fn require() -> Result<WorldPoints, InterfaceUnavailable> {
-    // SAFETY: this is the published world_points v1 table.
-    unsafe { require_interface(abi::WORLD_POINTS, 1) }.map(WorldPoints)
+    // SAFETY: this extension starts with the published world_points v1 table.
+    if let Ok(table) =
+        unsafe { require_interface::<abi::WorldPointsV1LoadedBlocks>(abi::WORLD_POINTS, 1) }
+    {
+        return Ok(WorldPoints(&table.base, Some(table)));
+    }
+    // SAFETY: this is the legacy published world_points v1 base table.
+    unsafe { require_interface(abi::WORLD_POINTS, 1) }.map(|table| WorldPoints(table, None))
 }
 
 unsafe extern "C" fn collect<T>(ctx: *mut c_void, entry: T) {
@@ -42,6 +51,42 @@ impl WorldPoints {
             )
         }
         .then_some(points)
+    }
+
+    pub fn require_loaded_block_matching(self) -> Result<(), InterfaceUnavailable> {
+        self.1.map(|_| ()).ok_or(InterfaceUnavailable {
+            name: "moddedmc:world_points.match_loaded_blocks",
+            version: 1,
+        })
+    }
+
+    /// Returns actual matching logical cells in loaded terrain, never a saved
+    /// POI claim or a chunk ticket. Ordering is unspecified; callers can rank
+    /// by distance. None also denotes a refused/overflowing request.
+    pub fn match_loaded_blocks(
+        self,
+        world: World<'_>,
+        center: Pos,
+        radius: u32,
+        states: &[u32],
+        limit: usize,
+    ) -> Option<Vec<LoadedBlockMatch>> {
+        let table = self.1?;
+        let mut matches = Vec::new();
+        // SAFETY: the world, input ids, and output vector live through this synchronous call.
+        unsafe {
+            (table.match_loaded_blocks)(
+                world.raw(),
+                center,
+                radius,
+                states.as_ptr(),
+                states.len(),
+                limit,
+                (&raw mut matches).cast(),
+                collect::<LoadedBlockMatch>,
+            )
+        }
+        .then_some(matches)
     }
 
     /// The beam from bottom to top. An inactive or obstructed beacon has no sections.

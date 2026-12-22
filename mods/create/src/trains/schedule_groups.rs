@@ -36,6 +36,28 @@ impl<T> Waits<T> {
 }
 
 impl Waits<Settings> {
+    /// ScheduleRuntime.estimateStayDuration uses the first all-delay alternative,
+    /// not the shortest alternative or a guess at a redstone/cargo condition.
+    pub(super) fn predicted_dwell(&self) -> Option<i32> {
+        fn delay(step: &Settings) -> Option<i32> {
+            if step.id != crate::release_factories::DELAY.0 {
+                return None;
+            }
+            match super::schedule_wait::Wait::parse(step)? {
+                super::schedule_wait::Wait::Delay(ticks) => i32::try_from(ticks).ok(),
+                _ => None,
+            }
+        }
+        match self {
+            Self::Single(step) => delay(step),
+            Self::Group { columns } => columns.iter().find_map(|column| {
+                column
+                    .iter()
+                    .try_fold(0_i32, |sum, step| sum.checked_add(delay(step)?))
+            }),
+        }
+    }
+
     pub(super) fn parse(text: &str) -> Option<Self> {
         if text.encode_utf16().count() > 128 || text.chars().any(char::is_control) {
             return None;
@@ -237,6 +259,22 @@ impl Waits<Progress> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timetable_uses_first_all_timed_column_and_sums_every_delay() {
+        assert_eq!(
+            Waits::parse("powered & delay 10s")
+                .unwrap()
+                .predicted_dwell(),
+            None
+        );
+        assert_eq!(
+            Waits::parse("powered | delay 3s & delay 2s | delay 1s")
+                .unwrap()
+                .predicted_dwell(),
+            Some(100)
+        );
+    }
 
     #[test]
     fn cargo_group_edit_does_not_change_other_conditions_or_accept_malformed_sample() {

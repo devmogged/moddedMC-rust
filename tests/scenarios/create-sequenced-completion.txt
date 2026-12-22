@@ -1,0 +1,114 @@
+# Authorized terminal work consumes its inputs even when it intentionally produces no item.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-sequenced-completion spent-sequence
+config-file ../fixtures/create-bulk-machines/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2605.5 101 2598.5
+await-cmd 20 ^Test passed$ && execute if loaded 2598 99 2598 if loaded 2620 105 2603
+cmd fill 2598 99 2598 2620 99 2603 minecraft:stone
+cmd fill 2598 100 2598 2620 105 2603 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2600 100 2600 create:depot
+cmd setblock 2600 102 2600 create:mechanical_press[facing=east]
+cmd setblock 2599 102 2600 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 2599 102 2600 Speed=128(?:\.0)? Stress= && kinetics 2599 102 2600 128
+cmd tp tester 2601.5 100 2600.5
+await 12 \[bot\] teleported to .*2601\.5.*2600\.5
+cmd item replace entity tester hotbar.0 with minecraft:recovery_compass[minecraft:custom_data={grade:4}]
+await 10 Replaced a slot on tester with \[Recovery Compass\]
+bot use 2600 100 2600 up
+await-cmd 16 ^Test passed$ && execute if data block 2600 100 2600 HeldItem.Item{id:"create:incomplete_track",count:1,components:{"minecraft:custom_data":{serial:426,"create:sequenced_assembly":{id:"assembly_test:spent_tool",step:1}}}} unless data entity tester Inventory[{id:"minecraft:recovery_compass"}]
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2601.5 100 2600.5
+await-cmd 16 ^Test passed$ && execute if data block 2600 100 2600 HeldItem.Item{components:{"minecraft:custom_data":{serial:426,"create:sequenced_assembly":{step:1}}}}
+cmd setblock 2600 102 2600 create:deployer[axis_along_first=true,facing=down]
+cmd setblock 2600 103 2600 create:chute
+cmd setblock 2600 104 2600 minecraft:chest
+cmd item replace block 2600 104 2600 container.0 with minecraft:flint[minecraft:custom_data={grade:3}]
+await-cmd 16 ^Test passed$ && execute if data block 2600 102 2600 Deployer.HeldItem{count:1,components:{"minecraft:custom_data":{grade:3}}} if data block 2600 100 2600 HeldItem.Item{components:{"minecraft:custom_data":{serial:426}}}
+wait 2
+await-cmd 10 ^Test passed$ && execute if data block 2600 102 2600 Deployer.HeldItem{count:1,components:{"minecraft:custom_data":{grade:3}}} if data block 2600 100 2600 HeldItem.Item{components:{"minecraft:custom_data":{serial:426}}}
+cmd kinetics 2599 102 2600 0
+cmd setblock 2600 102 2600 minecraft:air
+cmd setblock 2600 102 2600 create:deployer[axis_along_first=true,facing=down]
+cmd item replace block 2600 104 2600 container.0 with minecraft:flint[minecraft:custom_data={grade:2}]
+await-cmd 16 ^Test passed$ && execute if data block 2600 102 2600 Deployer.HeldItem{count:1,components:{"minecraft:custom_data":{grade:2}}}
+cmd kinetics 2599 102 2600 128
+await-cmd 20 ^Test passed$ && execute unless data block 2600 100 2600 HeldItem.Item.id unless data block 2600 100 2600 OutputBuffer.Items[0] unless data block 2600 102 2600 Deployer.HeldItem.id unless entity @e[type=minecraft:item,nbt={Item:{id:"create:incomplete_track"}}]
+
+# Bulk Depot and ground Presses clear the actual paid stack. An invalid pool is not an empty pool.
+cmd setblock 2606 100 2600 create:depot
+cmd setblock 2606 102 2600 create:mechanical_press[facing=east]
+cmd setblock 2605 102 2600 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 2605 102 2600 Speed=0(?:\.0)? Stress= && kinetics 2605 102 2600 0
+cmd tp tester 2607.5 100 2600.5
+await 12 \[bot\] teleported to .*2607\.5.*2600\.5
+cmd item replace entity tester hotbar.0 with minecraft:echo_shard 3
+await 10 Replaced a slot on tester with \[Echo Shard\]
+bot use 2606 100 2600 up
+await-cmd 12 ^Test passed$ && execute if data block 2606 100 2600 HeldItem.Item{id:"minecraft:echo_shard",count:3}
+cmd kinetics 2605 102 2600 128
+await-cmd 18 ^Test passed$ && execute unless data block 2606 100 2600 HeldItem.Item.id unless data block 2606 100 2600 OutputBuffer.Items[0] unless data entity tester Inventory[{id:"minecraft:echo_shard"}]
+cmd item replace entity tester hotbar.0 with minecraft:prismarine_crystals 1
+await 10 Replaced a slot on tester with \[Prismarine Crystals\]
+bot use 2606 100 2600 up
+wait 2
+await-cmd 8 ^Test passed$ && execute if data block 2606 100 2600 HeldItem.Item{id:"minecraft:prismarine_crystals",count:1}
+cmd setblock 2618 100 2600 minecraft:stone
+cmd setblock 2618 102 2600 create:mechanical_press[facing=east]
+cmd setblock 2617 102 2600 create:creative_motor[facing=east]
+await-cmd 12 ^create:creative_motor\[facing=east\] at 2617 102 2600 Speed=0(?:\.0)? Stress= && kinetics 2617 102 2600 0
+cmd summon minecraft:item 2618.5 101.02 2600.5 {Tags:["paid_empty_press"],Item:{id:"minecraft:echo_shard",count:3},PickupDelay:32767s}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,tag=paid_empty_press]
+cmd kinetics 2617 102 2600 128
+await-cmd 18 ^Test passed$ && execute unless entity @e[type=minecraft:item,tag=paid_empty_press] unless entity @e[type=minecraft:item,x=2618.5,y=101,z=2600.5,distance=..1,nbt={Item:{id:"create:incomplete_track"}}]
+
+
+# A terminal Spout step cannot pay 249 mB and consumes exactly 250 mB when supplied.
+cmd setblock 2606 100 2603 create:depot
+cmd setblock 2606 102 2603 create:spout
+cmd data merge block 2606 102 2603 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:249}}}]}
+cmd tp tester 2607.5 100 2603.5
+await 12 \[bot\] teleported to .*2607\.5.*2603\.5
+cmd item replace entity tester hotbar.0 with minecraft:phantom_membrane 1
+await 10 Replaced a slot on tester with \[Phantom Membrane\]
+bot use 2606 100 2603 up
+wait 2
+await-cmd 10 ^Test passed$ && execute if data block 2606 100 2603 HeldItem.Item{id:"minecraft:phantom_membrane",count:1} if data block 2606 102 2603 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:249}
+cmd data merge block 2606 102 2603 {Tanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:500}}}]}
+await-cmd 16 ^Test passed$ && execute unless data block 2606 100 2603 HeldItem.Item.id unless data block 2606 100 2603 OutputBuffer.Items[0] if data block 2606 102 2603 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250}
+
+# A spent cut leaves no phantom item and normal Saw traffic uses the same outlet afterwards.
+cmd setblock 2611 100 2600 create:creative_motor[facing=east]
+cmd setblock 2612 100 2600 create:mechanical_saw[axis_along_first=true,facing=up,flipped=false]
+cmd setblock 2612 100 2599 create:depot
+await-cmd 12 ^create:creative_motor\[facing=east\] at 2611 100 2600 Speed=4(?:\.0)? Stress= && kinetics 2611 100 2600 4
+cmd summon minecraft:item 2612.5 101.25 2600.5 {Item:{id:"minecraft:nautilus_shell",count:3},PickupDelay:32767s}
+await-cmd 12 ^Test passed$ && execute if data block 2612 100 2600 SawProcessing.Items[{id:"minecraft:nautilus_shell",count:3}]
+cmd kinetics 2611 100 2600 128
+await-cmd 20 ^Test passed$ && execute unless data block 2612 100 2600 SawProcessing.Items[0] unless data block 2612 100 2599 HeldItem.Item.id
+cmd tp tester 2613.5 100 2600.5
+await 12 \[bot\] teleported to .*2613\.5.*2600\.5
+cmd item replace entity tester hotbar.0 with create:shaft
+await 10 Replaced a slot on tester with \[Shaft\]
+bot use 2612 100 2600 up main 0.6875 0.75 0.5
+await 10 Filter: create:shaft
+cmd summon minecraft:item 2612.5 101.25 2600.5 {Item:{id:"create:andesite_alloy",count:1},PickupDelay:32767s}
+await-cmd 20 ^Test passed$ && execute if data block 2612 100 2599 HeldItem.Item{id:"create:shaft",count:6}
+bot quit
+stop
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2605.5 101 2598.5
+await-cmd 16 ^Test passed$ && execute unless data block 2600 100 2600 HeldItem.Item.id if data block 2606 100 2600 HeldItem.Item{id:"minecraft:prismarine_crystals",count:1} if data block 2612 100 2599 HeldItem.Item{id:"create:shaft",count:6} if data block 2606 102 2603 Tanks[0].TankContent.Fluid{id:"minecraft:water",amount:250} unless data block 2606 100 2603 HeldItem.Item.id
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

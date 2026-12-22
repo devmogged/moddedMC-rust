@@ -1,0 +1,181 @@
+# Paid carried Shulkers update a peer already viewing the canonical bank.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+botstart linker
+await 25 \[bot\] joined as linker
+cmd gamemode survival linker
+cmd item replace entity linker hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Paid member",minecraft:custom_data={HeldKey:611}]
+cmd item replace entity linker hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Travel box",minecraft:custom_data={HeldShell:612}]
+cmd tp linker 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity linker hotbar.6 with minecraft:diamond[minecraft:custom_name="Founder's bank",minecraft:custom_data={HeldBank:610}] 7
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 menu 72
+await 10 expect inventory ok menu 72
+bot inventory-click 0 swap-6
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldBank:610}}}]
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_name":"Paid member","minecraft:custom_data":{HeldKey:611}}}].components."minecraft:custom_data"."moddedmc:data" if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 38 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_name":"Travel box","minecraft:custom_data":{HeldShell:612}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity linker Inventory[{id:"sophisticatedcore:ender_linker"}]
+
+# Join a second player before the portable write and do not close or reopen their menu.
+botstart observer
+await 25 \[bot\] joined as observer
+botselect observer
+cmd gamemode survival observer
+cmd tp observer 1028.5 100 1026.7 0 28
+await 10 \[bot\] teleported to .*1028\.5.*1026\.7
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+botselect linker
+cmd item replace entity linker hotbar.4 with minecraft:gold_ingot[minecraft:custom_name="Road deposit",minecraft:custom_data={CarriedDeposit:631}] 4
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor minecraft:gold_ingot 4
+await 10 expect inventory ok cursor gold_ingot 4
+bot inventory-click 38 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity linker Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:gold_ingot"}] unless data entity linker Inventory[{id:"minecraft:gold_ingot"}]
+
+botselect observer
+bot expect inventory-within 5 slot 1 minecraft:gold_ingot 4
+await 8 expect inventory ok slot 1 gold_ingot 4
+
+# Also pay the reverse cursor orientation, without ever closing the witness's view.
+botselect linker
+cmd item replace entity linker hotbar.5 with minecraft:copper_ingot[minecraft:custom_name="Return deposit",minecraft:custom_data={CarriedDeposit:632}] 5
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 10 expect inventory ok cursor .*iron_shulker_box 1
+bot expect inventory-within 10 slot 41 minecraft:copper_ingot 5
+await 10 expect inventory ok slot 41 copper_ingot 5
+bot inventory-click 41 right
+bot expect inventory-within 10 slot 41 minecraft:air 0
+await 10 expect inventory ok slot 41 air 0
+bot inventory-click 38 left
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{HeldShell:612}}}] unless data entity linker Inventory[{id:"minecraft:copper_ingot"}]
+botselect observer
+bot expect inventory-within 5 slot 2 minecraft:copper_ingot 5
+await 8 expect inventory ok slot 2 copper_ingot 5
+bot expect inventory-within 5 slot 3 minecraft:air 0
+await 8 expect inventory ok slot 3 air 0
+
+# The Chest supplies the admission policy; the carried shell never holds the box.
+botselect linker
+cmd item replace entity linker hotbar.5 with minecraft:blue_shulker_box[minecraft:custom_data={BankBox:633}]
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:5b,id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{BankBox:633}}}]
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor minecraft:blue_shulker_box 1
+await 10 expect inventory ok cursor blue_shulker_box 1
+bot inventory-click 38 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute unless data entity linker Inventory[{id:"minecraft:blue_shulker_box"}] unless data entity linker Inventory[{id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
+botselect observer
+bot expect inventory-within 5 slot 3 minecraft:blue_shulker_box 1
+await 8 expect inventory ok slot 3 blue_shulker_box 1
+
+# The shared view can immediately withdraw real marked cargo.
+bot inventory-click 1 swap-6
+await-cmd 10 ^Test passed$ && execute if data entity observer Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{CarriedDeposit:631}}}] unless data entity linker Inventory[{id:"minecraft:gold_ingot"}] unless data entity linker Inventory[{id:"minecraft:copper_ingot"}]
+bot expect inventory-within 5 slot 1 minecraft:air 0
+await 8 expect inventory ok slot 1 air 0
+bot quit
+botselect linker
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+botstart observer
+await 25 \[bot\] joined as observer
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+await 10 expect inventory ok slot 0 diamond 7
+bot expect inventory-within 10 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot expect inventory-within 10 slot 2 minecraft:copper_ingot 5
+await 10 expect inventory ok slot 2 copper_ingot 5
+bot expect inventory-within 10 slot 3 minecraft:blue_shulker_box 1
+await 10 expect inventory ok slot 3 blue_shulker_box 1
+bot inventory-click 2 swap-7
+await-cmd 10 ^Test passed$ && execute if data entity observer Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{CarriedDeposit:631}}}] if data entity observer Inventory[{Slot:7b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{CarriedDeposit:632}}}]
+bot expect inventory-within 10 slot 2 minecraft:air 0
+await 10 expect inventory ok slot 2 air 0
+bot inventory-click 3 swap-4
+await-cmd 10 ^Test passed$ && execute if data entity observer Inventory[{Slot:4b,id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{BankBox:633}}}]
+bot expect inventory-within 10 slot 3 minecraft:air 0
+await 10 expect inventory ok slot 3 air 0
+bot inventory-close
+await 10 did: inventory-close
+
+# A separate Shulker-owned bank refuses the same kind of item. Both physical
+# wrappers survive and this already-open Shulker viewer still sees no new slot.
+cmd setblock 1033 100 1028 sophisticatedstorage:shulker_box[facing=north]
+botstart linker
+await 25 \[bot\] joined as linker
+cmd gamemode survival linker
+cmd tp linker 1033.5 100 1025.5 0 26
+await 10 \[bot\] teleported to .*1033\.5.*1025\.5
+cmd item replace entity linker hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={SecondKey:634}]
+cmd item replace entity linker hotbar.3 with sophisticatedstorage:iron_shulker_box[minecraft:custom_data={RefusalShell:635}]
+bot hotbar 0
+bot use 1033 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 1033 100 1028 "sophisticatedstorage:shared_bank"
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:3b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{RefusalShell:635}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity linker Inventory[{id:"sophisticatedcore:ender_linker"}]
+botselect observer
+cmd tp observer 1033.5 100 1026.7 0 28
+await 10 \[bot\] teleported to .*1033\.5.*1026\.7
+bot hotbar 8
+bot use 1033 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+botselect linker
+cmd item replace entity linker hotbar.5 with minecraft:blue_shulker_box[minecraft:custom_data={RefusedBox:636}]
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:5b,id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{RefusedBox:636}}}]
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor minecraft:blue_shulker_box 1
+await 10 expect inventory ok cursor blue_shulker_box 1
+bot inventory-click 39 right
+wait 1
+bot inventory-click 41 left
+await-cmd 10 ^Test passed$ && execute if data entity linker Inventory[{Slot:5b,id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{RefusedBox:636}}}] if data entity linker Inventory[{Slot:3b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{RefusalShell:635}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+bot quit
+botselect observer
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop

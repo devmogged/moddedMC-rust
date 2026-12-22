@@ -27,6 +27,7 @@ struct Session {
     incarnation: u64,
     train: Option<(i32, String)>,
     station_name: String,
+    assembling: bool,
 }
 
 pub(super) fn default_component() -> String {
@@ -73,12 +74,20 @@ pub(crate) fn button(
         incarnation,
         train,
         station_name,
+        assembling: station::assembly_mode(world, position)?,
     };
     let mut buttons = vec![MenuButton {
         label: "Rename station".into(),
         tooltip: "Edit this station's destination name".into(),
         action: format!("{PREFIX}{nonce}/open_station"),
     }];
+    for edit in session.edits() {
+        buttons.push(MenuButton {
+            label: edit.label(session.train.is_some()).into(),
+            tooltip: String::new(),
+            action: format!("{PREFIX}{nonce}/{}", edit.key()),
+        });
+    }
     if session.train.is_some() {
         buttons.push(MenuButton {
             label: "Rename train".into(),
@@ -89,6 +98,21 @@ pub(crate) fn button(
     }
     sessions.insert(player.name().into(), session);
     Some(buttons)
+}
+
+impl Session {
+    fn edits(&self) -> &'static [station::AssemblyEdit] {
+        use station::AssemblyEdit::{Enter, Finish, Leave};
+        if self.assembling {
+            if self.train.is_some() {
+                &[Leave]
+            } else {
+                &[Finish, Leave]
+            }
+        } else {
+            &[Enter]
+        }
+    }
 }
 
 fn screen_button(session: &Session, doors: &[MenuButton], station: bool) -> MenuButton {
@@ -118,6 +142,13 @@ fn screen_button(session: &Session, doors: &[MenuButton], station: bool) -> Menu
     let mut rows = vec![serde_json::json!({
         "label":label,"action":open,"typed":save,"free_text":true,"close":true
     })];
+    if !doors.is_empty() {
+        for edit in session.edits() {
+            let action = format!("{PREFIX}{}/{}", session.nonce, edit.key());
+            actions.insert(action.clone(), false.into());
+            rows.push(serde_json::json!({"label":edit.label(session.train.is_some()),"action":action,"close":true}));
+        }
+    }
     for door in doors {
         actions.insert(door.action.clone(), false.into());
         rows.push(serde_json::json!({
@@ -183,7 +214,17 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     };
     let for_station = operation == "open_station" || operation.starts_with("set_station/");
     let name = operation.strip_prefix(if for_station { "set_station/" } else { "set/" });
-    if !matches!(operation, "open" | "open_station") && name.is_none_or(|name| !valid_name(name)) {
+    let edit = [
+        station::AssemblyEdit::Enter,
+        station::AssemblyEdit::Finish,
+        station::AssemblyEdit::Leave,
+    ]
+    .into_iter()
+    .find(|e| operation == e.key());
+    if edit.is_none()
+        && !matches!(operation, "open" | "open_station")
+        && name.is_none_or(|name| !valid_name(name))
+    {
         return;
     }
     let session = {
@@ -194,7 +235,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         if session.nonce != nonce || session.expires <= moddedmc_api::tick_count() {
             return;
         }
-        if name.is_some() {
+        if edit.is_some_and(|op| !session.edits().contains(&op)) {
+            return;
+        }
+        if name.is_some() || edit.is_some() {
             sessions.remove(player.name()).expect("checked session")
         } else {
             session.clone()
@@ -218,6 +262,21 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                     .is_none_or(|data| data.incarnation != session.incarnation)
             {
                 return false;
+            }
+            if let Some(edit) = edit {
+                match station::edit_assembly(
+                    world,
+                    position,
+                    entity,
+                    edit,
+                    session.train.as_ref().map(|(id, _)| *id),
+                ) {
+                    Ok(()) => return true,
+                    Err(reason) => {
+                        player.action_bar(reason);
+                        return false;
+                    }
+                }
             }
             if for_station {
                 if station::name_at(world, position).as_deref()

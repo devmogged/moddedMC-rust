@@ -1,4 +1,5 @@
 {
+  "namespace": "create_new_age",
   "owner": "org/antarcticgardens/cna/CNABlocks",
   "source": "registered_constants",
   "blocks": [
@@ -7,5 +8,32 @@
     "reinforced_energiser",
     "generator_coil",
     "stirling_engine"
-  ]
+  ],
+  "shafts": [
+    "generator_coil",
+    "carbon_brushes",
+    "stirling_engine",
+    "basic_energiser",
+    "advanced_energiser",
+    "reinforced_energiser",
+    "basic_motor",
+    "advanced_motor",
+    "reinforced_motor"
+  ],
+  "dependency": {
+    "jar": "create-1.21.1-6.0.10.jar",
+    "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+    "classes": [
+      "com/simibubi/create/content/kinetics/base/DirectionalKineticBlock",
+      "com/simibubi/create/content/kinetics/base/HorizontalKineticBlock",
+      "com/simibubi/create/content/kinetics/base/RotatedPillarKineticBlock"
+    ]
+  },
+  "placement": [
+    "carbon_brushes",
+    "basic_motor",
+    "advanced_motor",
+    "reinforced_motor"
+  ],
+  "direction_order": "META-INF/jarjar/ponder-neoforge-1.0.82+mc1.21.1.jar"
 }

@@ -39,9 +39,13 @@ mod pages;
 mod paintbrush;
 mod release_block_components;
 mod release_catalog;
+mod release_comparators;
 mod release_conditions;
 mod release_finishers;
+mod release_item_conditions;
+mod release_placement;
 mod release_settings;
+mod release_tool_properties;
 mod shulkers;
 mod sort_order;
 mod stack_upgrades;
@@ -60,6 +64,17 @@ mod voiding;
 mod wood;
 mod workstation;
 mod xp_pump;
+
+fn resource_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    let ordinary = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
+    !namespace.is_empty()
+        && !path.is_empty()
+        && namespace.bytes().all(ordinary)
+        && path.bytes().all(|c| ordinary(c) || c == b'/')
+}
 
 use std::sync::OnceLock;
 
@@ -204,6 +219,7 @@ impl Mod for SophisticatedStorage {
             decoration::placed(event);
             barrel_material::placed(event);
             barrel_material_brush::placed_holder(event);
+            controller::automatic::placed(event.world, event.position);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
@@ -250,11 +266,13 @@ impl Mod for SophisticatedStorage {
                     .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
             },
         )?;
+        memory::bind_slots()?;
         MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)
     }
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    controller::automatic::tick(world, events);
     linked_storage::tick(world);
     upgrade_slots::tick(world, events);
     if time.is_multiple_of(20) {
@@ -425,7 +443,7 @@ impl View {
     ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = page.stacks(inventory)?;
         if self.compression {
-            page.clear_unavailable_controls(&mut stacks);
+            page.set_compression_controls(&mut stacks)?;
         }
         if self.compression
             && let Some(world) = world
@@ -679,6 +697,8 @@ fn open_view(
     let controls = if view.compression {
         let mut controls = compression::controls(view.position, mask);
         controls.extend(page.next_control(view.position));
+        controls.extend(page.compression_memory_control(view.position));
+        controls.extend(page.compression_filter_control(view.position));
         controls
     } else {
         page.controls(view.position)
@@ -766,8 +786,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
     if view.is_tank() {
         return view.menu_id() == event.inventory
             && view.reachable(&event.player)
-            && tanks::upgrade_view(event.world, view.position)
-                .is_some_and(|(current, ..)| current == view);
+            && tanks::menu::visible_view(event.world, view.position) == Some(view);
     }
     view.menu_id() == event.inventory
         && view.reachable(&event.player)
@@ -826,10 +845,14 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         return;
     };
     if view.compression {
-        if let Some(changed_view) =
-            compression::change(&mut event, &container, page, view, inventory)
-        {
-            if changed_view {
+        if let Some(change) = compression::change(&mut event, &container, page, view, inventory) {
+            if change.ground {
+                magnets::changed(world, container.position);
+            }
+            if change.hopper {
+                hopper_upgrades::changed(world, container.position);
+            }
+            if change.view {
                 pages::schedule_view_mode(world, event.change.player_uuid, view);
             }
             upgrade_visual::refresh(world, container.position);

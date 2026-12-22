@@ -5,6 +5,69 @@ use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
 
 pub const NAME: &str = "create:kinetics";
 pub const VERSION: u32 = 1;
+pub const STRESS_RULES: &str = "create:kinetic_stress_rules";
+
+/// Independent, boot-time rule for inherited Create stress effects. This does not
+/// change v1's raw demand, capacity, speed or shaft geometry.
+#[repr(C)]
+pub struct StressRules {
+    pub size: usize,
+    pub enabled: bool,
+}
+
+pub fn stress_enabled() -> Result<bool, InterfaceUnavailable> {
+    // SAFETY: STRESS_RULES v1 is this exact immutable process-lifetime C table.
+    unsafe { services::require::<StressRules>(STRESS_RULES, VERSION) }.map(|rules| rules.enabled)
+}
+
+/// Original HorizontalKineticBlock placement: only opposed shafts on one
+/// horizontal axis may nominate a side. Catnip enumerates vanilla 2D data
+/// values (south, west, north, east), retaining the last eligible direction.
+/// A block at that neighbor must expose a shaft *toward* the new block.
+pub fn preferred_horizontal_shaft(connects: impl FnMut(u8) -> bool) -> Option<u8> {
+    preferred_shaft([3, 4, 2, 5], connects)
+}
+
+fn preferred_shaft(
+    order: impl IntoIterator<Item = u8>,
+    mut connects: impl FnMut(u8) -> bool,
+) -> Option<u8> {
+    let mut result: Option<u8> = None;
+    for face in order {
+        if !connects(face) {
+            continue;
+        }
+        if result.is_some_and(|old| old / 2 != face / 2) {
+            return None;
+        }
+        result = Some(face);
+    }
+    result
+}
+
+/// Apply the source registration's placement rule to incoming shaft faces.
+/// Horizontal look is required for horizontal blocks; raw face values use the
+/// native down/up/north/south/west/east encoding.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FacingPlacement {
+    /// Uses the preferred shaft (the forward-facing motor variants).
+    Toward,
+    /// Uses the opposite of the preferred shaft (ordinary directional base).
+    Away,
+    /// Uses only horizontal shafts, ignores sneak and faces away from its drive.
+    HorizontalAway,
+}
+
+impl FacingPlacement {
+    pub fn facing(self, look: u8, sneak: bool, connects: impl FnMut(u8) -> bool) -> u8 {
+        match self {
+            Self::HorizontalAway => preferred_horizontal_shaft(connects).unwrap_or(look) ^ 1,
+            _ if sneak => look,
+            Self::Toward => preferred_shaft(0..6, connects).unwrap_or(look ^ 1),
+            Self::Away => preferred_shaft(0..6, connects).unwrap_or(look) ^ 1,
+        }
+    }
+}
 
 /// A shaft connection on a block. Axes are X=0, Y=1, Z=2; face bits are
 /// down, up, north, south, west, east (bits 0 through 5).

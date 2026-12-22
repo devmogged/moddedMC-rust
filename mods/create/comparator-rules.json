@@ -1,0 +1,6 @@
+{
+  "block": "com/simibubi/create/content/fluids/tank/FluidTankBlock",
+  "entity": "com/simibubi/create/content/fluids/tank/FluidTankBlockEntity",
+  "signal": "getAnalogOutputSignal",
+  "shape": "fraction-owner"
+}

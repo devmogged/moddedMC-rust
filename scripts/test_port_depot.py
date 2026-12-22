@@ -1,5 +1,7 @@
 """Exercise release conversion, case selection and shared machine checks."""
 
+import json
+from pathlib import Path
 import unittest
 
 import port_depot
@@ -45,6 +47,27 @@ class DepotTest(unittest.TestCase):
                     dict(source, sequence=[dict(external, energy_needed=-1)]), dict(source, sequence=[dict(tesla, max_charge_rate=None)])):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 port_jar.target_recipe(bad)
+
+    def test_explicit_empty_pool_imports_real_create_and_energy_assembly_fixtures(self):
+        fixtures = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
+        examples = (
+            ("create-sequenced-completion", "spent_pressure", "create:pressing"),
+            ("create-external-sequence-empty", "spent_charge", "createaddition:charging"),
+            ("create-external-sequence-empty", "spent_energising", "create_new_age:energising"),
+        )
+        for suite, name, processor in examples:
+            with self.subTest(processor=processor):
+                path = fixtures / suite / "data" / "assembly_test" / "recipe" / f"{name}.json"
+                source = json.loads(path.read_text(encoding="utf-8"))
+                result = port_jar.target_recipe(source)
+                self.assertEqual(result, source)
+                self.assertEqual(result["sequence"][-1]["type"], processor)
+                self.assertEqual(result["results"], [])
+                missing = {key: value for key, value in source.items() if key != "results"}
+                bad_stage = [*source["sequence"][:-1], dict(source["sequence"][-1], results=[])]
+                for bad in (missing, dict(source, results=None), dict(source, sequence=bad_stage)):
+                    with self.assertRaises(ValueError):
+                        port_jar.target_recipe(bad)
 
     def test_wrapped_saw_stack_and_filter(self):
         value = port_jar.target_recipe(SAW)

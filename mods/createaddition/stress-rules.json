@@ -1,4 +1,5 @@
 {
+  "namespace": "createaddition",
   "owner": "com/mrh0/createaddition/index/CABlocks",
   "source": "registered_settings",
   "blocks": [
@@ -10,5 +11,24 @@
   "fields": {
     "com/mrh0/createaddition/config/CommonConfig.MAX_STRESS": "max_stress",
     "com/mrh0/createaddition/config/CommonConfig.ROLLING_MILL_STRESS": "rolling_stress"
-  }
+  },
+  "shafts": [
+    "electric_motor",
+    "alternator",
+    "rolling_mill"
+  ],
+  "dependency": {
+    "jar": "create-1.21.1-6.0.10.jar",
+    "sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+    "classes": [
+      "com/simibubi/create/content/kinetics/base/DirectionalKineticBlock",
+      "com/simibubi/create/content/kinetics/base/HorizontalKineticBlock"
+    ]
+  },
+  "placement": [
+    "alternator",
+    "electric_motor",
+    "servo_motor"
+  ],
+  "direction_order": "META-INF/jarjar/ponder-neoforge-1.0.82+mc1.21.1.jar"
 }

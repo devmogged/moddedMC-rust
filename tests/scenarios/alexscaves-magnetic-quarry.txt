@@ -1,0 +1,56 @@
+# Four real Magnetic Lights route a paid Quarry Smasher. A missing corner keeps
+# the floor unchanged; a complete rectangle can mine only its highest interior.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd forceload add 1024 1024 1071 1055
+await-cmd 36 ^Test passed$ && execute if loaded 1040 150 1040 if loaded 1040 150 1049
+cmd fill 1027 149 1036 1067 149 1053 minecraft:smooth_stone
+cmd fill 1027 150 1036 1052 159 1053 minecraft:air
+# Keep only deliberate mineable blocks in the shaft, down to minY + 1.
+cmd fill 1037 -63 1042 1043 148 1048 minecraft:air
+cmd fill 1037 149 1042 1043 149 1048 minecraft:bedrock
+cmd setblock 1040 150 1040 alexscaves:quarry[facing=north]
+cmd setblock 1036 150 1041 alexscaves:magnetic_light[facing=up,waterlogged=false]
+cmd setblock 1044 150 1041 alexscaves:magnetic_light[facing=up,waterlogged=false]
+cmd setblock 1036 150 1049 alexscaves:magnetic_light[facing=up,waterlogged=false]
+cmd setblock 1041 151 1045 minecraft:oak_planks
+cmd setblock 1044 151 1045 minecraft:birch_planks
+cmd setblock 1042 151 1045 minecraft:bedrock
+botstart miner
+await 25 \[bot\] joined as miner
+bot physics manual
+cmd gamemode survival miner
+cmd tp miner 1040.5 150 1042.5 0 45
+await 12 \[bot\] teleported to .*1040\.5.*1042\.5
+cmd item replace entity miner hotbar.0 with alexscaves:quarry_smasher
+bot hotbar 0
+bot look 0 45
+bot use-item main
+await-cmd 10 paid-smasher-deployed$ && execute if entity @e[type=alexscaves:quarry_smasher] unless data entity miner Inventory[{id:"alexscaves:quarry_smasher"}] run say paid-smasher-deployed
+bot release-item
+cmd tick sprint 120t
+await 25 commands.tick.sprint.report
+await-cmd 8 missing-corner-pauses$ && execute if block 1041 151 1045 minecraft:oak_planks run say missing-corner-pauses
+await-cmd 8 no-incomplete-credit$ && execute if entity @a[name=miner,advancements={alexscaves:alexscaves/finished_quarry=false}] run say no-incomplete-credit
+cmd setblock 1044 150 1049 alexscaves:magnetic_light[facing=up,waterlogged=false]
+cmd gamerule minecraft:mob_griefing false
+cmd tick sprint 120t
+await 25 commands.tick.sprint.report
+await-cmd 8 protection-still-applies$ && execute if block 1041 151 1045 minecraft:oak_planks run say protection-still-applies
+cmd tp miner 1065.5 150 1042.5
+await 12 \[bot\] teleported to .*1065\.5.*1042\.5
+cmd gamerule minecraft:mob_griefing true
+cmd tick sprint 180t
+await 25 commands.tick.sprint.report
+await-cmd 8 only-interior-worked$ && execute if block 1041 151 1045 minecraft:air if block 1044 151 1045 minecraft:birch_planks if block 1042 151 1045 minecraft:bedrock if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say only-interior-worked
+await-cmd 8 live-drop-reaches-quarry-outlet$ && execute positioned 1040.5 151 1040.5 if entity @e[type=minecraft:item,distance=..2.5,nbt={Item:{id:"minecraft:oak_planks"}}] run say live-drop-reaches-quarry-outlet
+await-cmd 8 distant-player-not-credited$ && execute if entity @a[name=miner,advancements={alexscaves:alexscaves/finished_quarry=false}] run say distant-player-not-credited
+cmd tp miner 1040.5 150 1042.5
+await 12 \[bot\] teleported to .*1040\.5.*1042\.5
+await-cmd 12 returning-player-gets-completion$ && execute if entity @a[name=miner,advancements={alexscaves:alexscaves/finished_quarry=true}] run say returning-player-gets-completion
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

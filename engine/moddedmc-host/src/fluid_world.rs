@@ -1,5 +1,7 @@
 //! Loaded fluid cells and scheduled ticks for drop-in mods.
 
+pub mod archive_bucket;
+
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use moddedmc_api::services::fluid_handlers::{
     PLAN_VERSION, PlanTable, ResourceTable, Table, TankVisit,
