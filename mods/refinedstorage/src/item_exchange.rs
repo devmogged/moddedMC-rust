@@ -38,6 +38,13 @@ pub(super) enum Change<'w> {
     },
 }
 
+pub(crate) fn changed_image(before: &[u8], after: &[u8]) -> bool {
+    fastnbt::from_bytes::<crate::settings::Compound>(before)
+        .ok()
+        .zip(fastnbt::from_bytes::<crate::settings::Compound>(after).ok())
+        .is_some_and(|(before, after)| before != after)
+}
+
 impl Change<'_> {
     pub fn storage(&self) -> containers::LinkedItemEnd<'_> {
         match self {
@@ -115,11 +122,270 @@ impl<'w> ExternalSlots<'w> {
         })
     }
 
+    /// A catalogue or machine-empty check must not open deferred loot merely to inspect it.
+    pub fn readable(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<()> {
+        let mut state = [UNLOADED_STATE];
+        if !world.read(&[endpoint.pos], &mut state) {
+            return None;
+        }
+        let description = api.content.describe_state(state[0])?;
+        let name = description.split('[').next()?.strip_prefix("minecraft:");
+        if let Some(name) = name
+            && (matches!(
+                name,
+                "chest"
+                    | "trapped_chest"
+                    | "barrel"
+                    | "hopper"
+                    | "dispenser"
+                    | "dropper"
+                    | "shulker_box"
+                    | "decorated_pot"
+                    | "crafter"
+            ) || name.ends_with("_shulker_box")
+                || name.ends_with("copper_chest"))
+        {
+            if let Ok(preflight) = containers::require_catalogue_bucket() {
+                if !preflight.can_inspect_native(world, endpoint.pos, state[0]) {
+                    return None;
+                }
+            } else if matches!(name, "chest" | "trapped_chest") || name.ends_with("copper_chest") {
+                let read = containers::require_archive_slot_transfer().ok()?;
+                if !read.checkpointable_at(world, endpoint.pos, endpoint.face, 0)
+                    || ((description.contains("type=left") || description.contains("type=right"))
+                        && !read.checkpointable_at(world, endpoint.pos, endpoint.face, 27))
+                {
+                    return None;
+                }
+            } else if name == "decorated_pot" {
+                // Older hosts can unpack even on lookup and cannot inspect this container first.
+                return None;
+            }
+        }
+        Some(())
+    }
+
+    pub fn open_readonly(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<Self> {
+        Self::readable(api, world, endpoint)?;
+        Self::open(api, world, endpoint)
+    }
+    /// Pair the actual sided native slot with a validated remote cell. Never
+    /// withdraw first and try to compensate if the receiving world changed.
+    pub fn move_linked(
+        &self,
+        api: Runtime,
+        remote: (crate::bridge::MachineLink, &crate::storage_policy::Target),
+        slot: u32,
+        (item, amount): (&Stack, u32),
+        into_network: bool,
+        actor: &str,
+    ) -> Option<u32> {
+        let (link, target) = remote;
+        if self.world.entity_snapshot(self.endpoint.pos).is_some() {
+            return None; // Registered neighbors require their own cross-world plan.
+        }
+        let (_, capacity, slot_edit @ Change::Slot { .. }) = self.plan(
+            slot,
+            &External::default(),
+            item,
+            amount,
+            !into_network,
+            false,
+        )?
+        else {
+            return None;
+        };
+        let transfer = containers::require_linked_item_transfer().ok()?;
+        link.with_target(api, self.world, target.site, |world| {
+            let (before, replacement, change) =
+                target.prepare_move_as(world, item, capacity, into_network, Some(actor))?;
+            if change.accepted > capacity || (!into_network && change.stored != change.accepted) {
+                return None;
+            }
+            let disk = containers::LinkedItemEnd::Content(Participant {
+                position: target.site,
+                expected: &before,
+                replacement: &replacement,
+            });
+            let moved = native_stack(item, change.accepted)?;
+            let settled = if into_network {
+                transfer.compare(self.world, slot_edit.storage(), world, disk, &moved)
+            } else {
+                transfer.compare(world, disk, self.world, slot_edit.storage(), &moved)
+            };
+            settled.then_some(change.accepted)
+        })
+    }
+
     pub fn sample(&self, slot: u32) -> Option<Option<Stack>> {
         match self.container.stack(slot) {
             Some(raw) => Stack::parse(&raw).map(Some),
             None => Some(None),
         }
+    }
+
+    /// The registered owner supplies the exact after-image of a *single* provider.
+    /// A live view alone cannot authorize a reservation, and an accepted input
+    /// may be a deliberate void rather than a place to return stock.
+    pub fn task_extract(
+        &self,
+        slot: u32,
+        policy: &External,
+        want: &Stack,
+        limit: u32,
+    ) -> Option<(Stack, EntitySnapshot, Vec<u8>)> {
+        if !policy.can_extract || !policy.allows(want) {
+            return None;
+        }
+        let before = self.world.entity_snapshot(self.endpoint.pos)?;
+        let sample = self.sample(slot)??;
+        if !sample.same_item(want) {
+            return None;
+        }
+        // Older registered hopper handlers simulate only a single item. The
+        // wider quote comes from repeatedly applying that owner's registered
+        // pure extractor to the prospective image, not from the visible count.
+        let probe = Stack::parse(&self.container.extract(slot, 1, true)?)?;
+        if probe.count != 1 || !probe.same_item(want) {
+            return None;
+        }
+        let limit = u8::try_from(limit.min(sample.count).min(99)).ok()?;
+        let plan = containers::require_item_plans().ok()?.extract(
+            &self.container,
+            &before,
+            slot,
+            limit,
+        )?;
+        let paid = Stack::parse(&plan.stack)?;
+        (paid.same_item(want)
+            && paid.count > 0
+            && paid.count <= u32::from(limit)
+            && changed_image(&before.nbt, &plan.entity))
+        .then_some((paid, before, plan.entity))
+    }
+
+    /// Keep a resource change already planned in this same owner's cell when
+    /// charging one exact item from its independent item side.
+    pub fn extract_one_from_image(
+        &self,
+        before: &EntitySnapshot,
+        slot: u32,
+        item: &Stack,
+    ) -> Option<Vec<u8>> {
+        let change =
+            containers::require_item_plans()
+                .ok()?
+                .extract(&self.container, before, slot, 1)?;
+        let debit = Stack::parse(&change.stack)?;
+        (debit.same_item(item) && debit.count == 1 && changed_image(&before.nbt, &change.entity))
+            .then_some(change.entity)
+    }
+
+    pub fn task_return(
+        &self,
+        policy: &External,
+        item: &Stack,
+        limit: u32,
+    ) -> Option<(u32, EntitySnapshot, Vec<u8>)> {
+        if !policy.can_insert || !policy.allows(item) || limit == 0 {
+            return None;
+        }
+        let before = self.world.entity_snapshot(self.endpoint.pos)?;
+        // Let the registered owner choose its physical ingress.
+        let rest = self
+            .container
+            .insert_stacked(&native_stack(item, 1)?, true)?;
+        if !rest.is_empty() {
+            return None;
+        }
+        let mut amount = limit.min(99);
+        loop {
+            if let Some(after) = self.propose_items(&before, item, amount, true) {
+                return Some((amount, before, after));
+            }
+            if amount == 1 {
+                return None;
+            }
+            // A full offer may span slots, exceed the native stack size or fit
+            // only partially. Pay one real item; leave the rest in the task.
+            amount = 1;
+        }
+    }
+
+    /// Fabric's StoragePatternProviderExternalPatternSink issues one transaction
+    /// for the whole recipe input vector. Each registered owner's pure proposal
+    /// sees the previous proposal, never a half-committed machine.
+    pub fn machine_batch(
+        &self,
+        api: Runtime,
+        before: &EntitySnapshot,
+        inputs: &[(crate::autocrafting::Resource, u64)],
+        require_stored: bool,
+    ) -> Option<Vec<u8>> {
+        if inputs.is_empty() {
+            return None;
+        }
+        let mut staged = before.clone();
+        for (resource, quantity) in inputs {
+            let item = resource.item()?;
+            let one = native_stack(item, 1)?;
+            let max = u64::from(api.stacks.info(&one)?.max_count);
+            if max == 0 || *quantity == 0 || !self.container.insert_stacked(&one, true)?.is_empty()
+            {
+                return None;
+            }
+            let mut remaining = *quantity;
+            // Together the 81 released input positions hold at most 81 full
+            // stacks of one ingredient. Refuse malformed unbounded amounts.
+            if remaining > max.checked_mul(81)? {
+                return None;
+            }
+            while remaining > 0 {
+                let n = remaining.min(max);
+                staged.nbt =
+                    self.propose_items(&staged, item, u32::try_from(n).ok()?, require_stored)?;
+                remaining -= n;
+            }
+        }
+        Some(staged.nbt)
+    }
+
+    fn propose_items(
+        &self,
+        before: &EntitySnapshot,
+        item: &Stack,
+        amount: u32,
+        require_stored: bool,
+    ) -> Option<Vec<u8>> {
+        let plans = containers::require_item_plans().ok()?;
+        let after = plans.insert(&self.container, before, &native_stack(item, amount)?)?;
+        let original: crate::settings::Compound = fastnbt::from_bytes(&before.nbt).ok()?;
+        if fastnbt::from_bytes::<crate::settings::Compound>(&after).ok()? == original {
+            return None;
+        }
+        if !require_stored {
+            return Some(after);
+        }
+        let filled = EntitySnapshot {
+            state: before.state,
+            incarnation: before.incarnation,
+            nbt: after,
+        };
+        // The receiver chooses the slot. A refund or an empty-machine lock
+        // additionally needs an exact physical, non-void credit.
+        let wanted = u8::try_from(amount).ok()?;
+        (0..self.size)
+            .any(|slot| {
+                plans
+                    .extract(&self.container, &filled, slot, wanted)
+                    .is_some_and(|back| {
+                        Stack::parse(&back.stack)
+                            .is_some_and(|got| got.count == amount && got.same_item(item))
+                            && fastnbt::from_bytes::<crate::settings::Compound>(&back.entity)
+                                .is_ok_and(|nbt| nbt == original)
+                    })
+            })
+            .then_some(filled.nbt)
     }
 
     pub fn plan(

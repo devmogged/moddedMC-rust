@@ -11,25 +11,37 @@ use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::{math::boundingbox::BoundingBox, random::get_seed};
 
 use super::{
-    EntityContentStorage, NativeDelta, commit_item_edits, decode_participant, items, records,
-    transfer_stacks, with_mixed_content,
+    EntityContentStorage, NativeDelta, commit_item_edits, items, records, transfer_stacks,
 };
 use crate::{
+    block_output::owned_guarded_archive,
     containers::{Handler, content_handler, handler, put_at},
     content::{block_pos, in_world_tick, world},
-    menu_checkpoint::transfer::Edit,
+    menu_checkpoint::transfer::{
+        Edit,
+        block::{MixedDestination, decode_participant, with_mixed_destination},
+    },
     stacks::read_exact_stack,
 };
 
-pub static TRANSFER: abi::MixedItemTransferV4 = abi::MixedItemTransferV4 {
-    base: abi::MixedItemTransferV3 {
-        size: size_of::<abi::MixedItemTransferV4>(),
-        compare: super::compare::<3, false>,
-    },
-    adjacent,
-    adjacent_accepts,
-    compare_adjacent,
+pub static TRANSFER: abi::MixedItemTransferV4 = table(size_of::<abi::MixedItemTransferV4>());
+
+pub static ARCHIVE_TRANSFER: abi::MixedItemTransferV5 = abi::MixedItemTransferV5 {
+    base: table(size_of::<abi::MixedItemTransferV5>()),
+    compare_adjacent_archive,
 };
+
+const fn table(size: usize) -> abi::MixedItemTransferV4 {
+    abi::MixedItemTransferV4 {
+        base: abi::MixedItemTransferV3 {
+            size,
+            compare: super::compare::<3, false>,
+        },
+        adjacent,
+        adjacent_accepts,
+        compare_adjacent,
+    }
+}
 
 // NeoForge 26.3 registers a distinct ENTITY_AUTOMATION capability. Its
 // inventory/equipment access for other entities (including players) is not it.
@@ -181,6 +193,74 @@ unsafe extern "C" fn compare_adjacent(
     participants: *const abi::ContentEntityEdit,
     count: usize,
 ) -> bool {
+    // SAFETY: pass through the borrowed inputs, with no archive participant.
+    unsafe {
+        compare_adjacent_inner(
+            raw,
+            position,
+            face,
+            selected,
+            slot,
+            expected,
+            moved,
+            insert,
+            participants,
+            count,
+            None,
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn compare_adjacent_archive(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    selected: *const abi::AdjacentItemInventory,
+    slot: u32,
+    expected: Str,
+    moved: Str,
+    insert: bool,
+    participants: *const abi::ContentEntityEdit,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the caller lends this descriptor for the synchronous settlement.
+    let Some(archive) = (unsafe { archive.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: pass through the same borrowed participants, vehicle and archive.
+    unsafe {
+        compare_adjacent_inner(
+            raw,
+            position,
+            face,
+            selected,
+            slot,
+            expected,
+            moved,
+            insert,
+            participants,
+            count,
+            Some(archive),
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn compare_adjacent_inner(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    selected: *const abi::AdjacentItemInventory,
+    slot: u32,
+    expected: Str,
+    moved: Str,
+    insert: bool,
+    participants: *const abi::ContentEntityEdit,
+    count: usize,
+    archive: Option<&abi::OutputArchiveEdit>,
+) -> bool {
     // SAFETY: the world, selection and stack bytes are borrowed for this call.
     let (Some(world), Some(selection), Some((expected, moved)), Some(face_offset)) = (
         unsafe { world(raw) },
@@ -220,12 +300,20 @@ unsafe extern "C" fn compare_adjacent(
     let Some((entity, port)) = vehicle_at(world, position, selection) else {
         return false;
     };
+    let (archive, destination) = if let Some(raw_archive) = archive {
+        let Some(edit) = owned_guarded_archive(raw, &cells, raw_archive) else {
+            return false;
+        };
+        (Some(edit), MixedDestination::GuardedEntities(&cells))
+    } else {
+        (None, MixedDestination::Entities(&cells))
+    };
     let actor = entity.get_entity();
     let bounds = BoundingBox::from_block(&target);
-    let applied = with_mixed_content(
+    let applied = with_mixed_destination(
         world,
         &[target],
-        &cells,
+        destination,
         |server, dimension, gate, checkpoints, mut edits, content| {
             let Some(_motion) = actor.try_checkpoint_mutation() else {
                 return false;
@@ -243,6 +331,7 @@ unsafe extern "C" fn compare_adjacent(
                 return false;
             };
             let mut storage = EntityContentStorage { entity, content };
+            edits.extend(archive);
             port.container.try_update_inventory(&mut |current, trial| {
                 let Some(edit) = vehicle_edit(
                     &port,
@@ -299,7 +388,7 @@ fn vehicle_edit(
                         trial,
                     )
             }
-            NativeDelta::Replace(_) => false,
+            NativeDelta::Replace(_) | NativeDelta::Batch(..) => false,
         }
     {
         return None;

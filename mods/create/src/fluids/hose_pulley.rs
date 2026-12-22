@@ -10,7 +10,9 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     block_displays::BlockDisplay,
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, State, World},
+    effects::{ParticleOption, SOUND_BLOCKS},
     fluid_world::{self, FluidCell, NativeFluidPlacementSource, NativeFluidPlacementStatus},
+    resources::{RecipeCache, Resources},
 };
 
 use super::{
@@ -22,19 +24,18 @@ use super::{
     tank::TankInventory,
 };
 use crate::{
-    BLOCK_DISPLAYS, CONTENT, DIRECTIONS, FACES, StateIds, face_axis,
+    BLOCK_DISPLAYS, CONTENT, DIRECTIONS, EFFECTS, ENTITIES, FACES, RESOURCES, StateIds, TAGS,
+    face_axis,
     kinetics::{Kind, Kinetics},
     nearest_looking_direction, offset,
+    server_settings::hose_search,
 };
 
 pub const ID: &str = "create:hose_pulley";
 pub const FACINGS: [u8; 4] = [2, 5, 3, 4];
 const CAPACITY: u32 = 1_500;
 const BUCKET: u32 = 1_000;
-const RANGE: u32 = 128;
-const BLOCK_THRESHOLD: usize = 10_000;
 const SEARCHED_PER_TICK: usize = 1_024;
-const VALIDATION_TICKS: u16 = 160;
 const RPM_PER_BLOCK_PER_TICK: f32 = 512.0;
 const WORLD_FLAGS: u8 = content::UPDATE_CLIENTS | content::UPDATE_KNOWN_SHAPE;
 const CABLE_MODELS: [(&str, &str, &str); 2] = [
@@ -213,10 +214,9 @@ pub fn save_kinetics(world: World<'_>, pos: Pos, kinetic: &crate::KineticData) -
         && let Ok(bytes) = fastnbt::to_bytes(kinetic)
         && let Ok(mut updated) = fastnbt::from_bytes::<HashMap<String, Value>>(&bytes)
     {
-        updated.extend(
-            data.into_iter()
-                .filter(|(key, _)| matches!(key.as_str(), "Offset" | "Tank" | "AffectedArea")),
-        );
+        updated.extend(data.into_iter().filter(|(key, _)| {
+            matches!(key.as_str(), "Offset" | "Tank" | "AffectedArea" | "Owner")
+        }));
         smart_tank::write(world, pos, &updated)
     } else {
         false
@@ -426,8 +426,9 @@ impl AffectedArea {
         let [x1, y1, z1, x2, y2, z2, depositing] = **values else {
             return None;
         };
+        let limit = hose_search().diameter;
         let in_range = |min: i32, max: i32| {
-            min <= max && max.abs_diff(min) <= 2 * RANGE && min > i32::MIN && max < i32::MAX
+            min <= max && max.abs_diff(min) <= limit && min > i32::MIN && max < i32::MAX
         };
         (in_range(x1, x2) && in_range(y1, y2) && in_range(z1, z2)).then_some(Self {
             min: Pos {
@@ -528,7 +529,7 @@ impl Iterator for AreaScan {
     }
 }
 
-type SearchKey = (i32, u32, u32, i32, i32);
+type SearchKey = (i32, u32, u64, i32, i32);
 
 struct DrainSearch {
     root: Pos,
@@ -538,7 +539,7 @@ struct DrainSearch {
     sources: BinaryHeap<SearchKey>,
     infinite: bool,
     down: bool,
-    revalidate_in: u16,
+    revalidate_in: u32,
 }
 
 impl DrainSearch {
@@ -551,7 +552,7 @@ impl DrainSearch {
             sources: BinaryHeap::new(),
             infinite: false,
             down,
-            revalidate_in: VALIDATION_TICKS,
+            revalidate_in: hose_search().validation_ticks,
         }
     }
 
@@ -583,10 +584,15 @@ impl DrainSearch {
             }
             return;
         }
+        let limits = hose_search();
         let bottomless = self.down
-            || crate::TAGS
-                .get()
-                .is_some_and(|tags| tags.contains("fluid", "create:bottomless/allow", &self.fluid));
+            || crate::server_settings::fluid_output()
+                .bottomless_mode
+                .permits(|tag| {
+                    crate::TAGS
+                        .get()
+                        .is_some_and(|tags| tags.contains("fluid", tag, &self.fluid))
+                });
         for _ in 0..SEARCHED_PER_TICK {
             let Some((pos, distance)) = self.frontier.pop_front() else {
                 self.visited.clear();
@@ -602,7 +608,12 @@ impl DrainSearch {
                 self.sources
                     .push((pos.y, distance, distance_sq(self.root, pos), pos.x, pos.z));
             }
-            if bottomless && self.visited.len() >= BLOCK_THRESHOLD && !self.sources.is_empty() {
+            if bottomless
+                && limits
+                    .bottomless_threshold
+                    .is_some_and(|threshold| self.visited.len() >= threshold)
+                && !self.sources.is_empty()
+            {
                 self.infinite = true;
                 self.frontier.clear();
                 self.visited.clear();
@@ -610,7 +621,9 @@ impl DrainSearch {
             }
             for (side, direction) in FACES.into_iter().enumerate().skip(usize::from(!self.down)) {
                 let next = offset(pos, direction);
-                if distance_sq(self.root, next) > RANGE * RANGE || self.visited.contains(&next) {
+                if distance_sq(self.root, next) > limits.radius_squared
+                    || self.visited.contains(&next)
+                {
                     continue;
                 }
                 let Some(next_cell) = inspect(world, next) else {
@@ -629,11 +642,11 @@ impl DrainSearch {
     }
 }
 
-fn distance_sq(a: Pos, b: Pos) -> u32 {
-    a.x.abs_diff(b.x)
-        .saturating_pow(2)
-        .saturating_add(a.y.abs_diff(b.y).saturating_pow(2))
-        .saturating_add(a.z.abs_diff(b.z).saturating_pow(2))
+fn distance_sq(a: Pos, b: Pos) -> u64 {
+    u64::from(a.x.abs_diff(b.x))
+        .pow(2)
+        .saturating_add(u64::from(a.y.abs_diff(b.y)).pow(2))
+        .saturating_add(u64::from(a.z.abs_diff(b.z)).pow(2))
 }
 
 fn below(position: Pos, distance: f32) -> Pos {
@@ -737,7 +750,7 @@ struct FillSearch {
     queue: BinaryHeap<Reverse<SearchKey>>,
     queued: HashSet<Pos>,
     ready: Option<Change>,
-    revalidate_in: u16,
+    revalidate_in: u32,
     infinite: bool,
     filled: usize,
     validation: Option<DrainSearch>,
@@ -745,16 +758,18 @@ struct FillSearch {
 
 impl FillSearch {
     fn new(world: World<'_>, root: Pos, fluid: String) -> Self {
-        let validation = inspect(world, root)
-            .is_some_and(|cell| cell.fluid.as_deref() == Some(fluid.as_str()))
-            .then(|| DrainSearch::new(root, fluid.clone(), true));
+        let validation = (!crate::server_settings::fluid_output().fill_infinite
+            && hose_search().bottomless_threshold.is_some()
+            && inspect(world, root)
+                .is_some_and(|cell| cell.fluid.as_deref() == Some(fluid.as_str())))
+        .then(|| DrainSearch::new(root, fluid.clone(), true));
         Self {
             root,
             fluid,
             queue: BinaryHeap::from([Reverse((root.y, 0, 0, root.x, root.z))]),
             queued: HashSet::from([root]),
             ready: None,
-            revalidate_in: VALIDATION_TICKS,
+            revalidate_in: hose_search().validation_ticks,
             infinite: false,
             filled: 0,
             validation,
@@ -780,6 +795,7 @@ impl FillSearch {
                 return;
             }
         }
+        let limits = hose_search();
         for _ in 0..SEARCHED_PER_TICK {
             let Some(&Reverse((y, distance, _, x, z))) = self.queue.peek() else {
                 break;
@@ -804,7 +820,11 @@ impl FillSearch {
                 Some(Space::Filled) => {
                     self.queue.pop();
                     self.filled += 1;
-                    if self.filled >= BLOCK_THRESHOLD {
+                    if !crate::server_settings::fluid_output().fill_infinite
+                        && limits
+                            .bottomless_threshold
+                            .is_some_and(|threshold| self.filled >= threshold)
+                    {
                         self.infinite = true;
                         self.queue.clear();
                         self.queued.clear();
@@ -813,7 +833,7 @@ impl FillSearch {
                     for side in [0, 2, 3, 4, 5] {
                         let next = offset(position, FACES[side]);
                         let squared = distance_sq(self.root, next);
-                        if squared <= RANGE * RANGE && self.queued.insert(next) {
+                        if squared <= limits.radius_squared && self.queued.insert(next) {
                             self.queue.push(Reverse((
                                 next.y,
                                 distance + 1,
@@ -900,27 +920,139 @@ impl Change {
 enum Deposit {
     Set(Change),
     Evaporate(Pos),
-    Bottomless,
+    Discard {
+        position: Pos,
+        expected: u32,
+        placement_disabled: bool,
+    },
 }
 
 impl Deposit {
     fn apply(self, world: World<'_>) -> bool {
         match self {
             Self::Set(change) => change.apply(world),
-            Self::Bottomless => true,
-            Self::Evaporate(pos) => {
-                if let Some(effects) = crate::EFFECTS.get() {
-                    effects.play_sound(
-                        world,
-                        [f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)],
-                        "minecraft:block.fire.extinguish",
-                        moddedmc_api::effects::SOUND_BLOCKS,
-                        0.5,
-                        2.6,
-                    );
-                }
-                true
-            }
+            Self::Discard {
+                position, expected, ..
+            } => inspect(world, position).is_some_and(|cell| cell.state == expected),
+            Self::Evaporate(_) => true,
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BucketSounds {
+    fill: Option<String>,
+    empty: Option<String>,
+}
+
+static BUCKET_SOUNDS: RecipeCache<HashMap<String, BucketSounds>> = RecipeCache::new();
+
+fn bucket_sounds(resources: Resources) -> Option<HashMap<String, BucketSounds>> {
+    let mut sounds = HashMap::new();
+    for path in resources.list("fluid_transfer_sound")? {
+        let Some((namespace, name)) = path.split_once(":fluid_transfer_sound/") else {
+            continue;
+        };
+        let Some(name) = name.strip_suffix(".json") else {
+            continue;
+        };
+        let Some(bytes) = resources.read(&path) else {
+            continue;
+        };
+        if let Ok(actions) = serde_json::from_slice(&bytes) {
+            sounds.insert(format!("{namespace}:{name}"), actions);
+        }
+    }
+    Some(sounds)
+}
+
+fn valid_sound(id: &str) -> bool {
+    id.len() <= 256
+        && id.split_once(':').is_some_and(|(namespace, path)| {
+            let literal =
+                |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
+            !namespace.is_empty()
+                && namespace.bytes().all(literal)
+                && !path.is_empty()
+                && path.bytes().all(|b| literal(b) || b == b'/')
+        })
+}
+
+fn random_float() -> f32 {
+    crate::belt_inventory::next_int(1 << 24) as f32 / (1 << 24) as f32
+}
+
+fn transfer_effect(world: World<'_>, position: Pos, fluid: &str, pulling: bool, evaporates: bool) {
+    let Some(effects) = EFFECTS.get() else { return };
+    let original = RESOURCES
+        .get()
+        .and_then(|&resources| BUCKET_SOUNDS.current(resources, bucket_sounds));
+    let custom = original
+        .as_ref()
+        .and_then(|(_, sources)| sources.get(fluid))
+        .and_then(|sounds| if pulling { &sounds.fill } else { &sounds.empty }.as_deref())
+        .filter(|id| valid_sound(id));
+    let lava = fluid == "minecraft:lava"
+        || TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("fluid", "minecraft:lava", fluid));
+    let fallback = match (pulling, lava) {
+        (true, true) => "minecraft:item.bucket.fill_lava",
+        (false, true) => "minecraft:item.bucket.empty_lava",
+        (true, false) => "minecraft:item.bucket.fill",
+        (false, false) => "minecraft:item.bucket.empty",
+    };
+    let cell = [position.x, position.y, position.z].map(f64::from);
+    let center = cell.map(|component| component + 0.5);
+    effects.play_sound(
+        world,
+        center,
+        custom.unwrap_or(fallback),
+        SOUND_BLOCKS,
+        0.3,
+        1.0,
+    );
+    if evaporates {
+        let pitch = 2.6 + (random_float() - random_float()) * 0.8;
+        effects.play_sound(
+            world,
+            cell,
+            "minecraft:block.fire.extinguish",
+            SOUND_BLOCKS,
+            0.5,
+            pitch,
+        );
+    }
+    let (Some(entities), Some(state)) = (ENTITIES.get(), source_block_state(fluid)) else {
+        return;
+    };
+    // FluidSplashPacket goes only to nearby players. Each original block
+    // particle uses its uniformly random offset as outward motion too.
+    for id in entities.players(world) {
+        if entities.with_entity(world, id, |player| {
+            player.view().is_some_and(|view| {
+                (0..3)
+                    .map(|axis| (view.position[axis] - center[axis]).powi(2))
+                    .sum::<f64>()
+                    <= 100.0
+            })
+        }) != Some(true)
+        {
+            continue;
+        }
+        for _ in 0..20 {
+            let delta: [f64; 3] = std::array::from_fn(|_| f64::from((random_float() - 0.5) * 0.5));
+            effects.particles_with_options(
+                world,
+                "minecraft:block",
+                std::array::from_fn(|axis| center[axis] + delta[axis]),
+                delta,
+                1.0,
+                0,
+                ParticleOption::Block(state),
+                Some(id),
+            );
         }
     }
 }
@@ -945,10 +1077,17 @@ fn source_block_state(id: &str) -> Option<u32> {
     content.state(&format!("{}[level=0]", native.block))
 }
 
+struct Draw {
+    position: Pos,
+    fluid: String,
+    bottomless: bool,
+}
+
 pub(super) struct HoseTransfer {
     position: Pos,
     before: TankInventory,
     pull: Option<Change>,
+    draw: Option<Draw>,
     deposit: Option<Deposit>,
 }
 
@@ -965,6 +1104,7 @@ impl HoseTransfer {
         let before = load_tank(world, position)?;
         let mut available = before.clone();
         let mut pull = None;
+        let mut draw = None;
         if before.amount() < BUCKET
             && let Some((fluid, source, infinite)) =
                 pulley.and_then(|pulley| pulley.available(world))
@@ -987,13 +1127,24 @@ impl HoseTransfer {
                     drops: false,
                 });
             }
-            available.fill(&fluid, false);
+            if available.fill(&fluid, false) > 0 {
+                draw = Some(Draw {
+                    position: if infinite {
+                        pulley?.root(position)
+                    } else {
+                        source
+                    },
+                    fluid: fluid.id,
+                    bottomless: infinite,
+                });
+            }
         }
         Some((
             Self {
                 position,
                 before,
                 pull,
+                draw,
                 deposit: None,
             },
             available,
@@ -1019,6 +1170,14 @@ impl HoseTransfer {
             if fluid.id == "minecraft:water" && fluids()?.water_evaporates(world, root) {
                 return Some(Deposit::Evaporate(root));
             }
+            let policy = crate::server_settings::fluid_output();
+            if !policy.hose_placement {
+                return Some(Deposit::Discard {
+                    position: root,
+                    expected: inspect(world, root)?.state,
+                    placement_disabled: true,
+                });
+            }
             if pulley
                 .fill
                 .as_ref()
@@ -1027,9 +1186,15 @@ impl HoseTransfer {
                 pulley.fill = Some(FillSearch::new(world, root, fluid.id.clone()));
             }
             let search = pulley.fill.as_ref()?;
-            if search.infinite && inspect(world, root)?.fluid.as_deref() == Some(fluid.id.as_str())
-            {
-                return Some(Deposit::Bottomless);
+            if search.infinite {
+                let cell = inspect(world, root)?;
+                return (cell.fluid.as_deref() == Some(fluid.id.as_str())).then_some(
+                    Deposit::Discard {
+                        position: root,
+                        expected: cell.state,
+                        placement_disabled: false,
+                    },
+                );
             }
             let change = search.ready?;
             if !is_vanilla_liquid(&fluid.id) {
@@ -1059,6 +1224,7 @@ impl HoseTransfer {
                 position,
                 before,
                 pull: None,
+                draw: None,
                 deposit,
             },
             tank,
@@ -1110,6 +1276,42 @@ impl HoseTransfer {
         }
         if let Some(reset) = reset {
             pulleys.reset(reset);
+        }
+        if let Some(draw) = &self.draw {
+            transfer_effect(world, draw.position, &draw.fluid, true, false);
+        }
+        if let (Some(deposit), Some(fluid)) = (deposit, tank.fluid()) {
+            let (position, evaporates) = match deposit {
+                Deposit::Set(change) => (change.position, false),
+                Deposit::Discard { position, .. } => (position, false),
+                Deposit::Evaporate(position) => (position, true),
+            };
+            transfer_effect(world, position, &fluid.id, false, evaporates);
+        }
+        // Saving a newly drawn source commits it to the hose even if a later
+        // destination rejects its share and that fluid is returned here.
+        if let Some(placer) = crate::advancements::owner(&data) {
+            if self.draw.is_some()
+                || matches!(
+                    deposit,
+                    Some(
+                        Deposit::Set(_)
+                            | Deposit::Discard {
+                                placement_disabled: true,
+                                ..
+                            }
+                    )
+                )
+            {
+                crate::advancements::award(world, placer, "create:hose_pulley");
+            }
+            if self
+                .draw
+                .as_ref()
+                .is_some_and(|draw| draw.bottomless && draw.fluid == "minecraft:lava")
+            {
+                crate::advancements::award(world, placer, "create:hose_pulley_lava");
+            }
         }
         true
     }

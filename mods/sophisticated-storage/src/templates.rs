@@ -206,6 +206,7 @@ fn selected(book: &Presets, key: &Choice, inventory: &Inventory) -> Option<Perso
     } = key
     {
         let template = sophisticated_template_data::get(*generation, *index)?;
+        template.has_slot_settings().then_some(())?;
         PersonalPreset::from_datapack(inventory, &template)
     } else {
         lookup(book, key).cloned()
@@ -271,7 +272,13 @@ fn draw(
         Panel::List(list) => {
             let offset = list.saturating_mul(NAMED);
             let pack = sophisticated_template_data::current();
-            let total = book.named.len() + pack.as_ref().map_or(0, |(_, entries)| entries.len());
+            let total = book.named.len()
+                + pack.as_ref().map_or(0, |(_, entries)| {
+                    entries
+                        .iter()
+                        .filter(|entry| entry.template.has_slot_settings())
+                        .count()
+                });
             active.more = total.saturating_sub(offset) > NAMED;
             button!(
                 BACK,
@@ -312,6 +319,7 @@ fn draw(
                     entries
                         .iter()
                         .enumerate()
+                        .filter(|(_, entry)| entry.template.has_slot_settings())
                         .map(|(index, entry)| Choice::Pack {
                             generation: *generation,
                             index,

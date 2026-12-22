@@ -1,0 +1,32 @@
+{
+  "criteria": {
+    "raygun": {
+      "conditions": {
+        "items": [
+          {
+            "count": {
+              "max": 64,
+              "min": 8
+            },
+            "items": [
+              "alexscaves:nuclear_furnace_component"
+            ]
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "description": {
+      "translate": "advancements.alexscaves.nuclear_furnace_component.desc"
+    },
+    "icon": {
+      "id": "alexscaves:nuclear_furnace_component"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.nuclear_furnace_component.title"
+    }
+  },
+  "parent": "alexscaves:alexscaves/defeat_brainiac"
+}

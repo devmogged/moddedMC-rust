@@ -59,6 +59,7 @@ mod nether_spikes;
 mod obsidian_plate;
 mod oddities;
 mod paper_decor;
+mod parrot_eggs;
 mod petals;
 mod pig_litters;
 mod pistons_move_tile_entities;
@@ -516,6 +517,7 @@ impl Mod for Quark {
         slime_bucket::require(content)?;
         seed_pouch::require(content)?;
         animal_interactions::require(content)?;
+        parrot_eggs::require(content)?;
         if poison_potato::enabled() || slime_bucket::enabled() || animal_interactions::enabled() {
             use moddedmc_api::interaction::{self, InteractionExtension};
             interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
@@ -730,12 +732,18 @@ impl Mod for Quark {
                 })?;
         }
         ancient_fruit::register(registry)?;
-        if bottled_cloud::active() || ancient_fruit::active() || mob_catalogue::soul_bead::active()
+        parrot_eggs::register(registry)?;
+        if bottled_cloud::active()
+            || ancient_fruit::active()
+            || mob_catalogue::soul_bead::active()
+            || parrot_eggs::active()
         {
             moddedmc_api::interaction::require()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
                 .on_item_use_stages(registry, |context, ticks| {
-                    if context.item == mob_catalogue::soul_bead::ID {
+                    if let Some(variant) = parrot_eggs::variant(context.item) {
+                        parrot_eggs::use_item(context, variant)
+                    } else if context.item == mob_catalogue::soul_bead::ID {
                         mob_catalogue::soul_bead::use_item(context)
                     } else if bottled_cloud::is_item(context.item) {
                         bottled_cloud::place(context)

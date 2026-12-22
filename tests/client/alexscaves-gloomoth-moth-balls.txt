@@ -1,0 +1,60 @@
+# Pay for the released five-ball repellent in genuine Survival.
+seed 12345
+area -8 145 -8 15 160 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill -8 149 -8 15 149 8 minecraft:smooth_stone
+cmd fill -8 150 -8 15 160 8 minecraft:air
+cmd setblock 0 150 0 minecraft:campfire[lit=true]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient -0.5 150 3.25 180 0
+client wait_position {"pos":[-0.5,150,3.25],"tolerance":0.2}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 90 0 true
+cmd item replace entity TestClient hotbar.0 with alexscaves:moth_ball 5
+client hotbar_select {"slot":0}
+client look_at {"pos":[-0.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,149,0]}
+client-step 12 use {"ticks":1}
+cmd execute if block -1 150 0 alexscaves:moth_ball[balls=1,waterlogged=false]
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:0b}].count
+expect data: 4$
+cmd summon alexscaves:gloomoth 4.5 150 0.5 {PersistenceRequired:1b,Tags:["stock_weak_ball"]}
+tick 112
+cmd execute if entity @e[tag=stock_weak_ball,nbt={NoGravity:1b}] if block 0 150 0 minecraft:campfire[lit=true]
+expect ^Test passed$
+cmd kill @e[tag=stock_weak_ball]
+client look_at {"pos":[-0.5,150.12,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 12 use {"ticks":1}
+client-step 12 use {"ticks":1}
+client-step 12 use {"ticks":1}
+client-step 12 use {"ticks":1}
+cmd execute if block -1 150 0 alexscaves:moth_ball[balls=5,waterlogged=false] unless data entity TestClient Inventory[{id:"alexscaves:moth_ball"}]
+expect ^Test passed$
+client screenshot {"name":"paid-five-moth-balls"}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_shovel
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.24,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+cmd execute if block 0 150 0 minecraft:campfire[lit=false]
+expect ^Test passed$
+# With the rival dark, only the paid strong pile can start this directed flight.
+cmd summon alexscaves:gloomoth 4.5 150 0.5 {PersistenceRequired:1b,Tags:["stock_strong_ball"]}
+tick 66
+cmd data get entity @e[tag=stock_strong_ball,limit=1] Pos[0]
+expect following entity data: (?:[5-9]|[1-9][0-9])(?:\.[0-9]+)?d$
+cmd execute if entity @e[tag=stock_strong_ball,nbt={NoGravity:1b}] if block -1 150 0 alexscaves:moth_ball[balls=5,waterlogged=false]
+expect ^Test passed$
+cmd execute at TestClient run tp TestClient ~ ~ ~ facing entity @e[tag=stock_strong_ball,limit=1] eyes
+client screenshot {"name":"moth-flees-the-paid-stack"}
+client assert_no_render_errors
+stop

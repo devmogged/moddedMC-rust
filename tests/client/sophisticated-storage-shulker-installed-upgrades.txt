@@ -1,0 +1,107 @@
+# A visitor sees manual Shulker deposits in an upgraded Chest while its hopper filter still blocks the same cargo.
+seed 2720
+area -6 145 -6 12 158 6
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-shulker-installed-upgrades/shulker.json sophisticated-storage/shulker.json
+start
+cmd difficulty peaceful
+cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
+cmd fill -6 149 -6 12 155 6 minecraft:air
+cmd setblock 0 149 0 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+bot join Carrier
+cmd gamemode survival Carrier
+cmd tp Carrier 0.5 149 -1.5 0 28
+bot Carrier await-teleport
+cmd item replace entity Carrier hotbar.7 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={PaidRoad:705,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:diamond",count:1}}}}]
+bot Carrier hotbar 7
+bot Carrier use 0 149 0 north
+tick 20
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{PaidRoad:705}}}] unless data entity Carrier Inventory[{id:"sophisticatedstorage:advanced_filter_upgrade"}]
+expect ^Test passed$
+cmd setblock 0 150 0 minecraft:hopper[facing=down]
+cmd item replace block 0 150 0 container.0 with minecraft:gold_ingot[minecraft:custom_data={HopperControl:706}] 2
+tick 65
+cmd execute if data block 0 150 0 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{HopperControl:706}}}] unless data block 0 149 0 Items[0]
+expect ^Test passed$
+cmd item replace entity Carrier hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Paid member",minecraft:custom_data={HeldKey:611}]
+cmd item replace entity Carrier hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Travel box",minecraft:custom_data={HeldShell:612}]
+cmd item replace entity Carrier hotbar.6 with minecraft:diamond[minecraft:custom_data={HeldBank:610}] 7
+bot Carrier hotbar 8
+bot Carrier use 0 149 0 north
+tick 12
+bot Carrier inventory-click 0 swap-6
+tick 12
+bot Carrier expect slot 0 minecraft:diamond 7
+cmd execute if data block 0 149 0 Items[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{HeldBank:610}}}] unless data entity Carrier Inventory[{id:"minecraft:diamond"}]
+expect ^Test passed$
+bot Carrier inventory-close
+tick 8
+bot Carrier hotbar 0
+bot Carrier use 0 149 0 north
+tick 16
+cmd execute if data entity Carrier Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+bot Carrier inventory-click 36 left
+tick 8
+bot Carrier inventory-click 38 right
+tick 16
+cmd execute if data entity Carrier Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{HeldShell:612}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity Carrier Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+
+cmd tp Carrier 3.5 149 -1.5 0 28
+bot Carrier await-teleport
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+
+cmd item replace entity Carrier hotbar.4 with minecraft:gold_ingot[minecraft:custom_name="Road deposit",minecraft:custom_data={CarriedDeposit:631}] 4
+bot Carrier inventory-click 40 left
+tick 8
+bot Carrier inventory-click 38 right
+tick 16
+cmd execute if data entity Carrier Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity Carrier Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity Carrier Inventory[{id:"minecraft:gold_ingot"}]
+expect ^Test passed$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"Road deposit"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 16 slot_click {"slot":69,"button":0}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{CarriedDeposit:631}}}] unless data entity Carrier Inventory[{id:"minecraft:gold_ingot"}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{CarriedDeposit:631}}}]
+expect ^Test passed$
+cmd execute if data block 0 150 0 Items[{id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{HopperControl:706}}}] unless data block 0 149 0 Items[0]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

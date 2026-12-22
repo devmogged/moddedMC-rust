@@ -1,0 +1,59 @@
+# A normal carriage carries a real private Dropper and a separate matching cargo supply.
+# -Seed 1798331571088510095 (real terrain clearing produces native plant drops)
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+steps create-track-and-bogey
+# Clearing generated terrain for the test track can uproot native vegetation.
+# Clear only pre-existing terrain drops before any parcel or water is loaded.
+cmd kill @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:wheat_seeds"}}]
+cmd kill @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12,nbt={Item:{id:"minecraft:closed_eyeblossom"}}]
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12]
+steps create-carriage-paid-parcels
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot hotbar 0
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 22 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2450 103 2452 minecraft:oak_slab[type=bottom,waterlogged=true]
+await-cmd 8 ^Test passed$ && execute if block 2449 103 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+await-cmd 7 \bcorrect_trackside_receivers_paid$ && execute if data block 2448 102 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2442 102 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} unless data block 2445 102 2452 Items[{id:"minecraft:copper_ingot"}] unless entity @e[type=minecraft:item,x=2445.5,y=102.5,z=2452.5,distance=..4] run say correct_trackside_receivers_paid
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2450 103 2452 minecraft:oak_slab[type=bottom,waterlogged=true] if block 2449 103 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+await-cmd 7 \bdelivery_survived_cold$ && execute if data block 2448 102 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2442 102 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} unless data block 2445 102 2452 Items[{id:"minecraft:copper_ingot"}] run say delivery_survived_cold
+# Cold receiver and paid input accounting: reclaim the schedule, then land the
+# real captured blocks instead of granting a replacement Dropper at the depot.
+bot hotbar 8
+bot input sneak
+wait 0.5
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 \bfree_hand_for_unloading$ && execute unless data entity tester Inventory[{Slot:7b}] run say free_hand_for_unloading
+bot hotbar 7
+wait 0.5
+bot use 2440 100 2450
+await-cmd 10 ^Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+bot input none
+await-cmd 8 \bpaid_cargo_unloaded$ && execute if block 2440 102 2451 minecraft:dropper[facing=south] if data block 2440 102 2451 {Items:[{Slot:4b,id:"minecraft:copper_ingot",count:10,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2440 104 2450 {Items:[{Slot:1b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{OtherParcel:84}}}]} unless data block 2440 104 2450 Items[{Slot:0b}] if block 2440 103 2451 minecraft:dispenser[facing=south] if data block 2440 103 2451 {Items:[{Slot:6b,id:"minecraft:bucket",count:1}]} unless data block 2440 103 2451 Items[{id:"minecraft:water_bucket"}] run say paid_cargo_unloaded
+# Seven recipients each kept one. The full Dropper, Crafter and both unopened double chests refused: no
+# missing 18th ingot, no spill, ten marked copies restored in the paid slot.
+await-cmd 8 \ball_seven_receivers_paid$ && execute if data block 2450 102 2452 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2449 102 2452 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2448 102 2452 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if block 2447 102 2452 minecraft:crafter unless data block 2447 102 2452 Items[{id:"minecraft:copper_ingot"}] unless data block 2446 102 2452 Items[0] unless data block 2444 102 2452 Items[0] if data block 2443 102 2452 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2442 102 2452 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2441 102 2452 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2440 102 2452 {Items:[{Slot:0b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainParcel:71}}}]} run say all_seven_receivers_paid
+await-cmd 8 \bseven_receivers_and_no_spill$ && execute unless entity @e[type=minecraft:item,x=2445,y=102,z=2452,distance=..12] run say seven_receivers_and_no_spill
+await-cmd 8 \bnever_unsealed_on_visit$ && execute if block 2446 102 2452 minecraft:chest[type=left] if block 2446 102 2453 minecraft:chest[type=right] if data block 2446 102 2453 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:617L} if block 2444 102 2452 minecraft:trapped_chest[type=right] if block 2444 102 2453 minecraft:trapped_chest[type=left] if data block 2444 102 2453 {LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:731L} run say never_unsealed_on_visit
+bot quit
+stop
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error:

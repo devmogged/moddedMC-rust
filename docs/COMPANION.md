@@ -296,7 +296,7 @@ The host uses the generated stock pack's file list. A manifest contains `pack_ve
 
 The game status JSON advertises `moddedmc: {"protocol": 1, "pack_url": "...", "manifest_sha256": "..."}` when a catalog exists. Replace `{host}` in the URL with the game handshake host, bracketed for IPv6. Fetch `manifest-<sha256>.json` and `assets/<sha256>` relative to the ZIP URL. All three routes use the same pack listener. When `MODDEDMC_PACK_URL` points to a proxy, forward the manifest and blob routes alongside the ZIP. The status request and pack routes need no device-agent access.
 
-The companion caches `<gameDir>/moddedmc/manifest-<sha256>.json` and `<gameDir>/moddedmc/assets/<sha256>`. It verifies hashes and lengths before using cache entries or publishing replacements. The manifest is limited to 2 MiB and 10,000 paths. Each asset is limited to 8 MiB and the total to 256 MiB. The companion uses verified blobs to assemble the pack locally on vanilla's pack download worker, after vanilla's pack consent. An invalid or missing blob that cannot be repaired fails the required pack load.
+The companion caches `<gameDir>/moddedmc/manifest-<sha256>.json` and `<gameDir>/moddedmc/assets/<sha256>`. It verifies hashes and lengths before using cache entries or publishing replacements. In current source builds, hashed manifests are limited to 24 MiB and 120,000 paths, individual assets to 8 MiB, and the sum of asset sizes to 256 MiB. The companion uses verified blobs to assemble the pack locally on vanilla's pack download worker, after vanilla's pack consent. An invalid or missing blob that cannot be repaired fails the required pack load.
 
 When hashed delivery is unavailable (for example, the pack exceeds the manifest limits), the host can negotiate ZIP assets with a supporting companion instead. Minecraft downloads and verifies the ordinary resource-pack ZIP; the companion loads its catalogs from that same verified file only when its offered SHA-1 matches the negotiated hash. The host prefers hashed assets when both sides support them. Clients without the ZIP capability retain the previous negotiation behavior.
 
@@ -1020,6 +1020,15 @@ The verified pack can include `assets/moddedmc/moddedmc/scaffolding.json`. Each 
 
 The verified pack can include `assets/moddedmc/moddedmc/sliding_door_shapes.json`. Each numerical door wire-state ID maps to collision and outline boxes in block-local units. Each box lists minimum X, Y and Z followed by maximum X, Y and Z. Coordinates can span from -1 to 2 for doors that extend into adjacent blocks. An empty box list keeps the wire state's vanilla shape and still makes that state eligible for mounted use. The companion applies those boxes only to the listed door states and checks neighboring cells for a selection hit. The mapping belongs to the current connection.
 
+## Use on Note Block carriers
+
+On a negotiated pre-use server, the companion reads the verified server pack's
+Note Block variants. A non-default state with a mod model may be a rendering
+carrier rather than a playable Note Block. The client skips only that carrier's
+vanilla tuning prediction, so normal item use can fall through to the offhand.
+The server still receives the main-hand request first and decides which use
+consumes the click. Vanilla note models and other carrier families are unchanged.
+
 ## Trapdoor shapes and textures
 
 The verified pack can include `assets/moddedmc/moddedmc/trapdoors.json`, an array of trapdoor carrier state IDs. The companion uses these IDs to let the server handle hand toggles and to hide the shared faces of matching trapdoors. The carrier's `powered` value selects the trapdoor material. The server keeps redstone power separately.
@@ -1102,10 +1111,15 @@ Keep each file within 512 KiB and each patch within 16 KiB. Custom data is an ob
 
 Capability bit 32 negotiates position-specific logical block shapes.
 The verified pack's `assets/moddedmc/moddedmc/logical_block_shapes.json`
-contains a deduplicated `shapes` array of outline/collision box pairs and
+contains a deduplicated `shapes` array of outline/collision definitions and
 a `states` object mapping logical state IDs to [wire carrier ID, shape index].
 Empty collision lists are distinct from nonempty selection outlines. This
 extends the existing full-cube carrier fallback without reserving wire IDs.
+An optional `player_collision` list overrides collision only for a real
+player entity's movement context at the same logical state and wire carrier.
+An empty list means pass-through for that context; absent means the normal
+collision. Non-player, context-free, support, visual and selection queries
+retain their previous shapes. Older companions ignore the optional list.
 An optional `hidden_carriers` object maps logical wall states to their wire
 carrier IDs. Native wall overlays replace terrain quads only at matching
 logical positions; vanilla walls, collision and waterlogging are unchanged.
@@ -1147,9 +1161,9 @@ positions in the same local index order. A replacement clears positions not
 covered by a run. The server can still use version 1 for sparse replacements,
 and all deltas use version 1. Clients negotiating only bit 32 receive version 1.
 
-The selection and collision overrides are deliberately separate. This
-protocol carries registered static shape data; entity-dependent collision
-policies remain authoritative on the server.
+The selection and collision overrides are deliberately separate. The optional
+player list predicts one registered server shape; server-side contextual
+collision remains authoritative and the logical state packets are unchanged.
 
 Add renderer capabilities to the configuration answer and carry the negotiated flags into play. Send versioned per-pack definitions and connection-local slot mappings. Keep the stock carrier path until a connection has accepted the relevant definitions. Kinetic rendering needs position, axis, signed RPM and a tick reference. Animated displays already use the item model ID and the server resource pack for rig delivery.
 
@@ -1194,6 +1208,15 @@ every action. Scroll detents use the same action rate limit as key presses.
 The chase and sight camera modes show a fading control guide with the
 player's actual key names. The sight mode hides first-person hands while
 aiming.
+
+The invisible mount can carry its own scope instead of spawning another
+display. A scope with `moddedmc:mount_scroll_mode: "always"` and registered
+up/down actions captures each nonzero wheel detent without holding use.
+Detents stay ordered and only the rider in the controlling seat sees the
+instruments. The Create cab samples live speed and direction and keeps the
+authoritative throttle on the train. Players can supply the original
+`create:textures/gui/widgets.png` in a local resource pack; the public
+pack uses its own fallback shapes and does not redistribute that texture.
 
 ## Patterned cloth on item displays
 

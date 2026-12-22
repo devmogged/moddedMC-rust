@@ -11,7 +11,7 @@ export function classify(paths) {
     // Changes to CI itself must exercise every workspace.
     if (/^\.github\/(scripts\/ci-changes\.|workflows\/ci\.yml$)/.test(path)) return full();
     if (/\.md$/i.test(path) || /^(docs\/|\.github\/)/.test(path)) continue;
-    if (/^(companion\/|client-testkit\/|api\/|engine\/moddedmc-host\/src\/(?:companion(?:\/|\.rs$)|content_pack\.rs$))/.test(path)) {
+    if (/^(companion\/|client-testkit\/|api\/|engine\/moddedmc-host\/src\/(?:companion|content_pack)(?:\/|\.rs$))/.test(path)) {
       gates.client_java = true;
     }
     if (/^(companion\/|client-testkit\/)/.test(path)) continue;

@@ -10,17 +10,16 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     entities::{self, Entity},
     equipment::SpawnRandom,
-    mob_ai,
     mobs::{self, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 
 use crate::{
     CONTENT,
+    corrodent::ID as CORRODENT,
     underzealot::{GLOOMOTH, ID as UNDERZEALOT, VESPER},
 };
 
 const BIOME: &str = "alexscaves:forlorn_hollows";
-const CORRODENT: &str = "alexscaves:corrodent";
 const VESPER_CEILING: &str = "alexscaves:vesper_birth_ceiling";
 const DOWN: u8 = 0;
 const POOL: [Spawn<'_>; 4] = [
@@ -227,6 +226,12 @@ pub(crate) fn vesper_is_roosting(vesper: Entity<'_>) -> bool {
     vesper_ceiling(vesper).is_some()
 }
 
+pub(crate) fn clear_vesper_roost(vesper: Entity<'_>) {
+    if vesper_is_roosting(vesper) {
+        vesper.set_opaque_data(VESPER_CEILING, &[]);
+    }
+}
+
 pub(crate) fn maintain_vesper_roost(world: World<'_>, vesper: Entity<'_>) {
     let Some(anchor) = vesper_ceiling(vesper) else {
         return;
@@ -235,7 +240,6 @@ pub(crate) fn maintain_vesper_roost(world: World<'_>, vesper: Entity<'_>) {
         return;
     };
     let mounted = vesper.vehicle().is_some();
-    let combat = mob_ai::require().is_ok_and(|ai| ai.target(vesper).is_some());
     // The original validates posAbove(), not the initial spawn block. If an
     // actor gets bumped under another ceiling, do not hold it to empty air.
     let above = Pos {
@@ -250,8 +254,11 @@ pub(crate) fn maintain_vesper_roost(world: World<'_>, vesper: Entity<'_>) {
                 .checked_sub(offset)
                 .is_some_and(|y| is_air(world, Pos { y, ..above }) == Some(true))
         });
-    if mounted || combat || !valid {
-        vesper.set_opaque_data(VESPER_CEILING, &[]);
+    if mounted || !valid {
+        clear_vesper_roost(vesper);
+        if let Ok(mobs) = mobs::require() {
+            mobs.set_no_gravity(vesper, false);
+        }
         return;
     }
     if anchor != above {

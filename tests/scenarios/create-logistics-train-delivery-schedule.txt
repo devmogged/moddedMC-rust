@@ -75,7 +75,7 @@ bot use 2440 100 2450
 wait 0.5
 bot use 2441 99 2451 up
 await-cmd 8 block data:.*relative_pos: \[I; -1, 0, -1\].*create:train_station && data get block 2441 100 2451 Target
-cmd data merge block 2441 100 2451 {AddressFilter:"Destination",Inventory:{Size:18,Items:[{Slot:3,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Return",package_contents:[{slot:0,item:{id:"minecraft:lapis_lazuli",count:9}}]}}}}]}}
+cmd data merge block 2441 100 2451 {AddressFilter:"Closed for repairs",Inventory:{Size:18,Items:[{Slot:3,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Return",package_contents:[{slot:0,item:{id:"minecraft:lapis_lazuli",count:9}}]}}}}]}}
 cmd tp tester 2451.5 101 2447.5 90 35
 wait 1
 cmd item replace entity tester weapon.mainhand with minecraft:air
@@ -115,6 +115,7 @@ await-cmd 12 block data: \[\{Slot: 1,.*Origin.*count: 11.*minecraft:emerald && d
 await-cmd 8 ^Test passed && execute if block 2451 101 2449 minecraft:air
 bot input none
 cmd tp tester 2451.5 101 2451.5 180 35
+cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with create:schedule 1
 wait 0.75
 bot use-item main
@@ -122,7 +123,13 @@ wait 0.5
 bot click-label Deliver Package
 await 5 Mail schedule saved
 bot use 2451 100 2450
-await 5 Package delivery schedule
+await-all 12 Package delivery schedule && ^\[bot\] chat: (?=.*create\.train\.status\.no_package_target)(?=.*Destination).*
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Package delivery schedule$ && station 2451 100 2450
+# The paid 17-diamond parcel has no matching Postbox yet. Changing the live
+# receiver, not forging a new package or paying again, admits the same trip.
+cmd data merge block 2441 100 2451 {AddressFilter:"Destination"}
+await 12 create\.train\.status\.navigation_success
 await-cmd 3 block data: \[\{Slot: 3,.*Return.*count: 9.*minecraft:lapis_lazuli && data get block 2441 100 2451 Inventory.Items
 bot quit
 stop
@@ -147,6 +154,11 @@ bot input sneak
 wait 0.5
 bot use 2440 100 2450
 await 5 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+# The paid item now really lives in the first empty hotbar slot. Keep it;
+# disassembly is the separate, ordinary empty-hand action.
+bot hotbar 7
+await-cmd 8 empty_disassembly_hand$ && execute unless data entity tester SelectedItem run say empty_disassembly_hand
 bot use 2440 100 2450
 await-cmd 8 ^Test passed && execute if block 2441 101 2449 minecraft:chest[type=single]
 await-cmd 8 minecraft:iron_ingot && data get block 2441 101 2449 Items[{Slot:0b}].id

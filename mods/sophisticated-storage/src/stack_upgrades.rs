@@ -291,6 +291,25 @@ pub(crate) fn installed(data: &Compound) -> &[Value] {
     }
 }
 
+/// A moved shelf must be an actual list of singleton upgrade stacks. Unlike a
+/// display reader, enrollment must not treat an unrecognized shelf as empty.
+pub(crate) fn movable_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
+    if !matches!(data.get(INSTALLED), None | Some(Value::List(_))) {
+        return None;
+    }
+    let slots = read_slots(data, size)?;
+    slots
+        .iter()
+        .flatten()
+        .all(|stack| matches!(stack.get("count"), Some(Value::Int(1))))
+        .then_some(slots)
+}
+
+/// Move only the real paid upgrades; keep the physical shell's tier/slot count.
+pub(crate) fn clear_installed(data: &mut Compound) {
+    data.remove(INSTALLED);
+}
+
 pub(crate) fn read_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
     let mut result = vec![None; size];
     for (index, value) in installed(data).iter().enumerate() {
@@ -371,7 +390,8 @@ fn supported_menu(stack: &Compound) -> bool {
 pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
     decode_stack(bytes).as_ref().is_some_and(|stack| {
         if view.compression {
-            factor(stack).is_some() || crate::compression::accepts(view, stack)
+            crate::compression::accepts_beside_partition(stack)
+                || crate::compression::accepts(view, stack)
         } else {
             supported(stack) || crate::compression::accepts(view, stack)
         }

@@ -1,0 +1,98 @@
+# Real Survival Arm forwards one addressed Re-Packager output into a normal Packager.
+# Do not extract the box while the unpacking target is missing; retain its exact mark across restart.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2050.5 101 2015.5
+await-cmd 22 ^Test passed$ && execute if loaded 2045 99 2008 if loaded 2057 104 2018
+cmd fill 2045 100 2008 2057 106 2018 minecraft:air
+cmd fill 2045 99 2008 2057 99 2018 minecraft:smooth_stone
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2048 100 2012 minecraft:barrel[facing=north,open=false]
+cmd setblock 2048 100 2013 create:repackager[facing=south,powered=false]
+cmd setblock 2053 100 2013 create:packager[facing=south,powered=false]
+cmd setblock 2055 100 2012 create:depot
+cmd item replace block 2048 100 2012 container.0 with create:cardboard_package_12x12[minecraft:custom_data={"create:package":{package_address:"Bakery",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11,components:{"minecraft:custom_data":{ArmMail:17}}}}]}}]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+cmd tp tester 2048.5 100 2015.5 180 26
+await 8 \[bot\] teleported to .*2048\.5.*2015\.5
+bot look-at 2048.5 100.50 2013.8
+wait 0.4
+bot use 2048 100 2013 south
+await 8 Take items here
+cmd tp tester 2053.5 100 2015.5 180 30
+await 8 \[bot\] teleported to .*2053\.5.*2015\.5
+bot look-at 2053.5 100.50 2013.8
+wait 0.4
+bot use 2053 100 2013 south
+await 8 Take items here
+wait 0.5
+bot use 2053 100 2013 south
+await 8 Deposit items here
+bot look-at 2055.5 100.80 2012.5
+wait 0.4
+bot use 2055 100 2012 up
+await 8 Take items here
+cmd tp tester 2050.5 100 2014.5 180 38
+await 8 \[bot\] teleported to .*2050\.5.*2014\.5
+bot look-at 2050.5 99.99 2012.5
+wait 0.4
+bot use 2050 99 2012 up
+await 8 create\.mechanical_arm\.points_outside_range
+await-cmd 10 ^Test passed$ && execute if data block 2050 100 2012 Arm.InteractionPoints[{kind:"packager",take:1b,pos:[-2,0,1]}] if data block 2050 100 2012 Arm.InteractionPoints[{kind:"packager",take:0b,pos:[3,0,1]}] unless data block 2050 100 2012 Arm.InteractionPoints[{pos:[5,0,0]}]
+cmd kinetics 2049 99 2012 128
+cmd setblock 2047 100 2013 minecraft:redstone_block
+await-cmd 18 ^2048, 100, 2013 has the following block data: "Bakery"$ && execute if data block 2048 100 2013 {AnimationTicks:0} unless data block 2048 100 2012 Items[{Slot:0b}] unless data block 2050 100 2012 Arm.HeldItem run data get block 2048 100 2013 HeldBox.components."minecraft:custom_data"."create:package".package_address
+wait 2
+await-cmd 8 ^2048, 100, 2013 has the following block data: 17$ && execute unless data block 2053 100 2013 PendingBox run data get block 2048 100 2013 HeldBox.components."minecraft:custom_data"."create:package".package_contents[0].item.components."minecraft:custom_data".ArmMail
+cmd setblock 2047 100 2013 minecraft:air
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 10 ^2048, 100, 2013 has the following block data: "Bakery"$ && data get block 2048 100 2013 HeldBox.components."minecraft:custom_data"."create:package".package_address
+cmd setblock 2053 100 2012 minecraft:barrel[facing=north,open=false]
+cmd kinetics 2049 99 2012 128
+await-cmd 25 ^2053, 100, 2012 has the following block data: 17$ && execute unless data block 2048 100 2013 HeldBox unless data block 2050 100 2012 Arm.HeldItem unless data block 2053 100 2013 PendingBox if data block 2053 100 2012 Items[{Slot:0b,id:"minecraft:emerald",count:11}] run data get block 2053 100 2012 Items[{Slot:0b}].components."minecraft:custom_data".ArmMail
+wait 1.5
+await-cmd 10 ^2053, 100, 2012 has the following block data: 11$ && execute unless data block 2053 100 2012 Items[{Slot:1b}] run data get block 2053 100 2012 Items[{Slot:0b}].count
+# Reverse the roles: the same normal Packager seals the paid contents while the
+# Re-Packager must keep the returned cardboard parcel sealed in its rear barrel.
+cmd setblock 2050 100 2013 minecraft:redstone_block
+cmd setblock 2049 99 2011 create:creative_motor[facing=up]
+cmd setblock 2049 100 2011 create:cogwheel[axis=y,waterlogged=false]
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+cmd tp tester 2053.5 100 2015.5 180 30
+await 8 \[bot\] teleported to .*2053\.5.*2015\.5
+bot look-at 2053.5 100.50 2013.8
+wait 0.4
+bot use 2053 100 2013 south
+await 8 Take items here
+cmd tp tester 2048.5 100 2015.5 180 29
+await 8 \[bot\] teleported to .*2048\.5.*2015\.5
+bot look-at 2048.5 100.50 2013.8
+wait 0.4
+bot use 2048 100 2013 south
+await 8 Take items here
+wait 0.5
+bot use 2048 100 2013 south
+await 8 Deposit items here
+cmd tp tester 2050.5 100 2008.5 0 34
+await 8 \[bot\] teleported to .*2050\.5.*2008\.5
+bot look-at 2050.5 99.99 2011.5
+wait 0.4
+bot use 2050 99 2011 up
+await 8 create\.mechanical_arm\.summary
+cmd kinetics 2049 99 2011 128
+cmd setblock 2054 100 2013 minecraft:redstone_block
+await-cmd 28 ^2048, 100, 2012 has the following block data: 17$ && execute unless data block 2053 100 2012 Items[0] unless data block 2053 100 2013 HeldBox unless data block 2050 100 2011 Arm.HeldItem unless data block 2048 100 2013 PendingBox run data get block 2048 100 2012 Items[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.components."minecraft:custom_data".ArmMail
+await-cmd 10 ^2048, 100, 2012 has the following block data: 11$ && execute unless data block 2048 100 2012 Items[{Slot:1b}] run data get block 2048 100 2012 Items[{Slot:0b}].components."minecraft:custom_data"."create:package".package_contents[0].item.count
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,85 @@
+# Stock Java paid original-Catalyst boss progression into Amber migration.
+# Terraced test floor and later edited wait isolate the actual scope; no
+# advancement, defeat record, migration flag, or Atlatitan is authored.
+seed 12345
+area 6064 -17 -4720 6111 163 -4673
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 6064 -4720 6111 -4673
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd fillbiome 6080 145 -4704 6111 163 -4673 alexscaves:primordial_caves
+cmd fill 6080 149 -4704 6111 149 -4673 minecraft:dirt
+cmd fill 6080 150 -4704 6111 162 -4673 minecraft:air
+cmd fill 6080 163 -4704 6111 163 -4673 minecraft:smooth_stone
+cmd setblock 6094 154 -4689 alexscaves:amber_monolith
+tick 15
+cmd execute if data block 6094 154 -4689 EntityType unless data block 6094 154 -4689 {EntityType:"alexscaves:atlatitan"} unless data block 6094 154 -4689 {PostBossSpawn:1b}
+expect ^Test passed$
+cmd execute if block 6080 -14 -4704 alexscaves:volcanic_core
+expect ^Test passed$
+cmd fill 6079 -14 -4703 6081 -14 -4700 minecraft:smooth_stone
+cmd fill 6079 -13 -4704 6081 -10 -4700 minecraft:smooth_stone
+cmd fill 6080 -13 -4704 6080 -11 -4701 minecraft:air
+cmd effect give TestClient minecraft:fire_resistance 240 0 true
+cmd effect give TestClient minecraft:night_vision 240 0 true
+cmd tp TestClient 6080.5 -13 -4701.6 180 32
+client wait_position {"pos":[6080.5,-13,-4701.6],"tolerance":0.2}
+client wait_chunks
+tick 10
+client look_at {"pos":[6080.5,-12.85,-4703.4]}
+cmd item replace entity TestClient hotbar.0 with alexscaves:ominous_catalyst 2
+client hotbar_select {"slot":0}
+live 15000
+client key_press {"mapping":"key.drop","ticks":1}
+client wait_ticks {"ticks":65}
+freeze
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:ominous_catalyst",count:1}] if entity @e[type=alexscaves:luxtructosaurus,nbt={Health:600f}]
+expect ^Test passed\. Count: 1$
+cmd attribute @e[type=alexscaves:luxtructosaurus,limit=1] minecraft:movement_speed base set 0
+cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6094.5 150 -4697.5
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:1f}
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond_sword
+cmd effect give TestClient minecraft:resistance 60 4 true
+cmd attribute TestClient minecraft:knockback_resistance base set 1
+cmd gamemode spectator TestClient
+client camera {"pos":[6094.5,150,-4694.1],"yaw":180,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":1}
+live 18000
+client wait_ticks {"ticks":8}
+client look_at {"pos":[6094.5,151.62,-4697.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client attack {"ticks":1}
+client wait_ticks {"ticks":8}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"New forms are taking shape within Amber Monoliths..."}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true}] if data block 6094 154 -4689 {EntityType:"alexscaves:atlatitan",SpawnCount:2,PostBossSpawn:1b} unless entity @e[type=alexscaves:atlatitan]
+expect ^Test passed$
+freeze
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data block 6094 154 -4689 {EntityType:"alexscaves:atlatitan",SpawnCount:2,PostBossSpawn:1b} unless entity @e[type=alexscaves:atlatitan]
+expect ^Test passed$
+# Release into an empty habitat only after the real large boss corpse has
+# finished its native delayed death, then count the bodies before they roam.
+tick 120
+cmd execute unless entity @e[type=alexscaves:luxtructosaurus]
+expect ^Test passed$
+cmd tp TestClient 6094.5 150 -4676.5 180 0
+client wait_position {"pos":[6094.5,150,-4676.5]}
+cmd data merge block 6094 154 -4689 {SpawnMobsIn:1}
+tick 5
+cmd execute if entity @e[type=alexscaves:atlatitan,x=6080,y=149,z=-4704,dx=31,dy=8,dz=31]
+expect ^Test passed\. Count: 2$
+client assert_sound {"id":"alexscaves:amber_monolith_summon","since_tick":0}
+client assert_no_render_errors
+client disconnect
+stop

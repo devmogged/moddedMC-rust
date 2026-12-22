@@ -1,0 +1,124 @@
+# Real stock Survival wheel input changes the authoritative cab and rendered instruments.
+seed 20261210
+area -6 150 -6 19 159 8
+gamerules deterministic
+properties save-player-data=true
+start
+bot join Builder
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd tp Builder 7.5 152 2.5
+bot Builder await-teleport
+cmd execute if loaded -6 150 -6 if loaded 19 150 -6 if loaded -6 150 8 if loaded 19 150 8 run say motion_terrain_loaded
+expect motion_terrain_loaded$
+cmd fill -6 151 -6 19 159 8 minecraft:air
+cmd fill -6 150 -6 19 150 8 minecraft:smooth_stone
+cmd fill -4 151 1 16 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+cmd railway 6 151 1
+expect Create railway: Graphs=1
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-0.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,2]}
+client-step 8 use {"ticks":1}
+cmd station 0 151 2
+expect Track Station targets -1 151 1 Connected
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[9.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,151,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[11.5,150.99,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,150,2]}
+client-step 8 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1}
+cmd station 11 151 2
+expect Track Station targets 9 151 1 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client camera {"pos":[11.5,151,-0.5],"yaw":90,"pitch":35}
+client look_at {"pos":[10.5,151.1,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 10 152 1 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[10.5,151,3.5],"yaw":180,"pitch":10}
+client look_at {"pos":[10.5,152.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,152,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[10.5,153.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,153,1]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=10.5,y=152,z=1.5,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[11.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[11.5,151.5,2.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 11 151 2
+expect Docked Carriages=1 WheelPoints=2$
+cmd data get entity TestClient SelectedItemSlot
+expect entity data: 0$
+client screenshot {"name":"cab-before-control"}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say cab_stock_driver
+expect cab_stock_driver$
+client-step 12 wait_ticks {"ticks":10}
+cmd execute as TestClient on vehicle run data get entity @s item.components."minecraft:custom_data"."create:cab_throttle"
+expect entity data: 1(?:\.0)?f$
+client screenshot {"name":"cab-full-pointer"}
+# The original treats a fractional nonzero wheel event as one detent, not zero.
+client-step 10 scroll {"amount":-0.25}
+client-step 9 wait_ticks {"ticks":8}
+cmd execute as TestClient on vehicle run data get entity @s item.components."minecraft:custom_data"."create:cab_throttle"
+expect entity data: 0\.9444444[0-9]*f$
+cmd data get entity TestClient SelectedItemSlot
+expect entity data: 0$
+client-step 10 scroll {"amount":-1,"repeat":16}
+client-step 10 scroll {"amount":-1,"repeat":4}
+client-step 27 wait_ticks {"ticks":23}
+cmd execute as TestClient on vehicle run data get entity @s item.components."minecraft:custom_data"."create:cab_throttle"
+expect entity data: 0\.05555555[0-9]*f$
+client screenshot {"name":"cab-minimum-pointer"}
+client-step 12 scroll {"amount":1,"repeat":16}
+client-step 9 scroll {"amount":1,"repeat":4}
+client-step 29 wait_ticks {"ticks":25}
+cmd execute as TestClient on vehicle run data get entity @s item.components."minecraft:custom_data"."create:cab_throttle"
+expect entity data: 1(?:\.0)?f$
+client-step 5 key_press {"mapping":"key.forward","phase":"hold"}
+client-step 17 wait_ticks {"ticks":12}
+client screenshot {"name":"cab-live-speed"}
+client-step 3 key_press {"mapping":"key.forward","phase":"release"}
+client-step 8 key_press {"mapping":"key.back","phase":"hold"}
+client-step 8 wait_ticks {"ticks":5}
+client screenshot {"name":"cab-reverse-marker"}
+client-step 3 key_press {"mapping":"key.back","phase":"release"}
+cmd data get entity TestClient SelectedItemSlot
+expect entity data: 0$
+client-step 8 key_press {"mapping":"key.sneak","ticks":5}
+client-step 10 wait_ticks {"ticks":8}
+client screenshot {"name":"cab-control-released"}
+client-step 9 scroll {"amount":-1}
+cmd data get entity TestClient SelectedItemSlot
+expect entity data: 1$
+# Read the actual rendered gauge, not Companion's received NBT.
+client assert_screenshot_pixels {"names":["cab-before-control","cab-control-released"],"x":235,"y":594,"width":810,"height":122,"rgb":"dfc06d","min":0,"max":0}
+client assert_screenshot_pixels {"names":["cab-full-pointer"],"x":720,"y":594,"width":325,"height":122,"rgb":"dfc06d","min":26,"max":900}
+client assert_screenshot_pixels {"names":["cab-minimum-pointer"],"x":235,"y":594,"width":336,"height":122,"rgb":"dfc06d","min":26,"max":900}
+client assert_screenshot_pixels {"names":["cab-live-speed"],"x":235,"y":594,"width":810,"height":122,"rgb":"73ba9c","min":20,"max":9500}
+client assert_screenshot_pixels {"names":["cab-full-pointer","cab-reverse-marker"],"x":576,"y":535,"width":130,"height":158,"rgb":"9ed7cd","min":20,"max":1200}
+client assert_no_render_errors
+stop

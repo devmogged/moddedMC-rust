@@ -1,0 +1,46 @@
+{
+  "type": "create:sequenced_assembly",
+  "ingredient": {
+    "item": "minecraft:echo_shard"
+  },
+  "loops": 1,
+  "transitional_item": {
+    "id": "create:incomplete_track",
+    "components": {
+      "minecraft:custom_data": {
+        "paid": 441
+      }
+    }
+  },
+  "sequence": [
+    {
+      "type": "create:pressing",
+      "ingredients": [
+        {
+          "item": "create:incomplete_track"
+        }
+      ],
+      "results": [
+        {
+          "id": "create:incomplete_track"
+        }
+      ]
+    },
+    {
+      "type": "createaddition:charging",
+      "ingredients": [
+        {
+          "item": "create:incomplete_track"
+        }
+      ],
+      "results": [
+        {
+          "id": "create:incomplete_track"
+        }
+      ],
+      "energy": 40,
+      "max_charge_rate": 10
+    }
+  ],
+  "results": []
+}

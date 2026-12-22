@@ -1,0 +1,58 @@
+# Pinned 2.0.2: a real item drop from a sabotage target and dynamic block-state emission for the moth.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1032 216 1030 if loaded 1043 216 1030
+cmd fill 1025 215 1025 1054 215 1038 minecraft:smooth_stone
+cmd fill 1025 216 1025 1054 226 1038 minecraft:air
+cmd setblock 1035 216 1031 minecraft:torch
+cmd setblock 1031 215 1030 minecraft:sea_lantern
+cmd fill 1038 216 1025 1038 220 1038 minecraft:smooth_stone
+cmd setblock 1040 216 1031 minecraft:torch
+botstart observer
+await 25 \[bot\] joined as observer
+bot physics manual
+cmd gamemode survival observer
+cmd tp observer 1049.5 216 1036.5
+await 16 \[bot\] teleported to .*1049\.5.*1036\.5
+cmd summon alexscaves:underzealot 1032.5 216 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["light_breaker"]}
+cmd data merge entity @e[tag=light_breaker,limit=1] {NoAI:0b}
+# An unobstructed tagged emitter is approached and gives real native block loot.
+await-cmd 22 ^Test passed$ && execute if block 1035 216 1031 minecraft:air if block 1040 216 1031 minecraft:torch if block 1031 215 1030 minecraft:sea_lantern
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1035.5 216.5 1031.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:torch"}}]
+cmd kill @e[tag=light_breaker]
+cmd setblock 1040 216 1031 minecraft:air
+cmd fill 1038 216 1025 1038 220 1038 minecraft:air
+# The earlier eligible target is fully occluded. The released goal rejects
+# that whole attempt rather than choosing a different visible farther lamp.
+cmd fill 1032 216 1030 1034 218 1032 minecraft:smooth_stone
+cmd setblock 1033 216 1031 minecraft:torch
+cmd setblock 1030 216 1036 minecraft:torch
+cmd summon alexscaves:underzealot 1030.5 216 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["first_blocked_light"]}
+cmd data merge entity @e[tag=first_blocked_light,limit=1] {NoAI:0b}
+wait 4
+await-cmd 5 ^Test passed$ && execute if entity @e[tag=first_blocked_light] if block 1033 216 1031 minecraft:torch
+await-cmd 5 ^Test passed$ && execute if block 1030 216 1036 minecraft:torch
+cmd kill @e[tag=first_blocked_light]
+cmd setblock 1030 216 1036 minecraft:air
+cmd fill 1032 216 1030 1034 218 1032 minecraft:air
+cmd fill 1026 218 1027 1052 218 1037 minecraft:smooth_stone
+cmd fill 1026 233 1027 1052 233 1037 minecraft:smooth_stone
+cmd setblock 1041 219 1031 minecraft:campfire[lit=true]
+cmd setblock 1047 219 1035 minecraft:campfire[lit=false]
+cmd summon alexscaves:gloomoth 1046.5 219 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["light_moth"]}
+cmd data merge entity @e[tag=light_moth,limit=1] {NoAI:0b}
+await-cmd 22 ^Test passed\. Count: 1$ && execute positioned 1041.5 219.5 1031.5 if entity @e[tag=light_moth,nbt={NoGravity:1b},distance=..2.6]
+await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1041.5 219.5 1031.5 if entity @e[tag=light_moth,nbt={NoGravity:1b},distance=3.4..5.8]
+# Do not mistake the nearby dark campfire receiving light from the bright one for an emitter.
+cmd setblock 1041 219 1031 minecraft:campfire[lit=false]
+# A still-flighted actor is legitimate now: when the light is put out it
+# leaves the low light-orbit band for the tall room, rather than grounding.
+await-cmd 18 ^Test passed$ && execute positioned 1026 223.0 1027 if entity @e[tag=light_moth,nbt={NoGravity:1b},dx=25,dy=8,dz=10] if block 1041 219 1031 minecraft:campfire[lit=false] if block 1047 219 1035 minecraft:campfire[lit=false]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

@@ -1,4 +1,4 @@
-//! The five furnace slots and the release's default blasting cycle.
+//! The five furnace slots and the released paid production cycle.
 
 use std::collections::BTreeMap;
 
@@ -7,14 +7,14 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     block_ticks::{self, ScheduledBlock},
     content::{Content, ContentEvent, LOADED, NativeBlockDrop, World},
-    crafting::{self, CookingKind},
+    crafting,
     interaction::{BlockUseResult, UseBlock},
     inventory_menu::{self, Access, ManagedChange, ManagedSlots, Validity},
     stacks::{self, StacksExtension},
 };
 use serde::{Deserialize, Serialize};
 
-use super::{COMPONENT, CORE, core_at, states};
+use super::{COMPONENT, CORE, core_at, recipes, states};
 use crate::{
     release_saved_fields::SavedFields,
     workstations::{MENU, normalize_stack},
@@ -28,7 +28,6 @@ const WASTE: usize = 4;
 const RODS: &str = "alexscaves:nuclear_furnace_rods";
 const BARRELS: &str = "alexscaves:nuclear_furnace_barrels";
 const WASTE_DRUM: &str = "alexscaves:waste_drum";
-const FISSION_TICKS: i32 = 1_280;
 const BARREL_TICKS: i32 = 100;
 const WASTE_PER_BARREL: i32 = 100;
 
@@ -57,7 +56,7 @@ const ACCESS: [Access; 9] = [
 ];
 
 type Stack = BTreeMap<String, Value>;
-type Slots = [Option<Stack>; 5];
+type Slots = [Option<Stack>; crate::release_layouts::NUCLEAR_FURNACE_SLOTS];
 
 #[derive(Deserialize, Serialize)]
 struct View {
@@ -125,7 +124,12 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     inventory_menu::require_managed()?;
     inventory_menu::require_before_slots()?;
     stacks::require()?.require_extension(StacksExtension::Match)?;
-    crafting::require()?.require_cooking()?;
+    if recipes::mode().custom() {
+        moddedmc_api::resources::require()?;
+        moddedmc_api::tags::require()?;
+    } else {
+        crafting::require()?.require_cooking()?;
+    }
     block_ticks::require()?;
     content.require_content_block_loot()
 }
@@ -164,6 +168,49 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
         },
         || machine.menu(),
     );
+    if open
+        && let Ok(screens) = moddedmc_api::native_screen::require()
+        && screens.available(&player)
+    {
+        use crate::release_layouts::{FURNACE_PLAYER, FURNACE_SLOTS};
+        use moddedmc_api::native_screen::{Layout, Role, Slot, State, Texture, TextureRegion};
+        let slots = FURNACE_SLOTS.map(|(index, x, y)| Slot {
+            index,
+            role: if ACCESS[usize::from(index)].insert {
+                Role::Input
+            } else {
+                Role::Result
+            },
+            x,
+            y,
+        });
+        screens.show_textured(
+            &player,
+            menu,
+            snapshot.incarnation,
+            Layout {
+                width: 176,
+                height: 166,
+                inventory: FURNACE_PLAYER,
+                slots: &slots,
+            },
+            State::default(),
+            Texture {
+                resource: "alexscaves:textures/gui/nuclear_furnace.png",
+                width: 256,
+                height: 256,
+                status_y: 0,
+                regions: &[TextureRegion {
+                    x: 0,
+                    y: 0,
+                    u: 0,
+                    v: 0,
+                    width: 176,
+                    height: 166,
+                }],
+            },
+        );
+    }
     Some(if open {
         BlockUseResult::Consume
     } else {
@@ -213,6 +260,31 @@ fn read_slot(slot: Option<&[u8]>) -> Option<Option<Stack>> {
         .ok()
 }
 
+// The host's real menu reserializes typed components (for example text). Do
+// not mistake another encoding of the same stack for a stale output snapshot.
+fn same_preimage(expected: &Option<Stack>, before: Option<&[u8]>) -> Option<bool> {
+    let observed = read_slot(before)?;
+    if *expected == observed {
+        return Some(true);
+    }
+    let (Some(expected), Some(observed)) = (expected, observed) else {
+        return Some(false);
+    };
+    let other_fields = |a: &Stack, b: &Stack| {
+        a.iter()
+            .all(|(name, value)| name == "components" || b.get(name) == Some(value))
+    };
+    if !other_fields(expected, &observed) || !other_fields(&observed, expected) {
+        return Some(false);
+    }
+    stacks::require().ok()?.matches_components(
+        &fastnbt::to_bytes(expected).ok()?,
+        before?,
+        true,
+        true,
+    )
+}
+
 pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
     let result = (|| {
         let pos = fastnbt::from_bytes::<View>(event.context).ok()?.at();
@@ -228,7 +300,7 @@ pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
             return None;
         }
         for (slot, before) in machine.slots.iter().zip(before) {
-            if *slot != read_slot(before)? {
+            if !same_preimage(slot, before)? {
                 return None;
             }
         }
@@ -299,6 +371,12 @@ fn output_stack(stacks: stacks::ItemStacks, slot: &Option<Stack>, added: Stack) 
         return None;
     }
     let bytes = fastnbt::to_bytes(item).ok()?;
+    if item.get("components") != added.get("components")
+        && stacks.matches_components(&bytes, &fastnbt::to_bytes(&added).ok()?, true, true)
+            != Some(true)
+    {
+        return None;
+    }
     let total = count(item).checked_add(count(&added))?;
     if u32::try_from(total).ok()? > stacks.info(&bytes)?.max_count {
         return None;
@@ -328,14 +406,13 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
     let mut cook = old.cook_time.max(0);
     let mut waste = old.waste;
     let mut barrel = old.barrel_time;
-    let recipe = machine.slots[INPUT]
-        .as_ref()
-        .and_then(|input| fastnbt::to_bytes(input).ok())
-        .and_then(|input| {
-            crafting::require()
-                .ok()?
-                .cooking_recipe(world, CookingKind::Blasting, &input)
-        });
+    let mode = recipes::mode();
+    let recipe = machine.slots[INPUT].as_ref().and_then(|input| {
+        let Value::String(id) = input.get("id")? else {
+            return None;
+        };
+        mode.find(world, id, &fastnbt::to_bytes(input).ok()?)
+    });
     let current = recipe
         .as_ref()
         .map(|recipe| Value::String(recipe.id.clone()));
@@ -348,7 +425,7 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
         cook = 0;
     } else if let Some(recipe) = recipe {
         let result = fastnbt::from_bytes(&recipe.result).ok()?;
-        let limit = recipe.ticks.div_ceil(5).max(5);
+        let limit = mode.cook_ticks(recipe.ticks);
         if let Some(output) = output_stack(stacks, &machine.slots[OUTPUT], result) {
             if fission == 0 {
                 if machine.slots[ROD]
@@ -356,7 +433,7 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
                     .and_then(|rod| fastnbt::to_bytes(rod).ok())
                     .is_some_and(|rod| tagged(&rod, RODS))
                 {
-                    fission = FISSION_TICKS;
+                    fission = mode.fission_ticks();
                     waste = waste.saturating_add(WASTE_PER_BARREL);
                     consume(&mut machine.slots[ROD]);
                 }

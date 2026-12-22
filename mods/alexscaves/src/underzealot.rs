@@ -1,6 +1,8 @@
 //! Alex's Caves 2.0.2: collect living prey, march, pray and transform it.
 
 mod ambush;
+mod door;
+mod light;
 
 use std::{
     collections::HashMap,
@@ -147,7 +149,13 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .map_err(missing)?
         .register_criterion_trigger(reg, SACRIFICE_ADVANCEMENT)?;
     ai.replace_goals(reg, ID)?;
-    ai.configure_navigator(reg, ID, MobNavigator::Ground)?;
+    let navigator = if door::supported() {
+        door::register(reg)?;
+        MobNavigator::GroundWoodenDoors
+    } else {
+        MobNavigator::Ground
+    };
+    ai.configure_navigator(reg, ID, navigator)?;
     let native = mob_ai::require_goals().map_err(missing)?;
     native.add(reg, ID, 0, NativeGoal::Swim)?;
     native.add(
@@ -159,6 +167,18 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         },
     )?;
     ambush::register(reg)?;
+    if crate::CONTENT.get().is_some_and(|content| {
+        [
+            WorldExtension::StateLightEmission,
+            WorldExtension::ClipColliders,
+            WorldExtension::Destroy,
+        ]
+        .into_iter()
+        .all(|extension| content.require_extension(extension).is_ok())
+    }) {
+        light::register(reg)?;
+        crate::gloomoth_light::register(reg)?;
+    }
     native.add(
         reg,
         ID,

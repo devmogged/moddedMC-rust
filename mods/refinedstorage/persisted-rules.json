@@ -1,0 +1,21 @@
+{
+  "owner": "com/refinedmods/refinedstorage/common/support/energy/ItemBlockEnergyStorage",
+  "read": [
+    "read",
+    "(Lcom/refinedmods/refinedstorage/api/network/energy/EnergyStorage;Lnet/minecraft/world/level/storage/ValueInput;)V"
+  ],
+  "write": [
+    "store",
+    "(Lnet/minecraft/world/level/storage/ValueOutput;J)V"
+  ],
+  "map": "HashMap",
+  "scalar_codec": "J",
+  "scalar_action": ["com/refinedmods/refinedstorage/api/core/Action", "EXECUTE"],
+  "fields": {
+    "measure": {
+      "name": "charge",
+      "missing": "required",
+      "expose_key": true
+    }
+  }
+}

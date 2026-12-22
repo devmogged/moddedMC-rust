@@ -1,0 +1,26 @@
+# The first receiver was inspected before the recovery drive. Block every
+# remaining outlet with an empty, non-checkpointable native inventory, so the
+# independently disassembled cargo measures that single transfer decision.
+cmd fill 2438 102 2452 2451 102 2452 minecraft:crafter
+cmd tick unfreeze
+cmd tp tester 2450.5 101 2447.5 0 35
+await 8 \[bot\] teleported to .*2450\.5.*2447\.5
+bot hotbar 7
+bot input none
+bot use 2450 100 2449 up
+await 8 Drive with W/S
+bot input forward
+wait 0.65
+bot input jump
+await 16 (?:Train arrived at the station|create\.train\.arrived_at\b)
+bot input none
+bot input sneak
+wait 0.5
+bot input none
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot input sneak
+wait 0.5
+bot use 2440 100 2450
+await-cmd 10 Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+bot input none

@@ -96,6 +96,22 @@ impl AnvilRules {
         })
     }
 
+    /// Direct modded ingredients cannot be resolved in an item prototype while the
+    /// mod is still staging its other items. Register those by logical identity;
+    /// known vanilla ingredients and real tag selectors can stay on the prototype.
+    pub fn defer_mod_material(
+        &self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        material: &str,
+    ) -> Result<bool, RegistrationError> {
+        if material.starts_with('#') || material.starts_with("minecraft:") {
+            return Ok(false);
+        }
+        self.repair_material(reg, item, Some(material))?;
+        Ok(true)
+    }
+
     /// Suppress anvil block wear when the right input belongs to this item tag.
     /// None applies to empty right inputs.
     pub fn prevent_wear(

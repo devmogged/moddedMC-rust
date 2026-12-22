@@ -1,0 +1,80 @@
+# The released secondary gesture pays marked cargo straight into an unplaced Shulker.
+mods target/mods/sophisticated-storage.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+botstart traveler
+await 25 \[bot\] joined as traveler
+cmd gamemode survival traveler
+cmd tp traveler 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity traveler hotbar.0 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Road box",minecraft:custom_data={StashShell:701}]
+cmd item replace entity traveler hotbar.1 with minecraft:diamond[minecraft:custom_name="Road reserve",minecraft:custom_data={StashCargo:702}] 4
+bot inventory-click 37 left
+bot expect inventory-within 10 cursor minecraft:diamond 4
+await 10 expect inventory ok cursor diamond 4
+bot inventory-click 36 right
+await-cmd 10 ^Test passed$ && execute if data entity traveler Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_name":"Road box","minecraft:custom_data":{StashShell:701}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_name":"Road reserve","minecraft:custom_data":{StashCargo:702}}}] unless data entity traveler Inventory[{id:"minecraft:diamond"}]
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+# Reverse the physical participants. The same shell remains on the cursor.
+cmd item replace entity traveler hotbar.2 with minecraft:gold_ingot[minecraft:custom_name="Camp reserve",minecraft:custom_data={StashCargo:703}] 5
+bot inventory-click 36 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 10 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 38 right
+bot expect inventory-within 10 slot 38 minecraft:air 0
+await 10 expect inventory ok slot 38 air 0
+bot inventory-click 36 left
+await-cmd 10 ^Test passed$ && execute if data entity traveler Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{StashCargo:703}}}] unless data entity traveler Inventory[{id:"minecraft:gold_ingot"}]
+
+# With a real free count of exactly one, pay one and return the exact other three.
+cmd item replace entity traveler hotbar.4 with sophisticatedstorage:shulker_box[minecraft:custom_name="Nearly full",minecraft:custom_data={"pumpkin:portable_block_entity":{id:"sophisticatedstorage:shulker_box",Items:[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{StashCargo:704}}},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}}]
+cmd item replace entity traveler hotbar.5 with minecraft:emerald[minecraft:custom_data={StashCargo:704}] 4
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor minecraft:emerald 4
+await 10 expect inventory ok cursor emerald 4
+bot inventory-click 40 right
+bot expect inventory-within 10 cursor minecraft:emerald 3
+await 10 expect inventory ok cursor emerald 3
+bot inventory-click 41 left
+await-cmd 10 ^Test passed$ && execute if data entity traveler Inventory[{Slot:4b,id:"sophisticatedstorage:shulker_box",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{StashCargo:704}}}] if data entity traveler Inventory[{Slot:5b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{StashCargo:704}}}]
+
+# A Shulker cannot be nested. This refusal must not eat either physical box.
+cmd item replace entity traveler hotbar.6 with minecraft:blue_shulker_box[minecraft:custom_data={StashShell:705}]
+bot inventory-click 42 left
+bot expect inventory-within 10 cursor minecraft:blue_shulker_box 1
+await 10 expect inventory ok cursor blue_shulker_box 1
+bot inventory-click 40 right
+bot inventory-click 42 left
+await-cmd 10 ^Test passed$ && execute if data entity traveler Inventory[{id:"minecraft:blue_shulker_box",count:1,components:{"minecraft:custom_data":{StashShell:705}}}] unless data entity traveler Inventory[{id:"sophisticatedstorage:shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[{id:"minecraft:blue_shulker_box"}]
+bot quit
+stop
+
+# Cold boot while the original shell is still unplaced, then collect both exact stacks.
+start
+await 20 moddedmc: loaded sophisticated-storage
+botstart traveler
+await 25 \[bot\] joined as traveler
+await-cmd 15 ^Test passed$ && execute if loaded 1028 100 1028
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 15 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:iron_shulker_box unless data entity traveler Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box"}]
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:diamond 4
+await 10 expect inventory ok slot 0 diamond 4
+bot expect inventory-within 10 slot 1 minecraft:gold_ingot 5
+await 10 expect inventory ok slot 1 gold_ingot 5
+bot inventory-click 0 swap-7
+bot inventory-click 1 swap-8
+await-cmd 10 ^Test passed$ && execute if data entity traveler Inventory[{Slot:7b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_name":"Road reserve","minecraft:custom_data":{StashCargo:702}}}] if data entity traveler Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_name":"Camp reserve","minecraft:custom_data":{StashCargo:703}}}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

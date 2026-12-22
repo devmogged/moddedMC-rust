@@ -23,7 +23,7 @@ pub const TEMPT: u64 = 0x5345_1005;
 pub const DIVE: u64 = 0x5345_1006;
 pub const PICKUP: u64 = 0x5345_1007;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     swim: i32,
@@ -67,10 +67,10 @@ impl Default for State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
 }
 
@@ -84,9 +84,7 @@ fn center(p: Pos) -> [f64; 3] {
     p.center()
 }
 fn water(world: World<'_>, p: Pos) -> bool {
-    world
-        .fluid_id(p)
-        .is_some_and(|id| matches!(id.as_str(), "minecraft:water" | "minecraft:flowing_water"))
+    world.is_water(p)
 }
 fn wet(world: World<'_>, mob: Entity<'_>) -> bool {
     mob.water_contact().map_or_else(

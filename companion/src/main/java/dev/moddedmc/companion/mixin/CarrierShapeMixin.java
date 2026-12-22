@@ -5,6 +5,8 @@ import dev.moddedmc.companion.LogicalBlockShapes;
 import dev.moddedmc.companion.NativeContainerPresentation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
@@ -12,6 +14,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.EntityCollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,21 +26,60 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** A partial block on a full-cube carrier must not cull, shade or block like that cube. */
 @Mixin(BlockBehaviour.BlockStateBase.class)
 abstract class CarrierShapeMixin {
-    // Only change the stock client's normal hold duration for a matching logical chest.
-    // The server still independently validates mining, and no packet is synthesized here.
+    // Use ordinary player mining modifiers and input. The server owns damage, drops and completion.
     @Inject(method = "getDestroyProgress", at = @At("HEAD"), cancellable = true)
-    private void moddedmc$logicalChestMining(Player player, BlockGetter level, BlockPos pos,
+    private void moddedmc$logicalMining(Player player, BlockGetter level, BlockPos pos,
             CallbackInfoReturnable<Float> result) {
-        if (player.level() == level && LogicalBlockShapes.minesAsChest(level, pos, (BlockState)(Object)this)) {
-            result.setReturnValue(Blocks.CHEST.defaultBlockState().getDestroyProgress(player, level, pos));
+        if (player.level() != level) return;
+        var material = LogicalBlockShapes.miningMaterial(level, pos, (BlockState)(Object)this);
+        if (material == null) return;
+        var donor = material.defaultBlockState();
+        if (material == Blocks.STRIPPED_SPRUCE_WOOD && moddedmc$woodUsesPickaxeSpeed(player, donor)) {
+            // No stock block has both original tool tags. Sample the *player's* pickaxe speed
+            // separately; hardness and harvestability still come from the registered wood body.
+            float speed = player.getDestroySpeed(Blocks.STONE.defaultBlockState());
+            result.setReturnValue(speed / donor.getDestroySpeed(level, pos)
+                    / (player.hasCorrectToolForDrops(donor) ? 30.0F : 100.0F));
+        } else if (donor != (BlockState)(Object)this) {
+            result.setReturnValue(donor.getDestroyProgress(player, level, pos));
         }
     }
 
-    @Inject(method = {"getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
+    @Unique
+    private static boolean moddedmc$woodUsesPickaxeSpeed(Player player, BlockState donor) {
+        var tool = player.getMainHandItem().get(DataComponents.TOOL);
+        if (tool == null) return false;
+        for (var rule : tool.rules()) {
+            if (rule.speed().isEmpty()) continue;
+            var tag = rule.blocks().unwrapKey().orElse(null);
+            if (BlockTags.MINEABLE_WITH_AXE.equals(tag)) return false;
+            if (BlockTags.MINEABLE_WITH_PICKAXE.equals(tag)) {
+                float speed = rule.speed().get();
+                // Never infer eligibility from the item name or from an unrelated stone-only rule.
+                return tool.getMiningSpeed(donor) != speed && tool.getMiningSpeed(Blocks.STONE.defaultBlockState()) == speed;
+            }
+        }
+        return false;
+    }
+
+    @Inject(method = "getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;"
             + "Lnet/minecraft/world/phys/shapes/CollisionContext;)Lnet/minecraft/world/phys/shapes/VoxelShape;",
-            "getVisualShape"},
             at = @At("HEAD"), cancellable = true)
-    private void moddedmc$contextShape(BlockGetter level, BlockPos pos, CollisionContext context,
+    private void moddedmc$contextCollision(BlockGetter level, BlockPos pos, CollisionContext context,
+            CallbackInfoReturnable<VoxelShape> result) {
+        var state = (BlockState)(Object)this;
+        var shape = NativeContainerPresentation.contextualShape(pos, state, context);
+        if (shape == null) {
+            boolean player = context instanceof EntityCollisionContext entity
+                    && entity.getEntity() instanceof Player;
+            shape = LogicalBlockShapes.movementCollision(state, level, pos, player);
+            if (shape == null) shape = Companion.carrierShape(state);
+        }
+        if (shape != null) result.setReturnValue(shape);
+    }
+
+    @Inject(method = "getVisualShape", at = @At("HEAD"), cancellable = true)
+    private void moddedmc$contextVisual(BlockGetter level, BlockPos pos, CollisionContext context,
             CallbackInfoReturnable<VoxelShape> result) {
         var shape = NativeContainerPresentation.contextualShape(pos, (BlockState)(Object)this, context);
         if (shape == null) shape = moddedmc$logicalOrCarrier(level, pos, true);

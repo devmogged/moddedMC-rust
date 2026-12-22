@@ -29,10 +29,61 @@ const WHEEL_OPEN: u8 = 12;
 pub(super) const WHEEL_INPUT: u8 = 13;
 static WHEEL_CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
 
-pub(super) struct Wheel {
+pub(super) const INSERT_HELLO: u8 = 14;
+const INSERT_OPEN: u8 = 15;
+pub(super) const INSERT_INPUT: u8 = 16;
+static INSERT_CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+
+pub(super) const PREVIEW_HELLO: u8 = 17;
+const PREVIEW_OPEN: u8 = 18;
+const RESULT_PREVIEW_OPEN: u8 = 20;
+pub(super) const PREVIEW_INPUT: u8 = 19;
+static PREVIEW_CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+
+pub(super) struct Binding {
+    preview_rows: u64,
     token: u64,
     sequence: u32,
     owner: usize,
+    // None is the unchanged V2 item-wheel contract. Some enrolls only these
+    // declared real result rows, never physical slots or a catalogue button.
+    insert_rows: Option<u64>,
+}
+
+impl Binding {
+    const fn admits(&self, input: Selection, cursor: &ItemStack) -> bool {
+        match (self.insert_rows, input.button) {
+            (Some(_), abi::MENU_CATALOGUE_PREVIEW) => {
+                input.index < u64::BITS as usize
+                    && self.preview_rows & (1 << input.index) != 0
+                    && cursor.is_empty()
+            }
+            (Some(rows), abi::MENU_CATALOGUE_INSERT_ENTIRE | abi::MENU_CATALOGUE_INSERT_SINGLE) => {
+                input.index < u64::BITS as usize
+                    && rows & (1 << input.index) != 0
+                    && !cursor.is_empty()
+            }
+            (
+                None,
+                abi::MENU_CATALOGUE_WHEEL_FROM_INVENTORY
+                | abi::MENU_CATALOGUE_WHEEL_TO_INVENTORY
+                | abi::MENU_CATALOGUE_WHEEL_TO_CURSOR,
+            ) => true,
+            _ => false,
+        }
+    }
+}
+
+pub(super) fn preview_join(player: &Player) {
+    if lock(&INSERT_CLIENTS).contains(&player.entity_id()) {
+        lock(&PREVIEW_CLIENTS).insert(player.entity_id());
+    }
+}
+
+pub(super) fn insert_join(player: &Player) {
+    if lock(&CAPABLE).contains(&player.entity_id()) {
+        lock(&INSERT_CLIENTS).insert(player.entity_id());
+    }
 }
 
 pub(super) fn wheel_join(player: &Player) {
@@ -46,15 +97,125 @@ pub(super) unsafe extern "C" fn enable_wheel(
     kind: u64,
     inventory: u64,
 ) -> bool {
+    enable_modified(raw, kind, inventory, None)
+}
+
+pub(super) unsafe extern "C" fn enable_insert(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    rows: u64,
+) -> bool {
+    enable_modified(raw, kind, inventory, Some(rows))
+}
+
+/// Mark only current results in the same already-registered modified catalogue binding.
+/// Called on first draw and after a change to the visible craftable rows.
+pub(super) unsafe extern "C" fn enable_preview(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    rows: u64,
+) -> bool {
     let Some(player) = open_player(raw) else {
         return false;
     };
-    if !lock(&WHEEL_CLIENTS).contains(&player.entity_id()) {
+    if !lock(&PREVIEW_CLIENTS).contains(&player.entity_id()) {
         return false;
     }
     let Some(owner) = KINDS.read().ok().and_then(|k| {
         k.get(&kind)
-            .filter(|entry| entry.catalogue_wheel)
+            .filter(|entry| entry.catalogue_preview)
+            .map(|entry| entry.mod_idx)
+    }) else {
+        return false;
+    };
+    with_view(player, kind, inventory, |menu| {
+        let sync = menu.sync_id();
+        let results = menu.registered_results();
+        let Some(search) = &mut menu.search else {
+            return false;
+        };
+        if search.panel.is_some() {
+            return false;
+        }
+        let Some((input, native)) = preview_binding(&mut search.input, owner, results, rows) else {
+            return false;
+        };
+        let mut bytes = vec![
+            VERSION,
+            if native {
+                RESULT_PREVIEW_OPEN
+            } else {
+                PREVIEW_OPEN
+            },
+            sync,
+        ];
+        bytes.extend(search.token.to_be_bytes());
+        bytes.extend(input.token.to_be_bytes());
+        if native {
+            bytes.extend(results.to_be_bytes());
+        }
+        bytes.extend(rows.to_be_bytes());
+        player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
+        true
+    })
+}
+
+fn preview_binding(
+    stored: &mut Option<Binding>,
+    owner: usize,
+    results: u64,
+    rows: u64,
+) -> Option<(&Binding, bool)> {
+    // A standalone binding is read-only and is available only for actual registered result slots.
+    // Some(0) admits no V3 deposit and is never a V2 wheel binding.
+    if stored.is_none() && (results == 0 || rows & !results != 0) {
+        return None;
+    }
+    let input = stored.get_or_insert_with(|| Binding {
+        token: NEXT_TOKEN.fetch_add(1, Ordering::Relaxed),
+        sequence: 0,
+        owner,
+        preview_rows: 0,
+        insert_rows: Some(0),
+    });
+    let insert = input.insert_rows?;
+    let native = insert == 0;
+    let allowed = if native { results } else { insert };
+    if input.owner != owner || allowed == 0 || rows & !allowed != 0 {
+        return None;
+    }
+    input.preview_rows = rows;
+    Some((input, native))
+}
+
+fn enable_modified(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    insert_rows: Option<u64>,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let clients = if insert_rows.is_some() {
+        &*INSERT_CLIENTS
+    } else {
+        &*WHEEL_CLIENTS
+    };
+    if !lock(clients).contains(&player.entity_id()) {
+        return false;
+    }
+    let Some(owner) = KINDS.read().ok().and_then(|k| {
+        k.get(&kind)
+            .filter(|entry| {
+                if insert_rows.is_some() {
+                    entry.catalogue_insert
+                } else {
+                    entry.catalogue_wheel
+                }
+            })
             .map(|entry| entry.mod_idx)
     }) else {
         return false;
@@ -63,19 +224,26 @@ pub(super) unsafe extern "C" fn enable_wheel(
         let Some(samples) = menu.wheel_samples() else {
             return false;
         };
+        let (opcode, samples) = match insert_rows {
+            Some(rows) if rows != 0 && rows & !samples == 0 => (INSERT_OPEN, rows),
+            Some(_) => return false,
+            None => (WHEEL_OPEN, samples),
+        };
         let sync = menu.sync_id();
         let Some(search) = &mut menu.search else {
             return false;
         };
-        if search.wheel.is_some() || search.panel.is_some() {
+        if search.input.is_some() || search.panel.is_some() {
             return false;
         }
         let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
-        let mut bytes = vec![VERSION, WHEEL_OPEN, sync];
+        let mut bytes = vec![VERSION, opcode, sync];
         bytes.extend(search.token.to_be_bytes());
         bytes.extend(token.to_be_bytes());
         bytes.extend(samples.to_be_bytes());
-        search.wheel = Some(Wheel {
+        search.input = Some(Binding {
+            preview_rows: 0,
+            insert_rows,
             token,
             sequence: 0,
             owner,
@@ -102,6 +270,8 @@ pub(super) fn join(player: &Player) {
 
 pub(super) fn leave(id: i32) {
     lock(&WHEEL_CLIENTS).remove(&id);
+    lock(&INSERT_CLIENTS).remove(&id);
+    lock(&PREVIEW_CLIENTS).remove(&id);
     lock(&CAPABLE).remove(&id);
     lock(&PENDING).remove(&id);
 }
@@ -276,7 +446,7 @@ struct Selection {
 fn decode(bytes: &[u8]) -> Option<Selection> {
     if let [
         VERSION,
-        WHEEL_INPUT,
+        opcode @ (WHEEL_INPUT | INSERT_INPUT | PREVIEW_INPUT),
         token @ ..,
         a,
         b,
@@ -287,9 +457,15 @@ fn decode(bytes: &[u8]) -> Option<Selection> {
         g,
         h,
         slot,
-        mode @ 3..=5,
+        mode,
     ] = bytes
     {
+        if !matches!(
+            (*opcode, *mode),
+            (WHEEL_INPUT, 3..=5) | (INSERT_INPUT, 6..=7) | (PREVIEW_INPUT, 8)
+        ) {
+            return None;
+        }
         return Some(Selection {
             token: u64::from_be_bytes(token.try_into().ok()?),
             sequence: u32::from_be_bytes([*a, *b, *c, *d]),
@@ -369,13 +545,16 @@ pub(super) async fn dispatch(server: &Arc<Server>, player: &Arc<Player>, bytes: 
             {
                 return;
             }
-            let Some(click) = menu.wheel_target(input.index, input.button) else {
+            let Some(click) = menu.modified_target(input.index, input.button) else {
                 return;
             };
-            let Some(wheel) = menu.search.as_mut().and_then(|s| s.wheel.as_mut()) else {
+            let Some(wheel) = menu.search.as_mut().and_then(|s| s.input.as_mut()) else {
                 return;
             };
-            if wheel.token != input.token || wheel.sequence >= input.sequence {
+            if wheel.token != input.token
+                || wheel.sequence >= input.sequence
+                || !wheel.admits(input, &click.cursor)
+            {
                 return;
             }
             wheel.sequence = input.sequence;
@@ -457,17 +636,18 @@ fn apply(player: &Player, request: Pending) {
                 .search
                 .as_ref()
                 .filter(|s| s.panel.is_none())
-                .and_then(|s| s.wheel.as_ref())
+                .and_then(|s| s.input.as_ref())
             else {
                 return;
             };
             if wheel.token != input.token
                 || wheel.sequence != input.sequence
+                || !wheel.admits(input, &request.cursor)
                 || menu.get_behaviour().revision.load(Ordering::Relaxed) != revision
             {
                 return;
             }
-            let Some(click) = menu.wheel_target(input.index, input.button) else {
+            let Some(click) = menu.modified_target(input.index, input.button) else {
                 return;
             };
             if !request
@@ -536,6 +716,52 @@ mod tests {
         assert!(decode(&bytes[..19]).is_none());
         bytes[19] = 2;
         assert!(decode(&bytes).is_none());
+        bytes[19] = 6;
+        assert!(decode(&bytes).is_none());
+        bytes[1] = INSERT_INPUT;
+        assert_eq!(
+            decode(&bytes).ok_or("insert input")?.button,
+            abi::MENU_CATALOGUE_INSERT_ENTIRE
+        );
+        bytes[19] = 8;
+        assert!(decode(&bytes).is_none());
+        bytes[1] = PREVIEW_INPUT;
+        assert_eq!(
+            decode(&bytes).ok_or("preview input")?.button,
+            abi::MENU_CATALOGUE_PREVIEW
+        );
+        bytes[19] = 4;
+        assert!(decode(&bytes).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn preview_grants_no_edit_to_a_genuine_result_row() -> Result<(), &'static str> {
+        let mut binding = None;
+        assert!(preview_binding(&mut binding, 5, 1, 2).is_none());
+        assert!(binding.is_none());
+        let (binding, native) =
+            preview_binding(&mut binding, 5, 0b11, 0b10).ok_or("native binding")?;
+        assert!(native);
+        let mut click = Selection {
+            token: binding.token,
+            sequence: 1,
+            index: 1,
+            revision: Some(7),
+            kind: GhostClickKind::Pickup,
+            button: abi::MENU_CATALOGUE_PREVIEW,
+        };
+        assert!(binding.admits(click, ItemStack::EMPTY));
+        click.index = 0;
+        assert!(!binding.admits(click, ItemStack::EMPTY));
+        click.index = 1;
+        click.button = abi::MENU_CATALOGUE_INSERT_ENTIRE;
+        let bucket = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
+        assert!(!binding.admits(click, &bucket));
+        click.button = abi::MENU_CATALOGUE_PREVIEW;
+        assert!(!binding.admits(click, &bucket));
+        click.button = abi::MENU_CATALOGUE_WHEEL_TO_CURSOR;
+        assert!(!binding.admits(click, ItemStack::EMPTY));
         Ok(())
     }
 

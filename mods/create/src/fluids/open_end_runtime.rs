@@ -220,30 +220,40 @@ fn target_plan(
     fluid: &FluidStack,
 ) -> Option<Change> {
     let id = fluid.id.as_str();
-    let water = id == "minecraft:water";
-    if !water && id != "minecraft:lava" {
-        return registered_target(world, face, cell, fluid);
-    }
+    let vanilla = matches!(id, "minecraft:water" | "minecraft:lava");
+    let place = crate::server_settings::fluid_output().pipe_placement;
+    let water_tag = id == "minecraft:water"
+        || TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("fluid", "minecraft:water", id));
     let kind = FluidKind {
         id,
         amount: fluid.amount,
         flowing: true,
-        has_block_state: true,
-        water_tag: water,
+        has_block_state: vanilla
+            || (fluid.components.is_none() && world_fluid_state(id, 0).is_some()),
+        water_tag,
     };
     let output_pos = face.connected_pos();
     let evaporates = FLUID_WORLD.get()?.water_evaporates(world, output_pos);
-    match open_end::plan_fill(cell_plan(cell), kind, true, evaporates, false) {
-        FillDecision::PlaceSource => Some(Change::Liquid(CONTENT.get()?.state(id)?)),
+    match open_end::plan_fill(cell_plan(cell), kind, place, evaporates, false) {
+        FillDecision::AcceptWithoutPlacing => {
+            if !vanilla {
+                registered_target(world, face, cell, fluid)?;
+            }
+            Some(Change::Keep)
+        }
+        FillDecision::PlaceSource if vanilla => Some(Change::Liquid(CONTENT.get()?.state(id)?)),
+        FillDecision::PlaceSource => registered_target(world, face, cell, fluid),
         FillDecision::Waterlog => Some(Change::Waterlog(waterlogged_state(cell, true)?)),
         FillDecision::Evaporate => Some(Change::Evaporate),
         FillDecision::ReactWithExisting => {
-            let block = match (id, cell.fluid.as_deref(), cell.source) {
-                ("minecraft:water", Some("minecraft:lava"), true) => "minecraft:obsidian",
-                ("minecraft:lava", Some("minecraft:water"), true) => "minecraft:stone",
-                _ => "minecraft:cobblestone",
-            };
-            if let Some(state) = CONTENT.get()?.state(block) {
+            // A Spill event can change the world immediately without accepting,
+            // charging, or blocking an unrelated destination's share of fluid.
+            let existing = cell.fluid.as_deref()?;
+            if let Some(state) = open_end::spill_product(id, water_tag, existing, cell.source)
+                .and_then(|block| CONTENT.get()?.state(block))
+            {
                 apply(world, face, cell.state, Change::Set(state));
             }
             None
@@ -342,6 +352,7 @@ pub struct OpenEnd {
     before: TankInventory,
     change: Change,
     pulling: bool,
+    source_advancement: Option<&'static str>,
     effect: Option<OutletEffect>,
 }
 
@@ -388,12 +399,18 @@ impl OpenEnd {
     ) -> Option<(Self, TankInventory)> {
         let before = read_buffer(world, face)?;
         let mut available = before.clone();
-        let change = if before.amount() == 0 {
+        let (change, source_advancement) = if before.amount() == 0 {
             let (fluid, change) = source_plan(world, face, cell)?;
             available.fill(&fluid, false);
-            change
+            let special = specials()?.get(&cell.state).map(|(target, _)| target);
+            let credit = match (fluid.id.as_str(), special) {
+                ("minecraft:water", None) => Some("create:water_supply"),
+                ("create:honey", Some(Target::Honey { .. })) => Some("create:honey_drain"),
+                _ => None,
+            };
+            (change, credit)
         } else {
-            Change::Keep
+            (Change::Keep, None)
         };
         Some((
             Self {
@@ -402,6 +419,7 @@ impl OpenEnd {
                 before,
                 change,
                 pulling: true,
+                source_advancement,
                 effect: None,
             },
             available,
@@ -439,6 +457,7 @@ impl OpenEnd {
                 before,
                 change,
                 pulling: false,
+                source_advancement: None,
                 effect,
             },
             available,
@@ -467,6 +486,9 @@ impl OpenEnd {
             Change::Keep
         };
         if apply(world, self.face, self.expected, change) {
+            if let Some(advancement) = self.source_advancement {
+                crate::advancements::award_machine(world, self.face.pos, advancement);
+            }
             return true;
         }
         write_buffer(world, self.face, &self.before);

@@ -24,6 +24,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -438,6 +439,75 @@ class ReadRegistrations {
         }
     }
 
+    static boolean localConfigBuilder(String descriptor) {
+        return descriptor.equals("(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;)V")
+                || descriptor.equals("(Lnet/minecraftforge/common/ForgeConfigSpec$Builder;)V");
+    }
+
+    static boolean localConfigField(String descriptor) {
+        for (String spec : List.of("Lnet/neoforged/neoforge/common/ModConfigSpec",
+                                   "Lnet/minecraftforge/common/ForgeConfigSpec")) {
+            if (Set.of(spec + ";", spec + "$BooleanValue;", spec + "$IntValue;",
+                       spec + "$DoubleValue;", spec + "$ConfigValue;", spec + "$EnumValue;").contains(descriptor))
+                return true;
+        }
+        return false;
+    }
+
+    static boolean localConfigConsumer(String descriptor) {
+        return (descriptor.startsWith("(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;")
+                || descriptor.startsWith("(Lnet/minecraftforge/common/ForgeConfigSpec$Builder;"))
+                && descriptor.contains(")L") && descriptor.endsWith(";");
+    }
+
+    static void localConfigBuilders(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        var fields = new StringBuilder(owner).append("\t<local-config-fields>\t-");
+        boolean root = false;
+        for (var field : model.fields()) {
+            String descriptor = field.fieldType().stringValue();
+            if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC) || !localConfigField(descriptor)) continue;
+            boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
+            root |= isFinal && descriptor.indexOf('$') == -1;
+            fields.append(isFinal ? "\tSTATIC " : "\tMUTABLE_STATIC ")
+                    .append(symbol(field.fieldName().stringValue())).append(' ').append(symbol(descriptor));
+            if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized local config field table");
+        }
+        if (fields.indexOf("STATIC ") != -1) emitGoal(fields);
+        var sites = new StringBuilder(owner).append("\t<local-config-calls>\t-");
+        int header = sites.length();
+        for (var method : model.methods()) {
+            String descriptor = method.methodType().stringValue();
+            String name = symbol(method.methodName().stringValue());
+            var flags = method.flags();
+            if ((root && name.equals("<clinit>")) || (flags.has(java.lang.reflect.AccessFlag.STATIC)
+                    && ((flags.has(java.lang.reflect.AccessFlag.PRIVATE) && localConfigBuilder(descriptor))
+                        || localConfigConsumer(descriptor)))) {
+                tableMethod(owner, method, name, symbol(descriptor), true);
+            }
+            if (method.code().isEmpty()) continue;
+            for (var element : method.code().get()) {
+                if (element instanceof InvokeInstruction call && localConfigBuilder(call.type().stringValue())) {
+                    sites.append("\tCALL ").append(symbol(call.owner().asInternalName())).append(' ')
+                            .append(symbol(call.name().stringValue())).append(' ')
+                            .append(symbol(call.type().stringValue()));
+                }
+                if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized local config call table");
+            }
+        }
+        for (var entry : model.constantPool()) {
+            if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle) {
+                var ref = handle.reference();
+                if (localConfigBuilder(ref.type().stringValue())) {
+                    sites.append("\tHANDLE ").append(symbol(ref.owner().asInternalName())).append(' ')
+                            .append(symbol(ref.name().stringValue())).append(' ')
+                            .append(symbol(ref.type().stringValue()));
+                }
+            }
+            if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized local config call table");
+        }
+        if (sites.length() != header) emitGoal(sites);
+    }
+
     static void read(byte[] bytes, String mode, boolean privateMembers, MessageDigest sourceDigests) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
@@ -449,6 +519,10 @@ class ReadRegistrations {
         if (sourceDigests != null) {
             emitGoal(new StringBuilder(owner).append("\t<source-frame>\t-\tSHA256 ")
                     .append(HexFormat.of().formatHex(sourceDigests.digest(bytes))));
+        }
+        if (mode.equals("--config-local-builders")) {
+            localConfigBuilders(model, owner);
+            return;
         }
         if (mode.equals("--config-static-spec")) {
             if (model.fields().stream().noneMatch(f -> f.flags().has(java.lang.reflect.AccessFlag.STATIC)
@@ -523,6 +597,15 @@ class ReadRegistrations {
             }
             return;
         }
+        if (mode.equals("--enum-switch-init")) {
+            if (!model.flags().has(java.lang.reflect.AccessFlag.SYNTHETIC)) return;
+            for (var method : model.methods()) {
+                if (method.methodName().equalsString("<clinit>") && method.methodType().equalsString("()V")) {
+                    tableMethod(owner, method, "<enum-switch-init>", "()V", false, true, false);
+                }
+            }
+            return;
+        }
         if (mode.equals("--guarded-item-use")) {
             for (var method : model.methods()) {
                 if (!method.methodName().equalsString("use")
@@ -533,8 +616,8 @@ class ReadRegistrations {
             }
             return;
         }
-        if (mode.equals("--tables") || mode.equals("--settings")) {
-            tables(model, owner, mode.equals("--settings"), privateMembers);
+        if (mode.equals("--tables") || mode.equals("--typed-tables") || mode.equals("--device-slots") || mode.equals("--settings")) {
+            tables(model, owner, mode.equals("--settings"), privateMembers, mode.equals("--device-slots"), mode.equals("--typed-tables"));
             return;
         }
         if (mode.equals("--factory-receivers")) {
@@ -786,7 +869,7 @@ class ReadRegistrations {
     // A separate index for finite registry tables. Never expose branches as
     // straight-line facts to the ordinary constructor readers.
     static void tables(java.lang.classfile.ClassModel model, String owner, boolean settings,
-                       boolean privateMembers) throws IOException {
+                       boolean privateMembers, boolean intArrays, boolean typedTests) throws IOException {
         var info = new StringBuilder(owner).append("\t<type>\t")
                 .append(model.superclass().map(t -> symbol(t.asInternalName())).orElse("?"));
         for (var type : model.interfaces()) info.append("\tIMPLEMENTS ").append(symbol(type.asInternalName()));
@@ -803,10 +886,16 @@ class ReadRegistrations {
         }
         emitGoal(info);
         var fields = new StringBuilder(owner).append("\t<fields>\t-");
+        var mutableProps = new StringBuilder();
         boolean stringLists = false;
         for (var field : model.fields()) {
             boolean isStatic = field.flags().has(java.lang.reflect.AccessFlag.STATIC);
             boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
+            if (!isFinal && field.fieldType().stringValue().startsWith("Lnet/minecraft/world/level/block/state/properties/")) {
+                mutableProps.append("\tMUTABLE ").append(symbol(field.fieldName().stringValue())).append(' ')
+                        .append(symbol(field.fieldType().stringValue()));
+                if (mutableProps.length() > 4 * 1024 * 1024) throw new IOException("Oversized state property table");
+            }
             if (!isFinal && (!settings || isStatic)) continue;
             fields.append(isStatic ? "\tSTATIC " : isFinal ? "\tINSTANCE " : "\tMUTABLE ")
                     .append(symbol(field.fieldName().stringValue())).append(' ')
@@ -819,7 +908,10 @@ class ReadRegistrations {
             if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized registry field table");
         }
         emitGoal(fields);
+        if (!mutableProps.isEmpty()) emitGoal(new StringBuilder(owner).append("\t<mutable-properties>\t-").append(mutableProps));
         if (settings) settingWrites(model, owner, false);
+        boolean catnipSubclass = settings && model.superclass().map(parent ->
+                parent.asInternalName().equals("net/createmod/catnip/config/ConfigBase")).orElse(false);
         for (var method : model.methods()) {
             String name = symbol(method.methodName().stringValue());
             String type = symbol(method.methodType().stringValue());
@@ -829,10 +921,12 @@ class ReadRegistrations {
                     && !method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && !method.flags().has(java.lang.reflect.AccessFlag.BRIDGE))
                 emitGoal(new StringBuilder(owner).append("\t<private>\t").append(name).append(type));
-            if (settings && !name.equals("<init>") && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
+            boolean catnipMethod = catnipSubclass && (name.equals("i") || name.equals("b")
+                    || (name.equals("getName") && type.equals("()Ljava/lang/String;")));
+            if (settings && !name.equals("<init>") && !catnipMethod && !(method.flags().has(java.lang.reflect.AccessFlag.STATIC)
                     && (type.contains("$Builder;Ljava/lang/String;Ljava/lang/String;")
                     || (stringLists && type.equals("()Ljava/util/List;"))))) continue;
-            tableMethod(owner, method, name, type, settings);
+            tableMethod(owner, method, name, type, settings, intArrays, settings || typedTests);
         }
     }
 
@@ -843,8 +937,14 @@ class ReadRegistrations {
 
     static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
                             String type, boolean settings) throws IOException {
+        tableMethod(owner, method, name, type, settings, false, settings);
+    }
+
+    static void tableMethod(String owner, java.lang.classfile.MethodModel method, String name,
+                            String type, boolean settings, boolean intArrays, boolean typedTests) throws IOException {
         var row = new StringBuilder(owner).append('\t').append(name).append('\t').append(type);
-        if (method.code().isEmpty() || !method.code().get().exceptionHandlers().isEmpty()) {
+        boolean guardedEnum = name.equals("<enum-switch-init>");
+        if (method.code().isEmpty() || (!guardedEnum && !method.code().get().exceptionHandlers().isEmpty())) {
             emitGoal(row.append("\t?"));
             return;
         }
@@ -854,6 +954,19 @@ class ReadRegistrations {
         for (var element : code) {
             if (element instanceof LabelTarget label) targets.put(label.label(), index);
             if (element instanceof Instruction) ++index;
+        }
+        if (guardedEnum) {
+            var handlers = new StringBuilder(owner).append("\t<enum-switch-guards>\t()V");
+            for (var h : code.exceptionHandlers()) {
+                if (h.catchType().isEmpty() || !h.catchType().get().asInternalName().equals("java/lang/NoSuchFieldError")) {
+                    emitGoal(row.append("\t?"));
+                    return;
+                }
+                handlers.append("\tMISSING ").append(targets.getOrDefault(h.tryStart(), -1)).append(' ')
+                        .append(targets.getOrDefault(h.tryEnd(), -1)).append(' ')
+                        .append(targets.getOrDefault(h.handler(), -1));
+            }
+            emitGoal(handlers);
         }
         row.append(method.flags().has(java.lang.reflect.AccessFlag.STATIC) ? "\tSTATIC" : "\tINSTANCE");
         for (var element : code) {
@@ -867,9 +980,11 @@ class ReadRegistrations {
                 case java.lang.classfile.instruction.LoadInstruction l -> "LOAD " + l.slot();
                 case java.lang.classfile.instruction.StoreInstruction s -> "STORE " + s.slot();
                 case java.lang.classfile.instruction.IncrementInstruction i -> "INC " + i.slot() + " " + i.constant();
-                case java.lang.classfile.instruction.TypeCheckInstruction t when settings
+                case java.lang.classfile.instruction.TypeCheckInstruction t when typedTests
                         && t.opcode() == java.lang.classfile.Opcode.INSTANCEOF ->
                         "INSTANCEOF " + symbol(t.type().asInternalName());
+                case java.lang.classfile.instruction.NewPrimitiveArrayInstruction a
+                        when intArrays && a.typeKind() == java.lang.classfile.TypeKind.INT -> "INT_ARRAY";
                 case NewReferenceArrayInstruction a -> "ARRAY " + symbol(a.componentType().asInternalName());
                 // Keep display-label concatenation distinct from a computed key or default.
                 case InvokeDynamicInstruction d when settings
@@ -881,6 +996,9 @@ class ReadRegistrations {
                         && pattern.indexOf(1) == pattern.lastIndexOf(1) && pattern.indexOf(2) < 0 -> "LABEL_TEXT";
                 case InvokeDynamicInstruction d -> tableLambda(d);
                 case ConstantInstruction c when c.constantValue() instanceof Double d && Double.isFinite(d) -> "DOUBLE " + d;
+                case ConstantInstruction c when typedTests && c.constantValue() instanceof Long l -> "LONG " + l;
+                case ConstantInstruction c when typedTests && c.constantValue() instanceof ClassDesc literal ->
+                    "CLASS " + symbol(literal.descriptorString());
                 case ConstantInstruction c when settings && c.constantValue() instanceof String s ->
                         s.length() <= 256 && s.matches("[a-zA-Z0-9_./-]+( [a-zA-Z0-9_./-]+)*") ? "STRING " + s : "TEXT";
                 case ConstantInstruction c when c.constantValue() instanceof String s ->

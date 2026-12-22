@@ -200,6 +200,280 @@ class Slots(Table):
         return self.entries
 
 
+PLAYER = "net/minecraft/world/entity/player/Player"
+CONTAINER = "net/minecraft/world/Container"
+CDATA = "net/minecraft/world/inventory/ContainerData"
+PHYSICAL = {**{cls: f"(L{bank};III)V" for cls, bank in HANDLERS.items()},
+            "net/minecraft/world/inventory/FurnaceResultSlot": f"(L{PLAYER};L{CONTAINER};III)V"}
+ADD_SLOT = f"(L{SLOT};)L{SLOT};"
+
+
+class PhysicalSlots(Table):
+    """Follow actual device and player banks, not ordinals in a generic chest.
+
+    A subclass' constructor runs through to the known Slot superclass. Its
+    restrictions or extra flags never turn into permission to change an item.
+    """
+    def __init__(self, methods, concrete, entry, banks):
+        super().__init__({k: v for k, v in methods.items() if k[1] != "<clinit>"})
+        self.steps, self.cells = 25_000, 2_048
+        self.menu, self.player, self.actor = Value(concrete), Value(INVENTORY), Value(PLAYER)
+        self.entries = []
+        self.paging, self.data = None, Value(CDATA)
+        for field in ("f_35978_", "field_7546"):
+            self.player.fields[INVENTORY, field, f"L{PLAYER};"] = self.actor
+        self.banks = {local: Value(CONTAINER) for local, _, _ in banks}
+        require(MENU in self.lineage(concrete) and entry[0] in self.lineage(concrete))
+        # Interpreting an allocation-local constructor store does not promise the
+        # field stays final in the running game. Only this one call tree is read.
+        for (owner, name, _), code in self.methods.items():
+            if name == "<init>":
+                for op in code:
+                    if op[:2] == ("PUTFIELD", owner):
+                        self.finals[tuple(op[1:])] = "INSTANCE"
+
+    def initialize(self, owner):
+        pass  # Never run static initialization. Registry handles are opaque.
+
+    def constant(self, key):
+        for cls in (HOLDER, "net/minecraftforge/registries/RegistryObject"):
+            if key[2] == f"L{cls};":
+                return Value(cls)
+        raise ValueError(f"unresolved menu field {key}")
+
+    def resolve(self, mode, key, args):
+        owner, name, desc = key
+        target = args[0] if args else None
+        if self.paging:
+            rows,page = self.paging
+            if mode == "INVOKESTATIC" and key == (self.menu.kind,"method_17359",f"(L{CONTAINER};I)V"):
+                require(target is self.banks[4] and args[1] == rows*9)
+                return
+            if mode == "INVOKEINTERFACE":
+                if key == (CDATA,"method_17390","(I)I") and target is self.data:
+                    require(args[1] in (0,2))
+                    return rows if args[1] == 0 else page
+                require(key == (CONTAINER,"method_5435",f"(L{PLAYER};)V") and target is self.banks[4]
+                        and args[1] is self.actor)
+                return
+        require(isinstance(target, Value))
+        chain = tuple(self.lineage(target.kind))
+        if mode == "INVOKESPECIAL" and name == "<init>":
+            if owner in PHYSICAL:
+                require(owner in chain and desc == PHYSICAL[owner] and target.data is None)
+                bank, i, x, y = args[-4:]
+                require(bank is self.player or bank in self.banks.values())
+                require(all(type(v) is int for v in (i, x, y)) and 0 <= i < (432 if self.paging else 90)
+                        and (0 <= x < 512 and 0 <= y < 512 or x == y == -10_000))
+                target.data = bank, i, x, y
+                return
+            if owner == MENU:
+                require(target is self.menu and desc == f"(L{MENU_TYPE};I)V")
+                return
+            require(owner in chain and key in self.methods
+                    and (target is self.menu or any(base in PHYSICAL for base in chain)))
+            return self.method(key, args)
+        require(mode == "INVOKEVIRTUAL")
+        if target is self.menu and owner in chain:
+            if name in ("addSlot", "m_38897_", "method_7621") and desc == ADD_SLOT:
+                require(all((cls, name, desc) not in self.methods for cls in chain)
+                        and isinstance(args[1], Value) and args[1].data is not None and len(self.entries) < 90)
+                self.entries.append(args[1].data)
+                args[1].data = None
+                return args[1]
+            if name in ("addDataSlots", "m_38884_", "method_17360") and desc == f"(L{CDATA};)V":
+                require(all((cls, name, desc) not in self.methods for cls in chain))
+                return
+            # Follow a real concrete/overridden slot factory, inventory loop or
+            # literal offset. External calls and uninitialized fields still fail.
+            impl = next((k for cls in chain if (k := (cls, name, desc)) in self.methods), None)
+            require(impl is not None and (desc.endswith(f")L{SLOT};") or desc in ("()I", "()V", "(II)V")))
+            return self.method(impl, args)
+        if target.kind == owner and owner in (HOLDER, "net/minecraftforge/registries/RegistryObject"):
+            require(name == "get" and desc == "()Ljava/lang/Object;")
+            return Value(MENU_TYPE)
+        require(target is self.actor and owner == PLAYER and name in ("level", "m_9236_") and desc == f"()L{LEVEL};")
+        return Value(LEVEL)
+
+    def fold(self, method, body, slots):
+        # No reference array may alias this short integer coordinate table.
+        # The shared evaluator bounds size/iterations and refuses unset cells.
+        if any(op[0] in ("ARRAY", "AALOAD", "AASTORE", "NEWARRAY") for op in body):
+            raise ValueError("unsupported device array")
+        if any(op[0].startswith("IF_ACMP") or op[0] in ("IFNULL", "IFNONNULL") for op in body):
+            raise ValueError("conditional device identity")
+        mapped = {"INT_ARRAY": "ARRAY", "IASTORE": "AASTORE", "IALOAD": "AALOAD"}
+        code = [(mapped.get(op[0], op[0]), *op[1:]) for op in body]
+        return super().fold(method, code, slots)
+
+    def inherited_banks(self, owner, entry, tile, content):
+        # Follow the backing-holder constructor, not the network constructor.
+        # A field named "playerInventory" is no evidence the player supplied it.
+        base = self.parents[owner]
+        obj, inv = "Ljava/lang/Object;", f"L{INVENTORY};"
+        ctor = self.methods.get((base, "<init>", f"(L{MENU_TYPE};I{inv}{obj})V"), [])
+        start = [("INSTANCE",),("LOAD","0"),("LOAD","1"),("LOAD","2"),
+                 ("INVOKESPECIAL",MENU,"<init>",f"(L{MENU_TYPE};I)V"),("LOAD","0"),("LOAD","3"),("LOAD","4")]
+        require(len(ctor) == 10 and ctor[:8] == start and ctor[-1] == ("RETURN",)
+                and ctor[8][:2] == ("INVOKEVIRTUAL",base) and ctor[8][3] == f"({inv}{obj})V")
+        require((owner,*ctor[8][2:]) not in self.methods)
+        setup = self.methods.get(tuple(ctor[8][1:]), [])
+        require(len(setup) >= 17 and setup[:3] == [("INSTANCE",),("LOAD","0"),("LOAD","1")]
+                and setup[3] == ("GETFIELD",INVENTORY,"player",f"L{PLAYER};")
+                and setup[4][:2] == ("PUTFIELD",base) and setup[4][3] == f"L{PLAYER};"
+                and setup[5:7] == [("LOAD","0"),("LOAD","1")] and setup[7][:2] == ("PUTFIELD",base)
+                and setup[7][3] == inv and setup[8:11] == [("LOAD","0"),("LOAD","2"),("PUTFIELD",base,*content)]
+                and setup[11:14] == [("LOAD","0"),("LOAD","0"),("GETFIELD",base,*content)]
+                and setup[14][:2] == ("INVOKEVIRTUAL",base) and setup[14][3] == f"({obj})V"
+                and setup[15:17] == [("LOAD","0"),("INVOKEVIRTUAL",base,entry,"()V")])
+        # Do not ignore an override which might replace either bank before the
+        # geometry is bound. A javac-generated checked bridge to a no-op is safe.
+        hook = setup[14][2]
+        require(self.methods.get((owner,hook,f"({obj})V")) == [
+            ("INSTANCE",),("LOAD","0"),("LOAD","1"),("CHECKCAST",tile.kind),
+            ("INVOKEVIRTUAL",owner,hook,f"(L{tile.kind};)V"),("RETURN",)]
+                and self.methods.get((owner,hook,f"(L{tile.kind};)V")) == [("INSTANCE",),("RETURN",)])
+        self.menu.fields[tuple(setup[7][1:])] = self.player
+
+    def read(self, key, rule):
+        owner, name, desc = key
+        if name == "<init>":
+            types = re.findall(r"L[^;]+;|I", desc[1:desc.index(")")])
+            require(desc == "(" + "".join(types) + ")V" and types.count(f"L{INVENTORY};") == 1)
+            device_args = {i for i,t in enumerate(types, 1) if t == f"L{CONTAINER};"}
+            if self.paging:
+                require(len(types) == 4 and types[3] == f"L{self.banks[4].kind};")
+                device_args.add(4)
+            require(device_args == self.banks.keys())
+            args = [self.player if t == f"L{INVENTORY};" else self.banks.get(i, Value(t[1:-1]))
+                    for i, t in enumerate(types, 1)]
+        else:
+            # A no-argument MenuBase setup method reads the actual handler from
+            # its typed contentHolder and the player bank from the parent menu.
+            ops = self.methods[key]
+            require(desc == "()V" and set(self.banks) == {0} and len(ops) >= 6
+                    and ops[:2] == [("INSTANCE",), ("LOAD","0")]
+                    and ops[2][:2] == ("GETFIELD",owner) and ops[2][3] == "Ljava/lang/Object;"
+                    and ops[3][0] == "CHECKCAST" and ops[4][:2] == ("GETFIELD",ops[3][1])
+                    and ops[4][3].startswith("L") and ops[5][0] == "STORE")
+            tile = Value(ops[3][1])
+            self.menu.fields[tuple(ops[2][1:])] = tile
+            tile.fields[tuple(ops[4][1:])] = self.banks[0]
+            self.inherited_banks(owner, name, tile, ops[2][2:])
+            args = []
+        self.method(key, [self.menu, *args])
+        native = []
+        for local, offset, count in rule["banks"]:
+            rows = [(i,x,y) for bank,i,x,y in self.entries if bank is self.banks[local]]
+            start = self.paging[1]*count if self.paging else 0
+            require([i for i, _, _ in rows] == list(range(start,start+count)))
+            if offset is not None:
+                native.extend((offset+i-start,x,y) for i,x,y in rows if x >= 0)
+        player = [(i,x,y) for bank,i,x,y in self.entries if bank is self.player]
+        require(len(player) == 36 and native)
+        _, left, top = player[0]
+        hot = player[-9][2]
+        require(player == [(9+i,left+(i%9)*18,top+(i//9)*18) for i in range(27)] +
+                          [(i,left+i*18,hot) for i in range(9)])
+        all_xy = [(x,y) for _,x,y in native + player]
+        for i,(x,y) in enumerate(all_xy):
+            require(not any(abs(x-a)<16 and abs(y-b)<16 for a,b in all_xy[:i]))
+        return {"slots": [list(cell) for cell in sorted(native)], "inventory": [left,top,hot]}
+
+
+# Fabric 1.20.1 intermediary names for the same vanilla slot API. These
+# canonicalize only class tokens (including descriptors), never mod symbols.
+INTERMEDIARY = dict(zip(("1703","3917","1661","1263","1657","1735","3913"),
+                        (MENU,MENU_TYPE,INVENTORY,CONTAINER,PLAYER,SLOT,CDATA), strict=True))
+
+
+def intermediary(methods):
+    def symbol(word):
+        prefix = "net/minecraft/class_"
+        if word.startswith(prefix):
+            return INTERMEDIARY.get(word[len(prefix):], word)
+        if word.startswith(("(", "L", "[")):
+            return re.sub(r"(?<=L)net/minecraft/class_(\d+)(?=;)",
+                          lambda m: INTERMEDIARY.get(m[1], m[0]), word)
+        return word
+    return {tuple(map(symbol,k)): [tuple(map(symbol,op)) for op in body] for k,body in methods.items()}
+
+
+def release_pages(methods, rule):
+    # Native pages hold at most 6*9 slots, over at most 30 independently
+    # persisted pages. Exercise each legal index instead of assuming a stride.
+    methods = intermediary(methods)
+    key = tuple(rule["entry"])
+    require(key in methods)
+    field, ship = rule["page_data"]
+    layout, origins = [], []
+    for rows in range(1,7):
+        count = rows*9
+        for page in range(min(30,432//count)):
+            view = PhysicalSlots(methods,key[0],key,[[4,0,count]])
+            view.paging = rows,page
+            bank = view.banks[4]
+            bank.kind = ship
+            bank.fields[ship,field,f"L{CDATA};"] = view.data
+            actual = view.read(key, {"banks":[[4,0,count]]})
+            if not page:
+                if actual["slots"][:len(layout)] != layout:
+                    raise ValueError("device page rearranges its earlier rows")
+                layout = actual["slots"]
+                origins.append(actual["inventory"])
+            require(actual["slots"] == layout and actual["inventory"] == origins[-1])
+    x,y = layout[0][1:]
+    dx,dy = layout[1][1]-x,layout[9][2]-y
+    require(dx >= 16 and dy >= 16 and layout == [[i,x+i%9*dx,y+i//9*dy] for i in range(54)])
+    return dict(grid=[x,y,dx,dy], inventory=origins)
+
+
+def physical_rules(raw):
+    require(isinstance(raw, dict) and len(raw) <= 32)
+    for name, rule in raw.items():
+        require(isinstance(name, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name))
+        if isinstance(rule,dict) and "page_data" in rule:
+            require(set(rule) == {"entry","page_data","classes"} and rule["classes"] == []
+                    and isinstance(rule["page_data"],list) and len(rule["page_data"]) == 2
+                    and isinstance(rule["page_data"][0],str) and re.fullmatch(r"[\w$]+",rule["page_data"][0])
+                    and isinstance(rule["page_data"][1],str) and re.fullmatch(r"[\w$]+(?:/[\w$]+)+",rule["page_data"][1])
+                    and isinstance(rule["entry"],list) and len(rule["entry"]) == 3
+                    and all(isinstance(v,str) for v in rule["entry"])
+                    and re.fullmatch(r"[\w$]+(?:/[\w$]+)+",rule["entry"][0]) and rule["entry"][1] == "<init>"
+                    and rule["entry"][2] == f"(L{MENU_TYPE};IL{INVENTORY};L{rule['page_data'][1]};)V")
+            continue
+        require(isinstance(rule, dict) and set(rule) == {"entry", "banks", "classes"})
+        entry, banks, classes = rule["entry"], rule["banks"], rule["classes"]
+        require(isinstance(entry, list) and len(entry) == 3 and all(isinstance(v,str) for v in entry)
+                and re.fullmatch(r"(?:<init>|[\w$]+)", entry[1]) and re.fullmatch(r"\([^()]*\)V", entry[2])
+                and isinstance(classes, list) and len(classes) <= 32
+                and all(isinstance(c, str) and re.fullmatch(r"[\w$]+(?:/[\w$]+)+", c) for c in [entry[0], *classes])
+                and len(set(classes)) == len(classes) and isinstance(banks, list) and 0 < len(banks) <= 9)
+        locals_, used = set(), set()
+        for row in banks:
+            require(isinstance(row,list) and len(row)==3)
+            local, offset, count = row
+            require(type(local) is int and 0 <= local < 16 and local not in locals_
+                    and type(count) is int and 1 <= count <= 54)
+            locals_.add(local)
+            if offset is not None:
+                require(type(offset) is int and 0 <= offset <= 54-count)
+                slots = set(range(offset,offset+count))
+                require(not (slots & used))
+                used |= slots
+        require(used)
+    return raw
+
+
+def physical_layout(methods, rule):
+    if "page_data" in rule:
+        return release_pages(methods, rule)
+    key = tuple(rule["entry"])
+    require(key in methods)
+    return PhysicalSlots(methods, key[0], key, rule["banks"]).read(key, rule)
+
+
+
 def layout(methods, key, rule, size, textures):
     namespace = key.partition(":")[0]
     screen = constructor(methods, rule["screen"])

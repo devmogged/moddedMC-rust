@@ -480,7 +480,10 @@ impl ManagedScreen {
                 );
         allowed.then(|| {
             let callback = Arc::clone(callback);
-            let action: MenuAction = Arc::new(move |player| callback(player, quick_move));
+            // This per-screen state is not shared even when a new viewer opens the same backing store.
+            let marker = result.then(|| Arc::clone(&self.results));
+            let action: MenuAction =
+                Arc::new(move |player| callback(player, quick_move, marker.as_deref()));
             action
         })
     }
@@ -674,6 +677,16 @@ impl ManagedScreen {
         true
     }
 
+    pub(in crate::inventory_menu) fn is_result_from(
+        &self,
+        slot: usize,
+        marker: &AtomicU64,
+    ) -> bool {
+        std::ptr::eq(self.results.as_ref(), marker)
+            && slot < u64::BITS as usize
+            && self.result_actions & (1 << slot) != 0
+    }
+
     pub(super) const fn has_result_actions(&self) -> bool {
         self.result_actions != 0
     }
@@ -730,8 +743,13 @@ impl ManagedScreen {
             .map(|c| c.samples)
     }
 
+    /// Native result slots can be selected for a preview but are never editable catalogue cells.
+    pub(in crate::inventory_menu) const fn registered_results(&self) -> u64 {
+        self.result_actions
+    }
+
     /// Resolve an opted-in wheel target to the current native slot, never to a client stack.
-    pub(in crate::inventory_menu) fn wheel_target(
+    pub(in crate::inventory_menu) fn modified_target(
         &self,
         index: usize,
         button: i32,
@@ -743,7 +761,11 @@ impl ManagedScreen {
             return None;
         }
         let player_slot = if index < self.inner.count {
-            if catalogue.samples & (1 << index) == 0
+            let mut visible = catalogue.samples;
+            if button == abi::MENU_CATALOGUE_PREVIEW {
+                visible |= self.registered_results();
+            }
+            if visible & (1 << index) == 0
                 || !lock(&self.view).as_ref().is_some_and(|v| {
                     v.stacks
                         .get(index)
@@ -757,7 +779,11 @@ impl ManagedScreen {
             let physical = slot.get_index();
             if !catalogue.player_quick_move
                 || physical >= 36
-                || button == abi::MENU_CATALOGUE_WHEEL_TO_CURSOR
+                || !matches!(
+                    button,
+                    abi::MENU_CATALOGUE_WHEEL_FROM_INVENTORY
+                        | abi::MENU_CATALOGUE_WHEEL_TO_INVENTORY
+                )
                 || !crate::player_transactions::same(
                     &self.player_inventory.get_stack(physical),
                     &stack,

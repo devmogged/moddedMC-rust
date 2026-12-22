@@ -1,0 +1,58 @@
+# Survival pays into and actuates the released Drain on 26.3.
+seed 89
+area 1025 100 1025 1036 113 1035
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill 1027 101 1027 1033 108 1033 minecraft:smooth_stone
+cmd fill 1030 103 1030 1030 108 1030 minecraft:air
+cmd fill 1030 105 1031 1031 108 1032 minecraft:air
+cmd fill 1031 107 1028 1035 112 1033 minecraft:air
+cmd fill 1031 106 1028 1035 106 1030 minecraft:smooth_stone
+cmd fill 1032 106 1031 1035 106 1033 minecraft:smooth_stone
+cmd setblock 1030 106 1031 minecraft:smooth_stone
+cmd setblock 1030 105 1030 alexscaves:drain
+cmd setblock 1030 104 1032 minecraft:air
+cmd setblock 1030 105 1031 minecraft:lever[face=floor,facing=north,powered=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[1031.5,107,1030.5],"yaw":90,"pitch":68}
+client look_at {"pos":[1030.5,105.98,1030.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,105,1030]}
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+tick 30
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd execute if block 1030 105 1030 alexscaves:drain[open=false] if block 1030 106 1030 minecraft:water[level=0] if block 1030 103 1030 minecraft:air
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client camera {"pos":[1030.5,104,1032.5],"yaw":180,"pitch":50}
+client look_at {"pos":[1030.5,105.24,1031.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,105,1031]}
+client-step 8 use {"ticks":1}
+tick 30
+cmd execute if block 1030 105 1031 minecraft:lever[powered=true] if block 1030 105 1030 alexscaves:drain[open=true] if block 1030 106 1030 minecraft:air if block 1030 103 1030 minecraft:water[level=0] if block 1030 104 1030 minecraft:air
+expect ^Test passed
+client assert_sound {"id":"alexscaves:drain_start","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_sound {"id":"alexscaves:drain_stop","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client-step 8 use {"ticks":1}
+tick 5
+cmd execute if block 1030 105 1031 minecraft:lever[powered=false] if block 1030 105 1030 alexscaves:drain[open=false]
+expect ^Test passed
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 1030 105 1030 alexscaves:drain[open=false] if block 1030 106 1030 minecraft:air if block 1030 103 1030 minecraft:water[level=0]
+expect ^Test passed
+client disconnect
+stop

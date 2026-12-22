@@ -1,4 +1,5 @@
 {
+  "namespace": "create",
   "owner": "com/simibubi/create/AllBlocks",
   "source": "create_settings",
   "blocks": [
@@ -32,6 +33,54 @@
     "deployer",
     "mechanical_crafter",
     "mechanical_arm",
-    "chain_conveyor"
-  ]
+    "chain_conveyor",
+    "belt",
+    "encased_chain_drive",
+    "adjustable_chain_gearshift",
+    "speedometer",
+    "stressometer",
+    "gantry_shaft",
+    "sequenced_gearshift",
+    "flywheel",
+    "rotation_speed_controller",
+    "display_board",
+    "copper_backtank",
+    "netherite_backtank",
+    "mechanical_piston",
+    "sticky_mechanical_piston",
+    "cuckoo_clock",
+    "mysterious_cuckoo_clock",
+    "andesite_encased_shaft",
+    "andesite_encased_cogwheel",
+    "andesite_encased_large_cogwheel",
+    "brass_encased_shaft",
+    "brass_encased_cogwheel",
+    "brass_encased_large_cogwheel",
+    "steam_engine"
+  ],
+  "helpers": {
+    "com/simibubi/create/foundation/data/BuilderTransformers": [
+      "backtank",
+      "mechanicalPiston",
+      "cuckooClock",
+      "encasedShaft",
+      "encasedCogwheel",
+      "encasedLargeCogwheel"
+    ]
+  },
+  "shafts": [
+    "creative_motor",
+    "hand_crank",
+    "encased_fan",
+    "mechanical_press"
+  ],
+  "horizontal_axis": [
+    "mechanical_press"
+  ],
+  "placement": [
+    "creative_motor",
+    "cuckoo_clock",
+    "mysterious_cuckoo_clock"
+  ],
+  "direction_order": "META-INF/jarjar/ponder-neoforge-1.0.82+mc1.21.1.jar"
 }

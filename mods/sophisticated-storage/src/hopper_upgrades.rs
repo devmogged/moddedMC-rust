@@ -18,6 +18,7 @@ use moddedmc_api::{
 use crate::{
     API, automation,
     blocks::Storage,
+    compression,
     double_chests::Container,
     filters,
     inventory::{Compound, Inventory, stack_limit},
@@ -180,6 +181,7 @@ struct Capabilities {
     containers: Containers,
     transfer: MixedItemTransfer,
     adjacent: Option<containers::AdjacentItemTransfer>,
+    adjacent_archive: Option<containers::AdjacentArchiveTransfer>,
 }
 
 static CAPABILITIES: std::sync::OnceLock<Capabilities> = std::sync::OnceLock::new();
@@ -206,8 +208,13 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         containers: containers::require()?,
         transfer: containers::require_mixed_item_transfer()?,
         adjacent: containers::require_adjacent_item_transfer().ok(),
+        adjacent_archive: containers::require_adjacent_archive_transfer().ok(),
     });
     Ok(())
+}
+
+pub(crate) fn is_upgrade(stack: &Compound) -> bool {
+    matches!(filters::item_id(stack), Some(BASIC | ADVANCED))
 }
 
 fn installed(stack: &Compound) -> Option<Hopper> {
@@ -418,6 +425,11 @@ fn transfer(
     let Some(inventory) = container.inventory() else {
         return false;
     };
+    if compression::has_mode(inventory.entity_data())
+        && !compression::admits_view(&container, &inventory)
+    {
+        return false;
+    }
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[vanilla], &mut state) || state[0] == content::UNLOADED_STATE {
         return false;
@@ -428,7 +440,9 @@ fn transfer(
     } else {
         // Own storage handlers aren't exposed via cross-mod automation. They
         // are real block providers in the release, not vehicle fallback cells.
-        if container.shared_bank_id().is_some() || crate::blocks::storage(state[0]).is_some() {
+        if crate::blocks::storage(state[0]).is_some()
+            || (container.shared_bank_id().is_some() && api.adjacent_archive.is_none())
+        {
             return false;
         }
         let Some(vehicle) = api.adjacent.and_then(|api| api.at(world, vanilla, face)) else {
@@ -437,9 +451,23 @@ fn transfer(
         Endpoint::Vehicle(vehicle)
     };
     let Some(transfer) = (if push {
-        plan_push(&target, &inventory, hopper, config)
+        plan_push(
+            world,
+            &target,
+            container.storage,
+            &inventory,
+            hopper,
+            config,
+        )
     } else {
-        plan_pull(&target, container.storage, &inventory, hopper, config)
+        plan_pull(
+            world,
+            &target,
+            container.storage,
+            &inventory,
+            hopper,
+            config,
+        )
     }) else {
         return false;
     };
@@ -449,21 +477,29 @@ fn transfer(
         transfer.inventory,
         transfer.storage_slot,
         |inventory| {
-            if container.shared_bank_id().is_some() {
-                return container.ticks_hopper_upgrade()
-                    && container.commit_shared_native(
-                        world,
-                        inventory,
-                        crate::linked_storage::NativeMove {
-                            position: vanilla,
-                            face,
-                            slot: transfer.native_slot,
-                            state: state[0],
-                            expected: &transfer.expected,
-                            moved: &transfer.moved,
-                            insert: push,
-                        },
-                    );
+            if let Some(bank) = container.shared_bank() {
+                if !container.ticks_hopper_upgrade() {
+                    return false;
+                }
+                let movement = crate::linked_storage::NativeMove {
+                    position: vanilla,
+                    face,
+                    slot: transfer.native_slot,
+                    state: state[0],
+                    expected: &transfer.expected,
+                    moved: &transfer.moved,
+                    insert: push,
+                };
+                return match &target {
+                    Endpoint::Block(_) => {
+                        container.commit_shared_native(world, inventory, movement)
+                    }
+                    Endpoint::Vehicle(vehicle) => api.adjacent_archive.is_some_and(|api| {
+                        bank.commit_adjacent_inventory(
+                            world, &container, inventory, api, vehicle, movement,
+                        ) == Some(true)
+                    }),
+                };
             }
             container.commit_with(inventory, |participants| match &target {
                 Endpoint::Block(block) => api.transfer.compare(
@@ -541,15 +577,52 @@ struct Transfer {
     inventory: Inventory,
 }
 
+/// Native vehicle quotes and payment both require the exact stack encoding;
+/// digital inventory and recipe projections omit an empty component patch.
+fn native_stack(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut native: Compound = fastnbt::from_bytes(bytes).ok()?;
+    native
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()));
+    fastnbt::to_bytes(&native).ok()
+}
+
 fn plan_push(
+    world: World<'_>,
     target: &Endpoint<'_>,
+    storage: &Storage,
     inventory: &Inventory,
     hopper: Hopper,
     config: Option<&Compound>,
 ) -> Option<Transfer> {
     let slots = target.slots()?;
-    for source in inventory.occupied() {
-        let (count, template) = inventory.preview(source as usize)?;
+    let base = stack_upgrades::base_limit(storage, inventory.entity_data());
+    let projected = if compression::has_mode(inventory.entity_data()) {
+        Some(compression::projection(
+            world,
+            inventory,
+            base,
+            0..inventory.capacity(),
+            false,
+        )?)
+    } else {
+        None
+    };
+    for source in 0..inventory.capacity() {
+        let (count, template) = match &projected {
+            Some(stacks) => {
+                let Some(template) = stacks[source].as_ref() else {
+                    continue;
+                };
+                (API.get()?.stacks.info(template)?.count, template.clone())
+            }
+            None => {
+                let Some(batch) = inventory.preview(source) else {
+                    continue;
+                };
+                batch
+            }
+        };
         if let Some(config) = config {
             let stack = crate::inventory::decode_stack(&template)?;
             let id = filters::item_id(&stack)?;
@@ -575,24 +648,35 @@ fn plan_push(
             }
         }
         let offered = count.min(hopper.limit);
-        let bytes = limited::remainder(&template, offered as i32)?;
+        let bytes = native_stack(&limited::remainder(&template, offered as i32)?)?;
         for slot in 0..slots {
             let Some(accepted) = target.accepts(slot, &bytes, offered) else {
                 continue;
             };
-            if accepted != 0 {
+            if (1..=offered).contains(&accepted) {
                 let mut shadow = inventory.clone();
-                let expected = shadow.take(source as usize, accepted, None)?;
-                let moved = shadow.take(source as usize, accepted, Some(&expected))?;
-                let mut native: Compound = fastnbt::from_bytes(&moved).ok()?;
-                // Digital storage omits empty patches. Native transactions compare serialized stacks exactly.
-                native
-                    .entry("components".into())
-                    .or_insert_with(|| Value::Compound(Compound::new()));
-                let moved = fastnbt::to_bytes(&native).ok()?;
+                let moved = if projected.is_some()
+                    && compression::protected(inventory.entity_data(), source)
+                {
+                    let accepted = limited::remainder(&bytes, accepted as i32)?;
+                    let Some(paid) = compression::quote_transfer_take(
+                        world,
+                        &mut shadow,
+                        base,
+                        source,
+                        &accepted,
+                    ) else {
+                        continue;
+                    };
+                    paid
+                } else {
+                    let expected = shadow.take(source, accepted, None)?;
+                    shadow.take(source, accepted, Some(&expected))?
+                };
+                let moved = native_stack(&moved)?;
                 return Some(Transfer {
                     native_slot: slot,
-                    storage_slot: source as usize,
+                    storage_slot: source,
                     expected: target.stack(slot).unwrap_or_default(),
                     moved,
                     inventory: shadow,
@@ -604,6 +688,7 @@ fn plan_push(
 }
 
 fn plan_pull(
+    world: World<'_>,
     source: &Endpoint<'_>,
     storage: &Storage,
     inventory: &Inventory,
@@ -612,6 +697,7 @@ fn plan_pull(
 ) -> Option<Transfer> {
     let stack_api = API.get()?.stacks;
     let base = stack_upgrades::base_limit(storage, inventory.entity_data());
+    let compressed = compression::has_mode(inventory.entity_data());
     for slot in 0..source.slots()? {
         let Some(expected) = source.stack(slot) else {
             continue;
@@ -641,14 +727,38 @@ fn plan_pull(
                 continue;
             }
         }
-        let max = stack_limit(base, &offered, info.max_count);
-        for count in (1..=info.count.min(hopper.limit)).rev() {
-            let moved = limited::remainder(&offered, count as i32)?;
+        let limit = info.count.min(hopper.limit);
+        if compressed {
             let mut shadow = inventory.clone();
-            if let Some(insertion) = crate::voiding::insert(&mut shadow, storage, &moved, max) {
+            let bounded = limited::remainder(&offered, limit as i32)?;
+            if let Some((storage_slot, paid)) =
+                compression::quote_transfer_offer(world, &mut shadow, base, &bounded)
+            {
+                // Compare against the original native image, not a synthesized
+                // denomination stack (which omits the native empty patch).
+                let count = stack_api.info(&paid)?.count;
                 return Some(Transfer {
                     native_slot: slot,
-                    storage_slot: insertion.slot(),
+                    storage_slot,
+                    expected,
+                    moved: limited::remainder(&offered, count as i32)?,
+                    inventory: shadow,
+                });
+            }
+        }
+        let max = stack_limit(base, &offered, info.max_count);
+        for count in (1..=limit).rev() {
+            let moved = limited::remainder(&offered, count as i32)?;
+            let mut shadow = inventory.clone();
+            let storage_slot = if compressed {
+                compression::insert_ordinary(&mut shadow, &moved, max)
+            } else {
+                crate::voiding::insert(&mut shadow, storage, &moved, max).map(|edit| edit.slot())
+            };
+            if let Some(storage_slot) = storage_slot {
+                return Some(Transfer {
+                    native_slot: slot,
+                    storage_slot,
                     expected,
                     moved,
                     inventory: shadow,

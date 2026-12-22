@@ -58,13 +58,20 @@ abstract class DisplayRendererMixin {
         DisplaySpin.apply(entity, state, delta);
         if (entity instanceof Display.ItemDisplay item) {
             var itemState = item.itemRenderState();
+            if (itemState != null && Companion.hidesDisplay(itemState.itemStack())) {
+                ((RigFrame.Holder) state).moddedmc$rigFrame(DisplayVisibility.HIDDEN);
+                return;
+            }
+            if (itemState != null) {
+                var span = DisplayMeshes.staticSpan(item, itemState.itemStack(), state.lightCoords);
+                if (span != null) {
+                    ((RigFrame.Holder) state).moddedmc$rigFrame(span);
+                    return;
+                }
+            }
             var custom = itemState == null ? null : itemState.itemStack().get(DataComponents.CUSTOM_DATA);
             var tag = custom == null ? null : custom.copyTag();
             if (itemState != null) {
-                if (Companion.hidesDisplay(itemState.itemStack())) {
-                    ((RigFrame.Holder) state).moddedmc$rigFrame(DisplayVisibility.HIDDEN);
-                    return;
-                }
                 if (tag != null && tag.contains("moddedmc:display_tick_window")
                         && !tag.getIntArray("moddedmc:display_tick_window").map(DisplayVisibility::inWindow).orElse(true)) {
                     ((RigFrame.Holder) state).moddedmc$rigFrame(DisplayVisibility.HIDDEN);

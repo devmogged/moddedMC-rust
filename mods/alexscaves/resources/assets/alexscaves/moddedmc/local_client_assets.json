@@ -71,11 +71,13 @@
     "textures/misc/map/forlorn_hollows_background.png",
     "textures/misc/map/candy_cavity_background.png",
     "textures/misc/map/cave_map_player.png",
+    "textures/gui/nuclear_furnace.png",
     "textures/gui/spelunkery_table.png",
     "textures/gui/spelunkery_table_widgets.png",
     "textures/gui/spelunkery_table_tablet.png"
   ],
   "translations": [
+    "item.alexscaves.remote_detonator.desc",
     "item.alexscaves.cave_codex.add",
     "item.alexscaves.cave_codex.add_all",
     "item.alexscaves.cave_codex.end",

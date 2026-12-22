@@ -73,10 +73,13 @@ pub static MENU_EXPERIENCE: abi::InventoryMenuExperienceV1 = abi::InventoryMenuE
     commit: Transaction::commit_experience,
 };
 
-pub static CHECKED_SAVED_DATA: abi::CheckedSavedDataV1 = abi::CheckedSavedDataV1 {
-    size: size_of::<abi::CheckedSavedDataV1>(),
-    write: write_checked,
-    commit_menu: Transaction::commit_checked,
+pub static CHECKED_SAVED_DATA: abi::CheckedSavedDataV1Flush = abi::CheckedSavedDataV1Flush {
+    base: abi::CheckedSavedDataV1 {
+        size: size_of::<abi::CheckedSavedDataV1Flush>(),
+        write: write_checked,
+        commit_menu: Transaction::commit_checked,
+    },
+    flush_funded,
 };
 
 #[derive(Clone, Copy)]
@@ -571,8 +574,8 @@ pub fn transfer_key_name(handle: u64) -> Option<String> {
     keys().get(&handle).map(|key| key.stored.clone())
 }
 
-/// Resolve an owned death-claim key and its exact archive preimage.
-pub fn death_claim_archive(
+/// Resolve a key registered by the owner and its exact available archive preimage.
+pub fn owned_archive_image(
     world: &pumpkin_core::world::World,
     owner: &str,
     handle: u64,
@@ -751,6 +754,52 @@ unsafe extern "C" fn write_checked(raw: WorldRef, edit: *const abi::OutputArchiv
         };
         write_value(raw, edit.key, edit.replacement, None, false, expected)
     }
+}
+
+unsafe extern "C" fn flush_funded(raw: WorldRef, handle: u64, expected: Str) -> bool {
+    if expected.len == 0 || expected.len > abi::MAX_SAVED_DATA_BYTES || expected.ptr.is_null() {
+        return false;
+    }
+    let (Some(path), Some(key)) = (data_path(raw), transfer_key_name(handle)) else {
+        return false;
+    };
+    // SAFETY: the ABI borrows these bounded bytes through this synchronous call.
+    persist_exact_archive(&path, &key, unsafe { expected.bytes() })
+}
+
+pub fn persist_exact_archive(path: &Path, key: &str, expected: &[u8]) -> bool {
+    let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut all = saves();
+    let Loaded::Ready(save) = get_or_load(&mut all, path) else {
+        return false;
+    };
+    flush_funded_image(save, path, key, expected)
+}
+fn flush_funded_image(save: &mut Save, path: &Path, key: &str, expected: &[u8]) -> bool {
+    if expected.is_empty()
+        || save.values.get(key).map(Vec::as_slice) != Some(expected)
+        || !participant_available(&save.values, key)
+    {
+        return false;
+    }
+    if !save.dirty {
+        return true;
+    }
+    match read_bounded(path) {
+        Ok(bytes) => match decode(&bytes) {
+            Ok(on_disk) if on_disk.get(key).map(Vec::as_slice) == Some(expected) => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return false,
+    }
+    // Persist the current whole save, not a replacement from the caller.
+    if persist(path, &save.values).is_err() {
+        return false;
+    }
+    save.dirty = false;
+    true
 }
 
 /// Commit the same snapshot used by inventory transactions before publishing external effects.
@@ -967,9 +1016,10 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
             .into_iter()
             .all(|id| target_available(values, &Target::Entity(id))),
         Target::Archive(key) => participant_available(values, key),
-        Target::Block { .. } | Target::Cell { .. } | Target::FluidCell { .. } => {
-            transfer_available(values, target)
-        }
+        Target::Block { .. }
+        | Target::Cell { .. }
+        | Target::FluidCell { .. }
+        | Target::BucketCell { .. } => transfer_available(values, target),
     }
 }
 
@@ -1054,11 +1104,23 @@ fn stage_transfer(
     values.insert(key, encoded);
     // Reserve capacity for the eventual atomic handoff, before debiting anything.
     transfer_retirement(&values, transfer).ok_or(ReplayError::Unavailable)?;
+    // Scoped fault controls isolate a bucket visit from earlier train motion,
+    // receiver deliveries, and every other use of this same journal.
+    let bucket_visit = matches!(
+        transfer.edits.last().map(|edit| &edit.target),
+        Some(Target::BucketCell { .. })
+    );
+    if bucket_visit {
+        crash_at("host_before_archive_bucket_commit");
+    }
     crash_at("host_before_transfer_commit");
     if !replace_values(save, path, values) {
         return Err(ReplayError::Unavailable);
     }
     crash_at("host_after_transfer_commit");
+    if bucket_visit {
+        crash_at("host_after_archive_bucket_commit");
+    }
     Ok(())
 }
 
@@ -1726,6 +1788,64 @@ pub fn flush_all() {
 mod contact_tests {
     use super::*;
     use pumpkin_data::{item::Item, item_stack::ItemStack};
+
+    #[test]
+    fn flush_funded_never_restores_a_stale_train_or_spends_its_parcel() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("data.nbt");
+        let train = "create:stations";
+        let other = "second:archive";
+        let earlier = b"29 parcels; other train in depot";
+        let moving = b"29 parcels; other train left depot";
+        let mut save = Save {
+            values: HashMap::from([
+                (train.to_owned(), earlier.to_vec()),
+                (other.to_owned(), vec![1]),
+            ]),
+            dirty: false,
+            revision: 41,
+        };
+        persist(&path, &save.values)?;
+        save.values.insert(train.to_owned(), moving.to_vec());
+        save.values.insert(other.to_owned(), vec![2]);
+        save.dirty = true;
+        let original = fs::read(&path)?;
+        for (key, expected) in [
+            (train, earlier.as_slice()),
+            (train, &[]),
+            ("missing", moving),
+        ] {
+            assert!(!flush_funded_image(&mut save, &path, key, expected));
+            assert_eq!(fs::read(&path)?, original);
+            assert_eq!(save.values[train], moving);
+        }
+        // A malformed pending owner cannot be assumed clear, even with exact bytes.
+        let pending = format!("{TRANSFER_PREFIX}{}", Uuid::new_v4());
+        save.values.insert(pending.clone(), vec![0]);
+        assert!(!flush_funded_image(&mut save, &path, train, moving));
+        assert_eq!(fs::read(&path)?, original);
+        save.values.remove(&pending);
+        assert!(flush_funded_image(&mut save, &path, train, moving));
+        assert_eq!(
+            decode(&fs::read(&path)?).map_err(std::io::Error::other)?,
+            save.values
+        );
+        assert_eq!(save.values[train], moving);
+        assert_eq!(save.values[other], [2]);
+        assert_eq!(save.revision, 41);
+        assert!(!save.dirty);
+        // An already-durable train does not force an unrelated dirty write or clear it.
+        save.values.insert(other.to_owned(), vec![3]);
+        save.dirty = true;
+        assert!(flush_funded_image(&mut save, &path, train, moving));
+        assert_eq!(
+            decode(&fs::read(&path)?).map_err(std::io::Error::other)?[other],
+            [2]
+        );
+        assert!(save.dirty);
+        assert_eq!(save.revision, 41);
+        Ok(())
+    }
 
     // Keep the external entity image on disk as well as the real journal,
     // so a subprocess abort can leave either participant at its preimage.

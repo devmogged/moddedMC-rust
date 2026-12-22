@@ -94,15 +94,26 @@ impl Assembly {
         let results: Vec<_> = definition
             .results
             .into_iter()
-            .filter(|item| item.chance > 0.0)
             .map(|item| {
                 let weight = item.chance;
+                if !weight.is_finite() || weight <= 0.0 {
+                    return None;
+                }
                 let stack = item.into_processing_nbt().filter(is_registered_output)?;
                 Some((stack, weight))
             })
             .collect::<Option<_>>()?;
         let total_weight: f32 = results.iter().map(|(_, weight)| weight).sum();
-        if !total_weight.is_finite() || total_weight <= 0.0 {
+        // Do not start a paid chain if the final consumer only understands
+        // product stacks. An older or missing addon never opts into empty completion.
+        if !total_weight.is_finite()
+            || (results.is_empty()
+                && matches!(
+                    steps.last(),
+                    Some(Step::External { kind, .. })
+                        if !crate::addon_assembly::accepts_empty_completion(kind)
+                ))
+        {
             return None;
         }
         Some(Self {
@@ -173,7 +184,7 @@ impl Advance<'_> {
             .to_string()
     }
 
-    pub(super) fn finish(&self) -> Value {
+    pub(super) fn finish_output(&self) -> Option<Value> {
         let Self { assembly, step } = self;
         let step = *step;
         if step == assembly.length {
@@ -181,24 +192,23 @@ impl Advance<'_> {
             for (result, weight) in &assembly.results {
                 number -= weight;
                 if number < 0.0 {
-                    return result.clone();
+                    return Some(result.clone());
                 }
             }
-            return assembly.results.last().map_or_else(
-                || Value::Compound(HashMap::new()),
-                |(result, _)| result.clone(),
-            );
+            return assembly.results.last().map(|(result, _)| result.clone());
         }
-        assembly
-            .intermediate
-            .with_progress(Value::Compound(HashMap::from([
-                ("id".to_owned(), Value::String(assembly.id.clone())),
-                ("step".to_owned(), Value::Int(step)),
-                (
-                    "progress".to_owned(),
-                    Value::Float(step as f32 / assembly.length as f32),
-                ),
-            ])))
+        Some(
+            assembly
+                .intermediate
+                .with_progress(Value::Compound(HashMap::from([
+                    ("id".to_owned(), Value::String(assembly.id.clone())),
+                    ("step".to_owned(), Value::Int(step)),
+                    (
+                        "progress".to_owned(),
+                        Value::Float(step as f32 / assembly.length as f32),
+                    ),
+                ]))),
+        )
     }
 }
 

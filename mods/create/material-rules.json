@@ -7,6 +7,20 @@
     "hand_crank",
     "mechanical_mixer",
     "mechanical_press",
-    "shaft"
-  ]
+    "shaft",
+    "rotation_speed_controller",
+    "clutch",
+    "gearshift",
+    "fluid_valve",
+    "cuckoo_clock",
+    "mysterious_cuckoo_clock",
+    "mechanical_piston",
+    "sticky_mechanical_piston"
+  ],
+  "helpers": {
+    "com/simibubi/create/foundation/data/BuilderTransformers": [
+      "cuckooClock",
+      "mechanicalPiston"
+    ]
+  }
 }

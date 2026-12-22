@@ -1,7 +1,7 @@
 //! Read-only compatibility for a newer layout. Never turn it into an old
 //! single partition, issue a recipe quote, or create the newer layout here.
 use super::{
-    BANK_SIZE, Compound, PHYSICAL_MODE, Value, is_upgrade, stack_or_compression, valid_width,
+    BANK_SIZE, Compound, PHYSICAL_MODE, Value, compatible_upgrade, is_upgrade, valid_saved_width,
 };
 use crate::{blocks::Storage, stack_upgrades, upgrade_slots};
 
@@ -15,6 +15,24 @@ pub(crate) enum Access {
 }
 
 pub(crate) fn access(storage: &Storage, data: &Compound) -> Access {
+    access_for_capacity(storage, data, historical_capacity(storage, data))
+}
+
+pub(super) fn historical_capacity(storage: &Storage, data: &Compound) -> usize {
+    let primary = upgrade_slots::inventory_count(storage, data);
+    if storage.family == crate::blocks::Family::Chest
+        && data.get(super::DOUBLE) == Some(&Value::Byte(1))
+        && let Some(Value::Int(capacity)) = data.get(super::PAIRED_CAPACITY)
+        && let Ok(capacity) = usize::try_from(*capacity)
+        && (primary..=2 * upgrade_slots::MAX_INVENTORY).contains(&capacity)
+    {
+        // A shortened chest retains only ranges paid in its real old pair.
+        return capacity;
+    }
+    primary
+}
+
+pub(super) fn access_for_capacity(storage: &Storage, data: &Compound, capacity: usize) -> Access {
     if data.get(PHYSICAL_MODE) != Some(&Value::Byte(2)) && !data.contains_key(PARTS) {
         return Access::Ordinary;
     }
@@ -25,7 +43,7 @@ pub(crate) fn access(storage: &Storage, data: &Compound) -> Access {
         && data.get(PHYSICAL_MODE) == Some(&Value::Byte(2))
         && !data.contains_key(BANK_SIZE)
         && let Some(slots) = stack_upgrades::read_slots(data, upgrade_slots::count(storage, data))
-        && paid_ranges(data, &slots, upgrade_slots::inventory_count(storage, data)).is_some()
+        && paid_ranges(data, &slots, capacity).is_some()
     {
         Access::ReadOnly
     } else {
@@ -49,13 +67,10 @@ pub(crate) fn blocks_break(
             .map_or(Access::Ordinary, |d| access(storage, &d))
     };
     let here = classify(&snapshot.nbt);
-    if here == Access::Invalid {
-        return true;
-    }
     if storage.family != crate::blocks::Family::Chest
         || !crate::double_chests::is_double(snapshot.state)
     {
-        return false;
+        return here == Access::Invalid;
     }
     let Some(cells) = crate::double_chests::packing_pair(
         world,
@@ -102,7 +117,7 @@ pub(super) fn paid_ranges(
         .enumerate()
         .filter_map(|(i, v)| Some((i, v.as_ref()?)))
     {
-        if item.get("count") != Some(&Value::Int(1)) || !stack_or_compression(item) {
+        if item.get("count") != Some(&Value::Int(1)) || !compatible_upgrade(item) {
             return None;
         }
         if is_upgrade(item) {
@@ -121,7 +136,7 @@ pub(super) fn paid_ranges(
         let (owner, first, len) = (
             number("Upgrade")?,
             number("FirstSlot")?,
-            valid_width(number("Size")?)?,
+            valid_saved_width(number("Size")?)?,
         );
         if owner >= slots.len() || owners & (1 << owner) == 0 {
             return None;
@@ -143,6 +158,36 @@ pub(super) fn paid_ranges(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_dormant_range_needs_a_paid_pair_extent() {
+        let storage = crate::blocks::STORAGE
+            .iter()
+            .find(|storage| storage.id == "sophisticatedstorage:iron_chest")
+            .unwrap();
+        let primary = upgrade_slots::inventory_count(storage, &Compound::new());
+        let first = i32::try_from(primary - 2).unwrap();
+        let upgrade = fastnbt::nbt!({"Slot":0i8,"id":super::super::STORAGE_UPGRADE,"count":1i32});
+        let part = fastnbt::nbt!({"Upgrade":0i32,"FirstSlot":first,"Size":3i32});
+        let mut data = Compound::from([
+            (PHYSICAL_MODE.into(), Value::Byte(2)),
+            (super::super::DOUBLE.into(), Value::Byte(1)),
+            ("UpgradeItems".into(), Value::List(vec![upgrade])),
+            (PARTS.into(), Value::List(vec![part])),
+        ]);
+        assert_eq!(access(storage, &data), Access::Invalid);
+        data.insert(
+            super::super::PAIRED_CAPACITY.into(),
+            Value::Int((2 * primary) as i32),
+        );
+        assert_eq!(access(storage, &data), Access::ReadOnly);
+        assert_eq!(
+            access_for_capacity(storage, &data, primary),
+            Access::Invalid
+        );
+        data.insert(super::super::PAIRED_CAPACITY.into(), Value::Int(i32::MAX));
+        assert_eq!(access(storage, &data), Access::Invalid);
+    }
+
     #[test]
     fn only_paid_distinct_ranges_may_drop() {
         let storage = crate::blocks::STORAGE

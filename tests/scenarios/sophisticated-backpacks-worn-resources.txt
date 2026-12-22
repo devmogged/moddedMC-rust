@@ -1,5 +1,5 @@
 # Two Survival players use a real worn Tank and Battery, not the wearer's inventory.
-mods target/mods/sophisticated-backpacks.mmc target/mods/refinedstorage.mmc
+mods target/mods/sophisticated-backpacks.mmc target/mods/refinedstorage.mmc target/mods/create.mmc target/mods/createaddition.mmc
 start
 await 20 sophisticated_backpacks ready
 cmd difficulty peaceful
@@ -73,14 +73,26 @@ bot expect inventory-within 8 slot 11 minecraft:redstone 1
 bot inventory-click 11 left
 bot expect inventory-within 8 slot 13 minecraft:redstone 1
 await 10 expect inventory ok slot 13 redstone 1
-# One physical donor with a retained nested marked disk, one receive-only
+# One discharge-capable marked Capacitor supplies a separate receive-only
 # Wireless Grid. 37 paid FE are the only energy available to the pair.
-cmd item replace entity guest hotbar.2 with refinedstorage:portable_grid[minecraft:custom_data={CampDonor:1},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:37L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CampDisk:7}}}}]
+cmd item replace entity guest hotbar.7 with refinedstorage:portable_grid[minecraft:custom_data={Retained:17},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CampDisk:7}}}}]
+cmd item replace entity guest hotbar.2 with createaddition:capacitor[minecraft:custom_data={CampDonor:1,energy:37},minecraft:max_stack_size=1]
 cmd item replace entity guest hotbar.3 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":3L,CampReceiver:2}]
+# The original Fabric item provider accepts this full Portable Grid in the Battery slot, but cannot drain it.
+bot inventory-click 88 left
+bot inventory-click 0 left
+bot inventory-click 84 left
+bot inventory-click 1 left
+wait 2
+bot inventory-click 0 left
+bot inventory-click 88 left
+bot inventory-click 1 left
+bot inventory-click 84 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:7b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{Retained:17},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CampDisk:7}}}}}}] if data entity guest Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":3L,CampReceiver:2}}}]
 bot inventory-click 83 left
 bot inventory-click 0 left
-bot expect inventory-within 8 slot 0 refinedstorage:portable_grid 1
-await 10 expect inventory ok slot 0 .*portable_grid 1
+bot expect inventory-within 8 slot 0 createaddition:capacitor 1
+await 10 expect inventory ok slot 0 .*capacitor 1
 bot inventory-click 84 left
 bot inventory-click 1 left
 bot expect inventory-within 8 slot 1 refinedstorage:wireless_grid 1
@@ -91,9 +103,9 @@ bot expect inventory-within 8 cursor refinedstorage:wireless_grid 1
 bot inventory-click 84 left
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,CampReceiver:2}}}]
 bot inventory-click 0 left
-bot expect inventory-within 8 cursor refinedstorage:portable_grid 1
+bot expect inventory-within 8 cursor createaddition:capacitor 1
 bot inventory-click 83 left
-await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:2b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{CampDonor:1},"minecraft:block_entity_data":{stored:0L,inv:{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CampDisk:7}}}}}}]
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{CampDonor:1}}}] unless data entity guest Inventory[{Slot:2b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy
 bot inventory-close
 bot quit
 botselect wearer

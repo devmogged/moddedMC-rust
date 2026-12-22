@@ -10,6 +10,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError,
     content::{self, Content, ContentEvent, World, WorldExtension},
+    entities::{self, Entity},
     stacks::{self, Displays, ItemDisplay},
     worldgen_configured_features::{Context, Region},
 };
@@ -21,6 +22,12 @@ const FADE_TICKS: u64 = 20;
 
 const FURNACE_RANGE: i64 = 128;
 const SEARCH_INTERVAL: u64 = 20;
+const NUCLEEPER_RANGE: u32 = 256;
+const SIGNAL_EXPIRY: i64 = 20;
+type RemoteKey = (&'static str, Pos);
+type RemoteObservations = HashMap<RemoteKey, Vec<(i32, i64)>>;
+static REMOTE_ALERTS: LazyLock<Mutex<RemoteObservations>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 const FURNACE_KEYS: [&str; 3] = ["NearestFurnaceX", "NearestFurnaceY", "NearestFurnaceZ"];
 
 #[derive(Default)]
@@ -129,10 +136,85 @@ fn save_furnace(world: World<'_>, pos: Pos, furnace: Option<Pos>) -> bool {
     fastnbt::to_bytes(&nbt).is_ok_and(|bytes| world.compare_entity(pos, &snapshot, &bytes))
 }
 
+/// Nucleepers pulsing every ten ticks reach already loaded Sirens in the
+/// release-radius sphere. The short-lived contact isn't a saved redstone state.
+pub(crate) fn remote_nucleeper(world: World<'_>, mob: Entity<'_>) {
+    remote_source(world, mob);
+}
+
+pub(crate) fn remote_source(world: World<'_>, mob: Entity<'_>) {
+    let (Some(dimension), Some(now), Some(view)) =
+        (world.dimension_id(), world.game_time(), mob.view())
+    else {
+        return;
+    };
+    let origin = Pos::from_coords(view.position);
+    let positions = {
+        let loaded = EMITTERS.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(entry) = loaded.get(dimension) else {
+            return;
+        };
+        entry
+            .sirens
+            .keys()
+            .copied()
+            .filter(|pos| {
+                [
+                    pos.x.abs_diff(origin.x),
+                    pos.y.abs_diff(origin.y),
+                    pos.z.abs_diff(origin.z),
+                ]
+                .into_iter()
+                .map(|n| u64::from(n).pow(2))
+                .sum::<u64>()
+                    <= u64::from(NUCLEEPER_RANGE).pow(2)
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut book = REMOTE_ALERTS.lock().unwrap_or_else(PoisonError::into_inner);
+    for pos in positions {
+        let row = book.entry((dimension, pos)).or_default();
+        row.retain(|&(id, deadline)| deadline > now && id != mob.id());
+        row.push((mob.id(), now.saturating_add(SIGNAL_EXPIRY)));
+    }
+}
+
+fn remote_active(world: World<'_>, pos: Pos) -> bool {
+    let (Some(dimension), Some(now), Ok(native)) =
+        (world.dimension_id(), world.game_time(), entities::require())
+    else {
+        return false;
+    };
+    // Never hold this (or the Siren display registry) across a native actor lookup.
+    let active = {
+        let mut book = REMOTE_ALERTS.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = (dimension, pos);
+        let Some(row) = book.get_mut(&key) else {
+            return false;
+        };
+        row.retain(|&(_, deadline)| deadline > now);
+        if row.is_empty() {
+            book.remove(&key);
+            return false;
+        }
+        row.iter().map(|&(id, _)| id).collect::<Vec<_>>()
+    };
+    active.into_iter().any(|id| {
+        native
+            .with_entity(world, id, |source| {
+                (crate::mob_catalog::logical_entity_id(source) == crate::nucleeper::ID
+                    && crate::nucleeper::is_sounding(world, source))
+                    || crate::nuclear_bomb::is_primed(source)
+            })
+            .unwrap_or(false)
+    })
+}
+
 pub(crate) fn comparator(world: World<'_>, pos: Pos, state: u32) -> Option<u8> {
     let active = power(state)?
         || tracked_furnace(world, pos)
-            .is_some_and(|target| nuclear_furnace::is_critical(world, target));
+            .is_some_and(|target| nuclear_furnace::is_critical(world, target))
+        || remote_active(world, pos);
     Some(if active { 15 } else { 0 })
 }
 
@@ -170,12 +252,16 @@ impl Siren {
                     .filter(|&target| nuclear_furnace::is_critical(world, target));
             }
         }
-        let active = self.powered || furnace.is_some();
+        let active = self.powered || furnace.is_some() || remote_active(world, pos);
         let changed = active != self.active;
         if changed {
             self.active = active;
-            world.update_comparator_output(pos);
             self.full_volume_at = (active && !self.just_loaded).then_some(self.age + FADE_TICKS);
+        }
+        if changed || self.just_loaded {
+            // A saved wire can still reflect an ephemeral alarm from before
+            // shutdown. Reconcile it with the actual loaded sources once.
+            world.update_comparator_output(pos);
         }
         self.just_loaded = false;
         let at_full = self.full_volume_at == Some(self.age);
@@ -241,6 +327,10 @@ pub(crate) fn tick(world: World<'_>, events: &[ContentEvent]) {
             });
             siren.powered = powered;
         } else if let Some(siren) = sirens.remove(&pos) {
+            REMOTE_ALERTS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&(dimension, pos));
             if let Some(id) = siren.id {
                 displays.remove(world, id);
             }

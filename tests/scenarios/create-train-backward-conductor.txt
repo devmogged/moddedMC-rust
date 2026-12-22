@@ -1,0 +1,77 @@
+# A paid timetable can send a two-cab train back towards an opposing station
+# behind the trailing wheel. A living passenger actually boards the cab seat.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+cmd setblock 2451 100 2451 minecraft:stone
+cmd setblock 2453 100 2451 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 2451 101 2449 minecraft:oak_planks
+cmd setblock 2452 101 2449 minecraft:oak_planks
+cmd setblock 2451 102 2449 create:red_seat
+steps create-train-assemble-rear-cab
+steps create-train-rear-service
+cmd item replace entity tester weapon.mainhand with create:track_signal
+cmd tp tester 2453.5 101 2447.5 -90 35
+await 8 \[bot\] teleported to .*2453\.5.*2447\.5
+bot use 2453 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2452 99 2450
+await-cmd 8 Train Signal targets 2453 100 2449 Entry .* Powered=false$ && trainsignal 2452 100 2450
+cmd setblock 2452 100 2451 minecraft:redstone_block
+await-cmd 8 Train Signal targets 2453 100 2449 Entry Red Powered=true$ && trainsignal 2452 100 2450
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+# No passenger is in the cab. A pig on the platform cannot staff the reverse cab.
+cmd summon minecraft:pig 2453.5 101 2451.5 {NoAI:1b,PersistenceRequired:1b,Tags:["BackConductor"]}
+wait 7
+await-cmd 8 ^Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 && station 2451 100 2450
+await-cmd 8 ^Back Bay targets 2454 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2453 100 2450
+cmd item replace entity tester weapon.mainhand with minecraft:lead
+bot use-entity pig 2453.5 101 2451.5 main
+await-cmd 8 following entity data: && data get entity @e[tag=BackConductor,limit=1] leash.UUID
+bot look-at 2451.5 102.2 2449.5
+bot use-item main
+await-cmd 8 on_reverse_seat$ && execute as @e[tag=BackConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say on_reverse_seat
+# The staffed service leaves the origin but cannot pass the actual reverse entry.
+await-cmd 30 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+wait 2
+await-cmd 8 first_conductor_waits_at_red$ && execute as @e[tag=BackConductor] on vehicle if entity @s[type=minecraft:item_display,x=2451.1,y=101,z=2449,dx=2,dy=3,dz=1] run say first_conductor_waits_at_red
+await-cmd 8 ^Back Bay targets 2454 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2453 100 2450
+cmd kill @e[tag=BackConductor]
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=BackConductor]
+# Put the player on the same physical seat after the first conductor dies:
+# being a passenger isn't authority for the automatic service to leave.
+cmd ride tester mount @e[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}},limit=1]
+await-cmd 8 seated_player_only$ && execute as tester on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say seated_player_only
+cmd setblock 2452 100 2451 minecraft:air
+wait 5
+await-cmd 8 ^Back Bay targets 2454 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2453 100 2450
+bot input sneak
+wait 0.5
+bot input none
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+cmd summon minecraft:pig 2453.5 101 2451.5 {NoAI:1b,PersistenceRequired:1b,Tags:["ReliefConductor"]}
+cmd ride @e[tag=ReliefConductor,limit=1] mount @e[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}},limit=1]
+await-cmd 8 new_conductor_seated$ && execute as @e[tag=ReliefConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say new_conductor_seated
+await-cmd 30 ^Back Bay targets 2454 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2453 100 2450
+await-cmd 8 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 10 ^Back Bay targets 2454 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2453 100 2450
+cmd tp tester 2453.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2453\.5.*2451\.5
+bot hotbar 7
+bot input sneak
+wait 0.5
+bot use 2453 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

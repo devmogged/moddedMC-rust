@@ -182,9 +182,9 @@ pub(crate) fn request_hand_repair(
     };
     let hull = main
         .as_ref()
-        .filter(|stack| supplies::id(&stack.stack) == Some("minecraft:iron_nugget"));
+        .filter(|stack| stack.matches(crate::release_repair::HULL_HAND, api.stacks));
     let sail = clicked.filter(|stack| {
-        supplies::id(&stack.stack) == Some("minecraft:string")
+        stack.matches(crate::release_repair::SAIL_HAND, api.stacks)
             && ctx.stack.read().as_deref() == Some(stack.before.as_slice())
     });
     if hull.is_none() && sail.is_none() {
@@ -203,11 +203,14 @@ pub(crate) fn request_hand_repair(
                 .chain(std::iter::once(supplies::OFFHAND))
                 .filter(|&slot| slot != primary.index)
                 .filter_map(|slot| supplies::Slot::read(player, slot))
-                .find(|slot| match repair {
-                    Repair::Hull => {
-                        api.stacks.in_tag(&slot.before, "minecraft:planks") == Some(true)
-                    }
-                    Repair::Sail => supplies::id(&slot.stack) == Some("minecraft:iron_nugget"),
+                .find(|slot| {
+                    slot.matches(
+                        match repair {
+                            Repair::Hull => crate::release_repair::HULL_SUPPLY,
+                            Repair::Sail => crate::release_repair::SAIL_SUPPLY,
+                        },
+                        api.stacks,
+                    )
                 })?;
             Some((repair, primary, secondary))
         })

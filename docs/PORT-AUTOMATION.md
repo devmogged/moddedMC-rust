@@ -96,6 +96,15 @@ changed keys require migration review; bounds, inventory, and machine transactio
 handwritten implementation. The native policy decides missing/wrong-type behavior, rather than
 copying Java's coercion rules into the Rust world format.
 
+A single-value storage codec can instead use `scalar_codec: "I"` or `"J"`. Give the exact
+read/write descriptors and one field. The importer derives the literal key and width from both
+methods: an original tag argument must receive the write, and the read must reach a typed setter
+or an unmodified optional-value callback. If the latter takes an action, `scalar_action` names
+the reviewed enum class and execution constant, so a simulation path cannot match. See the Tesla Coil, Energiser and Refined Controller
+policies: `energy` (Int), `Energy` (Long) and `stored` (Long) are distinct. A renamed key on
+one side, conditional or computed IO, multiple writes and transformed optional values stop
+generation. Capacity, component nesting, malformed-data handling and payment stay with the port.
+
 A port can add a `profiles` map to the existing policy for additional block entities.
 Each named entry is another complete persisted-field policy, emitted in its own Rust module.
 The importer checks one release digest and batches all selected class reads. Create's gauge dial

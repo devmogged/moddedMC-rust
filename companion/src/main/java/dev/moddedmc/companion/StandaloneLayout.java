@@ -41,7 +41,16 @@ record StandaloneLayout(int version, String title, int width, int height, String
     record Control(String tab, String atlas, int x, int y, String label, String action,
                    boolean selected, boolean input, String confirm) {}
     record Input(String tab, int x, int y, int width, int height, int maxLength, String visibleWhen) {}
-    record Form(String action, List<Field> fields, Choice choice, List<FormIcon> icons) {}
+    record Form(String action, List<Field> fields, Choice choice, List<Choice> choices,
+                List<FormIcon> icons, boolean applyOnClose) {
+        Form {
+            // Existing single-choice layouts retain their previous schema and behavior.
+            if (choice != null) {
+                if (choices != null) throw new IllegalArgumentException("Two choice formats");
+                choices = List.of(choice);
+            }
+        }
+    }
     record Field(String name, String label, int x, int y, int width, int height, int maxLength, boolean center) {}
     record Choice(String name, String label, int x, int y, int width, int height, List<String> options) {}
     record FormIcon(String model, int x, int y, int size) {}
@@ -140,13 +149,13 @@ record StandaloneLayout(int version, String title, int width, int height, String
         if (input != null && (!tab(input.tab) || !optionalKey(input.visibleWhen) || input.maxLength < 1 || input.maxLength > (dialogue == null && plot == null ? 64 : 128) || !fits(input.x, input.y, input.width, input.height))) return false;
         if (form != null) {
             if (dialogue != null || input != null || !tabs.isEmpty() || !key(form.action) || form.fields == null
-                    || form.fields.isEmpty() || form.fields.size() > 4 || form.choice == null
+                    || form.fields.isEmpty() || form.fields.size() > 4 || form.choices == null
+                    || form.choices.isEmpty() || form.choices.size() > 4
                     || controls.stream().noneMatch(control -> form.action.equals(control.action) && !control.selected)) return false;
-            var choice = form.choice;
-            if (!key(choice.name) || choice.label == null || !fits(choice.x, choice.y, choice.width, choice.height)
+            for (var choice : form.choices) if (!key(choice.name) || !keys.add(choice.name) || choice.label == null
+                    || !fits(choice.x, choice.y, choice.width, choice.height)
                     || choice.options == null || choice.options.isEmpty() || choice.options.size() > 16
                     || choice.options.stream().anyMatch(option -> option == null || option.length() > 40)) return false;
-            keys.add(choice.name);
             for (var field : form.fields) if (!key(field.name) || !keys.add(field.name) || field.label == null
                     || field.maxLength < 1 || field.maxLength > 64 || !fits(field.x, field.y, field.width, field.height)) return false;
             if (form.icons != null) {

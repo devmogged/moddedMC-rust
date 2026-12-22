@@ -20,6 +20,7 @@ use crate::{
     },
 };
 
+pub(crate) mod automation;
 mod filter;
 mod outlet;
 pub(crate) use outlet::wrench as wrench_outlet;

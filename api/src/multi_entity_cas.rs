@@ -25,6 +25,9 @@ pub struct AdmittedCellPlacement(&'static abi::AdmittedCellPlacementV1);
 pub struct ArchivedCellPickup(&'static abi::AdmittedCellPlacementV2);
 
 #[derive(Clone, Copy)]
+pub struct PlainPlayerPlacement(&'static abi::AdmittedCellPlacementV3);
+
+#[derive(Clone, Copy)]
 pub struct MultiCellPlayerReplacement(&'static abi::MultiEntityCasV2Replacement);
 
 #[derive(Clone, Copy)]
@@ -39,6 +42,7 @@ pub struct PlayerCellSettlement(&'static abi::MultiEntityCasV4);
 #[derive(Clone, Copy)]
 pub struct MenuCellSettlement(
     unsafe extern "C" fn(abi::WorldRef, abi::EntityRef, *const abi::MenuCellEdit) -> bool,
+    bool,
 );
 
 #[derive(Clone, Copy)]
@@ -134,7 +138,7 @@ impl CellOutput {
 pub fn require_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
     // SAFETY: v5 appends the registered menu settlement operation.
     unsafe { require_interface::<abi::MultiEntityCasV5>(abi::MULTI_ENTITY_CAS, 5) }
-        .map(|table| MenuCellSettlement(table.compare_menu))
+        .map(|table| MenuCellSettlement(table.compare_menu, false))
 }
 
 /// Require the distinct v8 capability before replacing legacy result slots with actual
@@ -144,7 +148,17 @@ pub fn require_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
 pub fn require_catalogue_menu() -> Result<MenuCellSettlement, InterfaceUnavailable> {
     // SAFETY: v8 appends the named catalogue entry; older tables are never reinterpreted.
     unsafe { require_interface::<abi::MultiEntityCasV8>(abi::MULTI_ENTITY_CAS, 8) }
-        .map(|table| MenuCellSettlement(table.compare_catalogue_menu))
+        .map(|table| MenuCellSettlement(table.compare_catalogue_menu, false))
+}
+
+/// Atomically settle one paid typed catalogue gesture whose transformed item cannot fit.
+/// Supply exactly one serialized count-one drop, no archive, and either the menu owner's
+/// loaded cell preimages or no cells for storage owned by the player's exact held stack.
+/// A refusal spends nothing; never spawn an item separately or retry via an older path.
+pub fn require_catalogue_overflow() -> Result<MenuCellSettlement, InterfaceUnavailable> {
+    // SAFETY: the version check guarantees the complete appended overflow entrypoint.
+    unsafe { require_interface::<abi::MultiEntityCasV9>(abi::MULTI_ENTITY_CAS, 9) }
+        .map(|table| MenuCellSettlement(table.compare_catalogue_overflow, true))
 }
 
 pub struct MenuEdit<'a> {
@@ -170,11 +184,18 @@ impl MenuCellSettlement {
         if edit.selected > 8
             || !(1..=41).contains(&edit.slots.len())
             || edit.drops.len() > abi::MAX_MENU_CELL_DROPS
+            || (self.1
+                && (edit.slots.len() > 37 || edit.archive.is_some() || edit.drops.len() != 1))
         {
             return false;
         }
-        let Some(cells) = encode_participants(edit.cells) else {
-            return false;
+        let cells = if self.1 && edit.cells.is_empty() {
+            Vec::new()
+        } else {
+            let Some(cells) = encode_participants(edit.cells) else {
+                return false;
+            };
+            cells
         };
         let slots = encode_slots(edit.slots);
         let archive = edit.archive.map(crate::block_output::raw_archive);
@@ -232,6 +253,49 @@ pub fn require_admitted_placement() -> Result<AdmittedCellPlacement, InterfaceUn
 pub fn require_archived_pickup() -> Result<ArchivedCellPickup, InterfaceUnavailable> {
     // SAFETY: v2 includes the complete archive-backed removal operation.
     unsafe { require_interface(abi::ADMITTED_CELL_PLACEMENT, 2) }.map(ArchivedCellPickup)
+}
+
+pub fn require_plain_placement() -> Result<PlainPlayerPlacement, InterfaceUnavailable> {
+    // SAFETY: negotiate the complete version with native plain-cell settlement.
+    unsafe { require_interface(abi::ADMITTED_CELL_PLACEMENT, 3) }.map(PlainPlayerPlacement)
+}
+
+pub struct PlainPlacement<'a> {
+    pub position: abi::Pos,
+    pub before: u32,
+    pub after: u32,
+    pub face: u8,
+    pub payment: Option<crate::player_transactions::SlotEdit<'a>>,
+    pub guard: Option<crate::player_transactions::SlotEdit<'a>>,
+}
+
+impl PlainPlayerPlacement {
+    /// Place an exact native vanilla full block, not a scripted state write.
+    /// Supply the same native face that should yield the requested state.
+    /// A Survival payment must remove exactly one matching block item. A
+    /// Creative placement requires an unchanged hotbar guard instead. The
+    /// position, permissions, native result and stock must still agree.
+    pub fn place(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        placement: PlainPlacement<'_>,
+    ) -> bool {
+        let payment = placement.payment.map(|edit| edit.raw());
+        let guard = placement.guard.map(|edit| edit.raw());
+        let raw = abi::PlainPlayerPlacement {
+            position: placement.position,
+            before: placement.before,
+            after: placement.after,
+            face: placement.face,
+            payment: payment
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+            guard: guard.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+        };
+        // SAFETY: world, player and initialized descriptors are borrowed for this call.
+        unsafe { (self.0.place_plain)(world.raw(), player.raw(), &raw const raw) }
+    }
 }
 
 pub fn require_player_replacement() -> Result<MultiCellPlayerReplacement, InterfaceUnavailable> {

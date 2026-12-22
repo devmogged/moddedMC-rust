@@ -1,0 +1,99 @@
+# A live paid flint ignites the released Nucleeper. Its own nuclear actor,
+# not artificial egg ticks or a plain TNT, hatches the placed Tremorzilla egg.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:mob_griefing true
+cmd time set midnight
+cmd forceload add -8 -8 61 17
+await-cmd 45 ^Test passed$ && execute if loaded 12 150 2 if loaded 44 150 2
+cmd fill 3 149 -3 57 149 7 minecraft:bedrock
+cmd fill 3 150 -3 57 156 7 minecraft:air
+cmd setblock 13 150 3 alexscaves:tremorzilla_egg
+cmd fill 27 150 1 27 154 4 minecraft:bedrock
+botstart atomkeeper
+await 24 \[bot\] joined as atomkeeper
+bot physics manual
+cmd gamemode survival atomkeeper
+cmd tp atomkeeper 10.5 150 2.5
+await 12 \[bot\] teleported to .*10\.5.*150\.0.*2\.5
+cmd gamerule minecraft:random_tick_speed 600
+wait 2
+await-cmd 8 ^Test passed$ && execute if block 13 150 3 alexscaves:tremorzilla_egg unless entity @e[type=alexscaves:tremorzilla]
+cmd gamerule minecraft:random_tick_speed 3
+# Three ordinary native observers distinguish the expanded egg box from a
+# 200-radius sphere and check that the default entity query excludes spectators.
+botstart box_corner
+await 24 \[bot\] joined as box_corner
+bot physics manual
+cmd gamemode creative box_corner
+cmd tp box_corner 203.5 155 193.5
+await 15 \[bot\] teleported to .*203\.5.*155\.0.*193\.5
+botstart outside_hatch
+await 24 \[bot\] joined as outside_hatch
+bot physics manual
+cmd gamemode creative outside_hatch
+cmd tp outside_hatch 215.5 155 3.5
+await 15 \[bot\] teleported to .*215\.5.*155\.0.*3\.5
+botstart witness_ghost
+await 24 \[bot\] joined as witness_ghost
+bot physics manual
+cmd gamemode spectator witness_ghost
+cmd tp witness_ghost 17.5 154 3.5
+await 15 \[bot\] teleported to .*17\.5.*154\.0.*3\.5
+botselect atomkeeper
+cmd summon alexscaves:nucleeper 12.5 150 2.5 {PersistenceRequired:1b,Tags:["natural_egg_igniter"]}
+cmd attribute @e[tag=natural_egg_igniter,limit=1] minecraft:movement_speed base set 0
+cmd item replace entity atomkeeper weapon.mainhand with minecraft:flint_and_steel
+await 10 \[bot\] entity dimensions creeper .*0\.9800 3\.9500
+bot use-entity minecraft:creeper 12.5 150 2.5 main
+await 10 \[bot\] entity sound: alexscaves:nucleeper_charge
+await-cmd 8 ^Test passed$ && execute if data entity atomkeeper Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}]
+cmd effect give atomkeeper minecraft:resistance 60 4 true
+cmd tp atomkeeper 24.5 150 2.5
+await 12 \[bot\] teleported to .*24\.5.*150\.0.*2\.5
+cmd tick sprint 300t
+await 20 commands.tick.sprint.report
+await-cmd 35 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:nuclear_explosion]
+await-cmd 9 paid-nuclear-hatch$ && execute unless entity @e[tag=natural_egg_igniter] if block 13 150 3 minecraft:air if entity @e[type=alexscaves:tremorzilla] if entity @a[name=atomkeeper,advancements={alexscaves:alexscaves/hatch_tremorzilla_egg=true}] run say paid-nuclear-hatch
+await-cmd 8 following entity data: (?:-24000|-23[0-9]{3})$ && data get entity @e[type=alexscaves:tremorzilla,limit=1] Age
+await-cmd 8 credit-box-not-sphere$ && execute if entity @a[name=box_corner,advancements={alexscaves:alexscaves/hatch_tremorzilla_egg=true}] if entity @a[name=outside_hatch,advancements={alexscaves:alexscaves/hatch_tremorzilla_egg=false}] if entity @a[name=witness_ghost,advancements={alexscaves:alexscaves/hatch_tremorzilla_egg=false}] run say credit-box-not-sphere
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:nuclear_explosion]
+cmd gamerule minecraft:mob_griefing false
+cmd setblock 42 150 3 alexscaves:tremorzilla_egg
+cmd summon alexscaves:nucleeper 41.5 150 2.5 {PersistenceRequired:1b,Tags:["protected_egg_igniter"]}
+cmd attribute @e[tag=protected_egg_igniter,limit=1] minecraft:movement_speed base set 0
+cmd tp atomkeeper 39.5 150 2.5
+await 12 \[bot\] teleported to .*39\.5.*150\.0.*2\.5
+await 10 \[bot\] entity dimensions creeper .*0\.9800 3\.9500
+cmd item replace entity atomkeeper weapon.mainhand with minecraft:flint_and_steel
+bot use-entity minecraft:creeper 41.5 150 2.5 main
+await 10 \[bot\] entity sound: alexscaves:nucleeper_charge
+cmd effect give atomkeeper minecraft:resistance 60 4 true
+cmd tp atomkeeper 53.5 150 2.5
+await 12 \[bot\] teleported to .*53\.5.*150\.0.*2\.5
+cmd tick sprint 300t
+await 20 commands.tick.sprint.report
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:nuclear_explosion]
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=alexscaves:nuclear_explosion] if block 42 150 3 alexscaves:tremorzilla_egg
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:tremorzilla]
+botselect box_corner
+bot quit
+botselect outside_hatch
+bot quit
+botselect witness_ghost
+bot quit
+botselect atomkeeper
+bot quit
+stop
+start
+botstart atomkeeper
+await 24 \[bot\] joined as atomkeeper
+await-cmd 35 ^Test passed$ && execute if loaded 13 150 3 if loaded 42 150 3
+await-cmd 10 hatch-persisted-exactly-once$ && execute if block 13 150 3 minecraft:air if block 42 150 3 alexscaves:tremorzilla_egg if entity @a[name=atomkeeper,advancements={alexscaves:alexscaves/hatch_tremorzilla_egg=true}] if entity @e[type=alexscaves:tremorzilla] run say hatch-persisted-exactly-once
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

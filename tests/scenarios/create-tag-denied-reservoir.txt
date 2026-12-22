@@ -1,0 +1,17 @@
+# Water remains in the allow tag; only the selected deny list decides this case.
+mods target/mods/create.mmc
+datapack tests/fixtures/create-fluid-output-policy/deny-water-pack deny-water
+config-file ../fixtures/create-fluid-output-policy/deny-tag.toml create/server.toml
+start
+steps create-drain-finite-reservoir
+steps create-finite-reservoir-result
+bot quit
+stop
+start
+cmd forceload add 1018 1018 1035 1041
+await-cmd 45 ^Test passed$ && execute if loaded 1018 99 1018 if loaded 1035 110 1041
+botstart tester
+await 25 \[bot\] joined as tester
+steps create-finite-reservoir-result
+bot quit
+stop

@@ -389,6 +389,13 @@ pub(crate) struct Container {
     secondary_slots: usize,
 }
 
+#[derive(PartialEq, Eq)]
+pub(crate) struct PlacedSource {
+    primary: u64,
+    side: Option<(Pos, u64)>,
+    group: Option<u64>,
+}
+
 impl Container {
     pub(crate) fn load(world: World<'_>, pos: Pos) -> Option<Self> {
         Self::from_snapshot(world, pos, world.entity_snapshot(pos)?)
@@ -568,6 +575,40 @@ impl Container {
             !self.storage.is_limited(),
             index,
         )
+    }
+
+    /// A linked secondary never runs the bank's ticking upgrades.
+    pub(crate) fn is_tick_owner(&self) -> bool {
+        self.shared
+            .as_ref()
+            .is_none_or(crate::linked_storage::SharedBank::is_primary)
+    }
+
+    /// A delayed drink belongs to these physical cells and this bank, not
+    /// another endpoint subsequently placed at the same coordinate.
+    pub(crate) fn placed_source(&self) -> PlacedSource {
+        PlacedSource {
+            primary: self.snapshot.incarnation,
+            side: self
+                .other
+                .as_ref()
+                .map(|(pos, cell)| (*pos, cell.incarnation)),
+            group: self
+                .shared
+                .as_ref()
+                .map(crate::linked_storage::SharedBank::id),
+        }
+    }
+
+    pub(crate) fn unchanged_participants(&self) -> Vec<Participant<'_>> {
+        std::iter::once((self.position, &self.snapshot))
+            .chain(self.other.as_ref().map(|(pos, cell)| (*pos, cell)))
+            .map(|(position, expected)| Participant {
+                position,
+                expected,
+                replacement: &expected.nbt,
+            })
+            .collect()
     }
 
     pub(crate) fn unchanged(&self, world: World<'_>) -> bool {

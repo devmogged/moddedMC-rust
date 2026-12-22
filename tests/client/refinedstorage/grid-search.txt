@@ -10,6 +10,8 @@ cmd time set noon
 cmd fill -7 150 -7 7 155 7 minecraft:air
 cmd fill -7 149 -7 7 149 7 minecraft:stone
 cmd setblock 0 150 0 refinedstorage:crafting_grid
+# The same paid menu must still work on hosts that only accept the ordinary title.
+cmd data merge block 0 150 0 {CustomName:{text:"Workshop Search",color:"gold"}}
 cmd setblock 1 150 0 refinedstorage:creative_controller
 cmd setblock 2 150 0 refinedstorage:external_storage[facing=east]
 cmd setblock 3 150 0 minecraft:barrel

@@ -1,0 +1,9 @@
+{
+  "display": {
+    "icon": { "id": "alexscaves:raygun", "components": { "minecraft:custom_data": { "UseTime": 5, "PrevUseTime": 5 } } },
+    "title": { "translate": "advancements.alexscaves.raygun.title", "fallback": "Revive Me, I Have a Raygun" },
+    "description": { "translate": "advancements.alexscaves.raygun.desc", "fallback": "Craft a Raygun" }
+  },
+  "parent": "alexscaves:alexscaves/uranium_rod",
+  "criteria": { "raygun": { "trigger": "minecraft:inventory_changed", "conditions": { "items": [{ "items": ["alexscaves:raygun"] }] } } }
+}

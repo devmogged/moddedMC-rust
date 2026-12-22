@@ -1,0 +1,98 @@
+# Pay a marked Survival record across the exact released Arm endpoints, keeping it single on cold reload.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart dj
+await 20 \[bot\] joined as dj
+cmd tp dj 2050.5 100 2015.5
+await 10 \[bot\] teleported to .*2050\.5.*2015\.5
+await-cmd 20 ^Test passed$ && execute if loaded 2048 100 2010 if loaded 2060 100 2015
+cmd fill 2045 100 2008 2060 105 2020 minecraft:air
+cmd fill 2045 99 2008 2060 99 2020 minecraft:smooth_stone
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2052 100 2013 minecraft:jukebox
+cmd setblock 2052 100 2014 minecraft:comparator[facing=north]
+cmd setblock 2052 100 2015 minecraft:redstone_wire
+cmd setblock 2050 100 2011 minecraft:redstone_block
+cmd kinetics 2049 99 2012 128
+cmd gamemode survival dj
+cmd item replace entity dj hotbar.0 with create:mechanical_arm
+bot look-at 2049.5 100.8 2013.5
+wait 0.4
+bot use 2049 100 2013 up
+await 8 Take items here
+bot look-at 2052.5 100.95 2013.5
+wait 0.4
+bot use 2052 100 2013 up
+wait 0.5
+bot use 2052 100 2013 up
+bot look-at 2050.5 99.99 2012.5
+wait 0.4
+bot use 2050 99 2012 up
+await-cmd 10 ^Test passed$ && execute if block 2050 100 2012 create:mechanical_arm[ceiling=false] unless data entity dj Inventory[{id:"create:mechanical_arm"}]
+# Non-playable stock supplies no destination. The Arm must not take this item.
+cmd item replace entity dj hotbar.0 with minecraft:paper[minecraft:custom_data={JukeboxSerial:201}]
+bot look-at 2049.5 100.8 2013.5
+wait 0.4
+bot use 2049 100 2013 up
+await-cmd 10 ^Test passed$ && execute if data block 2049 100 2013 HeldItem.Item{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{JukeboxSerial:201}}}
+cmd setblock 2050 100 2011 minecraft:air
+wait 2
+await-cmd 8 ^Test passed$ && execute if block 2052 100 2013 minecraft:jukebox[has_record=false] if data block 2049 100 2013 HeldItem.Item{id:"minecraft:paper",count:1} unless data block 2050 100 2012 Arm.HeldItem
+bot use 2049 100 2013 up
+await-cmd 8 ^Test passed$ && execute if data entity dj Inventory[{id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{JukeboxSerial:201}}}] unless data block 2049 100 2013 HeldItem
+cmd item replace entity dj hotbar.0 with minecraft:music_disc_cat[minecraft:custom_data={JukeboxSerial:202}]
+wait 0.4
+bot use 2049 100 2013 up
+await-cmd 15 ^Test passed$ && execute if block 2052 100 2013 minecraft:jukebox[has_record=true] if data block 2052 100 2013 RecordItem{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{JukeboxSerial:202}}} unless data block 2050 100 2012 Arm.HeldItem unless data block 2049 100 2013 HeldItem unless data entity dj Inventory[{id:"minecraft:music_disc_cat"}]
+await-cmd 8 ^Test passed$ && execute if block 2052 100 2015 minecraft:redstone_wire[power=2]
+# An occupied native record prevents another disc from leaving its paid Depot.
+cmd item replace entity dj hotbar.0 with minecraft:music_disc_13[minecraft:custom_data={JukeboxSerial:203}]
+wait 0.4
+bot use 2049 100 2013 up
+wait 2
+await-cmd 8 ^Test passed$ && execute if data block 2052 100 2013 RecordItem.components."minecraft:custom_data"{JukeboxSerial:202} if data block 2049 100 2013 HeldItem.Item{id:"minecraft:music_disc_13",count:1,components:{"minecraft:custom_data":{JukeboxSerial:203}}}
+cmd setblock 2050 100 2011 minecraft:redstone_block
+bot quit
+stop
+
+start
+botstart dj
+await 20 \[bot\] joined as dj
+await-cmd 15 ^Test passed$ && execute if block 2052 100 2013 minecraft:jukebox[has_record=true] if data block 2052 100 2013 RecordItem.components."minecraft:custom_data"{JukeboxSerial:202}
+await-cmd 8 ^Test passed$ && execute if block 2052 100 2015 minecraft:redstone_wire[power=2]
+cmd setblock 2054 99 2012 create:creative_motor[facing=up]
+cmd setblock 2054 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2054 100 2013 create:depot
+cmd kinetics 2054 99 2012 128
+cmd item replace entity dj hotbar.0 with create:mechanical_arm
+cmd tp dj 2053.5 100 2015.5
+await 12 \[bot\] teleported to .*2053\.5.*2015\.5
+bot look-at 2052.5 100.95 2013.5
+wait 0.4
+bot use 2052 100 2013 up
+await 8 Take items here
+await-cmd 10 ^Test passed$ && execute if block 2052 100 2013 minecraft:jukebox[has_record=true] if data block 2052 100 2013 RecordItem.components."minecraft:custom_data"{JukeboxSerial:202}
+bot look-at 2054.5 100.8 2013.5
+wait 0.4
+bot use 2054 100 2013 up
+await 8 Take items here
+wait 0.5
+bot use 2054 100 2013 up
+await 8 Deposit items here
+bot look-at 2053.5 99.99 2012.5
+wait 0.4
+bot use 2053 99 2012 up
+await-cmd 15 ^Test passed$ && execute if block 2052 100 2013 minecraft:jukebox[has_record=false] unless data block 2052 100 2013 RecordItem if data block 2054 100 2013 HeldItem.Item{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{JukeboxSerial:202}}} unless data block 2053 100 2012 Arm.HeldItem
+await-cmd 8 ^Test passed$ && execute if block 2052 100 2015 minecraft:redstone_wire[power=0]
+cmd item replace entity dj hotbar.0 with minecraft:air
+bot look-at 2054.5 100.8 2013.5
+wait 0.4
+bot use 2054 100 2013 up
+await-cmd 8 ^Test passed$ && execute if data entity dj Inventory[{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{JukeboxSerial:202}}}] unless data block 2054 100 2013 HeldItem if data block 2049 100 2013 HeldItem.Item{id:"minecraft:music_disc_13",count:1}
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

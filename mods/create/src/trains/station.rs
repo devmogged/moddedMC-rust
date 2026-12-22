@@ -10,6 +10,7 @@ use super::{
     },
     track::TrackShape,
 };
+use moddedmc_api::entities::Entity;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
@@ -175,7 +176,7 @@ pub(super) fn read(world: World<'_>) -> Option<Stations> {
     Some(data)
 }
 
-pub(super) fn name_at(world: World<'_>, position: Pos) -> Option<String> {
+pub(crate) fn name_at(world: World<'_>, position: Pos) -> Option<String> {
     Some(
         read(world)?
             .at(world.dimension_id()?, position)?
@@ -345,6 +346,44 @@ pub(super) fn save_running_trains<'a>(
         }
     }
     write(world, &data)
+}
+
+pub(super) fn settle_parcel(
+    world: World<'_>,
+    id: i32,
+    index: usize,
+    live: &mut crate::contraption::Blocks,
+    visit: crate::mounted_dispensing::Visit,
+) -> Option<()> {
+    let (save, key) = schedule_save()?;
+    let before = save.read(&world, key)?;
+    let mut record: Stations = fastnbt::from_bytes(&before).ok()?;
+    let train = record
+        .trains
+        .iter()
+        .position(|train| train.id == id && !train.derailed)?;
+    let body = &mut record.trains[train].carriages.get_mut(index)?.blocks;
+    let (effect, cue) = visit.prepare(world, body)?;
+    let after = fastnbt::to_bytes(&record).ok()?;
+    if !effect.commit(
+        world,
+        moddedmc_api::block_output::ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &after,
+        },
+    ) {
+        return None;
+    }
+    let body = &mut record.trains[train].carriages[index].blocks;
+    std::mem::swap(&mut live.dispensing_actors, &mut body.dispensing_actors);
+    // Only the private/carried block inventories and first movement flags were
+    // changed. Keep other in-flight actor state and collision caches on the train.
+    std::mem::swap(&mut live.block_list, &mut body.block_list);
+    if cue {
+        visit.cue(world);
+    }
+    Some(())
 }
 
 /// Exchange mail while a train is actually docked, not merely on a nearby
@@ -928,10 +967,12 @@ pub(crate) fn use_schedule(context: &mut UseOnBlock<'_>, content: Content) -> Us
                 }
             };
             let status = schedule.status().to_owned();
+            let id = train.id;
             train.schedule = Some(schedule);
             if !write(world, &data) {
                 return UseResult::Fail;
             }
+            kinetics.train_runtime.installed_schedule(id);
             kinetics.train_runtime.refresh(world);
             if !context.creative {
                 context.stack.shrink(1);
@@ -1073,7 +1114,7 @@ pub(super) fn dispatch_train(
         if let Some(previous) = &mut previous {
             previous.remove_flag(world, content);
         }
-        kinetics.train_runtime.reset_schedule_runner(request.train);
+        kinetics.train_runtime.installed_schedule(request.train);
         kinetics.train_runtime.refresh(world);
         Some(())
     })
@@ -1115,7 +1156,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
         return Some(result);
     }
     if context.with_item {
-        return Some(use_held_at_station(context, row));
+        return Some(use_held_at_station(context));
     }
     let world = context.world;
     let position = context.position;
@@ -1125,7 +1166,15 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
     }
     Some(crate::with_world(world, |kinetics| {
         if context.sneaking {
-            return match use_assembly(context, content, row, kinetics) {
+            return match use_assembly(
+                context.world,
+                context.position,
+                context.player,
+                content,
+                row,
+                None,
+                kinetics,
+            ) {
                 Ok(result) => result,
                 Err(message) => {
                     context.action_bar(message);
@@ -1174,10 +1223,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
                     BlockUseResult::Fail
                 };
             }
-            if assembly_track(world, content, station).is_none()
-                || !railway::read(&world)
-                    .is_ok_and(|data| directed_edge(&data, world, content, &selection).is_some())
-            {
+            if !can_enter_assembly(world, content, station) {
                 return BlockUseResult::Fail;
             }
         }
@@ -1197,7 +1243,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
     }))
 }
 
-fn use_held_at_station(context: &UseBlock<'_>, row: usize) -> BlockUseResult {
+fn use_held_at_station(context: &UseBlock<'_>) -> BlockUseResult {
     let Some(bytes) = context.stack.read() else {
         return BlockUseResult::TryEmptyHand;
     };
@@ -1226,8 +1272,7 @@ fn use_held_at_station(context: &UseBlock<'_>, row: usize) -> BlockUseResult {
     }
     // The released empty Depot opens the linked station screen. Keep the
     // native schedule, railway tools and other mods' target uses intact.
-    if row < 2
-        && context.main_hand
+    if context.main_hand
         && item.starts_with("minecraft:")
         && name_at(context.world, context.position).is_some()
     {
@@ -1280,19 +1325,130 @@ fn reclaim_template(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     Some(BlockUseResult::Success)
 }
 
+fn can_enter_assembly(world: World<'_>, content: Content, station: &Station) -> bool {
+    assembly_track(world, content, station).is_some()
+        && railway::read(&world)
+            .is_ok_and(|data| directed_edge(&data, world, content, &station.selection()).is_some())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum AssemblyEdit {
+    Enter,
+    Finish,
+    Leave,
+}
+impl AssemblyEdit {
+    pub(super) fn key(self) -> &'static str {
+        match self {
+            Self::Enter => "enter_assembly",
+            Self::Finish => "assemble_train",
+            Self::Leave => "leave_assembly",
+        }
+    }
+    pub(super) fn label(self, docked: bool) -> &'static str {
+        match self {
+            Self::Enter if docked => "Disassemble train",
+            Self::Enter => "Enter assembly mode",
+            Self::Finish => "Assemble train",
+            Self::Leave => "Leave assembly mode",
+        }
+    }
+}
+
+pub(crate) fn assembly_mode(world: World<'_>, pos: Pos) -> Option<bool> {
+    let state = state_at(world, pos)?;
+    station_states(*crate::CONTENT.get()?)
+        .iter()
+        .position(|value| *value == Some(state))
+        .map(|row| row >= 2)
+}
+
+/// The operation is bound to a physical Station and the *same* docked train
+/// shown to this player. Never turn an old "assemble" click into disassembly.
+pub(super) fn edit_assembly(
+    world: World<'_>,
+    position: Pos,
+    actor: Entity<'_>,
+    wanted: AssemblyEdit,
+    docked: Option<i32>,
+) -> Result<(), &'static str> {
+    let content = *crate::CONTENT.get().ok_or("Station unavailable")?;
+    let current = state_at(world, position).ok_or("Station unavailable")?;
+    let states = station_states(content);
+    let row = states
+        .iter()
+        .position(|state| *state == Some(current))
+        .ok_or("The station changed")?;
+    let dimension = world.dimension_id().ok_or("Station unavailable")?;
+    let data = read(world).ok_or("Station unavailable")?;
+    let station = data
+        .at(dimension, position)
+        .ok_or("Place the station against a rail")?;
+    let selection = station.selection();
+    let train = data.trains.iter().find(|t| t.dock() == Some(&selection));
+    if train.map(|t| t.id) != docked {
+        return Err("The train at this station changed");
+    }
+    match (wanted, row >= 2) {
+        (AssemblyEdit::Finish, true) if train.is_none() => {
+            return crate::with_world(world, |k| {
+                use_assembly(world, position, Some(actor), content, row, None, k)
+            })
+            .map(|_| ());
+        }
+        (AssemblyEdit::Enter, false) => {
+            if !can_enter_assembly(world, content, station) {
+                return Err("The station needs straight, level track");
+            }
+            if let Some(train) = train {
+                // Never automatically pay an itinerary before a blocked disassembly.
+                if train.schedule.as_ref().is_some_and(|s| !s.automatic) {
+                    return Err("Reclaim the installed Train Schedule before disassembly");
+                }
+                // Restore the station flag in the same placement batch as the physical
+                // carriages, so obstruction leaves both the dock and its train alone.
+                let flag = BlockUpdate {
+                    position,
+                    state: states[row ^ 2].ok_or("Station unavailable")?,
+                    flags: content::UPDATE_ALL,
+                };
+                return crate::with_world(world, |k| {
+                    use_assembly(world, position, Some(actor), content, row, Some(flag), k)
+                })
+                .map(|_| ());
+            }
+        }
+        (AssemblyEdit::Leave, true) => {}
+        _ => return Err("The station changed"),
+    }
+    let next = states[row ^ 2].ok_or("Station unavailable")?;
+    if world.write(&[BlockUpdate {
+        position,
+        state: next,
+        flags: content::UPDATE_ALL,
+    }]) != 1
+    {
+        return Err("Could not change the assembly flag");
+    }
+    sound(world, position, "minecraft:block.lever.click", 1.0);
+    Ok(())
+}
+
 fn use_assembly(
-    context: &UseBlock<'_>,
+    world: World<'_>,
+    position: Pos,
+    player: Option<Entity<'_>>,
     content: Content,
     row: usize,
+    docked_flag: Option<BlockUpdate>,
     kinetics: &mut crate::Kinetics,
 ) -> Result<BlockUseResult, &'static str> {
-    let world = context.world;
     let dimension = world
         .dimension_id()
         .ok_or("The station's dimension is unknown")?;
     let mut data = read(world).ok_or("Could not read the train stations")?;
     let station = data
-        .at(dimension, context.position)
+        .at(dimension, position)
         .ok_or("Place the station against a rail")?;
     let selection = station.selection();
     let checks = &crate::states()
@@ -1309,8 +1465,9 @@ fn use_assembly(
         {
             return Err("The driver must leave the train before disassembly");
         }
-        if let Some(schedule) = data.trains[index].schedule.take()
-            && !schedule.automatic
+        if let Some(schedule) = data.trains[index]
+            .schedule
+            .take_if(|schedule| !schedule.automatic)
         {
             let stack = schedule
                 .item_stack()
@@ -1320,7 +1477,11 @@ fn use_assembly(
             }
             // Return the paid program to the acting player, not onto the station's
             // ground-intake surface. Native inventory placement drops only overflow.
-            if !context.give(&stack) {
+            if !player.is_some_and(|actor| {
+                crate::INTERACTION
+                    .get()
+                    .is_some_and(|api| api.give(actor, &stack))
+            }) {
                 data.trains[index].schedule = Some(schedule);
                 if !write(world, &data) {
                     moddedmc_api::warn(
@@ -1330,7 +1491,9 @@ fn use_assembly(
                 return Err("Could not reclaim the Train Schedule");
             }
             kinetics.train_runtime.refresh(world);
-            context.action_bar("Reclaimed the Train Schedule");
+            if let Some(player) = player.and_then(|actor| actor.as_player()) {
+                player.action_bar("Reclaimed the Train Schedule");
+            }
             return Ok(BlockUseResult::Success);
         }
         let train = data.trains.remove(index);
@@ -1345,7 +1508,7 @@ fn use_assembly(
         if !write(world, &data) {
             return Err("Could not save the train");
         }
-        if !train.disassemble(world, checks) {
+        if !train.disassemble(world, checks, docked_flag.as_slice()) {
             data.stations[station_index].last_disassembled_train_name = previous_name;
             data.trains.insert(index, train);
             if !write(world, &data) {
@@ -1372,7 +1535,7 @@ fn use_assembly(
             .removals(checks)
             .ok_or("Could not prepare the carriage blocks")?;
         removals.push(BlockUpdate {
-            position: context.position,
+            position,
             state: station_states(content)[row ^ 2].ok_or("Could not update the station flag")?,
             flags: content::UPDATE_ALL,
         });
@@ -1381,7 +1544,7 @@ fn use_assembly(
             .checked_add(1)
             .ok_or("Too many trains in this world")?;
         data.last_train_id = train.id;
-        train.owner = context.player.and_then(|player| {
+        train.owner = player.and_then(|player| {
             moddedmc_api::mobs::require()
                 .ok()?
                 .uuid(player)
@@ -1427,7 +1590,7 @@ fn use_assembly(
         return Ok(BlockUseResult::Pass);
     }
     kinetics.train_runtime.refresh(world);
-    sound(world, context.position, "minecraft:block.lever.click", 1.0);
+    sound(world, position, "minecraft:block.lever.click", 1.0);
     Ok(BlockUseResult::Success)
 }
 
@@ -1735,7 +1898,7 @@ fn apply_templates(world: World<'_>, content: Content, runtime: &mut TrainRuntim
         }
         if !installed.is_empty() {
             for (id, position) in installed {
-                runtime.reset_schedule_runner(id);
+                runtime.installed_schedule(id);
                 confirm_template(world, pos(position));
             }
             runtime.refresh(world);

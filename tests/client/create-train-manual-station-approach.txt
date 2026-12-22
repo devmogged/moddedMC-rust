@@ -1,0 +1,191 @@
+# A Survival driver may approach the free station around the curve; the nearer platform has another real train.
+seed 12345
+area -16 149 -14 11 159 7
+gamerules deterministic
+start
+bot join Builder
+cmd difficulty peaceful
+cmd time set noon
+cmd op Builder
+cmd gamemode creative Builder
+cmd tp Builder -1.5 152 -0.5 90 35
+cmd execute if loaded -16 150 -14 if loaded 11 150 -14 if loaded -16 150 7 if loaded 11 150 7 run say cross_signal_room_loaded
+expect \bcross_signal_room_loaded$
+cmd fill -16 151 -14 11 157 7 minecraft:air
+cmd fill -16 150 -14 11 150 7 minecraft:stone
+cmd fill -12 151 1 8 151 1 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill -12 151 -13 -12 151 -7 create:track[shape=zo,turn=false,waterlogged=false]
+tick 20
+cmd railway -4 151 1
+expect Create railway: Graphs=2
+cmd item replace entity Builder weapon.mainhand with create:track 16
+cmd tp Builder -3.5 152 -0.5 90 35
+bot Builder await-teleport
+bot Builder use -4 151 1 up
+cmd data get entity Builder Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect entity data: \[B;
+cmd tp Builder -11.5 152 -4.5 180 35
+bot Builder await-teleport
+bot Builder use -12 151 -7 up
+tick 20
+cmd railway -4 151 1
+expect Create railway: Graphs=1 .* Curves=1$
+cmd gamemode survival Builder
+cmd item replace entity Builder weapon.mainhand with create:track_station 4
+cmd tp Builder -7.5 152 -0.5 90 35
+tick 15
+bot Builder use -9 151 1
+tick 10
+bot Builder use -8 150 2
+cmd station -8 151 2
+expect Track Station targets -9 151 1 Connected
+cmd tp Builder -9.5 152 -8.5 180 35
+tick 15
+bot Builder use -12 151 -10
+tick 10
+bot Builder use -10 150 -10
+cmd station -10 151 -10
+expect Track Station targets -12 151 -10 Connected
+# The nearer platform really is occupied by a second assembled locomotive.
+cmd tp Builder -7.5 152 -0.5 90 35
+tick 15
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+tick 10
+bot Builder use -8 151 2
+cmd station -8 151 2
+expect Track Station targets -9 151 1 Connected .* Assembling$
+cmd item replace entity Builder weapon.mainhand with create:railway_casing
+tick 10
+bot Builder use -8 151 1
+cmd execute if block -8 152 1 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock -8 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+tick 10
+bot Builder use -8 152 1 south
+tick 10
+bot Builder use -8 153 1 south
+cmd execute if entity @e[type=minecraft:marker,x=-7.5,y=152,z=1.5,distance=..0.25] run say parked_train_glued
+expect \bparked_train_glued$
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+bot Builder input sneak
+tick 10
+bot Builder use -8 151 2
+cmd station -8 151 2
+expect Docked Carriages=1 WheelPoints=2$
+bot Builder input none
+cmd item replace entity Builder weapon.mainhand with create:track_station
+cmd tp Builder 3.5 152 -0.5 90 35
+tick 15
+bot Builder use 1 151 1
+tick 10
+bot Builder use 3 150 2
+cmd station 3 151 2
+expect Track Station targets 1 151 1 Connected
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+tick 10
+bot Builder use 3 151 2
+cmd station 3 151 2
+expect Track Station targets 1 151 1 Connected .* Assembling$
+cmd item replace entity Builder weapon.mainhand with create:railway_casing
+tick 10
+bot Builder use 2 151 1
+cmd execute if block 2 152 1 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 2 153 1 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity Builder weapon.mainhand with create:super_glue
+tick 10
+bot Builder use 2 152 1 south
+tick 10
+bot Builder use 2 153 1 south
+cmd execute if entity @e[type=minecraft:marker,x=2.5,y=152,z=1.5,distance=..0.25] run say cross_train_glued
+expect \bcross_train_glued$
+cmd item replace entity Builder weapon.mainhand with minecraft:air
+bot Builder input sneak
+tick 10
+bot Builder use 3 151 2
+cmd station 3 151 2
+expect Docked Carriages=1 WheelPoints=2$
+bot Builder input none
+cmd tp Builder 10.5 151 6.5
+bot Builder await-teleport
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:wrench
+# The parked train stays at its original station; do not use its Wrench menu to
+# rename the train. Only the unoccupied branch platform is named.
+cmd station -8 151 2
+expect Track Station targets -9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+client camera {"pos":[-8.5,151,-9.5],"yaw":90,"pitch":35}
+client look_at {"pos":[-9.5,151.5,-9.5]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Door Control"}
+client-step 8 screen_click {"label":"Rename station"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Train Name"}
+client type_text {"text":"Fork Far"}
+client screen_key {"key":"enter"}
+tick 8
+cmd station -10 151 -10
+expect ^Fork Far targets
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={manual_fare:1b}] 3
+client camera {"pos":[3.5,151,4.5],"yaw":180,"pitch":35}
+client look_at {"pos":[3.5,151.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,151,2]}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say manual_approach_seated
+expect manual_approach_seated$
+client key_press {"mapping":"key.forward","phase":"hold"}
+client-step 10 wait_ticks {"ticks":6}
+client key_press {"mapping":"key.forward","phase":"release"}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Departing from Track Station"}
+# Let the named departure expire before reading the next available offer.
+client-step 37 wait_ticks {"ticks":31}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Hold Space to approach Fork Far"}
+client key_press {"mapping":"key.jump","phase":"hold"}
+client-step 12 wait_ticks {"ticks":9}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"||||||||||||||||||||||||||||||"}
+client assert_result {"pointer":"/span_count","equals":2}
+client key_press {"mapping":"key.jump","phase":"release"}
+# Releasing the key before the junction cancels docking. The first cab does not
+# occupy the free destination, nor dislodge the other player's parked train.
+tick 50
+cmd station -10 151 -10
+expect ^Fork Far targets .*Connected at [0-9.]+/[0-9.]+$
+cmd station -8 151 2
+expect Track Station targets -9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+client key_press {"mapping":"key.jump","phase":"hold"}
+client-step 50 wait_ticks {"ticks":44}
+client-step 50 wait_ticks {"ticks":44}
+client-step 50 wait_ticks {"ticks":44}
+client-step 50 wait_ticks {"ticks":44}
+client-step 50 wait_ticks {"ticks":44}
+client key_press {"mapping":"key.jump","phase":"release"}
+cmd station -10 151 -10
+expect ^Fork Far targets .* Docked Carriages=1 WheelPoints=2$
+cmd station -8 151 2
+expect Track Station targets -9 151 1 Connected .* Docked Carriages=1 WheelPoints=2$
+cmd station 3 151 2
+expect Track Station targets 1 151 1 Connected at [0-9.]+/[0-9.]+$
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say same_seated_driver_arrived
+expect same_seated_driver_arrived$
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{manual_fare:1b}}}] run say same_marked_iron
+expect same_marked_iron$
+client screenshot {"name":"driver-docked-at-free-branch-platform"}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Arrived at Fork Far"}
+client key_press {"mapping":"key.back","phase":"hold"}
+client-step 7 wait_ticks {"ticks":3}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Departing from Fork Far"}
+client key_press {"mapping":"key.back","phase":"release"}
+client assert_no_render_errors
+stop

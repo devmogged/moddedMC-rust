@@ -64,13 +64,26 @@ public final class DisplayMeshes {
     }
 
     /** Move a tile-sized UV window inside a repeating sheet, synchronized to world time. */
-    record Sheet(float scale, Scroll scroll, double time) {
+    record Sheet(float scaleU, float scaleV, Scroll scroll, double time) {
         static Sheet read(CompoundTag tag, double time) {
             float scale = tag.getFloatOr("scale", 1);
             float u = tag.getFloatOr("u", 0);
             float v = tag.getFloatOr("v", 0);
-            if (!(scale > 0 && scale <= 1 && Math.abs(u) <= 1 && Math.abs(v) <= 1)) return null;
-            return new Sheet(scale, new Scroll(u, v), time);
+            float scaleV = tag.getFloatOr("scale_v", scale);
+            if (!(scale > 0 && scale <= 1 && scaleV > 0 && scaleV <= 1
+                    && Math.abs(u) <= 1 && Math.abs(v) <= 1)) return null;
+            var clock = tag.getCompound("phase_clock").orElse(null);
+            if (clock != null) {
+                float span = clock.getFloatOr("span", 0);
+                float phase = clock.getFloatOr("phase", Float.NaN);
+                float step = clock.getFloatOr("step", Float.NaN);
+                long tick = clock.getLongOr("tick", -1);
+                if (!(span > 0 && span <= 65536 && Math.abs(phase) <= span
+                        && Math.abs(step) <= 65536 && tick >= 0)) return null;
+                // Preserve the driver's signed remainder, including a direction change.
+                time = (phase + (time - tick) * step) % span;
+            }
+            return new Sheet(scale, scaleV, new Scroll(u, v), time);
         }
     }
 
@@ -229,7 +242,7 @@ public final class DisplayMeshes {
             // The OBJ starts at the block origin; item transforms are centered.
             pose.translate(-.5f, -.5f, -.5f);
             for (var layer : geometry.layers()) {
-                submitLayer(pose, collector, layer, layer.fullBright() ? 0xF000F0 : light, overlay, 1, 0, 0);
+                submitLayer(pose, collector, layer, layer.fullBright() ? 0xF000F0 : light, overlay, 1, 1, 0, 0);
             }
             pose.popPose();
         }
@@ -314,6 +327,12 @@ public final class DisplayMeshes {
         return new Scroll(number(rates, 0, 1), number(rates, 1, 1));
     }
 
+    public static RigFrame staticSpan(ItemDisplay display, ItemStack stack, int light) {
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        if (id == null || !id.getPath().startsWith("moddedmc/parts/") || !id.getPath().endsWith("/span")) return null;
+        return DisplaySpan.extract(display, id, stack, definitions, light);
+    }
+
     public static RigFrame extract(ItemDisplay display, int light, float delta, CompoundTag data) {
         var state = display.itemRenderState();
         if (state == null) return null;
@@ -347,11 +366,11 @@ public final class DisplayMeshes {
                         int light, double age, List<DisplayGlyphs.Glyph> glyphs, Sheet sheet) implements RigFrame {
         private int packedLight(Layer layer) { return layer.fullBright() ? 0xF000F0 : light; }
         private float offsetU(Layer layer) {
-            if (sheet != null) return sheet.scale() * sheet.scroll().offsetU(sheet.time());
+            if (sheet != null) return sheet.scaleU() * sheet.scroll().offsetU(sheet.time());
             return layer.scroll() == null ? 0 : layer.scroll().offsetU(age);
         }
         private float offsetV(Layer layer) {
-            if (sheet != null) return sheet.scale() * sheet.scroll().offsetV(sheet.time());
+            if (sheet != null) return sheet.scaleV() * sheet.scroll().offsetV(sheet.time());
             return layer.scroll() == null ? 0 : layer.scroll().offsetV(age);
         }
 
@@ -370,14 +389,15 @@ public final class DisplayMeshes {
                 var rotation = layer.rotation();
                 float u = offsetU(layer);
                 float v = offsetV(layer);
-                float scale = sheet == null ? 1 : sheet.scale();
+                float scaleU = sheet == null ? 1 : sheet.scaleU();
+                float scaleV = sheet == null ? 1 : sheet.scaleV();
                 if (rotation != null) {
                     pose.pushPose();
                     pose.translate(rotation.x(), rotation.y(), rotation.z());
                     pose.rotate(rotation.axis().rotationDegrees(rotation.angle(age)));
                     pose.translate(-rotation.x(), -rotation.y(), -rotation.z());
                 }
-                submitLayer(pose, collector, layer, packedLight, OverlayTexture.NO_OVERLAY, scale, u, v);
+                submitLayer(pose, collector, layer, packedLight, OverlayTexture.NO_OVERLAY, scaleU, scaleV, u, v);
                 if (rotation != null) pose.popPose();
             }
             DisplayGlyphs.submit(glyphs, pose, collector, age);
@@ -385,12 +405,12 @@ public final class DisplayMeshes {
     }
 
     private static void submitLayer(PoseStack pose, SubmitNodeCollector collector, Layer layer,
-                                    int light, int overlay, float scale, float u, float v) {
+                                    int light, int overlay, float scaleU, float scaleV, float u, float v) {
         collector.submitCustomGeometry(pose, layer.renderType(), (matrix, out) -> {
             for (var quad : layer.quads()) {
                 for (var vertex : quad.vertices()) {
                     out.addVertex(matrix, vertex.x(), vertex.y(), vertex.z())
-                            .setColor(255, 255, 255, 255).setUv(vertex.u() * scale + u, vertex.v() * scale + v)
+                            .setColor(255, 255, 255, 255).setUv(vertex.u() * scaleU + u, vertex.v() * scaleV + v)
                             .setOverlay(overlay).setLight(light).setNormal(matrix, quad.nx(), quad.ny(), quad.nz());
                 }
             }
