@@ -1422,6 +1422,87 @@ impl Grid {
         Some(layout)
     }
 
+    /// The exact physical payer remains in the viewer's open Fluid Grid. Only
+    /// the powered Controller's owned digital cells are offered to the host.
+    fn deposit_linked_bucket(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        link: crate::bridge::WiredGrid,
+        carried: ContainerSource<'_>,
+    ) -> Option<()> {
+        use moddedmc_api::containers::{self, CatalogueView, LinkedBucketPayer};
+        let item = Stack::parse(carried.observed())?;
+        let fluid = from_bucket(&item)?;
+        if !matches!(fluid.id.as_str(), "minecraft:water" | "minecraft:lava") {
+            return None;
+        }
+        let payer = match carried.physical {
+            Some((slot, stack)) if ctx.quick_move && carried.cursor.is_empty() => {
+                LinkedBucketPayer::MainSlot(u8::try_from(slot).ok()?, stack)
+            }
+            None if !ctx.quick_move => LinkedBucketPayer::Cursor,
+            _ => return None,
+        };
+        let settlement = containers::require_linked_carried_catalogue_deposit().ok()?;
+        crate::bridge::with_wired_grid(
+            api,
+            ctx.world,
+            self.site,
+            Some(link),
+            |destination, net, link| {
+                if !security_manager::allowed(
+                    api,
+                    destination,
+                    net.controller,
+                    &ctx.player,
+                    Permission::Open,
+                ) || !security_manager::allowed(
+                    api,
+                    destination,
+                    net.controller,
+                    &ctx.player,
+                    Permission::Insert,
+                ) {
+                    return None;
+                }
+                let cells = linked_bucket_cells(
+                    api,
+                    destination,
+                    net,
+                    link,
+                    &fluid,
+                    true,
+                    ctx.player.name(),
+                )?;
+                let participants = cells
+                    .iter()
+                    .map(|cell| Participant {
+                        position: cell.site,
+                        expected: &cell.before,
+                        replacement: &cell.replacement,
+                    })
+                    .collect::<Vec<_>>();
+                settlement
+                    .deposit(
+                        destination,
+                        CatalogueView {
+                            player: &ctx.player,
+                            menu: (api.matrix_kind, ctx.inventory),
+                            cursor: carried.cursor,
+                        },
+                        &participants,
+                        &fluid.id,
+                        payer,
+                    )
+                    .then_some(())
+            },
+        )?;
+        ctx.player.action_bar("Stored 1000 mB in fluid storage");
+        let _ = catalogue::redraw_fluid(api, ctx.world, &ctx.player, ctx.inventory);
+        Some(())
+    }
+
     fn withdraw_linked_bucket(
         &self,
         api: Runtime,
@@ -1470,8 +1551,6 @@ impl Grid {
                 ) {
                     return None;
                 }
-                let targets =
-                    BucketTargets::digital(storage_policy::targets(api, source, net, false)?);
                 if gesture == FluidClick::Right {
                     let current = aggregate_targets(
                         source,
@@ -1483,16 +1562,15 @@ impl Grid {
                         return None;
                     }
                 }
-                let mut paid =
-                    targets.prepare(source, &displayed.resource, false, Some(ctx.player.name()))?;
-                for site in link.source_guards() {
-                    let before = source.entity_snapshot(site)?;
-                    paid.push(BucketCell {
-                        site,
-                        replacement: before.nbt.clone(),
-                        before,
-                    });
-                }
+                let paid = linked_bucket_cells(
+                    api,
+                    source,
+                    net,
+                    link,
+                    &displayed.resource,
+                    false,
+                    ctx.player.name(),
+                )?;
                 let participants = paid
                     .iter()
                     .map(|cell| Participant {
@@ -1733,7 +1811,22 @@ impl Grid {
             if index < catalogue::CAPACITY
                 && let Some(record) = record
             {
-                let _ = self.withdraw_linked_bucket(api, ctx, link, record, gesture);
+                let Some(cursor) = api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory)
+                else {
+                    return;
+                };
+                if !cursor.is_empty() {
+                    if !ctx.quick_move {
+                        let _ = self.deposit_linked_bucket(
+                            api,
+                            ctx,
+                            link,
+                            ContainerSource::cursor_container(&cursor),
+                        );
+                    }
+                } else {
+                    let _ = self.withdraw_linked_bucket(api, ctx, link, record, gesture);
+                }
             }
             return;
         }
@@ -1834,6 +1927,31 @@ impl Grid {
                 .action_bar("A whole bucket and an available inventory slot are required");
         }
     }
+}
+
+/// Bind one whole measure to the same source-side Controller and Transmitter
+/// snapshots used by the existing linked withdrawal. Keep foreign providers
+/// out of this menu transaction; they need their own admission contract.
+fn linked_bucket_cells(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    link: crate::bridge::WiredGrid,
+    resource: &Resource,
+    insert: bool,
+    actor: &str,
+) -> Option<Vec<BucketCell>> {
+    let targets = BucketTargets::digital(storage_policy::targets(api, world, net, insert)?);
+    let mut cells = targets.prepare(world, resource, insert, Some(actor))?;
+    for site in link.source_guards() {
+        let before = world.entity_snapshot(site)?;
+        cells.push(BucketCell {
+            site,
+            replacement: before.nbt.clone(),
+            before,
+        });
+    }
+    Some(cells)
 }
 
 // Plan against the item owner's real capability. No fluid is published until
@@ -2175,9 +2293,6 @@ impl Grid {
     }
 
     pub(crate) fn shift_container(&self, api: Runtime, ctx: &GhostClick<'_>) {
-        if self.wired.is_some() {
-            return;
-        }
         let Some(source) = ContainerSource::shift(ctx) else {
             return;
         };
@@ -2188,7 +2303,11 @@ impl Grid {
             tag: 0,
             quick_move: true,
         };
-        self.container_click(api, &action, None, source, FluidClick::Entire);
+        if let Some(link) = self.wired {
+            let _ = self.deposit_linked_bucket(api, &action, link, source);
+        } else {
+            self.container_click(api, &action, None, source, FluidClick::Entire);
+        }
     }
 
     fn container_click(

@@ -6563,6 +6563,38 @@ const _: () = {
     );
 };
 
+/// Return a paid native water/lava bucket to same-save remote owned cells.
+#[repr(C)]
+pub struct NativeInventoryTransferV7 {
+    pub base: NativeInventoryTransferV6,
+    pub deposit_linked_carried_catalogue_bucket: unsafe extern "C" fn(
+        destination: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cursor: Str,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        fluid: Str,
+        source_slot: i32,
+        expected_slot: Str,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV7, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV7,
+            deposit_linked_carried_catalogue_bucket
+        ) == size_of::<NativeInventoryTransferV6>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV7>()
+            == size_of::<NativeInventoryTransferV6>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.

@@ -1089,6 +1089,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   [Native Survival](../tests/scenarios/refinedstorage-wired-receiver-local-fluid-bucket.txt) pays a real carried bucket across the isolated same-world link and preserves both banks on reload. [Stock Java](../tests/client/refinedstorage/linked-registered-bucket.txt) also uses a plain carried bucket before either registered or digital supply after reconnect.
 - [ ] A linked wired Fluid Grid can use a plain bucket from the connected network when no eligible carried bucket is available.
 - [ ] A linked wired Fluid Grid can fill a compatible cursor container and deposit compatible fluid from the cursor or carried slots through its linked storage, including registered fluid providers.
+  [Native Survival](../tests/scenarios/refinedstorage-wired-receiver-fluid-bucket.txt) and [stock Java](../tests/client/refinedstorage/wired-receiver-fluid-deposit.txt) return a real plain water bucket from the cursor or its physically Shift-clicked main slot through a powered Receiver to owned digital storage in another dimension. A full bank or cut link keeps the full bucket untouched. After repair and restart, the exact empty return, both 500 mB Overworld credits, and the unrelated Nether cauldron are preserved. Compatible cursor refill and registered fluid providers remain open.
 - [ ] A Network Transmitter's live status names a connected receiver's dimension instead of reporting a local distance for a cross-dimension link.
 - [x] Relay pass-through
 - [x] Autocrafter Manager menus

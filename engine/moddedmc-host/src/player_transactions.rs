@@ -4608,6 +4608,22 @@ fn authorized_menu_transfer_view(
             })
         });
     }
+    if let PlayerEnd::LinkedCarriedDeposit { slot, filled } = *player_end {
+        let MenuTarget::Cells(cells) = target else {
+            return None;
+        };
+        return crate::inventory_menu::linked_bucket_deposit_view(
+            player,
+            menu,
+            slot,
+            filled,
+            |owner| {
+                cells.iter().all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+            },
+        );
+    }
     if let MenuTarget::Bucket(_, cells) = target {
         return crate::inventory_menu::bucket_result_view(
             player,
@@ -4649,6 +4665,7 @@ fn inventory_transfer_actor_current(
         && (!matches!(
             player_end,
             crate::containers::PlayerEnd::LinkedCarriedBucket { .. }
+                | crate::containers::PlayerEnd::LinkedCarriedDeposit { .. }
         ) || (remote
             && player.gamemode.load() == pumpkin_util::GameMode::Survival
             && player.living_entity.is_alive()))
@@ -4787,6 +4804,21 @@ fn plan_menu_transfer(
         PlayerEnd::LinkedCarriedBucket { quick } => {
             let (slots, cursor) = plan_linked_carried_bucket(image, moved, *quick)?;
             Some((slots, Vec::new(), cursor))
+        }
+        PlayerEnd::LinkedCarriedDeposit { slot, .. } => {
+            let empty = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
+            if let Some(slot) = slot {
+                if !image.cursor.is_empty() || !same(image.slots.get(*slot)?, moved) {
+                    return None;
+                }
+                Some((
+                    vec![Edit::new(*slot, moved.clone(), empty)],
+                    Vec::new(),
+                    image.cursor.clone(),
+                ))
+            } else {
+                same(&image.cursor, moved).then_some((Vec::new(), Vec::new(), empty))
+            }
         }
         PlayerEnd::Cursor => Some((
             Vec::new(),
