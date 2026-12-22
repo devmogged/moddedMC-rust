@@ -55,6 +55,7 @@ public final class Companion implements ClientModInitializer {
 
     private static final class Session {
         private final Protocol.Offer offer;
+        private final GamePackFetch gamePack;
         private volatile boolean fallbackZip;
         private volatile byte[] creativeCatalog;
         private volatile Map<BlockState, ScaffoldingCatalog.Entry> scaffolding = Map.of();
@@ -81,8 +82,9 @@ public final class Companion implements ClientModInitializer {
         private volatile Map<Identifier, ItemGauges.Gauge> itemGauges = Map.of();
         private volatile Map<Identifier, MeasurementTools.Tool> measurementTools = Map.of();
 
-        private Session(Protocol.Offer offer) {
+        private Session(Protocol.Offer offer, GamePackFetch gamePack) {
             this.offer = offer;
+            this.gamePack = gamePack;
         }
     }
 
@@ -151,6 +153,13 @@ public final class Companion implements ClientModInitializer {
         ClientConfigurationConnectionEvents.DISCONNECT.register((listener, client) -> clearSession());
         PayloadTypeRegistry.clientboundConfiguration().register(Negotiate.TYPE, Negotiate.CODEC);
         PayloadTypeRegistry.serverboundConfiguration().register(Negotiate.TYPE, Negotiate.CODEC);
+        PayloadTypeRegistry.clientboundConfiguration().register(PackPayload.TYPE, PackPayload.CODEC);
+        PayloadTypeRegistry.serverboundConfiguration().register(PackPayload.TYPE, PackPayload.CODEC);
+        ClientConfigurationNetworking.registerGlobalReceiver(PackPayload.TYPE, (packet, context) -> {
+            var current = session;
+            if (current != null && current.gamePack != null && current.gamePack.owns(context.packetListener()))
+                current.gamePack.receive(packet.bytes());
+        });
         ClientConfigurationNetworking.registerGlobalReceiver(Negotiate.TYPE, (packet, context) -> {
             if (packet.bytes().length == 0) {
                 context.packetListener().send(new ServerboundCustomPayloadPacket(new Negotiate(Protocol.hello())));
@@ -160,7 +169,13 @@ public final class Companion implements ClientModInitializer {
             if (answer != null) {
                 capabilities = answer.flags();
                 negotiated = true;
-                session = answer.offer() == null ? null : new Session(answer.offer());
+                var listener = context.packetListener();
+                GamePackFetch fetch = (answer.flags() & Protocol.GAME_PACK_ASSETS) == 0 ? null
+                        : new GamePackFetch(listener, bytes -> listener.send(
+                                new ServerboundCustomPayloadPacket(new PackPayload(bytes))));
+                var previous = session;
+                session = answer.offer() == null ? null : new Session(answer.offer(), fetch);
+                if (previous != null && previous.gamePack != null) previous.gamePack.close();
                 PlayerActions.negotiated((answer.flags() & Protocol.PLAYER_ACTIONS) != 0);
                 LOGGER.info("moddedMC companion protocol {}, active capabilities {}", Protocol.VERSION, answer.flags());
             }
@@ -168,7 +183,9 @@ public final class Companion implements ClientModInitializer {
     }
 
     private static void clearSession() {
+        var previous = session;
         session = null;
+        if (previous != null && previous.gamePack != null) previous.gamePack.close();
         negotiated = false;
         capabilities = 0;
         CustomEffects.clear();
@@ -409,13 +426,22 @@ public final class Companion implements ClientModInitializer {
     public static Path materialize(Path downloads, URL url, String zipSha1, Proxy proxy) throws IOException {
         var current = session;
         if (current == null || current.offer.manifest() == null || !current.offer.zipSha1().equals(zipSha1)) return null;
+        Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
+        // Vanilla creates this download job only after accepting the resource-pack offer.
+        if (current.gamePack != null) {
+            long deadline = System.nanoTime() + GamePackFetch.SESSION_NANOS;
+            Path local = PackCache.materialize(cache, downloads, current.offer.manifest(),
+                    current.gamePack.window(deadline, GamePackFetch.NO_PROGRESS_NANOS));
+            loadCatalogs(current, local);
+            LOGGER.info("Loaded verified moddedMC assets over the game connection {}", current.offer.manifest());
+            return local;
+        }
         URI base;
         try {
             base = url.toURI();
         } catch (URISyntaxException error) {
             throw new IOException("Invalid pack URL", error);
         }
-        Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
         if (current.fallbackZip) return null;
         long deadline = System.nanoTime() + INCREMENTAL_DOWNLOAD_NANOS;
         Path local;
@@ -528,6 +554,27 @@ public final class Companion implements ClientModInitializer {
             throw new IOException("Pack HTTP request failed");
         }
         return connection.getInputStream();
+    }
+
+    private record PackPayload(byte[] bytes) implements CustomPacketPayload {
+        private static final Type<PackPayload> TYPE = new Type<>(Identifier.fromNamespaceAndPath("moddedmc", "game_pack"));
+        private static final StreamCodec<FriendlyByteBuf, PackPayload> CODEC = StreamCodec.of(
+                (buf, packet) -> buf.writeBytes(packet.bytes()),
+                buf -> {
+                    int length = buf.readableBytes();
+                    if (length > PackFrames.FRAME_BYTES) {
+                        buf.skipBytes(length);
+                        return new PackPayload(new byte[0]);
+                    }
+                    var bytes = new byte[length];
+                    buf.readBytes(bytes);
+                    return new PackPayload(bytes);
+                });
+
+        @Override
+        public Type<PackPayload> type() {
+            return TYPE;
+        }
     }
 
     private record Negotiate(byte[] bytes) implements CustomPacketPayload {

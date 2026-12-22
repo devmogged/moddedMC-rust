@@ -5,6 +5,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProtocolTest {
+    @Test void compactV5DoesNotSelectGamePackTransport() {
+        // An existing V5-capable server can negotiate chunks without offering any pack.
+        var result = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
+                .putShort(Protocol.VERSION).putInt(0x10000).array());
+        assertNotNull(result);
+        assertEquals(Protocol.COMPACT_CHUNKS_V5, result.flags());
+        assertEquals(0, result.flags() & Protocol.GAME_PACK_ASSETS);
+        assertNull(result.offer());
+        int both = Protocol.COMPACT_CHUNKS_V5 | Protocol.GAME_PACK_ASSETS | Protocol.HASHED_ASSETS;
+        var combined = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 52)
+                .putShort(Protocol.VERSION).putInt(both).array());
+        assertNotNull(combined);
+        assertEquals(both, combined.flags());
+    }
+
+    @Test void gamePackTransportRequiresAHashedOffer() {
+        int mask = Protocol.GAME_PACK_ASSETS;
+        assertNotEquals(0, ByteBuffer.wrap(Protocol.hello()).getInt(Short.BYTES) & mask);
+        assertNull(Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
+                .putShort(Protocol.VERSION).putInt(mask).array()));
+        var answer = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 52)
+                .putShort(Protocol.VERSION).putInt(mask | Protocol.HASHED_ASSETS).array());
+        assertNotNull(answer);
+        assertEquals(mask | Protocol.HASHED_ASSETS, answer.flags());
+        assertNotNull(answer.offer().manifest());
+        var http = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 52)
+                .putShort(Protocol.VERSION).putInt(Protocol.HASHED_ASSETS).array());
+        assertNotNull(http);
+        assertEquals(0, http.flags() & mask);
+    }
+
     @Test void helloAdvertisesExtendedEntityLeasesAndAnswerMasksIt() {
         var hello = ByteBuffer.wrap(Protocol.hello());
         assertEquals(Protocol.VERSION, hello.getShort());

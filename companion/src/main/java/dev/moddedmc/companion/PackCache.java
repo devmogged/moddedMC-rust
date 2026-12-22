@@ -2,8 +2,10 @@ package dev.moddedmc.companion;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,6 +44,19 @@ public final class PackCache {
     @FunctionalInterface
     public interface Fetch {
         InputStream open(String key) throws IOException;
+
+        default InputStream openVerified(String key, int expectedSize) throws IOException {
+            return open(key);
+        }
+    }
+
+    static final int WINDOW_OBJECTS = 16;
+    private static final long WINDOW_BYTES = MAX_ASSET;
+    record Missing(String key, int size) {}
+    /** Game transport only. HTTP and existing fetch providers retain serial semantics. */
+    interface Prefetch extends Fetch {
+        void prepare(List<Missing> missing) throws IOException;
+        void endWindow();
     }
 
     public static Path materialize(Path cache, String id, Fetch fetch) throws IOException {
@@ -215,17 +230,50 @@ public final class PackCache {
         }
     }
 
+    // ZIP headers contain many tiny writes. Keep them off the system-call path when
+    // rebuilding a pack from thousands of verified local assets on Windows.
+    static ZipOutputStream zipWriter(OutputStream destination) {
+        return new ZipOutputStream(new BufferedOutputStream(destination, 64 * 1024));
+    }
+
     private static Path assemble(Path cache, Path zip, Manifest manifest, Fetch fetch) throws IOException {
         Files.createDirectories(cache.resolve("assets"));
         Path temporary = Files.createTempFile(zip.getParent(), "pack-", ".tmp");
         try {
-            try (var out = new ZipOutputStream(Files.newOutputStream(temporary))) {
-                for (Asset asset : manifest.assets()) {
-                    String blob = "assets/" + asset.sha256();
-                    byte[] data = verified(cache.resolve(blob), blob, asset.sha256(), asset.size(), asset.size(), fetch);
-                    out.putNextEntry(new ZipEntry(asset.path()));
-                    out.write(data);
-                    out.closeEntry();
+            try (var out = zipWriter(Files.newOutputStream(temporary))) {
+                var assets = manifest.assets();
+                var game = fetch instanceof Prefetch window ? window : null;
+                for (int index = 0; index < assets.size();) {
+                    int end = index;
+                    long bytes = 0;
+                    do {
+                        bytes += assets.get(end++).size();
+                    } while (end < assets.size() && end - index < WINDOW_OBJECTS
+                            && bytes + assets.get(end).size() <= WINDOW_BYTES);
+                    try {
+                        if (game != null) {
+                            var missing = new ArrayList<Missing>();
+                            var seen = new HashSet<String>();
+                            for (int n = index; n < end; n++) {
+                                Asset asset = assets.get(n);
+                                String key = "assets/" + asset.sha256();
+                                // This is a prefetch hint, not trust: verified() still checks cached bytes.
+                                if (seen.add(key) && !Files.isRegularFile(cache.resolve(key)))
+                                    missing.add(new Missing(key, asset.size()));
+                            }
+                            game.prepare(missing);
+                        }
+                        for (; index < end; index++) {
+                            Asset asset = assets.get(index);
+                            String blob = "assets/" + asset.sha256();
+                            byte[] data = verified(cache.resolve(blob), blob, asset.sha256(), asset.size(), asset.size(), fetch);
+                            out.putNextEntry(new ZipEntry(asset.path()));
+                            out.write(data);
+                            out.closeEntry();
+                        }
+                    } finally {
+                        if (game != null) game.endWindow();
+                    }
                 }
             }
             Files.move(temporary, zip, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -331,7 +379,7 @@ public final class PackCache {
             return cached;
         }
         byte[] data;
-        try (var in = fetch.open(key)) {
+        try (var in = fetch.openVerified(key, size)) {
             data = in.readNBytes(max + 1);
         }
         if (!matches(data, hash, max, size)) throw new IOException("SHA-256 or size mismatch for " + key);
