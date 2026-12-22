@@ -18,6 +18,13 @@
       },
       "sha256": "e958e61ecea5c4a88e99b09e78407a4ee2bcc45814c33d5a2a1e35ef6e0c4fda"
     },
+    "ground": {
+      "path": "src/release_ground_routes.rs",
+      "rules": {
+        "ground-rules.json": "c50dde61663e586f20af1d1fb1b89ad7d90ff9a33282805159e98c5032e128f5"
+      },
+      "sha256": "9ea05aa536edbf3f56ffbe5d1237f8c3cbb3f2797aa368fcad276e84448e2744"
+    },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {

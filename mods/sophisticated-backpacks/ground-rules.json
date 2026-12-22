@@ -1,0 +1,16 @@
+{
+  "namespace": "sophisticatedbackpacks",
+  "groups": {
+    "everlasting_drop": {
+      "item": "net/p3pp3rf1y/sophisticatedbackpacks/backpack/BackpackItem",
+      "drop": "net/p3pp3rf1y/sophisticatedbackpacks/upgrades/everlasting/EverlastingBackpackItemEntity",
+      "registry": "net/p3pp3rf1y/sophisticatedbackpacks/init/ModItems",
+      "gate": "hasEverlastingUpgrade",
+      "allocator": "createEverlastingBackpack"
+    }
+  },
+  "archive": {
+    "file": "sophisticatedbackpacks-26.3-3.26.24.2271.jar",
+    "sha256": "4ac26e6665c102ed36bbf7812ed7d9bf1bc11087920038817af68d2f3ffe3d2b"
+  }
+}

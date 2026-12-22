@@ -107,6 +107,7 @@ mod release_diets;
 mod release_entities;
 mod release_fluids;
 mod release_goals;
+mod release_ground_routes;
 mod release_item_catalog;
 mod release_item_maps;
 mod release_layouts;
