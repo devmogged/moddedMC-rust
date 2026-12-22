@@ -51,6 +51,8 @@ pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     settle_mounted_cells: cargo::settle,
     register_portable: portable::stage,
     place_portable: portable::place,
+    furnace_state: cargo::furnace_state,
+    refill_furnace: cargo::refill_furnace,
 };
 
 pub fn install() {
