@@ -867,7 +867,7 @@ RNG or archive mutation is allowed during the proposal.
 
 - `register_world` keeps the normal two-stack trial, validates the destination
   slot and emits optional feedback only after commit. It never opens a saved
-  archive; its exact-item rule is tried before the old world-less trial.
+  archive. World-aware and world-less proposals preserve cursor-first ordering.
 - `register_world_archive` keeps the ordinary secondary-click archive
   preimages and commit guard. Existing binding and split rules still precede
   the single-item rule, and a declined live proposal spends nothing.

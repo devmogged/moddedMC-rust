@@ -10,7 +10,6 @@ use pumpkin_inventory::{
     container_click::MouseClick,
     screen_handler::{
         InventoryPlayer, MenuAction, StackInteraction, install_player_stack_interaction,
-        install_stack_interaction,
     },
 };
 
@@ -35,7 +34,6 @@ pub struct Rule {
 }
 
 static RULES: HookList<Rule> = HookList::new();
-static WORLD_RULES: HookList<Rule> = HookList::new();
 
 pub static TABLE: abi::StackInteractionsV1 = abi::StackInteractionsV1 {
     size: size_of::<abi::StackInteractionsV1>(),
@@ -90,14 +88,8 @@ fn add(
 
 pub fn commit(rules: &[Rule]) {
     for rule in rules {
-        match rule.click {
-            Proposal::Legacy(_) if RULES.push(rule.clone()) => {
-                install_stack_interaction(dispatch);
-            }
-            Proposal::World(_) if WORLD_RULES.push(rule.clone()) => {
-                install_player_stack_interaction(dispatch_world);
-            }
-            _ => {}
+        if RULES.push(rule.clone()) {
+            install_player_stack_interaction(dispatch);
         }
     }
 }
@@ -145,28 +137,14 @@ fn feedback(callback: abi::StackInteractionEventFn, event: u32) -> MenuAction {
     })
 }
 
-fn dispatch(cursor: &ItemStack, slot: &ItemStack, button: &MouseClick) -> Option<StackInteraction> {
-    let rules = RULES.snapshot()?;
-    dispatch_rules(&rules, None, cursor, slot, button)
-}
-
-fn dispatch_world(
+fn dispatch(
     player: &dyn InventoryPlayer,
     cursor: &ItemStack,
     slot: &ItemStack,
     button: &MouseClick,
 ) -> Option<StackInteraction> {
-    let rules = WORLD_RULES.snapshot()?;
-    dispatch_rules(&rules, Some(player), cursor, slot, button)
-}
-
-fn dispatch_rules(
-    rules: &[Rule],
-    player: Option<&dyn InventoryPlayer>,
-    cursor: &ItemStack,
-    slot: &ItemStack,
-    button: &MouseClick,
-) -> Option<StackInteraction> {
+    let rules = RULES.snapshot()?;
+    // Capability must not change ordinary cursor-before-slot precedence.
     for (stack, other, on_cursor) in [(cursor, slot, true), (slot, cursor, false)] {
         if stack.is_empty() {
             continue;
@@ -188,7 +166,10 @@ fn dispatch_rules(
                 match rule.click {
                     Proposal::Legacy(click) => click(a, b, on_cursor, secondary, ctx, emit),
                     Proposal::World(click) => {
-                        let world = player?.as_any().downcast_ref::<Player>()?.world();
+                        let Some(actor) = player.as_any().downcast_ref::<Player>() else {
+                            continue;
+                        };
+                        let world = actor.world();
                         click(
                             Arc::as_ptr(&world).cast(),
                             a,
