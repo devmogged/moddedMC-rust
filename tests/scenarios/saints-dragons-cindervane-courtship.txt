@@ -1,0 +1,74 @@
+# Matches the passing original reference: AI is active throughout both genuine Survival feeds, no entity serialization afterward.
+# Source 0.9.88 normal courtship: two tames, two paid foods and an actual all-Survival egg (no seeded family/love/egg fields).
+mods target/mods/saints-dragons.mmc
+start
+botstart courtqa
+await 80 \[bot\] joined as courtqa
+cmd gamemode creative courtqa
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1040 1040
+await-cmd 75 ^Test passed && execute if loaded 1028 199 1028 if loaded 1033 199 1032
+cmd fill 1024 199 1024 1039 199 1039 minecraft:stone
+await 20 Successfully filled|No blocks
+cmd fill 1024 200 1024 1039 211 1039 minecraft:air
+await 20 Successfully filled|No blocks
+cmd tp courtqa 1029.5 200 1025.5 0 0
+await 20 Teleported
+cmd cindervane spawn 1028 200 1028
+await 20 spawned|Spawned
+cmd data merge entity @e[type=minecraft:ravager,x=1028.5,y=200,z=1028.5,distance=..1,limit=1] {Tags:["court_mom"],NoAI:1b,PersistenceRequired:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b}}}
+await 20 Modified entity data|Nothing changed
+cmd tp courtqa 1028.5 200 1025.5 0 0
+await 20 Teleported
+cmd item replace entity courtqa hotbar.0 with saintsdragons:creative_dragon_tame_meal
+await 20 Replaced a slot|already
+bot expect entity-within 25 minecraft:ravager near 1028.5 200 1028.5 within 1 count 1
+await 30 \[bot\] expect entity ok
+bot use-entity ravager 1028.5 200 1028.5 main
+await 20 Dragon tamed
+cmd cindervane spawn 1031 200 1028
+await 20 spawned|Spawned
+cmd data merge entity @e[type=minecraft:ravager,x=1031.5,y=200,z=1028.5,distance=..1,limit=1] {Tags:["court_dad"],NoAI:1b,PersistenceRequired:1b,data:{"saintsdragons:appearance":{female:0b,variant:0b}}}
+await 20 Modified entity data|Nothing changed
+cmd tp courtqa 1031.5 200 1025.5 0 0
+await 20 Teleported
+cmd item replace entity courtqa hotbar.0 with saintsdragons:creative_dragon_tame_meal
+await 20 Replaced a slot|already
+bot expect entity-within 25 minecraft:ravager near 1031.5 200 1028.5 within 1 count 1
+await 30 \[bot\] expect entity ok
+bot use-entity ravager 1031.5 200 1028.5 main
+await 20 Dragon tamed
+cmd data merge entity @e[tag=court_mom,limit=1] {NoAI:0b}
+await 10 Modified entity data|Nothing changed
+cmd data merge entity @e[tag=court_dad,limit=1] {NoAI:0b}
+await 10 Modified entity data|Nothing changed
+cmd gamemode survival courtqa
+await-cmd 15 ^Test passed && execute if entity @a[name=courtqa,gamemode=survival]
+cmd item replace entity courtqa hotbar.0 with minecraft:chicken 3
+await 20 Replaced a slot
+await-cmd 15 Found 3 matching item && clear courtqa minecraft:chicken 0
+cmd tp courtqa 1028.5 200 1025.5 0 0
+await 20 Teleported
+bot input sneak
+wait 0.5
+bot use-entity ravager 1028.5 200 1028.5 main
+await 15 Cindervane is ready to breed
+await-cmd 15 Found 2 matching item && clear courtqa minecraft:chicken 0
+bot use-entity ravager 1028.5 200 1028.5 main
+await 15 Cindervane is still eating|Cindervane is already ready
+await-cmd 10 Found 2 matching item && clear courtqa minecraft:chicken 0
+cmd tp courtqa 1031.5 200 1025.5 0 0
+await 20 Teleported
+wait 0.5
+bot use-entity ravager 1031.5 200 1028.5 main
+await 15 Cindervane is ready to breed
+await-cmd 10 Found 1 matching item && clear courtqa minecraft:chicken 0
+bot input none
+await-cmd 90 ^Test passed && execute if entity @a[name=courtqa,advancements={minecraft:husbandry/breed_an_animal=true}]
+await-cmd 10 (?i)following entity data: [1-9][0-9]{3}$ && data get entity @e[tag=court_mom,limit=1] data."saintsdragons:breeding".cooldown
+await-cmd 10 (?i)following entity data: [1-9][0-9]{3}$ && data get entity @e[tag=court_dad,limit=1] data."saintsdragons:breeding".cooldown
+cmd fill 1018 193 1018 1041 204 1042 saintsdragons:cindervane_egg[hatch=1] replace saintsdragons:cindervane_egg[hatch=0]
+await 20 (?i)filled 1 block
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

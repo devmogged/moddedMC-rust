@@ -2772,10 +2772,10 @@ mod rig_equipment_tests {
     }
 
     #[test]
-    fn optional_rider_hud_missing_sprite_does_not_hide_a_valid_rig() {
+    fn optional_rider_hud_missing_sprite_does_not_hide_a_valid_rig() -> serde_json::Result<()> {
         for good in [false, true] {
             let (mut pack, base) = rig_fixture(&json!([]));
-            let mut definition: Value = serde_json::from_slice(&base).unwrap();
+            let mut definition: Value = serde_json::from_slice(&base)?;
             let pixels = "assets/qa_dragon/textures/gui/mount.png";
             let hud = if good {
                 json!({"sprites":{"base":"qa_dragon:textures/gui/mount.png"}})
@@ -2785,7 +2785,7 @@ mod rig_equipment_tests {
             definition["ability_hud"] = hud;
             pack.prefetched
                 .insert(pixels.to_string(), b"source pixels".to_vec());
-            pack.rig_bytes(DESCRIPTOR.into(), serde_json::to_vec(&definition).unwrap());
+            pack.rig_bytes(DESCRIPTOR.into(), serde_json::to_vec(&definition)?);
             assert_eq!(pack.missing, !good);
             assert!(pack.files.contains_key(DESCRIPTOR));
             assert!(
@@ -2794,7 +2794,9 @@ mod rig_equipment_tests {
             );
             assert_eq!(pack.files.contains_key(pixels), good);
         }
+        Ok(())
     }
+
     #[test]
     fn repeated_equipment_and_stock_textures_do_not_require_extra_asset_reads() {
         let (mut pack, bytes) = rig_fixture(&json!([
