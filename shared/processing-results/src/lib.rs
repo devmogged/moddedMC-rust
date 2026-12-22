@@ -6,6 +6,65 @@ use std::collections::HashMap;
 
 pub type ItemTemplate = HashMap<String, Nbt>;
 
+/// A native stack has a positive explicit count; recipe ranges and registry limits
+/// belong to the importing family and host respectively.
+pub fn counted_stack(mut stack: ItemTemplate, count: i32) -> Option<ItemTemplate> {
+    if count <= 0 {
+        return None;
+    }
+    stack.insert("count".into(), Nbt::Int(count));
+    Some(stack)
+}
+
+pub fn stack_bytes(stack: ItemTemplate, count: i32) -> Option<Vec<u8>> {
+    fastnbt::to_bytes(&counted_stack(stack, count)?).ok()
+}
+
+fn stack_count(raw: &Json) -> Option<i32> {
+    match raw.get("count") {
+        Some(value) => i32::try_from(value.as_i64()?).ok(),
+        None => Some(1),
+    }
+}
+
+/// Flat modern processing result header, deliberately preserving f64. A port
+/// consuming the Java float codec narrows only after this structural decode.
+pub fn result_fields(raw: &Json) -> Option<(&str, i32, f64)> {
+    let id = raw.get("id")?.as_str()?;
+    let count = stack_count(raw)?;
+    let chance = raw.get("chance").map_or(Some(1.0), Json::as_f64)?;
+    Some((id, count, chance))
+}
+
+/// Legacy SimpleCooking result identity (bare item, id, or old item field).
+pub fn legacy_cooking_stack(raw: &Json) -> Option<Vec<u8>> {
+    let id = raw
+        .as_str()
+        .or_else(|| raw.get("id").or_else(|| raw.get("item"))?.as_str())?;
+    stack_bytes(item_template(id, raw.get("components"))?, stack_count(raw)?)
+}
+
+/// Component predicate admission uses one canonical stack, independently of
+/// the eventual recipe's output count or chance. The live host must decode it.
+pub fn predicate_stack(
+    raw: &Json,
+    count_on_host: impl FnOnce(&[u8]) -> Option<u32>,
+) -> Option<Vec<u8>> {
+    let bytes = stack_bytes(
+        item_template(raw.get("id")?.as_str()?, raw.get("components"))?,
+        1,
+    )?;
+    (count_on_host(&bytes)? == 1).then_some(bytes)
+}
+
+/// Create ProcessingOutput rolls each nominal result unit before any batch multiplier.
+pub fn roll_processing_count(count: i32, chance: f32, mut draw: impl FnMut() -> f32) -> i32 {
+    if chance >= 1.0 {
+        return count;
+    }
+    (0..count).filter(|_| draw() <= chance).count() as i32
+}
+
 /// Read/plan the one-item withdrawal exposed by a released machine handler.
 /// Its owner still commits the selected bank and actual destination together.
 pub struct MachineOutput(pub std::ops::Range<usize>);
@@ -279,6 +338,36 @@ pub fn predicate_component(key: &str, value: &Json) -> Option<(String, Nbt, Opti
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn release_counts_and_chances_stay_outside_one_item_predicate_encoding() {
+        let raw = json!({"id":"quartz", "count":2, "chance":0.50000001,
+            "components":{"custom_data":{"Mark":7}}});
+        assert_eq!(result_fields(&raw), Some(("quartz", 2, 0.50000001)));
+        assert!(result_fields(&json!({"id":"quartz","count":1.0})).is_none());
+        assert!(result_fields(&json!({"id":"quartz","chance":null})).is_none());
+        assert!(legacy_cooking_stack(&json!({"item":"quartz","count":0})).is_none());
+        let legacy = json!({"item":"quartz","count":2,"components":{"custom_data":{"Mark":7}}});
+        let result = legacy_cooking_stack(&legacy).unwrap();
+        let saved = fastnbt::from_bytes::<Nbt>(&result).unwrap();
+        assert_eq!(
+            saved,
+            fastnbt::nbt!({
+                "id":"minecraft:quartz", "count":2i32, "components":{"minecraft:custom_data":{"Mark":7i32}}
+            })
+        );
+        let decode_count = |bytes: &[u8]| {
+            let stack: ItemTemplate = fastnbt::from_bytes(bytes).ok()?;
+            let Nbt::Int(count) = stack.get("count")? else {
+                return None;
+            };
+            u32::try_from(*count).ok()
+        };
+        let one = predicate_stack(&raw, decode_count).unwrap();
+        assert_eq!(decode_count(&one), Some(1));
+        assert!(predicate_stack(&raw, |_| None).is_none());
+        assert!(predicate_stack(&raw, |_| Some(2)).is_none());
+    }
 
     #[test]
     fn machine_bank_never_exposes_input_or_debits_a_probe_or_wrong_component() {

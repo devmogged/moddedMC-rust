@@ -246,7 +246,7 @@ class ModuleUpdates(unittest.TestCase):
         for emitted in (wrapped, single, double):
             self.assertTrue(emitted.startswith(plain))
 
-    def test_unified_machine_codecs_are_pinned_and_legacy_output_is_stable(self):
+    def test_unified_machine_codecs_delegate_but_legacy_output_is_stable(self):
         jar = self.root / "codecs.jar"
         with zipfile.ZipFile(jar, "w") as z:
             z.writestr("fabric.mod.json", '{"id":"demo"}')
@@ -262,13 +262,26 @@ class ModuleUpdates(unittest.TestCase):
                 new["codec"] = codec
                 old_rust = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, old))
                 rendered = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, new))
-                self.assertTrue(rendered.startswith(old_rust))
-                # Only named release codecs adopt the shared runtime dependency.
+                # Old locked transitional adapters remain self-contained.
                 self.assertNotIn(b"moddedmc_processing_results", old_rust)
                 self.assertNotIn(b"moddedmc_processing_ingredients", old_rust)
+                self.assertIn(b"fn append_ingredient(", old_rust)
+                # Named releases bind an envelope but do not generate another decoder.
+                self.assertNotIn(b"fn append_ingredient(", rendered)
+                self.assertNotIn(b"fastnbt::", rendered)
+                self.assertIn(b"item_template as result_template, roll_processing_count", rendered)
                 self.assertEqual(rendered.count(b"moddedmc_processing_ingredients::RecipeInput::compile("), 1)
-                self.assertEqual(rendered.count(b"moddedmc_processing_results::item_template("), 1)
+                self.assertIn(b"moddedmc_processing_results::predicate_stack(", rendered)
                 self.assertIn(b"moddedmc_processing_results::predicate_component,", rendered)
+                self.assertIn(
+                    b"append_legacy_processing as append_ingredient" if codec == "create_processing"
+                    else b"strict_item_tag_union as ingredient_items",
+                    rendered,
+                )
+                if codec == "charging":
+                    self.assertIn(b"pub(crate) use moddedmc_processing_results::result_fields;", rendered)
+                elif codec == "energising":
+                    self.assertIn(b"Some((id, count, chance as f32))", rendered)
                 if codec == "create_processing":
                     self.assertIn(b'#[serde(alias = "heatRequirement")]', rendered)
                     self.assertIn(b'single_recipe_input(&self.ingredients, self.ingredient.as_ref())', rendered)

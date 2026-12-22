@@ -1299,10 +1299,9 @@ impl ResultStack {
         if !(1..=99).contains(&self.count) || self.amount.is_some() {
             return None;
         }
-        let mut stack =
+        let stack =
             crate::release_machine_recipes::result_template(&self.id, self.components.as_ref())?;
-        stack.insert("count".into(), Value::Int(self.count));
-        Some(Value::Compound(stack))
+        moddedmc_processing_results::counted_stack(stack, self.count).map(Value::Compound)
     }
 }
 
