@@ -101,7 +101,7 @@ struct Grid {
     preview: Option<Stack>,
     selected_recipe: Option<String>,
     shown: Cells,
-    pending_craft: Option<bool>,
+    pending_craft: Option<CraftAction>,
     created: u64,
 }
 
@@ -790,6 +790,22 @@ fn changed(mut event: ManagedChange<'_>) {
     }
 }
 
+#[derive(Clone)]
+enum CraftAction {
+    Result(bool),
+    Clear(Option<(usize, Vec<u8>)>),
+}
+
+fn queue_action(id: u64, request: CraftAction) {
+    if let Ok(mut grids) = GRIDS.lock()
+        && let Some(saved) = grids.get_mut(&id)
+        && (!matches!(request, CraftAction::Result(_)) || saved.preview.is_some())
+    {
+        saved.pending_craft.get_or_insert(request);
+    }
+    queue(id);
+}
+
 fn queue(id: u64) {
     if let Ok(mut pending) = REFRESH.lock()
         && !pending.contains(&id)
@@ -838,16 +854,16 @@ pub fn tick(world: World<'_>) {
     }
 }
 
-// Archive-backed extraction from a linked inventory requires the serial world tick.
-// Revalidate the same open view before paying for a result or withdrawing its refills.
+// Registered inventory providers must be read and edited in the serial world tick.
+// Revalidate the same open view before paying for a result or returning a grid cell.
 fn settle_craft(world: World<'_>, id: u64) {
     let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
         return;
     };
-    let Some((grid, quick_move)) = GRIDS.lock().ok().and_then(|mut grids| {
+    let Some((grid, pending)) = GRIDS.lock().ok().and_then(|mut grids| {
         let grid = grids.get_mut(&id)?;
-        let shift = grid.pending_craft.take()?;
-        Some((grid.clone(), shift))
+        let pending = grid.pending_craft.take()?;
+        Some((grid.clone(), pending))
     }) else {
         return;
     };
@@ -866,14 +882,35 @@ fn settle_craft(world: World<'_>, id: u64) {
                     .as_ref()
                     .is_none_or(|item| item.present(&player))
             {
-                let ctx = Action {
-                    player,
-                    world,
-                    inventory: id,
-                    tag: TAG_RESULT,
-                    quick_move,
-                };
-                craft(api, grid_api, &ctx, &grid, quick_move);
+                match pending {
+                    CraftAction::Result(quick_move) => {
+                        let ctx = Action {
+                            player,
+                            world,
+                            inventory: id,
+                            tag: TAG_RESULT,
+                            quick_move,
+                        };
+                        craft(api, grid_api, &ctx, &grid, quick_move);
+                    }
+                    CraftAction::Clear(selected) => {
+                        if read(grid_api, world).is_some_and(|(_, archive)| {
+                            archive.cells(grid.uuid).iter().zip(&grid.shown).all(
+                                |(saved, shown)| same_stack(saved.as_deref(), shown.as_deref()),
+                            )
+                        }) && !clear(
+                            api,
+                            grid_api,
+                            world,
+                            &grid,
+                            selected
+                                .as_ref()
+                                .map(|(slot, bytes)| (*slot, bytes.as_slice())),
+                        ) {
+                            player.action_bar("Crafting grid unchanged");
+                        }
+                    }
+                }
             }
         });
 }
@@ -1009,18 +1046,11 @@ fn action(ctx: Action<'_>) {
             toggle_full_stack(grid_api, &ctx, &grid);
         }
         TAG_CLEAR => {
-            if !clear(api, grid_api, ctx.world, &grid, None) {
-                ctx.player.action_bar("Crafting grid unchanged");
-            }
+            queue_action(ctx.inventory, CraftAction::Clear(None));
+            return;
         }
         TAG_RESULT => {
-            if let Ok(mut grids) = GRIDS.lock()
-                && let Some(saved) = grids.get_mut(&ctx.inventory)
-                && saved.preview.is_some()
-            {
-                saved.pending_craft.get_or_insert(ctx.quick_move);
-            }
-            queue(ctx.inventory);
+            queue_action(ctx.inventory, CraftAction::Result(ctx.quick_move));
             return;
         }
         _ => return,
@@ -1095,7 +1125,10 @@ pub fn catalogue_click(ctx: GhostClick<'_>) {
             return;
         }
         let Some(clicked) = ctx.stack else { return };
-        clear(api, grid_api, ctx.world, &grid, Some((index, clicked)));
+        if clicked.len() <= moddedmc_api::abi::MAX_STACK_BYTES {
+            queue_action(id, CraftAction::Clear(Some((index, clicked.to_vec()))));
+        }
+        return;
     } else if let Some(net) = grid.network(api, ctx.world) {
         let index = ctx.panel_cell().or_else(|| {
             catalogue_slots(grid.expanded, grid.search_controls)
@@ -1335,10 +1368,14 @@ impl CraftState {
             expected: self.bytes.as_deref(),
             replacement: &replacement,
         };
+        let dimension = world.dimension_id();
         let committed = crate::topology::with_storage(world, entry.dimension, |world| {
             if entry.endpoint.is_cradle() {
                 crate::cradle::plan(world, entry.endpoint.target, &entry.item, 1, false)
                     .is_some_and(|cell| cell.with_archive(world, edit))
+            } else if let Some(before) = world.entity_snapshot(entry.endpoint.target) {
+                world.dimension_id() == dimension
+                    && inventory::take_registered_to_archive(&live(api, world), entry, before, edit)
             } else {
                 api.containers
                     .at(world, entry.endpoint.target, entry.endpoint.face)
