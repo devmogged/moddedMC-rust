@@ -1505,23 +1505,18 @@ fn use_assembly(
                     .item_stack()
                     .ok_or("Could not encode the Train Schedule")?;
                 let actor = player.ok_or("A player must receive the installed Train Schedule")?;
-                // The released empty-hand route drops the ticket inside the
-                // station. The current native item does not reliably survive
-                // there on resume, so keep the train rather than lose its fare.
-                if !actor
+                // The release uses Inventory.placeItemBackInInventory only
+                // when the main hand is empty (so a hotbar slot is available).
+                // A held item, even with a wholly full bag, returns the
+                // schedule as a zero-velocity item at the station center.
+                let selected = actor
                     .player_selected_slot()
-                    .is_some_and(|slot| actor.player_inventory_item(slot).is_some())
-                {
-                    return Err("Hold an item to receive this train's schedule");
-                }
-                // An unchecked overflow drop can be vetoed. Keep the live
-                // train and its schedule if even the inventory fallback is full.
-                if (0..36).all(|slot| actor.player_inventory_item(slot).is_some()) {
-                    return Err("Free an inventory slot before disassembling the paid train");
-                }
-                let inventory = require_atomic_give()
-                    .map_err(|_| "Could not prepare the returned Train Schedule")?;
-                Ok((stack, actor, inventory))
+                    .ok_or("Could not read the driver's main hand")?;
+                Ok((
+                    stack,
+                    actor,
+                    actor.player_inventory_item(selected).is_none(),
+                ))
             })
             .transpose()?;
         let train = data.trains.remove(index);
@@ -1547,12 +1542,21 @@ fn use_assembly(
         // The physical seats have returned to the world; normal seat removal
         // must once again be allowed to discard their carriers.
         train.mark_train_seats(world, false);
-        if let Some((stack, actor, inventory)) = returned
-            && !inventory.give(world, actor, &stack)
-        {
-            moddedmc_api::warn("Disassembled a train but could not deliver its returned schedule");
-            if let Some(player) = actor.as_player() {
-                player.action_bar("The Train Schedule could not be returned");
+        if let Some((stack, actor, into_inventory)) = returned {
+            let inserted = into_inventory
+                && require_atomic_give().is_ok_and(|give| give.give(world, actor, &stack));
+            let delivered = inserted
+                || crate::STACKS.get().is_some_and(|stacks| {
+                    let center = coords(position).map(|coordinate| f64::from(coordinate) + 0.5);
+                    stacks.spawn(world, center, [0.0; 3], &stack).is_some()
+                });
+            if !delivered {
+                moddedmc_api::warn(
+                    "Disassembled a train but could not deliver its returned schedule",
+                );
+                if let Some(player) = actor.as_player() {
+                    player.action_bar("The Train Schedule could not be returned");
+                }
             }
         }
     } else if row >= 2 {

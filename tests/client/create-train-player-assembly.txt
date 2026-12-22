@@ -128,6 +128,11 @@ client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Name"}
+# Read the main hand when Disassemble is clicked, not when the screen opens.
+cmd item replace entity TestClient hotbar.2 from entity TestClient hotbar.0
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+cmd execute unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
 client screen_key {"key":"key.keyboard.down"}
 client screen_key {"key":"enter"}
 tick 8
@@ -135,19 +140,19 @@ cmd station 5 151 1
 expect Track Station targets 3 151 0 Connected .* Assembling$
 cmd execute if block 5 151 1 create:track_station[assembling=true] if block 4 152 0 create:small_bogey[axis=x] if block 4 153 0 create:controls[facing=east] positioned 4.5 152 0.5 unless entity @e[type=minecraft:item,distance=..4]
 expect ^Test passed$
-cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cobblestone",count:3,components:{"minecraft:custom_data":{PlatformKit:9}}}] if block 5 151 2 minecraft:air
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:3,components:{"minecraft:custom_data":{PlatformKit:9}}}] if block 5 151 2 minecraft:air
 expect ^Test passed$
 cmd clear TestClient create:schedule 0
 expect Found 1 matching item
 cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
 expect ^Test passed$
+client hotbar_select {"slot":2}
 client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[5.5,151.62,1.51]}
 client assert_result {"pointer":"/target/block_pos","equals":[5,151,1]}
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Assembly"}
-client screenshot {"name":"station-assembly-controls"}
 client-step 8 screen_click {"label":"Leave assembly mode"}
 cmd execute if block 5 151 1 create:track_station[assembling=false] if block 4 152 0 create:small_bogey
 expect ^Test passed$
