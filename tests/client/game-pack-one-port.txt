@@ -3,19 +3,20 @@
 #   python scripts/stage-game-pack-witness.py target/mods/counter.mmc RUN/mods/counter.mmc
 # Supply that staged counter as the only mod to the client harness. An ordinary counter
 # uses a vanilla stand-in and does not make the host generate a resource pack.
-# Set MODDEDMC_PACK_TRANSPORT=game and verify that the advertised loopback
-# MODDEDMC_PACK_URL cannot be reached. Leave the regular game listener reachable.
+# The explicit one-tunnel-pack directive checks the fixed loopback URL is unavailable.
+# The client observes that exact offer after each reload; ordinary harness runs stay isolated.
 # Use variant A and en_us in a fresh isolated client. Keep its cache across reconnect.
 # Resolve the fixture-only translation on the real client on both joins.
 # The server's per-connection counters, not this client fixture, prove zero new objects.
 seed 4123
+one-tunnel-pack
 area -4 148 -4 4 154 4
 properties gamemode=survival
 gamerules deterministic
 start
 # A real accepted pack and its translated witness below provide the content check.
 client join {"timeout_ms":150000}
-client wait_resource_pack {"required":true,"timeout_ms":150000}
+client wait_resource_pack {"required":true,"fixture_dead_http_offer":true,"timeout_ms":150000}
 client wait_chunks
 cmd tellraw TestClient {"text":"Cold witness: ","extra":[{"translate":"jukebox_song.demo.one_port_witness"}]}
 client wait_ticks {"ticks":10}
@@ -28,7 +29,7 @@ client wait_ticks {"ticks":800,"timeout_ms":65000}
 expect TestClient left the game
 freeze
 client reconnect {"timeout_ms":150000}
-client wait_resource_pack {"required":true,"timeout_ms":150000}
+client wait_resource_pack {"required":true,"fixture_dead_http_offer":true,"timeout_ms":150000}
 client wait_chunks
 cmd tellraw TestClient {"text":"Warm witness: ","extra":[{"translate":"jukebox_song.demo.one_port_witness"}]}
 client wait_ticks {"ticks":10}
