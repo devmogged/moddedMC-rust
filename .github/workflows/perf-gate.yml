@@ -253,6 +253,7 @@ jobs:
           echo "match=$match" >> "$GITHUB_OUTPUT"
           printf 'Base %s: %s\n\n' "$BASE" "$match" >> "$GITHUB_STEP_SUMMARY"
       - name: Build PR server and bot
+        id: qa_native_build
         if: steps.scope.outputs.needed == 'true'
         working-directory: engine
         run: |
@@ -261,6 +262,7 @@ jobs:
           cp target/pack/pack-dev "$RUNNER_TEMP/perf-gate-head/pack-dev"
           cp target/pack/moddedmc-bot "$RUNNER_TEMP/perf-gate-head/moddedmc-bot"
       - name: Run interleaved A/B benchmark and check regressions
+        id: qa_measure
         if: steps.scope.outputs.needed == 'true'
         shell: pwsh
         env:
@@ -302,7 +304,19 @@ jobs:
             Invoke-Pair; Invoke-Pair
           }
           node scripts/perf-gate.mjs --base $bases.ToArray() --head $heads.ToArray() --max-regression-pct 5 --summary-out $env:GITHUB_STEP_SUMMARY --json-out "$env:RUNNER_TEMP/perf-sample.json"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($LASTEXITCODE -ne 0) {
+            $failed = $LASTEXITCODE
+            # Only the final four-pair evaluation writes this step's summary. A
+            # validated metrics-only failure may yield *diagnostic* binaries.
+            if ($bases.Count -eq 4 -and $heads.Count -eq 4 -and (Test-Path $env:GITHUB_STEP_SUMMARY)) {
+              $summary = Get-Content -Raw -LiteralPath $env:GITHUB_STEP_SUMMARY
+              if ($summary -match '(?m)^Result: \*\*FAIL\*\* .*regression over its limit: [^\r\n]+\.$' -and
+                  $summary -notmatch 'Scenario validation failed:|BEHAVIOUR CHANGED') {
+                'confirmed_metric_failure=true' >> $env:GITHUB_OUTPUT
+              }
+            }
+            exit $failed
+          }
       - name: Share the final A/B medians with Pages
         if: steps.scope.outputs.mode == 'ab' && github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
@@ -316,13 +330,17 @@ jobs:
       - name: Package the exact-tree Saints Linux test pair
         id: saints_pair
         if: >-
-          steps.scope.outputs.needed == 'true' &&
+          !cancelled() && steps.qa_native_build.outcome == 'success' &&
+          (steps.qa_measure.outcome == 'success' ||
+           (steps.qa_measure.outcome == 'failure' && steps.qa_measure.outputs.confirmed_metric_failure == 'true')) &&
           github.event.pull_request.number == 3783 && github.event.pull_request.draft &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.event.pull_request.head.ref == 'dot/dragons-binder-recovery' &&
           contains(github.event.pull_request.body, 'Linux QA: include the tested server and bot.')
         shell: bash
         env:
+          PERF_MODE: ${{ steps.scope.outputs.mode }}
+          PERF_OUTCOME: ${{ steps.qa_measure.outcome }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           BUILT_REV: ${{ steps.scope.outputs.head }}
         run: |
@@ -342,15 +360,22 @@ jobs:
           done
           # Only these two binaries and locally generated provenance enter the tarball.
           record=$(mktemp -d "$RUNNER_TEMP/saints-pair.XXXXXX")
-          printf 'pr_head=%s\nbuilt_rev=%s\ntree=%s\n' "$PR_HEAD" "$BUILT_REV" "$built_tree" > "$record/source.txt"
+          case "$PERF_MODE/$PERF_OUTCOME" in
+            ab/success) verdict=ab-passed ;;
+            aa/success) verdict=aa-validated ;;
+            ab/failure) verdict=diagnostic-failed-perf ;;
+            *) exit 1 ;;
+          esac
+          printf 'pr_head=%s\nbuilt_rev=%s\ntree=%s\nbenchmark=%s\n' "$PR_HEAD" "$BUILT_REV" "$built_tree" "$verdict" > "$record/source.txt"
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
           (cd "$dir" && sha256sum pack-dev moddedmc-bot) > "$record/SHA256SUMS"
           tar -czf "$RUNNER_TEMP/saints-linux-qa.tar.gz" -C "$dir" pack-dev moddedmc-bot -C "$record" source.txt SHA256SUMS
           echo 'ready=true' >> "$GITHUB_OUTPUT"
       - name: Retain Saints test binaries for one day
-        if: steps.saints_pair.outputs.ready == 'true'
+        if: ${{ !cancelled() && steps.saints_pair.outputs.ready == 'true' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: saints-linux-qa-${{ github.event.pull_request.head.sha }}
+          name: saints-linux-qa-${{ github.event.pull_request.head.sha }}-${{ steps.saints_pair.outputs.verdict }}
           path: ${{ runner.temp }}/saints-linux-qa.tar.gz
           if-no-files-found: error
           compression-level: 0
