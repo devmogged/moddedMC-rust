@@ -1705,7 +1705,10 @@ impl Interaction {
 }
 
 #[derive(Clone, Copy)]
-pub struct MobContainers(&'static abi::MobContainersV1);
+pub struct MobContainers {
+    base: &'static abi::MobContainersV1,
+    release: abi::MobContainerReleaseFn,
+}
 
 /// The hand that released the mob, for effects after the transaction.
 pub struct MobRelease {
@@ -1714,7 +1717,25 @@ pub struct MobRelease {
 
 pub fn require_mob_containers() -> Result<MobContainers, InterfaceUnavailable> {
     // SAFETY: request the complete v1 table.
-    unsafe { crate::require_interface(abi::MOB_CONTAINERS, 1) }.map(MobContainers)
+    let base = unsafe { crate::require_interface::<abi::MobContainersV1>(abi::MOB_CONTAINERS, 1) }?;
+    Ok(MobContainers {
+        base,
+        release: base.release,
+    })
+}
+
+/// Same interface, but uses a journaled single-use release in all game modes:
+/// one existing saved actor, its original UUID, and exactly one cleared container.
+/// Older hosts without the optional tail report an unavailable interface.
+pub fn require_single_use_mob_containers() -> Result<MobContainers, InterfaceUnavailable> {
+    // SAFETY: require_interface checks the full extended size before exposing the tail.
+    let extended = unsafe {
+        crate::require_interface::<abi::MobContainersV1SingleUse>(abi::MOB_CONTAINERS, 1)
+    }?;
+    Ok(MobContainers {
+        base: &extended.base,
+        release: extended.release_single_use,
+    })
 }
 
 impl MobContainers {
@@ -1729,12 +1750,15 @@ impl MobContainers {
     ) -> bool {
         with_capture_encoder(encode, |data, callback| {
             // SAFETY: the callback and all handles remain live until capture returns.
-            unsafe { (self.0.capture)(ctx.raw_player, ctx.stack.raw, ctx.raw_mob, data, callback) }
+            unsafe {
+                (self.base.capture)(ctx.raw_player, ctx.stack.raw, ctx.raw_mob, data, callback)
+            }
         })
     }
 
-    /// Publish a saved mob from one filled container. Empty data creates a fresh
-    /// vanilla mob. Creative keeps the container and always gets a new mob UUID.
+    /// Publish a mob using the release policy selected at interface acquisition.
+    /// The default permits empty data for fresh vanilla mobs and renewable Creative copies.
+    /// The single-use policy requires a saved mob and transforms the held item in every mode.
     pub fn release(
         self,
         ctx: &mut UseOnBlock<'_>,
@@ -1778,7 +1802,7 @@ impl MobContainers {
         // SAFETY: both entry points borrow the player and the matching live hand
         // for the call. The host copies the mob record and empty stack synchronously.
         let hand = unsafe {
-            (self.0.release)(
+            (self.release)(
                 player,
                 stack.raw,
                 crate::s(kind),

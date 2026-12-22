@@ -258,7 +258,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mixed_item_batch](#mixed-processing-inputs-moddedmcmixed_item_batch-v1) | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2, v3, v4, v5 | `compare_adjacent_archive` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing`, `random_ground_away`, `active_wooden_door` |
-| [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release` |
+| [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release`, optional `release_single_use` |
 | [moddedmc:mob_death_rules](#mob-death-rules-moddedmcmob_death_rules-v1) | v1 | `vexes_die_with_owner`, `guaranteed_villager_infection` |
 | [moddedmc:mob_goals](#native-goals-for-registered-mobs-moddedmcmob_goals-v1-and-v2) | v1, v2, v3 | `add` |
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
@@ -9603,6 +9603,14 @@ Request `interaction::require_mob_containers()` during initialization.
   collisions, passengers and duplicate identities before publication.
   The SDK returns the physical hand for follow-up effects on success.
   The ABI result is 1 for main hand, 0 for offhand and -1 on failure.
+- The optional `release_single_use` tail is for identity-bearing items such
+  as bound pets. Request `interaction::require_single_use_mob_containers()`
+  to select it for both `release` and `release_in_air`. A nonempty saved root
+  with its original, valid UUID is required. The host journals the restored
+  actor and the supplied empty container together in every game mode,
+  including Creative. A failed restore leaves the hand unchanged. Old hosts
+  lack this tail (byte 24 on 64-bit); detection fails before any item is edited.
+  The ordinary `require_mob_containers()` keeps the original behavior.
 
 Both operations require player saves. On success return `UseResult::Consume`
 and leave the hand alone. On failure neither participant changes. The mod

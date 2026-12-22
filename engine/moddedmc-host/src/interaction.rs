@@ -3136,10 +3136,13 @@ unsafe extern "C" fn compare_hand_entity(
     )
 }
 
-pub static MOB_CONTAINERS: abi::MobContainersV1 = abi::MobContainersV1 {
-    size: size_of::<abi::MobContainersV1>(),
-    capture: fill_mob_container,
-    release: empty_mob_container,
+pub static MOB_CONTAINERS: abi::MobContainersV1SingleUse = abi::MobContainersV1SingleUse {
+    base: abi::MobContainersV1 {
+        size: size_of::<abi::MobContainersV1SingleUse>(),
+        capture: fill_mob_container,
+        release: empty_mob_container::<false>,
+    },
+    release_single_use: empty_mob_container::<true>,
 };
 
 unsafe extern "C" fn fill_mob_container(
@@ -3252,7 +3255,7 @@ fn encoded_capture(
     }
 }
 
-unsafe extern "C" fn empty_mob_container(
+unsafe extern "C" fn empty_mob_container<const SINGLE_USE: bool>(
     raw: abi::EntityRef,
     stack: abi::StackRef,
     kind: Str,
@@ -3263,6 +3266,7 @@ unsafe extern "C" fn empty_mob_container(
     if kind.len == 0
         || kind.len > 256
         || kind.ptr.is_null()
+        || (SINGLE_USE && saved.len == 0)
         || saved.len > abi::MAX_STACK_BYTES
         || (saved.len != 0 && saved.ptr.is_null())
         || !at.0.into_iter().all(f64::is_finite)
@@ -3294,7 +3298,8 @@ unsafe extern "C" fn empty_mob_container(
     if expected.item_count != 1 || player.is_spectator() {
         return -1;
     }
-    let replacement = if player.is_creative() {
+    let copy_in_creative = !SINGLE_USE && player.is_creative();
+    let replacement = if copy_in_creative {
         expected.clone()
     } else {
         empty
@@ -3306,6 +3311,7 @@ unsafe extern "C" fn empty_mob_container(
         kind,
         saved,
         at.0,
+        copy_in_creative,
     ) {
         i32::from(hands.held.hand == Hand::Right)
     } else {

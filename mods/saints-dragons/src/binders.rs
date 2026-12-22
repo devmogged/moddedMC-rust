@@ -97,6 +97,7 @@ const BINDERS: &[Binder] = &[
 
 const AIR_RELEASE: &str = "saintsdragons:binder_air_release";
 static CONTAINERS: OnceLock<MobContainers> = OnceLock::new();
+static SINGLE_USE_CONTAINERS: OnceLock<MobContainers> = OnceLock::new();
 static STORAGE: OnceLock<MobStorage> = OnceLock::new();
 // A pair of clicks from different players can otherwise target the same captured UUID.
 static TRANSFER: Mutex<()> = Mutex::new(());
@@ -132,6 +133,10 @@ impl Binder {
 
 pub fn start() -> Result<(), InterfaceUnavailable> {
     let _ = CONTAINERS.set(interaction::require_mob_containers()?);
+    // Keep ordinary Survival and Adventure usable on hosts that predate the optional tail.
+    if let Ok(single_use) = interaction::require_single_use_mob_containers() {
+        let _ = SINGLE_USE_CONTAINERS.set(single_use);
+    }
     let _ = STORAGE.set(mobs::require_storage()?);
     moddedmc_api::entities::require()?
         .require_extension(moddedmc_api::entities::EntitiesExtension::ItemDestroyed)?;
@@ -505,31 +510,25 @@ fn release(
             return UseResult::Fail;
         }
     };
-    let released = if mode == 1 {
-        // Vanilla Creative containers clone their contents and keep a filled
-        // item. A bound pet must instead retain its UUID and empty the binder.
-        // Keep the original guarded restore until the host can journal that policy.
-        let Some(storage) = STORAGE.get() else {
+    let containers = if mode == 1 {
+        // A bound pet must retain its identity and empty this binder in the same decision.
+        // An older host cannot commit this policy; leave the filled binder untouched.
+        let Some(single_use) = SINGLE_USE_CONTAINERS.get() else {
+            say(
+                player,
+                "This server needs a newer host to release a bound creature in Creative.",
+            );
             return UseResult::Fail;
         };
-        if !stack.write(&cleared) {
-            return UseResult::Fail;
-        }
-        if storage.restore(world, binder.dragon, &saved, at).is_some() {
-            true
-        } else {
-            stack.write(&original);
-            false
-        }
+        single_use
     } else {
-        match source {
-            Source::Block(click) => containers.release(click, binder.dragon, &saved, at, &cleared),
-            Source::Air(click) => {
-                containers.release_in_air(click, binder.dragon, &saved, at, &cleared)
-            }
-        }
-        .is_some()
+        containers
     };
+    let released = match source {
+        Source::Block(click) => containers.release(click, binder.dragon, &saved, at, &cleared),
+        Source::Air(click) => containers.release_in_air(click, binder.dragon, &saved, at, &cleared),
+    }
+    .is_some();
     if !released {
         say(
             player,

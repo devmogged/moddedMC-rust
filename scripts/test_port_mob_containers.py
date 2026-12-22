@@ -16,6 +16,16 @@ def binder():
 
 
 class MobContainersTest(unittest.TestCase):
+    def test_opt_in_creative_release_matches_checked_in_journal(self):
+        fixture = TESTS / "fixtures/saints-dragons-binder-creative-journal.toml"
+        self.assertEqual(containers.generate(fixture, TESTS / "scenarios", False), [])
+        scenario = containers.render({**binder(), "creative_single_use": True}).decode()
+        self.assertIn("execute if entity @a[name=tester,gamemode=creative]", scenario)
+        self.assertEqual(scenario.count("start-crash host_before_transfer_commit"), 1)
+        self.assertEqual(scenario.count("recover-crash host_before_transfer_retirement"), 2)
+        with self.assertRaises(ValueError):
+            containers.render({**binder(), "creative_single_use": "yes"})
+
     def test_binder_matches_the_checked_in_scenario(self):
         self.assertEqual(containers.generate(BINDER, TESTS / "scenarios", False), [])
         body = containers.render(binder()).decode()

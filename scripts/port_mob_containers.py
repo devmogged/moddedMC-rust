@@ -16,7 +16,7 @@ from port_recovery import TRANSFER, player_item_checks
 def validate(row):
     required = {"name", "mod", "carrier", "empty", "full", "component", "hand", "tag",
                 "uuid", "identity", "health"}
-    optional = {"payload", "bound", "marker", "kind", "size", "tame_item", "tame_ack"}
+    optional = {"payload", "bound", "marker", "kind", "size", "tame_item", "tame_ack", "creative_single_use"}
     if not isinstance(row, dict) or not required <= row.keys() <= required | optional:
         raise ValueError("expected one complete mob container fixture")
 
@@ -32,6 +32,8 @@ def validate(row):
     check(("identity", "tame_ack"), r"[A-Za-z0-9][A-Za-z0-9 _-]{0,47}")
     if row["hand"] not in ("main", "off") or not row["carrier"].startswith("minecraft:"):
         raise ValueError("expected main/off hand and a native carrier")
+    if "creative_single_use" in row and type(row["creative_single_use"]) is not bool:
+        raise ValueError("creative_single_use must be an explicit boolean")
     if ("tame_item" in row) != ("tame_ack" in row):
         raise ValueError("taming must specify an item and its acknowledgement together")
     if (not isinstance(row["uuid"], list) or len(row["uuid"]) != 4
@@ -125,8 +127,34 @@ await 30 \[bot\] joined as tester"""
         steps.extend([f'cmd item replace entity tester hotbar.0 with {row["tame_item"]}',
                       approach, interact + " main", f'await 10 {row["tame_ack"]}'])
     steps.extend(["cmd gamemode survival tester", f"cmd item replace entity tester {other} with minecraft:diamond 5",
-                  f"cmd item replace entity tester {held} with {stack}", observe(False),
-                  "cmd save-all flush", "await 60 Saved the game", "bot quit", "stop"])
+                  f"cmd item replace entity tester {held} with {stack}", observe(False)])
+    if row.get("creative_single_use", False):
+        # Only opt in when the source really consumes the filled hand in Creative.
+        # Ordinary renewable Creative buckets deliberately have different semantics.
+        mode = "await-cmd 10 ^Test passed && execute if entity @a[name=tester,gamemode=creative]"
+        boot = load.replace("await-cmd 40", "await-cmd 70").replace("await 30", "await 45") + "\n" + mode
+        settle = ["cmd save-all flush", "await 90 Saved the game", "bot quit", "stop"]
+        prior, committed, retirement = TRANSFER
+        intro = ["# Unique-pet Creative release: a filled binder and the restored original actor are a single transaction.",
+                 "# Seed only the target and supplies. Taming, empty-binder capture and both releases use the bot.",
+                 "# -Seed 7526"]
+        steps.extend([capture, observe(True), "cmd gamemode creative tester", mode, *settle,
+                      "", "# Before the decision must leave the filled hand and absent target untouched.",
+                      f"start-crash {prior}", boot, observe(True), release, "await-crash 45",
+                      f"expect injected process termination at {prior}", "",
+                      "# After the decision, recovery publishes the original actor and clears just the binder data.",
+                      f"start-crash {committed}", boot, observe(True), release, "await-crash 45",
+                      f"expect injected process termination at {committed}"])
+        for _ in range(2):
+            steps.extend([f"recover-crash {retirement}", "await-crash 45",
+                          f"expect injected process termination at {retirement}"])
+        steps.extend(["start", boot, observe(False),
+                      "# Retrying an ordinary use of the recovered empty binder must not publish an extra actor.",
+                      "wait 1", release, "wait 1", observe(False), *settle, "start", boot, observe(False),
+                      r"reject-log (?i)panicked|failed to commit|failed.*recovery|That position is not loaded|\[bot\] error",
+                      "bot quit", "stop"])
+        return ("\n".join(intro + steps) + "\n").encode()
+    steps.extend(["cmd save-all flush", "await 60 Saved the game", "bot quit", "stop"])
 
     # A pre-decision crash must leave the original snapshot. Commit the very
     # same click on retry, then interrupt replay twice *before* retirement.
