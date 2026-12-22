@@ -1,4 +1,5 @@
 //! Alex's Caves 2.0.2: Licowitch pursuit, peppermint fan, moving Hex and summons.
+mod body;
 pub(crate) mod crucible;
 mod relocation;
 
@@ -33,6 +34,7 @@ const SUMMONS: [(f32, &str); 6] = [
 ];
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
+    body::require(content)?;
     relocation::require(content)?;
     content.require_extension(WorldExtension::Random)?;
     content.require_extension(WorldExtension::ClipColliders)?;
@@ -52,6 +54,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    body::register(reg)?;
     let missing = |_| RegistrationError::InvalidDefinition;
     mob_ai::require().map_err(missing)?.replace_goals(reg, ID)?;
     let goals = mob_ai::require_goals().map_err(missing)?;
@@ -367,6 +370,7 @@ impl StatefulGoal for Attack {
             && self.relocation.tick_jump(world, witch, ai)
         {
             self.clock.advance_without_release(animation_step);
+            self.publish_cast_pose(world, witch);
             return;
         }
         let (Ok(ai), Some(victim), Some(view), Some(width)) = (
@@ -379,6 +383,14 @@ impl StatefulGoal for Attack {
         };
         if self.relocation.pursue(world, witch, ai, victim.at) {
             self.clock.advance_without_release(animation_step);
+            self.publish_cast_pose(world, witch);
+            return;
+        }
+        let (recovering, movement_locked) = body::recovering(world, witch);
+        if movement_locked {
+            ai.stop(witch);
+            self.clock.advance_without_release(animation_step);
+            self.publish_cast_pose(world, witch);
             return;
         }
         let offset: [f64; 3] = std::array::from_fn(|i| victim.at[i] - view.position[i]);
@@ -401,6 +413,11 @@ impl StatefulGoal for Attack {
         } else if distance > comfort || !victim.visible {
             ai.walk_to(witch, victim.at, 1.);
         }
+        if recovering {
+            self.clock.advance_without_release(animation_step);
+            self.publish_cast_pose(world, witch);
+            return;
+        }
         match self
             .clock
             .advance(victim.visible, distance, animation_step, || {
@@ -418,15 +435,27 @@ impl StatefulGoal for Attack {
             }
             _ => {}
         }
+        self.publish_cast_pose(world, witch);
     }
 
-    fn stop(&mut self, _: World<'_>, witch: Entity<'_>) {
+    fn stop(&mut self, world: World<'_>, witch: Entity<'_>) {
         self.clock.stop();
+        self.publish_cast_pose(world, witch);
         self.relocation.interrupt();
         self.previous_tick = None;
         if let Ok(ai) = mob_ai::require() {
             ai.stop(witch);
         }
+    }
+}
+
+impl Attack {
+    fn publish_cast_pose(&self, world: World<'_>, witch: Entity<'_>) {
+        body::casting(
+            world,
+            witch,
+            matches!(self.clock.phase, Some(Phase::Casting { .. })),
+        );
     }
 }
 
@@ -546,6 +575,7 @@ fn try_summon(world: World<'_>, witch: Entity<'_>, victim: &Target) -> bool {
 
 pub(crate) fn tick(world: World<'_>, witch: Entity<'_>) {
     relocation::tick_cooldown(witch);
+    body::tick(world, witch);
     let (Ok(api), Ok(es), Ok(ai)) = (mobs::require(), entities::require(), mob_ai::require())
     else {
         return;
@@ -581,6 +611,7 @@ pub(crate) fn tick(world: World<'_>, witch: Entity<'_>) {
 }
 
 fn release_on_death(world: World<'_>, witch: Entity<'_>) {
+    body::death(world, witch);
     let (Ok(api), Ok(es)) = (mobs::require(), entities::require()) else {
         return;
     };
@@ -593,6 +624,10 @@ fn release_on_death(world: World<'_>, witch: Entity<'_>) {
             });
         }
     }
+}
+
+pub(crate) fn prune_bodies(world: World<'_>) {
+    body::prune(world);
 }
 
 fn is_possessable(kind: &str) -> bool {

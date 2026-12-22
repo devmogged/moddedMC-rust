@@ -94,6 +94,7 @@ mod pet_commands;
 mod pewen_branch;
 mod pewen_tree;
 mod plants;
+mod primitive_club;
 mod primordial_flora;
 mod primordial_materials;
 mod primordial_plants;
@@ -428,6 +429,7 @@ fn tick_active_block_entity(
 
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     cave_signs::tick(world, events);
+    primitive_club::tick(world);
     dreadbow::tick(world);
     galena_gauntlet::tick(world);
     magnet::tick(world, tick, events);
@@ -441,6 +443,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     diving_helmet::tick(world);
     submarine_assembly::on_changes(world, events);
     licowitch::crucible::tick(world, events);
+    licowitch::prune_bodies(world);
     quarry::track_sites(world, events);
 }
 

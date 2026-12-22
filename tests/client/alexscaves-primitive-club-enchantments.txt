@@ -1,0 +1,119 @@
+# Stock 26.3 Java Survival: apply a book through the real anvil, then use
+# the same marked club to strike and stun its primary and nearby quarry.
+seed 12345
+area 3 187 -8 32 208 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -8 32 8
+cmd fill 3 189 -5 30 189 5 minecraft:smooth_stone
+cmd fill 3 190 -5 30 205 5 minecraft:air
+cmd setblock 8 190 0 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 8.5 190 3.5 180 24
+client wait_position {"pos":[8.5,190,3.5],"tolerance":0.3}
+client wait_chunks
+cmd experience set TestClient 35 levels
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:custom_data={Marker:1941}]
+cmd item replace entity TestClient hotbar.1 with minecraft:enchanted_book[minecraft:stored_enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2}]
+client look_at {"pos":[8.5,190.6,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,190,0]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"primitive-club-survival-anvil"}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":30,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:swiftwood"
+expect entity data: 3$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:enchantments"."alexscaves:dazing_sweep"
+expect entity data: 2$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect entity data: 1941$
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:enchanted_book"}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has (?:2[0-9]|3[0-4]) experience levels
+client hotbar_select {"slot":0}
+tick 4
+cmd attribute TestClient minecraft:attack_speed get
+expect is 0\.69[0-9]+$|is 0\.7[0-9]*$
+cmd attribute TestClient minecraft:attack_damage get
+expect is 9(?:\.0+)?$
+# Stage stationary actors, not their damage or effects. The side cow's box
+# intersects the level II AABB; the farther cow and player's teammate do not
+# participate (the former is still inside the secondary distance gate).
+cmd summon minecraft:iron_golem 15.5 190 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_club_primary"]}
+cmd summon minecraft:cow 15.5 190 2.25 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_club_wide"]}
+cmd summon minecraft:cow 15.5 190 -1.75 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_club_outside"]}
+cmd summon minecraft:cow 16.5 190 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_club_friend"]}
+cmd team add club_herd
+cmd team join club_herd TestClient
+cmd team join club_herd @e[tag=stock_club_friend]
+cmd attribute @e[tag=stock_club_primary,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=stock_club_primary,limit=1] minecraft:max_health base set 400
+cmd data merge entity @e[tag=stock_club_primary,limit=1] {Health:400f}
+cmd tp TestClient 12.5 190 0.5 -90 0
+client wait_position {"pos":[12.5,190,0.5],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[15.5,191.6,0.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+tick 33
+client-step 6 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect ^Test passed$
+tick 13
+client-step 6 attack {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 1$
+tick 10
+client-step 6 attack {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 2$
+tick 33
+client-step 6 attack {"ticks":1}
+tick 33
+client-step 6 attack {"ticks":1}
+tick 33
+client-step 6 attack {"ticks":1}
+tick 33
+client-step 6 attack {"ticks":1}
+client assert_sound {"id":"alexscaves:primitive_club_hit","since_tick":0}
+cmd execute if data entity @e[tag=stock_club_primary,limit=1] active_effects[{id:"alexscaves:stunned"}]
+expect ^Test passed$
+cmd execute unless entity @e[tag=stock_club_wide,nbt={Health:10f}] if entity @e[tag=stock_club_outside,nbt={Health:10f}] if entity @e[tag=stock_club_friend,nbt={Health:10f}]
+expect ^Test passed\. Count: 1$
+cmd attribute @e[tag=stock_club_wide,limit=1] minecraft:movement_speed get
+expect is 0(?:\.0+)?$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 6$
+client screenshot {"name":"primitive-club-dazing-sweep"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+tick 5
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect entity data: 1941$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 6$
+cmd attribute TestClient minecraft:attack_speed get
+expect is 0\.69[0-9]+$|is 0\.7[0-9]*$
+client hotbar_select {"slot":1}
+tick 6
+cmd attribute TestClient minecraft:attack_speed get
+expect is 4(?:\.0+)?$
+client assert_no_render_errors
+stop
