@@ -5,7 +5,8 @@
 Needs permission from each mod's rights holder. The releases stay in the ignored cache/ and only
 the packages in --out contain their art. Ports with their own release packer use it. After that
 every package gets the models, textures and sounds it refers to but does not carry.
-Legendary Monsters also needs JDK 25 or later on PATH.
+Alex's Mobs and Small Ships need alexs-mobs-1.22.9-src and smallships-2.0.2-src checkouts
+beside the JAR directory. Legendary Monsters also needs JDK 25 or later on PATH.
 """
 import argparse
 import json
@@ -58,6 +59,7 @@ CLIENT_1_20 = "minecraft-1.20.1-client.jar"
 CLIENT_1_21 = "minecraft-1.21.1-client.jar"
 # Extra inputs of the release packers and stagers.
 EXTRA = {"alexs-mobs": [CLIENT_1_20], "alexscaves": [CLIENT_1_20], "legendary-monsters": [CLIENT_1_21]}
+SOURCES = {"alexs-mobs": "alexs-mobs-1.22.9-src", "small-ships": "smallships-2.0.2-src"}
 KINDS = (("models", ".json"), ("textures", ".png"), ("sounds", ".ogg"), ("models", ".obj"), ("models", ".mtl"))
 REFERENCE = re.compile(r'"#?(?:([a-z0-9_.-]+):)?([a-z0-9_./-]+)"')
 
@@ -77,7 +79,7 @@ def build(crate, jars, cache, out):
     jar = cache / jars[0] if jars else None
     match crate:
         case "alexs-mobs":
-            script("pack-alexs-mobs.ps1", "-ReleaseJar", jar, "-ReleaseSource", cache.parent / "alexs-mobs-1.22.9-src",
+            script("pack-alexs-mobs.ps1", "-ReleaseJar", jar, "-ReleaseSource", cache.parent / SOURCES[crate],
                    "-LegacyClient", cache / CLIENT_1_20, *to)
         case "compasses":
             script("pack-compasses.ps1", "-NatureJar", jar, "-ExplorerJar", cache / jars[1], "-Authorized", *to)
@@ -93,7 +95,7 @@ def build(crate, jars, cache, out):
             script("pack-saints-dragons.ps1", "-Jar", jar, *to)
         case "small-ships":
             script("pack-small-ships-release.ps1", "-ReleaseJar", jar,
-                   "-ReleaseSource", cache.parent / "smallships-2.0.2-src", *to)
+                   "-ReleaseSource", cache.parent / SOURCES[crate], *to)
         case "sophisticated-backpacks":
             script("pack-sophisticated-backpacks-release.ps1", "-ReleaseJar", jar, *to)
         case "alexscaves" | "siege-weapons" | "storagenetwork":
@@ -139,45 +141,68 @@ def fill(package, jars, vanilla=frozenset()):
 
         # shortcut: finds paths a library stores whole, not ones it builds at run time; those need a release packer.
         code = b"\0".join(data for name, data in carried.items() if name.endswith((".dll", ".so", ".dylib")))
-        named = "\n".join(set(re.findall(r"[a-z0-9_.-]+/[a-z0-9_./-]+", code.decode("latin-1"))))
+        named = set(re.findall(r"(?:[a-z0-9_.-]+:)?[a-z0-9_.-]+/[a-z0-9_./-]+", code.decode("latin-1")))
         for name in art:
-            if name.count("/") < 4:  # a pack file, or a name too short to look for
+            if name.count("/") < 4:
                 continue
-            _, _, kind, path = name.split("/", 3)
-            if kind in {"models", "textures", "sounds"} and path.rsplit(".", 1)[0] in named:
+            _, namespace, kind, path = name.split("/", 3)
+            if kind not in {"models", "textures", "sounds"}:
+                continue
+            stem = path.rsplit(".", 1)[0]
+            aliases = (path, stem, f"{kind}/{path}", f"{kind}/{stem}")
+            if name in named or any(alias in named or f"{namespace}:{alias}" in named for alias in aliases):
                 add(name)
-        # Only the events in a port's own catalogue, or players download every recording.
-        for catalogue in [name for name in carried if name.endswith("/moddedmc/local_sounds.json")]:
-            table = f"assets/{catalogue.split('/')[1]}/sounds.json"
-            own = json.loads(carried.get(table, b"{}"))
-            released = json.loads(art[table].read(table)) if table in art else {}
-            events, wanted = {}, list(json.loads(carried[catalogue]))
-            while wanted:
-                event = wanted.pop().split(":")[-1]
-                definition = own.get(event) or released.get(event)
-                if not definition or event in events:
+
+        # Sound references are typed: events refer to another sounds.json entry;
+        # recordings refer to an OGG, never a same-named texture or model.
+        own, released, selected, wanted = {}, {}, {}, []
+        for name, data in carried.items():
+            parts = name.split("/")
+            if len(parts) == 3 and parts[0] == "assets" and parts[2] == "sounds.json":
+                space = parts[1]
+                own[space] = json.loads(data)
+                wanted.extend((space, event) for event in own[space])
+            elif len(parts) == 4 and parts[0] == "assets" and parts[2:] == ["moddedmc", "local_sounds.json"]:
+                for event in json.loads(data):
+                    space, sep, key = event.partition(":")
+                    wanted.append((space, key) if sep else (parts[1], event))
+        seen = set()
+        while wanted:
+            space, event = wanted.pop()
+            if (space, event) in seen:
+                continue
+            seen.add((space, event))
+            definition = own.get(space, {}).get(event)
+            if definition is None:
+                table = f"assets/{space}/sounds.json"
+                if space not in released:
+                    released[space] = json.loads(art[table].read(table)) if table in art else {}
+                definition = released[space].get(event)
+                if definition is None:
                     continue
-                events[event] = definition
-                for sound in definition.get("sounds", []):
-                    name = sound if isinstance(sound, str) else sound["name"]
-                    if isinstance(sound, dict) and sound.get("type") == "event":
-                        wanted.append(name)
-                    else:
-                        namespace, _, path = name.rpartition(":")
-                        add(f"assets/{namespace or 'minecraft'}/sounds/{path}.ogg")
-            missing = {event: definition for event, definition in events.items() if event not in own}
-            if missing:
-                encoded = json.dumps({**own, **missing}).encode()
-                if len(encoded) > ASSET_LIMIT:
-                    raise ValueError(f"{table} exceeds the package asset limit")
-                if table in carried:
-                    replacements[table] = encoded
+                selected.setdefault(space, {})[event] = definition
+            for sound in definition.get("sounds", []):
+                value = sound if isinstance(sound, str) else sound["name"]
+                namespace, _, path = value.rpartition(":")
+                if isinstance(sound, dict) and sound.get("type") == "event":
+                    wanted.append((namespace or "minecraft", path))
                 else:
-                    add(table, encoded)
+                    add(f"assets/{namespace or 'minecraft'}/sounds/{path}.ogg")
+        for space, missing in selected.items():
+            table = f"assets/{space}/sounds.json"
+            encoded = json.dumps({**own.get(space, {}), **missing}).encode()
+            if len(encoded) > ASSET_LIMIT:
+                raise ValueError(f"{table} exceeds the package asset limit")
+            if table in carried:
+                replacements[table] = encoded
+            else:
+                add(table, encoded)
         pending += [(name, data) for name, data in carried.items()
                     if name.startswith("assets/") and name.endswith((".json", ".mtl"))]
         while pending:
             name, data = pending.pop()
+            if re.fullmatch(r"assets/[^/]+/(?:sounds\.json|moddedmc/local_sounds\.json)", name):
+                continue
             for namespace, path in REFERENCE.findall(data.decode("utf-8", "replace")):
                 for space in [namespace] if namespace else [name.split("/")[1], "minecraft"]:
                     add(f"assets/{space}/{path}")
@@ -217,10 +242,12 @@ def main():
     cache, out = args.jars.resolve(), args.out.resolve()
     crates = args.crates or sorted(
         tomllib.loads(path.read_text(encoding="utf-8"))["package"]["name"] for path in (ROOT / "mods").glob("*/Cargo.toml"))
-    missing = sorted({name for crate in crates for name in JARS.get(crate, []) + EXTRA.get(crate, [])
-                      if not (cache / name).is_file()})
+    missing = {cache / name for crate in crates for name in JARS.get(crate, []) + EXTRA.get(crate, [])
+               if not (cache / name).is_file()}
+    missing.update(cache.parent / SOURCES[crate] for crate in crates
+                   if crate in SOURCES and not (cache.parent / SOURCES[crate]).is_dir())
     if missing:
-        sys.exit(f"Missing in {cache}:\n  " + "\n  ".join(missing))
+        sys.exit("Missing packer inputs:\n  " + "\n  ".join(str(path) for path in sorted(missing)))
     vanilla = set()
     for client in cache.glob("minecraft-*-client.jar"):
         with ZipFile(client) as archive:

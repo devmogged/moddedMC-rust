@@ -64,6 +64,7 @@ class FillTest(unittest.TestCase):
                                              "old": {"sounds": ["demo:wrong"]}, "unused": {"sounds": []}}))
                 z.writestr("assets/demo/sounds/recording.ogg", b"fixture recording")
                 z.writestr("assets/demo/sounds/wrong.ogg", b"unwanted")
+                z.writestr("assets/demo/textures/recording.png", b"not a recording")
             with ZipFile(package, "w") as z:
                 z.comment = b"fixture archive"
                 z.writestr("assets/demo/moddedmc/local_sounds.json", '{"demo:new":{}}')
@@ -80,9 +81,57 @@ class FillTest(unittest.TestCase):
                 self.assertEqual(z.read("assets/demo/sounds/old.ogg"), b"existing")
                 self.assertEqual(z.read("assets/demo/sounds/recording.ogg"), b"fixture recording")
                 self.assertNotIn("assets/demo/sounds/wrong.ogg", z.namelist())
+                self.assertNotIn("assets/demo/textures/recording.png", z.namelist())
             first = package.read_bytes()
             self.assertEqual(fill(package, [jar]), [])
             self.assertEqual(package.read_bytes(), first)
+
+    def test_exact_native_names_preserve_namespace_kind_and_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            jar, package = Path(folder, "release.jar"), Path(folder, "demo.mmc")
+            wanted = {"assets/demo/textures/entity/golem_hd.png", "assets/demo/models/block/press.json"}
+            with ZipFile(jar, "w") as z:
+                for name in wanted | {"assets/demo/textures/entity/golem.png", "assets/other/textures/entity/golem_hd.png",
+                                      "assets/demo/models/entity/golem_hd.json", "assets/demo/textures/block/press.png"}:
+                    z.writestr(name, "{}")
+            with ZipFile(package, "w") as z:
+                z.writestr("linux-x86_64.so", b"demo:textures/entity/golem_hd.png\0assets/demo/models/block/press.json\0")
+            self.assertEqual(set(fill(package, [jar])), wanted)
+
+    def test_nested_sound_ids_respect_namespace_and_cycles(self):
+        with tempfile.TemporaryDirectory() as folder:
+            jar, package = Path(folder, "release.jar"), Path(folder, "demo.mmc")
+            with ZipFile(jar, "w") as z:
+                z.writestr("assets/demo/sounds.json", '{"go":{"sounds":[{"type":"event","name":"other:next"}]},'
+                           '"next":{"sounds":["demo:wrong"]}}')
+                z.writestr("assets/other/sounds.json", '{"next":{"sounds":["other:record",'
+                           '{"type":"event","name":"demo:go"}]}}')
+                z.writestr("assets/other/sounds/record.ogg", b"yes")
+                z.writestr("assets/demo/sounds/wrong.ogg", b"no")
+            with ZipFile(package, "w") as z:
+                z.writestr("assets/demo/moddedmc/local_sounds.json", '{"demo:go":{}}')
+            self.assertEqual(set(fill(package, [jar])), {"assets/demo/sounds.json", "assets/other/sounds.json",
+                                                         "assets/other/sounds/record.ogg"})
+            first = package.read_bytes()
+            self.assertEqual(fill(package, [jar]), [])
+            self.assertEqual(package.read_bytes(), first)
+
+    def test_cli_reports_missing_checkouts_before_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cache, out = Path(folder, "jars"), Path(folder, "out")
+            cache.mkdir()
+            for name in ("alexsmobs-1.22.9.jar", "minecraft-1.20.1-client.jar",
+                         "smallships-2.0.2-fabric-1.20.1.jar"):
+                with ZipFile(cache / name, "w"):
+                    pass
+            result = subprocess.run([sys.executable, str(ROOT / "scripts" / "pack_original_art.py"),
+                                     "--jars", str(cache), "--out", str(out), "alexs-mobs", "small-ships"],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(str(cache.parent / "alexs-mobs-1.22.9-src"), result.stderr)
+            self.assertIn(str(cache.parent / "smallships-2.0.2-src"), result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertFalse(out.exists())
 
     def test_cli_merges_definition_when_recording_is_already_packed(self):
         # Stub only the native build: use real CLI parsing, source selection, ZIP IO and reporting.
