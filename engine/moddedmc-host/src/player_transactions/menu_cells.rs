@@ -1,15 +1,135 @@
-//! Result actions backed by one or more content block entities.
+//! Managed results backed by content entities or one player's exact save image.
 
 use super::{
-    Arc, EntityBase, EntityRef, Player, TransferEdit, World, WorldRef, abi,
-    menu_checkpoint::transfer::block, parse_edits, parse_stack, player_drop, prepare,
-    projected_player_checkpoint, same, saved_data, sync_slot_edits,
+    Arc, Edit, EntityBase, EntityRef, Image, ItemStack, Player, TransferEdit, World, WorldRef, abi,
+    apply_archive_slot_edits, menu_checkpoint, menu_checkpoint::transfer::block, parse_edits,
+    parse_stack, player_drop, prepare, projected_player_checkpoint, same, saved_data,
+    sync_slot_edits,
 };
 
 pub unsafe extern "C" fn compare_menu(
     raw: WorldRef,
     actor: EntityRef,
     edit: *const abi::MenuCellEdit,
+) -> bool {
+    // SAFETY: the caller lends these handles and the descriptor through return.
+    unsafe { compare_menu_as(raw, actor, edit, Mode::Legacy) }
+}
+
+/// v8 admits no arbitrary archives, ground drops, foreign content cells, or out-of-callback results.
+pub unsafe extern "C" fn compare_catalogue_menu(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuCellEdit,
+) -> bool {
+    // SAFETY: the caller lends these handles and the descriptor through return.
+    unsafe { compare_menu_as(raw, actor, edit, Mode::Catalogue) }
+}
+
+pub unsafe extern "C" fn compare_catalogue_overflow(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuCellEdit,
+) -> bool {
+    // SAFETY: the caller lends these handles and the descriptor through return.
+    unsafe { compare_menu_as(raw, actor, edit, Mode::Overflow) }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Legacy,
+    Catalogue,
+    Overflow,
+}
+
+fn valid_cell_descriptor(edit: &abi::MenuCellEdit, mode: Mode) -> bool {
+    let limit = if mode == Mode::Overflow { 37 } else { 41 };
+    if edit.selected > 8
+        || !(1..=limit).contains(&edit.slot_count)
+        || edit.slots.is_null()
+        || edit.cell_count > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        || (edit.cell_count != 0 && edit.cells.is_null())
+        || (edit.drop_count != 0 && edit.drops.is_null())
+    {
+        return false;
+    }
+    match mode {
+        Mode::Legacy => edit.cell_count != 0 && edit.drop_count <= abi::MAX_MENU_CELL_DROPS,
+        Mode::Catalogue => edit.cell_count != 0 && edit.archive.is_null() && edit.drop_count == 0,
+        Mode::Overflow => edit.archive.is_null() && edit.drop_count == 1,
+    }
+}
+
+fn cells_belong_to(owner: &str, cells: &[block::ContentEntitySettlement]) -> bool {
+    cells
+        .iter()
+        .all(|cell| crate::content::block_owner(cell.expected.state.to_block()) == Some(owner))
+}
+
+struct MenuInputs<'a> {
+    slots: Vec<Edit>,
+    cells: Vec<block::ContentEntitySettlement>,
+    expected: ItemStack,
+    replacement: ItemStack,
+    archive: Option<&'a abi::OutputArchiveEdit>,
+    drops: &'a [abi::Str],
+}
+
+unsafe fn decode_menu_inputs(edit: &abi::MenuCellEdit, mode: Mode) -> Option<MenuInputs<'_>> {
+    // SAFETY: the caller lends bounded initialized arrays and an optional archive.
+    let (slots, cells, archive, drops) = unsafe {
+        (
+            std::slice::from_raw_parts(edit.slots, edit.slot_count),
+            if edit.cell_count == 0 {
+                &[][..]
+            } else {
+                std::slice::from_raw_parts(edit.cells, edit.cell_count)
+            },
+            edit.archive.as_ref(),
+            if edit.drop_count == 0 {
+                &[][..]
+            } else {
+                std::slice::from_raw_parts(edit.drops, edit.drop_count)
+            },
+        )
+    };
+    let slots = parse_edits(slots, mode != Mode::Overflow)?;
+    let cells = cells
+        .iter()
+        .map(block::decode_participant)
+        .collect::<Option<_>>()?;
+    let expected = parse_stack(edit.cursor.expected)?;
+    let replacement = parse_stack(edit.cursor.replacement)?;
+    if !slots
+        .iter()
+        .any(|slot| slot.slot == usize::from(edit.selected))
+        || (!replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size())
+    {
+        return None;
+    }
+    if mode == Mode::Overflow
+        && same(&expected, &replacement)
+        && slots
+            .iter()
+            .all(|slot| same(&slot.expected, &slot.replacement))
+    {
+        return None;
+    }
+    Some(MenuInputs {
+        slots,
+        cells,
+        expected,
+        replacement,
+        archive,
+        drops,
+    })
+}
+
+unsafe fn compare_menu_as(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuCellEdit,
+    mode: Mode,
 ) -> bool {
     // SAFETY: the caller lends these handles and the descriptor through return.
     let (Some(world), Some(player), Some(edit)) = (unsafe {
@@ -27,56 +147,38 @@ pub unsafe extern "C" fn compare_menu(
             Ok(crate::interaction::TransactionAccess::Live)
         )
         || !std::ptr::eq(world, player.world().as_ref())
-        || edit.selected > 8
-        || !(1..=41).contains(&edit.slot_count)
-        || edit.slots.is_null()
-        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&edit.cell_count)
-        || edit.cells.is_null()
-        || edit.drop_count > abi::MAX_MENU_CELL_DROPS
-        || (edit.drop_count != 0 && edit.drops.is_null())
+        || !valid_cell_descriptor(edit, mode)
+        || (mode == Mode::Overflow && !player.living_entity.is_alive())
     {
         return false;
     }
-    // SAFETY: the caller lends bounded initialized arrays and an optional archive.
-    let (slots, cells, archive, drops) = unsafe {
-        (
-            std::slice::from_raw_parts(edit.slots, edit.slot_count),
-            std::slice::from_raw_parts(edit.cells, edit.cell_count),
-            edit.archive.as_ref(),
-            if edit.drop_count == 0 {
-                &[][..]
-            } else {
-                std::slice::from_raw_parts(edit.drops, edit.drop_count)
-            },
-        )
-    };
-    let (Some(slots), Some(cells), Some(expected), Some(replacement)) = (
-        parse_edits(slots, true),
-        cells
-            .iter()
-            .map(block::decode_participant)
-            .collect::<Option<Vec<_>>>(),
-        parse_stack(edit.cursor.expected),
-        parse_stack(edit.cursor.replacement),
-    ) else {
-        return false;
-    };
-    if !slots
-        .iter()
-        .any(|slot| slot.slot == usize::from(edit.selected))
-        || (!replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size())
-    {
-        return false;
-    }
-    let Some(view) =
-        crate::inventory_menu::withdrawal_view(player, (edit.kind, edit.inventory), true)
+    // SAFETY: the validated descriptor lends its bounded buffers through return.
+    let Some(MenuInputs {
+        slots,
+        cells,
+        expected,
+        replacement,
+        archive,
+        drops,
+    }) = (unsafe { decode_menu_inputs(edit, mode) })
     else {
+        return false;
+    };
+    let menu = (edit.kind, edit.inventory);
+    let view = if mode == Mode::Legacy {
+        crate::inventory_menu::withdrawal_view(player, menu, true)
+    } else {
+        crate::inventory_menu::catalogue_result_view_if(player, menu, |owner| {
+            cells_belong_to(owner, &cells)
+        })
+    };
+    let Some(view) = view else {
         return false;
     };
     let Some(server) = world.server.upgrade() else {
         return false;
     };
-    let Some(outputs) = menu_outputs(world, player, archive, drops) else {
+    let Some(outputs) = compare_outputs(world, player, archive, drops, mode) else {
         return false;
     };
     let committed =
@@ -86,6 +188,7 @@ pub unsafe extern "C" fn compare_menu(
                 if !Arc::ptr_eq(&view, &*player.current_screen_handler.try_lock().ok()?)
                     || !std::ptr::eq(world, player.world().as_ref())
                     || player.get_entity().is_removed()
+                    || (mode == Mode::Overflow && !player.living_entity.is_alive())
                     || player.inventory().get_selected_slot() != edit.selected
                     || !same(live_cursor, &expected)
                 {
@@ -100,11 +203,19 @@ pub unsafe extern "C" fn compare_menu(
                     saved_data::world_save_path(world),
                     Some((&expected, &replacement)),
                 )?;
-                block::settle_menu_result(world, &cells, outputs, player, checkpoint, || {
+                let publish = || {
                     player.menu_checkpoint.store(metadata);
                     *live_cursor = replacement;
                     prepared.commit(&slots);
-                })
+                };
+                match outputs {
+                    MenuOutputs::Existing(outputs) => block::settle_menu_result(
+                        world, &cells, outputs, player, checkpoint, publish,
+                    ),
+                    MenuOutputs::Overflow(item) => block::settle_catalogue_overflow(
+                        world, &cells, item, player, checkpoint, publish,
+                    ),
+                }
                 .ok()
             });
     if committed.is_none() {
@@ -112,6 +223,144 @@ pub unsafe extern "C" fn compare_menu(
     }
     sync_slot_edits(player, slots);
     true
+}
+
+/// Commit a result that has exactly one owner: the current player's NBT.
+pub unsafe extern "C" fn compare_menu_player(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuPlayerEdit,
+) -> bool {
+    // SAFETY: the world, actor and descriptor are borrowed for this synchronous call.
+    let (Some(world), Some(player), Some(edit)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            edit.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if saved_data::external_checkpoint().is_some()
+        || !matches!(
+            crate::interaction::transaction_hand(player),
+            Ok(crate::interaction::TransactionAccess::Live)
+        )
+        || !std::ptr::eq(world, player.world().as_ref())
+        || edit.selected > 8
+        || !(1..=37).contains(&edit.slot_count)
+        || edit.slots.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the descriptor lends a bounded, initialized slice for this call.
+    let edits = unsafe { std::slice::from_raw_parts(edit.slots, edit.slot_count) };
+    let (Some(slots), Some(expected), Some(replacement)) = (
+        parse_edits(edits, false),
+        parse_stack(edit.cursor.expected),
+        parse_stack(edit.cursor.replacement),
+    ) else {
+        return false;
+    };
+    if !slots
+        .iter()
+        .any(|slot| slot.slot == usize::from(edit.selected))
+        || (!replacement.is_empty() && replacement.item_count > replacement.get_max_stack_size())
+        || (same(&expected, &replacement)
+            && slots
+                .iter()
+                .all(|slot| same(&slot.expected, &slot.replacement)))
+    {
+        return false;
+    }
+    let menu = (edit.kind, edit.inventory);
+    let Some(view) = crate::inventory_menu::withdrawal_view(player, menu, true)
+        .or_else(|| crate::inventory_menu::catalogue_result_view(player, menu))
+    else {
+        return false;
+    };
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let storage = &server.player_data_storage;
+    if storage
+        .save_root()
+        .is_none_or(|root| root != world.level.level_folder.root_folder)
+    {
+        return false;
+    }
+    let committed = storage.with_transfer_cursor(player, |save, live_cursor, _| {
+        let _player_mutation = player.get_entity().try_checkpoint_mutation()?;
+        if !Arc::ptr_eq(&view, &*player.current_screen_handler.try_lock().ok()?)
+            || !std::ptr::eq(world, player.world().as_ref())
+            || player.get_entity().is_removed()
+            || !player.living_entity.is_alive()
+            || player.inventory().get_selected_slot() != edit.selected
+            || !same(live_cursor, &expected)
+        {
+            return None;
+        }
+        let prepared = prepare(player.inventory(), &slots)?;
+        let id = player.gameprofile.id;
+        let mut image = Image::from_nbt(id, &save.nbt)?;
+        if !prepared.matches_image(&image)
+            || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+            || !same(&image.cursor, &expected)
+        {
+            return None;
+        }
+        apply_archive_slot_edits(&mut image, &slots)?;
+        image.cursor = replacement.clone();
+        image.revision = image.revision.checked_add(1)?;
+        let mut nbt = save.nbt.clone();
+        image.write_nbt(&mut nbt)?;
+        let metadata = menu_checkpoint::metadata(&nbt)?;
+
+        // No other world image participates. The existing timestamp-ordered
+        // atomic player-file replacement owns the result before it is visible.
+        let saved = storage
+            .save_menu_snapshot(&id, Some(save.order), nbt)
+            .unwrap_or_else(|error| saved_data::fail_stop(&error.to_string()));
+        if menu_checkpoint::metadata(&saved) != Some(metadata) || !image.matches_nbt(&saved) {
+            saved_data::fail_stop("player-only menu after-image did not reach the player file");
+        }
+        saved_data::crash_at("host_after_durable_commit");
+
+        player.menu_checkpoint.store(metadata);
+        *live_cursor = replacement;
+        prepared.commit(&slots);
+        Some(())
+    });
+    if committed.is_none() {
+        return false;
+    }
+    sync_slot_edits(player, slots);
+    true
+}
+
+enum MenuOutputs {
+    Existing(Vec<TransferEdit>),
+    Overflow(TransferEdit),
+}
+
+fn compare_outputs(
+    world: &World,
+    player: &Player,
+    archive: Option<&abi::OutputArchiveEdit>,
+    drops: &[abi::Str],
+    mode: Mode,
+) -> Option<MenuOutputs> {
+    if mode == Mode::Overflow {
+        let [drop] = drops else {
+            return None;
+        };
+        let stack = parse_stack(*drop)?;
+        if stack.item_count != 1 {
+            return None;
+        }
+        return player_drop(world, player, stack).map(MenuOutputs::Overflow);
+    }
+    menu_outputs(world, player, archive, drops).map(MenuOutputs::Existing)
 }
 
 fn menu_outputs(
@@ -128,4 +377,48 @@ fn menu_outputs(
         outputs.push(player_drop(world, player, parse_stack(drop)?)?);
     }
     Some(outputs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Mode, abi, valid_cell_descriptor};
+    use std::ptr::{dangling, null};
+
+    #[test]
+    fn only_new_typed_overflow_accepts_a_player_only_single_drop() {
+        let mut edit = abi::MenuCellEdit {
+            kind: 1,
+            inventory: 2,
+            cursor: abi::StackCompare {
+                expected: abi::Str::new(b""),
+                replacement: abi::Str::new(b""),
+            },
+            slots: dangling(),
+            slot_count: 1,
+            cells: null(),
+            cell_count: 0,
+            archive: null(),
+            drops: dangling(),
+            drop_count: 1,
+            selected: 0,
+        };
+        // Only the descriptor shape is checked here; no pointer is dereferenced.
+        assert!(valid_cell_descriptor(&edit, Mode::Overflow));
+        assert!(!valid_cell_descriptor(&edit, Mode::Legacy));
+        assert!(!valid_cell_descriptor(&edit, Mode::Catalogue));
+
+        edit.cells = dangling();
+        edit.cell_count = 1;
+        assert!(valid_cell_descriptor(&edit, Mode::Overflow));
+        assert!(valid_cell_descriptor(&edit, Mode::Legacy));
+        assert!(!valid_cell_descriptor(&edit, Mode::Catalogue));
+        edit.drop_count = 0;
+        assert!(!valid_cell_descriptor(&edit, Mode::Overflow));
+        assert!(valid_cell_descriptor(&edit, Mode::Catalogue));
+        edit.drop_count = 2;
+        assert!(!valid_cell_descriptor(&edit, Mode::Overflow));
+        edit.drop_count = 1;
+        edit.archive = dangling();
+        assert!(!valid_cell_descriptor(&edit, Mode::Overflow));
+    }
 }

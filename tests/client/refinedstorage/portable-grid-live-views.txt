@@ -1,0 +1,82 @@
+# One real Java player and one independent Survival peer share an ordinary placed item grid.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:portable_grid
+cmd data merge block 0 150 0 {stored:30L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{PortableDisk:99,refinedstorage_disk:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PortableStock:5}}},amount:7L}]}}}}}
+tick 25
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,2.5],"yaw":180,"pitch":28}
+client wait_chunks
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+cmd data get block 0 150 0 stored
+expect following block data: 25L$
+bot join Peer
+cmd gamemode survival Peer
+cmd tp Peer 1.5 150 2.5 180 32
+bot Peer await-teleport
+bot Peer hotbar 0
+bot Peer use 0 150 0 south
+tick 10
+bot Peer expect slot 0 minecraft:diamond 7
+cmd data get block 0 150 0 stored
+expect following block data: 20L$
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 20 / 1000 FE"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":7}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 15 / 1000 FE"}
+cmd execute if data block 0 150 0 {stored:15L} unless data block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[0]
+expect ^Test passed$
+tick 8
+bot Peer expect slot 47 minecraft:hopper 1
+bot Peer expect slot 0 minecraft:air 0
+client screenshot {"name":"portable-grid-first-paid-cursor"}
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PortableStock:5}}}]
+expect ^Test passed$
+cmd item replace entity Peer hotbar.1 with minecraft:diamond[minecraft:custom_data={PortableStock:6}] 3
+bot Peer inventory-click 47 left
+tick 8
+bot Peer expect slot 0 minecraft:diamond 3
+bot Peer inventory-click 0 left
+tick 12
+cmd execute if data block 0 150 0 {stored:10L} if data block 0 150 0 inv.components."minecraft:custom_data".refinedstorage_disk.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableStock:6}}},amount:3L}] unless data entity Peer Inventory[{id:"minecraft:diamond"}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/title","equals":"Portable Grid - 10 / 1000 FE"}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client screenshot {"name":"portable-grid-original-screen-peer-refill"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+cmd execute if data block 0 150 0 {stored:5L} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PortableStock:6}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

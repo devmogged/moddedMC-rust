@@ -1,5 +1,6 @@
 //! Released Fabric Controller's receive-only external FE storage. The network
 //! consumption policy is separate from the external capability.
+use crate::release_saved_fields::{CHARGE_KEY, SavedFields as Charge};
 use crate::{
     RUNTIME, Runtime, autocrafting, blocks, destructor, disk,
     network::{Network, Role},
@@ -32,27 +33,10 @@ static CONTROLLERS: LazyLock<Mutex<HashMap<String, HashSet<Pos>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_CONTROLLERS: AtomicBool = AtomicBool::new(false);
 
-/// ControllerNetworkNode.getState(double), from the released 3.2.1 jar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DisplayState {
-    Off,
-    NearlyOff,
-    NearlyOn,
-    On,
-}
+pub(crate) use crate::release_models::EnergyType as DisplayState;
 
 impl DisplayState {
-    pub const ALL: [Self; 4] = [Self::Off, Self::NearlyOff, Self::NearlyOn, Self::On];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::NearlyOff => "nearly_off",
-            Self::NearlyOn => "nearly_on",
-            Self::On => "on",
-        }
-    }
-
+    /// ControllerNetworkNode.getState(double), from the released 3.2.1 jar.
     fn from_charge(active: bool, stored: i64, capacity: i64) -> Self {
         if !active || capacity <= 0 {
             return Self::Off;
@@ -299,7 +283,12 @@ impl Usage {
                 if !state.redstone.active(world.has_neighbor_signal(pos)) {
                     return None;
                 }
-                c[37]
+                c[37].saturating_add(
+                    state
+                        .target()
+                        .and_then(|target| crate::bridge::remote_usage(api, world, pos, &target))
+                        .unwrap_or(0),
+                )
             }
             Role::SecurityManager => {
                 let manager = settings::load::<crate::security_manager::Manager>(world, pos)?;
@@ -320,6 +309,10 @@ impl Usage {
 
 fn usage() -> &'static Usage {
     USAGE.get_or_init(Usage::default)
+}
+
+pub(crate) fn device_usage(api: Runtime, world: World<'_>, pos: Pos, role: Role) -> Option<i64> {
+    usage().node(api, world, pos, role)
 }
 
 pub fn required() -> bool {
@@ -552,7 +545,7 @@ pub fn load_config() {
     });
 }
 
-fn capacity() -> i64 {
+pub(super) fn capacity() -> i64 {
     *CAPACITY.get().unwrap_or(&DEFAULT_CAPACITY)
 }
 
@@ -599,27 +592,69 @@ fn ordinary_state(api: Runtime, state: u32) -> bool {
 // the custom_data component used by wireless energy items.
 const BLOCK_ENTITY_DATA: &str = "minecraft:block_entity_data";
 
-fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
-    if crate::colors::base_name(&stack.id) != Some("controller") || limit <= 0 {
-        return None;
-    }
-    let Some(Value::Compound(components)) = stack.key.get("components") else {
-        return Some(0);
-    };
-    let Some(data) = components.get(BLOCK_ENTITY_DATA) else {
-        return Some(0);
-    };
-    let Value::Compound(data) = data else {
-        return None;
-    };
-    if data.get("id") != Some(&Value::String(CONTROLLER.into())) {
-        return None;
-    }
-    match data.get("stored") {
-        None => Some(0),
-        Some(Value::Long(stored)) if *stored >= 0 => Some((*stored).min(limit)),
+pub(super) fn block_item_data<'a>(item: &'a Compound, id: &str) -> Option<Option<&'a Compound>> {
+    match item.get("components") {
+        None => Some(None),
+        Some(Value::Compound(components))
+            if !components.contains_key("!minecraft:block_entity_data") =>
+        {
+            match components.get(BLOCK_ENTITY_DATA) {
+                None => Some(None),
+                Some(Value::Compound(data)) if matches!(data.get("id"), Some(Value::String(known)) if known == id) => {
+                    Some(Some(data))
+                }
+                _ => None,
+            }
+        }
         _ => None,
     }
+}
+
+pub(super) fn block_item_charge(root: &Compound, block_type: &str, limit: i64) -> Option<i64> {
+    let Some(data) =
+        block_item_data(root, block_type)?.filter(|data| data.contains_key(CHARGE_KEY))
+    else {
+        return Some(0);
+    };
+    let charge = Charge::read(data)?.charge;
+    (charge >= 0).then_some(charge.min(limit))
+}
+
+fn item_charge(stack: &Stack, limit: i64) -> Option<i64> {
+    (crate::colors::base_name(&stack.id) == Some("controller") && limit > 0).then_some(())?;
+    block_item_charge(&stack.key, CONTROLLER, limit)
+}
+
+pub(super) fn set_block_item_charge(
+    item: &mut Compound,
+    block_type: &str,
+    stored: i64,
+) -> Option<()> {
+    if stored < 0 {
+        return None;
+    }
+    block_item_data(item, block_type)?;
+    let Value::Compound(components) = item
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(data) = components
+        .entry(BLOCK_ENTITY_DATA.into())
+        .or_insert_with(|| {
+            Value::Compound(Compound::from([(
+                "id".into(),
+                Value::String(block_type.into()),
+            )]))
+        })
+    else {
+        return None;
+    };
+    // Energy-only adapters never reserialize the contained disk or rewrite
+    // unrelated portable flags. The existing item payload owns its contents.
+    Charge { charge: stored }.write_to(data);
+    Some(())
 }
 
 fn charged_drop(stack: &Stack, stored: i64) -> Option<Vec<u8>> {
@@ -648,43 +683,76 @@ fn controller_drop(context: NativeBlockDrop<'_>) -> NativeBlockLootResult {
     if let Some(portable) = crate::portable_grid::drop_item(api, &context) {
         return portable;
     }
-    if !ordinary_state(api, context.state) {
+    let Some((def, _)) = blocks::kind(api.content, context.state) else {
         return NativeBlockLootResult::Keep;
-    }
-    let replacement = (|| {
-        let root = fastnbt::from_bytes::<Compound>(context.block_entity?).ok()?;
-        let buffer = Buffer::decode(&root)?;
-        let stack = Stack::parse(context.stack)?;
-        charged_drop(&stack, buffer.stored)
+    };
+    let Some(saved) = context.block_entity else {
+        return NativeBlockLootResult::Keep;
+    };
+    let charge = (|| {
+        if def.base() != CONTROLLER {
+            return None;
+        }
+        let buffer = Buffer::decode(&fastnbt::from_bytes::<Compound>(saved).ok()?)?;
+        charged_drop(&Stack::parse(context.stack)?, buffer.stored)
     })();
-    replacement.map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
+    // The original's energy loot function runs first. Decorate only the same released
+    // block's item, never a cost refund, portable inventory, or unrelated byproduct.
+    let named = crate::release_block_components::PLAN.rolled(
+        def.id,
+        charge.as_deref().unwrap_or(context.stack),
+        saved,
+        moddedmc_api::stacks::MAX_STACK_BYTES,
+    );
+    named
+        .or(charge)
+        .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace)
 }
 
 fn controller_placed(context: &mut BlockItemPlaced<'_>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
-    if !ordinary_state(api, context.state) {
+    let Some((def, _)) = blocks::kind(api.content, context.state) else {
+        return;
+    };
+    if !crate::release_block_components::PLAN.contains(def.id) {
         let _ = crate::portable_grid::placed(api, context);
         return;
     }
-    let Some(charge) =
-        Stack::parse(context.original).and_then(|stack| item_charge(&stack, capacity()))
+    let Ok(stack) = fastnbt::from_bytes::<Compound>(context.original) else {
+        return;
+    };
+    let charge = (def.base() == CONTROLLER)
+        .then(|| Stack::parse(context.original).and_then(|stack| item_charge(&stack, capacity())))
+        .flatten();
+    if charge.is_none() && !crate::release_block_components::PLAN.has_item_data(def.id, &stack) {
+        return;
+    }
+    let Some(before) = context
+        .world
+        .entity_snapshot(context.position)
+        .filter(|b| b.state == context.state)
     else {
         return;
     };
-    let Some((before, replacement, ())) =
-        settings::prepare::<Buffer, _>(context.world, context.position, |buffer| {
+    let Ok(mut saved) = fastnbt::from_bytes::<Compound>(&before.nbt) else {
+        return;
+    };
+    let charged = charge.is_some_and(|charge| {
+        settings::edit_image::<Buffer, _>(&mut saved, |buffer| {
             buffer.stored = charge;
             Some(())
         })
-    else {
-        return;
-    };
-    if ordinary_state(api, before.state) {
+        .is_some()
+    });
+    let named = crate::release_block_components::PLAN.place(def.id, &stack, &mut saved);
+    if (charged || named)
+        && let Ok(bytes) = fastnbt::to_bytes(&saved)
+    {
         context
             .world
-            .compare_entity(context.position, &before, &replacement);
+            .compare_entity(context.position, &before, &bytes);
     }
 }
 

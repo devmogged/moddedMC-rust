@@ -1,0 +1,147 @@
+# Same XYZ in two dimensions hosts two separate paid endpoints for each of two original banks.
+properties save-player-data=true
+seed 20261219
+area 1 71 1 16 82 16
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 0 0
+cmd execute in minecraft:the_nether run forceload add 0 0
+cmd fill 1 72 1 15 74 15 minecraft:smooth_stone
+cmd fill 1 75 1 15 82 15 minecraft:air
+cmd fill 7 76 10 11 76 12 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:barrel
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:chest
+cmd item replace entity TestClient hotbar.3 with sophisticatedcore:ender_linker
+cmd item replace entity TestClient hotbar.4 with sophisticatedcore:ender_linker
+cmd item replace entity TestClient hotbar.5 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.6 with minecraft:diamond[minecraft:custom_data={DimBank:31}] 5
+client hotbar_select {"slot":0}
+client camera {"pos":[8.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[8.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute in minecraft:overworld if block 8 75 8 sophisticatedstorage:tank
+expect Test passed
+client hotbar_select {"slot":1}
+client camera {"pos":[10.5,77,10.5],"yaw":180,"pitch":60}
+client look_at {"pos":[10.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute in minecraft:overworld if block 10 75 8 sophisticatedstorage:barrel unless data entity TestClient Inventory[{Slot:1b}]
+expect Test passed
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+client hotbar_select {"slot":5}
+client-step 20 use {"ticks":1}
+cmd execute if data block 8 75 8 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket"}]
+expect Test passed
+client hotbar_select {"slot":3}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 75 8 tankFluid.Member if data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."moddedmc:data"
+expect Test passed
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:name_tag"}
+client-step 20 slot_click {"slot":69,"button":0}
+client-step 20 slot_click {"slot":0,"button":0}
+client close_screen
+cmd execute if data block 10 75 8 Items[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{DimBank:31}}}] unless data entity TestClient Inventory[{Slot:6b}]
+expect Test passed
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:4b}].components."minecraft:custom_data"."moddedmc:data" unless data block 10 75 8 Items[0]
+expect Test passed
+cmd execute in minecraft:the_nether run fill 1 72 1 15 74 15 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run fill 1 75 1 15 82 15 minecraft:air
+cmd execute in minecraft:the_nether run fill 7 76 10 11 76 12 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run tp TestClient 8.5 75 5.5 0 23
+client wait_chunks
+client wait_position {"pos":[8.5,75,5.5],"tolerance":0.25}
+client hotbar_select {"slot":0}
+cmd execute in minecraft:the_nether run tp TestClient 8.5 77 10.5 180 60
+client wait_position {"pos":[8.5,77,10.5],"tolerance":0.25}
+client look_at {"pos":[8.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute in minecraft:the_nether if block 8 75 8 sophisticatedstorage:tank unless data entity TestClient Inventory[{Slot:0b}]
+expect Test passed
+client hotbar_select {"slot":2}
+cmd execute in minecraft:the_nether run tp TestClient 10.5 77 10.5 180 60
+client wait_position {"pos":[10.5,77,10.5],"tolerance":0.25}
+client look_at {"pos":[10.5,74.999,8.5]}
+client-step 20 use {"ticks":1}
+cmd execute in minecraft:the_nether if block 10 75 8 sophisticatedstorage:chest unless data entity TestClient Inventory[{Slot:2b}]
+expect Test passed
+cmd execute in minecraft:the_nether run tp TestClient 8.5 75 5.5 0 23
+client wait_position {"pos":[8.5,75,5.5],"tolerance":0.25}
+client look_at {"pos":[8.5,75.5,8.1]}
+client hotbar_select {"slot":3}
+client-step 24 use {"ticks":1}
+cmd execute in minecraft:the_nether if data block 8 75 8 tankFluid.Member unless data block 8 75 8 tankFluid.amount unless data entity TestClient Inventory[{Slot:3b}]
+expect Test passed
+cmd execute in minecraft:the_nether run tp TestClient 10.5 75 5.5 0 23
+client wait_position {"pos":[10.5,75,5.5],"tolerance":0.25}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+cmd execute in minecraft:the_nether if data block 10 75 8 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:4b}]
+expect Test passed
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+client-step 20 slot_click {"slot":0,"button":0}
+client-step 20 slot_click {"slot":69,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{DimBank:31}}}]
+expect Test passed
+cmd execute in minecraft:the_nether run tp TestClient 8.5 75 5.5 0 23
+client wait_position {"pos":[8.5,75,5.5],"tolerance":0.25}
+client look_at {"pos":[8.5,75.5,8.1]}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"1000 / 8000 mB minecraft:water"}
+client screenshot {"name":"nether-shared-tank-water"}
+client assert_no_render_errors
+client-step 20 slot_click {"slot":50,"button":0}
+client-step 20 slot_click {"slot":16,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 20 slot_click {"slot":50,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}]
+expect Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute in minecraft:overworld run tp TestClient 8.5 75 5.5 0 23
+client wait_chunks
+client wait_position {"pos":[8.5,75,5.5],"tolerance":0.25}
+client camera {"pos":[10.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[10.5,75.5,8.1]}
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/69/count","equals":5}
+client close_screen
+client camera {"pos":[8.5,75,5.5],"yaw":0,"pitch":23}
+client look_at {"pos":[8.5,75.5,8.1]}
+cmd item replace entity TestClient hotbar.7 with minecraft:bucket
+client hotbar_select {"slot":7}
+client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{DimBank:31}}}]
+expect Test passed
+client assert_no_render_errors
+client disconnect
+stop

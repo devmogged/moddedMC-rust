@@ -1,0 +1,43 @@
+name: Windows Agent
+
+# The desktop App already has a Windows job. This checks the root agent crate
+# on its own without building mods, the engine, or a release.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'agent/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/config.toml'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/windows-agent.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-agent-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  windows-agent:
+    name: Agent on Windows
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Clippy
+        shell: pwsh
+        run: |
+          cargo clippy --locked -p moddedmc-agent --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Agent Clippy failed' }
+      - name: Tests
+        shell: pwsh
+        run: |
+          cargo test --locked -p moddedmc-agent
+          if ($LASTEXITCODE -ne 0) { throw 'Agent tests failed' }

@@ -173,6 +173,7 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     leash_holder,
     ordered_to_sit,
     controlling_passenger,
+    can_spawn_falling_block,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -2588,9 +2589,6 @@ unsafe extern "C" fn configure_lifecycle(
 ) -> i32 {
     // SAFETY: staging and kind belong to the registration call.
     let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
-    if suppress & !abi::carrier_behavior::SUPPORTED != 0 {
-        return code::INVALID_DEFINITION;
-    }
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
@@ -2953,6 +2951,10 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
         (
             config.suppress & abi::carrier_behavior::WATER_TRAVEL != 0,
             native_flags::WATER_TRAVEL,
+        ),
+        (
+            config.suppress & abi::carrier_behavior::NON_CONTROLLING_MOB_RIDERS != 0,
+            native_flags::NON_CONTROLLING_MOB_RIDERS,
         ),
         (config.tick.is_some(), native_flags::TICK),
         (config.travel.is_some(), native_flags::TRAVEL),
@@ -3812,7 +3814,8 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
     if has_spawns {
         HAS_SPAWNS.store(true, Ordering::Release);
     }
-    *POOLS.write().unwrap_or_else(PoisonError::into_inner) = None;
+    *POOLS_BUILD.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    POOLS_SNAPSHOT.store(Arc::new(SpawnPoolSnapshot::default()));
 }
 
 unsafe extern "C" fn spawn(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
@@ -4316,15 +4319,71 @@ fn read_overrides(owner: &str) -> SpawnOverrides {
     }
 }
 
+const SPAWN_POOL_BIOME_SLOTS: usize = 256;
+const SPAWN_POOL_CATEGORY_SLOTS: usize = 8;
+
+type BiomeSpawnTable =
+    [[Option<Arc<[EmbedderSpawn]>>; SPAWN_POOL_CATEGORY_SLOTS]; SPAWN_POOL_BIOME_SLOTS];
+
+struct SpawnPoolSnapshot {
+    generation: Option<u64>,
+    biomes: Box<BiomeSpawnTable>,
+    overflow: rustc_hash::FxHashMap<(SpawnPoolKey, usize), Arc<[EmbedderSpawn]>>,
+}
+
+impl Default for SpawnPoolSnapshot {
+    fn default() -> Self {
+        Self {
+            generation: None,
+            biomes: Box::new(std::array::from_fn(|_| std::array::from_fn(|_| None))),
+            overflow: rustc_hash::FxHashMap::default(),
+        }
+    }
+}
+
+impl Clone for SpawnPoolSnapshot {
+    fn clone(&self) -> Self {
+        Self {
+            generation: self.generation,
+            biomes: self.biomes.clone(),
+            overflow: self.overflow.clone(),
+        }
+    }
+}
+
+impl SpawnPoolSnapshot {
+    fn get(&self, key: (SpawnPoolKey, usize)) -> Option<&Arc<[EmbedderSpawn]>> {
+        match key {
+            (SpawnPoolKey::Biome(biome_id), cat_id) if cat_id < SPAWN_POOL_CATEGORY_SLOTS => {
+                self.biomes[usize::from(biome_id)][cat_id].as_ref()
+            }
+            _ => self.overflow.get(&key),
+        }
+    }
+
+    fn insert(&mut self, key: (SpawnPoolKey, usize), value: Arc<[EmbedderSpawn]>) {
+        match key {
+            (SpawnPoolKey::Biome(biome_id), cat_id) if cat_id < SPAWN_POOL_CATEGORY_SLOTS => {
+                self.biomes[usize::from(biome_id)][cat_id] = Some(value);
+            }
+            _ => {
+                self.overflow.insert(key, value);
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct SpawnPools {
     generation: Option<u64>,
     overrides: BTreeMap<&'static str, SpawnOverrides>,
-    pools: HashMap<(SpawnPoolKey, usize), Arc<[EmbedderSpawn]>>,
+    snapshot: SpawnPoolSnapshot,
 }
 
-/// Own each generation's snapshots, so reloads release old pools after in-flight users finish.
-static POOLS: RwLock<Option<SpawnPools>> = RwLock::new(None);
+/// Lock-free read snapshot for natural spawner lookups; reloads swap in a fresh generation.
+static POOLS_SNAPSHOT: LazyLock<arc_swap::ArcSwap<SpawnPoolSnapshot>> =
+    LazyLock::new(|| arc_swap::ArcSwap::from_pointee(SpawnPoolSnapshot::default()));
+static POOLS_BUILD: Mutex<Option<SpawnPools>> = Mutex::new(None);
 static EMPTY_SPAWNS: LazyLock<Arc<[EmbedderSpawn]>> = LazyLock::new(|| Arc::from([]));
 
 fn spawn_generation() -> u64 {
@@ -4401,21 +4460,20 @@ fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[E
     }
     let generation = spawn_generation();
     let key = (pool.key(), category.id);
-    let cached = POOLS
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .as_ref()
-        .filter(|pools| pools.generation == Some(generation))
-        .and_then(|pools| pools.pools.get(&key))
-        .cloned();
-    if let Some(cached) = cached {
-        return cached;
+    let snapshot = POOLS_SNAPSHOT.load();
+    if snapshot.generation == Some(generation)
+        && let Some(cached) = snapshot.get(key)
+    {
+        return Arc::clone(cached);
     }
-    let mut pools = POOLS.write().unwrap_or_else(PoisonError::into_inner);
-    let pools = pools.get_or_insert_with(SpawnPools::default);
+    let mut guard = POOLS_BUILD.lock().unwrap_or_else(PoisonError::into_inner);
+    let pools = guard.get_or_insert_with(SpawnPools::default);
     if pools.generation != Some(generation) {
         pools.generation = Some(generation);
-        pools.pools.clear();
+        pools.snapshot = SpawnPoolSnapshot {
+            generation: Some(generation),
+            ..SpawnPoolSnapshot::default()
+        };
         pools.overrides.clear();
         for mob in types().values().filter(|mob| !mob.spawns.is_empty()) {
             pools
@@ -4424,55 +4482,55 @@ fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[E
                 .or_insert_with(|| read_overrides(mob.owner));
         }
     }
+    if let Some(cached) = pools.snapshot.get(key) {
+        return Arc::clone(cached);
+    }
     let overrides = &pools.overrides;
-    pools
-        .pools
-        .entry(key)
-        .or_insert_with(|| {
-            let types = types();
-            let entries = types
-                .values()
-                .flat_map(|mob| {
-                    mob.spawns
-                        .iter()
-                        .enumerate()
-                        .map(move |(index, spawn)| (mob, index, spawn))
-                })
-                .filter_map(|(mob, index, spawn)| {
-                    if spawn.category != category {
-                        return None;
-                    }
-                    let config = overrides.get(mob.owner).and_then(|config| {
-                        config.get(&format!("{}@{index}", mob.id)).or_else(|| {
-                            config
-                                .get(mob.id)
-                                .filter(|entry| entry.biomes.is_none() || mob.spawns.len() == 1)
-                        })
-                    });
-                    let (scope, weight, min_count, max_count) = config
-                        .and_then(|config| config.apply(spawn))
-                        .unwrap_or((&spawn.scope, spawn.weight, spawn.min_count, spawn.max_count));
-                    if weight == 0 || !pool.contains(spawn, scope) {
-                        return None;
-                    }
-                    Some(EmbedderSpawn {
-                        id: mob.id,
-                        index,
-                        carrier: mob.carrier,
-                        dimensions: mob.geometry.as_ref().map(|geometry| geometry.dimensions),
-                        category,
-                        location: location_ref(&spawn.location),
-                        weight,
-                        min_count,
-                        max_count,
-                        carrier_rules: spawn.carrier_rules,
-                        default_ground_placement: spawn.default_ground_placement,
-                    })
-                })
-                .collect::<Vec<_>>();
-            Arc::from(entries)
+    let types = types();
+    let entries = types
+        .values()
+        .flat_map(|mob| {
+            mob.spawns
+                .iter()
+                .enumerate()
+                .map(move |(index, spawn)| (mob, index, spawn))
         })
-        .clone()
+        .filter_map(|(mob, index, spawn)| {
+            if spawn.category != category {
+                return None;
+            }
+            let config = overrides.get(mob.owner).and_then(|config| {
+                config.get(&format!("{}@{index}", mob.id)).or_else(|| {
+                    config
+                        .get(mob.id)
+                        .filter(|entry| entry.biomes.is_none() || mob.spawns.len() == 1)
+                })
+            });
+            let (scope, weight, min_count, max_count) = config
+                .and_then(|config| config.apply(spawn))
+                .unwrap_or((&spawn.scope, spawn.weight, spawn.min_count, spawn.max_count));
+            if weight == 0 || !pool.contains(spawn, scope) {
+                return None;
+            }
+            Some(EmbedderSpawn {
+                id: mob.id,
+                index,
+                carrier: mob.carrier,
+                dimensions: mob.geometry.as_ref().map(|geometry| geometry.dimensions),
+                category,
+                location: location_ref(&spawn.location),
+                weight,
+                min_count,
+                max_count,
+                carrier_rules: spawn.carrier_rules,
+                default_ground_placement: spawn.default_ground_placement,
+            })
+        })
+        .collect::<Vec<_>>();
+    let built: Arc<[EmbedderSpawn]> = Arc::from(entries);
+    pools.snapshot.insert(key, Arc::clone(&built));
+    POOLS_SNAPSHOT.store(Arc::new(pools.snapshot.clone()));
+    built
 }
 
 fn valid_biomes(expression: &str) -> bool {
@@ -4562,6 +4620,49 @@ unsafe extern "C" fn spawn_pool_weight(
             .sum::<i64>()
 }
 
+static BIOME_FULL_IDS: OnceLock<std::sync::Mutex<HashMap<&'static str, &'static str>>> =
+    OnceLock::new();
+static VANILLA_SPAWN_WEIGHTS: OnceLock<[[std::sync::atomic::AtomicI32; 8]; 256]> = OnceLock::new();
+
+fn cached_biome_full_id(registry_id: &'static str) -> &'static str {
+    if registry_id.contains(':') {
+        return registry_id;
+    }
+    let map = BIOME_FULL_IDS.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(PoisonError::into_inner);
+    guard
+        .entry(registry_id)
+        .or_insert_with(|| Box::leak(full_id(registry_id).into_boxed_str()))
+}
+
+fn cached_vanilla_weight(biome: &'static Biome, category: &'static MobCategory) -> i32 {
+    let table = VANILLA_SPAWN_WEIGHTS.get_or_init(|| {
+        std::array::from_fn(|_| std::array::from_fn(|_| std::sync::atomic::AtomicI32::new(-1)))
+    });
+    let biome_idx = usize::from(biome.id);
+    let cat_idx = category.id;
+    if biome_idx < 256 && cat_idx < 8 {
+        let slot = &table[biome_idx][cat_idx];
+        let cached = slot.load(Ordering::Relaxed);
+        if cached >= 0 {
+            return cached;
+        }
+        let computed: i32 = pool(biome, category)
+            .iter()
+            .filter(|entry| entry.max_count > 0)
+            .map(|entry| entry.weight.max(0))
+            .sum();
+        slot.store(computed, Ordering::Relaxed);
+        computed
+    } else {
+        pool(biome, category)
+            .iter()
+            .filter(|entry| entry.max_count > 0)
+            .map(|entry| entry.weight.max(0))
+            .sum()
+    }
+}
+
 fn spawn_check(
     world: &Arc<World>,
     spawn: &EmbedderSpawn,
@@ -4586,12 +4687,8 @@ fn spawn_check(
     {
         return false;
     }
-    let name = full_id(biome.registry_id);
-    let vanilla_weight = pool(biome, spawn.category)
-        .iter()
-        .filter(|entry| entry.max_count > 0)
-        .map(|entry| entry.weight.max(0))
-        .sum();
+    let name = cached_biome_full_id(biome.registry_id);
+    let vanilla_weight = cached_vanilla_weight(biome, spawn.category);
     let check_data = abi::SpawnCheck {
         kind: Str::new(spawn.id.as_bytes()),
         position: abi::Pos {
@@ -4788,12 +4885,24 @@ unsafe extern "C" fn state(raw: EntityRef, out: Sink) -> bool {
     let Some(base) = (unsafe { entity(raw) }).filter(|b| registered_kind(*b).is_some()) else {
         return false;
     };
-    let bytes: Vec<u8> = match base.get_entity().get_custom_data(NAMESPACE, STATE_KEY) {
-        Some(NbtTag::ByteArray(bytes)) => bytes.iter().map(|&b| b as u8).collect(),
-        _ => Vec::new(),
-    };
-    // SAFETY: the sink is valid for this call.
-    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    let emitted = base
+        .get_entity()
+        .with_custom_data(NAMESPACE, STATE_KEY, |tag| {
+            let slice: &[u8] = match tag {
+                NbtTag::ByteArray(bytes) => {
+                    // SAFETY: `i8` and `u8` have identical size and alignment (1).
+                    unsafe { std::slice::from_raw_parts(bytes.as_ptr().cast::<u8>(), bytes.len()) }
+                }
+                _ => &[],
+            };
+            // SAFETY: the sink is valid for this call and copies synchronously.
+            unsafe { (out.put)(out.ctx, 0, Str::new(slice)) };
+        })
+        .is_some();
+    if !emitted {
+        // SAFETY: the sink is valid for this call.
+        unsafe { (out.put)(out.ctx, 0, Str::new(&[])) };
+    }
     true
 }
 
@@ -4805,9 +4914,24 @@ unsafe extern "C" fn set_state(raw: EntityRef, state: Str) -> bool {
     if bytes.len() > MAX_STATE_BYTES || registered_kind(base).is_none() {
         return false;
     }
+    let entity = base.get_entity();
+    let unchanged = entity
+        .with_custom_data(NAMESPACE, STATE_KEY, |tag| match tag {
+            NbtTag::ByteArray(existing) => {
+                // SAFETY: `i8` and `u8` have identical size and alignment (1).
+                let existing_u8 = unsafe {
+                    std::slice::from_raw_parts(existing.as_ptr().cast::<u8>(), existing.len())
+                };
+                existing_u8 == bytes
+            }
+            _ => false,
+        })
+        .unwrap_or(false);
+    if unchanged {
+        return true;
+    }
     let bytes: Box<[i8]> = bytes.iter().map(|&b| b as i8).collect();
-    base.get_entity()
-        .set_custom_data(NAMESPACE, STATE_KEY, NbtTag::ByteArray(bytes));
+    entity.set_custom_data_preserving_host_tag(NAMESPACE, STATE_KEY, NbtTag::ByteArray(bytes));
     true
 }
 
@@ -5546,9 +5670,63 @@ unsafe extern "C" fn apply_instant_effect(raw: EntityRef, effect: Str, amplifier
     living.apply_instant_effect(effect, amplifier, Some(1.0), None)
 }
 
+fn stateless_falling_state(state: u32) -> Option<pumpkin_data::BlockStateId> {
+    use pumpkin_data::BlockStateId;
+
+    let state = BlockStateId::from_runtime_id(state)?;
+    let block = state.to_state();
+    (!block.is_air()
+        && !block.is_liquid()
+        && (!block.has_block_entity() || pumpkin_data::content::is_lazy_entity(state)))
+    .then_some(state)
+}
+
+unsafe extern "C" fn can_spawn_falling_block(
+    raw: WorldRef,
+    state: u32,
+    source: *const abi::Pos,
+) -> bool {
+    use pumpkin_core::block::entities::content::ContentBlockEntity;
+
+    // SAFETY: the world and optional source position are borrowed until return.
+    let (Some(world), Some(state), source) = (
+        unsafe { world(raw) },
+        stateless_falling_state(state),
+        unsafe { source.as_ref() },
+    ) else {
+        return false;
+    };
+    let Some(pos) = source.copied().map(crate::content::block_pos) else {
+        return true;
+    };
+    if world.get_block_state_id_if_loaded(&pos) != Some(state) {
+        return false;
+    }
+    let Some(entity) = world.get_block_entity(&pos) else {
+        return true;
+    };
+    // A materialized lazy default is admissible only when it holds exactly
+    // its identity and coordinates. Real inventory, ticking and populated
+    // content records cannot be consumed by a state-only falling path.
+    let (Some(entry), Some(entity)) = (
+        pumpkin_data::content::state(state.as_u32()).filter(|entry| entry.lazy_entity),
+        entity.as_any().downcast_ref::<ContentBlockEntity>(),
+    ) else {
+        return false;
+    };
+    let Some(id) = entry.entity else {
+        return false;
+    };
+    let mut empty = NbtCompound::new();
+    empty.put_string("id", id.to_owned());
+    empty.put_int("x", pos.0.x);
+    empty.put_int("y", pos.0.y);
+    empty.put_int("z", pos.0.z);
+    entity.data_matches(&empty)
+}
+
 unsafe extern "C" fn spawn_falling_block(raw: WorldRef, position: Vec3, state: u32) -> i32 {
     use pumpkin_core::entity::{Entity, falling::FallingEntity};
-    use pumpkin_data::BlockStateId;
     use pumpkin_world::block::BlockStateCodec;
 
     // SAFETY: the world handle is borrowed.
@@ -5566,13 +5744,9 @@ unsafe extern "C" fn spawn_falling_block(raw: WorldRef, position: Vec3, state: u
     if !world.is_loaded(&BlockPos::floored_v(position)) {
         return -1;
     }
-    let Some(state) = BlockStateId::from_runtime_id(state) else {
+    let Some(state) = stateless_falling_state(state) else {
         return -1;
     };
-    let flags = state.to_state();
-    if flags.is_air() || flags.has_block_entity() || flags.is_liquid() {
-        return -1;
-    }
     let entity = Entity::new(world.clone(), position, &EntityType::FALLING_BLOCK);
     let id = entity.entity_id;
     let falling = FallingEntity::new(entity, state);

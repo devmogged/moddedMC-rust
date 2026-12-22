@@ -232,11 +232,11 @@ pub fn add_asset_archive(archive: Arc<crate::mmc_archive::MmcArchive>) {
 }
 
 pub fn close_archive_readers() {
-    let roots = ASSET_ROOTS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .all
-        .clone();
+    let roots = {
+        let mut guard = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.by_namespace = BTreeMap::new();
+        guard.all.clone()
+    };
     for root in roots {
         if let AssetRoot::Mmc(archive) = root {
             archive.close_reader();
@@ -498,6 +498,8 @@ pub struct StateAssets {
     pub multipart: bool,
     pub beacon_color: Option<u32>,
     pub glass_render: Option<GlassRender>,
+    /// Optional exact-state, client-only player movement geometry in bitwise box coordinates.
+    pub(crate) player_collision: Option<Box<[[u64; 6]]>>,
 }
 
 impl std::hash::Hash for StateAssets {
@@ -521,6 +523,7 @@ impl std::hash::Hash for StateAssets {
             multipart,
             beacon_color,
             glass_render,
+            player_collision,
         } = self;
         model.hash(state);
         rotating_model.hash(state);
@@ -540,6 +543,10 @@ impl std::hash::Hash for StateAssets {
         multipart.hash(state);
         beacon_color.hash(state);
         glass_render.hash(state);
+        if let Some(boxes) = player_collision {
+            "player_collision".hash(state);
+            boxes.hash(state);
+        }
     }
 }
 
@@ -1075,7 +1082,7 @@ fn write_model_report(
                     } else {
                         &visual.overflow_body
                     };
-                    variants.push((&*entry.properties, body));
+                    variants.push((entry.properties, body));
                 }
                 states.insert(&block.id, variants);
             }
@@ -1767,28 +1774,76 @@ fn build_pack(
             }
         }
         if let Some(first) = block.states.first().filter(|assets| assets.multipart) {
+            let first_model = fallbacks.get(&first.model).unwrap_or(&first.model);
             let (id, multipart) =
-                pack.multipart_item(namespace, path, &first.model, &block.model_tints)?;
+                pack.multipart_item(namespace, path, first_model, &block.model_tints)?;
             let position_tint = !block.model_tints.is_empty();
             if position_tint {
                 item_tints.insert(id.clone(), &block.model_tints);
             }
             let id = ModelId::from(id);
-            for state in registered.states {
-                let flags = multipart.as_ref().and_then(|parts| {
-                    let entry = pumpkin_data::content::state(state.id.as_u32())?;
-                    Some(parts.flags(&entry.properties))
-                });
+            let compatible = Pack::local_multipart_native(namespace, path);
+            let mut items = HashMap::<&str, ModelId>::new();
+            for (index, (state, assets)) in registered.states.iter().zip(&block.states).enumerate()
+            {
+                let (flags, native) = if let MultipartSource::Present(parts) = &multipart {
+                    pumpkin_data::content::state(state.id.as_u32()).map_or((None, false), |entry| {
+                        let native = compatible.iter().any(|(key, values)| {
+                            entry
+                                .properties
+                                .get(key)
+                                .is_some_and(|value| values.contains(value))
+                        });
+                        (Some(parts.flags(entry.properties)), native)
+                    })
+                } else {
+                    (None, false)
+                };
+                let use_fallback = multipart.use_registered_fallback(flags, native);
+                let (id, orientation) = if use_fallback {
+                    let model = fallbacks.get(&assets.model).unwrap_or(&assets.model);
+                    let selected = if matches!(multipart, MultipartSource::Absent)
+                        && model == first_model
+                    {
+                        id.clone()
+                    } else {
+                        match items.entry(model) {
+                            std::collections::hash_map::Entry::Occupied(entry) => {
+                                entry.into_mut().clone()
+                            }
+                            std::collections::hash_map::Entry::Vacant(entry) => {
+                                let item = format!("moddedmc/multipart/{path}/fallback_{index}");
+                                let id = format!("{namespace}:{item}");
+                                pack.tinted_item(
+                                    &format!("assets/{namespace}/items/{item}.json"),
+                                    model,
+                                    &block.model_tints,
+                                )?;
+                                if position_tint {
+                                    item_tints.insert(id.clone(), &block.model_tints);
+                                }
+                                entry.insert(ModelId::from(id)).clone()
+                            }
+                        }
+                    };
+                    (selected, blockstate_orientation(assets.x, assets.y))
+                } else {
+                    (id.clone(), [0.0, 0.0, 0.0, 1.0])
+                };
                 display_models.insert(
                     state.id.as_u32(),
                     OverlayModel {
-                        id: id.clone(),
-                        orientation: [0.0, 0.0, 0.0, 1.0],
+                        id,
+                        orientation,
                         bounded: true,
                         rescaled: false,
                         fixed_context: false,
                         static_display: false,
-                        selector: flags.map(OverlaySelector::Multipart),
+                        selector: if use_fallback {
+                            None
+                        } else {
+                            flags.map(OverlaySelector::Multipart)
+                        },
                         body: None,
                         position_tint,
                     },
@@ -2591,11 +2646,33 @@ struct LocalAssets {
     item_translations: bool,
     word_lists: BTreeSet<String>,
     equipment_overlays: bool,
+    fixed_tripwire_blocks: BTreeSet<String>,
+    dual_tool_wood_blocks: BTreeSet<String>,
+}
+
+type MultipartNativeValues = BTreeMap<String, BTreeSet<String>>;
+
+enum MultipartSource {
+    Present(content_multipart::Multipart),
+    Absent,
+    Invalid,
+}
+
+impl MultipartSource {
+    fn use_registered_fallback(&self, flags: Option<u64>, native: bool) -> bool {
+        match self {
+            Self::Present(_) => flags.is_some_and(|flags| flags == 0 || native),
+            Self::Absent => true,
+            Self::Invalid => false,
+        }
+    }
 }
 
 #[derive(Default)]
 struct Pack {
     files: BTreeMap<String, Vec<u8>>,
+    fixed_tripwire_blocks: BTreeSet<String>,
+    dual_tool_wood_blocks: BTreeSet<String>,
     jars: HashMap<String, Option<AssetJar>>,
     jar_namespaces: JarNamespaces,
     missing: bool,
@@ -2677,6 +2754,83 @@ fn cached_variant(
         .clone()
 }
 
+fn valid_texture_path(namespace: &str, texture: &str) -> bool {
+    texture.starts_with("textures/")
+        && std::path::Path::new(texture)
+            .extension()
+            .is_some_and(|ext| ext == "png")
+        && valid_model(&format!("{namespace}:{texture}"))
+}
+
+fn valid_declared_blocks(namespace: &str, paths: &BTreeSet<String>) -> bool {
+    paths.len() <= 256
+        && paths
+            .iter()
+            .all(|path| valid_model(&format!("{namespace}:{path}")))
+}
+
+/// Only registered native logical states with an explicitly reserved wire need the prediction override.
+fn record_fixed_tripwire(
+    states: &mut BTreeSet<u32>,
+    declared: bool,
+    entry: &pumpkin_data::content::StateEntry<'_>,
+) {
+    if declared
+        && entry.carrier.to_block() == &Block::TRIPWIRE
+        && entry.carrier.vanilla_view() != entry.carrier
+    {
+        states.insert(entry.state.id.as_u32());
+    }
+}
+
+fn registered_mining_material(block: &Block) -> HashSet<u16> {
+    pumpkin_data::content::mining_materials()
+        .filter_map(|(id, donor)| (donor == block.id.as_u16()).then_some(id))
+        .collect()
+}
+
+/// Registers client mining only where both the declared material and the physical template agree.
+/// Existing logical state IDs, wire carriers, and all server-side interaction checks stay unchanged.
+struct ChestMining {
+    registered: HashSet<u16>,
+    logical_states: Vec<u32>,
+}
+
+impl ChestMining {
+    fn new() -> Self {
+        Self {
+            registered: registered_mining_material(&Block::CHEST),
+            logical_states: Vec::new(),
+        }
+    }
+
+    fn record(&mut self, entry: &pumpkin_data::content::StateEntry<'_>) {
+        let carrier = entry.carrier.to_block();
+        let chest = Block::CHEST.default_state;
+        if self.registered.contains(&entry.block.id.as_u16())
+            && entry.physical_state.to_block() == &Block::CHEST
+            && entry.carrier.vanilla_view() != entry.carrier
+            && (carrier == &Block::TRIPWIRE
+                || carrier == &Block::SCULK_SENSOR
+                || carrier == &Block::CALIBRATED_SCULK_SENSOR)
+            && entry.state.hardness.to_bits() == chest.hardness.to_bits()
+            && entry.state.tool_required() == chest.tool_required()
+        {
+            self.logical_states.push(entry.state.id.as_u32());
+        }
+    }
+}
+
+/// A pack can move the same logical body between reserved wire families (including at a
+/// saved allocation). Bind its declared material to the wire actually issued to this state.
+fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
+    let donor = Block::STRIPPED_SPRUCE_WOOD.default_state;
+    entry.physical_state.to_block() == &Block::OAK_PLANKS
+        && entry.carrier.vanilla_view() != entry.carrier
+        && entry.state.hardness.to_bits() == donor.hardness.to_bits()
+        && entry.state.tool_required() == donor.tool_required()
+}
+
 type ShapeBoxes = Vec<[f64; 6]>;
 const FULL_CARRIER_BOX: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 const MAX_SHAPE_BOXES: usize = 32;
@@ -2685,33 +2839,57 @@ const MAX_SHAPE_BOXES: usize = 32;
 struct ShapeKey {
     outline: Vec<[u64; 6]>,
     collision: Vec<[u64; 6]>,
+    player_collision: Option<Vec<[u64; 6]>>,
+}
+
+pub fn shape_box_bits(b: pumpkin_util::math::boundingbox::BoundingBox) -> [u64; 6] {
+    [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
 }
 
 impl ShapeKey {
-    fn read(&mut self, state: &BlockState) -> bool {
-        let bits = |b: pumpkin_util::math::boundingbox::BoundingBox| {
-            [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z].map(f64::to_bits)
-        };
+    fn read(&mut self, state: &BlockState, player_collision: Option<&[[u64; 6]]>) -> bool {
         self.outline.clear();
         self.collision.clear();
+        self.player_collision = player_collision.map(<[_]>::to_vec);
         self.outline.extend(
             state
                 .get_block_selection_shapes()
                 .take(MAX_SHAPE_BOXES + 1)
-                .map(bits),
+                .map(shape_box_bits),
         );
         self.collision.extend(
             state
                 .get_block_collision_shapes()
                 .take(MAX_SHAPE_BOXES + 1)
-                .map(bits),
+                .map(shape_box_bits),
         );
-        self.outline.len() <= MAX_SHAPE_BOXES && self.collision.len() <= MAX_SHAPE_BOXES
+        self.outline.len() <= MAX_SHAPE_BOXES
+            && self.collision.len() <= MAX_SHAPE_BOXES
+            && player_collision.is_none_or(|shape| shape.len() <= MAX_SHAPE_BOXES)
     }
 
     fn is_full_cube(&self) -> bool {
         let full = FULL_CARRIER_BOX.map(f64::to_bits);
-        self.outline.as_slice() == [full] && self.collision.as_slice() == [full]
+        self.outline.as_slice() == [full]
+            && self.collision.as_slice() == [full]
+            && self.player_collision.is_none()
+    }
+
+    fn catalog_index(
+        &self,
+        indices: &mut HashMap<Self, Option<usize>>,
+        shapes: &mut Vec<Value>,
+    ) -> Option<usize> {
+        if let Some(&index) = indices.get(self) {
+            return index;
+        }
+        let index = self.catalog_entry().map(|shape| {
+            let index = shapes.len();
+            shapes.push(shape);
+            index
+        });
+        indices.insert(self.clone(), index);
+        index
     }
 
     fn catalog_entry(&self) -> Option<Value> {
@@ -2722,15 +2900,57 @@ impl ShapeKey {
         };
         let outline = boxes(&self.outline);
         let collision = boxes(&self.collision);
+        let player_collision = self.player_collision.as_deref().map(boxes);
         outline
             .iter()
             .chain(&collision)
+            .chain(player_collision.iter().flatten())
             .all(|b| {
                 b.iter().all(|c| c.is_finite() && (-1.0..=2.0).contains(c))
                     && (0..3).all(|i| b[i] < b[i + 3])
             })
-            .then(|| json!({ "outline": outline, "collision": collision }))
+            .then(|| {
+                let mut definition = json!({ "outline": outline, "collision": collision });
+                if let Some(player_collision) = player_collision {
+                    definition["player_collision"] = json!(player_collision);
+                }
+                definition
+            })
     }
+}
+
+#[test]
+fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
+    let full = FULL_CARRIER_BOX.map(f64::to_bits);
+    let seat = [0.0f64, 0.0, 0.0, 1.0, 3.0 / 16.0, 1.0].map(f64::to_bits);
+    let base = ShapeKey {
+        outline: vec![full],
+        collision: vec![full],
+        player_collision: None,
+    };
+    let mut thinner = base.clone();
+    thinner.player_collision = Some(vec![seat]);
+    let mut pass_through = base.clone();
+    pass_through.player_collision = Some(Vec::new());
+    let mut indices = HashMap::new();
+    let mut definitions = Vec::new();
+    assert_eq!(base.catalog_index(&mut indices, &mut definitions), Some(0));
+    assert_eq!(
+        thinner.catalog_index(&mut indices, &mut definitions),
+        Some(1)
+    );
+    assert_eq!(
+        pass_through.catalog_index(&mut indices, &mut definitions),
+        Some(2)
+    );
+    assert_eq!(base.catalog_index(&mut indices, &mut definitions), Some(0));
+    assert!(definitions[0].get("player_collision").is_none());
+    assert_eq!(definitions[1]["collision"], definitions[0]["collision"]);
+    assert_eq!(definitions[1]["outline"], definitions[0]["outline"]);
+    assert_eq!(definitions[1]["player_collision"][0][4], json!(3.0 / 16.0));
+    assert_eq!(definitions[2]["player_collision"], json!([]));
+    assert!(base.is_full_cube());
+    assert!(!thinner.is_full_cube());
 }
 
 #[derive(Debug, PartialEq, serde::Serialize)]
@@ -2747,14 +2967,14 @@ struct CarrierShapeCatalog {
 }
 
 impl CarrierShapeCatalog {
-    fn record_full_cube(&mut self, entry: &pumpkin_data::content::StateEntry) {
+    fn record_full_cube(&mut self, entry: &pumpkin_data::content::StateEntry<'_>) {
         let boxes = |shape: &[pumpkin_util::math::boundingbox::BoundingBox]| {
             shape
                 .iter()
                 .map(|b| [b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z])
                 .collect::<ShapeBoxes>()
         };
-        let collision = boxes(&entry.shape);
+        let collision = boxes(entry.shape);
         let explicit = entry
             .outline_shape
             .as_ref()
@@ -3293,24 +3513,74 @@ impl Pack {
         Ok(Some(ids))
     }
 
+    /// A port may retain its existing model for an explicitly declared
+    /// native state value that the installed release cannot represent.
+    fn local_multipart_native(namespace: &str, path: &str) -> MultipartNativeValues {
+        let key = format!("assets/{namespace}/moddedmc/multipart_native.json");
+        let Some(asset) = shipped_asset(&key) else {
+            return BTreeMap::new();
+        };
+        let Some(mut data) = read_shipped_asset(&asset)
+            .filter(|bytes| bytes.len() <= 16_384)
+            .and_then(|bytes| {
+                serde_json::from_slice::<BTreeMap<String, MultipartNativeValues>>(&bytes).ok()
+            })
+            .filter(|data| data.len() <= 32)
+        else {
+            tracing::warn!("moddedmc: invalid local multipart states {key}");
+            return BTreeMap::new();
+        };
+        let Some(states) = data.remove(path) else {
+            return BTreeMap::new();
+        };
+        let plain = |value: &str| {
+            (1..=40).contains(&value.len())
+                && value.bytes().all(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || matches!(byte, b'_' | b'-')
+                })
+        };
+        if states.len() <= 8
+            && states.iter().all(|(key, values)| {
+                plain(key)
+                    && (1..=32).contains(&values.len())
+                    && values.iter().all(|value| plain(value))
+            })
+        {
+            states
+        } else {
+            tracing::warn!("moddedmc: invalid local multipart selectors for {namespace}:{path}");
+            BTreeMap::new()
+        }
+    }
+
     fn multipart_item(
         &mut self,
         namespace: &str,
         path: &str,
         fallback: &str,
         tints: &BTreeMap<u8, ModelTint>,
-    ) -> io::Result<(String, Option<content_multipart::Multipart>)> {
+    ) -> io::Result<(String, MultipartSource)> {
         let key = format!("assets/{namespace}/blockstates/{path}.json");
         let model_path = format!("moddedmc/multipart/{path}");
         let item_path = format!("assets/{namespace}/items/{model_path}.json");
         let id = format!("{namespace}:{model_path}");
-        let Some(multipart) = self
-            .asset(namespace, &key)
-            .and_then(|bytes| content_multipart::Multipart::read(&bytes))
-        else {
+        let raw = self.asset(namespace, &key);
+        let Some(multipart) = raw.as_deref().and_then(content_multipart::Multipart::read) else {
             self.missing = true;
             self.tinted_item(&item_path, fallback, tints)?;
-            return Ok((id, None));
+            let absent = raw.is_none()
+                && !self.has_jar(namespace)
+                && !damaged_jar(namespace, &self.jar_namespaces);
+            return Ok((
+                id,
+                if absent {
+                    MultipartSource::Absent
+                } else {
+                    MultipartSource::Invalid
+                },
+            ));
         };
         let mut oriented = Vec::with_capacity(multipart.parts.len());
         for (index, part) in multipart.parts.iter().enumerate() {
@@ -3341,7 +3611,7 @@ impl Pack {
             &item_path,
             &content_multipart::item_model(&oriented, &tint_layers(tints)),
         )?;
-        Ok((id, Some(multipart)))
+        Ok((id, MultipartSource::Present(multipart)))
     }
 
     fn oriented_pane_model(&mut self, original: &str, y: i32) -> Option<Value> {
@@ -3858,19 +4128,17 @@ impl Pack {
             item_translations,
             word_lists,
             equipment_overlays,
+            fixed_tripwire_blocks,
+            dual_tool_wood_blocks,
         }) = serde_json::from_slice(&bytes)
         else {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
         };
-        let valid_texture = |texture: &str| {
-            texture.starts_with("textures/")
-                && std::path::Path::new(texture)
-                    .extension()
-                    .is_some_and(|ext| ext == "png")
-                && valid_model(&format!("{namespace}:{texture}"))
-        };
-        if textures.len() > 2048
+        let valid_texture = |path: &str| valid_texture_path(namespace, path);
+        if !valid_declared_blocks(namespace, &fixed_tripwire_blocks)
+            || !valid_declared_blocks(namespace, &dual_tool_wood_blocks)
+            || textures.len() > 2048
             || texture_aliases.len() > 256
             || legacy_signs.len() > 64
             || legacy_signs
@@ -3904,6 +4172,11 @@ impl Pack {
             tracing::warn!("moddedmc: invalid local client assets {path}");
             return;
         }
+        let scoped = |path: String| format!("{namespace}:{path}");
+        self.fixed_tripwire_blocks
+            .extend(fixed_tripwire_blocks.into_iter().map(scoped));
+        self.dual_tool_wood_blocks
+            .extend(dual_tool_wood_blocks.into_iter().map(scoped));
         // Only derive keys for items this namespace actually registered. The
         // separate cap on arbitrary translation keys still applies above.
         if item_translations {
@@ -5188,7 +5461,11 @@ impl Pack {
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
+        let mut chest_mining = ChestMining::new();
+        let wood_materials = registered_mining_material(&Block::STRIPPED_SPRUCE_WOOD);
+        let mut wood_mining = BTreeMap::new();
         let mut hidden_carriers = BTreeMap::new();
+        let mut fixed_tripwire_states = BTreeSet::new();
         let mut logical_shapes = Vec::new();
         let mut logical_shape_indices = HashMap::new();
         let mut shape_key = ShapeKey::default();
@@ -5198,6 +5475,9 @@ impl Pack {
             .iter()
             .filter_map(|assets| Some((Block::from_name(&assets.id)?, assets)))
         {
+            let fixed_wire = self.fixed_tripwire_blocks.contains(&assets.id);
+            let dual_tool_wood = self.dual_tool_wood_blocks.contains(&assets.id)
+                && wood_materials.contains(&block.id.as_u16());
             for (state, assets) in block.states.iter().zip(&assets.states) {
                 let Some(entry) = pumpkin_data::content::state(state.id.as_u32()) else {
                     continue;
@@ -5223,7 +5503,13 @@ impl Pack {
                 // Comparator output uses daylight detectors as wire carriers. Their stock
                 // six-sixteenths height is not the native block's selection or collision shape.
                 let comparator_carrier = entry.carrier.to_block() == &Block::DAYLIGHT_DETECTOR;
-                if !full_cube && !non_cube && !door && !assets.multipart && !comparator_carrier {
+                if !full_cube
+                    && !non_cube
+                    && !door
+                    && !assets.multipart
+                    && !comparator_carrier
+                    && assets.player_collision.is_none()
+                {
                     continue;
                 }
                 if !assets.multipart && pumpkin_data::content::fluid_at_state(state.id).is_some() {
@@ -5231,25 +5517,21 @@ impl Pack {
                     continue;
                 }
                 if full_cube {
-                    shapes.record_full_cube(entry);
+                    shapes.record_full_cube(&entry);
                 }
-                if !shape_key.read(state)
+                if !shape_key.read(state, assets.player_collision.as_deref())
                     || (!comparator_carrier && !non_cube && shape_key.is_full_cube())
                 {
                     continue;
                 }
-                let index = if let Some(&index) = logical_shape_indices.get(&shape_key) {
-                    index
-                } else {
-                    let index = shape_key.catalog_entry().map(|shape| {
-                        let index = logical_shapes.len();
-                        logical_shapes.push(shape);
-                        index
-                    });
-                    logical_shape_indices.insert(shape_key.clone(), index);
-                    index
-                };
+                let index =
+                    shape_key.catalog_index(&mut logical_shape_indices, &mut logical_shapes);
                 if let Some(index) = index {
+                    record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
+                    chest_mining.record(&entry);
+                    if dual_tool_wood && dual_tool_wood_wire(&entry) {
+                        wood_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
+                    }
                     logical_states.insert(
                         state.id.as_u32(),
                         [usize::from(entry.carrier.as_u16()), index],
@@ -5264,10 +5546,21 @@ impl Pack {
                     "shapes": logical_shapes,
                     "states": logical_states,
                     "hidden_carriers": hidden_carriers,
+                    "fixed_tripwire": fixed_tripwire_states,
+                    "chest_mining": chest_mining.logical_states,
+                    "dual_tool_wood_mining": wood_mining,
                 }),
             )?;
         }
         self.write_carrier_shapes(shapes)?;
+        self.write_carrier_overlays(dark_carriers, liquids)
+    }
+
+    fn write_carrier_overlays(
+        &mut self,
+        dark_carriers: BTreeSet<u16>,
+        mut liquids: Vec<u16>,
+    ) -> io::Result<()> {
         if !dark_carriers.is_empty() {
             self.json(
                 "assets/moddedmc/moddedmc/dark_carriers.json",
@@ -6139,6 +6432,22 @@ fn select_jar(
         }
     }
     None
+}
+
+#[test]
+fn multipart_registered_fallback_leaves_unknown_or_broken_assets_unchanged() -> io::Result<()> {
+    let present = content_multipart::Multipart::read(
+        br#"{"multipart":[{"apply":{"model":"demo:block/core"}}]}"#,
+    )
+    .map(MultipartSource::Present)
+    .ok_or_else(|| io::Error::other("valid multipart"))?;
+    assert!(present.use_registered_fallback(Some(0), false));
+    assert!(!present.use_registered_fallback(Some(1), false));
+    assert!(present.use_registered_fallback(Some(1), true));
+    assert!(!present.use_registered_fallback(None, true));
+    assert!(MultipartSource::Absent.use_registered_fallback(None, false));
+    assert!(!MultipartSource::Invalid.use_registered_fallback(None, false));
+    Ok(())
 }
 
 #[test]

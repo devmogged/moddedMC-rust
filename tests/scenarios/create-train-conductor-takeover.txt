@@ -1,0 +1,149 @@
+# Create 6.0.10: a physical driver pauses a paid schedule; the actual seated conductor resumes it.
+mods target\mods\create.mmc
+start
+expect registered content block create:track_station
+botstart tester
+wait 3
+expect \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2451.5 102 2447.5 90 35
+wait 6
+cmd fill 2434 100 2445 2459 108 2455 minecraft:air
+cmd fill 2434 99 2445 2459 99 2455 minecraft:stone
+cmd item replace entity tester weapon.mainhand with create:track 32
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 99 2449 up
+wait 0.5
+cmd tp tester 2437.5 101 2447.5 90 35
+wait 1
+bot use 2436 99 2449 up
+wait 0.5
+bot use 2436 100 2449
+wait 0.5
+cmd tp tester 2454.5 101 2447.5 90 35
+wait 1
+bot use 2456 100 2449
+wait 1
+cmd railway 2448 100 2449
+wait 0.5
+expect Create railway: Graphs=1 Nodes=3 DirectedEdges=4
+
+cmd tp tester 2440.5 101 2447.5 90 35
+cmd item replace entity tester weapon.mainhand with create:track_station
+wait 0.75
+bot use 2439 100 2449
+wait 0.5
+bot use 2440 99 2450
+wait 0.5
+cmd station 2440 100 2450
+wait 0.5
+expect Track Station targets 2439 100 2449 Connected
+cmd tp tester 2451.5 101 2447.5 90 35
+wait 0.75
+bot use 2449 100 2449
+wait 0.5
+bot use 2451 99 2450
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use 2451 100 2450
+wait 0.5
+cmd station 2451 100 2450
+wait 0.5
+expect Track Station targets 2449 100 2449 Connected .* Assembling$
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.5
+bot use 2450 100 2449
+wait 0.5
+cmd setblock 2450 102 2449 create:controls[facing=east,open=false,waterlogged=false]
+cmd setblock 2451 101 2449 minecraft:oak_planks
+cmd setblock 2451 102 2449 create:red_seat
+await-cmd 8 \bconductor_seat_ready$ && execute if block 2451 102 2449 create:red_seat run say conductor_seat_ready
+# The stock native NoAI path also suppresses gravity. Let the real pig fall
+# onto the seat, then require the actual carrier before assembling.
+cmd summon minecraft:pig 2451.5 104.5 2449.5 {PersistenceRequired:1b,Tags:["TrainConductor"]}
+await-cmd 10 \bvanilla_conductor_seated$ && execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say vanilla_conductor_seated
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.5
+# Glue the structural plank to the controls. Clicking the occupied seat
+# with glue would perform its normal seat interaction and displace the pig.
+bot use 2451 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+wait 0.5
+await-cmd 8 \bconductor_carriage_glued$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.75] run say conductor_carriage_glued
+await-cmd 8 \bconductor_still_on_original_seat$ && execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say conductor_still_on_original_seat
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+wait 0.5
+cmd station 2451 100 2450
+wait 0.5
+expect Track Station targets 2449 100 2449 Connected .* Docked Carriages=1 WheelPoints=2$
+
+bot input none
+cmd gamemode survival tester
+cmd recipe give tester create:crafting/kinetics/schedule
+wait 0.5
+expect Unlocked 1 recipe
+cmd tp tester 2440.5 101 2451.5 180 35
+cmd item replace entity tester weapon.mainhand with create:schedule 1
+wait 0.75
+bot use 2440 100 2450
+wait 0.5
+expect Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+wait 0.75
+bot use 2451 100 2450
+wait 0.5
+expect One-way schedule
+cmd clear tester create:schedule 0
+wait 0.5
+expect No items were found
+cmd tp tester 2450.5 101 2451.5 180 0
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+bot look-at 2450.5 102.5 2449.5
+bot use-item main
+await 8 Drive with W/S
+bot expect riding minecraft:item_display
+await 8 \[bot\] expect riding ok minecraft:item_display
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$ && station 2451 100 2450
+bot input sneak
+# Stock train controls deliver the actual dismount asynchronously.
+wait 0.5
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$ && station 2451 100 2450
+await-cmd 8 \bcold_train_conductor_still_seated$ && execute as @e[type=minecraft:pig,tag=TrainConductor] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:train_seat":{active:1b}}}] run say cold_train_conductor_still_seated
+cmd summon minecraft:pig 2452.5 101 2452.5 {NoAI:1b,Tags:["NotConductor"]}
+bot use-entity pig 2452.5 101 2452.5 main
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Schedule paused for manual control$ && station 2451 100 2450
+bot use-entity pig 2451.5 102.5 2449.5 main
+await 8 Train Schedule resumed
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot input sneak
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+# Reclaim into the player's actual inventory; no indirect pickup off the station.
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2440 100 2450
+await-cmd 8 \bsingle_reclaimed_itinerary$ && execute unless entity @e[type=minecraft:item,x=2440.5,y=101,z=2450.5,distance=..5,nbt={Item:{id:"create:schedule"}}] run say single_reclaimed_itinerary
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

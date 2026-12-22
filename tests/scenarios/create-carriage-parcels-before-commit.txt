@@ -1,0 +1,38 @@
+# Cut the first real receiver transfer on a manually driven train, not schedule installation.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+steps create-track-and-bogey
+steps create-carriage-paid-parcels
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:air
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot quit
+stop
+start-crash host_before_transfer_commit
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot hotbar 7
+bot input none
+bot use 2451 100 2450
+await 12 Drive with W/S
+bot input forward
+await-crash 25
+expect injected process termination at host_before_transfer_commit
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 \bfirst_receiver_checked$ && execute if loaded 2450 102 2452 unless data block 2450 102 2452 Items[0] unless data block 2449 102 2452 Items[0] if block 2450 103 2452 minecraft:oak_slab[waterlogged=false] run say first_receiver_checked
+# The parcel cutoff retains the water bucket at that first frozen observation.
+# On the separate player-driven recovery trip it can now genuinely wet a slab.
+cmd fill 2440 103 2452 2449 103 2452 minecraft:oak_slab[type=bottom,waterlogged=false]
+steps create-carriage-parcel-recover
+await-cmd 8 \bexact_restored_private_payment$ && execute if data block 2440 102 2451 {Items:[{Slot:4b,id:"minecraft:copper_ingot",count:17,components:{"minecraft:custom_data":{TrainParcel:71}}}]} if data block 2440 104 2450 {Items:[{Slot:1b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{OtherParcel:84}}}]} unless data block 2440 104 2450 Items[{Slot:0b}] run say exact_restored_private_payment
+steps create-carriage-bucket-cold
+bot quit
+stop
+reject-log (?i)panicked|trapped|malformed durable|could not save|\[bot\] error:

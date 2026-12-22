@@ -1,0 +1,179 @@
+# Pinned 3.2.1: a real ghost water sample becomes a metered processing input;
+# the native Autocrafter fills an adjacent cauldron only after it accepts a full bucket.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 2156 2148 2171 2162
+await-cmd 40 ^Test passed$ && execute if loaded 2160 100 2152 if loaded 2162 100 2152
+cmd fill 2156 99 2148 2171 99 2160 minecraft:stone
+cmd fill 2156 100 2148 2171 105 2160 minecraft:air
+cmd setblock 2160 100 2152 refinedstorage:creative_controller
+cmd setblock 2159 100 2152 refinedstorage:64b_fluid_storage_block
+cmd data merge block 2159 100 2152 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:999L}]}}
+cmd setblock 2160 100 2153 refinedstorage:pattern_grid
+cmd setblock 2160 100 2151 refinedstorage:1k_storage_block
+cmd setblock 2161 100 2152 refinedstorage:autocrafter[facing=east]
+cmd setblock 2161 100 2151 refinedstorage:importer[facing=east]
+cmd setblock 2162 100 2151 minecraft:barrel
+# An occupied facing cell must not swallow the task's paid fluid.
+cmd setblock 2162 100 2152 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2160.5 100 2155.5 180 0
+await 10 \[bot\] teleported to .*2160\.5.*2155\.5
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+cmd item replace entity tester hotbar.2 with minecraft:water_bucket
+bot hotbar 0
+bot use 2160 100 2153
+wait 0.5
+bot inventory-click 48 left
+wait 0.4
+bot inventory-click 44 left
+wait 0.4
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 44 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot inventory-click 9 left
+wait 0.3
+bot inventory-click 83 left
+wait 0.3
+bot expect slot 0 minecraft:water_bucket 1
+bot expect slot 9 minecraft:water_bucket 1
+# An empty-cursor normal click edits, rather than deleting, this actual input.
+# Step drafts are local to the menu until Set amount; the ghost never spends the sample.
+bot inventory-click 0 left
+wait 0.4
+bot expect slot 4 minecraft:water_bucket 1
+# One bucket +64 clamps at the release's 64-bucket pattern limit.
+bot inventory-click 8 left
+wait 0.4
+bot inventory-click 49 left
+await-cmd 8 following block data: 5184000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
+bot inventory-click 0 left
+wait 0.4
+bot inventory-click 2 left
+wait 0.4
+# A concurrent replacement after the amount view opened wins; its 1.5-bucket
+# sample must not be overwritten by the stale draft of 63 buckets.
+cmd data modify block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount set value 121500L
+bot inventory-click 49 left
+wait 0.4
+await-cmd 8 following block data: 121500L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
+bot inventory-close
+bot use 2160 100 2153
+wait 0.4
+# Shift with the empty cursor must clear only that ghost without touching
+# either physical sample or the output; a normal empty click opens instead.
+bot inventory-click 0 shift-left
+await-cmd 8 ^Test passed$ && execute unless data block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount if data block 2160 100 2153 refinedstorage_processing_editor.outputs[{id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}]
+# Toggle from item back to fluid selection and copy the real water bucket again.
+bot inventory-click 44 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.3
+bot inventory-click 82 left
+wait 0.3
+bot inventory-click 0 left
+wait 0.4
+bot inventory-click 6 left
+wait 0.4
+await-cmd 8 following block data: 81000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
+bot inventory-click 49 left
+await-cmd 8 following block data: 162000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
+bot inventory-click 0 left
+wait 0.4
+bot inventory-click 2 left
+wait 0.4
+bot inventory-click 49 left
+await-cmd 8 following block data: 81000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
+bot inventory-close
+await-cmd 8 following block data: 81000L$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].amount
+await-cmd 8 following block data: "refinedstorage:fluid"$ && data get block 2160 100 2153 refinedstorage_processing_editor.inputs[0].resource.type
+await-cmd 8 following block data: "minecraft:water_bucket"$ && data get block 2160 100 2153 refinedstorage_processing_editor.outputs[0].id
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket"}].count
+await-cmd 8 following entity data: 1$ && data get entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket"}].count
+# Remove the fixture-only samples so neither can counterfeit the job's output.
+cmd item replace entity tester hotbar.1 with minecraft:air
+cmd item replace entity tester hotbar.2 with minecraft:air
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern 1
+wait 0.4
+bot use 2160 100 2153
+await 8 Refined Storage processing Pattern encoded
+bot use 2161 100 2152
+await 8 Autocrafter Pattern installed
+bot use 2161 100 2152
+wait 0.4
+bot expect slot 0 minecraft:water_bucket 1
+# Original third mode switch from Never: lock until the physical output is received.
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+await-cmd 8 following block data: 3$ && data get block 2161 100 2152 refinedstorage_autocrafting.lm
+bot inventory-click 0 left
+await 8 Missing resources for this craft
+bot inventory-close
+await-cmd 8 following block data: 999L$ && data get block 2159 100 2152 refinedstorage_storage_block.fluids[0].amount
+cmd data merge block 2159 100 2152 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+bot use 2161 100 2152
+wait 0.4
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 8 following block data: 1000L$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0].amount
+await-cmd 8 ^Test passed$ && execute if block 2162 100 2152 minecraft:stone unless data block 2159 100 2152 refinedstorage_storage_block.fluids[0]
+bot quit
+stop
+
+start
+cmd forceload add 2156 2148 2171 2162
+await-cmd 30 following block data: 1000L$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0].amount
+cmd setblock 2162 100 2152 minecraft:cauldron
+await-cmd 15 ^Test passed$ && execute if block 2162 100 2152 minecraft:water_cauldron[level=3] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0]
+await-cmd 8 following block data: 1b$ && data get block 2161 100 2152 refinedstorage_autocrafting.locked
+stop
+start
+await-cmd 20 ^Test passed$ && execute if block 2162 100 2152 minecraft:water_cauldron[level=3] if data block 2161 100 2152 refinedstorage_autocrafting{locked:1b,lm:3} if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2161.5 100 2150.5 0 0
+await 10 \[bot\] teleported to .*2161\.5.*2150\.5
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+wait 0.4
+bot hotbar 0
+bot use 2162 100 2152
+await-cmd 8 following entity data: "minecraft:water_bucket"$ && data get entity tester Inventory[{Slot:0b}].id
+bot expect slot 36 minecraft:water_bucket 1
+await-cmd 8 ^Test passed$ && execute if block 2162 100 2152 minecraft:cauldron
+# A real importer brings the bucket the player made back from the machine's output barrel.
+bot use 2162 100 2151
+await 8 block.barrel.open
+bot expect slot 54 minecraft:water_bucket 1
+bot inventory-click 54 left
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:water_bucket"}]
+wait 0.4
+bot expect cursor minecraft:water_bucket 1
+bot inventory-click 0 left
+await-cmd 15 following block data: 1L$ && data get block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"}}].amount
+bot expect cursor minecraft:air 0
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:water_bucket"}]
+bot inventory-close
+await-cmd 15 following block data: \[\]$ && data get block 2161 100 2152 refinedstorage_autocrafting.tasks
+await-cmd 8 following block data: 1L$ && data get block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:water_bucket"}}].amount
+await-cmd 8 ^Test passed$ && execute if block 2162 100 2152 minecraft:cauldron unless data block 2159 100 2152 refinedstorage_storage_block.fluids[0]
+await-cmd 12 following block data: 0b$ && data get block 2161 100 2152 refinedstorage_autocrafting.locked
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

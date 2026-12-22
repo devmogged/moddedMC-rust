@@ -25,13 +25,17 @@ use crate::{
 pub(crate) const MAX_MENU_SLOTS: usize = 54;
 // Two 180-slot cells with ten upgrades require nine pages.
 pub(crate) const PAIR_PAGE_OFFSET: u64 = 16;
-pub(crate) const ID_STRIDE: u64 = PAIR_PAGE_OFFSET * 2;
+// The virtual partition needs an independent immutable menu layout.
+pub(crate) const COMPRESSION_OFFSET: u64 = PAIR_PAGE_OFFSET * 2;
+pub(crate) const ID_STRIDE: u64 = COMPRESSION_OFFSET * 2;
 pub(crate) const TANK_PAGE: u64 = ID_STRIDE - 1;
 const ITEMS_PER_PAGE: usize = 45;
 const NEXT_SLOT: usize = MAX_MENU_SLOTS - 1;
 const SORT_TAG: u64 = 1 << 63;
 const ORDER_TAG: u64 = 1 << 62;
 const FILTER_TAG: u64 = 1 << 61;
+// Beyond the compressed slot actions (1..=54), distinct from its Memory control.
+const UPGRADE_FILTER_TAG: u64 = 63 << 58;
 
 #[derive(Clone, Copy)]
 enum ControlAction {
@@ -39,6 +43,7 @@ enum ControlAction {
     Sort,
     ChangeOrder,
     EditFilters,
+    EditUpgradeFilters,
 }
 
 #[derive(Clone, Copy)]
@@ -197,15 +202,42 @@ impl Page {
         })
     }
 
+    pub(crate) fn next_control(self, pos: Pos) -> Option<Control> {
+        (self.count() > 1).then(|| Control {
+            slot: NEXT_SLOT as u8,
+            tag: pack_position(pos),
+        })
+    }
+
+    pub(crate) fn compression_memory_control(self, pos: Pos) -> Option<Control> {
+        Some(Control {
+            slot: self.filter_slot()? as u8,
+            tag: pack_position(pos) ^ FILTER_TAG,
+        })
+    }
+
+    pub(crate) fn compression_filter_control(self, pos: Pos) -> Option<Control> {
+        Some(Control {
+            slot: self.sort_slot()? as u8,
+            tag: pack_position(pos) ^ UPGRADE_FILTER_TAG,
+        })
+    }
+
+    pub(crate) fn set_compression_controls(self, stacks: &mut [Option<Vec<u8>>]) -> Option<()> {
+        if let Some(slot) = self.sort_slot() {
+            stacks[slot - 1..=slot].fill(None);
+            stacks[slot] = Some(control_stack("minecraft:book", "Upgrade Settings")?);
+        }
+        if let Some(slot) = self.filter_slot() {
+            stacks[slot] = Some(control_stack("minecraft:redstone", "Slot Memory Settings")?);
+        }
+        Some(())
+    }
+
     pub(crate) fn controls(self, pos: Pos) -> Vec<Control> {
         let tag = pack_position(pos);
         let mut controls = Vec::with_capacity(4);
-        if self.count() > 1 {
-            controls.push(Control {
-                slot: NEXT_SLOT as u8,
-                tag,
-            });
-        }
+        controls.extend(self.next_control(pos));
         if let Some(slot) = self.sort_slot() {
             controls.push(Control {
                 slot: slot as u8,
@@ -263,6 +295,93 @@ static HAS_REQUESTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 type Refreshes = HashMap<usize, HashSet<Pos>>;
 static REFRESHES: LazyLock<Mutex<Refreshes>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_REFRESHES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+type ModeChanges = HashMap<usize, HashMap<[u8; 16], crate::View>>;
+static MODE_CHANGES: LazyLock<Mutex<ModeChanges>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static HAS_MODE_CHANGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn schedule_view_mode(world: World<'_>, player: [u8; 16], old: crate::View) {
+    if let Ok(mut changes) = MODE_CHANGES.lock() {
+        changes.entry(world.id()).or_default().insert(player, old);
+        HAS_MODE_CHANGES.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// Keep the actor's old view alive only until the controlled mode switch.
+/// Stale edits still fail the exact View check in change_inventory.
+pub(crate) fn switching_mode(
+    world: World<'_>,
+    player: &moddedmc_api::Player<'_>,
+    old: crate::View,
+) -> bool {
+    if !HAS_MODE_CHANGES.load(std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let Some(uuid) = moddedmc_api::mobs::require().ok().and_then(|mobs| {
+        player
+            .with_entity_context(|_, entity| mobs.uuid(entity))
+            .flatten()
+    }) else {
+        return false;
+    };
+    MODE_CHANGES.lock().ok().is_some_and(|changes| {
+        changes.get(&world.id()).and_then(|views| views.get(&uuid)) == Some(&old)
+    })
+}
+
+fn reopen_changed_modes(world: World<'_>) {
+    if !HAS_MODE_CHANGES.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let pending = MODE_CHANGES.lock().ok().and_then(|mut changes| {
+        let pending = changes.remove(&world.id());
+        if changes.is_empty() {
+            HAS_MODE_CHANGES.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        pending
+    });
+    let (Some(mut changes), Ok(entities), Ok(mobs), Ok(cursor), Some(&menu)) = (
+        pending,
+        entities::require(),
+        moddedmc_api::mobs::require(),
+        inventory_menu::require_cursor(),
+        MENU.get(),
+    ) else {
+        return;
+    };
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |entity| {
+            let Some((old, player)) = mobs
+                .uuid(entity)
+                .and_then(|uuid| changes.remove(&uuid))
+                .zip(entity.as_player())
+            else {
+                return;
+            };
+            // A new screen must not collect an unrelated cursor or replace a
+            // different menu the player opened after settlement. A player
+            // holding a remainder can close and reopen normally instead.
+            if cursor
+                .get(&player, menu, old.menu_id())
+                .is_none_or(|value| !value.is_empty())
+            {
+                return;
+            }
+            let Some(container) = Container::load(world, old.position) else {
+                return;
+            };
+            let Some(page) = container.page(old.page) else {
+                return;
+            };
+            let now = container.view(page);
+            if now.switches_compression(old) && !container.lid_blocked(world) {
+                open_view(world, &player, page, &container);
+            }
+        });
+        if changes.is_empty() {
+            break;
+        }
+    }
+}
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Players)?;
@@ -281,6 +400,7 @@ pub(crate) fn action(action: Action<'_>) {
 }
 
 pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
+    reopen_changed_modes(world);
     if HAS_REFRESHES.load(std::sync::atomic::Ordering::Relaxed) {
         let refreshes = REFRESHES.lock().ok().and_then(|mut queue| {
             let removed = queue.remove(&world.id());
@@ -342,13 +462,17 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 return;
             }
             if crate::memory::is_editor(current_id) {
-                if entity.flags() & ENTITY_ALIVE != 0 && !quick {
-                    let _ = crate::memory::action(world, &player, current_id, tag);
+                if entity.flags() & ENTITY_ALIVE != 0 {
+                    let _ = crate::memory::action(world, &player, entity, current_id, tag, quick);
                 }
                 return;
             }
+            if crate::templates::is_editor(current_id) {
+                let _ = crate::templates::action(world, &player, entity, current_id, tag, quick);
+                return;
+            }
             if filter_menu::is_editor(current_id) {
-                let _ = filter_menu::action(world, &player, tag, current_id);
+                let _ = filter_menu::action(world, &player, entity, tag, current_id);
                 return;
             }
             if entity.flags() & ENTITY_ALIVE == 0 || cursor.get(&player, menu, current_id).is_none()
@@ -357,8 +481,8 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             }
             if current_id % ID_STRIDE == TANK_PAGE {
                 let gauge_pos = unpack_position(tag ^ crate::tanks::menu::GAUGE_TAG);
-                if crate::tanks::upgrade_view(world, gauge_pos)
-                    .is_some_and(|(view, ..)| view.menu_id() == current_id)
+                if crate::tanks::menu::visible_view(world, gauge_pos)
+                    .is_some_and(|v| v.menu_id() == current_id)
                 {
                     if !quick {
                         let _ = crate::tanks::menu::exchange_cursor(
@@ -368,29 +492,32 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                     return;
                 }
                 let pos = unpack_position(tag);
-                if crate::tanks::upgrade_view(world, pos)
-                    .is_some_and(|(view, ..)| view.menu_id() == current_id)
+                if crate::tanks::menu::visible_view(world, pos)
+                    .is_some_and(|view| view.menu_id() == current_id)
                 {
                     filter_menu::open_from_tank(world, &player, pos);
                 }
                 return;
             }
-            for slot in 0..crate::compression::DEFAULT_MAX {
-                let pos = unpack_position(tag ^ crate::compression::action_mask(slot));
-                if let Some(container) = Container::load(world, pos)
-                    && let Some(page) = container.page(0)
-                    && container.view(page).compression
-                    && container.view(page).menu_id() == current_id
-                {
-                    if !quick {
-                        let _ = crate::compression::exchange_cursor(
-                            world, &player, entity, &container, page, slot,
-                        );
-                    }
-                    return;
-                }
-            }
             let Some((container, page, action)) = target(world, tag, current_id) else {
+                for slot in 0..MAX_MENU_SLOTS {
+                    let pos = unpack_position(tag ^ crate::compression::action_mask(slot));
+                    if !crate::within_storage_reach(&player, pos) {
+                        continue;
+                    }
+                    if let Some(container) = Container::load(world, pos)
+                        && let Some(page) = container.page((current_id % PAIR_PAGE_OFFSET) as u8)
+                        && container.view(page).compression
+                        && container.view(page).menu_id() == current_id
+                    {
+                        if !quick {
+                            let _ = crate::compression::exchange_cursor(
+                                world, &player, entity, &container, page, slot,
+                            );
+                        }
+                        return;
+                    }
+                }
                 return;
             };
             match action {
@@ -404,6 +531,14 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 ControlAction::Sort | ControlAction::ChangeOrder => {
                     let _ = apply_sort_action(world, &container, page, action);
                 }
+                ControlAction::EditUpgradeFilters => {
+                    if cursor
+                        .get(&player, menu, current_id)
+                        .is_some_and(|stack| stack.is_empty())
+                    {
+                        filter_menu::open_from_storage(world, &player, &container, page);
+                    }
+                }
                 ControlAction::EditFilters => {
                     if cursor
                         .get(&player, menu, current_id)
@@ -411,7 +546,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                     {
                         return;
                     }
-                    if quick {
+                    if quick || container.view(page).compression {
                         let _ = crate::memory::open(world, &player, container.view(page));
                     } else {
                         filter_menu::open_from_storage(world, &player, &container, page);
@@ -433,19 +568,21 @@ fn target(world: World<'_>, tag: u64, current: u64) -> Option<(Container, Page, 
         (SORT_TAG, ControlAction::Sort),
         (ORDER_TAG, ControlAction::ChangeOrder),
         (FILTER_TAG, ControlAction::EditFilters),
+        (UPGRADE_FILTER_TAG, ControlAction::EditUpgradeFilters),
     ]
     .into_iter()
     .find_map(|(mask, action)| {
         let position = unpack_position(tag ^ mask);
         let container = Container::load(world, position)?;
         let page = container.page((current % PAIR_PAGE_OFFSET) as u8)?;
+        let view = container.view(page);
         let available = match action {
             ControlAction::NextPage => page.count() > 1,
-            ControlAction::Sort | ControlAction::ChangeOrder => page.sortable,
+            ControlAction::Sort | ControlAction::ChangeOrder => page.sortable && !view.compression,
             ControlAction::EditFilters => page.filter_slot().is_some(),
+            ControlAction::EditUpgradeFilters => view.compression && page.sort_slot().is_some(),
         };
-        (available && container.view(page).menu_id() == current)
-            .then_some((container, page, action))
+        (available && view.menu_id() == current).then_some((container, page, action))
     })
 }
 
@@ -458,7 +595,9 @@ fn apply_sort_action(
     let mut inventory = container.inventory()?;
     let order = SortBy::load(inventory.entity_data());
     match action {
-        ControlAction::NextPage | ControlAction::EditFilters => return None,
+        ControlAction::NextPage
+        | ControlAction::EditFilters
+        | ControlAction::EditUpgradeFilters => return None,
         ControlAction::Sort => {
             let api = API.get()?;
             let base_limit = container.view(page).base_limit;

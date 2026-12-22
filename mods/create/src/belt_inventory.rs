@@ -1046,6 +1046,30 @@ fn resolve_ending(
     Ending::Eject
 }
 
+/// The same capability arrival image is shared by ordinary belt insertions
+/// and a Basin payout that must settle both saved inventories together.
+fn segment_arrival(
+    inventory: &BeltInventory,
+    index: i32,
+    movement: u8,
+    stack: &TransportedItemStack,
+) -> Option<(i32, TransportedItemStack)> {
+    if !inventory.can_insert_at_from_side(index, UP, movement) {
+        return None;
+    }
+    let accepted = count(&stack.item).min(stack.max_count());
+    if accepted <= 0 {
+        return None;
+    }
+    let mut candidate = TransportedItemStack::new(with_count(&stack.item, accepted));
+    candidate.in_segment = index;
+    candidate.pos = index as f32 + 0.5 + if inventory.positive_order { -1.0 } else { 1.0 } / 16.0;
+    candidate.prev_pos = candidate.pos;
+    inventory
+        .can_accept(&candidate)
+        .then_some((accepted, candidate))
+}
+
 /// `ItemHandlerBeltSegment.insertItem`.
 pub fn insert_into_segment(
     kinetics: &mut Kinetics,
@@ -1053,45 +1077,229 @@ pub fn insert_into_segment(
     stack: &TransportedItemStack,
     simulate: bool,
 ) -> i32 {
-    let Some(segment) = kinetics.get(pos) else {
+    let Some((chain, index)) = insertion_segment(kinetics, pos) else {
         return 0;
     };
-    let Kind::Belt(belt) = segment.kind else {
-        return 0;
-    };
-    let Some(controller) = segment.controller else {
-        return 0;
-    };
-    if !can_transport_objects(belt) || segment.belt_length == 0 {
-        return 0;
-    }
-    let index = segment.belt_index;
-    let Some(chain) = Chain::of(kinetics, controller) else {
-        return 0;
-    };
-    let Some(be) = kinetics.get_mut(controller) else {
+    let Some(be) = kinetics.get_mut(chain.pos) else {
         return 0;
     };
     let inventory = be.inventory.get_or_insert_with(BeltInventory::default);
-    if !inventory.can_insert_at_from_side(index, UP, chain.movement_facing()) {
+    let Some((accepted, added)) = segment_arrival(inventory, index, chain.movement_facing(), stack)
+    else {
         return 0;
-    }
-    let accepted = count(&stack.item).min(stack.max_count());
-    if accepted > 0 {
-        let mut new_stack = TransportedItemStack::new(with_count(&stack.item, accepted));
-        new_stack.in_segment = index;
-        new_stack.pos =
-            index as f32 + 0.5 + if inventory.positive_order { -1.0 } else { 1.0 } / 16.0;
-        new_stack.prev_pos = new_stack.pos;
-        if !inventory.can_accept(&new_stack) {
-            return 0;
-        }
-        if !simulate {
-            inventory.to_insert.push(new_stack);
-            be.dirty = true;
-        }
+    };
+    if !simulate {
+        inventory.to_insert.push(added);
+        be.dirty = true;
     }
     accepted
+}
+
+fn insertion_segment(kinetics: &Kinetics, pos: Pos) -> Option<(Chain, i32)> {
+    let segment = kinetics.get(pos)?;
+    let Kind::Belt(belt) = segment.kind else {
+        return None;
+    };
+    if !can_transport_objects(belt) || segment.belt_length == 0 {
+        return None;
+    }
+    let chain = Chain::of(kinetics, segment.controller?)?;
+    Some((chain, segment.belt_index))
+}
+
+/// The direct-input gate differs from the ordinary Basin test: when a
+/// funnel occupies the aperture, the lower belt must already be moving.
+#[derive(Clone, Copy)]
+pub(crate) enum BasinOutlet {
+    Open,
+    ThroughFunnel,
+}
+
+impl BasinOutlet {
+    fn accepts(self, chain: Chain, outlet: u8) -> bool {
+        if chain.speed == 0.0 {
+            return matches!(self, Self::Open);
+        }
+        chain.movement_facing() != opposite(outlet)
+    }
+}
+
+pub(crate) fn accepts_basin_outlet(
+    kinetics: &Kinetics,
+    pos: Pos,
+    outlet: u8,
+    aperture: BasinOutlet,
+) -> bool {
+    insertion_segment(kinetics, pos).is_some_and(|(chain, _)| aperture.accepts(chain, outlet))
+}
+
+pub(crate) fn settle_basin_arrival(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    outlet: u8,
+    aperture: BasinOutlet,
+    item: Value,
+    source: Participant<'_>,
+) -> Option<()> {
+    let (chain, index) = insertion_segment(kinetics, pos)?;
+    if !aperture.accepts(chain, outlet)
+        || !(0..chain.length).contains(&index)
+        || chain.position_for_offset(index) != pos
+    {
+        return None;
+    }
+    let expected = world.entity_snapshot(chain.pos)?;
+    let states = crate::states()?;
+    if states.kind(expected.state) != Some(Kind::Belt(chain.belt)) {
+        return None;
+    }
+    let Value::Compound(mut data) = fastnbt::from_bytes(&expected.nbt).ok()? else {
+        return None;
+    };
+    let be = kinetics.get_mut(chain.pos)?;
+    let mut next = be.inventory.clone().unwrap_or_default();
+    let saved: BeltInventory = match data.get("Inventory") {
+        Some(value) => fastnbt::from_value(value).ok()?,
+        None => BeltInventory::default(),
+    };
+    // Positions may legitimately move between saves. Ownership may not.
+    if !matches!(data.get("IsController"), Some(Value::Byte(1)))
+        || data.get("Length") != Some(&Value::Int(chain.length))
+        || !next.to_insert.is_empty()
+        || saved.items.len() != next.items.len()
+        || saved
+            .items
+            .iter()
+            .zip(&next.items)
+            .any(|(a, b)| a.item != b.item)
+    {
+        return None;
+    }
+    let stack = TransportedItemStack::new(item);
+    let (count_in, added) = segment_arrival(&next, index, chain.movement_facing(), &stack)?;
+    if count_in != count(&stack.item) {
+        return None;
+    }
+    next.to_insert.push(added);
+    data.insert("Inventory".into(), fastnbt::to_value(next.captured()).ok()?);
+    let replacement = fastnbt::to_bytes(&data).ok()?;
+    let belt = Participant {
+        position: chain.pos,
+        expected: &expected,
+        replacement: &replacement,
+    };
+    let cas = multi_entity_cas::require().ok()?;
+    let committed = if pos == chain.pos {
+        cas.compare(world, &[source, belt])
+    } else {
+        let segment = world.entity_snapshot(pos)?;
+        if !matches!(states.kind(segment.state), Some(Kind::Belt(_))) {
+            return None;
+        }
+        let guard = Participant {
+            position: pos,
+            expected: &segment,
+            replacement: &segment.nbt,
+        };
+        cas.compare(world, &[source, belt, guard])
+    };
+    if committed {
+        be.inventory = Some(next);
+        be.dirty = true;
+        Some(())
+    } else {
+        None
+    }
+}
+
+pub(crate) fn supports_centered(kinetics: &Kinetics, pos: Pos) -> bool {
+    insertion_segment(kinetics, pos).is_some()
+}
+
+pub(crate) fn centered_candidate(
+    kinetics: &Kinetics,
+    pos: Pos,
+    eligible: impl Fn(&TransportedItemStack) -> bool,
+) -> Option<(usize, &TransportedItemStack)> {
+    let (chain, index) = insertion_segment(kinetics, pos)?;
+    let center = index as f32 + 0.5;
+    kinetics
+        .get(chain.pos)?
+        .inventory
+        .as_ref()?
+        .items
+        .iter()
+        .enumerate()
+        .find(|(_, stack)| (stack.pos - center).abs() < 0.5 && eligible(stack))
+}
+
+pub(crate) fn take_centered(
+    world: World<'_>,
+    kinetics: &mut Kinetics,
+    pos: Pos,
+    slot: usize,
+    receiver: Participant<'_>,
+) -> Option<()> {
+    let (chain, index) = insertion_segment(kinetics, pos)?;
+    if !(0..chain.length).contains(&index) || chain.position_for_offset(index) != pos {
+        return None;
+    }
+    let expected = world.entity_snapshot(chain.pos)?;
+    let states = crate::states()?;
+    if states.kind(expected.state) != Some(Kind::Belt(chain.belt)) {
+        return None;
+    }
+    let Value::Compound(mut data) = fastnbt::from_bytes(&expected.nbt).ok()? else {
+        return None;
+    };
+    let be = kinetics.get_mut(chain.pos)?;
+    let live = be.inventory.as_mut()?;
+    let saved: BeltInventory = fastnbt::from_value(data.get("Inventory")?).ok()?;
+    if !matches!(data.get("IsController"), Some(Value::Byte(1)))
+        || data.get("Length") != Some(&Value::Int(chain.length))
+        || !live.to_insert.is_empty()
+        || saved.items.len() != live.items.len()
+        || saved
+            .items
+            .iter()
+            .zip(&live.items)
+            .any(|(a, b)| a.item != b.item)
+        || (live.items.get(slot)?.pos - (index as f32 + 0.5)).abs() >= 0.5
+    {
+        return None;
+    }
+    let mut next = live.captured();
+    next.items.remove(slot);
+    data.insert("Inventory".into(), fastnbt::to_value(next).ok()?);
+    let replacement = fastnbt::to_bytes(&data).ok()?;
+    let source = Participant {
+        position: chain.pos,
+        expected: &expected,
+        replacement: &replacement,
+    };
+    let cas = multi_entity_cas::require().ok()?;
+    let committed = if pos == chain.pos {
+        cas.compare(world, &[source, receiver])
+    } else {
+        let segment = world.entity_snapshot(pos)?;
+        if !matches!(states.kind(segment.state), Some(Kind::Belt(_))) {
+            return None;
+        }
+        let guard = Participant {
+            position: pos,
+            expected: &segment,
+            replacement: &segment.nbt,
+        };
+        cas.compare(world, &[source, receiver, guard])
+    };
+    if !committed {
+        return None;
+    }
+    let removed = live.items.remove(slot);
+    remove_display(world, &removed);
+    be.dirty = true;
+    Some(())
 }
 
 pub(crate) fn stack_at_segment(kinetics: &Kinetics, pos: Pos) -> Option<&TransportedItemStack> {
@@ -1699,4 +1907,37 @@ pub fn use_item_on(kinetics: &mut Kinetics, context: &mut UseBlock<'_>) -> Block
         }
     }
     BlockUseResult::TryEmptyHand
+}
+
+#[cfg(test)]
+mod basin_outlet_tests {
+    use super::*;
+
+    #[test]
+    fn funnel_aperture_requires_motion_while_open_aperture_does_not() {
+        let stopped = Chain {
+            pos: Pos { x: 0, y: 0, z: 0 },
+            belt: Belt {
+                facing: 5,
+                slope: Slope::Horizontal,
+                part: crate::kinetics::Part::Middle,
+            },
+            length: 3,
+            speed: 0.0,
+        };
+        let toward = Chain {
+            speed: 16.0,
+            ..stopped
+        };
+        let away = Chain {
+            speed: -16.0,
+            ..stopped
+        };
+        assert!(BasinOutlet::Open.accepts(stopped, 5));
+        assert!(!BasinOutlet::ThroughFunnel.accepts(stopped, 5));
+        for path in [BasinOutlet::Open, BasinOutlet::ThroughFunnel] {
+            assert!(!path.accepts(toward, 5));
+            assert!(path.accepts(away, 5));
+        }
+    }
 }

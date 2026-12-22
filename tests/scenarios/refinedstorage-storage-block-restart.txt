@@ -1,6 +1,6 @@
 # Native 1k Storage Block is a bounded digital cell without a removable disk
-# slot. Its contents appear in the Grid, persist restart, and are rescued as a
-# filled tier-matched cartridge when the block is mined in survival.
+# slot. Its one carrying block keeps the cell, gets a higher capacity at a table,
+# returns the original storage part and restores the same paid resources when placed.
 mods target\mods\refinedstorage.mmc
 start
 expect moddedmc: loaded refinedstorage
@@ -63,17 +63,30 @@ bot dig start 1027 100 1025 north
 wait 4
 bot dig finish
 wait 1
-cmd execute positioned 1027.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..1.5,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}]
+await-cmd 12 ^Test passed && execute positioned 1027.5 100.5 1025.5 if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"refinedstorage:1k_storage_block"}}] unless entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"refinedstorage:1k_storage_disk"}}]
+cmd tp @e[type=minecraft:item,x=1027.5,y=100.5,z=1025.5,distance=..2,nbt={Item:{id:"refinedstorage:1k_storage_block"}},limit=1] tester
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:1k_storage_block"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".refinedstorage_storage_block.items[{amount:20L,item:{id:"minecraft:emerald"}}]
+cmd setblock 1024 100 1025 minecraft:crafting_table
+cmd give tester refinedstorage:4k_storage_part
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:2b,id:"refinedstorage:4k_storage_part"}]
+bot use 1024 100 1025 up
 wait 0.5
-expect Test passed
-cmd data get entity @e[type=minecraft:item,x=1027.5,y=100.5,z=1025.5,distance=..1.5,nbt={Item:{id:"refinedstorage:1k_storage_disk"}},limit=1] Item.components."minecraft:custom_data"
+bot inventory-click 38 left
+bot inventory-click 5 left
+bot inventory-click 39 left
+bot inventory-click 1 left
 wait 0.5
-expect refinedstorage_disk
-cmd item replace entity tester hotbar.0 with minecraft:air
-await Replaced a slot on tester
-bot use 1026 100 1026
+bot inventory-click 0 left
+bot inventory-click 38 left
+bot inventory-close
+await-cmd 8 ^Test passed && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:4k_storage_block"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".refinedstorage_storage_block{tier:"4k"} if data entity tester Inventory[{id:"refinedstorage:1k_storage_part",count:1}] unless data entity tester Inventory[{id:"refinedstorage:4k_storage_part"}] unless data entity tester Inventory[{id:"refinedstorage:1k_storage_block"}]
+bot hotbar 1
+bot use 1027 99 1025 up
+await-cmd 10 ^Test passed && execute if block 1027 100 1025 refinedstorage:4k_storage_block if data block 1027 100 1025 refinedstorage_storage_block.items[{amount:20L,item:{id:"minecraft:emerald"}}] unless data entity tester Inventory[{id:"refinedstorage:4k_storage_block"}]
+bot hotbar 3
+bot use 1026 100 1026 up
 wait 0.5
-bot expect slot 0 minecraft:air 0
+bot expect slot 0 minecraft:emerald 20
 bot inventory-close
 reject (?i)panicked|Storage Block contents could not be restored|\[bot\] error:
 bot quit

@@ -7,11 +7,11 @@ use moddedmc_api::player_transactions::{
     InventorySnapshot, StackEdit,
 };
 
-fn amount(raw: &[u8]) -> Option<u32> {
+pub(super) fn amount(raw: &[u8]) -> Option<u32> {
     u32::try_from(stack_count(raw)?).ok()
 }
 
-fn counted(raw: &[u8], count: u32) -> Option<Vec<u8>> {
+pub(super) fn counted(raw: &[u8], count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return Some(Vec::new());
     }
@@ -20,7 +20,7 @@ fn counted(raw: &[u8], count: u32) -> Option<Vec<u8>> {
     fastnbt::to_bytes(&fields).ok()
 }
 
-fn equal_resource(a: &[u8], b: &[u8], native: &impl filters::Native) -> bool {
+pub(super) fn equal_resource(a: &[u8], b: &[u8], native: &impl filters::Native) -> bool {
     item_id(a).is_some_and(|id| Some(id) == item_id(b))
         && counted(a, 1)
             .zip(counted(b, 1))
@@ -33,6 +33,105 @@ fn ordinary(raw: &[u8]) -> bool {
 
 fn admissible(raw: &[u8]) -> bool {
     ordinary(raw) && item_id(raw).is_some_and(|id| storage_config::allows(&id, raw))
+}
+
+/// BackpackItem's two secondary clicks both offer the full opposite
+/// stack to the upgrade-processing inventory of the actual carried wrapper.
+pub(super) struct QuickStash;
+
+impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
+    fn secondary(
+        press: moddedmc_api::stack_interactions::ArchivePress<'_>,
+    ) -> moddedmc_api::stack_interactions::ArchiveDecision {
+        use moddedmc_api::stack_interactions::ArchiveDecision::{Commit, Pass, Refuse};
+        let (bag_raw, cargo) = if press.registered_on_cursor {
+            (press.cursor, press.slot)
+        } else {
+            (press.slot, press.cursor)
+        };
+        // The actual carried item gets the first secondary-click override in
+        // AbstractContainerMenu. A Linker on the cursor therefore handles a
+        // slot Backpack before that Backpack's ordinary quick stash can run.
+        // With the Backpack on the cursor its own released stash still goes first.
+        if !press.registered_on_cursor && item_id(cargo).as_deref() == Some(linked::LINKER) {
+            return linked::inventory_secondary(&press);
+        }
+        let Some((tier, identity)) = carrier(bag_raw) else {
+            return Pass;
+        };
+        if cargo.is_empty() || !mob_backpacks::plain_for_stash(bag_raw) || !admissible(cargo) {
+            return Pass;
+        }
+        let Some(native) = HOST.get().map(|host| &host.stacks) else {
+            return Refuse;
+        };
+        let Some(offered) = amount(cargo).filter(|n| *n > 0) else {
+            return Pass;
+        };
+        let Some(limit) = native
+            .info(cargo)
+            .map(|info| info.max_count)
+            .filter(|n| offered <= *n)
+        else {
+            return Refuse;
+        };
+        let mut store = match press.archive {
+            None => Store::default(),
+            Some(raw) => match Store::decode(raw) {
+                Some(store) => store,
+                None => return Refuse,
+            },
+        };
+        let (id, bound) = match identity {
+            Identity::Fresh => {
+                let Some(bound) = store.bind_fresh(bag_raw, tier) else {
+                    return Refuse;
+                };
+                bound
+            }
+            Identity::Existing(id) => {
+                if store.root_lockout(id, tier).is_some()
+                    || store.bags.get(&id).is_none_or(|bag| bag.tier != tier)
+                {
+                    return Refuse;
+                }
+                // A physical secondary may be held even if the canonical
+                // Backpack is placed or belongs to another player.
+                (id, bag_raw.to_vec())
+            }
+        };
+        let canonical = store.canonical(id);
+        let Some(bag) = store.bags.get_mut(&canonical) else {
+            return Refuse;
+        };
+        let Some(left) = insert(bag, cargo, offered, limit, native) else {
+            return Refuse;
+        };
+        if left == offered {
+            return Pass;
+        }
+        if matches!(identity, Identity::Existing(_)) {
+            // A configured Void Upgrade can pay the cursor even when storage
+            // stays identical. Publish the accepted transfer with the bag.
+            let Some(revision) = store.transfer_revision.checked_add(1) else {
+                return Refuse;
+            };
+            store.transfer_revision = revision;
+        }
+        let (Some(rest), Some(archive)) = (counted(cargo, left), store.encode()) else {
+            return Refuse;
+        };
+        let (cursor, slot) = if press.registered_on_cursor {
+            (bound, rest)
+        } else {
+            (rest, bound)
+        };
+        Commit {
+            cursor,
+            slot,
+            archive,
+        }
+    }
 }
 
 pub(super) fn insert(

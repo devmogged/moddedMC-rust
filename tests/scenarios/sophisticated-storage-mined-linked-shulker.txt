@@ -1,0 +1,141 @@
+# Mined placed endpoints keep their paid bank while mobile and can be re-placed across dimensions.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+cmd execute in minecraft:the_nether run forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028 in minecraft:the_nether if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd execute in minecraft:the_nether run fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:shulker_box[facing=north]
+cmd data merge block 1028 100 1028 {color:"blue"}
+cmd setblock 1032 100 1028 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+cmd setblock 1036 100 1028 sophisticatedstorage:iron_shulker_box[facing=north]
+botstart mover
+await 25 \[bot\] joined as mover
+cmd gamemode survival mover
+cmd item replace entity mover hotbar.7 with minecraft:netherite_pickaxe
+cmd tp mover 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity mover hotbar.0 with sophisticatedcore:ender_linker
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity mover Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 1028 100 1028 {color:"blue","sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}
+cmd tp mover 1032.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1032\.5.*1025\.5
+bot use 1032 100 1028 north
+await-cmd 12 ^Test passed$ && execute unless data entity mover Inventory[{id:"sophisticatedcore:ender_linker"}] if data block 1032 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}}
+cmd tp mover 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity mover hotbar.0 with sophisticatedcore:ender_linker
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data entity mover Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp mover 1036.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1036\.5.*1025\.5
+bot use 1036 100 1028 north
+await-cmd 12 ^Test passed$ && execute unless data entity mover Inventory[{id:"sophisticatedcore:ender_linker"}] if data block 1036 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:4L}}
+
+# Capture the two genuine drops, not a creative or command-minted link.
+bot hotbar 7
+bot dig start 1036 100 1028 north
+wait 3
+bot dig finish
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1036.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}]
+cmd tp @e[type=minecraft:item,x=1036.5,y=100.5,z=1028.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] mover
+await-cmd 10 ^Test passed$ && execute if data entity mover Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" if block 1036 100 1028 minecraft:air
+cmd tp mover 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+bot dig start 1028 100 1028 north
+wait 3
+bot dig finish
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1028.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:shulker_box",count:1}}]
+cmd tp @e[type=minecraft:item,x=1028.5,y=100.5,z=1028.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:shulker_box"}}] mover
+await-cmd 10 ^Test passed$ && execute if data entity mover Inventory[{Slot:1b,id:"sophisticatedstorage:shulker_box",components:{"minecraft:item_model":"sophisticatedstorage:blue_shulker_box"}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" if block 1028 100 1028 minecraft:air
+
+await-cmd 10 ^Test passed$ && execute if data entity mover Inventory[{Slot:7b,id:"minecraft:netherite_pickaxe",components:{"minecraft:damage":2}}]
+
+# Each mine-created carried authorization can still write the one shared reserve.
+cmd item replace entity mover hotbar.4 with minecraft:amethyst_shard[minecraft:custom_data={LinkedMove:751}] 13
+cmd item replace entity mover hotbar.5 with minecraft:diamond[minecraft:custom_data={LinkedMove:752}] 7
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor minecraft:amethyst_shard 13
+await 10 expect inventory ok cursor amethyst_shard 13
+bot inventory-click 36 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+bot inventory-click 37 left
+bot expect inventory-within 10 cursor sophisticatedstorage:shulker_box 1
+await 10 expect inventory ok cursor .*shulker_box 1
+bot inventory-click 41 right
+bot expect inventory-within 10 slot 41 minecraft:air 0
+await 10 expect inventory ok slot 41 air 0
+bot inventory-click 37 left
+await-cmd 10 ^Test passed$ && execute unless data entity mover Inventory[{id:"minecraft:diamond"}] unless data entity mover Inventory[{id:"minecraft:amethyst_shard"}] if data entity mover Inventory[{Slot:1b,id:"sophisticatedstorage:shulker_box"}] unless data entity mover Inventory[{Slot:1b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data entity mover Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
+cmd tp mover 1032.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1032\.5.*1025\.5
+bot hotbar 8
+bot use 1032 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:amethyst_shard 13
+bot expect inventory-within 10 slot 1 minecraft:diamond 7
+bot inventory-close
+await 10 did: inventory-close
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart mover
+await 25 \[bot\] joined as mover
+cmd execute in minecraft:the_nether run tp mover 1028.5 100 1025.5 0 25
+await 15 \[bot\] teleported to .*1028\.5.*1025\.5
+bot hotbar 1
+bot place 1028 99 1028 up
+await-cmd 12 ^Test passed$ && execute in minecraft:the_nether if data block 1028 100 1028 {color:"blue","sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 1028 100 1028 Items[0]
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 13
+bot expect inventory-within 12 slot 1 minecraft:diamond 7
+bot inventory-click 0 swap-4
+bot inventory-click 1 swap-5
+await-cmd 10 ^Test passed$ && execute if data entity mover Inventory[{Slot:4b,id:"minecraft:amethyst_shard",count:13,components:{"minecraft:custom_data":{LinkedMove:751}}}] if data entity mover Inventory[{Slot:5b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{LinkedMove:752}}}]
+bot inventory-close
+await 10 did: inventory-close
+cmd execute in minecraft:overworld run tp mover 1035.5 100 1025.5 0 25
+await 15 \[bot\] teleported to .*1035\.5.*1025\.5
+bot hotbar 0
+bot place 1035 99 1028 up
+await-cmd 12 ^Test passed$ && execute if data block 1035 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:4L}} unless data block 1035 100 1028 Items[0] unless data entity mover Inventory[{id:"sophisticatedstorage:iron_shulker_box"}] unless data entity mover Inventory[{id:"sophisticatedstorage:shulker_box"}]
+bot hotbar 8
+bot use 1035 100 1028 north
+bot expect inventory-within 10 menu 72
+await 10 expect inventory ok menu 72
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot expect inventory-within 10 slot 1 minecraft:air 0
+bot inventory-close
+# The original also returns a linked shell on Creative destruction, even when
+# its physical inventory is empty. This is not a second copy of its bank.
+cmd gamerule minecraft:block_drops false
+cmd gamemode creative mover
+bot dig start 1035 100 1028 north
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1035.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1}}]
+bot dig finish
+cmd gamemode survival mover
+cmd tp @e[type=minecraft:item,x=1035.5,y=100.5,z=1028.5,distance=..3,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] mover
+await-cmd 12 ^Test passed$ && execute if block 1035 100 1028 minecraft:air if data entity mover Inventory[{Slot:0b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity mover Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
+bot hotbar 0
+bot place 1035 99 1028 up
+await-cmd 12 ^Test passed$ && execute if data block 1035 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:4L}} unless data block 1035 100 1028 Items[0] unless data entity mover Inventory[{id:"sophisticatedstorage:iron_shulker_box"}]
+# With the same gamerule off an actual Survival break gives no physical shell.
+bot hotbar 7
+bot dig start 1035 100 1028 north
+wait 3
+bot dig finish
+await-cmd 12 \bSURVIVAL_SHULKER_NOT_PAID$ && execute if block 1035 100 1028 minecraft:air unless entity @e[type=minecraft:item,x=1035.5,y=100.5,z=1028.5,distance=..3,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box"}}] run say SURVIVAL_SHULKER_NOT_PAID
+cmd gamerule minecraft:block_drops true
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

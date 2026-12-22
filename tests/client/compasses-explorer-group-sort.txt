@@ -1,0 +1,86 @@
+# Real client counterpart to the protocol order and click checks in compasses-explorer-group-sort.txt.
+seed 42
+area -38 146 0 -22 159 14
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../scenarios/compasses-fixtures/custom-rings/data/aaa_compass_test/tags/worldgen/biome/no_preference.json datapacks/custom-rings/data/aaa_compass_test/tags/worldgen/biome/no_preference.json
+world-file ../scenarios/compasses-fixtures/custom-rings/data/aaa_compass_test/worldgen/structure/far_ring.json datapacks/custom-rings/data/aaa_compass_test/worldgen/structure/far_ring.json
+world-file ../scenarios/compasses-fixtures/custom-rings/data/aaa_compass_test/worldgen/structure/near_ring.json datapacks/custom-rings/data/aaa_compass_test/worldgen/structure/near_ring.json
+world-file ../scenarios/compasses-fixtures/custom-rings/data/aaa_compass_test/worldgen/structure_set/far_ring.json datapacks/custom-rings/data/aaa_compass_test/worldgen/structure_set/far_ring.json
+world-file ../scenarios/compasses-fixtures/custom-rings/data/aaa_compass_test/worldgen/structure_set/near_ring.json datapacks/custom-rings/data/aaa_compass_test/worldgen/structure_set/near_ring.json
+world-file ../scenarios/compasses-fixtures/custom-rings/pack.mcmeta datapacks/custom-rings/pack.mcmeta
+world-file ../scenarios/compasses-fixtures/pending-catalog/catalog-only/data/aaa_compass_test/tags/worldgen/biome/empty.json datapacks/catalog-only/data/aaa_compass_test/tags/worldgen/biome/empty.json
+world-file ../scenarios/compasses-fixtures/pending-catalog/catalog-only/data/aaa_compass_test/worldgen/structure/never_eligible.json datapacks/catalog-only/data/aaa_compass_test/worldgen/structure/never_eligible.json
+world-file ../scenarios/compasses-fixtures/pending-catalog/catalog-only/data/aaa_compass_test/worldgen/structure/unplaced.json datapacks/catalog-only/data/aaa_compass_test/worldgen/structure/unplaced.json
+world-file ../scenarios/compasses-fixtures/pending-catalog/catalog-only/pack.mcmeta datapacks/catalog-only/pack.mcmeta
+world-file ../scenarios/compasses-fixtures/weighted-group/data/aaa_compass_test/tags/worldgen/biome/no_preference.json datapacks/weighted-group/data/aaa_compass_test/tags/worldgen/biome/no_preference.json
+world-file ../scenarios/compasses-fixtures/weighted-group/data/aaa_compass_test/worldgen/structure/member_a.json datapacks/weighted-group/data/aaa_compass_test/worldgen/structure/member_a.json
+world-file ../scenarios/compasses-fixtures/weighted-group/data/aaa_compass_test/worldgen/structure/member_b.json datapacks/weighted-group/data/aaa_compass_test/worldgen/structure/member_b.json
+world-file ../scenarios/compasses-fixtures/weighted-group/data/aaa_compass_test/worldgen/structure_set/weighted_pair.json datapacks/weighted-group/data/aaa_compass_test/worldgen/structure_set/weighted_pair.json
+world-file ../scenarios/compasses-fixtures/weighted-group/pack.mcmeta datapacks/weighted-group/pack.mcmeta
+start
+cmd difficulty peaceful
+cmd fill -38 150 0 -22 158 14 minecraft:air
+cmd fill -38 149 0 -22 149 14 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client camera {"pos":[-30.5,150,6.5],"yaw":180,"pitch":-12}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with explorerscompass:explorerscompass
+client hotbar_select {"slot":0}
+client-step 8 use
+client read_screen
+client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
+client read_screen {"button_label":"minecraft:abandoned_camp_bamboo_jungle"}
+client assert_result {"pointer":"/button/label","equals":"minecraft:abandoned_camp_bamboo_jungle"}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter @AaA_CoMpAsS"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"minecraft:abandoned_camp_bamboo_jungle"}
+client assert_result {"pointer":"/button","equals":null}
+client-step 8 screen_click {"label":"Sort: Name"}
+client-step 8 screen_click {"label":"Sort: Source"}
+client-step 8 screen_click {"label":"Sort: Dimension"}
+client-step 8 screen_click {"label":"Sort: XP cost"}
+client read_screen {"button_label":"Sort: Group"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client read_screen {"button_label":"aaa_compass_test:never_eligible"}
+client assert_result {"pointer":"/button/tooltip","equals":"No generating dimensions. Target is not available in this dimension."}
+client read_screen {"button_label":"aaa_compass_test:member_b"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client read_screen {"button_label":"aaa_compass_test:near_ring"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/text_fits","equals":true}
+# First prove the target is visible. Otherwise its absence can mean unfiltered page 1.
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter @near_ring"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"aaa_compass_test:near_ring"}
+client assert_result {"pointer":"/title","equals":"Explorer's Compass"}
+client assert_result {"pointer":"/button","equals":null}
+client close_screen
+client open_screen {"screen":"chat"}
+client type_text {"text":"/compasses filter @AaA_CoMpAsS"}
+client-step 12 screen_key {"key":"enter"}
+client read_screen {"button_label":"Sort: Group"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client read_screen {"button_label":"aaa_compass_test:near_ring"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+# The two ring rows must be distinct and far must lie entirely above near.
+client read_screen {"button_above":{"upper":"aaa_compass_test:far_ring","lower":"aaa_compass_test:near_ring"}}
+client assert_result {"pointer":"/button_above","equals":true}
+client read_screen {"button_above":{"upper":"aaa_compass_test:near_ring","lower":"aaa_compass_test:far_ring"}}
+client assert_result {"pointer":"/button_above","equals":false}
+# The screenshot still preserves the remaining group rows for visual review.
+# Expected screenshot order: far, near; never eligible, unplaced; member A, member B.
+client screenshot {"name":"explorer-group-order"}
+client-step 10 screen_click {"label":"aaa_compass_test:near_ring"}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 180 wait_ticks {"ticks":180,"timeout_ms":30000}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:lodestone_tracker".target.pos
+expect following entity data: .*\[(I;\s*)?0,\s*-?[0-9]+,\s*0\]
+client assert_no_render_errors
+stop

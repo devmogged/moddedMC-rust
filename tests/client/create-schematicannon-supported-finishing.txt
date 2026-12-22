@@ -1,0 +1,96 @@
+# Playable copies of a drained workshop: supports print before the wall light, with no duplicated contents.
+seed 9986
+area 0 149 0 20 156 15
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 150 0 20 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 20 155 15 minecraft:air
+cmd setblock 4 151 6 minecraft:oak_planks
+cmd setblock 6 151 6 minecraft:stone_bricks
+cmd setblock 5 151 6 minecraft:wall_torch[facing=west]
+cmd setblock 7 151 6 minecraft:composter[level=7]
+cmd setblock 8 151 6 minecraft:water_cauldron[level=2]
+cmd setblock 9 151 5 minecraft:smooth_stone
+cmd setblock 9 151 7 minecraft:smooth_stone
+cmd setblock 9 151 6 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]
+cmd setblock 10 151 6 minecraft:polished_andesite
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder 3
+cmd item replace block 15 151 12 container.1 with minecraft:oak_planks[minecraft:custom_data={Paid:1}] 2
+cmd item replace block 15 151 12 container.2 with minecraft:stone_bricks[minecraft:custom_data={Paid:2}] 2
+cmd item replace block 15 151 12 container.3 with minecraft:composter[minecraft:custom_data={Paid:3}] 2
+cmd item replace block 15 151 12 container.4 with minecraft:cauldron[minecraft:custom_data={Paid:4}] 2
+cmd item replace block 15 151 12 container.5 with minecraft:oak_stairs[minecraft:custom_data={Paid:5}] 2
+cmd item replace block 15 151 12 container.6 with minecraft:polished_andesite[minecraft:custom_data={Paid:6}] 2
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.50,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[10.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[10.5,151.50,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,151,6]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Dry Workshop"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":25}
+client look_at {"pos":[12.5,150.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,9]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Dry Workshop",Deployed:1b,Anchor:[9,151,9]}}}}]
+expect ^Test passed$
+cmd setblock 9 151 9 minecraft:oak_planks
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+client-step 8 screen_click {"label":"Play"}
+client-step 8 close_screen
+client-step 16 wait_ticks {"ticks":65}
+cmd execute if block 10 151 9 minecraft:air if block 11 151 9 minecraft:stone_bricks if block 12 151 9 minecraft:composter[level=0] if block 13 151 9 minecraft:cauldron if block 14 151 9 minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false] if block 15 151 9 minecraft:polished_andesite if data block 14 151 12 Schematicannon{Running:1b,Finished:0b}
+expect ^Test passed$
+cmd execute unless data block 15 151 12 Items[{Slot:0b}] if data block 15 151 12 Items[{Slot:1b,count:2,components:{"minecraft:custom_data":{Paid:1}}}] if data block 15 151 12 Items[{Slot:2b,count:1,components:{"minecraft:custom_data":{Paid:2}}}] if data block 15 151 12 Items[{Slot:3b,count:1,components:{"minecraft:custom_data":{Paid:3}}}] if data block 15 151 12 Items[{Slot:4b,count:1,components:{"minecraft:custom_data":{Paid:4}}}] if data block 15 151 12 Items[{Slot:5b,count:1,components:{"minecraft:custom_data":{Paid:5}}}] if data block 15 151 12 Items[{Slot:6b,count:1,components:{"minecraft:custom_data":{Paid:6}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 10 151 9 minecraft:air if block 11 151 9 minecraft:stone_bricks if data block 14 151 12 Schematicannon{Running:1b,Finished:0b}
+expect ^Test passed$
+cmd item replace block 15 151 12 container.7 with minecraft:torch[minecraft:custom_data={Paid:7}] 2
+client-step 16 wait_ticks {"ticks":40}
+cmd execute if block 10 151 9 minecraft:wall_torch[facing=west] if block 11 151 9 minecraft:stone_bricks if data block 15 151 12 Items[{Slot:2b,count:1}] if data block 15 151 12 Items[{Slot:7b,id:"minecraft:torch",count:1,components:{"minecraft:custom_data":{Paid:7}}}] if data block 14 151 12 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0}
+expect ^Test passed$
+# The released machine checks fuel even before finding that its final pass is complete.
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder
+client-step 12 wait_ticks {"ticks":24}
+cmd execute if data block 14 151 12 Schematicannon{Running:0b,Finished:1b,EmptySchematics:1} if data block 15 151 12 Items[{Slot:7b,count:1}] unless data block 15 151 12 Items[{Slot:0b}]
+expect ^Test passed$
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Empty Schematic"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}] unless data entity TestClient Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon{EmptySchematics:0}
+expect ^Test passed$
+client assert_no_render_errors
+stop

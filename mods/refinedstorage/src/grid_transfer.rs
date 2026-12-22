@@ -131,7 +131,9 @@ impl Transfer<'_, '_> {
                     && let Some(layout) = pattern_layout(self.api, self.world, &pattern)
                 {
                     for (output, amount) in layout.outputs {
-                        add(&mut counts, &output.0, amount);
+                        if let Some(item) = output.item() {
+                            add(&mut counts, item, amount);
+                        }
                     }
                 }
                 if let Some(value) = counts.get_mut(item.id.as_str())
@@ -145,7 +147,9 @@ impl Transfer<'_, '_> {
         if ghost {
             for layout in patterns(self.api, self.world, self.net, true).layouts {
                 for (output, amount) in layout.outputs {
-                    add(&mut counts, &output.0, amount);
+                    if let Some(item) = output.item() {
+                        add(&mut counts, item, amount);
+                    }
                 }
             }
         }

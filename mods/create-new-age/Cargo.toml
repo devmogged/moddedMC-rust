@@ -10,6 +10,10 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+moddedmc-recipe-conditions = { path = "../../shared/recipe-conditions" }
+moddedmc-processing-ingredients = { path = "../../shared/processing-ingredients" }
+moddedmc-processing-results = { path = "../../shared/processing-results" }
+moddedmc-startup-settings = { path = "../../shared/startup-settings" }
 moddedmc-api.workspace = true
 fastnbt = "2.6.3"
 toml = "1.2.1"

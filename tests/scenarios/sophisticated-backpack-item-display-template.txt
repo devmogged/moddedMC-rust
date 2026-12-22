@@ -1,0 +1,82 @@
+# The released Item Display-only and mixed templates are both available.
+mods target/mods/sophisticated-backpacks.mmc
+datapack tests/fixtures/sophisticated-backpack-display backpack_display
+start
+await 25 moddedmc: loaded sophisticated-backpacks
+cmd datapack enable "file/backpack_display" last
+await 20 Enabling data pack|already enabled
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.3 with sophisticatedbackpacks:backpack
+bot hotbar 3
+bot look 0 -45
+bot use-item main
+bot expect inventory-within 8 slot 50 minecraft:book 1
+await 10 expect inventory ok slot 50 book 1
+bot inventory-click 50 left
+bot expect inventory-within 8 slot 48 minecraft:bookshelf 1
+await 10 expect inventory ok slot 48 bookshelf 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 27 minecraft:enchanted_book 1
+bot expect inventory-within 8 slot 28 minecraft:enchanted_book 1
+await-all 10 expect inventory ok slot 27 enchanted_book 1 && expect inventory ok slot 28 enchanted_book 1
+# The pure display preset is selectable and has the actual slot 2 marker.
+bot inventory-click 27 left
+bot expect inventory-within 8 slot 2 minecraft:item_frame 1
+await 10 expect inventory ok slot 2 item_frame 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 28 minecraft:enchanted_book 1
+await 10 expect inventory ok slot 28 enchanted_book 1
+# A larger source slot clips away; its next valid display slot copies the exact memory.
+bot inventory-click 28 left
+bot expect inventory-within 8 slot 1 minecraft:emerald 1
+await 10 expect inventory ok slot 1 emerald 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 48 minecraft:bookshelf 1
+await 10 expect inventory ok slot 48 bookshelf 1
+bot inventory-close
+cmd tp tester 1028.5 100 1030.5 180 30
+await 10 teleported to .*1028\.5.*1030\.5
+bot hotbar 3
+bot input sneak
+bot place 1028 99 1028 up
+await-cmd 12 DISPLAY_PLACED$ && execute if block 1028 100 1028 sophisticatedbackpacks:backpack_block unless data entity tester Inventory[{Slot:3b,id:"sophisticatedbackpacks:backpack"}] run say DISPLAY_PLACED
+bot input none
+await-cmd 12 DISPLAY_SAMPLE$ && execute positioned 1028.5 100 1028.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] unless entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:emerald"}}] run say DISPLAY_SAMPLE
+bot hotbar 8
+bot use 1028 100 1028 south
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot inventory-close
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-backpacks
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1028.5 100 1030.5 180 30
+await 10 teleported to .*1028\.5.*1030\.5
+await-cmd 12 DISPLAY_COLD$ && execute positioned 1028.5 100 1028.5 if entity @e[type=minecraft:item_display,distance=..1,nbt={item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DisplayPaid:871}}}}] unless data entity tester Inventory[{id:"minecraft:emerald"}] run say DISPLAY_COLD
+cmd item replace entity tester hotbar.4 with minecraft:emerald[minecraft:custom_data={DisplayPaid:871}] 2
+await-cmd 10 DISPLAY_CARGO_READY$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] run say DISPLAY_CARGO_READY
+bot hotbar 8
+bot use 1028 100 1028 south
+bot expect inventory-within 8 slot 1 minecraft:air 0
+bot expect inventory-within 8 slot 85 minecraft:emerald 2
+await-all 10 expect inventory ok slot 1 air 0 && expect inventory ok slot 85 emerald 2
+bot inventory-click 1 swap-4
+bot expect inventory-within 8 slot 1 minecraft:emerald 2
+await 10 expect inventory ok slot 1 emerald 2
+bot inventory-click 1 swap-4
+await-cmd 10 DISPLAY_CARGO_RETURNED$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{DisplayPaid:871}}}] run say DISPLAY_CARGO_RETURNED
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

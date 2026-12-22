@@ -427,6 +427,19 @@ struct Definition {
     remaining: Vec<Vec<u8>>,
 }
 
+/// The ghost slot accepts only items the current compactor can actually process.
+pub(crate) fn sample_has_recipe(
+    world: World<'_>,
+    sample: &Compound,
+    advanced: bool,
+    settings: &Compound,
+) -> bool {
+    crafting::require()
+        .ok()
+        .and_then(|crafting| definition(crafting, world, sample, advanced, settings))
+        .is_some()
+}
+
 fn definition(
     crafting: Crafting,
     world: World<'_>,

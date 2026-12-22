@@ -1,0 +1,92 @@
+# A blank marked schedule is a valid Depot item, but cannot dispatch a train.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={BlankStationTicket:17}] 1
+bot hotbar 0
+cmd tp tester 2451.5 102.5 2450.5 0 90
+await 8 \[bot\] teleported to .*2451\.5.*2450\.5
+bot drop-item
+wait 0.3
+cmd tp tester 2451.5 101 2453.5 180 28
+await 8 \[bot\] teleported to .*2451\.5.*2453\.5
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 \bblank_schedule_in_depot_not_ground$ && execute unless entity @e[type=minecraft:item,x=2451.5,y=101,z=2450.5,distance=..2,nbt={Item:{id:"create:schedule"}}] run say blank_schedule_in_depot_not_ground
+await-cmd 8 ^Track Station targets 2439 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2440 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+cmd tp tester 2451.5 101 2452.5 180 30
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+cmd item replace entity tester weapon.mainhand with create:wrench
+bot use 2451 100 2450 south
+await 8 Rename station -> create:train_name/
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 2451 100 2450 south
+await 8 Train Station schedule template returned
+await-cmd 8 \bblank_schedule_restituted_exactly$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{BlankStationTicket:17}}}] run say blank_schedule_restituted_exactly
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+# The same unprogrammed item also uses the standard hopper menu/ingress path.
+cmd setblock 2451 101 2450 minecraft:hopper[facing=down,enabled=true]
+cmd tp tester 2451.5 101 2452.5 180 20
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+bot use 2451 101 2450 south
+bot expect inventory-within 5 menu 41
+await 8 \[bot\] expect inventory ok menu 41$
+await-cmd 8 \bblank_schedule_in_hopper_menu$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1,components:{"minecraft:custom_data":{BlankStationTicket:17}}}] run say blank_schedule_in_hopper_menu
+bot inventory-click 32 shift-left
+await-cmd 8 No items were found && clear tester create:schedule 0
+bot inventory-close
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute unless data block 2451 101 2450 Items[0]
+cmd tp tester 2451.5 101 2452.5 180 30
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+# The empty feed Hopper would legitimately funnel the tossed ticket straight back into the station; remove it before testing the player's pickup.
+cmd setblock 2451 101 2450 minecraft:air
+# The only ticket is in the station. Completely fill this test player's inventory before requesting the original, to exercise the release's place-back overflow.
+cmd clear tester
+cmd give tester minecraft:cobblestone 2304
+await-cmd 8 Found 2304 matching item && clear tester minecraft:cobblestone 0
+cmd item replace entity tester weapon.mainhand with minecraft:filled_map[minecraft:map_id=1234567]
+bot use 2451 100 2450 south
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+# Give the tossed item a real landing instead of an open drop behind the elevated platform.
+cmd fill 2447 99 2456 2455 99 2465 minecraft:stone
+cmd fill 2447 100 2456 2455 104 2465 minecraft:air
+cmd tp tester 2451.5 100 2453.5 0 10
+await 8 \[bot\] teleported to .*2451\.5.*2453\.5
+cmd item replace entity tester weapon.mainhand with minecraft:iron_ingot[minecraft:custom_data={StationKey:18}] 3
+bot use 2451 100 2450 south
+await 8 Train Station schedule template returned
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StationKey:18}}}]
+await-cmd 8 Found 3 matching item && clear tester minecraft:iron_ingot 0
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 \bpaid_overflow_visible$ && execute if entity @e[type=minecraft:item,x=2451.5,y=101,z=2452.5,distance=..8,nbt={Item:{id:"create:schedule",count:1,components:{"minecraft:custom_data":{BlankStationTicket:17}}}}] run say paid_overflow_visible
+bot use 2451 100 2450 south
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+cmd item replace entity tester hotbar.8 with minecraft:air
+wait 2
+cmd execute at @e[type=minecraft:item,x=2451.5,y=101,z=2452.5,distance=..8,nbt={Item:{id:"create:schedule",components:{"minecraft:custom_data":{BlankStationTicket:17}}}},limit=1,sort=nearest] run tp tester ~ ~ ~
+await-cmd 12 \bblank_hopper_schedule_restituted_exactly$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{BlankStationTicket:17}}}] run say blank_hopper_schedule_restituted_exactly
+await-cmd 8 \bno_second_loose_ticket$ && execute unless entity @e[type=minecraft:item,x=2451.5,y=101,z=2452.5,distance=..8,nbt={Item:{id:"create:schedule"}}] run say no_second_loose_ticket
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+# Once empty, the normal linked station opens its controls rather than placing the held block against its side.
+cmd tp tester 2451.5 101 2452.5 180 30
+await 8 \[bot\] teleported to .*2451\.5.*2452\.5
+cmd item replace entity tester weapon.mainhand with minecraft:cobblestone[minecraft:custom_data={StationBlock:19}] 2
+cmd setblock 2451 100 2451 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2451 minecraft:air
+bot use 2451 100 2450 south
+await 8 Rename station -> create:train_name/
+await-cmd 8 ^Test passed$ && execute if block 2451 100 2451 minecraft:air if data entity tester Inventory[{Slot:0b,id:"minecraft:cobblestone",count:2,components:{"minecraft:custom_data":{StationBlock:19}}}]
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error:
+bot quit
+stop

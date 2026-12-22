@@ -25,7 +25,7 @@ A vanilla client can join only if the server has no mods loaded.
 1. Run the x64 setup executable from [Releases](https://github.com/devmogged/moddedMC-rust/releases/latest). The app downloads the server on first launch.
 2. Choose **New server**. With the server stopped, open **Mods → Add mod** and select a Windows x86-64 `.mmc` file. Mods run native code, so install only mods you trust.
 3. Start the server and check the console for loaded mods. Use **This PC** to join locally or **LAN** for friends on your network.
-4. For remote players, use **Get a playit address** and approve the connection in your browser, or [share the host machine via Tailscale](https://tailscale.com/docs/features/sharing). For Tailscale, wait for your friend to accept the invitation. Send the address with its port and a link to the matching companion JAR.
+4. For remote modded play, [share the host machine via Tailscale](https://tailscale.com/docs/features/sharing), then wait for your friend to accept the invitation. Share the game address and the matching companion JAR. The required resource pack is a separate download from the server, usually on the game port plus one. **Get a playit address** opens the game port only; use it for modded play only if your [pack URL is reachable separately](docs/COMPANION.md#asset-delivery).
 
 [Back up your world before removing mods](docs/MOD-ABI.md#for-server-owners). The app installs `.mmc` files. The separate [Fabric converter](recompiler/README.md) handles a limited subset of JARs.
 

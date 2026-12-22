@@ -94,6 +94,52 @@ pub mod boss_bar_flags {
 #[derive(Clone, Copy)]
 pub struct Effects(InterfacePrefix<abi::EffectsV1>);
 
+/// Authored positional cue, independent of a mob blast's physical rules.
+pub struct ExplosionSound<'a> {
+    pub id: &'a str,
+    pub volume: f32,
+    pub base_pitch: f32,
+    pub pitch_spread: f32,
+}
+
+pub use abi::RegisteredCloudSpec;
+
+impl Effects {
+    pub fn require_registered_cloud(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.spawn_registered_cloud",
+                version: 1,
+            })
+    }
+
+    /// Publish a bounded native cloud with a registered timed effect and a stock color cue.
+    /// This does not grant dropped-item destruction authority or an original custom particle.
+    pub fn spawn_registered_cloud(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        effect: &str,
+        spec: &RegisteredCloudSpec,
+    ) -> bool {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud))
+            .is_some_and(|api| {
+                // SAFETY: checked field and synchronous borrows.
+                unsafe {
+                    ((&raw const (*api).spawn_registered_cloud).read())(
+                        world.raw(),
+                        abi::Vec3(position),
+                        s(effect),
+                        spec,
+                    )
+                }
+            })
+    }
+}
+
 pub use abi::EffectInstance;
 
 #[derive(Clone, Copy)]
@@ -770,6 +816,73 @@ impl Effects {
                 source.unwrap_or(-1),
             )
         }
+    }
+
+    /// Require the opt-in fluid-transparent, directly attributed mob blast.
+    pub fn require_fluid_transparent_mob_explosion(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, fluid_transparent_mob_explosion))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.fluid_transparent_mob_explosion",
+                version: 1,
+            })
+    }
+
+    /// Dispatch at the loaded living mob's midpoint. Honors the world's mob
+    /// griefing and drop-decay rules; never creates fire, credits a supplied
+    /// owner, or removes fluid-bearing cells. No fallback on older hosts.
+    pub fn fluid_transparent_mob_explosion(
+        self,
+        source: Entity<'_>,
+        power: f32,
+        stop_block_tag: &str,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::EffectsV1, fluid_transparent_mob_explosion))
+        else {
+            return false;
+        };
+        // SAFETY: the borrowed actor and tag live for the synchronous call.
+        unsafe {
+            ((&raw const (*api).fluid_transparent_mob_explosion).read())(
+                source.raw(),
+                power,
+                s(stop_block_tag),
+            )
+        }
+    }
+
+    /// Run the same loaded, protected mob blast with an authored positional
+    /// cue in place of its generic sound. No change to particles, damage,
+    /// terrain, griefing or source ownership. None means this tail is absent.
+    pub fn fluid_transparent_mob_explosion_sound(
+        self,
+        source: Entity<'_>,
+        power: f32,
+        stop_block_tag: &str,
+        sound: ExplosionSound<'_>,
+    ) -> Option<bool> {
+        let api = self.0.upto(offset_of!(
+            abi::EffectsV1,
+            fluid_transparent_mob_explosion_sound
+        ))?;
+        let sound = abi::ExplosionSound {
+            id: s(sound.id),
+            volume: sound.volume,
+            base_pitch: sound.base_pitch,
+            pitch_spread: sound.pitch_spread,
+        };
+        // SAFETY: the size-checked function borrows the actor, tag and cue for this call.
+        Some(unsafe {
+            ((&raw const (*api).fluid_transparent_mob_explosion_sound).read())(
+                source.raw(),
+                power,
+                s(stop_block_tag),
+                &sound,
+            )
+        })
     }
 
     /// Run a native explosion attributed to this entity, with explicit damage

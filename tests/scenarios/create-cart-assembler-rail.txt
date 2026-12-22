@@ -1,0 +1,71 @@
+# Cart Assembler rail exchange, powered state, orientation, and exact item custody.
+mods target\mods\create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2570.5 101 2569.5
+await-cmd 20 \bcart_exchange_area_loaded$ && execute if loaded 2568 100 2568 if loaded 2573 104 2573 run say cart_exchange_area_loaded
+cmd fill 2568 100 2568 2573 100 2573 minecraft:stone
+cmd fill 2568 101 2568 2573 104 2573 minecraft:air
+cmd setblock 2570 101 2570 create:cart_assembler[backwards=false,powered=false,rail_type=regular,shape=north_south,waterlogged=false]
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:powered_rail 2
+await-cmd 8 \bcart_rail_slot0_minecraft_powered_rail$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:powered_rail",count:2}] run say cart_rail_slot0_minecraft_powered_rail
+bot hotbar 0
+bot look-at 2570.5 101.24 2570.01
+wait 0.35
+bot use 2570 101 2570 north main 0.5 0.24 0.0
+await-cmd 8 \bcart_exchange_powered_rail_exact$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=powered_rail,shape=north_south,powered=false,backwards=false,waterlogged=false] run say cart_exchange_powered_rail_exact
+await-cmd 8 \bcart_exchange_first_payment_exact$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:powered_rail",count:1}] if data entity tester Inventory[{Slot:1b,id:"minecraft:rail",count:1}] run say cart_exchange_first_payment_exact
+# Same-type action is a no-op; no second debit or restitution.
+bot look-at 2570.5 101.24 2570.01
+wait 0.35
+bot use 2570 101 2570 north main 0.5 0.24 0.0
+await-cmd 8 \bFound 1 matching items?.*on player tester$ && clear tester minecraft:powered_rail 0
+await-cmd 8 \bFound 1 matching items?.*on player tester$ && clear tester minecraft:rail 0
+cmd item replace entity tester hotbar.2 with minecraft:activator_rail 1
+await-cmd 8 \bcart_rail_slot2_minecraft_activator_rail$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:activator_rail",count:1}] run say cart_rail_slot2_minecraft_activator_rail
+bot hotbar 2
+bot look-at 2570.5 101.24 2570.01
+wait 0.35
+bot use 2570 101 2570 north main 0.5 0.24 0.0
+await-cmd 8 \bcart_exchange_activator_selected$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=activator_rail,shape=north_south] run say cart_exchange_activator_selected
+await-cmd 8 \bcart_exchange_previous_rail_returned$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:powered_rail",count:1}] run say cart_exchange_previous_rail_returned
+await-cmd 8 \bNo items were found.*on player tester$ && clear tester minecraft:activator_rail 0
+cmd item replace entity tester hotbar.3 with create:wrench
+await-cmd 8 \bcart_rail_slot3_create_wrench$ && execute if data entity tester Inventory[{Slot:3b,id:"create:wrench",count:1}] run say cart_rail_slot3_create_wrench
+bot hotbar 3
+bot look-at 2570.5 101.24 2570.01
+wait 0.35
+bot use 2570 101 2570 north main 0.5 0.24 0.0
+await-cmd 8 \bcart_exchange_wrench_rotated$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=activator_rail,shape=east_west,backwards=true,powered=false] run say cart_exchange_wrench_rotated
+cmd setblock 2571 101 2570 minecraft:redstone_block
+await-cmd 8 \bcart_exchange_redstone_powered$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=activator_rail,shape=east_west,backwards=true,powered=true] run say cart_exchange_redstone_powered
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2570.5 101 2569.5
+await-cmd 20 \bcart_exchange_cold_area_loaded$ && execute if loaded 2568 100 2568 if loaded 2573 104 2573 run say cart_exchange_cold_area_loaded
+await-cmd 8 \bcart_exchange_cold_powered_state$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=activator_rail,shape=east_west,backwards=true,powered=true] run say cart_exchange_cold_powered_state
+await-cmd 8 \bFound 1 matching items?.*on player tester$ && clear tester minecraft:rail 0
+await-cmd 8 \bFound 2 matching items?.*on player tester$ && clear tester minecraft:powered_rail 0
+cmd setblock 2571 101 2570 minecraft:air
+await-cmd 8 \bcart_exchange_power_removed$ && execute if block 2570 101 2570 create:cart_assembler[rail_type=activator_rail,shape=east_west,backwards=true,powered=false] run say cart_exchange_power_removed
+# Sneak-wrench returns only the shell. The installed owned rail stays in-world.
+bot hotbar 3
+bot input sneak
+wait 0.35
+bot look-at 2570.5 101.24 2570.01
+bot use 2570 101 2570 north main 0.5 0.24 0.0
+wait 0.35
+bot input none
+await-cmd 8 \bcart_exchange_wrench_restored_activator$ && execute if block 2570 101 2570 minecraft:activator_rail[shape=east_west,powered=false,waterlogged=false] run say cart_exchange_wrench_restored_activator
+await-cmd 8 \bFound 1 matching items?.*on player tester$ && clear tester create:cart_assembler 0
+await-cmd 8 \bNo items were found.*on player tester$ && clear tester minecraft:activator_rail 0
+await-cmd 8 \bcart_exchange_wrench_held$ && execute if data entity tester Inventory[{Slot:3b,id:"create:wrench",count:1}] run say cart_exchange_wrench_held
+reject-log (?i)panicked|trapped|failed to register|dependencies missing
+bot quit
+stop

@@ -1,0 +1,70 @@
+# Witness a lit prey kill, grounded reacquisition, then actual modern daylight.
+seed 12345
+area -8 145 -7 10 166 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
+cmd fill -8 149 -7 10 149 8 minecraft:smooth_stone
+cmd fill -8 150 -7 10 166 8 minecraft:air
+cmd fill -4 154 -3 4 155 3 minecraft:smooth_stone
+cmd fill -4 150 -3 -4 153 3 minecraft:smooth_stone
+cmd fill 4 150 -3 4 153 3 minecraft:smooth_stone
+cmd fill -4 150 -3 4 153 -3 minecraft:smooth_stone
+cmd fill -4 150 3 4 153 3 minecraft:smooth_stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 2.5 150 1.5 105 0
+client wait_position {"pos":[2.5,150,1.5],"tolerance":0.2}
+client camera {"pos":[2.5,150,1.5],"yaw":105,"pitch":0}
+client wait_chunks
+cmd execute at TestClient if block ~ ~-1 ~ minecraft:smooth_stone
+expect ^Test passed$
+cmd gamemode spectator TestClient
+cmd effect give TestClient minecraft:night_vision 90 0 true
+cmd setblock 0 150 0 minecraft:campfire[lit=true]
+cmd summon alexscaves:gloomoth 2.5 150 0.5 {Health:3f,PersistenceRequired:1b,Tags:["client_lit_quarry"]}
+tick 62
+cmd execute positioned 0.5 150.5 0.5 if entity @e[tag=client_lit_quarry,nbt={NoGravity:1b},distance=..5.5]
+expect ^Test passed\. Count: 1$
+cmd summon alexscaves:vesper -1.5 150 1.5 {PersistenceRequired:1b,Tags:["client_lit_hunter"]}
+# The native companion samples the actual grounded interval; Java waits for the hunt to finish.
+tick 440
+cmd execute unless entity @e[tag=client_lit_quarry] if block 0 150 0 minecraft:campfire[lit=true]
+expect ^Test passed$
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:max_health base set 80
+cmd effect give TestClient minecraft:instant_health 1 6 true
+tick 4
+cmd tp TestClient 2.5 150 1.5 105 0
+client wait_position {"pos":[2.5,150,1.5],"tolerance":0.2}
+tick 155
+cmd execute if entity @e[tag=client_lit_hunter,nbt={NoGravity:1b}]
+expect ^Test passed\. Count: 1$
+cmd execute at TestClient run tp TestClient ~ ~ ~ facing entity @e[tag=client_lit_hunter,limit=1] eyes
+client screenshot {"name":"vesper-after-the-lit-prey-hunt"}
+cmd kill @e[tag=client_lit_hunter]
+cmd fill -4 154 -3 4 155 3 minecraft:air
+cmd setblock 0 150 0 minecraft:air
+cmd time set noon
+cmd weather clear
+cmd summon alexscaves:vesper 0.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["client_sun_vesper"]}
+cmd summon minecraft:phantom -2.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["client_sun_phantom"]}
+tick 156
+cmd data get entity @e[tag=client_sun_phantom,limit=1] Fire
+expect data: [1-9][0-9]*s$
+cmd data get entity @e[tag=client_sun_vesper,limit=1] Fire
+expect data: (?:0|-[1-9][0-9]*)s$
+cmd data get entity @e[tag=client_sun_vesper,limit=1] Health
+expect data: 16(?:\.0)?f$
+client look_at {"pos":[-1.0,150.9,0.5]}
+client screenshot {"name":"daylight-burns-the-phantom-not-the-vesper"}
+cmd damage @e[tag=client_sun_vesper,limit=1] 1 minecraft:on_fire
+cmd data get entity @e[tag=client_sun_vesper,limit=1] Health
+expect data: 15(?:\.0)?f$
+client assert_no_render_errors
+stop

@@ -35,11 +35,13 @@ impl Storage for StartupStorage<'_> {
                 root: self.root,
             }
             .read(target),
-            Target::Cell { .. } => CellStorage {
-                server: self.server,
-                root: self.root,
+            Target::Cell { .. } | Target::FluidCell { .. } | Target::BucketCell { .. } => {
+                CellStorage {
+                    server: self.server,
+                    root: self.root,
+                }
+                .read(target)
             }
-            .read(target),
             Target::Entity(_) => EntityStorage {
                 server: self.server,
                 root: self.root,
@@ -76,11 +78,13 @@ impl Storage for StartupStorage<'_> {
                 root: self.root,
             }
             .apply(edit),
-            Target::Cell { .. } => CellStorage {
-                server: self.server,
-                root: self.root,
+            Target::Cell { .. } | Target::FluidCell { .. } | Target::BucketCell { .. } => {
+                CellStorage {
+                    server: self.server,
+                    root: self.root,
+                }
+                .apply(edit)
             }
-            .apply(edit),
             Target::Entity(_) => EntityStorage {
                 server: self.server,
                 root: self.root,

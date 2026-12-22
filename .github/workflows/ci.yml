@@ -31,6 +31,8 @@ jobs:
     outputs:
       root: ${{ steps.detect.outputs.root }}
       engine: ${{ steps.detect.outputs.engine }}
+      app: ${{ steps.detect.outputs.app }}
+      client_java: ${{ steps.detect.outputs.client_java }}
     steps:
       # Not the previous push: a newer push replaces a queued run, and its changes must still be
       # checked. Failed and cancelled runs never count as passing.
@@ -76,7 +78,7 @@ jobs:
             gates=$(node .github/scripts/ci-changes.mjs --base "$PUSH_BASE"); then
             printf '%s\n' "$gates" >> "$GITHUB_OUTPUT"
           else
-            printf 'root=true\nengine=true\n' >> "$GITHUB_OUTPUT"
+            printf 'root=true\nengine=true\napp=true\nclient_java=true\n' >> "$GITHUB_OUTPUT"
           fi
 
   check:
@@ -196,6 +198,67 @@ jobs:
             rm -rf "target/debug/build/$pkg"
           done
 
+  # The desktop app is released from Windows, so it is checked there: its own Cargo workspace
+  # (app/src-tauri) and its frontend (tsc and prettier).
+  app:
+    name: App
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      # prettier checks LF endings, which Windows checkouts would otherwise convert.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2.7.8
+        with:
+          workspaces: app/src-tauri -> ../../target
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Frontend
+        working-directory: app
+        run: |
+          npm ci
+          npm run check
+      # The bundled playit files come from a release download; empty stand-ins satisfy the build.
+      - name: Tauri crate
+        working-directory: app/src-tauri
+        shell: bash
+        run: |
+          mkdir -p vendor
+          touch vendor/playitd.exe vendor/playit-LICENSE.txt
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+  client_java:
+    name: Companion and testkit
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.client_java == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Build and unit-test the companion
+        working-directory: companion
+        run: ./gradlew --no-daemon --console=plain build
+      - name: Compile and unit-test the client harness
+        # Use the same checksum-pinned distribution as the isolated launcher.
+        # Do not run runClientGameTest or launch a graphical client in this job.
+        run: java -cp companion/gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain --no-daemon --console=plain -p client-testkit test
+
   # The automation scripts' own tests (.github/scripts, scripts). Cheap, so it always runs.
   scripts:
     name: Scripts
@@ -240,7 +303,7 @@ jobs:
   gate:
     name: Check
     if: ${{ always() }}
-    needs: [changes, scripts, check, engine-clippy]
+    needs: [changes, scripts, check, engine-clippy, app, client_java]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -1221,10 +1221,9 @@ fn clear(
                                 edit,
                             )
                         }),
-                    inventory::Credit::Cradle(cell) => {
-                        moddedmc_api::multi_entity_cas::require_archive().is_ok_and(|cas| {
-                            cas.compare_archive(world, &[cell.participant()], edit)
-                        })
+                    inventory::Credit::Content { cell, .. } => {
+                        moddedmc_api::multi_entity_cas::require_archive()
+                            .is_ok_and(|cas| cas.compare_archive(world, &[cell], edit))
                     }
                 };
                 if !committed {

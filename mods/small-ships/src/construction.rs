@@ -31,10 +31,34 @@ type Cost = (String, u32);
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Ingredient {
+    #[serde(default, deserialize_with = "recipe_ingredient_id")]
     item: Option<String>,
+    #[serde(default, deserialize_with = "recipe_ingredient_id")]
     tag: Option<String>,
     #[serde(default = "one")]
     count: u32,
+}
+
+fn recipe_ingredient_id<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    let Some(id) = Option::<String>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    if id.contains(':') {
+        return Ok(Some(id));
+    }
+    // Small Ships uses ResourceLocation's default Minecraft namespace.
+    if id.is_empty()
+        || !id.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'/' | b'.' | b'_' | b'-')
+        })
+    {
+        return Err(serde::de::Error::custom(
+            "invalid unqualified ingredient ID",
+        ));
+    }
+    Ok(Some(format!("minecraft:{id}")))
 }
 
 fn one() -> u32 {
@@ -678,4 +702,104 @@ pub fn quote(wood: usize, creative: bool, stock: &Stock) -> Option<(String, Vec<
     );
     (generation == API.get().map(|(resources, _, _)| resources.generation()))
         .then_some((body, choices))
+}
+
+#[cfg(test)]
+mod ingredient_tests {
+    use super::*;
+
+    fn known_item(id: &str) -> bool {
+        matches!(id, "minecraft:white_wool" | "ship_fixture:sail_cloth")
+    }
+
+    #[test]
+    fn bare_dockyard_item_uses_its_minecraft_registry_id() {
+        let recipe: Recipe =
+            serde_json::from_str(r#"{"ingredients":[{"item":"white_wool","count":2}]}"#).unwrap();
+        assert!(recipe.valid(known_item));
+        let stock = Stock::from([("minecraft:white_wool".into(), 3)]);
+        assert_eq!(
+            allocate(
+                &recipe.ingredients,
+                "minecraft:oak_planks",
+                &stock,
+                |_, _| false,
+            ),
+            Some(vec![("minecraft:white_wool".into(), 2)]),
+        );
+    }
+
+    #[test]
+    fn bare_dockyard_planks_tag_still_requires_the_selected_wood() {
+        let recipe: Recipe =
+            serde_json::from_str(r#"{"ingredients":[{"tag":"planks","count":3}]}"#).unwrap();
+        assert!(recipe.valid(known_item));
+        let stock = Stock::from([
+            ("minecraft:oak_planks".into(), 3),
+            ("minecraft:spruce_planks".into(), 12),
+        ]);
+        assert_eq!(
+            allocate(
+                &recipe.ingredients,
+                "minecraft:oak_planks",
+                &stock,
+                |_, _| false,
+            ),
+            Some(vec![("minecraft:oak_planks".into(), 3)]),
+        );
+        assert_eq!(
+            allocate(
+                &recipe.ingredients,
+                "minecraft:birch_planks",
+                &stock,
+                |_, _| true,
+            ),
+            None,
+        );
+    }
+
+    #[test]
+    fn qualified_dockyard_ids_keep_their_registry_namespaces() {
+        let recipe: Recipe = serde_json::from_str(
+            r#"{"ingredients":[{"item":"ship_fixture:sail_cloth"},{"tag":"ship_fixture:planks"}]}"#,
+        )
+        .unwrap();
+        assert!(recipe.valid(known_item));
+        let stock = Stock::from([
+            ("minecraft:oak_planks".into(), 8),
+            ("ship_fixture:reed_board".into(), 1),
+            ("ship_fixture:sail_cloth".into(), 1),
+        ]);
+        assert_eq!(
+            allocate(
+                &recipe.ingredients,
+                "minecraft:oak_planks",
+                &stock,
+                |tag, id| tag == "ship_fixture:planks" && id == "ship_fixture:reed_board",
+            ),
+            Some(vec![
+                ("ship_fixture:reed_board".into(), 1),
+                ("ship_fixture:sail_cloth".into(), 1),
+            ]),
+        );
+    }
+
+    #[test]
+    fn invalid_dockyard_ingredients_do_not_become_usable_aliases() {
+        for row in [
+            r#"{"item":"unknown"}"#,
+            r#"{"item":"air"}"#,
+            r#"{"item":"minecraft:air"}"#,
+            r#"{"item":"white_wool","tag":"minecraft:planks"}"#,
+            r#"{"tag":"Planks"}"#,
+            r#"{"tag":" planks"}"#,
+            r#"{"tag":""}"#,
+        ] {
+            let body = format!(r#"{{"ingredients":[{row}]}}"#);
+            assert!(
+                !serde_json::from_str::<Recipe>(&body).is_ok_and(|recipe| recipe.valid(known_item)),
+                "unexpectedly accepted {row}",
+            );
+        }
+    }
 }

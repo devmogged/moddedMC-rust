@@ -1,0 +1,32 @@
+# Alex's Caves 2.0.2 natural sideways Soda after original raw Cake terrain.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+await-cmd 12 ^Test passed$ && execute unless loaded -2292 -13 -1467 unless loaded -2272 -13 -1467
+cmd execute positioned -2256 -26 -1466 run locate structure alexscaves:soda_bottle
+await 30 alexscaves:soda_bottle is at \[-2272, ~, -1472\]
+await-cmd 12 ^Test passed$ && execute unless loaded -2292 -13 -1467 unless loaded -2272 -13 -1467
+# The far sector is fully generated while the origin is genuinely not fully loaded.
+cmd forceload add -2292 -1467
+await-cmd 60 ^Test passed$ && execute if loaded -2292 -13 -1467
+await-cmd 4 ^Test passed$ && execute unless loaded -2272 -13 -1467
+await-cmd 12 ^Test passed$ && execute if block -2292 -13 -1467 alexscaves:sugar_glass if block -2292 -11 -1467 alexscaves:purple_soda[level=0]
+# This strictly outside-footprint block in the same far chunk forces a real saved chunk.
+cmd setblock -2299 -13 -1467 minecraft:lodestone
+await-cmd 12 ^Test passed$ && execute if block -2299 -13 -1467 minecraft:lodestone
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start
+cmd forceload add -2292 -1467
+await-cmd 60 ^Test passed$ && execute if loaded -2292 -13 -1467
+await-cmd 4 ^Test passed$ && execute unless loaded -2272 -13 -1467
+await-cmd 12 ^Test passed$ && execute if block -2292 -13 -1467 alexscaves:sugar_glass if block -2292 -11 -1467 alexscaves:purple_soda[level=0]
+await-cmd 12 ^Test passed$ && execute if block -2299 -13 -1467 minecraft:lodestone
+cmd forceload add -2272 -1472
+cmd forceload add -2285 -1467
+steps alexscaves-soda-prepared-side
+stop

@@ -1,0 +1,36 @@
+{
+  "native": {
+    "namespace": "alexscaves",
+    "abi": 2,
+    "rows": [
+      {
+        "field": "com/github/alexmodguy/alexscaves/server/block/fluid/ACFluidRegistry#ACID_FLUID_SOURCE",
+        "textures": [
+          "block/acid_still",
+          "block/acid_flowing"
+        ],
+        "label": "Acid Bucket",
+        "placement": {
+          "light_level": 7,
+          "fall_distance_modifier": 0.5,
+          "can_drown": true
+        }
+      },
+      {
+        "field": "com/github/alexmodguy/alexscaves/server/block/fluid/ACFluidRegistry#PURPLE_SODA_FLUID_SOURCE",
+        "textures": [
+          "block/purple_soda_still",
+          "block/purple_soda_flowing"
+        ],
+        "label": "Purple Soda Bucket",
+        "placement": {
+          "light_level": 0,
+          "fall_distance_modifier": 0.5,
+          "can_drown": true
+        }
+      }
+    ],
+    "bucket_sounds": true,
+    "bucket_items": {}
+  }
+}

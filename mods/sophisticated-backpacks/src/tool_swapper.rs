@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 const ID: &str = "sophisticatedbackpacks:tool_swapper_upgrade";
 const ADVANCED: &str = "sophisticatedbackpacks:advanced_tool_swapper_upgrade";
+const ENABLED: &str = "sophisticatedcore:enabled";
+pub(super) const TOGGLE: u64 = 7840;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Mode {
@@ -62,13 +64,84 @@ enum Decision {
     Swap(usize),
 }
 
+pub(super) fn component_enabled(raw: &[u8]) -> Option<bool> {
+    match tank::field(raw, ENABLED)? {
+        None | Some(Value::Byte(1)) => Some(true),
+        Some(Value::Byte(0)) => Some(false),
+        _ => None,
+    }
+}
+
+pub(super) fn upgrade_enabled(raw: &[u8]) -> Option<bool> {
+    match single_item_id(raw).as_deref() {
+        Some(ID) => component_enabled(raw),
+        Some(ADVANCED) => Some(filters::Filter::read(raw)?.enabled),
+        _ => None,
+    }
+}
+
+pub(super) fn toggle_key(raw: &mut Vec<u8>) -> Option<bool> {
+    let enabled = !upgrade_enabled(raw)?;
+    if single_item_id(raw).as_deref() == Some(ID) {
+        *raw = tank::set_field(raw, ENABLED, Value::Byte(i8::from(enabled)))?;
+    } else {
+        let mut filter = filters::Filter::read(raw)?;
+        filter.enabled = enabled;
+        *raw = filter.write(raw)?;
+    }
+    Some(enabled)
+}
+
+pub(super) fn toggle_from_menu(event: &Action<'_>, ctx: Context, index: usize) {
+    let Ok(_lock) = STORE_LOCK.lock() else { return };
+    let Some(expected) = ACTIVE.lock().ok().and_then(|views| {
+        let view = views.get(&ctx.root().0)?;
+        if view.context != ctx {
+            return None;
+        }
+        Some(view.bag.as_ref()?.upgrades.get(index)?.clone())
+    }) else {
+        return;
+    };
+    let Some(mut store) = read(event.world) else {
+        return;
+    };
+    if !store.live_context(event.world, ctx) {
+        return;
+    }
+    let Some(raw) = store.recipe_upgrade_mut(ctx, index) else {
+        return;
+    };
+    if !same_stack(&Some(raw.clone()), &expected) {
+        return;
+    }
+    let Some(enabled) = toggle_key(raw) else {
+        return;
+    };
+    if write(event.world, &store) {
+        event.player.action_bar(if enabled {
+            "Tool Swapper enabled"
+        } else {
+            "Tool Swapper paused"
+        });
+        queue(
+            event.world,
+            ctx.owner,
+            OpenRequest::From {
+                context: ctx,
+                destination: Destination::Page(UPGRADES),
+            },
+        );
+    }
+}
+
 fn installed(bag: &Bag) -> Option<filters::Filter> {
     if bag.infinity() != 0 {
         return None;
     }
     for raw in bag.upgrades.iter().flatten() {
         match single_item_id(raw).as_deref() {
-            Some(ID) => {
+            Some(ID) if component_enabled(raw) == Some(true) => {
                 let mut filter = filters::Filter::cooking(0);
                 filter.allow = false;
                 return Some(filter);
@@ -658,4 +731,30 @@ pub fn on_attack(world: World<'_>, entity: Entity<'_>) -> bool {
         },
     )
     .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod toggle_tests {
+    use super::*;
+
+    #[test]
+    fn a_paused_basic_upgrade_stays_paused_when_promoted_and_can_resume() {
+        let mut basic = marker(ID).unwrap();
+        assert_eq!(upgrade_enabled(&basic), Some(true));
+        assert_eq!(toggle_key(&mut basic), Some(false));
+        let marked = tank::set_field(&basic, "Marker", Value::Int(45)).unwrap();
+        let plain_advanced = marker(ADVANCED).unwrap();
+        let mut promoted = finish_recipe(&Finish {
+            recipe: "sophisticated-backpacks:advanced_tool_swapper_upgrade",
+            grid: vec![marked.as_slice()],
+            result: plain_advanced.as_slice(),
+        })
+        .unwrap()
+        .result;
+        assert_eq!(upgrade_enabled(&promoted), Some(false));
+        assert_eq!(tank::field(&promoted, "Marker"), Some(Some(Value::Int(45))));
+        assert_eq!(toggle_key(&mut promoted), Some(true));
+        assert_eq!(upgrade_enabled(&promoted), Some(true));
+        assert_eq!(tank::field(&promoted, "Marker"), Some(Some(Value::Int(45))));
+    }
 }

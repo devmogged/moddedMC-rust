@@ -10,7 +10,8 @@ use std::{
 
 use moddedmc_api::abi::{self, Str, WorldRef};
 use pumpkin_core::entity::{
-    Entity, EntityBase, living::LivingEntity, player::Player, r#type::from_type,
+    Entity, EntityBase, living::LivingEntity, mob::zombie::zombie_villager::ZombieVillagerEntity,
+    player::Player, r#type::from_type,
 };
 use pumpkin_data::{
     attributes::Attributes, effect::StatusEffect, entity::EntityType, potion::Effect,
@@ -2013,6 +2014,19 @@ fn namespaced_key_starts_with(key: &str, prefix: &str) -> bool {
     )
 }
 
+pub unsafe extern "C" fn fire_immune(raw: abi::EntityRef) -> i32 {
+    // SAFETY: the entity is borrowed for this synchronous, read-only query.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    let entity = base.get_entity();
+    if entity.is_removed() {
+        -1
+    } else {
+        i32::from(entity.is_fire_immune())
+    }
+}
+
 pub unsafe extern "C" fn player_has_item_prefix(raw: abi::EntityRef, prefix: Str) -> bool {
     // SAFETY: the entity and prefix string are borrowed for this synchronous call.
     let (Some(player), prefix) = (
@@ -2309,6 +2323,28 @@ fn collect_flags(base: &dyn EntityBase, mask: u32, first_only: bool) -> u32 {
         base.get_player().is_some_and(Player::is_flying)
     );
     check!(abi::ENTITY_ALIVE, alive());
+    let ordinary_living = || {
+        base.get_player().is_none()
+            && base.get_living_entity().is_some_and(LivingEntity::is_alive)
+            && crate::mobs::registered_kind(base).is_none()
+    };
+    check!(
+        abi::ENTITY_NONPLAYER_BURNING,
+        entity.is_on_fire() && ordinary_living()
+    );
+    check!(
+        abi::ENTITY_NONPLAYER_SPRINTING,
+        entity.is_sprinting() && ordinary_living()
+    );
+    check!(
+        abi::ENTITY_ZOMBIE_CURE_READY,
+        entity.entity_type == &EntityType::ZOMBIE_VILLAGER
+            && crate::mobs::registered_kind(base).is_none()
+            && base
+                .cast_any()
+                .downcast_ref::<ZombieVillagerEntity>()
+                .is_some_and(ZombieVillagerEntity::can_cure)
+    );
     // ArmorStandEntity.can_hit is false only for a marker while the stand is alive.
     check!(
         abi::ENTITY_PUSH_IGNORED,

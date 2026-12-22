@@ -1,0 +1,66 @@
+# A stock Java Survival player is exposed to the real logical Caniac across
+# a four-block trench. The rendered body is the native Zombie carrier.
+seed 12345
+area 1038 95 1037 1057 108 1043
+properties gamemode=creative
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+# Isolate actual mob damage even if the original pull drags the player down.
+cmd gamerule minecraft:fall_damage false
+cmd forceload add 1024 1024 1071 1055
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd tp TestClient 1040.5 105 1042.25 180 28
+client wait_chunks
+cmd fill 1038 100 1037 1057 107 1043 minecraft:deepslate hollow
+cmd fill 1039 100 1038 1056 100 1042 minecraft:deepslate
+cmd fill 1044 96 1038 1047 100 1042 minecraft:air
+cmd execute if loaded 1050 101 1040 if block 1043 100 1040 minecraft:deepslate if block 1044 100 1040 minecraft:air if block 1047 100 1040 minecraft:air if block 1048 100 1040 minecraft:deepslate
+expect ^Test passed$
+cmd tp TestClient 1040.5 101 1042.25 180 28
+client wait_chunks
+client camera {"pos":[1040.5,101,1042.25],"yaw":180,"pitch":28}
+cmd item replace entity TestClient hotbar.0 with alexscaves:spawn_egg_caniac
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":3}
+client wait_position {"pos":[1040.5,101,1042.25],"tolerance":0.2}
+client look_at {"pos":[1040.5,100.99,1040.5]}
+client assert_result {"pointer":"/target/type","equals":"block"}
+client-step 6 use {"ticks":1}
+cmd tag @e[type=alexscaves:caniac,limit=1] add caniac_lunge
+cmd clear TestClient alexscaves:spawn_egg_caniac
+cmd data merge entity @e[tag=caniac_lunge,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=caniac_lunge,limit=1] 1040.5 101 1040.5
+cmd tp TestClient 1050.5 101 1040.5 90 8
+client-step 5 wait_ticks {"ticks":3}
+client wait_position {"pos":[1050.5,101,1040.5],"tolerance":0.2}
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 5 true
+cmd data merge entity @e[tag=caniac_lunge,limit=1] {NoAI:0b}
+tick 30
+cmd data get entity TestClient Health
+expect following entity data: 100f$
+cmd tp @e[tag=caniac_lunge,limit=1] 1040.5 101 1040.5
+cmd execute positioned 1040.5 101 1040.5 if entity @e[tag=caniac_lunge,distance=..1]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[1042.5,102.0,1040.5]}
+client screenshot {"name":"caniac-opposite-side"}
+cmd gamemode survival TestClient
+tick 180
+cmd execute if entity @e[tag=caniac_lunge,x=1048,y=101,z=1038,dx=8,dy=3,dz=4]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9][0-9]|[1-9])(?:\.\d+)?f$
+# Move only the observer, after the Survival damage and crossing receipts.
+cmd gamemode spectator TestClient
+cmd tp TestClient 1056.5 101.5 1042.35 90 10
+client wait_position {"pos":[1056.5,101.5,1042.35],"tolerance":0.2}
+client look_at {"pos":[1049.0,102.0,1040.4]}
+client screenshot {"name":"caniac-crossed-to-player"}
+client assert_no_render_errors
+stop

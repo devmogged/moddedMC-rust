@@ -1,0 +1,122 @@
+# A stock Survival player authors the released placed Alchemy rules and spends real potions.
+seed 2091
+area 1 146 1 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd setworldspawn 5 150 3
+cmd fill 1 149 1 15 149 15 minecraft:smooth_stone
+cmd fill 1 150 1 15 157 15 minecraft:air
+cmd setblock 5 150 5 sophisticatedstorage:barrel[facing=north]
+cmd scoreboard objectives add alchemy dummy
+cmd scoreboard players set dry alchemy 1
+cmd scoreboard players set drinking_alchemy alchemy 2
+cmd scoreboard players set left_water alchemy 3
+cmd scoreboard players set paid alchemy 4
+cmd scoreboard players set alchemy_reconnect alchemy 5
+tick 10
+client join
+client wait_resource_pack
+cmd tp TestClient 5.5 150 3.0 0 27
+client wait_position {"pos":[5.5,150,3.0],"tolerance":0.2}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_alchemy_upgrade
+cmd item replace entity TestClient hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:water_breathing"}]
+cmd item replace entity TestClient hotbar.2 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:fire_resistance"}]
+cmd item replace entity TestClient hotbar.3 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:slow_falling"}]
+cmd item replace entity TestClient hotbar.4 with minecraft:potion[minecraft:potion_contents={custom_effects:[{id:"minecraft:haste",duration:2400}]}]
+cmd item replace entity TestClient hotbar.5 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+cmd item replace entity TestClient hotbar.6 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:regeneration"}]
+cmd item replace entity TestClient hotbar.7 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:night_vision"}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,150.5,5.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 5 150 5 UpgradeItems[{id:"sophisticatedstorage:advanced_alchemy_upgrade",count:1}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:advanced_alchemy_upgrade"}]
+expect ^Test passed$
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/33/item","equals":"minecraft:redstone"}
+client-step 20 slot_click {"slot":33,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":73,"button":0}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":74,"button":0}
+client-step 16 slot_click {"slot":75,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":75,"button":0}
+client-step 16 slot_click {"slot":76,"button":0}
+client-step 16 slot_click {"slot":3,"button":0}
+client-step 16 slot_click {"slot":76,"button":0}
+client-step 16 slot_click {"slot":77,"button":0}
+client-step 16 slot_click {"slot":4,"button":0}
+client-step 16 slot_click {"slot":77,"button":0}
+client-step 16 slot_click {"slot":78,"button":0}
+client-step 16 slot_click {"slot":5,"button":0}
+client-step 16 slot_click {"slot":78,"button":0}
+client-step 16 slot_click {"slot":79,"button":0}
+client-step 16 slot_click {"slot":6,"button":0}
+client-step 16 slot_click {"slot":79,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/properties/name","equals":"When underwater"}
+client assert_result {"pointer":"/slots/9/properties/name","equals":"When on fire"}
+client assert_result {"pointer":"/slots/10/properties/name","equals":"When falling more than 2 blocks"}
+client assert_result {"pointer":"/slots/11/properties/name","equals":"When mining"}
+client assert_result {"pointer":"/slots/12/properties/name","equals":"When sprinting"}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Health below 75%"}
+client assert_result {"pointer":"/slots/14/properties/name","equals":"Allow when effect is missing"}
+client screenshot {"name":"placed-alchemy-release-defaults"}
+client-step 16 slot_click {"slot":23,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Health below 70%"}
+client-step 16 slot_click {"slot":32,"button":0}
+client-step 16 slot_click {"slot":32,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Health below 80%"}
+client screenshot {"name":"placed-alchemy-adjusted-hurt"}
+client close_screen
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:potion"}
+client-step 16 slot_click {"slot":64,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:potion"}
+client close_screen
+tick 45
+cmd execute unless data entity TestClient active_effects[{id:"minecraft:water_breathing"}] if data block 5 150 5 Items[{Slot:0b,id:"minecraft:potion",count:1}] run scoreboard players get dry alchemy
+expect ^dry has 1 alchemy$
+cmd fill 6 150 6 8 152 8 minecraft:glass
+cmd fill 7 150 7 7 152 7 minecraft:water
+cmd tp TestClient 7.5 150 7.5 0 0
+client wait_position {"pos":[7.5,150,7.5],"tolerance":0.3}
+client-step 8 wait_ticks {"ticks":8}
+cmd execute unless data entity TestClient active_effects[{id:"minecraft:water_breathing"}] if data block 5 150 5 Items[{Slot:0b,id:"minecraft:potion",count:1}] run scoreboard players get drinking_alchemy alchemy
+expect ^drinking_alchemy has 2 alchemy$
+cmd tp TestClient 5.5 150 3.0 0 27
+client wait_position {"pos":[5.5,150,3.0],"tolerance":0.2}
+cmd execute unless data entity TestClient active_effects[{id:"minecraft:water_breathing"}] run scoreboard players get left_water alchemy
+expect ^left_water has 3 alchemy$
+tick 50
+cmd execute if data entity TestClient active_effects[{id:"minecraft:water_breathing"}] if data block 5 150 5 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 5 150 5 Items[{id:"minecraft:potion"}] run scoreboard players get paid alchemy
+expect ^paid has 4 alchemy$
+client look_at {"pos":[5.5,150.5,5.02]}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client screenshot {"name":"placed-alchemy-surfaced-with-one-bottle"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+cmd execute if data block 5 150 5 Items[{id:"minecraft:glass_bottle",count:1}] unless data block 5 150 5 Items[1] if data block 5 150 5 UpgradeItems[0].components."minecraft:custom_data"."sophisticatedstorage:filter_settings".alchemy_rules[{condition:"hurt",health_percent:80}] run scoreboard players get alchemy_reconnect alchemy
+expect ^alchemy_reconnect has 5 alchemy$
+client disconnect
+stop

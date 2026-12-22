@@ -1,0 +1,95 @@
+# The real Drawer is a world interaction, never an inventory screen.
+seed 4013
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 1 storagenetwork:master
+cmd setblock 1 150 1 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 150 1 minecraft:barrel
+cmd setblock 0 150 0 storagenetwork:drawer[facing=north]
+cmd item replace block 2 150 1 container.0 with minecraft:gold_ingot[minecraft:custom_data={DrawerStock:9}] 7
+cmd item replace block 2 150 1 container.1 with minecraft:iron_ingot[minecraft:custom_data={DrawerStock:5}] 12
+cmd data merge block 0 150 0 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:gold_ingot",count:1}]}}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client hotbar_select {"slot":6}
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"expected_class":null}
+cmd execute if data block 0 150 0 storagenetwork_filter.patterns[{id:"minecraft:gold_ingot",count:1}] run say DRAWER_EMPTY_USE_UNCHANGED
+expect DRAWER_EMPTY_USE_UNCHANGED
+
+# Held, unstackable items cannot overwrite the imprint.
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond_axe[minecraft:custom_data={DrawerTool:3}]
+client hotbar_select {"slot":1}
+client-step 10 key_press {"mapping":"key.sneak","phase":"hold","ticks":5}
+client-step 10 use {"ticks":1}
+client-step 10 key_press {"mapping":"key.sneak","phase":"release"}
+cmd execute if data block 0 150 0 storagenetwork_filter.patterns[{id:"minecraft:gold_ingot",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond_axe",count:1,components:{"minecraft:custom_data":{DrawerTool:3}}}] run say DRAWER_TOOL_IGNORED
+expect DRAWER_TOOL_IGNORED
+
+# Reimprinting makes a ghost sample, not a deposit or a copy in storage.
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerSample:3}] 3
+client hotbar_select {"slot":0}
+client-step 10 key_press {"mapping":"key.sneak","phase":"hold","ticks":5}
+client-step 10 use {"ticks":1}
+client-step 10 key_press {"mapping":"key.sneak","phase":"release"}
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data block 0 150 0 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{DrawerSample:3}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerSample:3}}}] if data block 2 150 1 Items[{Slot:1b,id:"minecraft:iron_ingot",count:12,components:{"minecraft:custom_data":{DrawerStock:5}}}] unless data block 2 150 1 Items[2] run say DRAWER_GHOST_ONLY
+expect DRAWER_GHOST_ONLY
+client assert_sound {"id":"minecraft:block.note_block.bit","since_tick":0,"timeout_ms":1500}
+client assert_result {"pointer":"/count","equals":1}
+client-step 25 wait_ticks {"ticks":25}
+client-step 20 assert_world_text {"text":"12","visible":true}
+client screenshot {"name":"drawer-reimprinted-no-menu","hide_hud":true}
+
+# Sneaking without an item clears the imprint and plays its own cue.
+client hotbar_select {"slot":6}
+client-step 10 key_press {"mapping":"key.sneak","phase":"hold","ticks":5}
+client-step 10 use {"ticks":1}
+client-step 10 key_press {"mapping":"key.sneak","phase":"release"}
+client-step 10 wait_ticks {"ticks":10}
+client assert_sound {"id":"minecraft:block.note_block.bit","since_tick":0,"timeout_ms":1500}
+client assert_result {"pointer":"/count","equals":2}
+client read_screen {"expected_class":null}
+cmd execute unless data block 0 150 0 storagenetwork_filter.patterns[0] if data block 2 150 1 Items[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{DrawerStock:9}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerSample:3}}}] run say DRAWER_CLEARED_WITHOUT_SPEND
+expect DRAWER_CLEARED_WITHOUT_SPEND
+client-step 25 wait_ticks {"ticks":25}
+client assert_world_text {"text":"12","visible":false}
+client screenshot {"name":"drawer-clear-no-menu","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+cmd execute unless data block 0 150 0 storagenetwork_filter.patterns[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerSample:3}}}] run say DRAWER_CLEAR_COLD
+expect DRAWER_CLEAR_COLD
+
+# Returning to standard right-click on a fresh imprint still pays the real hand.
+client hotbar_select {"slot":0}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":10}
+client assert_sound {"id":"minecraft:block.note_block.bit","since_tick":0,"timeout_ms":1500}
+client assert_sound {"id":"minecraft:entity.item.pickup","since_tick":0,"timeout_ms":1500}
+cmd execute if data block 0 150 0 storagenetwork_filter.patterns[{id:"minecraft:iron_ingot",count:1}] unless data entity TestClient Inventory[{Slot:0b}] if data block 2 150 1 Items[{id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerSample:3}}}] run say DRAWER_FIRST_DEPOSIT_STILL_PAID
+expect DRAWER_FIRST_DEPOSIT_STILL_PAID
+client-step 25 wait_ticks {"ticks":25}
+client-step 20 assert_world_text {"text":"15","visible":true}
+client screenshot {"name":"drawer-imprint-first-deposit","hide_hud":true}
+client disconnect
+stop

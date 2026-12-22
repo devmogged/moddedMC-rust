@@ -1,0 +1,77 @@
+# Ordinary Java 26.3 stand clicks show, extend and deliver the released Magnetizing potion.
+# Set MODDEDMC_ASSET_JARS to the local Alex's Caves 2.0.2 release for its original effect icon.
+seed 12345
+area 0 145 0 31 158 15
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill 0 151 0 31 155 15 minecraft:air
+cmd fill 0 150 0 31 150 15 minecraft:smooth_stone
+cmd setblock 2 151 3 minecraft:brewing_stand
+cmd setblock 6 151 4 alexscaves:azure_magnet[facing=east,powered=false]
+cmd setblock 5 151 4 minecraft:redstone_block
+tick 20
+cmd execute if block 6 151 4 alexscaves:azure_magnet[facing=east,powered=true]
+expect Test passed
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 9.5 151 4.5 0 0
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @a[name=TestClient,x=9,y=151,z=4,dx=0,dy=0,dz=0]
+expect Test passed
+cmd tp TestClient 2.5 151 1.5 0 0
+client camera {"pos":[2.5,151,1.5],"yaw":0,"pitch":32}
+client wait_chunks
+client look_at {"pos":[2.5,151.32,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,151,3]}
+cmd item replace entity TestClient hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:awkward"}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:ferrouslime_ball
+cmd item replace entity TestClient hotbar.2 with minecraft:blaze_powder
+cmd item replace entity TestClient hotbar.3 with minecraft:redstone
+client-step 8 use {"ticks":2}
+client wait_ticks {"ticks":6}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Brewing Stand"}
+client-step 5 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":33,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":34,"button":0,"mode":"quick_move"}
+tick 410
+cmd data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+expect block data: "alexscaves\.magnetizing"$
+client wait_ticks {"ticks":6}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Potion of Magnetizing"}
+client-step 5 slot_click {"slot":35,"button":0,"mode":"quick_move"}
+tick 410
+cmd data get block 2 151 3 Items[{Slot:0b}].components."minecraft:potion_contents".custom_name
+expect block data: "alexscaves\.long_magnetizing"$
+client wait_ticks {"ticks":6}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Potion of Magnetizing"}
+client screen_move {"dx":-24,"dy":-24,"rendered":true}
+client screenshot {"name":"magnetizing-potion-in-brewing-stand"}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":32,"button":0}
+client close_screen
+client hotbar_select {"slot":0}
+client camera {"pos":[2.5,151,1.5],"yaw":0,"pitch":-55}
+client-step 50 use {"ticks":40}
+cmd execute if entity @a[name=TestClient,nbt={active_effects:[{id:"alexscaves:magnetizing"}]}]
+expect Test passed
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 1 matching item
+cmd clear TestClient alexscaves:ferrouslime_ball 0
+expect (No items were found|No items found)
+cmd tp TestClient 9.5 151 4.5 0 0
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if entity @a[name=TestClient,x=10,y=151,z=4,dx=18,dy=1,dz=0]
+expect Test passed
+client look_at {"pos":[6.5,151.5,4.5]}
+client screenshot {"name":"magnetizing-live-field-after-drink"}
+client assert_no_render_errors
+stop

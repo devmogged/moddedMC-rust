@@ -2,13 +2,18 @@
 use moddedmc_api::{
     abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS,
     content::{EntitySnapshot, UNLOADED_STATE, World},
+    fluid_world,
     multi_entity_cas::Participant,
-    services::fluid_handlers::{self, FluidHandlers, Tank},
+    services::{
+        fluid_handlers::{self, FluidHandlers},
+        item_fluid,
+    },
 };
 
 use crate::{
     Runtime,
     fluid_storage::{BUCKET, BucketCell, Resource},
+    network::Network,
     regulator,
     storage_policy::Target,
     transfer::{Endpoint, Port},
@@ -19,18 +24,24 @@ const IMPORTER_ACTOR: &str =
 const EXPORTER_ACTOR: &str =
     "com.refinedmods.refinedstorage.api.network.impl.node.exporter.ExporterNetworkNode";
 
-struct Sided<'w> {
+struct SidedTank {
+    resource: Option<Resource>,
+    amount: u32,
+    capacity: u32,
+}
+
+pub(crate) struct Sided<'w> {
     api: Runtime,
     world: World<'w>,
     endpoint: Endpoint,
     state: u32,
     provider: Option<EntitySnapshot>,
     handlers: FluidHandlers,
-    tanks: Vec<Tank>,
+    tanks: Vec<SidedTank>,
 }
 
 impl<'w> Sided<'w> {
-    fn open(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<Self> {
+    pub(crate) fn open(api: Runtime, world: World<'w>, endpoint: Endpoint) -> Option<Self> {
         let handlers = fluid_handlers::require().ok()?;
         let mut state = [UNLOADED_STATE];
         if !world.read(&[endpoint.pos], &mut state) {
@@ -51,7 +62,39 @@ impl<'w> Sided<'w> {
         {
             return None;
         }
-        let tanks = handlers.tanks(world, endpoint.pos, endpoint.face)?;
+        let tanks = if let Some(tanks) = handlers.resources(world, endpoint.pos, endpoint.face) {
+            tanks
+                .into_iter()
+                .map(|tank| {
+                    let resource = match tank.fluid {
+                        None => None,
+                        Some(fluid) => Some(Resource {
+                            id: fluid.id,
+                            components: if fluid.components.is_empty() {
+                                crate::settings::Compound::new()
+                            } else {
+                                fastnbt::from_bytes(&fluid.components).ok()?
+                            },
+                        }),
+                    };
+                    Some(SidedTank {
+                        resource,
+                        amount: tank.amount,
+                        capacity: tank.capacity,
+                    })
+                })
+                .collect::<Option<Vec<_>>>()?
+        } else {
+            handlers
+                .tanks(world, endpoint.pos, endpoint.face)?
+                .into_iter()
+                .map(|tank| SidedTank {
+                    resource: (tank.amount > 0).then(|| Resource::vanilla(&tank.fluid)),
+                    amount: tank.amount,
+                    capacity: tank.capacity,
+                })
+                .collect()
+        };
         Some(Self {
             api,
             world,
@@ -63,10 +106,88 @@ impl<'w> Sided<'w> {
         })
     }
 
+    /// Only registered storage cells that can plan an exact, reversible edit
+    /// are eligible external root storage for a paid task. A visible sample
+    /// alone does not establish that the sided provider allows extraction.
+    pub(crate) fn task_move(
+        &self,
+        key: &Resource,
+        limit: u32,
+        insert: bool,
+    ) -> Option<(&EntitySnapshot, item_fluid::Fluid, u32)> {
+        let before = self.provider.as_ref()?;
+        let room = if insert {
+            self.tanks
+                .iter()
+                .filter(|tank| tank.resource.as_ref().is_none_or(|stored| stored == key))
+                .map(|tank| u64::from(tank.capacity.saturating_sub(tank.amount)))
+                .sum()
+        } else {
+            self.amount(key)
+        };
+        let limit = u64::from(limit).min(room) as u32;
+        let amount = self.quote(key, limit, !insert);
+        if amount == 0 || amount > limit {
+            return None;
+        }
+        let fluid = item_fluid::Fluid {
+            id: key.id.clone(),
+            components: if key.components.is_empty() {
+                Vec::new()
+            } else {
+                fastnbt::to_bytes(&key.components).ok()?
+            },
+        };
+        let plans = fluid_world::require_provider_plans().ok()?;
+        let Endpoint { pos, face } = self.endpoint;
+        let next = plans.plan(self.world, (pos, face, before), &fluid, amount, insert)?;
+        let original = fastnbt::from_bytes::<crate::settings::Compound>(&before.nbt).ok()?;
+        if fastnbt::from_bytes::<crate::settings::Compound>(&next).ok()? == original {
+            return None;
+        }
+        if insert {
+            // A deliberate void may admit an offer but does not return stock.
+            // Require that exactly what was returned can also come back.
+            let filled = EntitySnapshot {
+                state: before.state,
+                incarnation: before.incarnation,
+                nbt: next,
+            };
+            let restored = plans.plan(self.world, (pos, face, &filled), &fluid, amount, false)?;
+            if fastnbt::from_bytes::<crate::settings::Compound>(&restored).ok()? != original {
+                return None;
+            }
+        }
+        Some((before, fluid, amount))
+    }
+
+    pub(crate) fn task_contents(
+        &self,
+        policy: &crate::transfer::External,
+        list: &mut crate::task::List<crate::autocrafting::Resource>,
+    ) {
+        let mut offered = Vec::new();
+        for tank in &self.tanks {
+            let Some(key) = tank.resource.as_ref() else {
+                continue;
+            };
+            if !key.valid() || offered.contains(&key) || !policy.allows_fluid(key) {
+                continue;
+            }
+            offered.push(key);
+            if let Some((_, _, count)) = self.task_move(key, u32::MAX, false) {
+                list.add(
+                    &crate::autocrafting::Resource::Fluid(key.clone()),
+                    u64::from(count),
+                );
+            }
+        }
+    }
+
     fn amount(&self, resource: &Resource) -> u64 {
         self.tanks
             .iter()
-            .filter(|tank| tank.fluid == resource.id)
+            .filter(|tank| tank.resource.as_ref() == Some(resource))
             .map(|tank| u64::from(tank.amount))
             .sum()
     }
@@ -77,26 +198,38 @@ impl<'w> Sided<'w> {
         resource: &Resource,
         limit: u32,
         into_digital: bool,
+        notify: Option<&Network>,
     ) -> bool {
         let Endpoint { pos, face } = self.endpoint;
-        let quote = |amount| {
-            if into_digital {
-                self.handlers
-                    .extract(self.world, pos, face, &resource.id, amount, true)
-            } else {
-                self.handlers
-                    .insert(self.world, pos, face, &resource.id, amount, true)
-            }
+        let quote = |amount| self.quote(resource, amount, into_digital);
+        let prepare = |amount| {
+            let receipts = notify.map(|net| {
+                crate::fluid_processing::ResourceReceipts::plan(
+                    self.world,
+                    net,
+                    crate::autocrafting::Resource::Fluid(resource.clone()),
+                    amount,
+                )
+            });
+            let unclaimed = receipts.as_ref().map_or(amount, |plan| plan.unclaimed());
+            let (edits, moved, stored) = self.prepare(digital, resource, unclaimed, into_digital);
+            (edits, moved + (amount - unclaimed), stored, receipts)
         };
         let available = quote(limit);
-        let (mut edits, mut moved) = self.prepare(digital, resource, available, into_digital);
+        if available == 0 {
+            return false;
+        }
+        let (mut edits, mut moved, mut stored, mut receipts) = prepare(available);
         if moved == 0 {
             return false;
         }
         if moved != available {
             let exact = quote(moved);
             if exact != moved {
-                (edits, moved) = self.prepare(digital, resource, exact, into_digital);
+                if exact == 0 {
+                    return false;
+                }
+                (edits, moved, stored, receipts) = prepare(exact);
                 if moved == 0 || moved != exact {
                     return false;
                 }
@@ -109,6 +242,15 @@ impl<'w> Sided<'w> {
         } else {
             return false;
         };
+        if let Some(receipts) = receipts {
+            let room = MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+                - usize::from(self.provider.is_some())
+                - edits.len();
+            let Some(task_edits) = receipts.finish(stored, room) else {
+                return false;
+            };
+            edits.extend(task_edits);
+        }
         let participants: Vec<_> = edits
             .iter()
             .map(|cell| Participant {
@@ -131,15 +273,77 @@ impl<'w> Sided<'w> {
         )
     }
 
+    fn quote(&self, resource: &Resource, limit: u32, into_digital: bool) -> u32 {
+        let Endpoint { pos, face } = self.endpoint;
+        if limit == 0 {
+            return 0;
+        }
+        if resource.components.is_empty() {
+            return if into_digital {
+                self.handlers
+                    .extract(self.world, pos, face, &resource.id, limit, true)
+            } else {
+                self.handlers
+                    .insert(self.world, pos, face, &resource.id, limit, true)
+            };
+        }
+        let Some(before) = &self.provider else {
+            return 0;
+        };
+        let available: u64 = if into_digital {
+            self.amount(resource)
+        } else {
+            self.tanks
+                .iter()
+                .filter(|tank| {
+                    tank.resource
+                        .as_ref()
+                        .is_none_or(|candidate| candidate == resource)
+                })
+                .map(|tank| u64::from(tank.capacity.saturating_sub(tank.amount)))
+                .sum()
+        };
+        let proposed = u64::from(limit).min(available) as u32;
+        if proposed == 0 {
+            return 0;
+        }
+        let Ok(components) = fastnbt::to_bytes(&resource.components) else {
+            return 0;
+        };
+        let key = item_fluid::Fluid {
+            id: resource.id.clone(),
+            components,
+        };
+        if fluid_world::require_provider_plans()
+            .ok()
+            .is_some_and(|plans| {
+                plans
+                    .plan(
+                        self.world,
+                        (pos, face, before),
+                        &key,
+                        proposed,
+                        !into_digital,
+                    )
+                    .is_some()
+            })
+        {
+            proposed
+        } else {
+            0
+        }
+    }
+
     fn prepare(
         &self,
         digital: &[Target],
         resource: &Resource,
         amount: u32,
         into_digital: bool,
-    ) -> (Vec<BucketCell>, u32) {
+    ) -> (Vec<BucketCell>, u32, u32) {
         let mut cells = Vec::<BucketCell>::new();
         let mut remaining = amount;
+        let mut committed = 0;
         let max = MAX_MULTI_ENTITY_CAS_PARTICIPANTS - usize::from(self.provider.is_some());
         let actor = if into_digital {
             IMPORTER_ACTOR
@@ -170,19 +374,21 @@ impl<'w> Sided<'w> {
                 replacement = voided;
             }
             remaining -= accepted as u32;
+            committed += stored as u32;
             cells.push(BucketCell {
                 site: target.site,
                 before,
                 replacement,
             });
         }
-        (cells, amount - remaining)
+        (cells, amount - remaining, committed)
     }
 }
 
 pub(crate) fn import(
     api: Runtime,
     world: World<'_>,
+    net: &Network,
     source: Endpoint,
     digital: &[Target],
     port: &Port,
@@ -191,16 +397,18 @@ pub(crate) fn import(
         return false;
     };
     source.tanks.iter().any(|tank| {
-        let resource = Resource::vanilla(&tank.fluid);
-        if tank.amount == 0 || !port.allows_fluid(&resource) {
+        let Some(resource) = &tank.resource else {
+            return false;
+        };
+        if tank.amount == 0 || !port.allows_fluid(resource) {
             return false;
         }
-        let desired = regulator::desired_fluid(&port.upgrades, &resource);
+        let desired = regulator::desired_fluid(&port.upgrades, resource);
         let limit = source
-            .amount(&resource)
+            .amount(resource)
             .saturating_sub(desired)
             .min(BUCKET * u64::from(port.rate())) as u32;
-        source.exchange(digital, &resource, limit, true)
+        source.exchange(digital, resource, limit, true, Some(net))
     })
 }
 
@@ -223,7 +431,7 @@ pub(crate) fn export(
         } else {
             desired.saturating_sub(target.amount(resource)).min(quota)
         };
-        target.exchange(digital, resource, limit as u32, false)
+        target.exchange(digital, resource, limit as u32, false, None)
     };
     if let Some(filter) = filter.filter(|_| !port.fuzzy) {
         return send(filter);

@@ -1,0 +1,94 @@
+# An ordinary wounded Lux naturally roars, lands repeatable forward breath, and
+# preserves observers outside the mouth's four sampled attack volumes.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1071 1071
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1040 if loaded 1040 160 1060
+cmd fill 1027 149 1027 1061 149 1061 minecraft:smooth_stone
+cmd fill 1027 150 1027 1061 169 1061 minecraft:air
+cmd fill 1039 153 1053 1041 153 1057 minecraft:smooth_stone
+cmd tick freeze
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {Health:149f,PersistenceRequired:1b,Tags:["advanced_lux"]}
+cmd attribute @e[tag=advanced_lux,limit=1] minecraft:movement_speed base set 0
+botstart defender
+await 25 \[bot\] joined as defender
+bot physics manual
+cmd gamemode survival defender
+cmd attribute defender minecraft:max_health base set 200
+cmd attribute defender minecraft:knockback_resistance base set 1
+cmd effect give defender minecraft:instant_health 1 8 true
+cmd tp defender 1040.5 154 1054.5 180 0
+await 12 \[bot\] teleported to .*1040\.5.*1054\.5
+cmd summon minecraft:cow 1055.5 157 1055.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["advanced_flank"]}
+cmd tick step 3
+await-cmd 6 following entity data: 200f$ && data get entity defender Health
+cmd tick sprint 230t
+await-all 25 \[bot\] entity sound: alexscaves:luxtructosaurus_roar && \[bot\] entity sound: alexscaves:luxtructosaurus_breath && commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 following entity data: (?:[1-9][0-9]?|1[0-9][0-9])(?:\.[0-9]+)?f$ && data get entity defender Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=advanced_flank,limit=1] Health
+cmd kill @e[tag=advanced_lux,limit=1]
+# A separate ungrounded body cannot Stomp, and the non-attackable rear
+# witness is beyond the body radius and the forward kick spheres.
+cmd tp defender 1040.5 150 1047.7 180 0
+await 12 \[bot\] teleported to .*1040\.5.*1047\.7
+cmd summon minecraft:cow 1040.5 153 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["advanced_rear"]}
+cmd summon minecraft:cow 1058.5 153 1027.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["advanced_outer"]}
+cmd execute as @e[tag=advanced_rear] run attribute @s minecraft:max_health base set 500
+cmd execute as @e[tag=advanced_rear] run attribute @s minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=advanced_rear,limit=1] {Health:500f}
+cmd summon alexscaves:luxtructosaurus 1040.5 152 1040.5 {NoGravity:1b,PersistenceRequired:1b,Tags:["advanced_tail"]}
+cmd attribute @e[tag=advanced_tail,limit=1] minecraft:movement_speed base set 0
+cmd tick sprint 450t
+await-all 25 \[bot\] entity sound: alexscaves:luxtructosaurus_tail && commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 following entity data: (?:[1-9][0-9]?|[1-4][0-9][0-9])(?:\.[0-9]+)?f$ && data get entity @e[tag=advanced_rear,limit=1] Health
+await-cmd 8 following entity data: 10f$ && data get entity @e[tag=advanced_outer,limit=1] Health
+cmd kill @e[tag=advanced_tail,limit=1]
+# Isolate the released pre-mitigation factors from vanilla armor. Two actual
+# accepted hits are inside the first ten-tick window; the second never extends it.
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["advanced_brace"]}
+cmd attribute @e[tag=advanced_brace,limit=1] minecraft:armor base set 0
+cmd damage @e[tag=advanced_brace,limit=1] 20 minecraft:generic
+await-cmd 7 following entity data: 580f$ && data get entity @e[tag=advanced_brace,limit=1] Health
+cmd tick sprint 5t
+await 12 commands.tick.sprint.report
+cmd damage @e[tag=advanced_brace,limit=1] 80 minecraft:generic
+await-cmd 7 following entity data: 572f$ && data get entity @e[tag=advanced_brace,limit=1] Health
+cmd tick sprint 6t
+await 12 commands.tick.sprint.report
+cmd damage @e[tag=advanced_brace,limit=1] 25 minecraft:generic
+await-cmd 7 following entity data: 547f$ && data get entity @e[tag=advanced_brace,limit=1] Health
+# Once the ordinary native hurt window clears, compare the exact damage types
+# and source identities. All commands operate on the same live actor health.
+cmd summon minecraft:iron_golem 1045.5 150 1035.5 {NoAI:1b,Tags:["advanced_golem"]}
+cmd summon minecraft:warden 1046.5 150 1035.5 {NoAI:1b,Tags:["advanced_warden"]}
+cmd summon alexscaves:grottoceratops 1047.5 150 1035.5 {NoAI:1b,Tags:["advanced_dinosaur"]}
+cmd summon alexscaves:tremorzilla 1053.5 150 1035.5 {NoAI:1b,Tags:["advanced_tremorzilla"]}
+cmd tick sprint 25t
+await 12 commands.tick.sprint.report
+cmd damage @e[tag=advanced_brace,limit=1] 20 minecraft:mob_attack by @e[tag=advanced_golem,limit=1]
+await-cmd 7 following entity data: 537f$ && data get entity @e[tag=advanced_brace,limit=1] Health
+cmd tick sprint 25t
+await 12 commands.tick.sprint.report
+cmd damage @e[tag=advanced_brace,limit=1] 20 minecraft:mob_attack by @e[tag=advanced_warden,limit=1]
+await-cmd 7 following entity data: 532f$ && data get entity @e[tag=advanced_brace,limit=1] Health
+cmd tick sprint 25t
+await 12 commands.tick.sprint.report
+cmd damage @e[tag=advanced_brace,limit=1] 20 minecraft:mob_attack by @e[tag=advanced_dinosaur,limit=1]
+await-cmd 7 following entity data: 519f$ && data get entity @e[tag=advanced_brace,limit=1] Health
+cmd tick sprint 25t
+await 12 commands.tick.sprint.report
+cmd damage @e[tag=advanced_brace,limit=1] 20 minecraft:mob_attack by @e[tag=advanced_tremorzilla,limit=1]
+await-cmd 7 following entity data: 499f$ && data get entity @e[tag=advanced_brace,limit=1] Health
+cmd tick sprint 25t
+await 12 commands.tick.sprint.report
+cmd damage @e[tag=advanced_brace,limit=1] 20 minecraft:arrow by defender
+await-cmd 7 following entity data: 488f$ && data get entity @e[tag=advanced_brace,limit=1] Health
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

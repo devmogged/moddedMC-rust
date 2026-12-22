@@ -1,8 +1,11 @@
 //! `moddedmc:tags` v1: vanilla and datapack tags by id string.
 
 use std::borrow::Cow;
-use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::collections::BTreeSet;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+
+use arc_swap::ArcSwapOption;
+use rustc_hash::FxHashMap;
 
 use moddedmc_api::abi::{self, Sink, Str};
 use pumpkin_core::data::datapack::DatapackManager;
@@ -34,8 +37,9 @@ fn full_id_cow(id: &str) -> Cow<'_, str> {
     }
 }
 
-type TagMap = HashMap<String, HashMap<String, Option<Arc<BTreeSet<String>>>>>;
+type TagMap = FxHashMap<String, FxHashMap<String, Option<Arc<BTreeSet<String>>>>>;
 
+#[derive(Clone)]
 struct TagCache {
     manager_ptr: usize,
     generation: u64,
@@ -43,7 +47,21 @@ struct TagCache {
     memberships: TagMap,
 }
 
-static TAG_CACHE: RwLock<Option<TagCache>> = RwLock::new(None);
+struct LockFreeTagCache {
+    snapshot: ArcSwapOption<TagCache>,
+    write_lock: Mutex<()>,
+}
+
+impl LockFreeTagCache {
+    fn new() -> Self {
+        Self {
+            snapshot: ArcSwapOption::empty(),
+            write_lock: Mutex::new(()),
+        }
+    }
+}
+
+static TAG_CACHE: LazyLock<LockFreeTagCache> = LazyLock::new(LockFreeTagCache::new);
 
 #[derive(Clone, Copy)]
 enum TagCacheKind {
@@ -68,7 +86,7 @@ impl TagCacheKind {
 }
 
 fn cached_tag_lookup(
-    cache: &RwLock<Option<TagCache>>,
+    cache: &LockFreeTagCache,
     manager_ptr: usize,
     generation: impl Fn() -> u64,
     kind: TagCacheKind,
@@ -81,10 +99,9 @@ fn cached_tag_lookup(
     for _ in 0..2 {
         let started = generation();
         if started != 0 {
-            let cached = cache
-                .read()
-                .unwrap_or_else(PoisonError::into_inner)
-                .as_ref()
+            let guard = cache.snapshot.load();
+            let cached = guard
+                .as_deref()
                 .filter(|cache| cache.manager_ptr == manager_ptr && cache.generation == started)
                 .and_then(|cache| kind.map(cache).get(registry)?.get(id))
                 .cloned();
@@ -104,30 +121,39 @@ fn cached_tag_lookup(
             }
             continue;
         }
-        let mut guard = cache.write().unwrap_or_else(PoisonError::into_inner);
+        let _write_guard = cache
+            .write_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if generation() != started {
             continue;
         }
-        let current = match guard.as_mut() {
+        let existing = cache.snapshot.load_full();
+        let mut next = match existing.as_deref() {
             Some(current)
                 if current.manager_ptr == manager_ptr && current.generation == started =>
             {
-                current
+                if let Some(cached) = kind.map(current).get(registry).and_then(|m| m.get(id)) {
+                    return cached.clone();
+                }
+                current.clone()
             }
-            _ => guard.insert(TagCache {
+            _ => TagCache {
                 manager_ptr,
                 generation: started,
-                resolved: HashMap::new(),
-                memberships: HashMap::new(),
-            }),
+                resolved: FxHashMap::default(),
+                memberships: FxHashMap::default(),
+            },
         };
-        return kind
-            .map_mut(current)
+        let value = kind
+            .map_mut(&mut next)
             .entry(registry.to_owned())
             .or_default()
             .entry(id.to_owned())
             .or_insert(computed)
             .clone();
+        cache.snapshot.store(Some(Arc::new(next)));
+        return value;
     }
     None
 }
@@ -221,7 +247,12 @@ pub fn resolve(registry: Str, tag: Str) -> Option<Arc<BTreeSet<String>>> {
 fn tag_registry(registry: &str) -> Option<(Option<RegistryKey>, &str)> {
     let registry = registry.strip_prefix("minecraft:").unwrap_or(registry);
     let key = RegistryKey::from_string(registry);
-    if key.is_none() && !matches!(registry, "recipe_serializer" | "block_entity_type") {
+    if key.is_none()
+        && !matches!(
+            registry,
+            "recipe_serializer" | "block_entity_type" | "mob_effect"
+        )
+    {
         return None;
     }
     Some((key, registry))
@@ -242,6 +273,10 @@ fn resolve_uncached_with_manager(
     collect(manager, (key, registry), tag, 0, &mut out).then_some(out)
 }
 
+fn known_effect(id: &str) -> bool {
+    pumpkin_core::entity::effect::resolve_status_effect(id).is_some()
+}
+
 pub fn resolve_with_manager(
     manager: &DatapackManager,
     registry: &str,
@@ -249,7 +284,11 @@ pub fn resolve_with_manager(
 ) -> Option<BTreeSet<String>> {
     let (key, registry) = tag_registry(registry)?;
     let tag = full_id_cow(tag.strip_prefix('#').unwrap_or(tag));
-    resolve_uncached_with_manager(manager, key, registry, tag.as_ref())
+    let mut entries = resolve_uncached_with_manager(manager, key, registry, tag.as_ref())?;
+    if registry == "mob_effect" {
+        entries.retain(|id| known_effect(id));
+    }
+    Some(entries)
 }
 
 fn resolve_cached_with_manager(
@@ -259,7 +298,7 @@ fn resolve_cached_with_manager(
 ) -> Option<Arc<BTreeSet<String>>> {
     let (key, registry) = tag_registry(registry)?;
     let tag = full_id_cow(tag.strip_prefix('#').unwrap_or(tag));
-    cached_tag_lookup(
+    let mut result = cached_tag_lookup(
         &TAG_CACHE,
         std::ptr::from_ref(manager) as usize,
         || manager.generation(),
@@ -267,7 +306,14 @@ fn resolve_cached_with_manager(
         registry,
         tag.as_ref(),
         || resolve_uncached_with_manager(manager, key, registry, tag.as_ref()),
-    )
+    )?;
+    // Cache the declared membership, not negative registry lookups. Optional
+    // missing entries never become gameplay holders; later registered mod
+    // effects can still appear without a second datapack reload.
+    if registry == "mob_effect" && result.iter().any(|id| !known_effect(id)) {
+        Arc::make_mut(&mut result).retain(|id| known_effect(id));
+    }
+    Some(result)
 }
 
 unsafe extern "C" fn values(registry: Str, tag: Str, out: Sink) -> bool {
@@ -323,6 +369,9 @@ fn tags_containing_cached(
 ) -> Option<Arc<BTreeSet<String>>> {
     let (_, registry) = tag_registry(registry)?;
     let entry = full_id_cow(entry);
+    if registry == "mob_effect" && !known_effect(entry.as_ref()) {
+        return Some(Arc::default());
+    }
     cached_tag_lookup(
         &TAG_CACHE,
         std::ptr::from_ref(manager) as usize,
@@ -366,7 +415,7 @@ mod cache_tests {
 
     #[test]
     fn tag_cache_never_returns_or_publishes_a_value_read_across_completed_reload() {
-        let cache = RwLock::new(None);
+        let cache = LockFreeTagCache::new();
         let generation = Cell::new(4);
         let loads = Cell::new(0);
         let lookup = |kind| {
@@ -399,7 +448,7 @@ mod cache_tests {
 
     #[test]
     fn tag_cache_leaves_provisional_and_continuously_stale_reads_uncached() {
-        let cache = RwLock::new(None);
+        let cache = LockFreeTagCache::new();
         let generation = Cell::new(0);
         let query = |resolve: fn(&Cell<u64>) -> Option<BTreeSet<String>>| {
             cached_tag_lookup(
@@ -413,7 +462,7 @@ mod cache_tests {
             )
         };
         assert!(query(|_| Some(BTreeSet::new())).is_some());
-        assert!(cache.read().is_ok_and(|loaded| loaded.is_none()));
+        assert!(cache.snapshot.load().is_none());
         generation.set(1);
         assert!(
             query(|epoch| {
@@ -422,6 +471,6 @@ mod cache_tests {
             })
             .is_none()
         );
-        assert!(cache.read().is_ok_and(|loaded| loaded.is_none()));
+        assert!(cache.snapshot.load().is_none());
     }
 }

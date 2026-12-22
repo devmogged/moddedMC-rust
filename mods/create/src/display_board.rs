@@ -1,4 +1,5 @@
 //! Create 6.0.10 flap display board: small-cog drive, rectangular rows and line data.
+mod timetable_visual;
 use crate::{
     CONTENT, DIRECTIONS, KineticData, Kinetics, StateIds,
     belt_tunnel::{read, shift},
@@ -397,7 +398,13 @@ fn update_data(world: World<'_>, pos: Pos, update: impl FnOnce(&mut Compound) ->
     }
     fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.compare_entity(pos, &before, &bytes))
 }
-fn reconcile_data(world: World<'_>, states: &StateIds, pos: Pos, running: bool) {
+fn reconcile_data(
+    world: World<'_>,
+    states: &StateIds,
+    pos: Pos,
+    running: bool,
+    visuals: &mut timetable_visual::Visuals,
+) {
     let Some(s) = at(world, states, pos) else {
         return;
     };
@@ -411,6 +418,11 @@ fn reconcile_data(world: World<'_>, states: &StateIds, pos: Pos, running: bool) 
         let changed = flag(fields, "Controller") != is_controller
             || int(fields, "XSize", 0) != width
             || int(fields, "YSize", 0) != height;
+        if is_controller && !changed {
+            visuals.sync(world, pos, s, fields, width, height);
+        } else {
+            visuals.remove(world, pos);
+        }
         let changed_speed = flag(fields, "moddedmc:Running") != running;
         if changed {
             fields.insert("Controller".into(), Value::Byte(i8::from(is_controller)));
@@ -437,6 +449,8 @@ fn reconcile_data(world: World<'_>, states: &StateIds, pos: Pos, running: bool) 
 #[derive(Default)]
 pub(crate) struct Active {
     boards: HashSet<Pos>,
+    retired: HashSet<Pos>,
+    visuals: timetable_visual::Visuals,
     pending: HashSet<Pos>,
 }
 impl Active {
@@ -448,6 +462,7 @@ impl Active {
         }
         if event.reason == content::UNLOADED || current.is_none() {
             self.boards.remove(&event.position);
+            self.retired.insert(event.position);
         } else {
             self.boards.insert(event.position);
         }
@@ -499,7 +514,11 @@ impl Active {
 }
 pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics, time: u64) {
     let dirty = !kinetics.display_boards.pending.is_empty();
-    kinetics.display_boards.reconcile(world, states);
+    let boards = &mut kinetics.display_boards;
+    for pos in boards.retired.drain() {
+        boards.visuals.remove(world, pos);
+    }
+    boards.reconcile(world, states);
     if !dirty && !time.is_multiple_of(10) {
         return;
     }
@@ -508,7 +527,13 @@ pub(crate) fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics,
         let running = kinetics
             .get(pos)
             .is_some_and(|be| be.get_speed().abs() >= MIN_SPEED);
-        reconcile_data(world, states, pos, running);
+        reconcile_data(
+            world,
+            states,
+            pos,
+            running,
+            &mut kinetics.display_boards.visuals,
+        );
     }
 }
 // Java BlockPos.asLong: 26 signed X bits, 26 signed Z bits, 12 signed Y bits.
@@ -652,6 +677,7 @@ pub(crate) fn display_from_link(
 pub(crate) enum ListLayout<'a> {
     Plain,
     Boiler,
+    Timetable(&'a crate::trains::platform_timetable::Timetable),
     Values(&'a crate::display_value_list::ValueList),
 }
 
@@ -695,7 +721,9 @@ pub(crate) fn display_list_from_link(
             let key = format!("Display{line}");
             let row = (line - start) as usize;
             let text = rows.get(row).map(String::as_str);
-            let value = if let Some(rows) = &value_rows {
+            let value = if let ListLayout::Timetable(timetable) = layout {
+                timetable.line(width, row)
+            } else if let Some(rows) = &value_rows {
                 rows.get(row)
                     .cloned()
                     .unwrap_or_else(|| line_data(width, None))

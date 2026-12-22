@@ -1,0 +1,39 @@
+# Create 6.0.10 ToolboxBlock.attack takes the block without tool wear, dropping one
+# stack only if the real inventory is full. Waterlogging, ownership and styling survive.
+mods target/mods/create.mmc
+start
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5
+await-cmd 20 ^Test passed && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1030 99 1030 minecraft:stone
+cmd fill 1020 100 1020 1030 105 1030 minecraft:air
+cmd fill 1020 100 1030 1030 103 1030 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 1025 100 1025 minecraft:water
+cmd item replace entity tester hotbar.0 with create:blue_toolbox[minecraft:custom_name="Crew",minecraft:custom_data={"create:toolbox_inventory":{UniqueId:[I;1,2,3,4],Items:[{Slot:0,id:"minecraft:iron_ingot",count:7}],Compartments:[{Slot:0,id:"minecraft:iron_ingot",count:1}]}}]
+bot hotbar 0
+bot use 1025 99 1025 up
+await-cmd 10 ^Test passed && execute if block 1025 100 1025 create:blue_toolbox[waterlogged=true] if data block 1025 100 1025 {CustomName:"Crew",UniqueId:[I;1,2,3,4],Items:[{id:"minecraft:iron_ingot",count:7}]}
+cmd item replace entity tester hotbar.0 with minecraft:diamond_axe
+cmd give tester minecraft:cobblestone 2240
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:35b,id:"minecraft:cobblestone",count:64}]
+cmd gamemode adventure tester
+bot dig start 1025 100 1025 north
+wait 0.4
+bot dig abort
+await-cmd 5 ^Test passed && execute if block 1025 100 1025 create:blue_toolbox[waterlogged=true] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:blue_toolbox"}}]
+cmd gamemode survival tester
+bot dig start 1025 100 1025 north
+await-cmd 5 ^Test passed && execute if block 1025 100 1025 minecraft:water if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond_axe"}] unless data entity tester Inventory[{id:"create:blue_toolbox"}] unless data entity tester Inventory[{Slot:0b,components:{"minecraft:damage":1}}]
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1025,y=100,z=1025,distance=..6,nbt={Item:{id:"create:blue_toolbox",count:1,components:{"minecraft:custom_name":"Crew","minecraft:custom_data":{"create:toolbox_inventory":{UniqueId:[I;1,2,3,4],Items:[{id:"minecraft:iron_ingot",count:7}]}}}}}]
+bot dig finish
+cmd item replace entity tester hotbar.1 with minecraft:air
+# The released overflow is thrown, not an instant give. Let the actual pickup
+# delay elapse before stepping to the landed item.
+wait 2.5
+cmd tp tester @e[type=minecraft:item,nbt={Item:{id:"create:blue_toolbox"}},sort=nearest,limit=1]
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{id:"create:blue_toolbox",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:blue_toolbox"}}]
+reject \[bot\] error:|panicked
+bot quit
+stop

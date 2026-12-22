@@ -1,0 +1,184 @@
+# Two Survival players use a real worn Tank and Battery, not the wearer's inventory.
+mods target/mods/sophisticated-backpacks.mmc target/mods/refinedstorage.mmc target/mods/create.mmc target/mods/createaddition.mmc
+start
+await 20 sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1026
+cmd fill 1024 99 1024 1039 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart wearer
+await 20 joined as wearer
+cmd gamemode survival wearer
+cmd tp wearer 1028.5 100 1026.5 0 0
+await 10 teleported to .*1028
+cmd item replace entity wearer hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity wearer hotbar.1 with sophisticatedbackpacks:tank_upgrade
+cmd item replace entity wearer hotbar.2 with sophisticatedbackpacks:battery_upgrade
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 8 slot 10 minecraft:bucket 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 11 minecraft:redstone 1
+bot inventory-close
+await 8 did: inventory-close
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:netherite_backpack 1
+bot inventory-click 6 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data entity wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity wearer Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity wearer Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}]
+botstart guest
+await 20 joined as guest
+cmd gamemode survival guest
+cmd tp guest 1028.5 100 1024.5 0 0
+await 10 teleported to .*1028
+wait 1.5
+bot expect entity minecraft:player near 1028.5 100 1026.5 within 1 count 1
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:bucket 1
+await 10 expect inventory ok slot 10 bucket 1
+bot expect inventory-within 8 slot 11 minecraft:redstone 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 13 minecraft:glass_bottle 1
+cmd item replace entity guest hotbar.0 with minecraft:water_bucket
+bot inventory-click 81 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 10 expect inventory ok cursor water_bucket 1
+bot inventory-click 13 left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 10 expect inventory ok cursor bucket 1
+bot inventory-click 81 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity wearer Inventory[{id:"minecraft:bucket"}]
+# A different liquid cannot replace the water. Both this original bucket and
+# the allowed exchange survive through the guest's independently paid inventory.
+cmd item replace entity guest hotbar.1 with minecraft:lava_bucket
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor minecraft:lava_bucket 1
+await 10 expect inventory ok cursor lava_bucket 1
+bot inventory-click 13 left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:lava_bucket 1
+await 10 expect inventory ok cursor lava_bucket 1
+bot inventory-click 82 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:1b,id:"minecraft:lava_bucket",count:1}]
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 11 minecraft:redstone 1
+bot inventory-click 11 left
+bot expect inventory-within 8 slot 13 minecraft:redstone 1
+await 10 expect inventory ok slot 13 redstone 1
+# One discharge-capable marked Capacitor supplies a separate receive-only
+# Wireless Grid. 37 paid FE are the only energy available to the pair.
+cmd item replace entity guest hotbar.7 with refinedstorage:portable_grid[minecraft:custom_data={Retained:17},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",count:1,components:{"minecraft:custom_data":{CampDisk:7}}}}]
+cmd item replace entity guest hotbar.2 with createaddition:capacitor[minecraft:custom_data={CampDonor:1,energy:37},minecraft:max_stack_size=1]
+cmd item replace entity guest hotbar.3 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":3L,CampReceiver:2}]
+# The original Fabric item provider accepts this full Portable Grid in the Battery slot, but cannot drain it.
+bot inventory-click 88 left
+bot inventory-click 0 left
+bot inventory-click 84 left
+bot inventory-click 1 left
+wait 2
+bot inventory-click 0 left
+bot inventory-click 88 left
+bot inventory-click 1 left
+bot inventory-click 84 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:7b,id:"refinedstorage:portable_grid",count:1,components:{"minecraft:custom_data":{Retained:17},"minecraft:block_entity_data":{stored:1000L,inv:{id:"refinedstorage:1k_storage_disk",components:{"minecraft:custom_data":{CampDisk:7}}}}}}] if data entity guest Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":3L,CampReceiver:2}}}]
+bot inventory-click 83 left
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 createaddition:capacitor 1
+await 10 expect inventory ok slot 0 .*capacitor 1
+bot inventory-click 84 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 refinedstorage:wireless_grid 1
+await 10 expect inventory ok slot 1 .*wireless_grid 1
+wait 1
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor refinedstorage:wireless_grid 1
+bot inventory-click 84 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":40L,CampReceiver:2}}}]
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor createaddition:capacitor 1
+bot inventory-click 83 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{CampDonor:1}}}] unless data entity guest Inventory[{Slot:2b,id:"createaddition:capacitor"}].components."minecraft:custom_data".energy
+bot inventory-close
+bot quit
+botselect wearer
+bot quit
+stop
+
+# Same actual wearer and remaining water after restart. The guest returns the
+# original empty bucket exactly once; receiving it again from an empty tank fails.
+start
+await 20 sophisticated_backpacks ready
+botstart wearer
+await 20 joined as wearer
+botstart guest
+await 20 joined as guest
+cmd tp wearer 1028.5 100 1026.5 0 0
+cmd tp guest 1028.5 100 1024.5 0 0
+botselect guest
+bot hotbar 8
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 12 expect entity ok .*player.*1 visible
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:bucket 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 13 minecraft:glass_bottle 1
+bot inventory-click 81 left
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 10 expect inventory ok cursor bucket 1
+# With a payable bucket held, unequip the actual wearer before the guest can
+# claim the water. Closing returns the untouched bucket, not the tank contents.
+botselect wearer
+bot inventory-click 6 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:netherite_backpack 1
+bot inventory-click 36 left
+bot expect inventory-within 8 slot 36 sophisticatedbackpacks:netherite_backpack 1
+await-cmd 8 ^Test passed$ && execute if data entity wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity wearer Inventory[{Slot:102b}]
+botselect guest
+wait 0.6
+bot expect inventory-within 8 slot 13 minecraft:air 0
+await-cmd 8 ^Test passed$ && execute if data entity guest Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity guest Inventory[{id:"minecraft:water_bucket"}]
+botselect wearer
+bot inventory-click 36 left
+bot inventory-click 6 left
+await-cmd 8 ^Test passed$ && execute if data entity wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}]
+botselect guest
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:bucket 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 13 minecraft:glass_bottle 1
+bot inventory-click 81 left
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 10 expect inventory ok cursor bucket 1
+bot inventory-click 13 left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 10 expect inventory ok cursor water_bucket 1
+bot inventory-click 81 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+cmd item replace entity guest hotbar.4 with minecraft:bucket
+bot inventory-click 85 left
+bot expect inventory-within 8 cursor minecraft:bucket 1
+bot inventory-click 13 left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 10 expect inventory ok cursor bucket 1
+bot inventory-click 85 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:4b,id:"minecraft:bucket",count:1}]
+await-cmd 10 ^Test passed$ && execute unless data entity wearer Inventory[{id:"refinedstorage:wireless_grid"}] unless data entity wearer Inventory[{id:"minecraft:water_bucket"}] if data entity wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}]
+bot inventory-close
+bot quit
+botselect wearer
+bot quit
+stop

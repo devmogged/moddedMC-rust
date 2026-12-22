@@ -1,0 +1,6 @@
+{
+  "block/connector/large/passive": "minecraft:block/andesite",
+  "block/connector/small/passive": "minecraft:block/andesite",
+  "block/connector/small_light/passive": "minecraft:block/andesite",
+  "block/connector/small_light/passive_off": "minecraft:block/andesite"
+}

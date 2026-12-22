@@ -20,6 +20,10 @@ use crate::{
     },
 };
 
+pub(crate) mod automation;
+mod filter;
+mod outlet;
+pub(crate) use outlet::wrench as wrench_outlet;
 mod visual;
 pub(crate) use visual::Visuals;
 
@@ -170,6 +174,9 @@ pub fn extract(
 pub struct Basin {
     data: HashMap<String, Value>,
     inventories: [BasinInventory; 2],
+    fluid_spoutput: bool,
+    item_spoutput: bool,
+    pub(crate) recipe_filter: crate::filtering::Filter,
 }
 
 impl Basin {
@@ -193,19 +200,42 @@ impl Basin {
         Self::from_bytes(&world.entity(pos)?)
     }
 
+    /// Only a processing operation authorizes a new overflow dose.
+    pub(crate) fn load_for_processing(world: World<'_>, pos: Pos) -> Option<Self> {
+        let mut basin = Self::load(world, pos)?;
+        let (items, fluids) = outlet::active_receiver_capabilities(world, pos, &basin.data);
+        basin.item_spoutput = items;
+        basin.fluid_spoutput = fluids;
+        Some(basin)
+    }
+
     fn from_bytes(bytes: &[u8]) -> Option<Self> {
         let data: HashMap<String, Value> = fastnbt::from_bytes(bytes).ok()?;
         let mut inventories = [BasinInventory::default(), BasinInventory::output()];
         inventories[0].load(data.get("InputItems"));
         inventories[1].load(data.get("OutputItems"));
-        Some(Self { data, inventories })
+        let recipe_filter = filter::load(&data);
+        Some(Self {
+            data,
+            inventories,
+            fluid_spoutput: false,
+            item_spoutput: false,
+            recipe_filter,
+        })
     }
 
-    pub fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
+    fn saved(&mut self) -> Option<Vec<u8>> {
         let [input, output] = &self.inventories;
         self.data.insert("InputItems".to_owned(), input.save());
         self.data.insert("OutputItems".to_owned(), output.save());
-        if !fastnbt::to_bytes(&self.data).is_ok_and(|bytes| world.set_entity(pos, &bytes)) {
+        fastnbt::to_bytes(&self.data).ok()
+    }
+
+    pub fn save(&mut self, world: World<'_>, pos: Pos) -> bool {
+        if !self
+            .saved()
+            .is_some_and(|bytes| world.set_entity(pos, &bytes))
+        {
             return false;
         }
         world.update_comparator_output(pos);
@@ -217,9 +247,15 @@ impl Basin {
     }
 
     pub(crate) fn take_ingredient(&mut self, matches: impl Fn(&str) -> bool) -> Option<BasinStack> {
+        self.take_matching_stack(|item| matches(&item.id))
+    }
+
+    pub(crate) fn take_matching_stack(
+        &mut self,
+        matches: impl Fn(&BasinStack) -> bool,
+    ) -> Option<BasinStack> {
         for inventory in &mut self.inventories {
-            let slot = (0..BASIN_SLOTS)
-                .find(|&slot| inventory.slot(slot).is_some_and(|item| matches(&item.id)));
+            let slot = (0..BASIN_SLOTS).find(|&slot| inventory.slot(slot).is_some_and(&matches));
             if let Some(slot) = slot {
                 return inventory.extract(slot, 1, false);
             }
@@ -231,11 +267,24 @@ impl Basin {
         let Some(stack) = BasinStack::from_nbt(item) else {
             return false;
         };
+        if self.item_spoutput {
+            return max_stack(item).is_some_and(|max| (1..=max).contains(&stack.amount))
+                && outlet::queue_item(&mut self.data, item.clone());
+        }
         let output = &mut self.inventories[1];
         output.allow_insertion = true;
         let accepted = output.insert_stack(&stack, max_stack(item).unwrap_or_default());
         output.allow_insertion = false;
         accepted == stack.amount
+    }
+
+    pub(crate) fn brewing_fluids(&self) -> Option<Vec<FluidStack>> {
+        Some(
+            BasinTanks::load(&self.data)?
+                .rendered_fluids()
+                .cloned()
+                .collect(),
+        )
     }
 
     pub fn consume_fluid(&mut self, matches: impl Fn(&FluidStack) -> bool, amount: u32) -> bool {
@@ -244,6 +293,9 @@ impl Basin {
     }
 
     pub fn put_fluid_result(&mut self, fluid: &FluidStack) -> bool {
+        if self.fluid_spoutput {
+            return outlet::queue_fluid(&mut self.data, fluid);
+        }
         self.modify_tanks(|tanks| tanks.insert_result(fluid).then_some(()))
             .is_some()
     }
@@ -274,6 +326,9 @@ fn max_stack(item: &Value) -> Option<u32> {
 }
 
 pub fn use_item_on(context: &mut UseBlock<'_>) -> BlockUseResult {
+    if let Some(result) = filter::use_plate(context) {
+        return result;
+    }
     let (world, pos) = (context.world, context.position);
     let Some(mut basin) = Basin::load(world, pos) else {
         return BlockUseResult::Pass;
@@ -390,6 +445,8 @@ pub fn replaced(world: World<'_>, event: &ContentEvent) {
     let Some((mut basin, stacks)) = Basin::load(world, event.position).zip(STACKS.get()) else {
         return;
     };
+    outlet::drop_items_on_removal(world, event.position, &basin.data);
+    filter::drop_installed(world, event.position, &basin.recipe_filter);
     for (_, _, stack) in basin.take_contents() {
         if let Ok(bytes) = fastnbt::to_bytes(&stack.nbt()) {
             stacks.spawn(world, center(event.position), [0.0, 0.125, 0.0], &bytes);

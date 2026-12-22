@@ -1,0 +1,17 @@
+{
+  categories: {
+    memory: {
+      slotFilterItems: {},
+      slotFilterStacks: {
+        "0": {id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{TemplateFixture:11}}},
+        "2": {id:"minecraft:gold_ingot",components:{"minecraft:custom_data":{TemplateFixture:11}}},
+        "90": {id:"minecraft:diamond"}
+      },
+      ignoreNbt: false
+    },
+    no_sort: {selectedSlots:[1,90],color:"red"},
+    global: {shiftClickIntoOpenTab:false,keepTabOpen:false,keepSearchPhrase:true,anotherPlayerCanOpen:false}
+  },
+  mainSettingsContext:"container",
+  searchPhrase:""
+}

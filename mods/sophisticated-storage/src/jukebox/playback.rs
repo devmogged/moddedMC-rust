@@ -13,32 +13,55 @@ use std::{
     },
 };
 
-impl Anchor {
-    fn key(self, world: World<'_>) -> Key {
-        (world.id(), self.view.position, self.index)
+/// Playback belongs to the loaded physical speaker, not the menu that requested it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Speaker {
+    position: Pos,
+    incarnation: u64,
+    partner: u64,
+    group: Option<u64>,
+    index: u8,
+    tier: Tier,
+}
+
+impl Speaker {
+    fn at(container: &Container, anchor: Anchor) -> Self {
+        Self {
+            position: container.position,
+            incarnation: container.snapshot.incarnation,
+            partner: container
+                .other
+                .as_ref()
+                .map_or(0, |(_, side)| side.incarnation),
+            group: container.shared_bank_id(),
+            index: anchor.index,
+            tier: anchor.tier,
+        }
     }
 
-    fn matches(self, other: Self) -> bool {
-        self.view.incarnation == other.view.incarnation
-            && self.view.partner == other.view.partner
-            && self.tier == other.tier
+    fn key(self, world: World<'_>) -> Key {
+        (world.id(), self.position, self.index)
     }
 
     fn load(self, world: World<'_>) -> Option<State> {
-        let container = Container::load(world, self.view.position)?;
-        if container.position != self.view.position
-            || container.snapshot.incarnation != self.view.incarnation
+        let container = Container::load(world, self.position)?;
+        if self.position != container.position
+            || self.incarnation != container.snapshot.incarnation
+            || self.partner
+                != container
+                    .other
+                    .as_ref()
+                    .map_or(0, |(_, side)| side.incarnation)
+            || self.group != container.shared_bank_id()
             || container
-                .other
-                .as_ref()
-                .map_or(0, |(_, other)| other.incarnation)
-                != self.view.partner
+                .shared_bank()
+                .is_some_and(|bank| !bank.is_primary())
         {
             return None;
         }
-        // Only the primary cell owns upgrades; don't materialize and join
-        // both entire inventories on every keep-alive.
-        let data = fastnbt::from_bytes(&container.snapshot.nbt).ok()?;
+        // An ordinary primary owns its own upgrades; a linked primary owns a
+        // group archive. Never look for a second copy in the physical shell.
+        let data = fastnbt::from_bytes(container.data()).ok()?;
         let slots = stack_upgrades::read_slots(
             &data,
             crate::upgrade_slots::count(container.storage, &data),
@@ -48,6 +71,50 @@ impl Anchor {
             return None;
         }
         State::read(item, self.tier)
+    }
+}
+
+impl Anchor {
+    fn with_speaker<R>(
+        self,
+        world: World<'_>,
+        visit: impl for<'a> FnOnce(World<'a>, Speaker) -> Option<R>,
+    ) -> Option<R> {
+        let clicked = Container::load(world, self.view.position)?;
+        let source = Speaker::at(&clicked, self);
+        if source.position != self.view.position
+            || source.incarnation != self.view.incarnation
+            || source.partner != self.view.partner
+        {
+            return None;
+        }
+        let Some(bank) = clicked.shared_bank() else {
+            return visit(world, source);
+        };
+        if bank.is_primary() {
+            return visit(world, source);
+        }
+
+        // A secondary controls the group's registered loaded primary, not a
+        // local block at equal coordinates and never a replacement speaker.
+        let (dimension, pos) = bank.primary_address()?;
+        let group = bank.id();
+        let resolve = move |primary_world: World<'_>| {
+            let primary = Container::load(primary_world, pos)?;
+            let real = primary.shared_bank()?;
+            if primary.position != pos || real.id() != group || !real.is_primary() {
+                return None;
+            }
+            visit(primary_world, Speaker::at(&primary, self))
+        };
+        if world.dimension_id() == Some(dimension) {
+            resolve(world)
+        } else {
+            moddedmc_api::content::loaded_worlds::require()
+                .ok()?
+                .with_world(dimension, resolve)
+                .flatten()
+        }
     }
 }
 
@@ -144,7 +211,7 @@ static LIVE: LazyLock<Mutex<HashMap<Key, Session>>> = LazyLock::new(Mutex::defau
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 struct Session {
-    anchor: Anchor,
+    anchor: Speaker,
     queue: Queue,
     state: State,
     emitter: i32,
@@ -177,11 +244,11 @@ fn start(world: World<'_>, emitter: i32, track: &Song) -> bool {
 }
 
 impl Session {
-    fn create(world: World<'_>, anchor: Anchor, state: State, time: u64) -> Option<Self> {
+    fn create(world: World<'_>, anchor: Speaker, state: State, time: u64) -> Option<Self> {
         let mut queue = Queue::default();
         let index = queue.forward(&state, anchor.tier.layout().capacity, true, random(world))?;
         let track = song(state.discs[index].as_ref()?)?;
-        let Pos { x, y, z } = anchor.view.position;
+        let Pos { x, y, z } = anchor.position;
         let displays = stacks::require_displays().ok()?;
         let emitter = displays.spawn_item(
             world,
@@ -264,7 +331,7 @@ impl Session {
         }
         self.check_at = time.saturating_add(6);
         if let Ok(api) = effects::require() {
-            let Pos { x, y, z } = self.anchor.view.position;
+            let Pos { x, y, z } = self.anchor.position;
             api.particles(
                 world,
                 "minecraft:note",
@@ -279,15 +346,27 @@ impl Session {
 }
 
 pub(super) fn current(world: World<'_>, anchor: Anchor) -> Option<usize> {
-    let live = LIVE.lock().ok()?;
-    let session = live.get(&anchor.key(world))?;
-    if !session.anchor.matches(anchor) {
+    if !ACTIVE.load(Ordering::Relaxed) {
         return None;
     }
-    session.queue.active
+    anchor.with_speaker(world, |world, source| {
+        let live = LIVE.lock().ok()?;
+        let session = live.get(&source.key(world))?;
+        (session.anchor == source).then_some(())?;
+        session.queue.active
+    })
 }
 
 pub(super) fn press(world: World<'_>, anchor: Anchor, state: State, button: usize) -> Option<()> {
+    anchor.with_speaker(world, |world, speaker| {
+        press_at(world, speaker, state, button)?;
+        upgrade_menu::refresh_transport(world, speaker.position, speaker.group);
+        Some(())
+    })
+}
+
+fn press_at(world: World<'_>, anchor: Speaker, state: State, button: usize) -> Option<()> {
+    (anchor.load(world)? == state).then_some(())?;
     let time = now(world)?;
     let key = anchor.key(world);
     let mut live = LIVE.lock().ok()?;
@@ -298,7 +377,7 @@ pub(super) fn press(world: World<'_>, anchor: Anchor, state: State, button: usiz
         }
         return Some(());
     };
-    if !session.anchor.matches(anchor)
+    if session.anchor != anchor
         || button == STOP
         || !session.queue.update(
             &session.state,
@@ -342,24 +421,25 @@ pub(crate) fn tick(world: World<'_>) {
         let Some(mut session) = live.remove(&key) else {
             continue;
         };
+        let group = session.anchor.group;
         match session.check(world, time) {
             Some(changed) => {
                 if changed {
-                    refresh.push(key.1);
+                    refresh.push((key.1, group));
                 }
                 live.insert(key, session);
             }
             None => {
                 session.dispose(world);
-                refresh.push(key.1);
+                refresh.push((key.1, group));
             }
         }
     }
     ACTIVE.store(!live.is_empty(), Ordering::Relaxed);
     drop(live);
     // Rendering a menu reads the current transport. Never hold LIVE across it.
-    for pos in refresh {
-        upgrade_menu::refresh(world, pos);
+    for (pos, group) in refresh {
+        upgrade_menu::refresh_transport(world, pos, group);
     }
 }
 

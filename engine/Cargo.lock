@@ -1436,12 +1436,14 @@ dependencies = [
 name = "moddedmc-host"
 version = "0.1.0"
 dependencies = [
+ "arc-swap",
  "axum",
  "bytes",
  "flate2",
  "libloading",
  "moddedmc-api",
  "png",
+ "pumpkin-command",
  "pumpkin-config",
  "pumpkin-core",
  "pumpkin-data",
@@ -1451,6 +1453,7 @@ dependencies = [
  "pumpkin-util",
  "pumpkin-world",
  "rayon",
+ "rustc-hash",
  "serde",
  "serde_json",
  "sha1 0.11.0",

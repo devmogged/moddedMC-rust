@@ -1,0 +1,37 @@
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd tp tester 2446.5 101 2447.5 90 35
+await-cmd 20 \bcross_signal_room_loaded$ && execute if loaded 2432 99 2434 if loaded 2459 99 2434 if loaded 2432 99 2455 if loaded 2459 99 2455 run say cross_signal_room_loaded
+cmd fill 2432 100 2434 2459 106 2455 minecraft:air
+cmd fill 2432 99 2434 2459 99 2455 minecraft:stone
+cmd fill 2436 100 2449 2456 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd forceload add 2432 2398 2459 2455
+await-cmd 20 ^Test passed$ && execute if loaded 2436 100 2398
+cmd fill 2435 100 2398 2440 106 2433 minecraft:air
+cmd fill 2435 99 2398 2440 99 2433 minecraft:stone
+cmd fill 2436 100 2398 2436 100 2441 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=2 && railway 2444 100 2449
+cmd item replace entity tester weapon.mainhand with create:track 16
+cmd tp tester 2444.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2444\.5.*2447\.5
+bot use 2444 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2443.5 180 35
+await 8 \[bot\] teleported to .*2436\.5.*2443\.5
+bot use 2436 100 2441 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2449
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_station 4
+cmd tp tester 2440.5 101 2447.5 90 35
+wait 0.75
+bot use 2439 100 2449
+wait 0.5
+bot use 2440 99 2450
+await-cmd 8 Track Station targets 2439 100 2449 Connected && station 2440 100 2450
+cmd tp tester 2438.5 101 2409.5 180 35
+await 8 \[bot\] teleported to .*2438\.5.*2409\.5
+bot use 2436 100 2408
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2438 99 2408
+await-cmd 8 Track Station targets 2436 100 2408 Connected && station 2438 100 2408

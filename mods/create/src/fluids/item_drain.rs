@@ -91,12 +91,16 @@ pub(super) fn filled_bucket(id: &str) -> Option<FluidStack> {
 }
 
 pub(crate) fn emptying(item: &Value) -> Option<(FluidStack, Value)> {
-    if let Some(result) = super::item_fluid::drain(item, u32::MAX) {
-        return Some(result);
-    }
+    // GenericItemEmptying checks an explicit emptying recipe first. A capability
+    // fallback asks for at most one bucket per transported item, not the tank's capacity.
     if let Some(result) =
         crate::processing_recipes::current().and_then(|book| book.empty_item(item))
     {
+        return Some(result);
+    }
+    // The handler receives a single item even when a component makes the carrier stackable.
+    let one = (count(item) > 1).then(|| with_count(item, 1));
+    if let Some(result) = super::item_fluid::drain(one.as_ref().unwrap_or(item), 1000) {
         return Some(result);
     }
     let id = item_id(item)?;
@@ -201,19 +205,8 @@ impl ItemDrain {
         let Some(mut data) = smart_tank::read(world, pos) else {
             return false;
         };
-        if let Some(held) = &self.held {
-            let Ok(value) = fastnbt::to_value(held) else {
-                return false;
-            };
-            data.insert("HeldItem".to_owned(), value);
-        } else {
-            data.remove("HeldItem");
-        }
-        data.insert(
-            "ProcessingTicks".to_owned(),
-            Value::Int(self.processing_ticks),
-        );
-        if tank.is_some_and(|tank| !smart_tank::store(&mut data, tank))
+        if self.store_held(&mut data).is_none()
+            || tank.is_some_and(|tank| !smart_tank::store(&mut data, tank))
             || !smart_tank::write(world, pos, &data)
         {
             return false;
@@ -222,13 +215,56 @@ impl ItemDrain {
         true
     }
 
+    fn store_held(&self, data: &mut std::collections::HashMap<String, Value>) -> Option<()> {
+        if let Some(held) = &self.held {
+            data.insert("HeldItem".to_owned(), fastnbt::to_value(held).ok()?);
+        } else {
+            data.remove("HeldItem");
+        }
+        data.insert(
+            "ProcessingTicks".to_owned(),
+            Value::Int(self.processing_ticks),
+        );
+        Some(())
+    }
+
+    pub(crate) fn prepare_basin_arrival(
+        &self,
+        before: &moddedmc_api::content::EntitySnapshot,
+        direction: u8,
+        item: &Value,
+    ) -> Option<(i32, Vec<u8>, Self)> {
+        // The release's IItemHandler is horizontal. The actual stack moves
+        // opposite the handler face, so use the Basin's outlet direction.
+        if !(2..=5).contains(&direction) || self.dirty || self.held.is_some() {
+            return None;
+        }
+        let mut fields =
+            fastnbt::from_bytes::<std::collections::HashMap<String, Value>>(&before.nbt).ok()?;
+        if fields.contains_key("HeldItem")
+            || fields
+                .get("ProcessingTicks")
+                .is_some_and(|ticks| *ticks != Value::Int(0))
+        {
+            return None;
+        }
+        let mut next = Self::default();
+        let accepted = next.insert(&TransportedItemStack::new(item.clone()), direction);
+        if accepted <= 0 {
+            return None;
+        }
+        next.store_held(&mut fields)?;
+        next.dirty = false; // The returned replacement already saves the arrival.
+        Some((accepted, fastnbt::to_bytes(&fields).ok()?, next))
+    }
+
     fn advance(&mut self, world: World<'_>, pos: Pos) {
         let next = self.processing_ticks - 1;
         if next >= EMPTY_TICK {
             let Some(held) = self.held.as_ref() else {
                 return;
             };
-            let Some((mut fluid, mut output)) = emptying(&held.item) else {
+            let Some((fluid, output)) = emptying(&held.item) else {
                 self.processing_ticks = 0;
                 self.dirty = true;
                 return;
@@ -237,12 +273,6 @@ impl ItemDrain {
                 return;
             };
             let accepted = tank.fill(&fluid, true);
-            if accepted < fluid.amount
-                && let Some((partial, next)) = super::item_fluid::drain(&held.item, accepted)
-            {
-                fluid = partial;
-                output = next;
-            }
             if accepted < fluid.amount {
                 self.dirty |= self.processing_ticks != FILLING_TIME;
                 self.processing_ticks = FILLING_TIME;
@@ -258,6 +288,7 @@ impl ItemDrain {
                 tank.fill(&fluid, false);
                 if self.persist(world, pos, Some(&tank)) {
                     remove_display(world, &previous);
+                    crate::advancements::award_machine(world, pos, "create:drain");
                 } else {
                     self.held = Some(previous);
                     self.processing_ticks = previous_ticks;
@@ -328,7 +359,7 @@ fn export(
     pos: Pos,
     item: &TransportedItemStack,
     side: u8,
-) -> i32 {
+) -> (i32, bool) {
     let mut forwarded = item.clone();
     forwarded.clear_display();
     // A matching pulling belt funnel above the drain owns this route, even
@@ -341,33 +372,37 @@ fn export(
         &forwarded,
         false,
     ) {
-        return accepted;
+        return (accepted, false);
     }
     let next = offset(pos, FACES[usize::from(side)]);
     let mut state = [content::UNLOADED_STATE];
     if !world.read(&[next], &mut state) || state[0] == content::UNLOADED_STATE {
-        return 0;
+        return (0, false);
     }
     if let Some(depot) = kinetics.depots.get_mut(&next) {
-        return depot::try_inserting_from_side(world, next, depot, &forwarded, side);
+        return (
+            depot::try_inserting_from_side(world, next, depot, &forwarded, side),
+            false,
+        );
     }
     if let Some(drain) = kinetics.item_drains.get_mut(&next) {
-        return drain.insert(&forwarded, side);
+        return (drain.insert(&forwarded, side), true);
     }
     if matches!(kinetics.kind(next), Some(Kind::Belt(_))) {
-        return if belt_inventory::try_inserting_from_side(
+        let accepted = if belt_inventory::try_inserting_from_side(
             world, kinetics, None, next, &forwarded, side, false,
         ) {
             count(&item.item)
         } else {
             0
         };
+        return (accepted, false);
     }
     if let Some(accepted) = crate::basin::insert(world, next, &forwarded.item, false) {
-        return accepted;
+        return (accepted, false);
     }
     let (Some(stacks), Some(bytes)) = (STACKS.get(), item.bytes()) else {
-        return 0;
+        return (0, false);
     };
     let [x, _, z] = FACES[usize::from(side)].map(f64::from);
     if world.face_sturdy(next, side ^ 1)
@@ -380,9 +415,9 @@ fn export(
             )
             .is_none()
     {
-        return 0;
+        return (0, false);
     }
-    count(&item.item)
+    (count(&item.item), false)
 }
 
 pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
@@ -398,6 +433,7 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
         let Some(mut drain) = kinetics.item_drains.remove(&pos) else {
             continue;
         };
+        let mut completed_chain = false;
         if drain.processing_ticks > 0 {
             drain.advance(world, pos);
         } else if let Some(item) = &mut drain.held {
@@ -412,10 +448,11 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
                 drain.dirty |= item.pos != item.prev_pos;
                 if next > 1.0 {
                     let side = item.in_direction.clamp(2, 5) as u8;
-                    let inserted = export(world, kinetics, pos, item, side);
+                    let (inserted, into_drain) = export(world, kinetics, pos, item, side);
                     if inserted > 0 {
                         let remaining = count(&item.item) - inserted;
                         if remaining == 0 {
+                            completed_chain = into_drain;
                             remove_display(world, item);
                             drain.held = None;
                         } else {
@@ -435,8 +472,8 @@ pub fn tick(world: World<'_>, kinetics: &mut Kinetics) {
             );
             render_stack(world, displays, item, display);
         }
-        if drain.dirty {
-            drain.persist(world, pos, None);
+        if drain.dirty && drain.persist(world, pos, None) && completed_chain {
+            crate::advancements::award_machine(world, pos, "create:chained_drain");
         }
         kinetics.item_drains.insert(pos, drain);
     }

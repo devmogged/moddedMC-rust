@@ -1,7 +1,7 @@
 //! AbstractGridScreen and the Fabric item insertion and extraction strategies.
 use crate::{
     Network, OPERATIONS, RUNTIME, Runtime, SESSIONS, Session, Stack, ViewMode, autocrafting,
-    claim_outputs, graph,
+    claim_outputs,
     item_exchange::{Change, Route},
     mixed_export::native_stack,
     notify_inserted, player_storage,
@@ -10,19 +10,17 @@ use crate::{
     stack::ViewType,
     storage_policy, transfer,
     wireless_energy::{Charge, Cost},
+    with_grid_network,
 };
 use moddedmc_api::{
-    containers::{CatalogueEnd, CatalogueView},
+    containers::{self, CatalogueEnd, CatalogueView, NativeSlotCredit, NativeSlotDebit},
     inventory_menu::{CATALOGUE_SINGLE, GhostClick, GhostClickKind},
 };
 
 fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
     let Some(grid) = &session.grid else { return };
     let Some(slot) = ctx.slot else { return };
-    let (Some(before), Ok(net)) = (
-        super::current(api, ctx.world, &ctx.player, session),
-        graph(api, ctx.world, session.site),
-    ) else {
+    let Some(before) = super::current(api, ctx.world, &ctx.player, session) else {
         return;
     };
     if session.matrix.as_ref().is_some_and(|shown| {
@@ -55,13 +53,16 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
             return;
         };
         if record.total == 0 || grid.preferences.view == ViewType::Autocraftable {
+            if session.wired_grid.is_some() {
+                return;
+            }
             show_view(
                 &ctx.player,
                 ctx.world,
                 session.site,
                 session.page,
                 session.opened,
-                ViewMode::Request(record.sample.clone(), 1),
+                ViewMode::Request(autocrafting::Resource::Item(record.sample.clone()), 1),
             );
             return;
         }
@@ -99,13 +100,31 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
             direction: Direction::Withdraw { quick },
         }
     };
-    gesture.run(api, ctx, session, &net);
+    let _ = with_grid_network(
+        api,
+        ctx.world,
+        session.site,
+        session.wired_grid,
+        |world, net| {
+            let backend = Backend {
+                api,
+                world,
+                net,
+                remote: session.wired_grid.is_some(),
+            };
+            gesture.run(backend, ctx, session);
+            Some(())
+        },
+    );
 }
 
 pub(crate) fn click(ctx: GhostClick<'_>) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
         return;
     };
+    if super::catalogue::catalogue_click(api, &ctx) {
+        return;
+    }
     let Some(session) = SESSIONS
         .lock()
         .ok()
@@ -148,6 +167,14 @@ struct Gesture {
     direction: Direction,
 }
 
+#[derive(Clone, Copy)]
+struct Backend<'n, 'w> {
+    api: Runtime,
+    world: moddedmc_api::content::World<'w>,
+    net: &'n Network,
+    remote: bool,
+}
+
 impl Gesture {
     fn deposit(item: Stack, slot: Option<u8>, single: bool) -> Self {
         Self {
@@ -157,8 +184,17 @@ impl Gesture {
         }
     }
 
-    fn run(&self, api: Runtime, ctx: &GhostClick<'_>, session: &Session, net: &Network) {
-        let world = ctx.world;
+    fn run(&self, backend: Backend<'_, '_>, ctx: &GhostClick<'_>, session: &Session) {
+        let Backend {
+            api,
+            world,
+            net,
+            remote,
+        } = backend;
+        let access = if remote { net.controller } else { session.site };
+        if remote && !security_manager::allowed(api, world, access, &ctx.player, Permission::Open) {
+            return;
+        }
         let insert = matches!(self.direction, Direction::Deposit { .. });
         let (permission, cost, denied) = if insert {
             (
@@ -173,7 +209,7 @@ impl Gesture {
                 "No permission to extract resources",
             )
         };
-        if !security_manager::allowed(api, world, session.site, &ctx.player, permission) {
+        if !security_manager::allowed(api, world, access, &ctx.player, permission) {
             ctx.player.action_bar(denied);
             return;
         }
@@ -188,15 +224,13 @@ impl Gesture {
         };
         let external = transfer::external_connections(world, net);
         let providers = transfer::providers(&external, &targets, insert);
-        let route = Route {
-            api,
-            world,
-            actor: ctx.player.name(),
-            skip: Some(session.site),
-            providers: &providers,
-            insert,
+        let Some(other_bank) = session.grid.as_ref().map_or_else(
+            || Some(Vec::new()),
+            |grid| grid.scope.targets(api, world, net),
+        ) else {
+            return;
         };
-        let key = autocrafting::Item(self.item.clone());
+        let key = autocrafting::Resource::Item(self.item.clone());
         let mut moved = 0;
         let mut stored = 0;
         let mut voided = 0;
@@ -212,24 +246,78 @@ impl Gesture {
                         before,
                         replacement,
                     };
-                    if !self.settle(api, ctx, &mut charge, change, moved, amount) {
+                    if !self.settle(backend, ctx, &mut charge, change, moved, amount) {
                         return false;
                     }
                     moved += amount;
                     true
                 },
             );
-        let completed = ready
-            && route
+        let mut apply = |current: Backend<'_, '_>, skip, providers: &[transfer::Provider<'_>]| {
+            let route = Route {
+                api,
+                world: current.world,
+                actor: ctx.player.name(),
+                skip,
+                providers,
+                insert,
+            };
+            route
                 .apply(&self.item, self.amount - moved, |change, part, _| {
-                    self.settle(api, ctx, &mut charge, change, moved, part.accepted)
+                    self.settle(current, ctx, &mut charge, change, moved, part.accepted)
                         .then_some(())?;
                     moved += part.accepted;
-                    stored += part.stored;
+                    // Keep local task notifications about local stock. Remote
+                    // autocrafting is a separate topology/settlement surface.
+                    if current.remote == remote {
+                        stored += part.stored;
+                    }
                     voided += part.accepted - part.stored;
                     Some(())
                 })
-                .is_some();
+                .is_some()
+        };
+        let local_skip = (!remote).then_some(session.site);
+        let completed = if !ready {
+            false
+        } else if other_bank.is_empty() {
+            apply(backend, local_skip, &providers)
+        } else {
+            let mut scoped = providers
+                .into_iter()
+                .map(|provider| (None, provider))
+                .chain(other_bank.iter().map(|target| {
+                    (
+                        Some(target.link),
+                        transfer::Provider::Digital(&target.target),
+                    )
+                }))
+                .collect::<Vec<_>>();
+            // Stable ties preserve source order within the same provider kind.
+            scoped.sort_by_key(|(_, provider)| provider.order(insert));
+            scoped.into_iter().all(|(link, provider)| {
+                let one = &[provider];
+                if let (Some(link), [transfer::Provider::Digital(target)]) = (link, one.as_slice())
+                {
+                    link.with_target(api, world, target.site, |source| {
+                        Some(apply(
+                            Backend {
+                                world: source,
+                                // On a receiver-side Grid the added bank is
+                                // beside the player, not beside the Controller.
+                                remote: !remote,
+                                ..backend
+                            },
+                            None,
+                            one,
+                        ))
+                    })
+                    .unwrap_or(true)
+                } else {
+                    apply(backend, local_skip, one)
+                }
+            })
+        };
         if insert {
             notify_inserted(world, net, &key, stored);
             ctx.player
@@ -256,7 +344,7 @@ impl Gesture {
             } else {
                 grid.restock(api, world, net, &mut next.page, &mut next.shown);
             }
-            super::publish(api, world, ctx.inventory, next);
+            super::publish(api, ctx.world, ctx.inventory, next);
         }
     }
 
@@ -264,7 +352,7 @@ impl Gesture {
     // parts recheck the paid device without charging the same gesture again.
     fn settle(
         &self,
-        api: Runtime,
+        backend: Backend<'_, '_>,
         ctx: &GhostClick<'_>,
         charge: &mut Option<Charge>,
         change: Change<'_>,
@@ -306,10 +394,13 @@ impl Gesture {
         };
         let view = CatalogueView {
             player: &ctx.player,
-            menu: (api.matrix_kind, ctx.inventory),
+            menu: (backend.api.matrix_kind, ctx.inventory),
             cursor,
         };
-        let accepted = api.catalogue_transfer.transfer(
+        if backend.remote {
+            return linked_delivery(backend.world, view, change, &moved, end, count);
+        }
+        let accepted = backend.api.catalogue_transfer.transfer(
             ctx.world,
             view,
             change.storage(),
@@ -321,5 +412,79 @@ impl Gesture {
             player_storage::paid(charge);
         }
         accepted
+    }
+}
+
+/// The existing cross-dimensional menu settlement compares the source cell,
+/// the same-save player and the exact currently open view together.
+fn linked_delivery(
+    source: moddedmc_api::content::World<'_>,
+    view: CatalogueView<'_>,
+    change: Change<'_>,
+    moved: &[u8],
+    end: CatalogueEnd<'_>,
+    count: u32,
+) -> bool {
+    let (Ok(transfer), Ok(count)) = (
+        containers::require_linked_inventory_transfer(),
+        u8::try_from(count),
+    ) else {
+        return false;
+    };
+    let from = match &end {
+        CatalogueEnd::FromSlot(slot, stack) => Some((*slot, *stack)),
+        _ => None,
+    };
+    let insert = matches!(end, CatalogueEnd::FromCursor | CatalogueEnd::FromSlot(..));
+    let quick = matches!(end, CatalogueEnd::ToInventory);
+    match change.storage() {
+        containers::LinkedItemEnd::Content(cell) if insert => {
+            transfer.content.deposit(source, view, cell, count, from)
+        }
+        containers::LinkedItemEnd::Content(cell) => {
+            transfer.content.withdraw(source, view, cell, moved, quick)
+        }
+        containers::LinkedItemEnd::Native {
+            position,
+            state,
+            slot,
+            face,
+            expected,
+        } if insert => transfer.deposit.deposit(
+            source,
+            view.player,
+            view.menu,
+            NativeSlotCredit {
+                position,
+                state,
+                slot,
+                face,
+                count,
+                expected,
+            },
+            view.cursor,
+            from,
+        ),
+        containers::LinkedItemEnd::Native {
+            position,
+            state,
+            slot,
+            face,
+            expected,
+        } => transfer.withdraw.withdraw(
+            source,
+            view.player,
+            view.menu,
+            NativeSlotDebit {
+                position,
+                state,
+                slot,
+                face,
+                count,
+                expected,
+            },
+            view.cursor,
+            quick,
+        ),
     }
 }

@@ -1,0 +1,59 @@
+# Alex's Caves 2.0.2: natural Fiddlehead growth and autonomous Grottoceratops forage.
+# -Seed 12345
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:fall_damage false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:universal_anger false
+cmd forceload add 1328 1504 1375 1535
+await-cmd 25 ^Test passed$ && execute if loaded 1347 150 1511 if loaded 1361 150 1511
+cmd fill 1336 149 1505 1372 149 1523 minecraft:stone
+cmd fill 1336 150 1505 1372 156 1523 minecraft:air
+cmd fill 1336 150 1505 1336 156 1523 minecraft:stone
+cmd fill 1372 150 1505 1372 156 1523 minecraft:stone
+cmd fill 1336 150 1505 1372 156 1505 minecraft:stone
+cmd fill 1336 150 1523 1372 156 1523 minecraft:stone
+# Released Fiddlehead can remain on grass or moss, not plain dirt.
+cmd setblock 1347 149 1511 minecraft:grass_block
+cmd setblock 1347 150 1511 alexscaves:fiddlehead
+cmd setblock 1351 149 1513 minecraft:moss_block
+cmd setblock 1351 150 1513 alexscaves:fiddlehead
+cmd setblock 1351 151 1513 minecraft:stone
+cmd setblock 1345 149 1513 minecraft:dirt
+cmd setblock 1345 150 1513 minecraft:poppy
+botstart witness
+await 20 \[bot\] joined as witness
+bot physics manual
+cmd tp witness 1347.5 150 1514.0 180 0
+await 10 \[bot\] teleported to .*1347\.5.*1514
+# The stadium starts with a Fiddlehead, not a command-assembled double fern.
+# Accelerate genuine random ticks, then stop them so regrowth cannot mask grazing.
+await-cmd 4 ^Test passed$ && execute if block 1347 149 1511 minecraft:grass_block if block 1347 150 1511 alexscaves:fiddlehead if block 1351 150 1513 alexscaves:fiddlehead
+cmd gamerule minecraft:random_tick_speed 1024
+await-cmd 18 ^Test passed$ && execute if block 1347 150 1511 alexscaves:curly_fern[half=lower] if block 1347 151 1511 alexscaves:curly_fern[half=upper]
+cmd gamerule minecraft:random_tick_speed 0
+await-cmd 4 ^Test passed$ && execute if block 1351 149 1513 minecraft:moss_block if block 1351 150 1513 alexscaves:fiddlehead if block 1351 151 1513 minecraft:stone if block 1345 150 1513 minecraft:poppy
+cmd gamemode creative witness
+cmd setblock 1342 150 1511 minecraft:dispenser[facing=east]
+cmd item replace block 1342 150 1511 container.0 with alexscaves:spawn_egg_grottoceratops
+cmd setblock 1342 151 1511 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1343.5 150 1511.5 if entity @e[type=alexscaves:grottoceratops,distance=..4]
+cmd execute positioned 1343.5 150 1511.5 run tag @e[type=alexscaves:grottoceratops,sort=nearest,limit=1,distance=..4] add grazer
+cmd setblock 1342 151 1511 minecraft:air
+cmd setblock 1342 150 1511 minecraft:air
+cmd data merge entity @e[tag=grazer,limit=1] {Health:38f}
+await-cmd 5 following entity data: 38f$ && data get entity @e[tag=grazer,limit=1] Health
+await 27 \[bot\] (?:entity )?sound: (?:alexscaves:)?grottoceratops_graze
+await-cmd 9 ^Test passed$ && execute if block 1347 150 1511 alexscaves:fiddlehead
+await-cmd 4 ^Test passed$ && execute if block 1347 151 1511 minecraft:air
+await-cmd 4 ^Test passed$ && execute if block 1347 149 1511 minecraft:grass_block
+await-cmd 4 ^Test passed$ && execute if block 1345 150 1513 minecraft:poppy
+# Natural +2 pulses are even; the 43/45/47 odd results require the +5 chew heal.
+await-cmd 8 following entity data: (?:43|45|47)f$ && data get entity @e[tag=grazer,limit=1] Health
+cmd kill @e[tag=grazer]
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=grazer]
+bot quit
+stop

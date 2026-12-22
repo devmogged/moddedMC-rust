@@ -1,0 +1,52 @@
+# Alex's Caves 2.0.2 has a ranged extending tongue, not the Husk melee.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add 0 -8 23 7
+await-cmd 45 ^Test passed$ && execute if loaded 4 180 0 if loaded 18 180 0
+cmd fill 0 163 -6 23 184 6 minecraft:air
+cmd fill 0 179 -5 5 179 5 minecraft:smooth_stone
+cmd fill 14 179 -5 23 179 5 minecraft:smooth_stone
+botstart delver
+await 25 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver 15.5 180 0.5 90 0
+await 16 \[bot\] teleported to .*15\.5.*180\.0.*0\.5
+# This actual separate Brainiac cannot land or emit a tongue through opaque stone.
+cmd fill 10 180 -5 10 184 5 minecraft:smooth_stone
+cmd summon alexscaves:brainiac 4.5 180 0.5 {PersistenceRequired:1b,Tags:["occluded_brainiac"]}
+wait 4
+await-cmd 6 ^Test passed$ && execute if entity @e[tag=occluded_brainiac] unless data entity delver active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 6 data: 20(?:\.0)?f$ && data get entity delver Health
+reject-log \[bot\] entity sound: alexscaves:brainiac_lick
+cmd kill @e[tag=occluded_brainiac]
+cmd fill 10 180 -5 10 184 5 minecraft:air
+cmd summon alexscaves:brainiac 4.5 180 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["toxic_tongue"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute positioned 4.5 180 0.5 if entity @e[type=alexscaves:brainiac,tag=toxic_tongue,distance=..1]
+cmd data merge entity @e[tag=toxic_tongue,limit=1] {NoAI:0b}
+await 25 \[bot\] entity sound: alexscaves:brainiac_lick
+await-cmd 8 data: 16(?:\.0)?f$ && data get entity delver Health
+await-cmd 6 ^Test passed$ && execute if data entity delver active_effects[{id:"alexscaves:irradiated"}] unless data entity delver active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 6 data: (?:[23][0-9]{2}|400)$ && data get entity delver active_effects[{id:"alexscaves:irradiated"}].duration
+cmd execute positioned 4.5 180 0.5 if entity @e[type=alexscaves:brainiac,tag=toxic_tongue,distance=..3]
+await 6 ^Test passed\. Count: 1$
+cmd kill @e[tag=toxic_tongue]
+cmd effect clear delver alexscaves:irradiated
+cmd effect give delver minecraft:instant_health 1 6 true
+cmd tp delver 17.5 180 0.5 270 0
+await 16 \[bot\] teleported to .*17\.5.*180\.0.*0\.5
+cmd summon alexscaves:brainiac 20.0 180 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["toxic_close"]}
+cmd data merge entity @e[tag=toxic_close,limit=1] {NoAI:0b}
+await 15 \[bot\] entity sound: alexscaves:brainiac_attack
+await-cmd 6 data: (?:10|15)(?:\.0)?f$ && data get entity delver Health
+await-cmd 6 ^Test passed$ && execute if data entity delver active_effects[{id:"alexscaves:irradiated"}] unless data entity delver active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 6 data: (?:[23][0-9]{2}|400)$ && data get entity delver active_effects[{id:"alexscaves:irradiated"}].duration
+cmd kill @e[tag=toxic_close]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

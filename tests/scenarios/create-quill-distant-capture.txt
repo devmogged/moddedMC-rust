@@ -1,0 +1,43 @@
+# The released 75-block collider reach is not the ordinary interaction distance.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1320 1277 1340 1382
+await-cmd 30 ^Test passed$ && execute if loaded 1327 151 1282 if loaded 1327 151 1357 if loaded 1332 151 1368
+cmd fill 1323 150 1279 1335 150 1373 minecraft:smooth_stone
+cmd fill 1323 151 1279 1335 160 1373 minecraft:air
+cmd setblock 1327 151 1357 minecraft:oak_planks
+cmd setblock 1329 151 1357 minecraft:polished_andesite
+cmd setblock 1332 151 1368 minecraft:gold_block
+botstart surveyor
+await 20 \[bot\] joined as surveyor
+bot physics manual
+cmd gamemode survival surveyor
+cmd item replace entity surveyor hotbar.0 with create:schematic_and_quill[minecraft:custom_data={SurveyQuill:407}]
+cmd tp surveyor 1332.5 151 1282.5 0 0
+await 10 \[bot\] teleported to .*1332\.5.*1282\.5
+bot look-at 1332.5 151.5 1368.5
+wait 0.4
+bot use-item main
+await 8 Select a loaded block\.
+cmd tp surveyor 1327.5 151 1282.5 0 0
+await 10 \[bot\] teleported to .*1327\.5.*1282\.5
+bot look-at 1327.5 151.5 1357.05
+wait 0.4
+bot use-item main
+await 8 First position set\.
+cmd tp surveyor 1329.5 151 1282.5 0 0
+await 10 \[bot\] teleported to .*1329\.5.*1282\.5
+bot look-at 1329.5 151.5 1357.05
+wait 0.4
+bot use-item main
+await 8 Second position set\.
+await-cmd 8 ^Test passed$ && execute if data entity surveyor Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{SurveyQuill:407}}}]
+bot use-item main
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+await-cmd 8 ^Test passed$ && execute if data entity surveyor Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",Bounds:[3,1,1],Deployed:0b}}}}] if block 1327 151 1357 minecraft:oak_planks if block 1329 151 1357 minecraft:polished_andesite if block 1332 151 1368 minecraft:gold_block
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,10 @@
+# Preserve the real cooldown and effect RNG. Once there is an owner, stop
+# supplying clubs and salads; remaining bot clicks cannot enroll anyone else.
+cmd execute unless data entity @e[tag=prehistoric_subject,limit=1] "moddedmc:PetOwner" run item replace entity keeper weapon.mainhand with alexscaves:primitive_club
+cmd execute if data entity @e[tag=prehistoric_subject,limit=1] "moddedmc:PetOwner" run item replace entity keeper weapon.mainhand with minecraft:air
+wait 4.75
+bot attack minecraft:ravager 15.5 150 0.5
+wait 0.25
+cmd execute unless data entity @e[tag=prehistoric_subject,limit=1] "moddedmc:PetOwner" if data entity @e[tag=prehistoric_subject,limit=1] active_effects[{id:"alexscaves:stunned"}] run item replace entity keeper weapon.mainhand with alexscaves:serene_salad
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.25

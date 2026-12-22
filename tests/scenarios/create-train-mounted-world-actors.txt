@@ -1,0 +1,61 @@
+# Create 6.0.10: an actual moving train can ring its bell and pulse a trackside receiver.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-mounted-actors/server.toml create/server.toml
+start
+steps create-track-and-bogey
+cmd setblock 2450 102 2450 minecraft:slime_block
+cmd setblock 2450 102 2451 create:redstone_contact[facing=south,powered=false]
+cmd setblock 2450 103 2450 create:desk_bell[facing=up,powered=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 6 Replaced a slot on tester with \[Super Glue\]
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2450 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2450.5,y=101,z=2449.5,distance=..0.25]
+
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2451 101 2449 minecraft:air
+bot input none
+# The protocol bot does not simulate gravity. Give its survival positions solid footing.
+cmd setblock 2440 100 2451 minecraft:stone
+cmd setblock 2451 100 2451 minecraft:stone
+await-cmd 10 \btrain_actors_mounted_not_still_at_origin$ && execute if block 2450 102 2450 minecraft:air if block 2450 102 2451 minecraft:air if block 2450 103 2450 minecraft:air run say train_actors_mounted_not_still_at_origin
+# Only the opposing receiver should pulse a dropper and pay into its chest.
+cmd setblock 2448 102 2452 create:redstone_contact[facing=north,powered=false]
+cmd setblock 2449 102 2452 minecraft:dropper[facing=east,triggered=false]
+cmd setblock 2450 102 2452 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 2449 102 2452 container.0 with minecraft:copper_ingot[minecraft:custom_data={TrainPulse:71}]
+cmd setblock 2445 102 2452 create:redstone_contact[facing=south,powered=false]
+cmd setblock 2444 102 2452 minecraft:dropper[facing=west,triggered=false]
+cmd setblock 2443 102 2452 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 2444 102 2452 container.0 with minecraft:iron_ingot[minecraft:custom_data={WrongFacing:83}]
+await-cmd 8 \btrackside_contact_controls_idle$ && execute if block 2448 102 2452 create:redstone_contact[powered=false] if block 2445 102 2452 create:redstone_contact[powered=false] unless data block 2450 102 2452 Items[0] unless data block 2443 102 2452 Items[0] run say trackside_contact_controls_idle
+reject \[bot\] sound: create:desk_bell
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot hotbar 0
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await 12 \[bot\] sound: create:desk_bell
+await-cmd 16 \btrain_contact_paid_the_opposed_receiver$ && execute if data block 2450 102 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainPulse:71}}}]} unless data block 2443 102 2452 Items[0] run say train_contact_paid_the_opposed_receiver
+await-cmd 24 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 8 \btrain_contacts_released_after_passing$ && execute if block 2448 102 2452 create:redstone_contact[powered=false] if block 2445 102 2452 create:redstone_contact[powered=false] run say train_contacts_released_after_passing
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+await-cmd 12 \btrain_contact_cold_one_payment$ && execute if data block 2450 102 2452 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{TrainPulse:71}}}]} if data block 2444 102 2452 {Items:[{id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{WrongFacing:83}}}]} unless data block 2443 102 2452 Items[0] if block 2448 102 2452 create:redstone_contact[powered=false] run say train_contact_cold_one_payment
+reject-log (?i)panicked|\btrapped\b|could not save|\[bot\] error:
+bot quit
+stop

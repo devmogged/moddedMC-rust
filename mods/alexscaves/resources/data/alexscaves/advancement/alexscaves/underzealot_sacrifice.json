@@ -1,0 +1,22 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:spawn_egg_underzealot"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.underzealot_sacrifice.title",
+      "fallback": "Underzealot Sacrifice"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.underzealot_sacrifice.desc",
+      "fallback": "Be nearby when an Underzealot completes its ritual."
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/discover_underzealot",
+  "criteria": {
+    "underzealot_sacrifice": {
+      "trigger": "alexscaves:underzealot_sacrifice"
+    }
+  }
+}

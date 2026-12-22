@@ -1,0 +1,4 @@
+[fluids]
+mechanicalPumpRange = 3
+hosePulleyRange = 1
+hosePulleyBlockThreshold = 3

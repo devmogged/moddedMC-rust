@@ -14,8 +14,6 @@ use moddedmc_api::{
 };
 
 pub const ID: &str = "storagenetwork:exchange";
-/// ConfigRegistry `exchangeBufferSize` default (1-5000).
-pub const EXCHANGE_BUFFER: u32 = 1024;
 /// `moddedmc:item_input.add_output` admits at most 256 logical hopper slots.
 const HOPPER_SLOTS: u32 = 256;
 
@@ -45,7 +43,7 @@ fn slots(api: Runtime, world: World<'_>, site: Pos) -> Option<(Network, Vec<Requ
             .into_iter()
             .map(|entry| (entry.item, entry.available)),
     );
-    all.truncate(EXCHANGE_BUFFER as usize);
+    all.truncate(crate::settings::active().exchange_buffer as usize);
     Some((net, all))
 }
 
@@ -141,7 +139,9 @@ fn page(
     let api = RUNTIME.get().copied()?;
     let _guard = OPERATIONS.try_lock().ok()?;
     let (_, entries) = slots(api, query.world, query.position)?;
-    let end = start.saturating_add(max).min(EXCHANGE_BUFFER);
+    let end = start
+        .saturating_add(max)
+        .min(crate::settings::active().exchange_buffer);
     for slot in start..end {
         let Some(request) = entries.get(slot as usize) else {
             break;
@@ -150,11 +150,11 @@ fn page(
             emit(slot, &bytes);
         }
     }
-    Some(EXCHANGE_BUFFER)
+    Some(crate::settings::active().exchange_buffer)
 }
 
 fn limit(query: OutputQuery<'_>, slot: u32) -> u32 {
-    if slot >= EXCHANGE_BUFFER {
+    if slot >= crate::settings::active().exchange_buffer {
         return 0;
     }
     let Some(api) = RUNTIME.get().copied() else {

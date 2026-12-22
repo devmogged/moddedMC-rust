@@ -1,0 +1,12 @@
+{
+  "type": "createaddition:liquid_burning",
+  "burn_time": 180000,
+  "superheated": true,
+  "ingredients": [
+    {
+      "type": "neoforge:tag",
+      "tag": "fluid_test:hot"
+    }
+  ],
+  "results": []
+}

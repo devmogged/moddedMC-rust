@@ -1,0 +1,119 @@
+# Refined Storage Fabric 3.2.1 places one bucket from its typed filter into
+# the facing world cell, not a bucket item. Both partial disks pay together.
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1030 100 1025
+cmd fill 1024 99 1024 1031 99 1031 minecraft:stone
+cmd fill 1024 100 1024 1031 104 1031 minecraft:air
+cmd setblock 1024 100 1025 refinedstorage:64b_fluid_storage_block
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:499L}]}}
+cmd data merge block 1025 100 1024 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock 1026 100 1025 refinedstorage:constructor[facing=east]
+# Leave a narrow spillway to witness real neighbor flow and avoid flooding the base.
+cmd fill 1027 100 1024 1030 100 1024 minecraft:stone
+cmd fill 1027 100 1026 1030 100 1026 minecraft:stone
+cmd setblock 1030 100 1025 minecraft:stone
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 100 1028.5 180 0
+await 10 \[bot\] teleported to .*1026\.5.*1028\.5
+cmd item replace entity tester hotbar.1 with minecraft:water_bucket
+bot hotbar 0
+bot use 1026 100 1025 south
+wait 0.5
+# Sample the bucket as a fluid without spending the player's actual sample.
+bot inventory-click 52 left
+wait 0.4
+bot inventory-click 82 left
+wait 0.4
+bot inventory-click 0 left
+wait 0.4
+bot inventory-click 82 left
+wait 0.4
+bot expect slot 0 minecraft:water_bucket 1
+bot inventory-close
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}]
+# A second offline Constructor receives the same typed resource by the ordinary
+# configuration card, but keeps its own editor mode and does not join the network.
+cmd setblock 1025 100 1027 refinedstorage:constructor[facing=east]
+cmd item replace entity tester hotbar.0 with refinedstorage:configuration_card
+bot use 1026 100 1025 south
+await 8 Copied configuration: Constructor
+await-cmd 8 following entity data: "minecraft:water"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:configuration_card".config.refinedstorage_constructor.fluid_filters[0].id
+bot use 1025 100 1027 south
+await 8 Applied configuration
+await-cmd 8 following block data: 1000L$ && data get block 1025 100 1027 refinedstorage_constructor.fluid_filters[0].amount
+await-cmd 8 following block data: 0b$ && data get block 1025 100 1027 refinedstorage_constructor.fluid_edit
+cmd item replace entity tester hotbar.0 with minecraft:air
+# The player's bucket must not be the source of placed water.
+cmd item replace entity tester hotbar.1 with minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+wait 1.5
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:air if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:499L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+cmd setblock 1027 100 1025 minecraft:stone
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L}]}}
+wait 1.5
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:stone if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}]
+cmd setblock 1027 100 1025 minecraft:air
+await-cmd 15 \bRS_PAID_SOURCE_AND_FLOW$ && execute if block 1027 100 1025 minecraft:water[level=0] if block 1028 100 1025 minecraft:water unless block 1028 100 1025 minecraft:water[level=0] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] run say RS_PAID_SOURCE_AND_FLOW
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+wait 1.5
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:water[level=0] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1027 100 1025
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:water[level=0] if block 1028 100 1025 minecraft:water if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+# The released fluid strategy is registered regardless of the item-drop toggle.
+cmd data modify block 1026 100 1025 refinedstorage_constructor.drop set value 1b
+await-cmd 8 following block data: 1b$ && data get block 1026 100 1025 refinedstorage_constructor.drop
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1027.5 101 1026.5 180 0
+await 10 \[bot\] teleported to .*1027\.5.*1026\.5
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+bot hotbar 0
+bot look-at 1027.5 100.73 1025.5
+wait 0.45
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
+await-cmd 15 \bRS_PAID_ONE_REFILL$ && execute if block 1027 100 1025 minecraft:water[level=0] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] run say RS_PAID_ONE_REFILL
+# A continuing waterfall is a non-source cell, not the existing-source control.
+# Let it establish before offering another full measure, and remove the upper
+# water afterwards to show the paid output is independently a real source.
+cmd setblock 1027 100 1025 minecraft:air
+cmd setblock 1027 101 1025 minecraft:water[level=0]
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:water unless block 1027 100 1025 minecraft:water[level=0]
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:1000L}]}}
+await-cmd 12 ^Test passed$ && execute if block 1027 100 1025 minecraft:water[level=0] unless data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+cmd setblock 1027 101 1025 minecraft:air
+wait 1.5
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:water[level=0] if block 1028 100 1025 minecraft:water unless block 1028 100 1025 minecraft:water[level=0] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}]
+# Seal off the old spillway. No neighboring source can waterlog the stair.
+cmd setblock 1028 100 1025 minecraft:stone
+cmd setblock 1027 100 1025 minecraft:oak_slab[type=double,waterlogged=false]
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:2500L}]}}
+wait 1.4
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1025 minecraft:oak_slab[type=double,waterlogged=false] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2500L}]
+# This V5 branch cannot touch an existing native inventory, even one with
+# a waterlogged property. Its actual item and the whole payment remain.
+cmd setblock 1027 100 1025 minecraft:chest[facing=south,waterlogged=false]
+cmd item replace block 1027 100 1025 container.0 with minecraft:diamond 3
+wait 1.4
+await-cmd 8 ^Test passed$ && execute if block 1027 100 1025 minecraft:chest[facing=south,waterlogged=false] if data block 1027 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:3}] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2500L}]
+cmd setblock 1027 100 1025 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=false]
+await-cmd 8 \bRS_PAID_WATERLOGGED_STAIR$ && execute if block 1027 100 1025 minecraft:oak_stairs[facing=west,half=top,shape=straight,waterlogged=true] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1500L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] run say RS_PAID_WATERLOGGED_STAIR
+wait 1.4
+await-cmd 8 ^Test passed$ && execute if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1500L}]
+# A water container may have a native secondary change: extinguish, don't replace.
+cmd setblock 1027 100 1025 minecraft:red_candle[candles=3,lit=true,waterlogged=false]
+await-cmd 10 ^Test passed$ && execute if block 1027 100 1025 minecraft:red_candle[candles=3,lit=false,waterlogged=true] if data block 1024 100 1025 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

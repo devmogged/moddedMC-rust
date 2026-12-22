@@ -1,43 +1,15 @@
 //! Ordered native and registered external steps from Create's sequenced assembly recipes.
 
-use super::{
-    Json, ResultStack, is_registered_output, item_id, next_int, read_fluid_ingredient,
-    read_ingredient,
-};
+use super::{Json, ResultStack, is_registered_output, item_id, next_int, read_fluid_ingredient};
+use crate::release_machine_recipes::AssemblyDefinition;
+use crate::release_machine_recipes::recipe_input;
 use fastnbt::Value;
 use moddedmc_api::tags::Tags;
-use serde::Deserialize;
-use std::collections::{HashMap, HashSet};
+use moddedmc_processing_ingredients::RecipeInput;
+use std::collections::HashMap;
 
 const COMPONENT: &str = "minecraft:custom_data";
 const PROGRESS: &str = "create:sequenced_assembly";
-
-const fn default_loops() -> i32 {
-    1
-}
-
-#[derive(Deserialize)]
-struct Definition {
-    ingredient: Json,
-    transitional_item: ResultStack,
-    #[serde(default = "default_loops")]
-    loops: i32,
-    sequence: Vec<StepDefinition>,
-    results: Vec<ResultStack>,
-}
-
-#[derive(Deserialize)]
-struct StepDefinition {
-    #[serde(rename = "type")]
-    kind: String,
-    ingredients: Vec<Json>,
-    #[serde(default)]
-    keep_held_item: bool,
-    #[serde(default)]
-    processing_time: i32,
-    #[serde(flatten)]
-    parameters: serde_json::Map<String, Json>,
-}
 
 pub(super) enum Step {
     Press,
@@ -49,20 +21,17 @@ pub(super) enum Step {
         kind: String,
         parameters: serde_json::Map<String, Json>,
     },
-    Fill {
-        fluids: HashSet<String>,
-        amount: u32,
-    },
+    Fill(moddedmc_processing_ingredients::SizedFluidInput),
     Deploying {
-        held: HashSet<String>,
+        held: RecipeInput,
         keep_held_item: bool,
     },
 }
 
 pub(super) struct Assembly {
     id: String,
-    inputs: HashSet<String>,
-    intermediate: Value,
+    inputs: RecipeInput,
+    intermediate: Transitional,
     steps: Vec<Step>,
     length: i32,
     results: Vec<(Value, f32)>,
@@ -76,11 +45,10 @@ impl Assembly {
         tags: &mut impl FnMut(&str) -> Vec<String>,
         tag_api: Tags,
     ) -> Option<Self> {
-        let definition: Definition = serde_json::from_slice(bytes).ok()?;
+        let definition: AssemblyDefinition = serde_json::from_slice(bytes).ok()?;
         let (namespace, path) = path.split_once(":recipe/")?;
         let path = path.strip_suffix(".json")?;
-        let mut inputs = HashSet::new();
-        read_ingredient(&definition.ingredient, tags, &mut inputs);
+        let inputs = recipe_input(&definition.ingredient, tags)?;
         let steps: Vec<_> = definition
             .sequence
             .into_iter()
@@ -95,15 +63,13 @@ impl Assembly {
                             step.parameters.get("results")?.as_array()?.first()?.clone(),
                         )
                         .ok()?
-                        .into_nbt()?,
+                        .into_processing_nbt()?,
                     }),
                     ("create:filling", [_, fluid]) => {
-                        let (fluids, amount) = read_fluid_ingredient(fluid, tag_api)?;
-                        Some(Step::Fill { fluids, amount })
+                        Some(Step::Fill(read_fluid_ingredient(fluid, tag_api)?))
                     }
                     ("create:deploying", [_, ingredient]) => {
-                        let mut held = HashSet::new();
-                        read_ingredient(ingredient, tags, &mut held);
+                        let held = recipe_input(ingredient, tags)?;
                         (!held.is_empty()).then_some(Step::Deploying {
                             held,
                             keep_held_item: step.keep_held_item,
@@ -120,22 +86,34 @@ impl Assembly {
         let length = i32::try_from(steps.len())
             .ok()?
             .checked_mul(definition.loops)?;
-        let intermediate = definition.transitional_item.into_nbt()?;
-        if inputs.is_empty() || length <= 0 || !is_registered_output(&intermediate) {
+        let stack = definition.transitional_item.into_nbt_with_components()?;
+        if inputs.is_empty() || length <= 0 || !is_registered_output(&stack) {
             return None;
         }
+        let intermediate = Transitional::new(stack)?;
         let results: Vec<_> = definition
             .results
             .into_iter()
-            .filter(|item| item.chance > 0.0)
             .map(|item| {
                 let weight = item.chance;
-                let stack = item.into_nbt().filter(is_registered_output)?;
+                if !weight.is_finite() || weight <= 0.0 {
+                    return None;
+                }
+                let stack = item.into_processing_nbt().filter(is_registered_output)?;
                 Some((stack, weight))
             })
             .collect::<Option<_>>()?;
         let total_weight: f32 = results.iter().map(|(_, weight)| weight).sum();
-        if !total_weight.is_finite() || total_weight <= 0.0 {
+        // Do not start a paid chain if the final consumer only understands
+        // product stacks. An older or missing addon never opts into empty completion.
+        if !total_weight.is_finite()
+            || (results.is_empty()
+                && matches!(
+                    steps.last(),
+                    Some(Step::External { kind, .. })
+                        if !crate::addon_assembly::accepts_empty_completion(kind)
+                ))
+        {
             return None;
         }
         Some(Self {
@@ -157,7 +135,7 @@ impl Assembly {
         {
             Some(progress) => {
                 if !matches!(field(progress, "id"), Some(Value::String(id)) if id == &self.id)
-                    || item_id(&self.intermediate) != Some(id)
+                    || !matches!(self.intermediate.item.get("id"), Some(Value::String(key)) if key == id)
                 {
                     return None;
                 }
@@ -166,7 +144,12 @@ impl Assembly {
                 };
                 *step
             }
-            None if self.inputs.contains(id) => 0,
+            None if self
+                .inputs
+                .matches_stack(id, || fastnbt::to_bytes(item).ok()) =>
+            {
+                0
+            }
             None => return None,
         };
         if !(0..self.length).contains(&step) {
@@ -201,7 +184,7 @@ impl Advance<'_> {
             .to_string()
     }
 
-    pub(super) fn finish(&self) -> Value {
+    pub(super) fn finish_output(&self) -> Option<Value> {
         let Self { assembly, step } = self;
         let step = *step;
         if step == assembly.length {
@@ -209,31 +192,64 @@ impl Advance<'_> {
             for (result, weight) in &assembly.results {
                 number -= weight;
                 if number < 0.0 {
-                    return result.clone();
+                    return Some(result.clone());
                 }
             }
-            return assembly.results.last().map_or_else(
-                || Value::Compound(HashMap::new()),
-                |(result, _)| result.clone(),
-            );
+            return assembly.results.last().map(|(result, _)| result.clone());
         }
-        let mut item = assembly.intermediate.clone();
-        if let Value::Compound(fields) = &mut item {
-            fields.insert("count".to_owned(), Value::Int(1));
-            let progress = Value::Compound(HashMap::from([
-                ("id".to_owned(), Value::String(assembly.id.clone())),
-                ("step".to_owned(), Value::Int(step)),
-                (
-                    "progress".to_owned(),
-                    Value::Float(step as f32 / assembly.length as f32),
-                ),
-            ]));
-            let custom = Value::Compound(HashMap::from([(PROGRESS.to_owned(), progress)]));
-            fields.insert(
-                "components".to_owned(),
-                Value::Compound(HashMap::from([(COMPONENT.to_owned(), custom)])),
-            );
+        Some(
+            assembly
+                .intermediate
+                .with_progress(Value::Compound(HashMap::from([
+                    ("id".to_owned(), Value::String(assembly.id.clone())),
+                    ("step".to_owned(), Value::Int(step)),
+                    (
+                        "progress".to_owned(),
+                        Value::Float(step as f32 / assembly.length as f32),
+                    ),
+                ]))),
+        )
+    }
+}
+
+// The release copies the complete transition stack, then sets only its progress component.
+// Stock clients carry this one mod component under custom_data.
+struct Transitional {
+    item: HashMap<String, Value>,
+    components: HashMap<String, Value>,
+    custom: HashMap<String, Value>,
+}
+
+impl Transitional {
+    fn new(stack: Value) -> Option<Self> {
+        let Value::Compound(mut item) = stack else {
+            return None;
+        };
+        fn compound(value: Option<Value>) -> Option<HashMap<String, Value>> {
+            match value {
+                None => Some(HashMap::new()),
+                Some(Value::Compound(fields)) => Some(fields),
+                _ => None,
+            }
         }
-        item
+        item.insert("count".into(), Value::Int(1));
+        let mut components = compound(item.remove("components"))?;
+        components.remove("!minecraft:custom_data");
+        let custom = compound(components.remove(COMPONENT))?;
+        Some(Self {
+            item,
+            components,
+            custom,
+        })
+    }
+
+    fn with_progress(&self, value: Value) -> Value {
+        let mut custom = self.custom.clone();
+        custom.insert(PROGRESS.into(), value);
+        let mut components = self.components.clone();
+        components.insert(COMPONENT.into(), Value::Compound(custom));
+        let mut item = self.item.clone();
+        item.insert("components".into(), Value::Compound(components));
+        Value::Compound(item)
     }
 }

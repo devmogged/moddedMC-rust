@@ -1,0 +1,78 @@
+# A disabled stress limit keeps real raw load, paid rolling and unrelated goggle information.
+seed 12345
+area 0 147 0 18 157 8
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/create-disabled-stress/server.toml create/server.toml
+config-file ../fixtures/create-released-stress/createaddition-common.toml createaddition/createaddition-common.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 149 0 18 149 8 minecraft:stone
+cmd fill 0 150 0 18 155 8 minecraft:air
+cmd setblock 2 150 2 create:creative_motor[facing=east]
+cmd setblock 3 150 2 create:shaft[axis=x,waterlogged=false]
+cmd setblock 4 150 2 createaddition:rolling_mill[facing=east]
+cmd setblock 5 150 2 create_new_age:generator_coil[axis=x]
+cmd setblock 6 150 2 create:speedometer[axis_along_first=true,facing=north]
+cmd setblock 7 150 2 create:stressometer[axis_along_first=true,facing=north]
+cmd setblock 6 150 3 minecraft:comparator[facing=north]
+cmd setblock 7 150 3 minecraft:comparator[facing=north]
+cmd setblock 11 150 2 createaddition:creative_energy
+cmd setblock 12 150 2 createaddition:electric_motor[facing=east,powered=false]
+cmd setblock 16 150 2 create_new_age:basic_energiser[facing=east]
+cmd data merge block 16 150 2 {Energy:5000L}
+client join
+client wait_resource_pack
+client wait_chunks
+tick 30
+cmd new_age_state 4 150 2
+expect rpm=16 theoretical=16 stress=640 capacity=576 overstressed=false
+cmd execute if block 6 150 3 minecraft:comparator[powered=true] if block 7 150 3 minecraft:comparator[powered=false]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 30
+cmd new_age_state 4 150 2
+expect rpm=16 theoretical=16 stress=640 capacity=576 overstressed=false
+cmd tp TestClient 4.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:copper_ingot
+client hotbar_select {"slot":0}
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 6.5 150 4.5
+tick 360
+cmd execute unless data block 4 150 2 InputInventory.Items[0] if data block 4 150 2 OutputInventory.Items[{id:"createaddition:copper_rod",count:2}] unless data block 4 150 2 OutputInventory.Items[1]
+expect ^Test passed
+cmd tp TestClient 4.5 150 0.5
+client look_at {"pos":[4.5,150.36,2.14]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,2]}
+client hotbar_select {"slot":8}
+cmd item replace entity TestClient hotbar.8 with minecraft:stick
+client-step 5 use
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient createaddition:copper_rod 0
+expect Found 2 matching item
+cmd execute unless data block 4 150 2 OutputInventory.Items[0] unless data block 4 150 2 InputInventory.Items[0]
+expect ^Test passed
+# The player's goggles still show electric information; only the inherited Create rows vanish.
+cmd item replace entity TestClient armor.head with create:goggles
+cmd tp TestClient 12.5 150 0.5
+client camera {"pos":[12.5,150,0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[12.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,2]}
+client-step 40 assert_block_tooltip {"rows":["Energy Usage:","60⚡/t at current speed"]}
+cmd tp TestClient 16.5 150 0.5
+client camera {"pos":[16.5,150,0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[16.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,150,2]}
+client-step 40 assert_block_tooltip {"rows":["Energy Stats:","Energy Stored:","5K ⚡ / 10K ⚡"]}
+cmd tp TestClient 7.5 150 0.5
+client camera {"pos":[7.5,150,0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[7.5,150.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,2]}
+client-step 40 assert_block_tooltip {"rows":[]}
+client assert_no_render_errors
+stop

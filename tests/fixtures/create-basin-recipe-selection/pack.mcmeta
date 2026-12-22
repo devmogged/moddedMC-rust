@@ -1,0 +1,13 @@
+{
+  "pack": {
+    "description": "Competing Mixer and Press production routes",
+    "min_format": [
+      97,
+      1
+    ],
+    "max_format": [
+      97,
+      1
+    ]
+  }
+}

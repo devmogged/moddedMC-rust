@@ -7,5 +7,47 @@
     "fade_in_ticks": 1.0,
     "fade_out_fraction": 1.0,
     "radial_quads": 4
+  },
+  "chute_airflow_outlet": {
+    "lifetime": 60,
+    "start_size": 0.075,
+    "end_size": 0.15,
+    "flat": false,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 1,
+    "travel": {
+      "exponent": 0.5,
+      "alpha": 0.25,
+      "twirl_radius": 0.16666666666666666,
+      "twirls": 2
+    }
+  },
+  "chute_airflow_window": {
+    "lifetime": 60,
+    "start_size": 0.075,
+    "end_size": 0.15,
+    "flat": false,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 1,
+    "travel": {
+      "exponent": 1,
+      "alpha": 0.25,
+      "twirl_radius": 0.16666666666666666,
+      "twirls": 2
+    }
+  },
+  "chute_airflow_suction": {
+    "lifetime": 60,
+    "start_size": 0.075,
+    "end_size": 0.15,
+    "flat": false,
+    "fade_in_ticks": 1,
+    "fade_out_fraction": 1,
+    "travel": {
+      "exponent": 2,
+      "alpha": 0.25,
+      "twirl_radius": 0.16666666666666666,
+      "twirls": 2
+    }
   }
 }

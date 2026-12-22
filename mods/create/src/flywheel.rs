@@ -227,6 +227,7 @@ unsafe extern "C" fn events(
                             (_, Some(_), None) => kinetics.remove(&mut level, pos),
                             _ => {}
                         }
+                        states.refresh_impact(kinetics, event);
                     }
                 });
             });

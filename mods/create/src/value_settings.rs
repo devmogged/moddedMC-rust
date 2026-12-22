@@ -20,7 +20,8 @@ use moddedmc_api::{
 use crate::{
     CONTENT, MAX_SPEED, MOTOR, WRENCH, WorldLevel,
     filtering::Compound,
-    kinetics::{FACES, Kind, face_axis},
+    kinetics::Kind,
+    release_layouts::{CREATIVE_MOTOR_SCROLL as SCROLL, CREATIVE_MOTOR_TARGET},
 };
 
 #[derive(Clone, Copy)]
@@ -28,6 +29,7 @@ struct Provider {
     key: &'static str,
     label: &'static str,
     requires_wrench: bool,
+    options: &'static [&'static str],
     read: api::Read,
     write: api::Write,
 }
@@ -57,9 +59,9 @@ pub(crate) fn publish(registry: &mut Registry<'_>) -> Result<(), RegistrationErr
     }
     add_provider(
         MOTOR,
-        "Speed",
+        SCROLL.clipboard_key,
         "Rotation speed",
-        false,
+        SCROLL.requires_wrench,
         motor_read,
         motor_write,
     )
@@ -159,6 +161,7 @@ fn insert_provider(
             key: Box::leak(key.to_owned().into_boxed_str()),
             label: Box::leak(label.to_owned().into_boxed_str()),
             requires_wrench,
+            options: &[],
             read,
             write,
         },
@@ -176,13 +179,28 @@ fn provider(state: u32) -> Option<Provider> {
         .copied()
 }
 
+pub(crate) fn option_labels(
+    block: &str,
+    labels: &'static [&'static str],
+) -> Result<(), RegistrationError> {
+    let mut providers = PROVIDERS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let provider = providers
+        .get_mut(block)
+        .ok_or(RegistrationError::InvalidDefinition)?;
+    provider.options = labels;
+    Ok(())
+}
+
 fn valid(r: api::Reading) -> bool {
     (1..=2).contains(&r.rows)
         && (0..r.rows).contains(&r.row)
         && r.min <= r.value
         && r.value <= r.max
         && r.step > 0
-        && i64::from(r.max) - i64::from(r.min) <= 100_000
+        // The protocol and page indexes are signed integers; their difference is not.
+        && i64::from(r.max) - i64::from(r.min) <= i64::from(i32::MAX)
 }
 
 fn context(
@@ -290,6 +308,11 @@ fn value_at(r: api::Reading, index: i32) -> i32 {
     (i64::from(r.min) + i64::from(index) * i64::from(r.step)).min(i64::from(r.max)) as i32
 }
 
+fn page_indexes(r: api::Reading, page: i32) -> std::ops::RangeInclusive<i32> {
+    let first = page * PAGE;
+    first..=first.saturating_add(PAGE - 1).min(last_index(r))
+}
+
 fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
     session.nonce = NONCE.fetch_add(1, Ordering::Relaxed);
     let nonce = session.nonce;
@@ -322,15 +345,18 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
             1,
         );
     }
-    let first = session.page * PAGE;
-    for index in first..=(first + PAGE - 1).min(last_index(r)) {
+    for index in page_indexes(r, session.page) {
         let value = value_at(r, index);
-        button(value.to_string(), "value", value);
+        let label = provider
+            .options
+            .get(index as usize)
+            .map_or_else(|| value.to_string(), |text| (*text).to_owned());
+        button(label, "value", value);
     }
     if session.page > 0 {
         button("Previous values".into(), "page", session.page - 1);
     }
-    if first + PAGE <= last_index(r) {
+    if session.page < last_index(r) / PAGE {
         button("More values".into(), "page", session.page + 1);
     }
     let board_action = format!("{PREFIX}{nonce}/board");
@@ -359,6 +385,7 @@ fn show(player: &Player<'_>, mut session: Session, provider: Provider) {
                 "title": provider.label,
                 "action": board_action,
                 "target": [session.pos.x, session.pos.y, session.pos.z],
+                "option_labels": provider.options,
                 "face": session.face,
                 "row_labels": if signed { vec!["\u{27f3}", "\u{27f2}"] } else if extension { vec!["%"] } else { vec!["Value"] },
                 "min": r.min, "max": r.max, "step": r.step, "row": session.row, "value": r.value,
@@ -481,7 +508,8 @@ pub(crate) fn use_block(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
     if !matches!(
         crate::states()?.kind(ctx.state),
         Some(Kind::Motor(_) | Kind::WeightedEjector(_))
-    ) {
+    ) && crate::cart_assembler_rail::passage_rail(ctx.state).is_none()
+    {
         return None;
     }
     open(
@@ -626,25 +654,6 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     });
 }
 
-fn motor_hit(facing: u8, face: u8, hit: [f32; 3]) -> bool {
-    if facing >= 6
-        || face >= 6
-        || face_axis(facing) == face_axis(face)
-        || (face == 0 && face_axis(facing) != 1)
-    {
-        return false;
-    }
-    let center = std::array::from_fn::<_, 3, _>(|axis| {
-        0.5 + FACES[face as usize][axis] as f32 * (4.5 / 16.0)
-            - FACES[facing as usize][axis] as f32 / 16.0
-    });
-    hit.iter()
-        .zip(center)
-        .map(|(a, b)| (a - b).powi(2))
-        .sum::<f32>()
-        < 0.25_f32.powi(2)
-}
-
 fn motor_reading(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
     let snapshot = world.entity_snapshot(ctx.position)?;
     if snapshot.incarnation != ctx.incarnation || snapshot.state != ctx.state {
@@ -653,18 +662,11 @@ fn motor_reading(world: World<'_>, ctx: &api::Context) -> Option<api::Reading> {
     let Some(Kind::Motor(facing)) = crate::states()?.kind(snapshot.state) else {
         return None;
     };
-    if ctx.purpose == api::EDIT && !motor_hit(facing, ctx.face, ctx.hit) {
+    if ctx.purpose == api::EDIT && !CREATIVE_MOTOR_TARGET.matches(facing, ctx.face, ctx.hit) {
         return None;
     }
     let rpm = crate::with_world(world, |k| k.get(ctx.position).map(|be| be.generated))?;
-    Some(api::Reading {
-        row: i32::from(rpm >= 0),
-        value: rpm.saturating_abs(),
-        min: 0,
-        max: MAX_SPEED,
-        step: 1,
-        rows: 2,
-    })
+    SCROLL.reading(rpm, MAX_SPEED, ctx.purpose)
 }
 
 unsafe extern "C" fn motor_read(ctx: *const api::Context, out: *mut api::Reading) -> bool {
@@ -719,7 +721,9 @@ unsafe extern "C" fn motor_write(
                 else {
                     return false;
                 };
-                let rpm = value.clamp(1, MAX_SPEED) * if row == 0 { -1 } else { 1 };
+                let Some(rpm) = SCROLL.selection(MAX_SPEED, ctx.purpose, row, value) else {
+                    return false;
+                };
                 let Ok(mut saved) = fastnbt::from_bytes::<Compound>(&snapshot.nbt) else {
                     return false;
                 };
@@ -739,4 +743,30 @@ unsafe extern "C" fn motor_write(
         .unwrap_or(false)
     }))
     .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod wide_range_tests {
+    use super::*;
+
+    #[test]
+    fn admits_the_released_i32_pump_range_without_narrowing_selection() {
+        let reading = api::Reading {
+            row: 0,
+            value: i32::MAX - 1,
+            min: 0,
+            max: i32::MAX,
+            step: 1,
+            rows: 1,
+        };
+        assert!(valid(reading));
+        assert_eq!(last_index(reading), i32::MAX);
+        assert!(selection_valid(reading, i32::MAX - 1));
+        assert!(selection_valid(reading, i32::MAX));
+        assert_eq!(value_at(reading, i32::MAX), i32::MAX);
+        let final_page = page_indexes(reading, i32::MAX / PAGE);
+        assert_eq!(*final_page.start(), i32::MAX - (PAGE - 1));
+        assert_eq!(*final_page.end(), i32::MAX);
+        assert!(!valid(api::Reading { min: -1, ..reading }));
+    }
 }

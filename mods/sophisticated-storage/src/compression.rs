@@ -1,5 +1,10 @@
-//! Bounded reversible compression for an unpaired regular barrel.
+//! Paid, reversible compression ranges in the physical slots of Storage.
 //! The removal view exposes read-only physical stock, not overlapping calculated amounts.
+use std::{collections::BTreeMap, sync::OnceLock};
+
+pub(super) mod floor;
+mod partitions;
+
 use fastnbt::Value;
 use moddedmc_api::{
     content::World,
@@ -8,29 +13,471 @@ use moddedmc_api::{
 
 use crate::{
     compression_ledger::{self, Direction},
-    inventory::{Compound, Inventory, decode_stack},
+    inventory::{Compound, Inventory, decode_stack, stack_limit},
+    stack_upgrades,
 };
 
 const STORAGE_UPGRADE: &str = "sophisticatedstorage:compression_upgrade";
 const PHYSICAL_MODE: &str = "sophisticatedstorage:compression_physical_v1";
+const BANK_SIZE: &str = "sophisticatedstorage:compression_bank_size";
+const DOUBLE: &str = "sophisticatedstorage:compression_joined_primary";
+const PAIRED_CAPACITY: &str = "sophisticatedstorage:compression_joined_capacity";
+const MIN_BANK: usize = 3;
+pub(crate) const MAX_BANK: usize = 9;
+const DEFAULT_MAX: usize = 5;
+#[derive(Debug, PartialEq, Eq)]
+struct Reverse {
+    fine: String,
+    count: u32,
+}
+
+struct Config {
+    width: usize,
+    // Absence selects the released fallback list. An explicit empty list
+    // selects no configured reverses, leaving ordinary crafting intact.
+    additional: Option<BTreeMap<String, Reverse>>,
+}
+
+static CONFIG: OnceLock<Config> = OnceLock::new();
+const DEFAULT: Config = Config {
+    width: DEFAULT_MAX,
+    additional: None,
+};
+
+fn config() -> &'static Config {
+    CONFIG.get().unwrap_or(&DEFAULT)
+}
+
+fn valid_width(width: usize) -> Option<usize> {
+    (MIN_BANK..=MAX_BANK).contains(&width).then_some(width)
+}
+
+impl Config {
+    fn parse(input: &[u8]) -> Option<Self> {
+        let json: serde_json::Value = serde_json::from_slice(input).ok()?;
+        let fields = json.as_object()?;
+        let width = match fields.get("maxNumberOfSlots") {
+            None => DEFAULT_MAX,
+            Some(value) => valid_width(usize::try_from(value.as_u64()?).ok()?)?,
+        };
+        let additional = match fields.get("additionalDecompressibleItems") {
+            None => None,
+            Some(list) => {
+                let mut rules = BTreeMap::new();
+                for entry in list.as_array()? {
+                    let (coarse, result) = entry.as_str()?.split_once('=')?;
+                    let (count, fine) = result.split_once('x')?;
+                    if count.is_empty()
+                        || !count.bytes().all(|c| c.is_ascii_digit())
+                        || !crate::resource_id(coarse)
+                        || !crate::resource_id(fine)
+                    {
+                        return None;
+                    }
+                    // The chain settles only real 2x2/3x3 recipes in this
+                    // implementation. Never mint stock for an unmatched ratio.
+                    let count: u32 = count.parse().ok()?;
+                    if coarse != fine
+                        && coarse != "minecraft:air"
+                        && fine != "minecraft:air"
+                        && matches!(count, 4 | 9)
+                    {
+                        rules.insert(
+                            coarse.into(),
+                            Reverse {
+                                fine: fine.into(),
+                                count,
+                            },
+                        );
+                    }
+                }
+                Some(rules)
+            }
+        };
+        Some(Self { width, additional })
+    }
+
+    fn reverse(&self, coarse: &str) -> Option<(Compound, u32)> {
+        if let Some(rules) = &self.additional {
+            let rule = rules.get(coarse)?;
+            return Some((template(&rule.fine, 1), rule.count));
+        }
+        let path = coarse.strip_prefix("minecraft:")?;
+        let (_, count, fine) = DEFAULT_REVERSES.iter().find(|(item, _, _)| *item == path)?;
+        Some((template(fine, 1), *count))
+    }
+}
+
+pub(crate) fn configure() {
+    CONFIG.get_or_init(
+        || match std::fs::read(moddedmc_api::data_dir().join("compression.json")) {
+            Ok(bytes) => Config::parse(&bytes).unwrap_or_else(|| {
+                moddedmc_api::warn("Storage: invalid compression.json; using release defaults");
+                DEFAULT
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => DEFAULT,
+            Err(_) => {
+                moddedmc_api::warn("Storage: cannot read compression.json; using release defaults");
+                DEFAULT
+            }
+        },
+    );
+}
+
+pub(crate) fn width(data: &Compound) -> Option<usize> {
+    match data.get(BANK_SIZE) {
+        None => Some(DEFAULT_MAX), // Existing V1 saves are always five slots.
+        Some(Value::Byte(width)) => valid_saved_width(usize::try_from(*width).ok()?),
+        Some(_) => None,
+    }
+}
 
 /// A separate persisted mode prevents old/catalog-only upgrade items from
 /// silently acquiring a new storage interpretation.
 pub(crate) fn blocks_fallback(bytes: &[u8]) -> bool {
     fastnbt::from_bytes::<Compound>(bytes)
         .ok()
-        .is_some_and(|data| data.contains_key(PHYSICAL_MODE))
+        .is_some_and(|data| has_mode(&data))
+}
+
+pub(crate) fn has_mode(data: &Compound) -> bool {
+    data.contains_key(PHYSICAL_MODE) || data.contains_key(floor::PARTS)
+}
+
+/// Moving physical owned stock into a linked bank leaves no slot-mode
+/// metadata on its placed shell. The encoded bank retains the full layout.
+pub(crate) fn clear_shell_mode(data: &mut Compound) {
+    for key in [
+        PHYSICAL_MODE,
+        BANK_SIZE,
+        floor::PARTS,
+        DOUBLE,
+        PAIRED_CAPACITY,
+    ] {
+        data.remove(key);
+    }
+}
+
+/// Unrecognized forward ranges never become ordinary slots.
+pub(crate) fn has_ranges(data: &Compound) -> bool {
+    data.get(PHYSICAL_MODE) == Some(&Value::Byte(2)) || data.contains_key(floor::PARTS)
+}
+
+pub(super) fn valid_saved_width(width: usize) -> Option<usize> {
+    (1..=MAX_BANK).contains(&width).then_some(width)
+}
+
+fn mark_joined(data: &mut Compound, capacity: usize) {
+    if has_ranges(data) {
+        data.insert(DOUBLE.into(), Value::Byte(1));
+        data.insert(PAIRED_CAPACITY.into(), Value::Int(capacity as i32));
+    } else {
+        data.remove(DOUBLE);
+        data.remove(PAIRED_CAPACITY);
+    }
+}
+
+/// A real join or a paid second installation marks the canonical half. An older
+/// out-of-profile pair has no such owner and remains closed; never guess from try order.
+pub(crate) fn joined_ranges(
+    storage: &crate::blocks::Storage,
+    main: &Compound,
+    side: &Compound,
+) -> bool {
+    let capacity = crate::upgrade_slots::inventory_count(storage, main)
+        + crate::upgrade_slots::inventory_count(storage, side);
+    main.get(DOUBLE) == Some(&Value::Byte(1))
+        && floor::access_for_capacity(storage, main, capacity) == floor::Access::ReadOnly
+        && !has_mode(side)
+        && !stack_upgrades::has_installed(side)
+        && !crate::linked_storage::is_marked(side)
+        && !crate::linked_storage::is_pair_primary(side)
+        && !crate::linked_storage::belongs_to_pair(side)
+}
+
+fn layout(data: &Compound) -> Option<partitions::Layout> {
+    let slots = stack_upgrades::read_slots(data, 10)?;
+    if slots
+        .iter()
+        .flatten()
+        .any(|item| item.get("count") != Some(&Value::Int(1)) || !compatible_upgrade(item))
+    {
+        return None;
+    }
+    partitions::Layout::load(data, &slots, 2 * crate::upgrade_slots::MAX_INVENTORY)
+}
+
+fn live_layout(inventory: &Inventory) -> Option<partitions::Layout> {
+    Some(layout(inventory.entity_data())?.within(inventory.capacity()))
+}
+
+pub(crate) fn page_mask(data: &Compound, range: std::ops::Range<usize>) -> u64 {
+    layout(data).map_or(u64::MAX, |parts| parts.mask(range))
+}
+
+pub(crate) fn protected(data: &Compound, slot: usize) -> bool {
+    layout(data).is_none_or(|parts| parts.0.iter().any(|p| p.range().contains(&slot)))
 }
 
 pub(crate) fn active(storage: &crate::blocks::Storage, data: &Compound) -> bool {
+    active_for_capacity(
+        storage,
+        data,
+        crate::upgrade_slots::inventory_count(storage, data),
+    )
+}
+
+pub(crate) fn active_for_capacity(
+    storage: &crate::blocks::Storage,
+    data: &Compound,
+    capacity: usize,
+) -> bool {
+    if has_ranges(data) {
+        let capacity = floor::historical_capacity(storage, data).max(capacity);
+        return floor::access_for_capacity(storage, data, capacity) == floor::Access::ReadOnly;
+    }
     !storage.is_limited()
-        && storage.family == crate::blocks::Family::Barrel
-        && data.get(PHYSICAL_MODE) == Some(&Value::Byte(1))
-        && matches!(
-            crate::stack_upgrades::installed(data),
-            [Value::Compound(upgrade)] if crate::filters::item_id(upgrade) == Some(STORAGE_UPGRADE)
-                && upgrade.get("count") == Some(&Value::Int(1))
+        && layout(data).is_some_and(|parts| parts.0.iter().all(|p| p.range().end <= capacity))
+}
+
+pub(crate) fn is_upgrade(stack: &Compound) -> bool {
+    crate::filters::item_id(stack) == Some(STORAGE_UPGRADE)
+}
+
+pub(crate) fn accepts(view: crate::View, stack: &Compound) -> bool {
+    is_upgrade(stack)
+        && view.upgrade_slots != 0
+        && view.kind != crate::upgrade_limits::Kind::Limited
+        && view.primary_slots > 0
+}
+
+pub(crate) fn routes(view: crate::View, stack: &Compound) -> Option<u64> {
+    (accepts(view, stack) || view.compression && accepts_beside_partition(stack)).then(|| {
+        view.upgrade_range()
+            .fold(0, |mask, slot| mask | (1 << slot))
+    })
+}
+
+fn io_filter(stack: &Compound) -> bool {
+    matches!(
+        crate::filters::item_id(stack),
+        Some(crate::filters::FILTER | crate::filters::ADVANCED_FILTER)
+    )
+}
+
+fn ground_upgrade(stack: &Compound) -> bool {
+    crate::filters::item_id(stack).is_some_and(|id| {
+        crate::magnets::label(id).is_some() || crate::magnets::pickup_label(id).is_some()
+    })
+}
+
+pub(crate) fn accepts_beside_partition(stack: &Compound) -> bool {
+    stack_upgrades::factor(stack).is_some()
+        || io_filter(stack)
+        || ground_upgrade(stack)
+        || crate::hopper_upgrades::is_upgrade(stack)
+}
+
+fn compatible_upgrade(stack: &Compound) -> bool {
+    is_upgrade(stack) || accepts_beside_partition(stack)
+}
+
+/// The physical stack in each upgrade slot owns its range until removed.
+fn prepare(
+    world: World<'_>,
+    storage: &crate::blocks::Storage,
+    inventory: &mut Inventory,
+    before: &[Option<Compound>],
+    after: &[Option<Compound>],
+) -> Option<()> {
+    if storage.is_limited()
+        || before.len() != after.len()
+        || after
+            .iter()
+            .flatten()
+            .any(|s| s.get("count") != Some(&Value::Int(1)) || !compatible_upgrade(s))
+        || !crate::upgrade_limits::allows_transition(
+            crate::upgrade_limits::Kind::of(storage).name(),
+            before,
+            after,
         )
+    {
+        return None;
+    }
+    let prior_extent = floor::historical_capacity(storage, inventory.entity_data());
+    let mut parts = if has_mode(inventory.entity_data()) {
+        partitions::Layout::load(
+            inventory.entity_data(),
+            before,
+            prior_extent.max(inventory.capacity()),
+        )?
+    } else {
+        if before
+            .iter()
+            .flatten()
+            .any(|s| !accepts_beside_partition(s))
+        {
+            return None;
+        }
+        partitions::Layout::default()
+    };
+    // Removing an upgrade only releases its range; ordinary physical stock stays.
+    parts.0.retain(|p| before[p.owner] == after[p.owner]);
+    let limit = stack_upgrades::proposed_limit(storage, after);
+    if limit < stack_upgrades::base_limit(storage, inventory.entity_data())
+        && !stack_upgrades::fits(inventory, limit)
+    {
+        return None;
+    }
+    let capacity = inventory.capacity();
+    for (owner, stack) in after.iter().enumerate() {
+        if !stack.as_ref().is_some_and(is_upgrade) || parts.0.iter().any(|p| p.owner == owner) {
+            continue;
+        }
+        if crate::locking::is_locked(inventory.entity_data()) {
+            return None;
+        }
+        let part = parts.first_space(owner, config().width, capacity)?;
+        if part
+            .range()
+            .any(|i| crate::locking::reserved(inventory.entity_data(), i).is_some())
+        {
+            return None;
+        }
+        let craft = crafting::require().ok()?;
+        craft.require_match_placement().ok()?;
+        let bank = inventory.page_stacks(part.range())?;
+        if let Some(anchor) = bank_anchor(inventory, part.start, &bank)? {
+            let chain = resolve(craft, world, anchor)?.within(part.len);
+            validate_memory(inventory, &chain, part.start, part.len)?;
+            projected(&chain, &bank, limit)?;
+        }
+        parts.0.push(part);
+        parts.0.sort_unstable_by_key(|p| p.start);
+    }
+    let above_live_capacity = parts.0.iter().any(|part| part.range().end > capacity);
+    parts.save(inventory.entity_data_mut());
+    if above_live_capacity {
+        // Keep the paid wrappers when splitting clips part of their range.
+        mark_joined(inventory.entity_data_mut(), prior_extent);
+    }
+    Some(())
+}
+
+/// The released join leaves each half's physical cargo in its own slot range.
+/// An upgrade moved from the left runs its add lifecycle on the new primary.
+pub(crate) fn rebind_on_join(
+    world: World<'_>,
+    storage: &crate::blocks::Storage,
+    left: &mut Compound,
+    right: &mut Compound,
+) -> Option<bool> {
+    let (left_mode, right_mode) = (has_mode(left), has_mode(right));
+    if !left_mode && !right_mode {
+        return Some(false);
+    }
+    if left_mode && right_mode
+        || crate::links::controller_in(left).is_some()
+        || crate::links::controller_in(right).is_some()
+    {
+        return None;
+    }
+    let installed_owner = if left_mode { &*left } else { &*right };
+    if !active(storage, installed_owner) {
+        return None;
+    }
+    if !left_mode {
+        // The existing primary keeps its actual ranges, including a hole left
+        // by a removed wrapper. Do not run its add lifecycle a second time.
+        if has_ranges(right) {
+            let capacity = crate::upgrade_slots::inventory_count(storage, left)
+                + crate::upgrade_slots::inventory_count(storage, right);
+            mark_joined(right, capacity);
+            return Some(true);
+        }
+        return Some(false);
+    }
+    // The released secondary moves each physical upgrade to the same upgrade
+    // slot on the primary. Its old cargo remains in the secondary's physical
+    // tail. Re-running each wrapper's onAdded allocates against the actual main.
+    let count = crate::upgrade_slots::count(storage, right);
+    let before = stack_upgrades::read_slots(right, count)?;
+    let after = stack_upgrades::read_slots(left, count)?;
+    let mut destination = Inventory::read_storage(&fastnbt::to_bytes(&*right).ok()?, storage)?;
+    destination.append(Inventory::read_storage(
+        &fastnbt::to_bytes(&*left).ok()?,
+        storage,
+    )?);
+    prepare(world, storage, &mut destination, &before, &after)?;
+    let capacity = destination.capacity();
+    mark_joined(destination.entity_data_mut(), capacity);
+    for key in [
+        PHYSICAL_MODE,
+        BANK_SIZE,
+        floor::PARTS,
+        DOUBLE,
+        PAIRED_CAPACITY,
+    ] {
+        left.remove(key);
+        if let Some(value) = destination.entity_data().get(key) {
+            right.insert(key.into(), value.clone());
+        } else {
+            right.remove(key);
+        }
+    }
+    Some(true)
+}
+
+/// The paid wrapper lives on an ordinary primary, but its inventory view spans both halves.
+fn owns_partition(container: &crate::double_chests::Container, width: usize) -> bool {
+    container.slots() >= width
+        && match &container.other {
+            Some((side, other)) => {
+                !blocks_fallback(&other.nbt)
+                    && if let Some(bank) = container.shared_bank() {
+                        // Container::load already verifies that both empty shells
+                        // carry the same member. Check its enrolled geometry too.
+                        bank.owns_pair(container.position, *side)
+                    } else {
+                        !crate::linked_storage::has_marker(&other.nbt)
+                            && crate::links::controller_of(&other.nbt).is_none()
+                    }
+            }
+            None => !crate::double_chests::is_double(container.snapshot.state),
+        }
+}
+
+pub(crate) fn admits_view(
+    container: &crate::double_chests::Container,
+    inventory: &Inventory,
+) -> bool {
+    active_for_capacity(
+        container.storage,
+        inventory.entity_data(),
+        inventory.capacity(),
+    ) && live_layout(inventory).is_some_and(|parts| {
+        parts
+            .0
+            .iter()
+            .all(|p| owns_partition(container, p.range().end))
+    })
+}
+
+pub(crate) fn install_menu(
+    world: World<'_>,
+    container: &crate::double_chests::Container,
+    inventory: &mut Inventory,
+    before: &[Option<Compound>],
+    after: &[Option<Compound>],
+) -> Option<()> {
+    if !owns_partition(container, 1) {
+        return None;
+    }
+    prepare(world, container.storage, inventory, before, after)?;
+    if container.other.is_some() && container.shared_bank().is_none() {
+        mark_joined(inventory.entity_data_mut(), container.slots());
+    }
+    Some(())
 }
 
 pub(crate) fn install(
@@ -39,26 +486,28 @@ pub(crate) fn install(
     snapshot: &moddedmc_api::content::EntitySnapshot,
 ) -> Option<moddedmc_api::interaction::BlockUseResult> {
     use moddedmc_api::interaction::BlockUseResult;
-    if !event.with_item {
+    if !event.with_item || storage.family != crate::blocks::Family::Barrel {
         return None;
     }
     let hand = event.stack.read()?;
     let mut upgrade = decode_stack(&hand)?;
-    if crate::filters::item_id(&upgrade) != Some(STORAGE_UPGRADE) {
+    let ground = ground_upgrade(&upgrade);
+    let hopper = crate::hopper_upgrades::is_upgrade(&upgrade);
+    if !(is_upgrade(&upgrade)
+        || (io_filter(&upgrade) || ground || hopper) && blocks_fallback(&snapshot.nbt))
+    {
         return None;
     }
     let install = || {
         if event.creative
             || !event.main_hand
-            || event.player?.as_player().is_none()
+            || !event.player?.may_build()
+            || !crate::within_storage_reach(&event.player?.as_player()?, event.position)
             || event.face != crate::limited::Direction::read(event.state)?.front
-            || storage.is_limited()
-            || storage.family != crate::blocks::Family::Barrel
             || snapshot.state != event.state
         {
             return None;
         }
-        crafting::require().ok()?.require_match_placement().ok()?;
         let Value::Int(count) = upgrade.insert("count".into(), Value::Int(1))? else {
             return None;
         };
@@ -67,110 +516,178 @@ pub(crate) fn install(
         }
         let mut inventory = Inventory::read_storage(&snapshot.nbt, storage)?;
         let configured = crate::upgrade_slots::count(storage, inventory.entity_data());
-        if configured == 0
-            || inventory.capacity() < DEFAULT_MAX
-            || crate::locking::is_locked(inventory.entity_data())
-            || (0..DEFAULT_MAX).any(|slot| {
-                crate::locking::reserved(inventory.entity_data(), slot).is_some()
-                    || crate::memory::reserved(inventory.entity_data(), slot)
-            })
-            || crate::links::controller_of(&snapshot.nbt).is_some()
-            || inventory
-                .page_stacks(0..DEFAULT_MAX)?
-                .into_iter()
-                .any(|slot| slot.is_some())
-            || !crate::stack_upgrades::installed(inventory.entity_data()).is_empty()
-        {
+        if configured == 0 || crate::links::controller_of(&snapshot.nbt).is_some() {
             return None;
         }
-        let mut slots = vec![None; configured];
-        slots[0] = Some(upgrade);
+        let before = crate::stack_upgrades::read_slots(inventory.entity_data(), configured)?;
+        let mut slots = before.clone();
+        *slots.iter_mut().find(|slot| slot.is_none())? = Some(upgrade);
+        prepare(event.world, storage, &mut inventory, &before, &slots)?;
         crate::stack_upgrades::write_slots(inventory.entity_data_mut(), slots);
-        inventory
-            .entity_data_mut()
-            .insert(PHYSICAL_MODE.into(), Value::Byte(1));
         let remainder = crate::limited::remainder(&hand, count - 1)?;
         Some(event.compare_hand_block(&hand, &remainder, snapshot, &inventory.encode()?))
     };
     Some(if install().unwrap_or(false) {
+        if ground {
+            crate::magnets::changed(event.world, event.position);
+        }
+        if hopper {
+            crate::hopper_upgrades::changed(event.world, event.position);
+        }
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
     })
 }
 
-/// The only accessible control while a compression bank is active is taking
-/// the exact installed upgrade. The locked physical bank is never projected as
-/// additional stock and never changes in the removal transaction.
-pub(crate) fn remove(
+/// Apply an ordinary-slot edit without treating a compressed quote as stock.
+/// Supported compatible upgrades and cargo remain one paid edit.
+pub(crate) struct MenuChange {
+    pub(crate) view: bool,
+    pub(crate) ground: bool,
+    pub(crate) hopper: bool,
+}
+
+pub(crate) fn change(
     event: &mut moddedmc_api::inventory_menu::ManagedChange<'_>,
     container: &crate::double_chests::Container,
     page: crate::pages::Page,
     view: crate::View,
     mut inventory: Inventory,
-) -> Option<()> {
-    if !active(container.storage, inventory.entity_data())
-        || container.other.is_some()
-        || event.change.slots().len() != page.menu_slots()
-    {
+) -> Option<MenuChange> {
+    if !admits_view(container, &inventory) || event.change.slots().len() != page.menu_slots() {
         return None;
     }
-    let mut expected = event.change.before_slots()?;
+    let expected = event.change.before_slots()?.collect::<Vec<_>>();
+    let actual = event.change.slots().collect::<Vec<_>>();
     let projected = view.menu_stacks(Some(event.change.world), page, &inventory)?;
-    let matches = |slot: usize, actual: Option<&[u8]>| {
-        let prior = projected.get(slot).and_then(Option::as_deref);
-        match (prior, actual) {
-            (Some(before), Some(after)) => decode_stack(before) == decode_stack(after),
-            (None, None) => true,
-            _ => false,
-        }
+    let matches = |slot: usize, actual: Option<&[u8]>| match (
+        projected.get(slot).and_then(Option::as_deref),
+        actual,
+    ) {
+        (Some(old), Some(new)) => decode_stack(old) == decode_stack(new),
+        (None, None) => true,
+        _ => false,
     };
-    if !expected
-        .by_ref()
-        .take(page.item_count())
-        .enumerate()
-        .all(|(i, item)| matches(i, item))
-        || !event
-            .change
-            .slots()
-            .take(page.item_count())
-            .enumerate()
-            .all(|(i, item)| matches(i, item))
-    {
-        return None;
+    for (local, absolute) in page.range().enumerate() {
+        if view.compression_mask & (1 << local) != 0 {
+            if !matches(local, expected[local]) || !matches(local, actual[local]) {
+                return None;
+            }
+        } else {
+            inventory.replace_exact_page(
+                absolute..absolute + 1,
+                [expected[local]].into_iter(),
+                [actual[local]].into_iter(),
+            )?;
+        }
     }
-    let before =
-        crate::stack_upgrades::decode_slots(expected.take(usize::from(view.upgrade_slots)))?;
-    let after = crate::stack_upgrades::decode_slots(
+    let slots = usize::from(view.upgrade_slots);
+    let saved = stack_upgrades::read_slots(inventory.entity_data(), slots)?;
+    let after = stack_upgrades::checked_slots(
+        view.kind.name(),
+        &saved,
+        expected
+            .iter()
+            .copied()
+            .skip(usize::from(view.upgrade_start))
+            .take(slots),
         event
             .change
             .slots()
             .skip(usize::from(view.upgrade_start))
-            .take(usize::from(view.upgrade_slots)),
+            .take(slots),
+        compatible_upgrade,
     )?;
-    let saved = crate::stack_upgrades::read_slots(
-        inventory.entity_data(),
-        usize::from(view.upgrade_slots),
-    )?;
-    if before != saved || after.iter().any(Option::is_some) || before.iter().flatten().count() != 1
-    {
+    let world = event.change.world;
+    let changed = |kind: fn(&Compound) -> bool| {
+        saved.iter().zip(&after).any(|(old, new)| {
+            old != new && (old.as_ref().is_some_and(kind) || new.as_ref().is_some_and(kind))
+        })
+    };
+    let mut change = MenuChange {
+        view: false,
+        ground: changed(ground_upgrade),
+        hopper: changed(crate::hopper_upgrades::is_upgrade),
+    };
+    if after != saved {
+        let old = layout(inventory.entity_data())?;
+        let limit = stack_upgrades::proposed_limit(container.storage, &after);
+        // Resize only the partitions already installed using their own physical items.
+        resize(world, &mut inventory, view.base_limit, limit)?;
+        prepare(world, container.storage, &mut inventory, &saved, &after)?;
+        change.view = view.base_limit != limit
+            || old.0.iter().any(|p| saved[p.owner] != after[p.owner])
+            || after
+                .iter()
+                .enumerate()
+                .any(|(i, s)| s.as_ref().is_some_and(is_upgrade) && s != &saved[i]);
+        if container.other.is_some() && container.shared_bank().is_none() {
+            mark_joined(inventory.entity_data_mut(), container.slots());
+        }
+        stack_upgrades::write_slots(inventory.entity_data_mut(), after);
+    }
+    event
+        .commit_external(|| container.commit(world, inventory))
+        .then_some(change)
+}
+
+/// The released partition updates its physical denomination counts on a base
+/// slot limit change. Refuse a shrink that would strand actual saved stacks.
+pub(crate) fn resize(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    old_limit: u32,
+    limit: u32,
+) -> Option<()> {
+    if limit == old_limit {
+        return Some(());
+    }
+    if limit < old_limit && !stack_upgrades::fits(inventory, limit) {
         return None;
     }
-    crate::stack_upgrades::write_slots(inventory.entity_data_mut(), after);
-    inventory.entity_data_mut().remove(PHYSICAL_MODE)?;
-    let replacement = inventory.encode()?;
-    event
-        .commit_block_entity(container.position, &container.snapshot, &replacement)
-        .then_some(())
+    for part in live_layout(inventory)?.0 {
+        let bank = inventory.page_stacks(part.range())?;
+        let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
+            continue;
+        };
+        let chain = resolve(crafting::require().ok()?, world, anchor)?.within(part.len);
+        validate_memory(inventory, &chain, part.start, part.len)?;
+        let (_, rungs) = projected(&chain, &bank, limit)?;
+        let next = compression_ledger::repack(&rungs)?;
+        let replacement = chain
+            .items
+            .into_iter()
+            .zip(next)
+            .map(|(mut item, count)| {
+                if count == 0 {
+                    return Some(None);
+                }
+                item.insert("count".into(), Value::Int(i32::try_from(count).ok()?));
+                Some(Some(fastnbt::to_bytes(&item).ok()?))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let len = replacement.len();
+        inventory.replace_exact_page(
+            part.start..part.start + len,
+            bank[..len].iter().map(Option::as_deref),
+            replacement.iter().map(Option::as_deref),
+        )?;
+    }
+    Some(())
 }
 
 // Match position candidates against the open incarnation, as page controls do.
 pub(crate) fn action_mask(slot: usize) -> u64 {
-    ((slot as u64) + 9) << 60
+    ((slot as u64) + 1) << 58
 }
 
-pub(crate) fn controls(pos: moddedmc_api::Pos) -> Vec<moddedmc_api::inventory_menu::Control> {
-    (0..DEFAULT_MAX)
+pub(crate) fn controls(
+    pos: moddedmc_api::Pos,
+    mask: u64,
+) -> Vec<moddedmc_api::inventory_menu::Control> {
+    (0..crate::pages::MAX_MENU_SLOTS)
+        .filter(|slot| mask & (1 << slot) != 0)
         .map(|slot| moddedmc_api::inventory_menu::Control {
             slot: slot as u8,
             tag: crate::pages::pack_position(pos) ^ action_mask(slot),
@@ -189,10 +706,10 @@ pub(crate) fn exchange_cursor(
     use moddedmc_api::{inventory_menu, mobs, multi_entity_cas, player_transactions};
     let view = container.view(page);
     if !view.compression
-        || page.index != 0
-        || container.other.is_some()
+        || container.lid_blocked(world)
         || !view.reachable(player)
-        || slot >= DEFAULT_MAX
+        || slot >= page.item_count()
+        || view.compression_mask & (1 << slot) == 0
         || mobs::require().ok()?.game_mode(actor)? != 0
     {
         return None;
@@ -208,37 +725,53 @@ pub(crate) fn exchange_cursor(
         return None;
     }
     let mut inventory = container.inventory()?;
-    if !active(container.storage, inventory.entity_data()) {
+    if !admits_view(container, &inventory) {
         return None;
     }
-    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
+    let absolute = page.range().start + slot;
+    let part = live_layout(&inventory)?
+        .0
+        .into_iter()
+        .find(|p| p.range().contains(&absolute))?;
+    let slot = absolute - part.start;
+    let bank = inventory.page_stacks(part.range())?;
     let after = if cursor.is_empty() {
         let chain = resolve(
             crafting::require().ok()?,
             world,
             plain(bank.iter().find_map(Option::as_deref)?)?.0,
-        )?;
-        let (counts, rungs) = projected(&chain, &bank)?;
-        let amount = counts.get(slot)?.min(&rungs.get(slot)?.capacity);
+        )?
+        .within(part.len);
+        validate_memory(&inventory, &chain, part.start, part.len)?;
+        let (counts, _) = projected(&chain, &bank, view.base_limit)?;
+        let native = crate::API
+            .get()?
+            .stacks
+            .info(chain.templates.get(slot)?)?
+            .max_count;
+        let amount = (*counts.get(slot)?).min(native);
         let mut quote = chain.items.get(slot)?.clone();
-        quote.insert("count".into(), Value::Int(i32::try_from(*amount).ok()?));
+        quote.insert("count".into(), Value::Int(i32::try_from(amount).ok()?));
         let exact = fastnbt::to_bytes(&quote).ok()?;
         apply_chain(
             &mut inventory,
+            part.start,
             &chain,
             &bank,
-            slot,
-            &exact,
+            view.base_limit,
+            (slot, &exact),
             Direction::Extract,
         )?
     } else {
-        let vacant = bank.iter().all(Option::is_none);
+        let vacant = bank_anchor(&inventory, part.start, &bank)?.is_none();
         if vacant && slot != 0 {
             return None;
         }
         let (_, paid) = quote_bank(
             world,
             &mut inventory,
+            view.base_limit,
+            part,
             (!vacant).then_some(slot),
             &cursor,
             Direction::Insert,
@@ -252,29 +785,31 @@ pub(crate) fn exchange_cursor(
         )?
     };
     let selected = before.slots.get(usize::from(before.selected))?;
-    let cas = multi_entity_cas::require_menu().ok()?;
-    if !container.commit_with(inventory, |cells| {
-        cas.compare(
-            world,
-            actor,
-            multi_entity_cas::MenuEdit {
-                menu: (menu, view.menu_id()),
-                selected: before.selected,
-                cursor: player_transactions::StackEdit {
-                    expected: &cursor,
-                    replacement: &after,
-                },
-                slots: &[player_transactions::SlotEdit {
-                    slot: u32::from(before.selected),
-                    expected: selected,
-                    replacement: selected,
-                }],
-                cells,
-                archive: None,
-                drops: &[],
-            },
-        )
-    }) {
+    let edit = multi_entity_cas::MenuEdit {
+        menu: (menu, view.menu_id()),
+        selected: before.selected,
+        cursor: player_transactions::StackEdit {
+            expected: &cursor,
+            replacement: &after,
+        },
+        slots: &[player_transactions::SlotEdit {
+            slot: u32::from(before.selected),
+            expected: selected,
+            replacement: selected,
+        }],
+        cells: &[],
+        archive: None,
+        drops: &[],
+    };
+    let committed = if let Some(bank) = container.shared_bank() {
+        bank.commit_menu_cursor(world, actor, container, inventory, edit)?
+    } else {
+        let cas = multi_entity_cas::require_menu().ok()?;
+        container.commit_with(inventory, |cells| {
+            cas.compare(world, actor, multi_entity_cas::MenuEdit { cells, ..edit })
+        })
+    };
+    if !committed {
         return None;
     }
     container.update_comparators(world);
@@ -282,7 +817,6 @@ pub(crate) fn exchange_cursor(
     Some(())
 }
 
-pub(crate) const DEFAULT_MAX: usize = 5;
 const DEFAULT_REVERSES: [(&str, u32, &str); 10] = [
     ("glowstone", 4, "glowstone_dust"),
     ("quartz_block", 4, "quartz"),
@@ -302,6 +836,15 @@ struct Chain {
     items: Vec<Compound>,
 }
 
+impl Chain {
+    fn within(mut self, width: usize) -> Self {
+        self.templates.truncate(width);
+        self.ratios.truncate(width);
+        self.items.truncate(width);
+        self
+    }
+}
+
 fn plain(raw: &[u8]) -> Option<(Compound, u32)> {
     let mut item = decode_stack(raw)?;
     let Value::Int(count) = item.insert("count".into(), Value::Int(1))? else {
@@ -310,21 +853,20 @@ fn plain(raw: &[u8]) -> Option<(Compound, u32)> {
     let Value::String(id) = item.get("id")? else {
         return None;
     };
-    let path = id.strip_prefix("minecraft:")?;
-    if item.len() != 2
-        || path.is_empty()
-        || path
-            .bytes()
-            .any(|c| !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != b'_')
-    {
+    if item.len() != 2 || id == "minecraft:air" || !crate::resource_id(id) {
         return None;
     }
     Some((item, u32::try_from(count).ok().filter(|&n| n > 0)?))
 }
 
-fn template(path: &str, count: u32) -> Compound {
+fn template(id: &str, count: u32) -> Compound {
+    let name = if id.contains(':') {
+        id.to_owned()
+    } else {
+        format!("minecraft:{id}")
+    };
     Compound::from([
-        ("id".into(), Value::String(format!("minecraft:{path}"))),
+        ("id".into(), Value::String(name)),
         ("count".into(), Value::Int(count as i32)),
     ])
 }
@@ -344,39 +886,54 @@ fn craft_exact(
     plain(&recipe.recipe.result)
 }
 
-fn downward(craft: Crafting, world: World<'_>, coarse: &Compound) -> Option<(Compound, u32)> {
-    let (fine, ratio) = if let Some((fine, ratio)) = craft_exact(craft, world, 1, coarse)
+// The released chain resolver prefers live bidirectional recipes over
+// configured fallback definitions, even if the latter use a larger grid.
+fn reverse_definition(
+    craft: Crafting,
+    world: World<'_>,
+    coarse: &Compound,
+) -> Option<(Compound, u32, bool)> {
+    if let Some((fine, ratio)) = craft_exact(craft, world, 1, coarse)
         .filter(|(fine, ratio)| fine != coarse && matches!(ratio, 4 | 9))
     {
-        (fine, ratio)
-    } else {
-        let Value::String(id) = coarse.get("id")? else {
-            return None;
-        };
-        let path = id.strip_prefix("minecraft:")?;
-        let (_, ratio, result) = DEFAULT_REVERSES
-            .iter()
-            .find(|(input, _, _)| *input == path)?;
-        (template(result, 1), *ratio)
-    };
+        let size = if ratio == 9 { 3 } else { 2 };
+        if craft_exact(craft, world, size, &fine) == Some((coarse.clone(), 1)) {
+            return Some((fine, ratio, true));
+        }
+    }
+    let id = crate::filters::item_id(coarse)?;
+    let (fine, ratio) = config().reverse(id)?;
     let size = if ratio == 9 { 3 } else { 2 };
-    // Even a configured upstream reverse requires the exact current forward
-    // recipe: missing/overridden recipes may not silently convert physical stock.
-    (craft_exact(craft, world, size, &fine)? == (coarse.clone(), 1)).then_some((fine, ratio))
+    // A configured reverse is admitted only if its live forward recipe
+    // takes exactly that many identical inputs and yields this one item.
+    (craft_exact(craft, world, size, &fine)? == (coarse.clone(), 1)).then_some((fine, ratio, false))
+}
+
+fn downward(craft: Crafting, world: World<'_>, coarse: &Compound) -> Option<(Compound, u32)> {
+    reverse_definition(craft, world, coarse).map(|(fine, ratio, _)| (fine, ratio))
 }
 
 fn upward(craft: Crafting, world: World<'_>, fine: &Compound) -> Option<Compound> {
-    [3, 2].into_iter().find_map(|size| {
-        let (coarse, count) = craft_exact(craft, world, size, fine)?;
-        let ratio = u32::from(size).pow(2);
-        if count != 1
-            || &coarse == fine
-            || downward(craft, world, &coarse)? != (fine.clone(), ratio)
-        {
-            return None;
+    let mut fallback = None;
+    for size in [3, 2] {
+        let Some((coarse, 1)) = craft_exact(craft, world, size, fine) else {
+            continue;
+        };
+        if &coarse == fine {
+            continue;
         }
-        Some(coarse)
-    })
+        let Some((reverse, ratio, live)) = reverse_definition(craft, world, &coarse) else {
+            continue;
+        };
+        if &reverse != fine || ratio != u32::from(size).pow(2) {
+            continue;
+        }
+        if live {
+            return Some(coarse);
+        }
+        fallback.get_or_insert(coarse);
+    }
+    fallback
 }
 
 fn resolve(craft: Crafting, world: World<'_>, anchor: Compound) -> Option<Chain> {
@@ -395,7 +952,7 @@ fn resolve_with(
     let mut visited = vec![anchor.clone()];
     let mut coarse = anchor.clone();
     while let Some(next) = up(&coarse) {
-        if visited.len() == DEFAULT_MAX || visited.contains(&next) {
+        if visited.len() == MAX_BANK || visited.contains(&next) {
             return None;
         }
         visited.push(next.clone());
@@ -404,7 +961,7 @@ fn resolve_with(
     let mut items = vec![coarse];
     let mut ratios = vec![1];
     while let Some((next, ratio)) = down(items.last()?) {
-        if items.len() == DEFAULT_MAX || items.contains(&next) || !matches!(ratio, 4 | 9) {
+        if items.len() == MAX_BANK || items.contains(&next) || !matches!(ratio, 4 | 9) {
             return None;
         }
         items.push(next);
@@ -431,22 +988,121 @@ fn resolve_with(
     })
 }
 
+fn memory_template(inventory: &Inventory, slot: usize) -> Option<Option<Compound>> {
+    let data = inventory.entity_data();
+    if !crate::memory::reserved(data, slot) {
+        return Some(None);
+    }
+    let sample = crate::memory::sample(data, slot)?;
+    let raw = fastnbt::to_bytes(&sample).ok()?;
+    plain(&raw).map(|(template, _)| Some(template))
+}
+
+/// Use only one validated recipe chain, even if the last actual item is taken.
+/// An authored memory is an admission key and contributes zero inventory mass.
+fn bank_anchor(
+    inventory: &Inventory,
+    start: usize,
+    bank: &[Option<Vec<u8>>],
+) -> Option<Option<Compound>> {
+    if let Some(saved) = bank.iter().find_map(Option::as_deref) {
+        return plain(saved).map(|(template, _)| Some(template));
+    }
+    for slot in 0..bank.len() {
+        if let Some(sample) = memory_template(inventory, start + slot)? {
+            return Some(Some(sample));
+        }
+    }
+    Some(None)
+}
+
+fn validate_memory(inventory: &Inventory, chain: &Chain, start: usize, width: usize) -> Option<()> {
+    if chain.items.len() > width {
+        return None;
+    }
+    for slot in 0..width {
+        if let Some(sample) = memory_template(inventory, start + slot)?
+            && chain.items.get(slot) != Some(&sample)
+        {
+            return None;
+        }
+    }
+    Some(())
+}
+
+/// Released Compression filters name each accessible rung even when its
+/// calculated amount is zero. These names are memory samples, not stock.
+pub(crate) fn memory_templates(
+    world: World<'_>,
+    inventory: &Inventory,
+) -> Option<std::collections::BTreeMap<usize, Compound>> {
+    let mut templates = std::collections::BTreeMap::new();
+    let recipes = crafting::require().ok()?;
+    for part in live_layout(inventory)?.0 {
+        let bank = inventory.page_stacks(part.range())?;
+        let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
+            continue;
+        };
+        let chain = resolve(recipes, world, anchor)?.within(part.len);
+        validate_memory(inventory, &chain, part.start, part.len)?;
+        templates.extend(
+            chain
+                .items
+                .into_iter()
+                .enumerate()
+                .map(|(i, item)| (part.start + i, item)),
+        );
+    }
+    Some(templates)
+}
+
 /// Render bounded stacks from the same physical bank and the same current recipe
 /// chain as a transaction. Overlapping forms are quotations, never separate stock.
-pub(crate) fn projection(world: World<'_>, inventory: &Inventory) -> Option<Vec<Option<Vec<u8>>>> {
-    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
-    let Some(anchor) = bank.iter().find_map(Option::as_deref) else {
+pub(crate) fn projection(
+    world: World<'_>,
+    inventory: &Inventory,
+    base_limit: u32,
+    range: std::ops::Range<usize>,
+    lore: bool,
+) -> Option<Vec<Option<Vec<u8>>>> {
+    let mut output = inventory.page_stacks(range.clone())?;
+    for part in live_layout(inventory)?.0 {
+        let start = range.start.max(part.start);
+        let end = range.end.min(part.range().end);
+        if start >= end {
+            continue;
+        }
+        let quotes = projected_partition(world, inventory, base_limit, part, lore)?;
+        output[start - range.start..end - range.start]
+            .clone_from_slice(&quotes[start - part.start..end - part.start]);
+    }
+    Some(output)
+}
+
+fn projected_partition(
+    world: World<'_>,
+    inventory: &Inventory,
+    base_limit: u32,
+    part: partitions::Part,
+    display_lore: bool,
+) -> Option<Vec<Option<Vec<u8>>>> {
+    let width = part.len;
+    let bank = inventory.page_stacks(part.range())?;
+    let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
         return Some(bank);
     };
-    let chain = resolve(crafting::require().ok()?, world, plain(anchor)?.0)?;
-    let (counts, rungs) = projected(&chain, &bank)?;
-    let mut slots = vec![None; DEFAULT_MAX];
+    let chain = resolve(crafting::require().ok()?, world, anchor)?.within(width);
+    validate_memory(inventory, &chain, part.start, width)?;
+    let (counts, _) = projected(&chain, &bank, base_limit)?;
+    let api = crate::API.get()?;
+    let mut slots = vec![None; width];
     for (i, (template, count)) in chain.items.into_iter().zip(counts).enumerate() {
         if count != 0 {
             let mut view = template;
-            let visible = count.min(rungs[i].capacity);
+            // The stored piles may be larger than a real Java item stack.
+            let visible = count.min(api.stacks.info(&chain.templates[i])?.max_count);
             view.insert("count".into(), Value::Int(i32::try_from(visible).ok()?));
-            if count != visible {
+            if display_lore && count != visible {
                 view.insert(
                     "components".into(),
                     Value::Compound(Compound::from([(
@@ -466,8 +1122,9 @@ pub(crate) fn projection(world: World<'_>, inventory: &Inventory) -> Option<Vec<
 fn projected(
     chain: &Chain,
     bank: &[Option<Vec<u8>>],
+    base_limit: u32,
 ) -> Option<(Vec<u32>, Vec<compression_ledger::Rung>)> {
-    if bank[chain.items.len()..].iter().any(Option::is_some) {
+    if bank.get(chain.items.len()..)?.iter().any(Option::is_some) {
         return None;
     }
     let api = crate::API.get()?;
@@ -490,7 +1147,7 @@ fn projected(
             };
             Some(compression_ledger::Rung {
                 count,
-                capacity: api.stacks.info(raw)?.max_count,
+                capacity: stack_limit(base_limit, raw, api.stacks.info(raw)?.max_count),
                 ratio: *ratio,
             })
         })
@@ -504,78 +1161,212 @@ fn projected(
 pub(crate) fn quote_offer(
     world: World<'_>,
     inventory: &mut Inventory,
+    base_limit: u32,
     incoming: &[u8],
 ) -> Option<(usize, Vec<u8>)> {
-    quote_bank(world, inventory, None, incoming, Direction::Insert, true)
+    quote_input(world, inventory, base_limit, incoming, true)
+}
+
+/// A Controller pays one real stack remainder instead of repeating a
+/// transaction for every denomination unit.
+pub(crate) fn quote_controller_offer(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+) -> Option<(usize, Vec<u8>)> {
+    let (slot, paid) = quote_transfer_offer(world, inventory, base_limit, incoming)?;
+    let (_, original) = plain(incoming)?;
+    let (_, stored) = plain(&paid)?;
+    let remaining = i32::try_from(original.checked_sub(stored)?).ok()?;
+    Some((slot, crate::limited::remainder(incoming, remaining)?))
+}
+
+/// Draft a bounded native move and return exactly the denomination stack paid.
+pub(crate) fn quote_transfer_offer(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+) -> Option<(usize, Vec<u8>)> {
+    quote_input(world, inventory, base_limit, incoming, false)
+}
+
+pub(crate) fn has_projected_stock(
+    world: World<'_>,
+    inventory: &Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+) -> bool {
+    let (Some((wanted, _)), Some(parts)) = (plain(incoming), live_layout(inventory)) else {
+        return false;
+    };
+    parts.0.into_iter().any(|part| {
+        projection(world, inventory, base_limit, part.range(), false).is_some_and(|stacks| {
+            stacks
+                .iter()
+                .flatten()
+                .any(|stack| plain(stack).is_some_and(|(item, _)| item == wanted))
+        })
+    })
+}
+
+fn quote_input(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+    single: bool,
+) -> Option<(usize, Vec<u8>)> {
+    let parts = live_layout(inventory)?;
+    // Offer matching and remembered ranges before trying an empty range.
+    for empty in [false, true] {
+        for &part in &parts.0 {
+            let bank = inventory.page_stacks(part.range())?;
+            if bank_anchor(inventory, part.start, &bank)?.is_none() == empty
+                && let Some(result) = quote_bank(
+                    world,
+                    inventory,
+                    base_limit,
+                    part,
+                    None,
+                    incoming,
+                    Direction::Insert,
+                    single,
+                )
+            {
+                return Some(result);
+            }
+        }
+    }
+    None
+}
+
+/// Try only physical gaps, never an item represented by a neighboring bank's quote.
+pub(crate) fn insert_ordinary(inventory: &mut Inventory, item: &[u8], limit: u32) -> Option<usize> {
+    let parts = live_layout(inventory)?;
+    let mut start = 0;
+    for part in parts.0 {
+        if start < part.start
+            && let Some(slot) = inventory.insert_ordinary_range(start..part.start, item, limit)
+        {
+            return Some(slot);
+        }
+        start = part.range().end;
+    }
+    inventory.insert_ordinary_range(start..inventory.capacity(), item, limit)
 }
 
 pub(crate) fn quote_take(
     world: World<'_>,
     inventory: &mut Inventory,
+    base_limit: u32,
     slot: usize,
     expected: &[u8],
 ) -> Option<Vec<u8>> {
+    quote_output(world, inventory, base_limit, slot, expected, true)
+}
+
+pub(crate) fn quote_transfer_take(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    slot: usize,
+    expected: &[u8],
+) -> Option<Vec<u8>> {
+    quote_output(world, inventory, base_limit, slot, expected, false)
+}
+
+fn quote_output(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    slot: usize,
+    expected: &[u8],
+    single: bool,
+) -> Option<Vec<u8>> {
+    let part = live_layout(inventory)?
+        .0
+        .into_iter()
+        .find(|p| p.range().contains(&slot))?;
     quote_bank(
         world,
         inventory,
-        Some(slot),
+        base_limit,
+        part,
+        Some(slot - part.start),
         expected,
         Direction::Extract,
-        true,
+        single,
     )
     .map(|(_, paid)| paid)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn quote_bank(
     world: World<'_>,
     inventory: &mut Inventory,
+    base_limit: u32,
+    part: partitions::Part,
     selected: Option<usize>,
     raw: &[u8],
     direction: Direction,
     single: bool,
 ) -> Option<(usize, Vec<u8>)> {
     let (input, qty) = plain(raw)?;
-    if (single && qty != 1) || inventory.capacity() < DEFAULT_MAX {
+    let width = part.len;
+    if (single && qty != 1) || inventory.capacity() < part.range().end {
         return None;
     }
-    let bank = inventory.page_stacks(0..DEFAULT_MAX)?;
-    let anchor = if let Some(saved) = bank.iter().find_map(Option::as_deref) {
-        plain(saved)?.0
-    } else {
-        input.clone()
-    };
-    let chain = resolve(crafting::require().ok()?, world, anchor)?;
+    let bank = inventory.page_stacks(part.range())?;
+    let anchor = bank_anchor(inventory, part.start, &bank)?.unwrap_or_else(|| input.clone());
+    let chain = resolve(crafting::require().ok()?, world, anchor)?.within(width);
+    validate_memory(inventory, &chain, part.start, width)?;
     let slot = chain.items.iter().position(|item| *item == input)?;
     if selected.is_some_and(|wanted| wanted != slot)
-        || bank[chain.items.len()..].iter().any(Option::is_some)
+        || bank.get(chain.items.len()..)?.iter().any(Option::is_some)
     {
         return None;
     }
-    let paid = apply_chain(inventory, &chain, &bank, slot, raw, direction)?;
-    Some((slot, paid))
+    let paid = apply_chain(
+        inventory,
+        part.start,
+        &chain,
+        &bank,
+        base_limit,
+        (slot, raw),
+        direction,
+    )?;
+    Some((part.start + slot, paid))
 }
 
 fn apply_chain(
     inventory: &mut Inventory,
+    start: usize,
     chain: &Chain,
     bank: &[Option<Vec<u8>>],
-    slot: usize,
-    raw: &[u8],
+    base_limit: u32,
+    (slot, raw): (usize, &[u8]),
     direction: Direction,
 ) -> Option<Vec<u8>> {
     let api = crate::API.get()?;
-    let native_limits = chain
+    let limits = chain
         .templates
         .iter()
         .zip(&chain.ratios)
-        .map(|(stack, ratio)| Some((api.stacks.info(stack)?.max_count, *ratio)))
+        .map(|(stack, ratio)| {
+            Some((
+                stack_limit(base_limit, stack, api.stacks.info(stack)?.max_count),
+                *ratio,
+            ))
+        })
         .collect::<Option<Vec<_>>>()?;
     compression_ledger::apply_physical_quote(
         inventory,
-        0..chain.items.len(),
+        start..start + chain.items.len(),
         &chain.templates,
         &bank[..chain.items.len()],
-        &native_limits,
+        &limits,
         slot,
         raw,
         direction,
@@ -585,6 +1376,111 @@ fn apply_chain(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn config_width(input: &[u8]) -> Option<usize> {
+        Config::parse(input).map(|config| config.width)
+    }
+
+    #[test]
+    fn released_width_bounds_and_legacy_bank_do_not_read_live_config() {
+        assert_eq!(config_width(br#"{}"#), Some(5));
+        assert_eq!(config_width(br#"{"maxNumberOfSlots":3}"#), Some(3));
+        assert_eq!(config_width(br#"{"maxNumberOfSlots":9}"#), Some(9));
+        for invalid in [
+            br#"{"maxNumberOfSlots":2}"#.as_slice(),
+            br#"{"maxNumberOfSlots":10}"#,
+            br#"{"maxNumberOfSlots":"9"}"#,
+        ] {
+            assert_eq!(config_width(invalid), None);
+        }
+        assert_eq!(width(&Compound::new()), Some(5));
+        assert_eq!(
+            width(&Compound::from([(BANK_SIZE.into(), Value::Byte(9))])),
+            Some(9)
+        );
+        assert_eq!(
+            width(&Compound::from([(BANK_SIZE.into(), Value::Byte(10))])),
+            None
+        );
+        let masks = (0..MAX_BANK)
+            .map(action_mask)
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(masks.len(), MAX_BANK);
+    }
+
+    #[test]
+    fn additional_reverses_replace_defaults_without_changing_saved_width() {
+        let defaults = Config::parse(br#"{}"#).unwrap();
+        assert_eq!(
+            defaults.reverse("minecraft:packed_ice"),
+            Some((template("ice", 1), 9))
+        );
+        let empty =
+            Config::parse(br#"{"maxNumberOfSlots":3,"additionalDecompressibleItems":[]}"#).unwrap();
+        assert_eq!(empty.width, 3);
+        assert_eq!(empty.reverse("minecraft:packed_ice"), None);
+        assert_eq!(width(&Compound::new()), Some(DEFAULT_MAX));
+        let custom = Config::parse(br#"{"additionalDecompressibleItems":["pack-mod:storage/block=9xpack-mod:parts/base","pack-mod:storage/block=4xpack-mod:parts/base","minecraft:air=4xminecraft:honeycomb","minecraft:glass=6xminecraft:glass_pane"]}"#).unwrap();
+        let fine = template("pack-mod:parts/base", 1);
+        assert_eq!(
+            custom.reverse("pack-mod:storage/block"),
+            Some((fine.clone(), 4))
+        );
+        assert_eq!(plain(&fastnbt::to_bytes(&fine).unwrap()), Some((fine, 1)));
+        assert!(custom.reverse("minecraft:glass").is_none());
+        assert!(custom.reverse("minecraft:air").is_none());
+        assert!(
+            Config::parse(
+                br#"{"additionalDecompressibleItems":["Minecraft:foo=4xminecraft:honeycomb"]}"#
+            )
+            .is_none()
+        );
+        assert!(
+            Config::parse(
+                br#"{"additionalDecompressibleItems":["minecraft:foo=+4xminecraft:honeycomb"]}"#
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn remembered_rung_pins_drained_bank_without_becoming_stock() {
+        let ice = template("ice", 1);
+        let chain = Chain {
+            items: vec![
+                template("blue_ice", 1),
+                template("packed_ice", 1),
+                ice.clone(),
+            ],
+            ratios: vec![1, 9, 9],
+            templates: Vec::new(),
+        };
+        let samples = |slot: &str, value| {
+            let data = Compound::from([(
+                "sophisticatedstorage:memorySlots".into(),
+                Value::Compound(Compound::from([(slot.into(), value)])),
+            )]);
+            Inventory::read(&fastnbt::to_bytes(&data).unwrap(), 5).unwrap()
+        };
+        let inv = samples("2", Value::String("minecraft:ice".into()));
+        let empty = inv.page_stacks(0..5).unwrap();
+        assert_eq!(bank_anchor(&inv, 0, &empty), Some(Some(ice.clone())));
+        assert!(validate_memory(&inv, &chain, 0, 5).is_some());
+        assert!(empty.iter().all(Option::is_none));
+        let wrong = samples("1", Value::String("minecraft:ice".into()));
+        assert!(validate_memory(&wrong, &chain, 0, 5).is_none());
+        let mut opaque = ice;
+        opaque.insert(
+            "components".into(),
+            Value::Compound(Compound::from([(
+                "minecraft:custom_data".into(),
+                Value::Compound(Compound::from([("marker".into(), Value::Int(1))])),
+            )])),
+        );
+        let bad = samples("2", Value::Compound(opaque));
+        assert_eq!(bank_anchor(&bad, 0, &empty), None);
+        assert!(validate_memory(&bad, &chain, 0, 5).is_none());
+    }
 
     #[test]
     fn interior_ice_anchor_resolves_the_exact_two_edges() {

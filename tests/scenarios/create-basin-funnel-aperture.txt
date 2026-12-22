@@ -1,0 +1,59 @@
+# The funnel in the aperture gates the lower receiver by direction, not by collision.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 3013.5 302 3009.5
+cmd forceload add 3008 3008 3024 3024
+await-cmd 20 ^Test passed$ && execute if loaded 3010 300 3010 if loaded 3020 307 3020
+cmd fill 3008 300 3008 3024 300 3024 minecraft:stone
+cmd fill 3008 301 3008 3024 309 3024 minecraft:air
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3012 301 3012 create:depot
+cmd setblock 3013 302 3012 minecraft:redstone_block
+cmd setblock 3012 302 3012 create:andesite_belt_funnel[facing=east,powered=true,shape=pulling,waterlogged=false]
+cmd setblock 3011 304 3012 create:mechanical_mixer
+cmd setblock 3010 303 3012 create:creative_motor[facing=up]
+cmd setblock 3010 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3010 303 3012 128
+wait 1.0
+await-cmd 8 ^Test passed$ && execute if block 3012 302 3012 create:andesite_belt_funnel[facing=east,powered=true,shape=pulling,waterlogged=false] if block 3011 302 3012 create:basin[facing=down]
+cmd setblock 3012 302 3012 create:andesite_belt_funnel[facing=west,powered=true,shape=pulling,waterlogged=false]
+await-cmd 8 ^Test passed$ && execute if block 3012 302 3012 create:andesite_belt_funnel[facing=west,powered=true,shape=pulling,waterlogged=false] if block 3011 302 3012 create:basin[facing=east]
+cmd gamemode survival tester
+cmd data merge block 3012 301 3012 {HeldItem:{Item:{id:"minecraft:tuff",count:1,components:{"minecraft:custom_data":{depot_witness:62}}}}}
+await-cmd 8 ^Test passed$ && execute if data block 3012 301 3012 HeldItem.Item{id:"minecraft:tuff",count:1,components:{"minecraft:custom_data":{depot_witness:62}}}
+cmd item replace entity tester weapon.mainhand with minecraft:andesite 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:andesite 0
+cmd item replace entity tester weapon.mainhand with minecraft:iron_nugget 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:iron_nugget 0
+await-cmd 20 ^Test passed$ && execute if data block 3011 302 3012 Overflow[{id:"create:andesite_alloy",count:1}] unless data block 3011 302 3012 Overflow[1] unless data block 3011 302 3012 InputItems.Items[0] unless data block 3011 302 3012 OutputItems.Items[0]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if block 3011 302 3012 create:basin[facing=east] if data block 3011 302 3012 Overflow[{id:"create:andesite_alloy",count:1}] if block 3012 302 3012 create:andesite_belt_funnel[facing=west,powered=true,shape=pulling,waterlogged=false] unless data block 3011 302 3012 Overflow[1] if data block 3012 301 3012 HeldItem.Item{id:"minecraft:tuff",count:1,components:{"minecraft:custom_data":{depot_witness:62}}}
+cmd tp tester 3012.5 301 3010.5
+wait 0.5
+bot use 3012 301 3012
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:tuff",count:1,components:{"minecraft:custom_data":{depot_witness:62}}}] if data block 3012 301 3012 HeldItem.Item{id:"create:andesite_alloy",count:1} unless data block 3011 302 3012 Overflow[0] unless entity @e[type=minecraft:item,x=3011.5,y=302,z=3012.5,distance=..3]
+reject-log (?i)panicked|trapped|failed to register
+bot quit
+stop

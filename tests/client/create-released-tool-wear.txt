@@ -1,0 +1,96 @@
+# Actual menu properties, paid selection, cold reload and component-sensitive wear.
+seed 12345
+area -7 145 -7 7 159 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+cmd setblock 0 150 1 minecraft:stone
+cmd setblock 1 150 1 minecraft:cobblestone
+cmd setblock 0 150 3 minecraft:obsidian
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 0.5 150 -1.5 0 10
+client wait_position {"pos":[0.5,150,-1.5],"tolerance":0.25}
+cmd item replace entity TestClient inventory.0 with create:super_glue
+cmd item replace entity TestClient inventory.1 with create:sand_paper
+cmd item replace entity TestClient inventory.2 with create:red_sand_paper
+cmd item replace entity TestClient inventory.3 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient inventory.4 with sophisticatedstorage:super_packing_tape
+cmd item replace entity TestClient inventory.5 with alexscaves:magic_conch
+cmd item replace entity TestClient inventory.6 with alexscaves:sea_staff
+cmd item replace entity TestClient inventory.7 with alexscaves:primitive_club
+cmd item replace entity TestClient inventory.8 with alexscaves:ortholance
+cmd item replace entity TestClient inventory.9 with alexscaves:sugar_staff
+client-step 10 open_screen {"screen":"inventory"}
+client-step 5 wait_ticks {"ticks":5}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/9/properties/model","equals":"create:super_glue"}
+client assert_result {"pointer":"/slots/9/properties/durability","equals":99}
+client assert_result {"pointer":"/slots/10/properties/model","equals":"create:sand_paper"}
+client assert_result {"pointer":"/slots/10/properties/durability","equals":8}
+client assert_result {"pointer":"/slots/11/properties/model","equals":"create:red_sand_paper"}
+client assert_result {"pointer":"/slots/11/properties/durability","equals":8}
+client assert_result {"pointer":"/slots/12/properties/model","equals":"sophisticatedstorage:packing_tape"}
+client assert_result {"pointer":"/slots/12/properties/durability","equals":8}
+client assert_result {"pointer":"/slots/13/properties/model","equals":"sophisticatedstorage:super_packing_tape"}
+client assert_result {"pointer":"/slots/13/properties/durability","equals":32}
+client assert_result {"pointer":"/slots/14/properties/model","equals":"alexscaves:magic_conch"}
+client assert_result {"pointer":"/slots/14/properties/durability","equals":5}
+client assert_result {"pointer":"/slots/15/properties/model","equals":"alexscaves:sea_staff"}
+client assert_result {"pointer":"/slots/15/properties/durability","equals":850}
+client assert_result {"pointer":"/slots/16/properties/model","equals":"alexscaves:primitive_club"}
+client assert_result {"pointer":"/slots/16/properties/durability","equals":120}
+client assert_result {"pointer":"/slots/17/properties/model","equals":"alexscaves:ortholance"}
+client assert_result {"pointer":"/slots/17/properties/durability","equals":340}
+client assert_result {"pointer":"/slots/18/properties/model","equals":"alexscaves:sugar_staff"}
+client assert_result {"pointer":"/slots/18/properties/durability","equals":100}
+client close_screen
+# The last use of a two-use marked glue is a real payment, not the hardcoded release maximum.
+cmd item replace entity TestClient hotbar.0 with create:super_glue[minecraft:max_damage=2,minecraft:damage=1,minecraft:custom_data={Marker:742}]
+client hotbar_select {"slot":0}
+client-step 5 wait_ticks {"ticks":5}
+client look_at {"pos":[0.5,150.6,1.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect entity data: 1$
+client look_at {"pos":[0.5,150.6,1.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:super_glue",components:{"minecraft:custom_data":{Marker:742},"minecraft:damage":1}}]
+expect ^Test passed
+client look_at {"pos":[0.5,150.6,1.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[1.5,150.6,1.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,1]}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:marker,x=1,y=150,z=1.5,distance=..1.0]
+expect ^Test passed
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute unless data entity TestClient Inventory[{Slot:0b}] if entity @e[type=minecraft:marker,x=1,y=150,z=1.5,distance=..1.0]
+expect ^Test passed
+# A native unbreakable sheet polishes one paid quartz without wear and retains its own marker.
+cmd item replace entity TestClient hotbar.0 with create:red_sand_paper[minecraft:unbreakable={},minecraft:damage=7,minecraft:custom_data={Marker:743}]
+cmd item replace entity TestClient weapon.offhand with create:rose_quartz
+client hotbar_select {"slot":0}
+client-step 10 wait_ticks {"ticks":10}
+client-step 50 use {"ticks":40,"timeout_ms":60000}
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient create:polished_rose_quartz 0
+expect Found 1 matching item
+cmd clear TestClient create:rose_quartz 0
+expect No items were found
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:red_sand_paper",components:{"minecraft:custom_data":{Marker:743},"minecraft:damage":7}}]
+expect ^Test passed
+client assert_no_render_errors
+stop

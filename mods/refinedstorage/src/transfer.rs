@@ -501,7 +501,7 @@ impl Port {
     }
 }
 
-fn set_resource_filter(
+pub(crate) fn set_resource_filter(
     items: &mut Filters,
     fluids: &mut [Option<Resource>; FILTER_SLOTS],
     fluid_edit: bool,
@@ -523,7 +523,7 @@ fn set_resource_filter(
     items.set(index, item) || removed
 }
 
-fn clear_resource_filters(
+pub(crate) fn clear_resource_filters(
     items: &mut Filters,
     fluids: &mut [Option<Resource>; FILTER_SLOTS],
 ) -> bool {
@@ -546,7 +546,7 @@ fn allows_fluid(
     }) == allowlist
 }
 
-fn fluid_edit(saved: &Compound) -> Option<bool> {
+pub(crate) fn fluid_edit(saved: &Compound) -> Option<bool> {
     match saved.get("fluid_edit") {
         None | Some(Value::Byte(0)) => Some(false),
         Some(Value::Byte(1)) => Some(true),
@@ -554,7 +554,7 @@ fn fluid_edit(saved: &Compound) -> Option<bool> {
     }
 }
 
-fn decode_fluid_filters(
+pub(crate) fn decode_fluid_filters(
     saved: &Compound,
     items: &Filters,
 ) -> Option<[Option<Resource>; FILTER_SLOTS]> {
@@ -587,7 +587,7 @@ fn decode_fluid_filters(
     Some(fluids)
 }
 
-fn encode_fluid_filters(fluids: &[Option<Resource>; FILTER_SLOTS]) -> Option<Value> {
+pub(crate) fn encode_fluid_filters(fluids: &[Option<Resource>; FILTER_SLOTS]) -> Option<Value> {
     fluids
         .iter()
         .map(|resource| {
@@ -673,6 +673,22 @@ pub(crate) enum Provider<'a> {
     Digital(&'a crate::storage_policy::Target),
 }
 
+impl Provider<'_> {
+    pub fn order(&self, insert: bool) -> (Reverse<i32>, bool) {
+        match self {
+            Self::Physical(_, policy) => (Reverse(policy.priority), insert),
+            Self::Digital(target) => (
+                Reverse(if insert {
+                    target.policy.insert_priority
+                } else {
+                    target.policy.extract_priority
+                }),
+                !insert,
+            ),
+        }
+    }
+}
+
 /// Share the cable order with player transfers. Ties fill disks first on
 /// insertion and drain external slots first on extraction.
 pub(crate) fn providers<'a>(
@@ -685,18 +701,38 @@ pub(crate) fn providers<'a>(
         .map(|(at, policy)| Provider::Physical(*at, policy))
         .chain(digital.iter().map(Provider::Digital))
         .collect();
-    providers.sort_by_key(|provider| match provider {
-        Provider::Physical(_, policy) => (Reverse(policy.priority), insert),
-        Provider::Digital(target) => (
-            Reverse(if insert {
-                target.policy.insert_priority
-            } else {
-                target.policy.extract_priority
-            }),
-            !insert,
-        ),
-    });
+    providers.sort_by_key(|provider| provider.order(insert));
     providers
+}
+
+/// Paid local and outbound providers share their normal priority order.
+pub(crate) struct MachineProvider<'a> {
+    pub provider: Provider<'a>,
+    pub link: Option<crate::bridge::MachineLink>,
+}
+
+pub(crate) fn machine_providers<'a>(
+    external: &'a [(Endpoint, External)],
+    digital: &'a [crate::storage_policy::Target],
+    outbound: &'a [crate::bridge::OutboundTarget],
+    insert: bool,
+) -> Vec<MachineProvider<'a>> {
+    let mut sources = providers(external, digital, insert)
+        .into_iter()
+        .map(|provider| MachineProvider {
+            provider,
+            link: None,
+        })
+        .chain(outbound.iter().map(|target| MachineProvider {
+            provider: Provider::Digital(&target.target),
+            link: Some(crate::bridge::MachineLink::Outbound(target.link)),
+        }))
+        .collect::<Vec<_>>();
+    if !outbound.is_empty() {
+        // Stable ties preserve the normal same-kind order.
+        sources.sort_by_key(|source| source.provider.order(insert));
+    }
+    sources
 }
 
 pub trait Slots {

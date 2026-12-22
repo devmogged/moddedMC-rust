@@ -1,0 +1,83 @@
+# Stock Java gameplay only: the port uses the vanilla Guardian visual carrier.
+# Verify a real Minecraft client approaching a tethered Mine Guardian and
+# taking its timed hit underwater, without claiming the original Forge model.
+seed 12345
+area 3523 90 3523 3535 113 3535
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 3520 3520 3535 3535
+cmd fill 3523 90 3523 3535 111 3535 minecraft:stone
+cmd fill 3524 91 3524 3534 110 3534 minecraft:water[level=0]
+# The real Survival client uses water physics. An isolated flooded foothold
+# preserves the same eye-level approach as the native manual-physics case
+# without propping up the Guardian or covering its anchor.
+cmd fill 3528 97 3533 3528 97 3534 minecraft:stone
+client join
+cmd gamemode creative TestClient
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3533.5 112 3533.5 150 40
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 120 0 true
+cmd effect give TestClient minecraft:water_breathing 120 0 true
+cmd effect give TestClient minecraft:resistance 120 3 true
+cmd setblock 3527 104 3530 minecraft:dispenser[facing=east]
+cmd item replace block 3527 104 3530 container.0 with alexscaves:spawn_egg_mine_guardian
+cmd setblock 3527 105 3530 minecraft:redstone_block
+tick 10
+cmd execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+expect ^Test passed\. Count: 1$
+cmd setblock 3527 105 3530 minecraft:water[level=0]
+cmd setblock 3527 104 3530 minecraft:water[level=0]
+tick 115
+cmd execute if entity @e[type=alexscaves:mine_guardian_anchor,x=3528,y=91,z=3530,dx=2,dy=1,dz=2]
+expect ^Test passed\. Count: 1$
+cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp TestClient ~ ~ ~3.5 180 15
+cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp @s ~ ~ ~ 0 0
+client wait_chunks
+tick 105
+cmd execute if entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @a[name=TestClient,gamemode=creative]
+expect ^Test passed\. Count: 1$
+# Normalize the real player's pre-contact health, independently of login damage.
+cmd effect give TestClient minecraft:instant_health 1 5 true
+tick 1
+cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp TestClient ~ ~ ~3.5 180 0
+client screenshot {"name":"mine-guardian-underwater-before-attack"}
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+cmd gamemode survival TestClient
+cmd execute as @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] at @s run tp @s ~ ~ ~ 0 0
+tick 10
+cmd execute if entity @a[name=TestClient,gamemode=survival,x=3527,y=97,z=3532,dx=2,dy=2,dz=2] if block 3528 98 3534 minecraft:water[level=0]
+expect ^Test passed$
+# The scan observed the same diver just before this, but only the actual
+# Survival hit guarantees retaliation without waiting on its random gaze.
+cmd item replace entity TestClient hotbar.0 with minecraft:wooden_sword
+client hotbar_select {"slot":0}
+cmd execute at @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] run tp TestClient ~ ~ ~1.2 180 40
+client look_at {"yaw":180,"pitch":40}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 4 attack {"ticks":1}
+tick 5
+cmd data get entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}},limit=1] Health
+expect data: (?:[1-9]|1[0-7])(?:\.\d+)?f$
+tick 120
+cmd execute unless entity @e[type=minecraft:guardian,nbt={data:{moddedmc:{mob:"alexscaves:mine_guardian"}}}]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:mine_guardian_explode","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+cmd execute unless entity @e[type=alexscaves:mine_guardian_anchor]
+expect ^Test passed$
+cmd data get entity TestClient Health
+expect data: (?:[1-9]|1[0-9])(?:\.\d+)?f$
+cmd execute if block 3528 90 3532 minecraft:stone if block 3528 94 3532 minecraft:water[level=0]
+expect ^Test passed$
+client screenshot {"name":"mine-guardian-after-survival-hit"}
+client assert_no_render_errors
+stop

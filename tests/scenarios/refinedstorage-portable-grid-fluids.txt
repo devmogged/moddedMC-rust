@@ -43,16 +43,21 @@ bot inventory-click 1 left
 wait 0.5
 bot inventory-close
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}]
-cmd item replace entity tester hotbar.0 with minecraft:bucket 2
+# With no empty slots, Shift can put a filled result into the singleton
+# bucket slot just freed by that same paid withdrawal.
+cmd item replace entity tester hotbar.0 with minecraft:bucket
+cmd item replace entity tester hotbar.2 with minecraft:bucket 2
 cmd give tester minecraft:cobblestone 2112
 bot use 1025 100 1025 north
 wait 0.5
-bot inventory-click 0 left
-wait 0.5
-bot inventory-click 0 left
-wait 0.5
+bot inventory-click 0 shift-left
+await 8 Extracted 1000 mB from fluid storage
+bot inventory-click 0 shift-left
+await 8 Extracted 1000 mB from fluid storage
+bot expect inventory-within 8 cursor minecraft:air 0
 bot inventory-close
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:bucket",count:2}] if data entity tester Inventory[{id:"minecraft:water_bucket"}] if data entity tester Inventory[{id:"minecraft:lava_bucket"}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:2}] if data entity tester Inventory[{id:"minecraft:water_bucket"}] if data entity tester Inventory[{id:"minecraft:lava_bucket"}]
+await-cmd 10 Found 2112 matching item && clear tester minecraft:cobblestone 0
 cmd item replace entity tester hotbar.0 with minecraft:water_bucket
 bot use 1025 100 1025 north
 wait 0.5
@@ -71,7 +76,9 @@ await 20 \[bot\] joined as tester
 bot use 1025 100 1025 north
 wait 0.5
 bot inventory-click 0 left
-wait 0.5
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
+bot inventory-click 81 left
 bot inventory-close
 await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}]
 reject (?i)panicked|trapped|failed to register|\[bot\] error

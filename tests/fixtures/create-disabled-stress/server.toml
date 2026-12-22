@@ -1,0 +1,11 @@
+[kinetics]
+disableStress = true
+
+[kinetics.stressValues.v2.capacity]
+creative_motor = 36.0
+
+[kinetics.stressValues.v2.impact]
+shaft = 7.0
+# Add-on registrations are not Create's CStress settings.
+generator_coil = 0.0
+rolling_mill = 0.0

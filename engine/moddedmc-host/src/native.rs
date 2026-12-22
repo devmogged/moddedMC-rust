@@ -525,6 +525,20 @@ fn prepare_packages(
     out
 }
 
+fn stream_sha256(path: &Path) -> Result<[u8; 32], String> {
+    let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let n = file.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finalize().into())
+}
+
 fn extract_package_with_key(
     path: &Path,
     cache: &Path,
@@ -536,27 +550,25 @@ fn extract_package_with_key(
     ),
     String,
 > {
-    let bytes = fs::read(path).map_err(|e| e.to_string())?;
-    let key = package_key(path, &Sha256::digest(&bytes));
+    let digest = stream_sha256(path)?;
+    let key = package_key(path, &digest);
     let out = cache.join(format!("{key}.{EXT}"));
     if out.exists() {
-        let archive =
-            crate::mmc_archive::MmcArchive::from_bytes(key.clone(), path.to_path_buf(), &bytes)?;
+        let archive = crate::mmc_archive::MmcArchive::from_file(key.clone(), path.to_path_buf())?;
         return Ok((
             out,
             Some(crate::mmc_archive::PackageResources::Archive(archive)),
             key,
         ));
     }
-    extract_bytes(&bytes, path, &key, cache)
+    extract_file(path, &key, cache)
 }
 
 fn package_key(path: &Path, digest: &[u8]) -> String {
     format!("{}-{}", stem(path), short_hex(digest))
 }
 
-fn extract_bytes(
-    bytes: &[u8],
+fn extract_file(
     path: &Path,
     key: &str,
     cache: &Path,
@@ -569,7 +581,8 @@ fn extract_bytes(
     String,
 > {
     let out = cache.join(format!("{key}.{EXT}"));
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
     let mut manifest = String::new();
     zip.by_name("mod.json")
         .map_err(|_| "not a mod package: no mod.json".to_owned())?
@@ -599,7 +612,7 @@ fn extract_bytes(
             temp.persist(&out).map_err(|e| e.to_string())?;
             Ok(())
         },
-        || crate::mmc_archive::MmcArchive::from_bytes(key.to_owned(), path.to_path_buf(), bytes),
+        || crate::mmc_archive::MmcArchive::from_file(key.to_owned(), path.to_path_buf()),
     );
     lib_res?;
     let archive = arc_res?;
@@ -613,15 +626,21 @@ fn extract_bytes(
 /// Converts a Fabric `.jar` into a native mod, once per jar content.
 fn convert(path: &Path, cache: &Path) -> Result<PathBuf, String> {
     let mut bytes = fs::read(path).map_err(|e| e.to_string())?;
-    // A new server version may come with a new converter, so its output is cached per version.
-    bytes.extend_from_slice(env!("CARGO_PKG_VERSION").as_bytes());
-    let out = cache.join(format!("{}-{}.{EXT}", stem(path), hash(&bytes)));
+    let name = stem(path);
+    let Some(script) = converter() else {
+        // Without the converter, a conversion made earlier is the only way to load this jar.
+        return newest_conversion(cache, &name).ok_or_else(|| {
+            "Fabric mods need the converter: set MODDEDMC_CONVERTER to recompiler/build-mod.ps1"
+                .to_owned()
+        });
+    };
+    // A changed converter, shim or fabric-host makes a new library, so they are in the key.
+    converter_stamp(&script, &mut bytes);
+    let out = cache.join(format!("{name}-{}.{EXT}", hash(&bytes)));
     if out.exists() {
+        remove_other_conversions(cache, &name, &out);
         return Ok(out);
     }
-    let script = converter().ok_or(
-        "Fabric mods need the converter: set MODDEDMC_CONVERTER to recompiler/build-mod.ps1",
-    )?;
     tracing::info!(
         "moddedmc: converting {} to native code (first start with this jar only)",
         path.display()
@@ -637,10 +656,81 @@ fn convert(path: &Path, cache: &Path) -> Result<PathBuf, String> {
         .status()
         .map_err(|e| format!("cannot run {}: {e}", script.display()))?;
     if status.success() && out.exists() {
+        remove_other_conversions(cache, &name, &out);
         Ok(out)
     } else {
         Err(format!("conversion failed ({status})"))
     }
+}
+
+/// Earlier conversions of the jar named `stem`: `<stem>-<16 hex>.<EXT>` in `cache`.
+fn conversions(cache: &Path, stem: &str) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(cache) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension().and_then(|e| e.to_str()) == Some(EXT)
+                && path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .and_then(|s| s.strip_prefix(stem)?.strip_prefix('-'))
+                    .is_some_and(|hash| {
+                        hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+                    })
+        })
+        .collect()
+}
+
+fn newest_conversion(cache: &Path, stem: &str) -> Option<PathBuf> {
+    conversions(cache, stem)
+        .into_iter()
+        .max_by_key(|path| fs::metadata(path).and_then(|m| m.modified()).ok())
+}
+
+/// Each jar keeps only its current conversion, so updating a jar doesn't grow `.cache`.
+fn remove_other_conversions(cache: &Path, stem: &str, current: &Path) {
+    for old in conversions(cache, stem) {
+        if old != current {
+            // A library another server on this folder still maps can't be removed; skip it.
+            let _ = fs::remove_file(old);
+        }
+    }
+}
+
+/// Adds the converter script and the newest change time of the shim and fabric-host sources.
+fn converter_stamp(script: &Path, bytes: &mut Vec<u8>) {
+    bytes.extend_from_slice(&fs::read(script).unwrap_or_default());
+    let recompiler = script.parent().unwrap_or(Path::new("."));
+    let mut newest = std::time::UNIX_EPOCH;
+    let mut stack = vec![
+        recompiler.join("fabric-shim"),
+        recompiler.join("fabric-host"),
+    ];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            if name == "build" || name == "target" || name == ".gradle" {
+                continue;
+            }
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => stack.push(path),
+                Ok(_) => {
+                    if let Ok(at) = entry.metadata().and_then(|m| m.modified()) {
+                        newest = newest.max(at);
+                    }
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    let nanos = newest
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    bytes.extend_from_slice(&nanos.to_le_bytes());
 }
 
 /// `MODDEDMC_CONVERTER`, else `recompiler/build-mod.ps1` in a checkout above the server binary.
@@ -1297,5 +1387,24 @@ fn prune_cache_keeps_live_jars_and_other_files() -> std::io::Result<()> {
     ];
     want.sort();
     assert_eq!(left, want);
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn a_jar_keeps_only_its_current_conversion() -> std::io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let cache = dir.path();
+    let old = cache.join(format!("sethome-0123456789abcdef.{EXT}"));
+    let current = cache.join(format!("sethome-fedcba9876543210.{EXT}"));
+    let other = cache.join(format!("sethome-extra-0123456789abcdef.{EXT}"));
+    for path in [&old, &current, &other] {
+        fs::write(path, b"")?;
+    }
+    assert_eq!(conversions(cache, "sethome").len(), 2);
+    remove_other_conversions(cache, "sethome", &current);
+    assert!(!old.exists());
+    assert!(current.exists());
+    assert!(other.exists(), "another jar's conversion stays");
     Ok(())
 }

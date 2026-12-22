@@ -1,0 +1,251 @@
+# Friends can operate the Auto furnace of an actually worn Backpack.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 25 sophisticated_backpacks ready
+botstart tester
+await 25 joined as tester
+cmd difficulty peaceful
+cmd gamemode survival tester
+cmd forceload add 1024 1024
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 103 1039 minecraft:air
+cmd tp tester 1028.5 100 1026.5 0 0
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:auto_smelting_upgrade[minecraft:custom_data={CampAuto:3}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+wait 1
+bot expect inventory-within 8 slot 82 sophisticatedbackpacks:auto_smelting_upgrade 1
+bot inventory-click 82 shift-left
+wait 1
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:auto_smelting_upgrade"}]
+bot expect inventory-within 8 slot 10 minecraft:furnace 1
+await 10 expect inventory ok slot 10 furnace 1
+bot inventory-close
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:netherite_backpack 1
+bot inventory-click 6 left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{id:"sophisticatedbackpacks:auto_smelting_upgrade"}]
+botstart helper
+await 20 joined as helper
+cmd gamemode survival helper
+cmd tp helper 1028.5 100 1024.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1024\.5
+bot hotbar 8
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 12 expect entity ok .*player.*1 visible
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+wait 1
+bot expect inventory-within 8 slot 10 minecraft:furnace 1
+await 10 expect inventory ok slot 10 furnace 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 46 minecraft:comparator 1
+await 10 expect inventory ok slot 46 comparator 1
+# A number-keyed editable sample is only a filter. Its holder is the guest and
+# the current menu must preserve their whole cursor while it redraws.
+cmd item replace entity helper hotbar.1 with minecraft:raw_gold[minecraft:custom_data={GuestSample:"gold"}] 3
+cmd item replace entity helper hotbar.2 with minecraft:coal[minecraft:custom_data={GuestSample:"coal"}] 2
+cmd item replace entity helper hotbar.3 with minecraft:stick
+bot inventory-click 84 left
+bot expect inventory-within 8 cursor minecraft:stick 1
+bot inventory-click 9 left
+wait 0.5
+bot expect inventory-within 8 slot 9 minecraft:gray_stained_glass_pane 1
+bot inventory-click 84 left
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor minecraft:raw_gold 3
+bot inventory-click 9 left
+bot expect inventory-within 8 slot 9 minecraft:raw_gold 1
+await 10 expect inventory ok slot 9 raw_gold 1
+bot expect inventory-within 8 cursor minecraft:raw_gold 3
+await 10 expect inventory ok cursor raw_gold 3
+bot inventory-click 82 left
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor minecraft:coal 2
+bot inventory-click 27 left
+bot expect inventory-within 8 slot 27 minecraft:coal 1
+await 10 expect inventory ok slot 27 coal 1
+bot expect inventory-within 8 cursor minecraft:coal 2
+bot inventory-click 83 left
+await-cmd 8 ^Test passed$ && execute if data entity helper Inventory[{Slot:1b,id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{GuestSample:"gold"}}}] if data entity helper Inventory[{Slot:2b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestSample:"coal"}}}] if data entity helper Inventory[{Slot:3b,id:"minecraft:stick",count:1}]
+# Worn automation must use the guest's filters, not everything in the bag.
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:furnace 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+cmd item replace entity helper hotbar.4 with minecraft:raw_iron[minecraft:custom_data={CampStock:"untouched"}]
+cmd item replace entity helper hotbar.5 with minecraft:charcoal[minecraft:custom_data={CampFuel:"untouched"}]
+cmd item replace entity helper hotbar.6 with minecraft:raw_gold[minecraft:custom_data={CampPaid:841}]
+cmd item replace entity helper hotbar.7 with minecraft:coal[minecraft:custom_data={CampFuel:842}]
+bot inventory-click 85 left
+bot expect inventory-within 8 cursor minecraft:raw_iron 1
+bot inventory-click 0 left
+bot inventory-click 86 left
+bot expect inventory-within 8 cursor minecraft:charcoal 1
+bot inventory-click 1 left
+bot inventory-click 87 left
+bot expect inventory-within 8 cursor minecraft:raw_gold 1
+bot inventory-click 2 left
+bot inventory-click 88 left
+bot expect inventory-within 8 cursor minecraft:coal 1
+bot inventory-click 3 left
+bot inventory-close
+wait 30
+bot quit
+botselect tester
+bot quit
+stop
+start
+await 25 sophisticated_backpacks ready
+botstart tester
+await 25 joined as tester
+botstart helper
+await 25 joined as helper
+cmd tp tester 1028.5 100 1026.5 0 0
+cmd tp helper 1028.5 100 1024.5 0 0
+bot hotbar 8
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 12 expect entity ok .*player.*1 visible
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
+bot expect inventory-within 8 slot 0 minecraft:raw_iron 1
+bot expect inventory-within 8 slot 1 minecraft:charcoal 1
+bot expect inventory-within 8 slot 2 minecraft:gold_ingot 1
+await 10 expect inventory ok slot 2 gold_ingot 1
+bot inventory-click 0 shift-left
+bot inventory-click 1 shift-left
+bot inventory-click 2 shift-left
+await-cmd 10 ^Test passed$ && execute if data entity helper Inventory[{id:"minecraft:raw_iron",count:1,components:{"minecraft:custom_data":{CampStock:"untouched"}}}] if data entity helper Inventory[{id:"minecraft:charcoal",count:1,components:{"minecraft:custom_data":{CampFuel:"untouched"}}}] if data entity helper Inventory[{id:"minecraft:gold_ingot",count:1}] if data entity helper Inventory[{Slot:1b,id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{GuestSample:"gold"}}}] if data entity helper Inventory[{Slot:2b,id:"minecraft:coal",count:2,components:{"minecraft:custom_data":{GuestSample:"coal"}}}]
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:furnace 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 9 minecraft:raw_gold 1
+bot expect inventory-within 8 slot 27 minecraft:coal 1
+await 10 expect inventory ok slot 27 coal 1
+# Exchange the paid station and run the same input/fuel rules against the
+# smoker's and blast furnace's actual distinct native recipe types.
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:furnace 1
+await 10 expect inventory ok slot 10 furnace 1
+bot inventory-click 0 shift-left
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 10 expect inventory ok slot 10 air 0
+await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:20b}] unless data entity helper Inventory[{Slot:21b}] unless data entity helper Inventory[{Slot:22b}]
+bot inventory-click 85 left
+bot inventory-click 65 left
+bot inventory-click 86 left
+bot inventory-click 66 left
+bot inventory-click 87 left
+bot inventory-click 67 left
+await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:4b}] unless data entity helper Inventory[{Slot:5b}] unless data entity helper Inventory[{Slot:6b}]
+cmd item replace entity helper hotbar.4 with sophisticatedbackpacks:auto_smoking_upgrade
+cmd item replace entity helper hotbar.5 with minecraft:beef[minecraft:custom_data={CampPaid:843}]
+cmd item replace entity helper hotbar.6 with minecraft:coal[minecraft:custom_data={CampFuel:845}]
+bot inventory-click 85 shift-left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+await 10 expect inventory ok slot 10 smoker 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 46 minecraft:comparator 1
+bot inventory-click 86 left
+bot expect inventory-within 8 cursor minecraft:beef 1
+bot inventory-click 9 left
+bot expect inventory-within 8 slot 9 minecraft:beef 1
+bot inventory-click 86 left
+bot inventory-click 87 left
+bot expect inventory-within 8 cursor minecraft:coal 1
+bot inventory-click 27 left
+bot expect inventory-within 8 slot 27 minecraft:coal 1
+bot inventory-click 87 left
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 86 left
+bot inventory-click 0 left
+bot inventory-click 87 left
+bot inventory-click 1 left
+bot inventory-close
+wait 18
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 0 minecraft:cooked_beef 1
+await 10 expect inventory ok slot 0 cooked_beef 1
+bot inventory-click 0 shift-left
+await-cmd 8 Found 1 matching item && clear helper minecraft:cooked_beef 0
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 9 minecraft:beef 1
+await 10 expect inventory ok slot 9 beef 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:smoker 1
+await 10 expect inventory ok slot 10 smoker 1
+bot inventory-click 0 shift-left
+bot expect inventory-within 8 slot 10 minecraft:air 0
+await 10 expect inventory ok slot 10 air 0
+await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:24b}] unless data entity helper Inventory[{Slot:25b}] unless data entity helper Inventory[{Slot:26b}]
+bot inventory-click 85 left
+bot inventory-click 69 left
+bot inventory-click 86 left
+bot inventory-click 70 left
+bot inventory-click 87 left
+bot inventory-click 71 left
+await-cmd 10 ^Test passed$ && execute unless data entity helper Inventory[{Slot:4b}] unless data entity helper Inventory[{Slot:5b}] unless data entity helper Inventory[{Slot:6b}]
+cmd item replace entity helper hotbar.4 with sophisticatedbackpacks:auto_blasting_upgrade
+cmd item replace entity helper hotbar.5 with minecraft:raw_iron[minecraft:custom_data={CampPaid:844}]
+cmd item replace entity helper hotbar.6 with minecraft:coal[minecraft:custom_data={CampFuel:845}]
+bot inventory-click 85 shift-left
+bot expect inventory-within 8 slot 10 minecraft:blast_furnace 1
+await 10 expect inventory ok slot 10 blast_furnace 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 46 minecraft:comparator 1
+bot inventory-click 86 left
+bot expect inventory-within 8 cursor minecraft:raw_iron 1
+bot inventory-click 9 left
+bot expect inventory-within 8 slot 9 minecraft:raw_iron 1
+bot inventory-click 86 left
+bot inventory-click 87 left
+bot expect inventory-within 8 cursor minecraft:coal 1
+bot inventory-click 27 left
+bot expect inventory-within 8 slot 27 minecraft:coal 1
+bot inventory-click 87 left
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 10 minecraft:blast_furnace 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 86 left
+bot inventory-click 0 left
+bot inventory-click 87 left
+bot inventory-click 1 left
+bot inventory-close
+wait 18
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 0 minecraft:iron_ingot 1
+await 10 expect inventory ok slot 0 iron_ingot 1
+bot inventory-click 0 shift-left
+await-cmd 8 Found 1 matching item && clear helper minecraft:iron_ingot 0
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:blast_furnace 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 9 minecraft:raw_iron 1
+await 10 expect inventory ok slot 9 raw_iron 1
+# No lease survives the wearer taking this same backpack off.
+botselect tester
+bot inventory-click 6 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:netherite_backpack 1
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor minecraft:air 0
+botselect helper
+wait 1
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:102b}] if data entity helper Inventory[{id:"sophisticatedbackpacks:auto_smelting_upgrade",count:1,components:{"minecraft:custom_data":{CampAuto:3}}}] if data entity helper Inventory[{id:"sophisticatedbackpacks:auto_smoking_upgrade",count:1}] unless data entity helper Inventory[{id:"sophisticatedbackpacks:auto_blasting_upgrade"}] if data entity helper Inventory[{id:"minecraft:cooked_beef",count:1}] if data entity helper Inventory[{id:"minecraft:iron_ingot",count:1}]
+bot quit
+botselect tester
+bot quit
+stop

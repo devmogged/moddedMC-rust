@@ -1,0 +1,36 @@
+# Decoration Table + Sleeping Upgrade: pay the single 24-part tint once.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+cmd forceload add 1025 1023 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if loaded 1025 100 1023
+cmd difficulty peaceful
+cmd fill 1023 99 1022 1027 99 1027 minecraft:stone
+cmd fill 1023 100 1022 1027 102 1027 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:decoration_table
+cmd data merge block 1025 100 1025 {Items:[{Slot:0b,id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Marker:42701}}},{Slot:1b,id:"minecraft:red_dye",count:2}], "sophisticatedstorage:decoration_selection":[I;16711680,255]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to
+bot use 1025 100 1025
+bot expect inventory-within 10 menu 81
+bot expect inventory-within 10 slot 8 sophisticatedbackpacks:sleeping_upgrade 1
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 Items[{Slot:1b,id:"minecraft:red_dye",count:2}]
+bot inventory-click 8 shift-left
+await-cmd 15 ^Test passed$ && execute unless data block 1025 100 1025 Items[{Slot:0b}] if data block 1025 100 1025 Items[{Slot:1b,id:"minecraft:red_dye",count:1}] if data block 1025 100 1025 {"sophisticatedstorage:decoration_credit":[I;0,0,0]} if data entity tester Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Marker:42701,"sophisticatedbackpacks:sleeping_bag_color":16711680}}}]
+bot inventory-close
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+
+start
+cmd forceload add 1025 1023 1025 1025
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute unless data block 1025 100 1025 Items[{Slot:0b}] if data block 1025 100 1025 Items[{Slot:1b,id:"minecraft:red_dye",count:1}] if data block 1025 100 1025 {"sophisticatedstorage:decoration_credit":[I;0,0,0]} if data entity tester Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade",count:1,components:{"minecraft:custom_data":{Marker:42701,"sophisticatedbackpacks:sleeping_bag_color":16711680}}}]
+await-cmd 15 Found 1 matching item && clear tester sophisticatedbackpacks:sleeping_upgrade 0
+bot quit
+stop

@@ -1,3 +1,117 @@
 {
-  "createaddition:*cake": ["bites=0", "bites=1", "bites=2", "bites=3", "bites=4", "bites=5", "bites=6"]
+  "createaddition:*cake": {
+    "domain": "numeric",
+    "states": [
+      "bites=0",
+      "bites=1",
+      "bites=2",
+      "bites=3",
+      "bites=4",
+      "bites=5",
+      "bites=6"
+    ]
+  },
+  "createaddition:connector": {
+    "multipart": {
+      "axes": {
+        "facing": [
+          "down",
+          "up",
+          "north",
+          "south",
+          "west",
+          "east"
+        ],
+        "mode": [
+          "none",
+          "push",
+          "pull"
+        ],
+        "variant": [
+          "default",
+          "girder"
+        ]
+      },
+      "native": {
+        "mode": [
+          "passive"
+        ]
+      },
+      "local": "minecraft:block/andesite",
+      "missing_models": [
+        "block/connector/small/passive"
+      ]
+    }
+  },
+  "createaddition:large_connector": {
+    "multipart": {
+      "axes": {
+        "facing": [
+          "down",
+          "up",
+          "north",
+          "south",
+          "west",
+          "east"
+        ],
+        "mode": [
+          "none",
+          "push",
+          "pull"
+        ],
+        "variant": [
+          "default",
+          "girder"
+        ]
+      },
+      "native": {
+        "mode": [
+          "passive"
+        ]
+      },
+      "local": "minecraft:block/andesite",
+      "missing_models": [
+        "block/connector/large/passive"
+      ]
+    }
+  },
+  "createaddition:small_light_connector": {
+    "multipart": {
+      "axes": {
+        "facing": [
+          "down",
+          "up",
+          "north",
+          "south",
+          "west",
+          "east"
+        ],
+        "mode": [
+          "none",
+          "push",
+          "pull"
+        ],
+        "variant": [
+          "default",
+          "girder"
+        ],
+        "powered": [
+          "false",
+          "true"
+        ]
+      },
+      "native": {
+        "mode": [
+          "passive"
+        ]
+      },
+      "local": "minecraft:block/andesite",
+      "missing_models": [
+        "block/connector/small_light/passive",
+        "block/connector/small_light/passive_off"
+      ]
+    }
+  },
+  "createaddition:electric_motor": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}},
+  "createaddition:alternator": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}}
 }

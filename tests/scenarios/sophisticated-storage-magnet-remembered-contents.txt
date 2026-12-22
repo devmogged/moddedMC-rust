@@ -1,0 +1,18 @@
+# Advanced Magnet applies the same released exact and item-only Memory contents admission before pulling items.
+mods target/mods/sophisticated-storage.mmc
+start
+await 20 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 104 1030 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:iron_barrel[facing=north]
+cmd data merge block 1025 100 1025 {"sophisticatedstorage:memorySlots":{"0":{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{memory:"red"}}},"1":"minecraft:coal"},UpgradeItems:[{Slot:0b,id:"sophisticatedstorage:advanced_magnet_upgrade",count:1,components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{filter_by_storage:1b,match_components:1b}}}}]}
+await-cmd 6 ^Test passed$ && execute unless data block 1025 100 1025 Items[0] if data block 1025 100 1025 "sophisticatedstorage:memorySlots"
+cmd summon minecraft:item 1026.5 100.25 1025.5 {Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{memory:"blue"}}},PickupDelay:2000s,NoGravity:1b,Tags:["kept_blue"]}
+cmd summon minecraft:item 1027.5 100.25 1025.5 {Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{memory:"red"}}},PickupDelay:2000s,NoGravity:1b,Tags:["accepted_red"]}
+cmd summon minecraft:item 1025.5 100.25 1026.5 {Item:{id:"minecraft:coal",count:4,components:{"minecraft:custom_data":{memory:"item_only"}}},PickupDelay:2000s,NoGravity:1b,Tags:["accepted_coal"]}
+await-cmd 12 ^Test passed(?:\. Count: [0-9]+)?$ && execute if data block 1025 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{memory:"red"}}}] if data block 1025 100 1025 Items[{Slot:1b,id:"minecraft:coal",count:4,components:{"minecraft:custom_data":{memory:"item_only"}}}] if entity @e[type=minecraft:item,tag=kept_blue,nbt={Item:{count:3}}] unless entity @e[type=minecraft:item,tag=accepted_red] unless entity @e[type=minecraft:item,tag=accepted_coal]
+reject (?i)panicked|trapped|failed to register
+stop

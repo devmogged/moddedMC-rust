@@ -1,11 +1,11 @@
 //! Root comparator occupancy and change notification.
 use crate::{RUNTIME, Runtime, blocks, graph, inventory, topology::Role};
 use moddedmc_api::{
-    Pos,
+    Player, Pos,
     content::{self, ContentEvent, World},
 };
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{
         LazyLock, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -32,6 +32,52 @@ fn signal(api: Runtime, world: World<'_>, pos: Pos) -> u8 {
     inventory::comparator_signal(&store, &net).unwrap_or(0)
 }
 
+/// The released Root's empty-hand status is based on actual linked inventory
+/// cells and grouped connectables, not the mounted item counts.
+pub(crate) fn inspect(api: Runtime, world: World<'_>, pos: Pos, player: &Player<'_>) {
+    let Ok(net) = graph(api, world, pos) else {
+        return;
+    };
+    let mut grouped = BTreeMap::new();
+    for (dimension, segment) in std::iter::once((net.origin.as_str(), &net.local)).chain(
+        net.remote
+            .iter()
+            .map(|(dimension, segment)| (dimension.as_str(), segment)),
+    ) {
+        let _ = crate::topology::with_storage(
+            world,
+            (world.dimension_id() != Some(dimension)).then_some(dimension),
+            |world| {
+                for (&position, _) in segment
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| node.role != Role::Root)
+                {
+                    let mut state = [content::UNLOADED_STATE];
+                    if world.read(&[position], &mut state)
+                        && let Some((block, _)) = blocks::kind(api.content, state[0])
+                    {
+                        *grouped.entry(block.label).or_insert(0usize) += 1;
+                    }
+                }
+            },
+        );
+    }
+    if grouped.is_empty() {
+        return;
+    }
+    if let Some((filled, total)) = inventory::occupancy(&crate::live(api, world), &net) {
+        player.send_message(&format!(
+            "Potential Empty Slots: {}",
+            total.saturating_sub(filled)
+        ));
+    }
+    let count: usize = grouped.values().sum();
+    player.send_message(&format!("Connectables: {count}"));
+    for (kind, count) in grouped {
+        player.send_message(&format!("{count} {kind}"));
+    }
+}
 pub fn query(world: World<'_>, pos: Pos, state: u32) -> u8 {
     let Some(api) = RUNTIME.get().copied() else {
         return 0;

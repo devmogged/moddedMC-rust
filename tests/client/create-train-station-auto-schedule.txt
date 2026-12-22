@@ -1,0 +1,114 @@
+# A stock Survival user loads a marked schedule through a hopper and reclaims the station's original after reconnect.
+seed 20261207
+area -15 145 -8 15 160 10
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -15 151 -8 15 157 10 minecraft:air
+cmd fill -15 150 -8 15 150 10 minecraft:smooth_stone
+cmd fill -10 151 0 10 151 0 create:track[shape=xo,turn=false,waterlogged=false]
+tick 20
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:track_station 2
+client camera {"pos":[-4.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[-6.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[-5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station -6 151 1
+expect Track Station targets -7 151 0 Connected
+client camera {"pos":[5.5,151,-0.5],"yaw":90,"pitch":36}
+client look_at {"pos":[3.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[5.5,150.99,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd station 5 151 1
+expect Track Station targets 3 151 0 Connected .* Assembling$
+cmd item replace entity TestClient hotbar.0 with create:railway_casing
+client look_at {"pos":[4.5,151.1,0.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 4 152 0 create:small_bogey[axis=x]
+expect ^Test passed$
+cmd setblock 4 153 0 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity TestClient hotbar.0 with create:super_glue
+client camera {"pos":[4.5,151,2.5],"yaw":180,"pitch":10}
+client look_at {"pos":[4.5,152.5,0.98]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[4.5,153.5,0.98]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[type=minecraft:marker,x=4.5,y=152,z=0.5,distance=..0.25]
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1,"sneaking":true}
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd item replace entity TestClient hotbar.0 with create:schedule[minecraft:custom_data={TemplateMarker:3979}] 1
+client camera {"pos":[-5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[-5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd setblock 6 152 1 minecraft:redstone_block
+cmd setblock 5 152 1 minecraft:hopper[facing=down,enabled=false]
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":0}
+client look_at {"pos":[5.5,152.5,1.9]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Item Hopper"}
+client-step 10 slot_click {"slot":32,"button":0,"mode":"quick_move"}
+client close_screen
+tick 16
+cmd clear TestClient create:schedule 0
+expect No items were found
+cmd execute if data block 5 152 1 Items[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{TemplateMarker:3979}}}]
+expect ^Test passed$
+cmd station 5 151 1
+expect Docked Carriages=1 WheelPoints=2$
+cmd advancement revoke TestClient only create:conductor
+cmd execute if entity @a[name=TestClient,advancements={create:conductor=false}]
+expect ^Test passed
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say depot_driver_at_controls
+expect depot_driver_at_controls$
+cmd setblock 6 152 1 minecraft:air
+tick 20
+cmd execute unless data block 5 152 1 Items[0]
+expect ^Test passed$
+cmd station 5 151 1
+expect One-way schedule Auto Schedule ready$
+cmd execute as TestClient if entity @s[advancements={create:conductor=true}] on vehicle if entity @s[type=minecraft:item_display] run say depot_installed_while_driving
+expect depot_installed_while_driving$
+client screenshot {"name":"paid-itinerary-installed-with-driver-at-controls"}
+client-step 12 key_press {"mapping":"key.sneak","ticks":5}
+client-step 12 wait_ticks {"ticks":5}
+tick 260
+cmd station -6 151 1
+expect Docked Carriages=1 WheelPoints=2 Schedule complete$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 40
+cmd station 5 151 1
+expect Auto Schedule ready$
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[5.5,151.5,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{TemplateMarker:3979}}}]
+expect ^Test passed$
+cmd clear TestClient create:schedule 0
+expect Found 1 matching item
+client screenshot {"name":"original-station-template-returned"}
+client assert_no_render_errors
+stop

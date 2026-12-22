@@ -1,0 +1,64 @@
+# The 1.13.2 Request Catalogue pays real marked stock through the linked Barrel.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 -3
+cmd setblock 0 150 1 storagenetwork:master
+cmd setblock 0 150 0 storagenetwork:inventory
+cmd setblock 1 150 1 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 2 150 1 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 2 150 1 {Items:[{Slot:7b,id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}]}
+tick 20
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":26}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+live 120000
+client use {"ticks":1}
+client wait_ticks {"ticks":12}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+client screen_click {"dx":-72,"dy":-110,"button":1}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+cmd execute if data block 2 150 1 Items[{Slot:7b,count:4,components:{"minecraft:custom_data":{SSNRegister:51}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}]
+expect ^Test passed$
+client slot_click {"slot":81,"button":0,"mode":"pickup"}
+client wait_ticks {"ticks":10}
+client slot_click {"slot":81,"button":0,"mode":"quick_move"}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":8}
+cmd execute if data block 2 150 1 Items[{Slot:7b,count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot"}]
+expect ^Test passed$
+client screen_click {"dx":-72,"dy":-110,"shift":true}
+client wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] unless data block 2 150 1 Items[{id:"minecraft:gold_ingot"}]
+expect ^Test passed$
+freeze
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:8,components:{"minecraft:custom_data":{SSNRegister:51}}}] unless data block 2 150 1 Items[{id:"minecraft:gold_ingot"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

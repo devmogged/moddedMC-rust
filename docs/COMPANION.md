@@ -280,12 +280,13 @@ The Java configuration custom payload channel is `moddedmc:negotiate`. Integers 
 | `0x00000010` | Global pre-use ray. No extra configuration bytes. Advertised when a native mod subscribes or registers an equippable block item. The companion wraps a physical right-click in `moddedmc:player_actions` payloads `01 0b 01` (begin) and `01 0b 00` (end), and sends a native main-hand use packet on an empty-hand air miss. The server still validates every native ray; gesture boundaries prevent duplicate dispatch and native fallback after a handler or a successful equippable block placement consumes the click. |
 | `0x00000040` | Registered custom status-effect projection. The companion requests a snapshot on play join with `moddedmc:custom_effects` payload `01 00`; the host sends versioned JSON snapshots to that player at one-second intervals. Each effect includes its namespaced ID, duration ticks, amplifier, ambient, particle and icon visibility flags. The client uses `effect.<namespace>.<path>` localization and `assets/<namespace>/textures/mob_effect/<path>.png` from the accepted server pack, expires entries locally and replaces the complete list on each snapshot. An independent `01 01` request opts in to tracked-entity snapshots on `moddedmc:entity_effects`; old servers ignore it and old clients never receive this channel. Each version-1 JSON message contains `entity` (runtime ID), `uuid`, and a complete `effects` list (`id`, `duration`, `amplifier`) for that tracked living entity. Empty lists clear previous state. The host refreshes affected entities and sends only to actual subscribed tracking players; the client requires the current entity instance and UUID, expires finite effects and a 45-tick refresh lease, and clears on world changes and disconnect. Messages are bounded to 65,536 bytes and 128 effects. |
 | `0x00000200` | Extended entity leases. No extra configuration bytes. Advertised by companions that retain `moddedmc:mob_presentation` and `moddedmc:actor_use_prediction` leases for 600 ticks, allowing the host to refresh unchanged tracked entries every 450 ticks instead of the 45-tick cadence kept for older 60-tick companions. |
-| `0x00000400` | Compact chunk-and-light batches. No extra configuration bytes. The engine sends Play chunks on `moddedmc:compact_chunk` (v4 shared-dictionary 106-context adaptive range coding with intra-chunk 6-neighbor BFS light prediction and vertical biome deduplication), which the companion decodes into vanilla `ClientboundLevelChunkWithLightPacket` instances. Granted only when the client also advertises `0x00002000` (`LOGICAL_BLOCK_MODELS`) so earlier companion builds that reused `0x0400` for logical block models never receive compact chunk packets. |
+| `0x00000400` | Compact chunk-and-light batches. No extra configuration bytes. The engine sends Play chunks on `moddedmc:compact_chunk`; the companion decodes them into vanilla `ClientboundLevelChunkWithLightPacket` instances. Granted only when the client also advertises `0x00002000` (`LOGICAL_BLOCK_MODELS`), so older builds that reused `0x0400` for logical models never receive compact chunks. V4 uses shared-dictionary 106-context adaptive range coding, intra-chunk 6-neighbor BFS light prediction and vertical biome deduplication; v5 is negotiated separately. |
 | `0x00000800` | Play-state streaming compression. No extra configuration bytes. Immediately after `SAcknowledgeFinishConfig`, server-to-client Play frames (`VarInt(len) + packet`) are compressed through a single persistent 32 KiB raw DEFLATE stream sync-flushed per tick instead of per-packet zlib framing. |
 | `0x00001000` | Compact entity animations. No extra configuration bytes. The server elides grounded resting velocity updates and repeats of constant-velocity `move_entity_pos` deltas (up to 120 ticks), emitting a zero delta or non-linear update when motion changes; the companion continues repeating the last constant linear delta locally. Constant-angular-velocity `BlockDisplay` and `ItemDisplay` rotations are also offloaded once via `moddedmc:display_spin` (v1: 49-byte start/refresh with axis, rad/tick, start quaternion and translation; 9-byte stop) so per-tick `set_entity_data` transform updates are elided while the companion extrapolates the rotation continuously at frame rate. |
 | `0x00002000` | Logical block models. No extra configuration bytes. The companion loads `assets/moddedmc/moddedmc/logical_block_models.json` and resolves overflow static block models from `moddedmc:logical_shapes` state IDs. Packs that use these models require an updated companion. An earlier build advertised `0x00000400` for this feature, which caused the engine to send unreadable terrain. |
 | `0x00004000` | Stable mob identity. Send a registered species ID when the viewer starts tracking the carrier. |
 | `0x00008000` | Distant terrain LODs. No extra configuration bytes. Enables hierarchical clipmap LOD streaming up to 2,048 chunks over `moddedmc:distant_lod_request` (C2S) and `moddedmc:distant_lod_tile` (S2C). |
+| `0x00010000` | Compact chunk payload v5. No extra configuration bytes and no change to negotiation protocol 1. The client must also advertise `0x00000400` and `0x00002000`. V5 uses the same `moddedmc:compact_chunk` channel and chunk/light framing as v4, with an adaptive binary range coder. Without this bit, peers that negotiate compact chunks keep v4; without compact chunk negotiation they use vanilla chunk packets. |
 
 The ping orders the exchange before the pack offer or known packs. When any mod is loaded, a client that has not supplied a valid hello by the ping's reply is disconnected with installation instructions. Bedrock clients cannot complete the Java exchange and are also disconnected. Servers with no loaded mods still permit vanilla clients. On servers without a challenge the companion sends nothing. Every connection currently uses the stock block, item and display representation. The headless scenario bot responds to the same challenge by default; set `MODDEDMC_BOT_COMPANION=0` to test a vanilla client, or set a nonzero protocol version to require a negotiation response.
 
@@ -295,7 +296,7 @@ The host uses the generated stock pack's file list. A manifest contains `pack_ve
 
 The game status JSON advertises `moddedmc: {"protocol": 1, "pack_url": "...", "manifest_sha256": "..."}` when a catalog exists. Replace `{host}` in the URL with the game handshake host, bracketed for IPv6. Fetch `manifest-<sha256>.json` and `assets/<sha256>` relative to the ZIP URL. All three routes use the same pack listener. When `MODDEDMC_PACK_URL` points to a proxy, forward the manifest and blob routes alongside the ZIP. The status request and pack routes need no device-agent access.
 
-The companion caches `<gameDir>/moddedmc/manifest-<sha256>.json` and `<gameDir>/moddedmc/assets/<sha256>`. It verifies hashes and lengths before using cache entries or publishing replacements. The manifest is limited to 2 MiB and 10,000 paths. Each asset is limited to 8 MiB and the total to 256 MiB. The companion uses verified blobs to assemble the pack locally on vanilla's pack download worker, after vanilla's pack consent. An invalid or missing blob that cannot be repaired fails the required pack load.
+The companion caches `<gameDir>/moddedmc/manifest-<sha256>.json` and `<gameDir>/moddedmc/assets/<sha256>`. It verifies hashes and lengths before using cache entries or publishing replacements. In current source builds, hashed manifests are limited to 24 MiB and 120,000 paths, individual assets to 8 MiB, and the sum of asset sizes to 256 MiB. The companion uses verified blobs to assemble the pack locally on vanilla's pack download worker, after vanilla's pack consent. An invalid or missing blob that cannot be repaired fails the required pack load.
 
 When hashed delivery is unavailable (for example, the pack exceeds the manifest limits), the host can negotiate ZIP assets with a supporting companion instead. Minecraft downloads and verifies the ordinary resource-pack ZIP; the companion loads its catalogs from that same verified file only when its offered SHA-1 matches the negotiated hash. The host prefers hashed assets when both sides support them. Clients without the ZIP capability retain the previous negotiation behavior.
 
@@ -1019,6 +1020,15 @@ The verified pack can include `assets/moddedmc/moddedmc/scaffolding.json`. Each 
 
 The verified pack can include `assets/moddedmc/moddedmc/sliding_door_shapes.json`. Each numerical door wire-state ID maps to collision and outline boxes in block-local units. Each box lists minimum X, Y and Z followed by maximum X, Y and Z. Coordinates can span from -1 to 2 for doors that extend into adjacent blocks. An empty box list keeps the wire state's vanilla shape and still makes that state eligible for mounted use. The companion applies those boxes only to the listed door states and checks neighboring cells for a selection hit. The mapping belongs to the current connection.
 
+## Use on Note Block carriers
+
+On a negotiated pre-use server, the companion reads the verified server pack's
+Note Block variants. A non-default state with a mod model may be a rendering
+carrier rather than a playable Note Block. The client skips only that carrier's
+vanilla tuning prediction, so normal item use can fall through to the offhand.
+The server still receives the main-hand request first and decides which use
+consumes the click. Vanilla note models and other carrier families are unchanged.
+
 ## Trapdoor shapes and textures
 
 The verified pack can include `assets/moddedmc/moddedmc/trapdoors.json`, an array of trapdoor carrier state IDs. The companion uses these IDs to let the server handle hand toggles and to hide the shared faces of matching trapdoors. The carrier's `powered` value selects the trapdoor material. The server keeps redstone power separately.
@@ -1101,10 +1111,15 @@ Keep each file within 512 KiB and each patch within 16 KiB. Custom data is an ob
 
 Capability bit 32 negotiates position-specific logical block shapes.
 The verified pack's `assets/moddedmc/moddedmc/logical_block_shapes.json`
-contains a deduplicated `shapes` array of outline/collision box pairs and
+contains a deduplicated `shapes` array of outline/collision definitions and
 a `states` object mapping logical state IDs to [wire carrier ID, shape index].
 Empty collision lists are distinct from nonempty selection outlines. This
 extends the existing full-cube carrier fallback without reserving wire IDs.
+An optional `player_collision` list overrides collision only for a real
+player entity's movement context at the same logical state and wire carrier.
+An empty list means pass-through for that context; absent means the normal
+collision. Non-player, context-free, support, visual and selection queries
+retain their previous shapes. Older companions ignore the optional list.
 An optional `hidden_carriers` object maps logical wall states to their wire
 carrier IDs. Native wall overlays replace terrain quads only at matching
 logical positions; vanilla walls, collision and waterlogging are unchanged.
@@ -1146,9 +1161,9 @@ positions in the same local index order. A replacement clears positions not
 covered by a run. The server can still use version 1 for sparse replacements,
 and all deltas use version 1. Clients negotiating only bit 32 receive version 1.
 
-The selection and collision overrides are deliberately separate. This
-protocol carries registered static shape data; entity-dependent collision
-policies remain authoritative on the server.
+The selection and collision overrides are deliberately separate. The optional
+player list predicts one registered server shape; server-side contextual
+collision remains authoritative and the logical state packets are unchanged.
 
 Add renderer capabilities to the configuration answer and carry the negotiated flags into play. Send versioned per-pack definitions and connection-local slot mappings. Keep the stock carrier path until a connection has accepted the relevant definitions. Kinetic rendering needs position, axis, signed RPM and a tick reference. Animated displays already use the item model ID and the server resource pack for rig delivery.
 
@@ -1193,6 +1208,15 @@ every action. Scroll detents use the same action rate limit as key presses.
 The chase and sight camera modes show a fading control guide with the
 player's actual key names. The sight mode hides first-person hands while
 aiming.
+
+The invisible mount can carry its own scope instead of spawning another
+display. A scope with `moddedmc:mount_scroll_mode: "always"` and registered
+up/down actions captures each nonzero wheel detent without holding use.
+Detents stay ordered and only the rider in the controlling seat sees the
+instruments. The Create cab samples live speed and direction and keeps the
+authoritative throttle on the train. Players can supply the original
+`create:textures/gui/widgets.png` in a local resource pack; the public
+pack uses its own fallback shapes and does not redistribute that texture.
 
 ## Patterned cloth on item displays
 

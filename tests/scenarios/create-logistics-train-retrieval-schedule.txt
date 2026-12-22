@@ -185,6 +185,7 @@ wait 0.5
 expect Track Station targets 2453 100 2440 Connected .* Docked Carriages=1 WheelPoints=2$
 bot input none
 cmd tp tester 2454.5 101 2442.5 180 35
+cmd gamemode survival tester
 cmd item replace entity tester weapon.mainhand with create:schedule
 wait 0.75
 bot use-item main
@@ -216,6 +217,30 @@ bot input sneak
 wait 0.5
 bot use 2454 100 2441
 await 5 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+# Both remaining packages match their own Postboxes. A second real retrieval
+# instruction has nothing to fetch: finish quietly without moving either box.
+bot input none
+bot hotbar 0
+await-cmd 8 real_reclaimed_ticket$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schedule",count:1}] run say real_reclaimed_ticket
+bot use-item main
+await 8 \[bot\] dialog button: Retrieve Package
+bot click-label Retrieve Package
+await 8 Mail schedule saved
+bot use 2454 100 2441
+await 8 Package retrieval schedule
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 20 ^Track Station targets 2453 100 2440 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2454 100 2441
+reject create\.train\.status\.no_package_target|create\.train\.status\.no_path
+await-cmd 8 block data:.*count: 17.*minecraft:diamond && data get block 2455 100 2442 Inventory.Items
+await-cmd 8 block data:.*count: 11.*minecraft:emerald && data get block 2454 100 2462 Inventory.Items
+bot input sneak
+wait 0.5
+bot use 2454 100 2441
+await 8 Reclaimed the Train Schedule
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+bot hotbar 7
+await-cmd 8 empty_disassembly_hand$ && execute unless data entity tester SelectedItem run say empty_disassembly_hand
 bot use 2454 100 2441
 await-cmd 10 block data: \[\{Slot: 0b, components: \{\}, count: 3, id: "minecraft:iron_ingot"\}\]$ && data get block 2455 101 2440 Items
 reject (?i)panicked|trapped|could not save|\[bot\] error

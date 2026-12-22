@@ -1,0 +1,80 @@
+# Hear the native record start and stop while the paid Survival Arm moves a single marked disc.
+seed 18144
+area -4 146 -3 10 158 7
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -4 150 -3 10 156 7 minecraft:air
+cmd fill -4 149 -3 10 149 7 minecraft:smooth_stone
+cmd setblock -1 149 0 create:creative_motor[facing=up]
+cmd setblock -1 150 0 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock -1 150 1 create:depot
+cmd setblock 2 150 1 minecraft:jukebox
+cmd setblock 2 150 2 minecraft:comparator[facing=north]
+cmd setblock 2 150 3 minecraft:redstone_wire
+cmd setblock 0 150 -1 minecraft:redstone_block
+client join
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":40}
+cmd item replace entity TestClient weapon.mainhand with create:mechanical_arm
+client look_at {"pos":[-0.5,150.80,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,1]}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[2.5,150.95,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,1]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[0.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 150 0 create:mechanical_arm[ceiling=false] if data block 0 150 0 Arm.InteractionPoints[{kind:"jukebox",take:0b}] unless data entity TestClient Inventory[{id:"create:mechanical_arm"}]
+expect ^Test passed$
+cmd kinetics -1 149 0 128
+cmd item replace entity TestClient weapon.mainhand with minecraft:music_disc_cat[minecraft:custom_data={JukeboxSerial:301}]
+client look_at {"pos":[-0.5,150.80,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if data block -1 150 1 HeldItem.Item{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{JukeboxSerial:301}}}
+expect ^Test passed$
+cmd setblock 0 150 -1 minecraft:air
+tick 100
+cmd execute if block 2 150 1 minecraft:jukebox[has_record=true] if data block 2 150 1 RecordItem{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{JukeboxSerial:301}}} unless data block 0 150 0 Arm.HeldItem unless data block -1 150 1 HeldItem
+expect ^Test passed$
+cmd execute if block 2 150 3 minecraft:redstone_wire[power=2]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:music_disc.cat","since_tick":0}
+# Second independently placed Arm withdraws the record while it is still audible.
+cmd setblock 4 149 0 create:creative_motor[facing=up]
+cmd setblock 4 150 0 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 4 150 1 create:depot
+cmd setblock 0 150 -1 minecraft:redstone_block
+cmd item replace entity TestClient weapon.mainhand with create:mechanical_arm
+client camera {"pos":[3.5,150,3.5],"yaw":180,"pitch":40}
+client look_at {"pos":[2.56,150.93,1.73]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 2 150 1 minecraft:jukebox[has_record=true] if data block 2 150 1 RecordItem.components."minecraft:custom_data"{JukeboxSerial:301}
+expect ^Test passed$
+client look_at {"pos":[4.5,150.80,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,1]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[3.5,149.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 3 150 0 create:mechanical_arm[ceiling=false] if data block 3 150 0 Arm.InteractionPoints[{kind:"jukebox",take:1b}]
+expect ^Test passed$
+cmd kinetics 4 149 0 128
+tick 100
+cmd execute if block 2 150 1 minecraft:jukebox[has_record=false] unless data block 2 150 1 RecordItem if data block 4 150 1 HeldItem.Item{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{JukeboxSerial:301}}} unless data block 3 150 0 Arm.HeldItem
+expect ^Test passed$
+cmd execute if block 2 150 3 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+client-step 8 assert_sound {"id":"minecraft:music_disc.cat","stopped":true,"timeout_ms":12000}
+client look_at {"pos":[4.5,150.80,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:music_disc_cat",count:1,components:{"minecraft:custom_data":{JukeboxSerial:301}}}] unless data block 4 150 1 HeldItem
+expect ^Test passed$
+client assert_no_render_errors
+stop

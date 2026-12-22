@@ -1,9 +1,22 @@
 {
   "owner": "com/github/alexmodguy/alexscaves/server/config/ACServerConfig",
+  "startup_reader": "toml",
   "values": {
-    "drownedDivingGearSpawnChance": {
-      "key": "drowned_diving_gear_spawn_chance",
-      "rule": ["f64", 0.0, 1.0]
-    }
+    "drownedDivingGearSpawnChance": {"key": "drowned_diving_gear_spawn_chance", "rule": ["f64", 0.0, 1.0]}
+  },
+  "startup_scalars": {
+    "abyssalTabletLootChance": {"path": ["vanilla-changes", "abyssal_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "caveMapSearchAttempts": {"path": ["item-behavior", "cave_map_search_attempts"], "rule": ["i32", 64, 2147483647]},
+    "caveMapSearchWidth": {"path": ["item-behavior", "cave_map_search_width"], "rule": ["i32", 4, 256]},
+    "candyTabletLootChance": {"path": ["vanilla-changes", "candy_cavity_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "forlornTabletLootChance": {"path": ["vanilla-changes", "forlorn_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "lootChestInWitchHuts": {"path": ["vanilla-changes", "loot_chest_in_witch_huts"], "rule": ["bool"]},
+    "magneticTabletLootChance": {"path": ["vanilla-changes", "magnetic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "nuclearFurnaceBlastingOnly": {"path": ["block-behavior", "nuclear_furnace_blasting_only"], "rule": ["bool"]},
+    "nuclearFurnaceCustomType": {"path": ["block-behavior", "nuclear_furnace_custom_type"], "rule": ["bool"]},
+    "nucleeperFuseTime": {"path": ["mob-behavior", "nucleeper_fuse_time"], "rule": ["i32", 20, 2147483647]},
+    "onlyOneResearchNeeded": {"path": ["item-behavior", "only_one_research_needed"], "rule": ["bool"]},
+    "primordialTabletLootChance": {"path": ["vanilla-changes", "primordial_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "toxicTabletLootChance": {"path": ["vanilla-changes", "toxic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]}
   }
 }

@@ -1,5 +1,5 @@
-//! Fabric's ordinary wireless item FE storage. Keep the energy in its own
-//! saved custom-data field so rebinding never destroys the battery.
+//! Refined Storage's item FE provider. Wireless batteries live in custom data;
+//! Portable Grids and ordinary Controllers carry the typed block-entity payload.
 use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
@@ -38,14 +38,29 @@ static NONCE: LazyLock<AtomicU64> = LazyLock::new(|| {
 });
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PortableEnergy {
+    pub capacity: i64,
+    pub open: i64,
+    pub insert: i64,
+    pub extract: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Config {
     grid: i64,
     monitor: i64,
+    portable: PortableEnergy,
     costs: [i64; 6],
 }
 const DEFAULT: Config = Config {
     grid: 1000,
     monitor: 1000,
+    portable: PortableEnergy {
+        capacity: 1000,
+        open: 5,
+        insert: 5,
+        extract: 5,
+    },
     costs: [5; 6],
 };
 
@@ -67,6 +82,15 @@ impl Config {
                 .map(|v| v.max(1))
                 .ok_or_else(|| format!("{section}.energyCapacity must be a long"))
         };
+        let usage = |section: &str, key: &str, default: i64| -> Result<i64, String> {
+            let Some(value) = root.get(section).and_then(|section| section.get(key)) else {
+                return Ok(default);
+            };
+            value
+                .as_integer()
+                .filter(|v| *v >= 0)
+                .ok_or_else(|| format!("{section}.{key} must be a nonnegative long"))
+        };
         let mut costs = DEFAULT.costs;
         for (i, (section, key)) in [
             ("wirelessGrid", "openEnergyUsage"),
@@ -79,16 +103,21 @@ impl Config {
         .into_iter()
         .enumerate()
         {
-            if let Some(value) = root.get(section).and_then(|section| section.get(key)) {
-                costs[i] = value
-                    .as_integer()
-                    .filter(|v| *v >= 0)
-                    .ok_or_else(|| format!("{section}.{key} must be a nonnegative long"))?;
-            }
+            costs[i] = usage(section, key, costs[i])?;
         }
         Ok(Self {
             grid: capacity("wirelessGrid")?,
             monitor: capacity("wirelessAutocraftingMonitor")?,
+            portable: PortableEnergy {
+                capacity: capacity("portableGrid")?,
+                open: usage("portableGrid", "openEnergyUsage", DEFAULT.portable.open)?,
+                insert: usage("portableGrid", "insertEnergyUsage", DEFAULT.portable.insert)?,
+                extract: usage(
+                    "portableGrid",
+                    "extractEnergyUsage",
+                    DEFAULT.portable.extract,
+                )?,
+            },
             costs,
         })
     }
@@ -109,7 +138,7 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
         match std::fs::read_to_string(path) {
             Ok(text) => Config::parse(&text).unwrap_or_else(|error| {
                 moddedmc_api::warn(&format!(
-                    "refinedstorage: invalid wireless capacity: {error}"
+                    "refinedstorage: invalid item energy settings: {error}"
                 ));
                 DEFAULT
             }),
@@ -149,7 +178,10 @@ fn decode(bytes: &[u8], config: Config) -> Option<(Compound, i64, i64)> {
     if bytes.is_empty() || bytes.len() > abi::MAX_STACK_BYTES {
         return None;
     }
-    let root: Compound = fastnbt::from_bytes(bytes).ok()?;
+    decode_wireless(fastnbt::from_bytes(bytes).ok()?, config)
+}
+
+fn decode_wireless(root: Compound, config: Config) -> Option<(Compound, i64, i64)> {
     if !matches!(root.get("count"), Some(Value::Int(1))) {
         return None;
     }
@@ -192,17 +224,25 @@ fn config() -> Config {
     *CONFIG.get().unwrap_or(&DEFAULT)
 }
 
+pub(crate) fn portable_energy() -> PortableEnergy {
+    config().portable
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Remote {
     pub slot: u32,
     pub nonce: i64,
+    pub anchor: Option<Pos>,
+    pub foreign: Option<crate::bridge::WorldKey>,
 }
 
 impl Remote {
-    pub fn new(slot: u32) -> Self {
+    pub fn new(slot: u32, anchor: Option<Pos>, foreign: Option<crate::bridge::WorldKey>) -> Self {
         Self {
             slot,
             nonce: NONCE.fetch_add(1, Ordering::Relaxed) as i64,
+            anchor,
+            foreign,
         }
     }
 
@@ -345,7 +385,13 @@ fn charge_bytes(
     };
     let binding: Vec<u8> = binding.iter().map(|b| *b as u8).collect();
     let (bound_dimension, bound_site) = crate::wireless::bound(&binding)?;
-    if bound_dimension != dimension || bound_site != site {
+    if !remote
+        .foreign
+        .map_or(bound_dimension == dimension, |expected| {
+            expected.matches(&bound_dimension)
+        })
+        || bound_site != remote.anchor.unwrap_or(site)
+    {
         return None;
     }
     let after = if creative(id) {
@@ -375,22 +421,84 @@ fn charge_bytes(
     })
 }
 
+struct ServiceItem {
+    root: Compound,
+    stored: i64,
+    capacity: i32,
+    block_type: Option<&'static str>,
+}
+
+impl ServiceItem {
+    fn read(raw: &[u8], config: Config) -> Option<Self> {
+        let root: Compound = fastnbt::from_bytes(raw).ok()?;
+        let Value::String(id) = root.get("id")? else {
+            return None;
+        };
+        if root.get("count") != Some(&Value::Int(1)) {
+            return None;
+        }
+        let block_type = if id == crate::portable_grid::NORMAL {
+            Some((crate::portable_grid::NORMAL, config.portable.capacity))
+        } else if crate::colors::base_name(id) == Some("controller") {
+            Some(("refinedstorage:controller", crate::energy::capacity()))
+        } else {
+            None
+        };
+        let (root, stored, capacity) = if let Some((kind, capacity)) = block_type {
+            let stored = crate::energy::block_item_charge(&root, kind, capacity)?;
+            (root, stored, capacity)
+        } else {
+            decode_wireless(root, config)?
+        };
+        // The ABI uses i32. A larger server config remains available to its
+        // internal i64 Portable Grid handlers, not truncated for other mods.
+        Some(Self {
+            root,
+            stored,
+            capacity: i32::try_from(capacity).ok()?,
+            block_type: block_type.map(|(kind, _)| kind),
+        })
+    }
+
+    fn accepted(&self, amount: i32, receive: bool) -> i32 {
+        // 3.2.1 Fabric EnergyStorageAdapter.extract returns zero, even for
+        // internally drainable Portable Grids and ordinary Controllers.
+        if !receive {
+            return 0;
+        }
+        let available = i64::from(self.capacity) - self.stored;
+        i64::from(amount.max(0)).min(available) as i32
+    }
+
+    fn updated(mut self, accepted: i32, receive: bool) -> Option<Vec<u8>> {
+        if accepted <= 0 || self.accepted(accepted, receive) != accepted {
+            return None;
+        }
+        let stored = self.stored + i64::from(accepted);
+        if let Some(kind) = self.block_type {
+            crate::energy::set_block_item_charge(&mut self.root, kind, stored)?;
+        } else {
+            set_stored(&mut self.root, stored)?;
+        }
+        let after = fastnbt::to_bytes(&self.root).ok()?;
+        (after.len() <= abi::MAX_STACK_BYTES).then_some(after)
+    }
+}
+
 unsafe extern "C" fn inspect(raw: abi::Str, out: *mut Energy) -> bool {
     if raw.len > abi::MAX_STACK_BYTES || raw.len == 0 || out.is_null() {
         return false;
     }
     std::panic::catch_unwind(|| {
-        let Some((_, stored, capacity)) = decode(unsafe { raw.bytes() }, config()) else {
+        // SAFETY: the caller lends a bounded stack descriptor for this synchronous call.
+        let Some(item) = ServiceItem::read(unsafe { raw.bytes() }, config()) else {
             return false;
         };
-        // The shared v1 API uses i32; never truncate a configured long capacity.
-        let Ok(capacity) = i32::try_from(capacity) else {
-            return false;
-        };
+        // SAFETY: the caller lends a non-null Energy output for this call.
         unsafe {
             out.write(Energy {
-                stored: stored as i32,
-                capacity,
+                stored: item.stored as i32,
+                capacity: item.capacity,
                 can_receive: true,
                 can_extract: false,
             })
@@ -407,30 +515,138 @@ unsafe extern "C" fn transfer(
     simulate: bool,
     sink: abi::Sink,
 ) -> i32 {
-    if !receive || amount <= 0 || raw.len == 0 || raw.len > abi::MAX_STACK_BYTES {
+    if amount <= 0 || raw.len == 0 || raw.len > abi::MAX_STACK_BYTES {
         return 0;
     }
     std::panic::catch_unwind(|| {
-        let Some((mut root, stored, capacity)) = decode(unsafe { raw.bytes() }, config()) else {
+        // SAFETY: the caller lends a bounded stack descriptor for this synchronous call.
+        let Some(item) = ServiceItem::read(unsafe { raw.bytes() }, config()) else {
             return 0;
         };
-        if i32::try_from(capacity).is_err() {
-            return 0;
-        }
-        let accepted = i64::from(amount).min(capacity - stored);
+        let accepted = item.accepted(amount, receive);
         if accepted > 0 && !simulate {
-            if set_stored(&mut root, stored + accepted).is_none() {
-                return 0;
-            }
-            let Ok(after) = fastnbt::to_bytes(&root) else {
+            let Some(after) = item.updated(accepted, receive) else {
                 return 0;
             };
-            if after.len() > abi::MAX_STACK_BYTES {
-                return 0;
-            }
+            // SAFETY: the caller supplies a synchronous sink; the bytes live through put.
             unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&after)) };
         }
-        accepted as i32
+        accepted
     })
     .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_colored_controller_accepts_its_last_fe_without_offering_its_stored_balance() {
+        let color = fastnbt::nbt!({
+            "id":"refinedstorage:red_controller","count":1i32,
+            "components":{
+                "minecraft:custom_data":{"owner":42i32},
+                "minecraft:block_entity_data":{"id":"refinedstorage:controller","stored":997i64,"marker":59i32}
+            }
+        });
+        let bytes = fastnbt::to_bytes(&color).unwrap();
+        let item =
+            ServiceItem::read(&bytes, DEFAULT).expect("release registers colored Controllers");
+        assert_eq!(item.stored, 997);
+        assert_eq!(item.accepted(40, true), 3);
+        assert_eq!(item.accepted(5, false), 0);
+        let after: Value = fastnbt::from_bytes(&item.updated(3, true).unwrap()).unwrap();
+        let mut expected = color.clone();
+        let Value::Compound(root) = &mut expected else {
+            unreachable!()
+        };
+        let Some(Value::Compound(parts)) = root.get_mut("components") else {
+            unreachable!()
+        };
+        let Some(Value::Compound(data)) = parts.get_mut("minecraft:block_entity_data") else {
+            unreachable!()
+        };
+        data.insert("stored".into(), Value::Long(1000));
+        assert_eq!(after, Value::Compound(root.clone()));
+        root.insert(
+            "id".into(),
+            Value::String("refinedstorage:creative_controller".into()),
+        );
+        assert!(ServiceItem::read(&fastnbt::to_bytes(&expected).unwrap(), DEFAULT).is_none());
+    }
+
+    #[test]
+    fn portable_charge_uses_its_own_capacity_and_preserves_the_disk_payload() {
+        let config = Config::parse(
+            "[wirelessGrid]\nenergyCapacity = 900\n[portableGrid]\nenergyCapacity = 79\n\
+             openEnergyUsage = 3\ninsertEnergyUsage = 7\nextractEnergyUsage = 11\n",
+        )
+        .unwrap();
+        assert_eq!(config.grid, 900);
+        assert_eq!(
+            config.portable,
+            PortableEnergy {
+                capacity: 79,
+                open: 3,
+                insert: 7,
+                extract: 11
+            }
+        );
+
+        let mut grid = Compound::from([
+            (
+                "id".into(),
+                Value::String(crate::portable_grid::NORMAL.into()),
+            ),
+            ("count".into(), Value::Int(1)),
+        ]);
+        crate::energy::set_block_item_charge(&mut grid, crate::portable_grid::NORMAL, 73).unwrap();
+        let Some(Value::Compound(components)) = grid.get_mut("components") else {
+            panic!("missing portable components");
+        };
+        let Some(Value::Compound(data)) = components.get_mut("minecraft:block_entity_data") else {
+            panic!("missing portable carrier");
+        };
+        let original_fields = [
+            (
+                "inv".to_owned(),
+                Value::Compound(Compound::from([
+                    (
+                        "id".into(),
+                        Value::String("refinedstorage:1k_storage_disk".into()),
+                    ),
+                    ("count".into(), Value::Int(1)),
+                ])),
+            ),
+            ("rm".to_owned(), Value::Int(1)),
+            ("futureComponent".to_owned(), Value::Byte(74)),
+        ];
+        data.extend(original_fields.iter().cloned());
+
+        let before = fastnbt::to_bytes(&grid).unwrap();
+        let item = ServiceItem::read(&before, config).unwrap();
+        assert_eq!(item.accepted(50, true), 6);
+        let updated = item.updated(6, true).unwrap();
+        let item = ServiceItem::read(&updated, config).unwrap();
+        assert_eq!(item.stored, 79);
+        assert_eq!(item.accepted(1, true), 0);
+        assert_eq!(item.accepted(100, false), 0);
+        let Some(Value::Compound(components)) = item.root.get("components") else {
+            panic!("missing charged components");
+        };
+        let Some(Value::Compound(data)) = components.get("minecraft:block_entity_data") else {
+            panic!("missing charged carrier");
+        };
+        for (key, value) in &original_fields {
+            assert_eq!(data.get(key), Some(value));
+        }
+        assert_eq!(item.accepted(79, false), 0);
+        assert!(item.updated(79, false).is_none());
+
+        grid.insert(
+            "id".into(),
+            Value::String("refinedstorage:creative_portable_grid".into()),
+        );
+        assert!(ServiceItem::read(&fastnbt::to_bytes(&grid).unwrap(), config).is_none());
+    }
 }

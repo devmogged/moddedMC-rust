@@ -3,6 +3,46 @@ use crate::{filters::item_id, inventory::Compound};
 use fastnbt::Value;
 
 const KEY: &str = "sophisticatedstorage:memorySlots";
+const NO_SORT: &str = "sophisticatedstorage:noSortSlots";
+
+pub(crate) fn no_sort_slots(data: &Compound) -> impl Iterator<Item = usize> + '_ {
+    let slots: &[i32] = match data.get(NO_SORT) {
+        Some(Value::IntArray(slots)) => slots,
+        _ => &[],
+    };
+    slots.iter().filter_map(|&slot| usize::try_from(slot).ok())
+}
+
+fn set_no_sort(data: &mut Compound, slots: impl IntoIterator<Item = usize>) {
+    data.insert(
+        NO_SORT.into(),
+        Value::IntArray(fastnbt::IntArray::new(
+            slots
+                .into_iter()
+                .filter_map(|slot| i32::try_from(slot).ok())
+                .collect(),
+        )),
+    );
+}
+
+pub(crate) fn append_no_sort(data: &mut Compound, other: &Compound, offset: usize) {
+    if !data.contains_key(NO_SORT) && !other.contains_key(NO_SORT) {
+        return;
+    }
+    let slots: Vec<_> = no_sort_slots(data)
+        .chain(no_sort_slots(other).filter_map(|slot| slot.checked_add(offset)))
+        .collect();
+    set_no_sort(data, slots);
+}
+
+pub(crate) fn take_no_sort_tail(data: &mut Compound, head: &mut Compound, offset: usize) {
+    if !head.contains_key(NO_SORT) {
+        return;
+    }
+    let (head_slots, tail): (Vec<_>, Vec<_>) = no_sort_slots(head).partition(|&slot| slot < offset);
+    set_no_sort(head, head_slots);
+    set_no_sort(data, tail.into_iter().map(|slot| slot - offset));
+}
 
 fn slots(data: &Compound) -> Option<&Compound> {
     let Value::Compound(slots) = data.get(KEY)? else {
@@ -19,22 +59,90 @@ pub(crate) fn reserved(data: &Compound, slot: usize) -> bool {
     slots(data).is_some_and(|slots| filter(slots, slot).is_some())
 }
 
+/// A remembered template is not stock. Pass a real stack to storage
+/// mutations only after an independent native inventory snapshot.
+pub(crate) fn sample(data: &Compound, slot: usize) -> Option<Compound> {
+    match filter(slots(data)?, slot)? {
+        Value::String(id) => Some(Compound::from([
+            ("id".into(), Value::String(id.clone())),
+            ("count".into(), Value::Int(1)),
+        ])),
+        Value::Compound(stack) => Some(stack.clone()),
+        _ => None,
+    }
+}
+
 fn filter(slots: &Compound, slot: usize) -> Option<&Value> {
     slots.get(&slot.to_string())
+}
+
+pub(crate) fn scan_matches(inv: &Inventory, offered: &Compound) -> (bool, bool) {
+    let Some(slots) = slots(inv.entity_data()) else {
+        return (false, false);
+    };
+    let mut exact = false;
+    let mut item = false;
+    for (slot, choice) in slots {
+        if !slot.parse().ok().is_some_and(|slot| inv.empty_slot(slot)) {
+            continue;
+        }
+        match choice {
+            Value::String(id) => item |= item_id(offered) == Some(id),
+            Value::Compound(sample) => exact |= same_components(sample, offered),
+            _ => {}
+        }
+    }
+    (exact, item)
+}
+
+pub(crate) fn preferred_slot(inv: &Inventory, offered: &Compound, exact: bool) -> Option<usize> {
+    slots(inv.entity_data())?
+        .keys()
+        .filter_map(|key| {
+            let slot = key.parse().ok()?;
+            route_slot(inv, slot, offered, exact).then_some(slot)
+        })
+        .min()
+}
+
+pub(crate) fn route_slot(inv: &Inventory, slot: usize, offered: &Compound, exact: bool) -> bool {
+    if !inv.empty_slot(slot) {
+        return false;
+    }
+    match slots(inv.entity_data()).and_then(|slots| filter(slots, slot)) {
+        Some(Value::Compound(sample)) if exact => same_components(sample, offered),
+        Some(Value::String(id)) if !exact => item_id(offered) == Some(id),
+        _ => false,
+    }
+}
+
+fn same_components(sample: &Compound, offered: &Compound) -> bool {
+    item_id(sample).is_some()
+        && sample.len() - usize::from(sample.contains_key("count"))
+            == offered.len() - usize::from(offered.contains_key("count"))
+        && sample
+            .iter()
+            .all(|(key, value)| key == "count" || offered.get(key) == Some(value))
+}
+
+/// The contents filter admits exact remembered resources even after the
+/// sample is removed. Its per-slot policy is independent of the upgrade's
+/// component/durability switches for physical stock.
+pub(crate) fn matches_contents(data: &Compound, offered: &Compound) -> bool {
+    slots(data).is_some_and(|slots| {
+        slots.values().any(|value| match value {
+            Value::String(id) => item_id(offered) == Some(id),
+            Value::Compound(sample) => same_components(sample, offered),
+            _ => false,
+        })
+    })
 }
 
 pub(crate) fn allows(data: &Compound, slot: usize, offered: &Compound) -> bool {
     match slots(data).and_then(|slots| filter(slots, slot)) {
         None => true,
         Some(Value::String(id)) => item_id(offered) == Some(id),
-        Some(Value::Compound(sample)) => {
-            item_id(sample).is_some()
-                && sample.len() - usize::from(sample.contains_key("count"))
-                    == offered.len() - usize::from(offered.contains_key("count"))
-                && sample
-                    .iter()
-                    .all(|(key, value)| key == "count" || offered.get(key) == Some(value))
-        }
+        Some(Value::Compound(sample)) => same_components(sample, offered),
         Some(_) => false,
     }
 }
@@ -87,21 +195,239 @@ use crate::{
     pages::{Page, control_stack},
 };
 use moddedmc_api::{
-    Player,
+    Player, RegistrationError,
     content::World,
-    inventory_menu::{self, Access, Control, ManagedSlots, Validity},
+    entities::Entity,
+    inventory_menu::{self, Access, Control, GhostClick, GhostClickKind, ManagedSlots, Validity},
 };
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{LazyLock, Mutex},
 };
 
 const FLAG: u64 = 5 << 61;
 const BACK: usize = 53;
+const EDITOR_ACCESS: [Access; 54] = [Access {
+    take: false,
+    insert: false,
+}; 54];
+const EDITOR_LIMITS: [u32; 54] = [0; 54];
+const TAB: usize = 48;
+const NO_SORT_TAB: u64 = 1 << 60;
 const MODE: usize = 52;
 const NEXT: usize = 51;
+const REMEMBER_ALL: usize = 49;
+const CLEAR_ALL: usize = 50;
+const TEMPLATES: usize = 47;
 const STRICT: &str = "sophisticatedstorage:memoryExact";
-static OPEN: LazyLock<Mutex<HashMap<(usize, String), View>>> = LazyLock::new(Mutex::default);
+
+/// A personal preset carries only authored settings, not stock or upgrade data.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PersonalPreset {
+    memory: Compound,
+    no_sort: Vec<usize>,
+    exact: bool,
+}
+
+impl PersonalPreset {
+    pub(crate) fn capture(data: &Compound, capacity: usize) -> Self {
+        let memory = slots(data)
+            .into_iter()
+            .flatten()
+            .filter(|(key, value)| {
+                key.parse::<usize>().is_ok_and(|i| i < capacity)
+                    && match value {
+                        Value::String(id) => !id.is_empty(),
+                        Value::Compound(stack) => item_id(stack).is_some(),
+                        _ => false,
+                    }
+            })
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        let no_sort = no_sort_slots(data).filter(|&i| i < capacity).collect();
+        let exact = matches!(data.get(STRICT), Some(Value::Byte(1)));
+        Self {
+            memory,
+            no_sort,
+            exact,
+        }
+    }
+
+    pub(crate) fn from_datapack(
+        inventory: &Inventory,
+        template: &sophisticated_template_data::Template,
+    ) -> Option<Self> {
+        let capacity = inventory.capacity();
+        let mut preset = Self::capture(inventory.entity_data(), capacity);
+        if let Some(memory) = &template.memory {
+            let stacks = crate::API.get()?.stacks;
+            preset.exact = !memory.ignore_components;
+            preset.memory = memory
+                .applicable(capacity, stacks, |slot| {
+                    inventory.preview(slot).map(|(_, raw)| raw)
+                })
+                .map(|(slot, sample)| {
+                    let value = if memory.ignore_components {
+                        Value::String(sample.id.clone())
+                    } else {
+                        Value::Compound(decode_stack(&sample.raw)?)
+                    };
+                    Some((slot.to_string(), value))
+                })
+                .collect::<Option<_>>()?;
+        }
+        if let Some(slots) = &template.no_sort {
+            preset.no_sort = slots
+                .iter()
+                .copied()
+                .filter(|&slot| slot < capacity)
+                .collect();
+        }
+        Some(preset)
+    }
+
+    pub(crate) fn from_value(value: Value) -> Option<Self> {
+        let Value::Compound(data) = value else {
+            return None;
+        };
+        // A double storage cell is the largest addressable template.
+        Some(Self::capture(&data, 360))
+    }
+
+    pub(crate) fn into_value(self) -> Value {
+        let mut data = Compound::new();
+        self.apply(&mut data, 360);
+        Value::Compound(data)
+    }
+
+    pub(crate) fn sample_id(&self, slot: usize) -> Option<&str> {
+        match self.memory.get(&slot.to_string())? {
+            Value::String(id) => Some(id),
+            Value::Compound(stack) => item_id(stack),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn keeps(&self, slot: usize) -> bool {
+        self.no_sort.contains(&slot)
+    }
+
+    pub(crate) fn apply_datapack(
+        self,
+        data: &mut Compound,
+        template: &sophisticated_template_data::Template,
+    ) {
+        if template.memory.is_some() {
+            data.insert(KEY.into(), Value::Compound(self.memory));
+            data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
+        }
+        if template.no_sort.is_some() {
+            set_no_sort(data, self.no_sort);
+        }
+    }
+
+    pub(crate) fn apply(self, data: &mut Compound, capacity: usize) {
+        let memory = self
+            .memory
+            .into_iter()
+            .filter(|(key, _)| key.parse::<usize>().is_ok_and(|i| i < capacity))
+            .collect();
+        data.insert(KEY.into(), Value::Compound(memory));
+        data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
+        set_no_sort(data, self.no_sort.into_iter().filter(|&i| i < capacity));
+    }
+}
+type Open = HashMap<(usize, String), (View, bool)>;
+static OPEN: LazyLock<Mutex<Open>> = LazyLock::new(Mutex::default);
+
+/// Older Hosts can still open the legacy material-filter controls.
+pub(crate) fn bind_slots() -> Result<(), RegistrationError> {
+    if inventory_menu::require_managed_catalogue().is_ok()
+        && let Ok(ghost) = inventory_menu::require_catalogue()
+    {
+        ghost.bind(|event| valid(&event), sample_click)?;
+    }
+    Ok(())
+}
+
+fn sample_click(event: GhostClick<'_>) {
+    let apply = || {
+        if event.kind != GhostClickKind::Pickup
+            || event.player_slot.is_some()
+            || event.cursor.is_some_and(|cursor| !cursor.is_empty())
+        {
+            return None;
+        }
+        let select_slot = match event.button {
+            0 => true,
+            1 => false,
+            _ => return None,
+        };
+        let view = View::decode(event.context)?;
+        if editor_id(view, false) != event.inventory
+            || OPEN.lock().ok()?.get(&key(event.world, &event.player)) != Some(&(view, false))
+        {
+            return None;
+        }
+        let menu = *MENU.get()?;
+        if !inventory_menu::require_cursor()
+            .ok()?
+            .get(&event.player, menu, event.inventory)?
+            .is_empty()
+        {
+            return None;
+        }
+        let (container, page) = load(event.world, &event.player, view)?;
+        let slot = page.range().nth(event.slot?)?;
+        let mut inventory = container.inventory()?;
+        let limited = container.storage.is_limited();
+        let filters = partition_samples(event.world, view, &inventory)?;
+        let presentation = Presentation {
+            limited,
+            compressed: view.compression,
+            filters: &filters,
+        };
+        let before = settings_stacks(page, &inventory, false, presentation)?;
+        let exact = limited || exact(&inventory);
+        if !set_selection(&mut inventory, &filters, slot, select_slot, exact)? {
+            return Some(());
+        }
+        let filters = partition_samples(event.world, view, &inventory)?;
+        let after = settings_stacks(
+            page,
+            &inventory,
+            false,
+            Presentation {
+                filters: &filters,
+                ..presentation
+            },
+        )?;
+        API.get()?
+            .menus
+            .mutate_wide_recovery(
+                event.world,
+                menu,
+                event.inventory,
+                &EDITOR_ACCESS,
+                &before,
+                &after,
+                &EDITOR_LIMITS,
+                || container.commit(event.world, inventory),
+            )
+            .then_some(())?;
+        crate::pages::schedule_refresh(event.world, view.position);
+        Some(())
+    };
+    let _ = apply();
+}
+
+fn tab_slot(page: Page) -> usize {
+    if page.item_count() > TAB { NEXT } else { TAB }
+}
+
+fn editor_id(view: View, protect: bool) -> u64 {
+    view.menu_id() | FLAG | if protect { NO_SORT_TAB } else { 0 }
+}
 
 pub(crate) fn is_editor(id: u64) -> bool {
     id >> 61 == FLAG >> 61
@@ -111,16 +437,17 @@ fn key(world: World<'_>, player: &Player<'_>) -> (usize, String) {
     (world.id(), player.name().to_owned())
 }
 
-fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<(Container, Page)> {
+pub(crate) fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<(Container, Page)> {
     let container = Container::load(world, view.position)?;
     let page = container.page(view.page)?;
     (view.reachable(player)
-        && !view.compression
         && container.view(page) == view
-        && view.partner == 0
-        && !container.storage.is_limited()
         && !container.blocked(world)
-        && !crate::locking::is_locked(container.inventory()?.entity_data()))
+        && !crate::locking::is_locked(container.inventory()?.entity_data())
+        && container.other.as_ref().is_none_or(|(_, other)| {
+            fastnbt::from_bytes::<Compound>(&other.nbt)
+                .is_ok_and(|data| !crate::locking::is_locked(&data))
+        }))
     .then_some((container, page))
 }
 
@@ -128,10 +455,11 @@ pub(crate) fn valid(event: &Validity<'_>) -> bool {
     let Some(view) = View::decode(event.context) else {
         return false;
     };
-    view.menu_id() | FLAG == event.inventory
-        && OPEN
-            .lock()
-            .is_ok_and(|sessions| sessions.get(&key(event.world, &event.player)) == Some(&view))
+    let protect = event.inventory & NO_SORT_TAB != 0;
+    editor_id(view, protect) == event.inventory
+        && OPEN.lock().is_ok_and(|sessions| {
+            sessions.get(&key(event.world, &event.player)) == Some(&(view, protect))
+        })
         && load(event.world, &event.player, view).is_some()
 }
 
@@ -140,14 +468,146 @@ fn exact(inv: &Inventory) -> bool {
 }
 
 pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View) -> Option<()> {
+    open_tab(world, player, view, false)
+}
+
+fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) -> Option<()> {
     let (container, page) = load(world, player, view)?;
     let inv = container.inventory()?;
+    let limited = container.storage.is_limited();
+    let filters = partition_samples(world, view, &inv)?;
+    let presentation = Presentation {
+        limited,
+        compressed: view.compression,
+        filters: &filters,
+    };
+    let stacks = settings_stacks(page, &inv, protect, presentation)?;
+    let can_sort = presentation.auxiliary();
+    if protect
+        && API
+            .get()?
+            .menus
+            .is_open(world, *MENU.get()?, editor_id(view, protect))
+    {
+        API.get()?
+            .menus
+            .refresh_wide_recovery(
+                world,
+                *MENU.get()?,
+                editor_id(view, protect),
+                &EDITOR_ACCESS,
+                &stacks,
+                &EDITOR_LIMITS,
+                || container.unchanged(world),
+            )
+            .then_some(())?;
+    }
+    let controls = (0..page.range().len())
+        .chain((REMEMBER_ALL..=BACK).filter(|&slot| slot != MODE || (!limited && !protect)))
+        .chain((can_sort && page.item_count() <= TEMPLATES).then_some(TEMPLATES))
+        .chain(
+            can_sort
+                .then_some(tab_slot(page))
+                .filter(|&slot| slot < REMEMBER_ALL),
+        )
+        .map(|slot| Control {
+            slot: slot as u8,
+            tag: slot as u64,
+        })
+        .collect::<Vec<_>>();
+    let api = API.get()?;
+    let &menu = MENU.get()?;
+    OPEN.lock()
+        .ok()?
+        .insert(key(world, player), (view, protect));
+    api.menus
+        .open_recovery(
+            player,
+            menu,
+            editor_id(view, protect),
+            if protect {
+                "No Sort Settings"
+            } else {
+                "Slot Memory Settings"
+            },
+            ManagedSlots {
+                world,
+                access: &EDITOR_ACCESS,
+                context: &view.encode(),
+                controls: &controls,
+            },
+            &EDITOR_LIMITS,
+            None,
+            None,
+            || Some(stacks),
+        )
+        .then_some(())?;
+    if !protect && let Ok(gestures) = inventory_menu::require_managed_catalogue() {
+        let samples = (1_u64 << page.range().len()) - 1;
+        gestures.allow(player, menu, editor_id(view, false), samples, 0, false);
+    }
+    Some(())
+}
+
+type PartitionSamples = BTreeMap<usize, Compound>;
+
+fn partition_samples(world: World<'_>, view: View, inv: &Inventory) -> Option<PartitionSamples> {
+    if view.compression {
+        crate::compression::memory_templates(world, inv)
+    } else {
+        Some(BTreeMap::new())
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Presentation<'a> {
+    limited: bool,
+    compressed: bool,
+    filters: &'a PartitionSamples,
+}
+
+impl Presentation<'_> {
+    fn auxiliary(self) -> bool {
+        !self.limited && !self.compressed
+    }
+}
+
+fn settings_stacks(
+    page: Page,
+    inv: &Inventory,
+    protect: bool,
+    presentation: Presentation<'_>,
+) -> Option<Vec<Option<Vec<u8>>>> {
     let bounds = page.range();
-    if bounds.len() > NEXT {
+    if bounds.len() > REMEMBER_ALL {
         return None;
     }
     let mut stacks = vec![None; 54];
+    let selected: std::collections::BTreeSet<_> = if protect {
+        no_sort_slots(inv.entity_data()).collect()
+    } else {
+        Default::default()
+    };
     for (menu_slot, slot) in bounds.enumerate() {
+        if protect {
+            stacks[menu_slot] = if selected.contains(&slot) {
+                Some(control_stack(
+                    "minecraft:lime_dye",
+                    "Kept in place (click to clear)",
+                )?)
+            } else if let Some((_, bytes)) = inv.preview(slot) {
+                Some(control_stack(
+                    item_id(&decode_stack(&bytes)?)?,
+                    "Click to keep this slot in place",
+                )?)
+            } else {
+                Some(control_stack(
+                    "minecraft:gray_dye",
+                    "Click to keep this empty slot in place",
+                )?)
+            };
+            continue;
+        }
         stacks[menu_slot] =
             if let Some(sample) = slots(inv.entity_data()).and_then(|slots| filter(slots, slot)) {
                 let id = match sample {
@@ -155,63 +615,156 @@ pub(crate) fn open(world: World<'_>, player: &Player<'_>, view: View) -> Option<
                     Value::Compound(stack) => item_id(stack),
                     _ => None,
                 }?;
-                Some(control_stack(id, "Remembered (click to clear)")?)
+                Some(control_stack(id, "Remembered (right-click to clear)")?)
             } else if let Some((_, bytes)) = inv.preview(slot) {
                 Some(control_stack(
                     item_id(&decode_stack(&bytes)?)?,
-                    "Click to remember slot",
+                    "Left-click to remember slot",
+                )?)
+            } else if let Some(filter) = presentation.filters.get(&slot) {
+                Some(control_stack(
+                    item_id(filter)?,
+                    "Left-click to remember filter",
                 )?)
             } else {
                 None
             };
     }
-    stacks[NEXT] = Some(control_stack("minecraft:arrow", "Next storage page")?);
-    stacks[MODE] = Some(control_stack(
-        "minecraft:comparator",
-        if exact(&inv) {
-            "Match components"
+    stacks[REMEMBER_ALL] = Some(control_stack(
+        "minecraft:book",
+        "Remember all occupied slots",
+    )?);
+    stacks[CLEAR_ALL] = Some(control_stack(
+        "minecraft:paper",
+        "Clear all remembered slots",
+    )?);
+    stacks[NEXT] = Some(control_stack(
+        "minecraft:arrow",
+        if presentation.auxiliary() && page.item_count() > TEMPLATES {
+            "Next storage page (shift-click for personal templates)"
         } else {
-            "Match item only"
+            "Next storage page"
         },
     )?);
-    stacks[BACK] = Some(control_stack("minecraft:barrel", "Back to storage")?);
-    let controls = (0..page.range().len())
-        .chain(NEXT..=BACK)
-        .map(|slot| Control {
-            slot: slot as u8,
-            tag: slot as u64,
-        })
-        .collect::<Vec<_>>();
-    let access = [Access {
-        take: false,
-        insert: false,
-    }; 54];
-    let api = API.get()?;
-    let &menu = MENU.get()?;
-    OPEN.lock().ok()?.insert(key(world, player), view);
-    api.menus
-        .open_recovery(
-            player,
-            menu,
-            view.menu_id() | FLAG,
-            "Slot Memory Settings",
-            ManagedSlots {
-                world,
-                access: &access,
-                context: &view.encode(),
-                controls: &controls,
+    if presentation.auxiliary() && page.item_count() <= TEMPLATES {
+        stacks[TEMPLATES] = Some(control_stack(
+            "minecraft:bookshelf",
+            "Personal storage templates",
+        )?);
+    }
+    if !presentation.limited {
+        stacks[MODE] = Some(control_stack(
+            "minecraft:comparator",
+            if exact(inv) {
+                "Match components"
+            } else {
+                "Match item only"
             },
-            &[0; 54],
-            None,
-            None,
-            || Some(stacks),
-        )
-        .then_some(())
+        )?);
+    }
+    let can_sort = presentation.auxiliary();
+    stacks[BACK] = Some(control_stack("minecraft:barrel", "Back to storage")?);
+    if can_sort {
+        stacks[tab_slot(page)] = Some(control_stack(
+            "minecraft:name_tag",
+            if protect {
+                "Slot Memory Settings"
+            } else {
+                "No Sort Settings"
+            },
+        )?);
+    }
+    if protect {
+        stacks[REMEMBER_ALL] = Some(control_stack("minecraft:book", "Keep all slots in place")?);
+        stacks[CLEAR_ALL] = Some(control_stack("minecraft:paper", "Clear all No Sort slots")?);
+        stacks[MODE] = None;
+    }
+    Some(stacks)
 }
 
-pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) -> Option<()> {
-    let view = *OPEN.lock().ok()?.get(&key(world, player))?;
-    if view.menu_id() | FLAG != id {
+/// Selection uses actual stock. Empty slots keep prior memory when
+/// selecting a whole inventory. Partition-generated templates are separate.
+fn select(
+    inv: &Inventory,
+    filters: &PartitionSamples,
+    slot: usize,
+    exact: bool,
+) -> Option<Option<Value>> {
+    let mut stack = if let Some((_, bytes)) = inv.preview(slot) {
+        decode_stack(&bytes)?
+    } else if let Some(filter) = filters.get(&slot) {
+        filter.clone()
+    } else {
+        return Some(None);
+    };
+    stack.insert("count".into(), Value::Int(1));
+    Some(Some(if exact {
+        Value::Compound(stack)
+    } else {
+        Value::String(item_id(&stack)?.into())
+    }))
+}
+
+fn set_selection(
+    inv: &mut Inventory,
+    filters: &PartitionSamples,
+    slot: usize,
+    selectable: bool,
+    exact: bool,
+) -> Option<bool> {
+    let present = reserved(inv.entity_data(), slot);
+    if present == selectable {
+        return Some(false);
+    }
+    let next = if selectable {
+        Some(select(inv, filters, slot, exact)??)
+    } else {
+        None
+    };
+    let Value::Compound(filters) = inv
+        .entity_data_mut()
+        .entry(KEY.into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    if let Some(next) = next {
+        filters.insert(slot.to_string(), next);
+    } else {
+        filters.remove(&slot.to_string());
+    }
+    Some(true)
+}
+
+fn remember_all(
+    inv: &mut Inventory,
+    filters: &PartitionSamples,
+    match_components: bool,
+) -> Option<bool> {
+    let mut updated = slots(inv.entity_data()).cloned().unwrap_or_default();
+    for slot in 0..inv.capacity() {
+        if let Some(sample) = select(inv, filters, slot, match_components)? {
+            updated.insert(slot.to_string(), sample);
+        }
+    }
+    if updated.is_empty() || slots(inv.entity_data()) == Some(&updated) {
+        return Some(false);
+    }
+    inv.entity_data_mut()
+        .insert(KEY.into(), Value::Compound(updated));
+    Some(true)
+}
+
+pub(crate) fn action(
+    world: World<'_>,
+    player: &Player<'_>,
+    entity: Entity<'_>,
+    id: u64,
+    slot: u64,
+    quick: bool,
+) -> Option<()> {
+    let (view, protect) = *OPEN.lock().ok()?.get(&key(world, player))?;
+    if editor_id(view, protect) != id {
         return None;
     }
     let &menu = MENU.get()?;
@@ -224,10 +777,31 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) 
     }
     let (container, page) = load(world, player, view)?;
     let mut inv = container.inventory()?;
+    let limited = container.storage.is_limited();
+    let filters = partition_samples(world, view, &inv)?;
+    let presentation = Presentation {
+        limited,
+        compressed: view.compression,
+        filters: &filters,
+    };
+    let match_components = limited || exact(&inv);
+    if presentation.auxiliary()
+        && ((!quick && slot == TEMPLATES as u64 && page.item_count() <= TEMPLATES)
+            || (quick && slot == NEXT as u64 && page.item_count() > TEMPLATES))
+    {
+        return crate::templates::open(world, player, entity, view);
+    }
+    if quick {
+        return None;
+    }
+    if slot == tab_slot(page) as u64 && presentation.auxiliary() {
+        return open_tab(world, player, view, !protect);
+    }
+    let before = settings_stacks(page, &inv, protect, presentation)?;
     match usize::try_from(slot).ok()? {
         BACK => return crate::open_view(world, player, page, &container).then_some(()),
         NEXT => {
-            return open(
+            return open_tab(
                 world,
                 player,
                 container.view(
@@ -235,24 +809,47 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) 
                         .page(view.page + 1)
                         .or_else(|| container.page(0))?,
                 ),
+                protect,
             );
         }
+        REMEMBER_ALL if protect => {
+            let capacity = inv.capacity();
+            set_no_sort(inv.entity_data_mut(), 0..capacity);
+        }
+        CLEAR_ALL if protect => set_no_sort(inv.entity_data_mut(), []),
+        REMEMBER_ALL => {
+            if !remember_all(&mut inv, &filters, match_components)? {
+                return Some(());
+            }
+        }
+        CLEAR_ALL => {
+            if !configured(inv.entity_data()) {
+                return Some(());
+            }
+            // Carry an explicit empty map into the paired commit so the far
+            // cell clears its old local filters instead of retaining them.
+            inv.entity_data_mut()
+                .insert(KEY.into(), Value::Compound(Compound::new()));
+        }
         MODE => {
-            let next = !exact(&inv);
+            if container.storage.is_limited() {
+                return None;
+            }
+            let next = !match_components;
             let old = slots(inv.entity_data()).cloned().unwrap_or_default();
             let mut updated = Compound::new();
             for (key, value) in old {
+                let slot = key.parse::<usize>().ok()?;
+                if let Some(sample) = select(&inv, &filters, slot, next)? {
+                    updated.insert(key, sample);
+                    continue;
+                }
                 let replacement = match value {
                     Value::String(id) if next => {
-                        let stack = inv
-                            .preview(key.parse().ok()?)
-                            .and_then(|(_, bytes)| decode_stack(&bytes))
-                            .unwrap_or_else(|| {
-                                Compound::from([
-                                    ("id".into(), Value::String(id)),
-                                    ("count".into(), Value::Int(1)),
-                                ])
-                            });
+                        let stack = Compound::from([
+                            ("id".into(), Value::String(id)),
+                            ("count".into(), Value::Int(1)),
+                        ]);
                         Value::Compound(stack)
                     }
                     Value::Compound(stack) if !next => Value::String(item_id(&stack)?.into()),
@@ -264,44 +861,74 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, id: u64, slot: u64) 
             data.insert(STRICT.into(), Value::Byte(i8::from(next)));
             data.insert(KEY.into(), Value::Compound(updated));
         }
+        index if protect => {
+            let slot = page.range().nth(index)?;
+            let mut selected: std::collections::BTreeSet<_> =
+                no_sort_slots(inv.entity_data()).collect();
+            if !selected.remove(&slot) {
+                selected.insert(slot);
+            }
+            set_no_sort(inv.entity_data_mut(), selected);
+        }
         index => {
             let slot = page.range().nth(index)?;
             let before = slots(inv.entity_data())
                 .and_then(|slots| filter(slots, slot))
                 .is_some();
-            let next = if before {
-                None
-            } else {
-                let (_, bytes) = inv.preview(slot)?;
-                let stack = decode_stack(&bytes)?;
-                Some(if exact(&inv) {
-                    Value::Compound(stack)
-                } else {
-                    Value::String(item_id(&stack)?.into())
-                })
-            };
-            let Value::Compound(slots) = inv
-                .entity_data_mut()
-                .entry(KEY.into())
-                .or_insert_with(|| Value::Compound(Compound::new()))
-            else {
-                return None;
-            };
-            if let Some(next) = next {
-                slots.insert(slot.to_string(), next);
-            } else {
-                slots.remove(&slot.to_string());
+            if !set_selection(&mut inv, &filters, slot, !before, match_components)? {
+                return Some(());
             }
         }
     }
-    container.commit(world, inv).then_some(())?;
+    // Reopening a managed view with the same ID keeps the prior projection.
+    // Compare/publish its exact preimage, physical Chest sides and all viewer
+    // samples together, for both selected and cleared Memory and No Sort slots.
+    let filters = partition_samples(world, view, &inv)?;
+    let after = settings_stacks(
+        page,
+        &inv,
+        protect,
+        Presentation {
+            filters: &filters,
+            ..presentation
+        },
+    )?;
+    API.get()?
+        .menus
+        .mutate_wide_recovery(
+            world,
+            menu,
+            id,
+            &EDITOR_ACCESS,
+            &before,
+            &after,
+            &EDITOR_LIMITS,
+            || container.commit(world, inv),
+        )
+        .then_some(())?;
     crate::pages::schedule_refresh(world, view.position);
-    open(world, player, view)
+    Some(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_sort_stays_local_on_join_split_and_bulk_clear() {
+        let mut head = Compound::new();
+        let mut tail = Compound::new();
+        set_no_sort(&mut head, [0, 4]);
+        set_no_sort(&mut tail, [2, 7]);
+        append_no_sort(&mut head, &tail, 45);
+        assert_eq!(no_sort_slots(&head).collect::<Vec<_>>(), [0, 4, 47, 52]);
+        take_no_sort_tail(&mut tail, &mut head, 45);
+        assert_eq!(no_sort_slots(&head).collect::<Vec<_>>(), [0, 4]);
+        assert_eq!(no_sort_slots(&tail).collect::<Vec<_>>(), [2, 7]);
+        set_no_sort(&mut head, []);
+        take_no_sort_tail(&mut tail, &mut head, 45);
+        assert!(no_sort_slots(&tail).next().is_none());
+    }
 
     fn stack(id: &str, mark: &str, count: i32) -> Compound {
         Compound::from([
@@ -318,6 +945,71 @@ mod tests {
             ),
             ("count".into(), Value::Int(count)),
         ])
+    }
+
+    #[test]
+    fn storage_contents_admits_exact_and_item_memory_without_stock() {
+        let red = stack("minecraft:diamond", "red", 1);
+        let red_many = stack("minecraft:diamond", "red", 7);
+        let blue = stack("minecraft:diamond", "blue", 7);
+        let oak = stack("minecraft:oak_planks", "any", 3);
+        let data = Compound::from([(
+            KEY.into(),
+            Value::Compound(Compound::from([
+                ("2".into(), Value::Compound(red)),
+                ("6".into(), Value::String("minecraft:oak_planks".into())),
+            ])),
+        )]);
+        assert!(matches_contents(&data, &red_many));
+        assert!(matches_contents(&data, &oak));
+        assert!(!matches_contents(&data, &blue));
+        assert!(!matches_contents(&Compound::new(), &red_many));
+    }
+
+    #[test]
+    fn bulk_samples_both_cells_without_erasing_empty_memory_and_clears_both() {
+        let mut head = Inventory::read(
+            &fastnbt::to_bytes(&Compound::from([
+                (STRICT.into(), Value::Byte(1)),
+                (
+                    KEY.into(),
+                    Value::Compound(Compound::from([(
+                        "1".into(),
+                        Value::String("minecraft:book".into()),
+                    )])),
+                ),
+            ]))
+            .unwrap(),
+            2,
+        )
+        .unwrap();
+        let mut tail = Inventory::read(&fastnbt::to_bytes(&Compound::new()).unwrap(), 2).unwrap();
+        let right = stack("minecraft:diamond", "right", 2);
+        let left = stack("minecraft:iron_ingot", "left", 3);
+        assert_eq!(
+            head.insert(&fastnbt::to_bytes(&right).unwrap(), 64),
+            Some(0)
+        );
+        assert_eq!(tail.insert(&fastnbt::to_bytes(&left).unwrap(), 64), Some(0));
+        head.append(tail.clone());
+        assert_eq!(remember_all(&mut head, &BTreeMap::new(), true), Some(true));
+        assert_eq!(remember_all(&mut head, &BTreeMap::new(), true), Some(false));
+        assert!(allows(head.entity_data(), 0, &right));
+        assert!(!allows(head.entity_data(), 0, &left));
+        assert!(reserved(head.entity_data(), 1));
+        assert!(allows(head.entity_data(), 2, &left));
+        assert!(!allows(head.entity_data(), 2, &right));
+        tail.take_tail(&mut head, 2);
+        assert!(reserved(tail.entity_data(), 0));
+        assert!(!reserved(head.entity_data(), 2));
+        head.append(tail.clone());
+        head.entity_data_mut()
+            .insert(KEY.into(), Value::Compound(Compound::new()));
+        tail.take_tail(&mut head, 2);
+        assert!(!configured(head.entity_data()));
+        assert!(!configured(tail.entity_data()));
+        assert_eq!(head.preview(0).unwrap().0, 2);
+        assert_eq!(tail.preview(0).unwrap().0, 3);
     }
 
     #[test]
@@ -357,5 +1049,78 @@ mod tests {
         assert_eq!(slots(&tail), slots(cold.entity_data()));
         assert!(reserved(&data, 1));
         assert!(!reserved(&data, 4));
+    }
+}
+
+#[cfg(test)]
+mod personal_preset_tests {
+    use super::*;
+
+    #[test]
+    fn absent_datapack_categories_do_not_rewrite_existing_settings() {
+        let original = Compound::from([
+            (
+                KEY.into(),
+                Value::Compound(Compound::from([(
+                    "0".into(),
+                    Value::String("minecraft:diamond".into()),
+                )])),
+            ),
+            (STRICT.into(), Value::Byte(1)),
+            ("Items".into(), Value::Int(12)),
+        ]);
+        let mut destination = original.clone();
+        let template = sophisticated_template_data::Template {
+            memory: None,
+            no_sort: Some(vec![2]),
+            item_display: None,
+        };
+        let preset = PersonalPreset {
+            no_sort: vec![2],
+            ..PersonalPreset::default()
+        };
+        preset.apply_datapack(&mut destination, &template);
+        assert_eq!(destination.get(KEY), original.get(KEY));
+        assert_eq!(destination.get(STRICT), original.get(STRICT));
+        assert_eq!(destination.get("Items"), original.get("Items"));
+        assert_eq!(no_sort_slots(&destination).collect::<Vec<_>>(), [2]);
+    }
+
+    #[test]
+    fn clips_slots_and_preserves_destination_cargo_and_extensions() {
+        let sample = Compound::from([
+            ("id".into(), Value::String("minecraft:paper".into())),
+            ("count".into(), Value::Int(1)),
+        ]);
+        let source = Compound::from([
+            (
+                KEY.into(),
+                Value::Compound(Compound::from([
+                    ("0".into(), Value::Compound(sample.clone())),
+                    ("32".into(), Value::String("minecraft:stone".into())),
+                ])),
+            ),
+            (
+                NO_SORT.into(),
+                Value::IntArray(fastnbt::IntArray::new(vec![1, 35])),
+            ),
+            (STRICT.into(), Value::Byte(1)),
+        ]);
+        let mut destination = Compound::from([
+            ("Items".into(), Value::Int(12)),
+            ("Extension".into(), Value::String("keep".into())),
+        ]);
+        PersonalPreset::capture(&source, 54).apply(&mut destination, 27);
+        assert_eq!(
+            slots(&destination),
+            Some(&Compound::from([("0".into(), Value::Compound(sample)),]))
+        );
+        assert_eq!(no_sort_slots(&destination).collect::<Vec<_>>(), vec![1]);
+        assert_eq!(destination.get(STRICT), Some(&Value::Byte(1)));
+        assert_eq!(destination.get("Items"), Some(&Value::Int(12)));
+        assert_eq!(
+            destination.get("Extension"),
+            Some(&Value::String("keep".into()))
+        );
     }
 }

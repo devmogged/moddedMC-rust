@@ -255,7 +255,142 @@ pub(crate) fn register(
 ) -> Result<(), RegistrationError> {
     content.on_native_block_loot(reg, customize_drop)?;
     content.on_clone_item(reg, clone_item)?;
-    interaction.on_player_will_destroy(reg, creative_drop)
+    interaction.on_player_will_destroy(reg, creative_drop)?;
+    let interactions = moddedmc_api::stack_interactions::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    for storage in STORAGE
+        .iter()
+        .filter(|storage| storage.family == Family::Shulker)
+    {
+        interactions.register::<QuickStash>(reg, storage.id)?;
+    }
+    Ok(())
+}
+
+struct QuickStash;
+
+impl moddedmc_api::stack_interactions::Interaction for QuickStash {
+    fn click(
+        stack: &[u8],
+        other: &[u8],
+        _on_cursor: bool,
+        secondary: bool,
+    ) -> Option<moddedmc_api::stack_interactions::Change> {
+        if !secondary {
+            return None;
+        }
+        let mut shell = crate::inventory::decode_stack(stack)?;
+        let storage = STORAGE.iter().find(|s| {
+            s.family == Family::Shulker && Some(s.id) == crate::filters::item_id(&shell)
+        })?;
+        if shell.get("count") != Some(&Value::Int(1)) {
+            return None;
+        }
+        let components = crate::filters::compound(&shell, "components");
+        let custom = components.and_then(|c| crate::filters::compound(c, "minecraft:custom_data"));
+        let data = match custom.and_then(|c| c.get("pumpkin:portable_block_entity")) {
+            Some(Value::Compound(data)) => data.clone(),
+            Some(_) => return None,
+            None => Compound::from([("id".into(), Value::String(storage.id.into()))]),
+        };
+        if crate::filters::item_id(&data) != Some(storage.id)
+            || crate::linked_storage::is_marked(&data)
+            || crate::linked_storage::is_pair_primary(&data)
+            || crate::linked_storage::belongs_to_pair(&data)
+        {
+            return None;
+        }
+        if components.is_some_and(|c| {
+            c.contains_key("minecraft:container") || c.contains_key("minecraft:block_entity_data")
+        }) {
+            return None;
+        }
+        let mut inventory = Inventory::read_storage(&fastnbt::to_bytes(&data).ok()?, storage)?;
+        let rest = stash_offer(storage, &mut inventory, other)?;
+        // The host's attach operation only accepts a bare stack. Reattach
+        // precisely the validated body we just edited, leaving all other item
+        // components from the original physical Shulker intact.
+        if let Some(Value::Compound(components)) = shell.get_mut("components")
+            && let Some(Value::Compound(custom)) = components.get_mut("minecraft:custom_data")
+        {
+            custom.remove("pumpkin:portable_block_entity");
+        }
+        let packed = attach(
+            storage,
+            &fastnbt::to_bytes(&shell).ok()?,
+            &inventory.encode()?,
+        )?;
+        Some(moddedmc_api::stack_interactions::Change {
+            stack: packed,
+            other: rest,
+            event: 0,
+        })
+    }
+}
+
+fn supported_stash_upgrade(entry: &Value) -> bool {
+    let Value::Compound(upgrade) = entry else {
+        return false;
+    };
+    let Some(item) = crate::filters::item_id(upgrade) else {
+        return false;
+    };
+    // Stack and Void are part of the inventory operation below. The released
+    // I/O, Magnet and Pickup wrappers don't change a direct insertion: a carried
+    // Shulker targets the upgrade-processing inventory, not its block-side handler.
+    // Other insertion responders and compression partitions still need their own plan.
+    crate::stack_upgrades::factor(upgrade).is_some()
+        || crate::voiding::label(item).is_some()
+        || matches!(
+            item,
+            crate::filters::FILTER | crate::filters::ADVANCED_FILTER
+        )
+        || crate::magnets::label(item).is_some()
+        || crate::magnets::pickup_label(item).is_some()
+}
+
+/// The released portable and canonical wrappers use their upgrade-processing
+/// inventory, so use the same per-resource capacity for both stack clicks.
+pub(crate) fn stash_offer(
+    storage: &Storage,
+    inventory: &mut Inventory,
+    item: &[u8],
+) -> Option<Vec<u8>> {
+    if !accepts(storage, item) {
+        return None;
+    }
+    let data = inventory.entity_data();
+    if crate::compression::has_mode(data) || data.get("UpgradeItems").is_some_and(|upgrades| {
+        !matches!(upgrades, Value::List(entries) if entries.iter().all(supported_stash_upgrade))
+    }) {
+        return None;
+    }
+    let mut offer = crate::inventory::decode_stack(item)?;
+    let Value::Int(original) = *offer.get("count")? else {
+        return None;
+    };
+    if crate::filters::item_id(&offer) == Some("sophisticatedcore:ender_linker") {
+        return None;
+    }
+    let native = API.get()?.stacks.info(item)?.max_count;
+    if !(1..=i32::try_from(native).ok()?).contains(&original) {
+        return None;
+    }
+    let limit = crate::inventory::stack_limit(
+        crate::stack_upgrades::base_limit(storage, data),
+        item,
+        native,
+    );
+    let (_, remaining) = crate::voiding::offer(inventory, storage, item, limit)?;
+    if remaining == original {
+        return None;
+    }
+    if remaining == 0 {
+        Some(Vec::new())
+    } else {
+        offer.insert("count".into(), Value::Int(remaining));
+        fastnbt::to_bytes(&offer).ok()
+    }
 }
 
 fn is_shulker_id(id: &str) -> bool {
@@ -280,7 +415,7 @@ pub(crate) fn allows_menu(context: &[u8], slot: u8, stack: &[u8]) -> bool {
                 .as_ref()
                 .is_some_and(crate::tanks::accepts_upgrade)
         } else {
-            crate::stack_upgrades::accepts(stack)
+            crate::stack_upgrades::accepts(view, stack)
         }
     } else {
         allows_contents(view.kind, stack)
@@ -325,16 +460,50 @@ fn customize_drop(drop: NativeBlockDrop<'_>) -> NativeBlockLootResult {
         return NativeBlockLootResult::Keep;
     };
     let Some(storage) = storage(drop.state) else {
+        if crate::tanks::is_state(drop.state)
+            && crate::linked_storage::is_secondary_tank_segment(saved)
+            && moddedmc_api::block_output::require_non_player_split().is_ok()
+        {
+            // Keep the native count/decay and any unrelated loot. This removed
+            // segment is not a portable copy of the still-placed endpoint.
+            return NativeBlockLootResult::Keep;
+        }
         return crate::barrel_material_brush::decorate_holder(drop.state, drop.stack, saved)
             .or_else(|| crate::tanks::portable(drop.state, drop.stack, saved))
             .map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace);
     };
+    let secondary = storage.family == Family::Chest
+        && crate::double_chests::is_double(drop.state)
+        && crate::linked_storage::secondary_pair_shell(saved)
+        && moddedmc_api::block_output::require_non_player_split().is_ok();
+    if secondary
+        && crate::inventory::decode_stack(drop.stack)
+            .is_none_or(|s| crate::filters::item_id(&s) != Some(storage.id))
+    {
+        return NativeBlockLootResult::Keep;
+    }
     let decorated = wood::decorate_drop(drop.state, storage, drop.stack);
-    let named = names::decorate_item(decorated.as_deref().unwrap_or(drop.stack), saved);
+    let named = names::decorate_item(
+        storage.id,
+        decorated.as_deref().unwrap_or(drop.stack),
+        saved,
+    );
     let item = named.or(decorated);
     let item =
         crate::decoration::decorate_drop(item.as_deref().unwrap_or(drop.stack), saved).or(item);
-    let result = if has_portable_contents(storage, saved) {
+    if secondary {
+        return item.map_or(NativeBlockLootResult::Keep, NativeBlockLootResult::Replace);
+    }
+    let linked = crate::linked_storage::has_marker(saved);
+    let result = if linked && storage.family != Family::Shulker {
+        API.get()
+            .and_then(|api| {
+                api.stacks
+                    .portable_block_entity(item.as_deref().unwrap_or(drop.stack), saved)
+            })
+            .or(item)
+    } else if linked || has_portable_contents(storage, saved) {
+        // A linked Shulker carries its color and endpoint, not the shared bank.
         attach(storage, item.as_deref().unwrap_or(drop.stack), saved).or(item)
     } else {
         item
@@ -354,6 +523,7 @@ pub(crate) fn has_portable_contents(storage: &Storage, saved: &[u8]) -> bool {
             || fastnbt::from_bytes(saved).ok().is_some_and(|data| {
                 crate::locking::preserves_settings(&data)
                     || crate::sort_order::SortBy::preserves_settings(&data)
+                    || crate::memory::no_sort_slots(&data).next().is_some()
                     || crate::stack_upgrades::has_installed(&data)
                     || crate::upgrade_slots::count(storage, &data)
                         > crate::upgrade_slots::configured(storage)
@@ -373,11 +543,21 @@ fn box_item(storage: &Storage) -> Option<Vec<u8>> {
     .ok()
 }
 
+/// Native single chest loot after a linked secondary pair is split: preserve
+/// the physical shell's wood, name and decoration, but no endpoint or cargo.
+pub(crate) fn ordinary_shell(state: u32, saved: &[u8]) -> Option<Vec<u8>> {
+    let storage = storage(state)?;
+    let plain = box_item(storage)?;
+    let wood = wood::decorate_drop(state, storage, &plain).unwrap_or(plain);
+    let named = names::decorate_item(storage.id, &wood, saved).unwrap_or(wood);
+    Some(crate::decoration::decorate_drop(&named, saved).unwrap_or(named))
+}
+
 pub(crate) fn portable(storage: &Storage, saved: &[u8], state: u32) -> Option<Vec<u8>> {
     let item = box_item(storage)?;
     let decorated = wood::decorate_drop(state, storage, &item);
     let item = decorated.as_deref().unwrap_or(&item);
-    let named = names::decorate_item(item, saved);
+    let named = names::decorate_item(storage.id, item, saved);
     let item = named.as_deref().unwrap_or(item);
     let tinted = crate::decoration::decorate_drop(item, saved);
     attach(storage, tinted.as_deref().unwrap_or(item), saved)
@@ -404,7 +584,7 @@ fn clone_item(world: World<'_>, pos: Pos, state: u32, with_data: bool) -> CloneI
         }
         let base = box_item(storage)?;
         let decorated = wood::decorate_drop(state, storage, &base);
-        let named = names::decorate_item(decorated.as_deref().unwrap_or(&base), &saved);
+        let named = names::decorate_item(storage.id, decorated.as_deref().unwrap_or(&base), &saved);
         let item = named.or(decorated);
         let item =
             crate::decoration::decorate_drop(item.as_deref().unwrap_or(&base), &saved).or(item);

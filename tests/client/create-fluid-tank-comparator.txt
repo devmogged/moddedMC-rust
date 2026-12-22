@@ -1,0 +1,74 @@
+# Stock Survival: two paid Item Drain fills change real dust at both tanks.
+seed 12345
+area -5 98 -4 8 112 4
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -5 100 -4 8 112 4 minecraft:air
+cmd fill -5 99 -4 8 99 4 minecraft:smooth_stone
+cmd fill -2 104 -4 2 104 -2 minecraft:smooth_stone
+cmd setblock -1 102 -1 create:creative_motor[facing=east]
+cmd setblock 0 102 -1 create:shaft[axis=x,waterlogged=false]
+cmd setblock 1 102 -1 create:large_cogwheel[axis=x,waterlogged=false]
+cmd setblock 1 103 0 create:cogwheel[axis=x,waterlogged=false]
+cmd setblock 0 104 0 create:item_drain
+cmd setblock 1 104 0 create:mechanical_pump[facing=east,waterlogged=false]
+cmd setblock 2 104 0 create:fluid_tank
+cmd setblock 2 105 0 create:fluid_tank
+cmd fill 3 103 0 4 103 0 minecraft:smooth_stone
+cmd fill 2 104 1 2 104 2 minecraft:smooth_stone
+cmd setblock 3 104 0 minecraft:comparator[facing=west]
+cmd setblock 4 104 0 minecraft:redstone_wire
+cmd setblock 2 105 1 minecraft:comparator[facing=north]
+cmd setblock 2 105 2 minecraft:redstone_wire
+tick 20
+cmd kinetics -1 102 -1 0
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 0.5 105 -1.5
+client wait_chunks
+cmd execute if block 4 104 0 minecraft:redstone_wire[power=0] if block 2 105 2 minecraft:redstone_wire[power=0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+tick 10
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,104.8,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,104,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 5 use
+tick 10
+cmd clear TestClient minecraft:bucket 0
+expect Found 1 matching item
+cmd kinetics -1 102 -1 64
+tick 110
+cmd execute if block 4 104 0 minecraft:redstone_wire[power=1] if block 2 105 2 minecraft:redstone_wire[power=1] if data block 2 104 0 TankContent.Fluid{amount:1000}
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+tick 10
+client hotbar_select {"slot":1}
+client-step 5 use
+tick 10
+cmd clear TestClient minecraft:bucket 0
+expect Found 2 matching item
+tick 110
+cmd execute if block 4 104 0 minecraft:redstone_wire[power=2] if block 2 105 2 minecraft:redstone_wire[power=2] if data block 2 104 0 TankContent.Fluid{amount:2000} unless data block 0 104 0 Tanks[0].TankContent.Fluid
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 20
+cmd execute if block 4 104 0 minecraft:redstone_wire[power=2] if block 2 105 2 minecraft:redstone_wire[power=2] if data block 2 104 0 TankContent.Fluid{amount:2000}
+expect ^Test passed$
+cmd setblock 2 105 0 minecraft:air
+tick 20
+cmd execute if block 4 104 0 minecraft:redstone_wire[power=4] if block 2 105 2 minecraft:redstone_wire[power=0] if data block 2 104 0 TankContent.Fluid{amount:2000}
+expect ^Test passed$
+client assert_no_render_errors
+stop

@@ -4,7 +4,6 @@ use fastnbt::{ByteArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::SOUND_PLAYERS,
-    containers::LinkedItemEnd,
     content::World,
     effects::{self, Effects},
     entities::Entity,
@@ -15,11 +14,7 @@ use moddedmc_api::{
 };
 use std::collections::HashMap;
 
-use crate::{
-    OPERATIONS, RUNTIME,
-    inventory::{self, Credit},
-    stack::Stack,
-};
+use crate::{OPERATIONS, RUNTIME, inventory, stack::Stack};
 
 const ID: &str = "storagenetwork:collector_remote";
 const TOGGLE: &str = "storagenetwork:collector_toggle";
@@ -243,6 +238,7 @@ fn toggle(world: World<'_>, player: Entity<'_>) {
         } = find(&snapshot, &worn(hooks, world, player), ID)?;
         crate::decode_binding(&data)?;
         let mut fields: HashMap<String, Value> = fastnbt::from_bytes(&data).ok()?;
+        let previous = crate::remote::tooltip_lines(&item.id, Some(&item));
         let enabled = !enabled(&fields)?;
         fields.insert("Enabled".into(), Value::Byte(i8::from(enabled)));
         let data = ByteArray::new(
@@ -259,6 +255,7 @@ fn toggle(world: World<'_>, player: Entity<'_>) {
             return None;
         };
         custom.insert("moddedmc:data".into(), Value::ByteArray(data));
+        crate::remote::refresh_tooltip(&mut item, &previous)?;
         let replacement = item.with_count(item.count)?;
         let ok = held.replace(world, player, &raw, &replacement)?;
         if ok {
@@ -306,16 +303,7 @@ fn pickup(world: World<'_>, player: Entity<'_>, entity: Entity<'_>, raw: &[u8]) 
                     return false;
                 };
                 let amount = credit.count();
-                let target = match credit {
-                    Credit::Cradle(edit) => LinkedItemEnd::Content(edit.participant()),
-                    Credit::Native(slot) => LinkedItemEnd::Native {
-                        position: slot.position,
-                        state: slot.state,
-                        face: slot.face,
-                        slot: slot.slot,
-                        expected: slot.expected,
-                    },
-                };
+                let target = credit.destination();
                 if !api
                     .remote_items
                     .collect(world, entity, current, amount, storage, target)

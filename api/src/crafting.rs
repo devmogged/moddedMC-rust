@@ -180,6 +180,86 @@ pub struct Finished {
     pub remainders: Vec<(usize, Vec<u8>)>,
 }
 
+/// Input selection for an already matched recipe; payment and mutation stay with its owner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FinisherKind {
+    CarryUpgrade,
+    Recolor,
+    /// Required storage part in addition to exactly one declared storage source.
+    Storage(&'static str),
+    /// Enchantment and exact level; zero is a real released argument.
+    Book(&'static str, i64),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ReleasedFinisher {
+    pub recipe: &'static str,
+    pub sources: &'static [&'static str],
+    pub output: &'static str,
+    pub kind: FinisherKind,
+}
+
+/// Match an original exact item or a live item tag. A generated static item is
+/// never expanded through a synthetic replacement tag.
+pub fn matches_item_selector(
+    selector: &str,
+    item: &str,
+    in_tag: impl FnOnce(&str, &str) -> bool,
+) -> bool {
+    selector
+        .strip_prefix('#')
+        .map_or_else(|| selector == item, |tag| in_tag(tag, item))
+}
+
+impl ReleasedFinisher {
+    pub const fn new(
+        recipe: &'static str,
+        sources: &'static [&'static str],
+        output: &'static str,
+        kind: FinisherKind,
+    ) -> Self {
+        Self {
+            recipe,
+            sources,
+            output,
+            kind,
+        }
+    }
+
+    /// Match only the actual released primary item or live tag; never infer from the output ID.
+    pub fn accepts(self, item: &str, mut in_tag: impl FnMut(&str, &str) -> bool) -> bool {
+        self.sources
+            .iter()
+            .any(|source| matches_item_selector(source, item, &mut in_tag))
+    }
+}
+
+/// One lookup per matched craft, not a scan of every colored variant.
+pub struct ReleasedFinishers {
+    rows: &'static [ReleasedFinisher],
+    index: OnceLock<std::collections::HashMap<&'static str, &'static ReleasedFinisher>>,
+}
+
+impl ReleasedFinishers {
+    pub const fn new(rows: &'static [ReleasedFinisher]) -> Self {
+        Self {
+            rows,
+            index: OnceLock::new(),
+        }
+    }
+
+    pub fn ids(&self) -> impl Iterator<Item = &str> + '_ {
+        self.rows.iter().map(|row| row.recipe)
+    }
+
+    pub fn get(&self, recipe: &str) -> Option<&'static ReleasedFinisher> {
+        self.index
+            .get_or_init(|| self.rows.iter().map(|row| (row.recipe, row)).collect())
+            .get(recipe)
+            .copied()
+    }
+}
+
 /// Returns None to reject the match.
 pub type OnFinish = fn(&Finish<'_>) -> Option<Finished>;
 static ON_FINISH: OnceLock<OnFinish> = OnceLock::new();

@@ -4,33 +4,57 @@
     "create_new_age"
   ],
   "modules": {
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "728f5bde6d136350dd8f92c47bc3394ad477025dd38dc0ae8082317ba11081a9"
+      },
+      "sha256": "ce9b93c58e2374f4c0e86fe05efdf782ea63408f9bada7e6a76a08d0de5ef8ee"
+    },
     "machine": {
       "path": "src/release_machine_recipes.rs",
-      "rules": {
-        "machine-rules.json": "2bc3c291808cf590f65813ff895b751154dc2f2d3b71ab4c79e3e82f7329dcbc"
+      "resources": {
+        "resources/data/create_new_age/recipe/mixing/thorium.json": "ab6c61e970779b5f941c6dd2e82c2ee6b47fe9a571ae8c7ca4fa13b852f0a9e0"
       },
-      "sha256": "7d17bb4cce0a7396ec41aa840f3e010339ee57069c3cf5778f04ba299b13a51f"
+      "rules": {
+        "machine-rules.json": "4ffd875bae9c1fe65f547dd479454211ffefc6271ca2f1caec9273290cc1e821"
+      },
+      "sha256": "74ce256d2864ee869be69eba46fc11a760b6962436f03ad6292f4421530dd1fa"
+    },
+    "material": {
+      "path": "src/release_materials.rs",
+      "rules": {
+        "material-rules.json": "a9be590a79e3f7282dc8f049c6015643c9978605749e8ec59a84992ed8ee4fa8"
+      },
+      "sha256": "d573d61de02e7598203ce845d15fc9e67ad4494724e7f35053181d420bd12d15"
     },
     "models": {
       "path": "src/release_models.rs",
       "rules": {
-        "models-rules.json": "f2ba8cc509cf25fd66fa4d61fdee20afec7d23408297df8e2742eab54a8abf48"
+        "models-rules.json": "c8a9610d5e9c7aa9010985c52c4703a1af9d72d860ec61c05048173a1ab998dc"
       },
-      "sha256": "eb76b0003b6030f3a62ddbc5e7ac88cb144a26d4405fef68ed47697b9317d0ec"
+      "sha256": "d9527f8a502a5b5b1933d7a1325796d25ffddc0ac48944ba8dfd01c3655283dc"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "84de736aebf33df1b31c99066e4558ec3231e5bf575df0e5af20dd84c7eebb44"
+        "persisted-rules.json": "8153a3286d6acc2b14cde1343cc94e4b994c00cca42f3482da6fd6db3695a432"
       },
-      "sha256": "81a470ff5806711bccc52cde80efcdec81471e5a8992c8a4b0fc2d48b4d70a23"
+      "sha256": "28b5e03c56e459306024d75dc30d1c2f13ac342849311e87a5f6477c4b516cd4"
     },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "8e574a61c8a72f2ad5a9eb4c506857fe20238d999736c4c2ffe66a7c209de2bc"
+        "settings-rules.json": "9fa3ce284bcad2547396aadb687dbf75384a4c059f44e3ba1359e8a81717dc96"
       },
-      "sha256": "443abbf7f4134478e89574fcb345caf170446924cc80c84abb2727f9957e8f1a"
+      "sha256": "d7ddf8b5994fe75db1e4fcf1d4ba77f94a72d3f02ebb18823e6d78199fb61b52"
+    },
+    "stress": {
+      "path": "src/release_stress.rs",
+      "rules": {
+        "stress-rules.json": "f309a101f2f9c64594e1396b67d9b4cde5e98d05559cee4d8752bf3b30acf6f5"
+      },
+      "sha256": "b439be1e92cca10f4bff81527d90248cac28220f28108dcb2ffde323d7803c0c"
     }
   },
   "package": "create-new-age",

@@ -1,0 +1,128 @@
+# Both clicks are ordinary Survival actions. Exact markers distinguish three capacities plus
+# a retained hand, partial carried remainder and unused offhand, surviving a second boot.
+mods target/mods/storagenetwork.mmc
+start frozen
+await 20 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 150 1025
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1025 150 1025 run time query gametime
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1026 150 1026 storagenetwork:drawer[facing=north]
+cmd setblock 1026 150 1028 storagenetwork:cradle
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:62,components:{"minecraft:custom_data":{DrawerBatch:1}}},{Slot:1b,id:"minecraft:iron_ingot",count:62,components:{"minecraft:custom_data":{DrawerBatch:2}}},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd data merge block 1026 150 1026 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block 1026 150 1027 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027}}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 minecraft:barrel
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{DrawerBatch:1}}},{Slot:1b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{DrawerBatch:2}}},{Slot:2b,id:"minecraft:iron_ingot",count:62,components:{"minecraft:custom_data":{DrawerBatch:3}}},{Slot:3b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{DrawerBatch:4}}},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1029.5
+await 10 \[bot\] teleported to
+cmd clear tester
+# Initial-player control: the first durable inventory action is a true first
+# click on a fresh Drawer into the empty face of a newly installed barrel.
+cmd tp tester 1025.5 150 1025.5
+await 10 \[bot\] teleported to .*1025\.5.*1025\.5
+cmd setblock 1025 150 1027 storagenetwork:drawer[facing=north]
+cmd setblock 1026 150 1025 storagenetwork:storage_kabel[north=inventory]
+cmd setblock 1026 150 1024 minecraft:barrel
+cmd item replace entity tester hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={DrawerFresh:9}] 4
+await-cmd 8 ^Test passed$ && execute if block 1025 150 1027 storagenetwork:drawer[facing=north] if block 1026 150 1025 storagenetwork:storage_kabel[north=inventory] if data entity tester Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{DrawerFresh:9}}}] unless data block 1026 150 1024 Items[0]
+bot hotbar 0
+bot use 1025 150 1027 north
+await-cmd 8 following block data: "minecraft:gold_ingot"$ && data get block 1025 150 1027 storagenetwork_filter.patterns[0].id
+await-cmd 8 SSN_DRAWER_FRESH_USE_PAID && execute as tester unless data entity @s Inventory[{Slot:0b}] if data block 1026 150 1024 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{DrawerFresh:9}}}] run say SSN_DRAWER_FRESH_USE_PAID
+cmd setblock 1025 150 1027 minecraft:air
+cmd setblock 1026 150 1025 minecraft:air
+cmd setblock 1026 150 1024 minecraft:air
+cmd tp tester 1026.5 150 1029.5
+await 10 \[bot\] teleported to .*1026\.5.*1029\.5
+cmd item replace entity tester hotbar.0 with minecraft:blue_shulker_box[minecraft:container=[{slot:0,item:{id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{DrawerBatch:1}}}},{slot:1,item:{id:"minecraft:cobblestone",count:64}},{slot:2,item:{id:"minecraft:cobblestone",count:64}},{slot:3,item:{id:"minecraft:cobblestone",count:64}},{slot:4,item:{id:"minecraft:cobblestone",count:64}},{slot:5,item:{id:"minecraft:cobblestone",count:64}},{slot:6,item:{id:"minecraft:cobblestone",count:64}},{slot:7,item:{id:"minecraft:cobblestone",count:64}},{slot:8,item:{id:"minecraft:cobblestone",count:64}},{slot:9,item:{id:"minecraft:cobblestone",count:64}},{slot:10,item:{id:"minecraft:cobblestone",count:64}},{slot:11,item:{id:"minecraft:cobblestone",count:64}},{slot:12,item:{id:"minecraft:cobblestone",count:64}},{slot:13,item:{id:"minecraft:cobblestone",count:64}},{slot:14,item:{id:"minecraft:cobblestone",count:64}},{slot:15,item:{id:"minecraft:cobblestone",count:64}},{slot:16,item:{id:"minecraft:cobblestone",count:64}},{slot:17,item:{id:"minecraft:cobblestone",count:64}},{slot:18,item:{id:"minecraft:cobblestone",count:64}},{slot:19,item:{id:"minecraft:cobblestone",count:64}},{slot:20,item:{id:"minecraft:cobblestone",count:64}},{slot:21,item:{id:"minecraft:cobblestone",count:64}},{slot:22,item:{id:"minecraft:cobblestone",count:64}},{slot:23,item:{id:"minecraft:cobblestone",count:64}},{slot:24,item:{id:"minecraft:cobblestone",count:64}},{slot:25,item:{id:"minecraft:cobblestone",count:64}},{slot:26,item:{id:"minecraft:cobblestone",count:64}}]]
+bot hotbar 8
+bot use 1026 150 1028 south
+bot expect inventory-within 5 slot 54 minecraft:blue_shulker_box 1
+bot inventory-click 54 shift-left
+bot expect inventory-within 5 slot 3 minecraft:blue_shulker_box 1
+bot expect slot 54 minecraft:air 0
+bot inventory-close
+await-cmd 8 following block data: 63$ && data get block 1026 150 1028 holder[0].item.components."minecraft:container"[0].item.count
+cmd tick step 85
+wait 4.5
+await-cmd 8 The game time is 85 tick && time query gametime
+await-cmd 10 ^Test passed$ && execute in minecraft:the_nether if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+
+cmd tp tester 1026.5 150 1024.5
+await 10 \[bot\] teleported to .*1026\.5.*1024\.5
+cmd item replace entity tester hotbar.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerBatch:1}] 4
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={DrawerBatch:2}] 3
+cmd item replace entity tester inventory.0 with minecraft:iron_ingot[minecraft:custom_data={DrawerBatch:3}] 5
+cmd item replace entity tester hotbar.4 with minecraft:stick[minecraft:custom_data={DrawerBatch:7}] 6
+cmd item replace entity tester weapon.offhand with minecraft:iron_ingot[minecraft:custom_data={DrawerBatch:4}] 7
+bot hotbar 4
+bot use 1026 150 1026 north
+bot hotbar 0
+bot use 1026 150 1026 north
+# Wrong item did not arm. First matching click spends only its held stack across all three targets.
+await-cmd 8 SSN_DRAWER_ONLY_HELD && execute as tester unless data entity @s Inventory[{Slot:0b}] if data entity @s Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerBatch:2}}}] if data entity @s Inventory[{Slot:9b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{DrawerBatch:3}}}] run say SSN_DRAWER_ONLY_HELD
+await-cmd 8 following block data: 64$ && data get block 1028 150 1027 Items[{Slot:0b}].count
+await-cmd 8 following block data: 64$ && data get block 1026 150 1028 holder[0].item.components."minecraft:container"[0].item.count
+await-cmd 8 following block data: 64$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[{Slot:0b}].count
+
+# Eleven ticks is outside the gesture; the second marked held stack deposits but inventory.0 waits.
+cmd tick step 11
+wait 0.8
+await-cmd 8 The game time is 96 tick && time query gametime
+bot hotbar 1
+bot use 1026 150 1026 north
+await-cmd 8 SSN_DRAWER_ELEVEN_IS_SINGLE && execute as tester unless data entity @s Inventory[{Slot:1b}] if data entity @s Inventory[{Slot:9b,id:"minecraft:iron_ingot",count:5,components:{"minecraft:custom_data":{DrawerBatch:3}}}] run say SSN_DRAWER_ELEVEN_IS_SINGLE
+await-cmd 8 following block data: 64$ && data get block 1028 150 1027 Items[{Slot:1b}].count
+await-cmd 8 following block data: 64$ && execute in minecraft:the_nether run data get block 1028 150 1027 Items[{Slot:1b}].count
+
+# Ten ticks is eligible. The held stack is blocked; accept partial carried stacks across all three endpoints.
+cmd item replace block 1028 150 1027 container.2 with minecraft:iron_ingot[minecraft:custom_data={DrawerBatch:3}] 63
+cmd item replace block 1028 150 1027 container.3 with minecraft:iron_ingot[minecraft:custom_data={DrawerBatch:5}] 62
+cmd data modify block 1026 150 1028 holder[0].item.components."minecraft:container"[1].item set value {id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{DrawerBatch:3}}}
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={DrawerBatch:5}] 8
+cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={DrawerBatch:2}] 3
+cmd tick step 10
+wait 0.8
+await-cmd 8 The game time is 106 tick && time query gametime
+bot use 1026 150 1026 north
+await-cmd 8 SSN_DRAWER_TEN_SWEEPS && execute as tester if data entity @s Inventory[{Slot:9b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{DrawerBatch:3}}}] run say SSN_DRAWER_TEN_SWEEPS
+await-cmd 8 SSN_DRAWER_RETAINS && execute as tester if data entity @s Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerBatch:2}}}] if data entity @s Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{DrawerBatch:5}}}] if data entity @s Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{DrawerBatch:4}}}] if data entity @s Inventory[{Slot:4b,id:"minecraft:stick",count:6,components:{"minecraft:custom_data":{DrawerBatch:7}}}] run say SSN_DRAWER_RETAINS
+await-cmd 8 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:2b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{DrawerBatch:3}}}] if data block 1028 150 1027 Items[{Slot:3b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{DrawerBatch:5}}}]
+await-cmd 8 following block data: 64$ && data get block 1026 150 1028 holder[0].item.components."minecraft:container"[1].item.count
+await-cmd 8 ^Test passed$ && execute in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:2b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{DrawerBatch:3}}}] if data block 1028 150 1027 Items[{Slot:3b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{DrawerBatch:4}}}]
+bot quit
+stop
+start frozen
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 following block data: 64$ && data get block 1026 150 1028 holder[0].item.components."minecraft:container"[0].item.count
+await-cmd 30 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{DrawerBatch:1}}}] if data block 1028 150 1027 Items[{Slot:1b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{DrawerBatch:2}}}]
+await-cmd 30 ^Test passed$ && execute in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:2b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{DrawerBatch:3}}}] if data block 1028 150 1027 Items[{Slot:3b,id:"minecraft:iron_ingot",count:63,components:{"minecraft:custom_data":{DrawerBatch:4}}}]
+await-cmd 8 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:2b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{DrawerBatch:3}}}] if data block 1028 150 1027 Items[{Slot:3b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{DrawerBatch:5}}}]
+await-cmd 8 following block data: 64$ && data get block 1026 150 1028 holder[0].item.components."minecraft:container"[1].item.count
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 12 SSN_DRAWER_COLD_CUSTODY && execute as tester if data entity @s Inventory[{Slot:9b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{DrawerBatch:3}}}] if data entity @s Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerBatch:2}}}] if data entity @s Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{DrawerBatch:5}}}] if data entity @s Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{DrawerBatch:4}}}] if data entity @s Inventory[{Slot:4b,id:"minecraft:stick",count:6,components:{"minecraft:custom_data":{DrawerBatch:7}}}] run say SSN_DRAWER_COLD_CUSTODY
+# Let at least one released Receiver refresh run after both saved regions load.
+cmd tick step 30
+wait 1.8
+await-cmd 8 The game time is 136 tick && time query gametime
+# An explicit fresh offhand click is single-item-source use, not part of a bulk sweep.
+bot use 1026 150 1026 north off
+await-cmd 8 SSN_DRAWER_EXPLICIT_OFFHAND && execute as tester if data entity @s Inventory[{Slot:-106b,id:"minecraft:iron_ingot",count:6,components:{"minecraft:custom_data":{DrawerBatch:4}}}] if data entity @s Inventory[{Slot:1b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{DrawerBatch:2}}}] if data entity @s Inventory[{Slot:9b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{DrawerBatch:3}}}] run say SSN_DRAWER_EXPLICIT_OFFHAND
+await-cmd 8 ^Test passed$ && execute in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:3b,id:"minecraft:iron_ingot",count:64,components:{"minecraft:custom_data":{DrawerBatch:4}}}]
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

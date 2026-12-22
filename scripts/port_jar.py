@@ -19,9 +19,9 @@ import port_classfile
 import port_data_maps
 from port_crafting import CRAFT_MENUS
 import port_mechanical
-from port_basin import BASIN_TYPES, normalize as normalize_basin
+from port_basin import BASIN_TYPES, convert_fluid, normalize as normalize_basin, thermal_sources
 from port_cooking import STATIONS, station
-from port_depot import TYPES as DEPOT_TYPES, normalize as normalize_depot
+from port_depot import TYPES as DEPOT_TYPES, normalize as normalize_depot, normalize_assembly
 from port_processing import FAN_TYPES, GRIND_TYPES, normalize as normalize_processing
 
 # Read entries in memory, never run loader code or extract a ZIP tree.
@@ -37,7 +37,20 @@ VANILLA_RECIPES = {
     )
 } | set(STATIONS)
 CONDITIONS = {"conditions", "neoforge:conditions", "forge:conditions", "fabric:load_conditions"}
+LOAD_CONDITION_KEY = re.compile(r"[a-z0-9_.-]+:load_conditions")
 RESERVED = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?")
+
+
+def condition_fields(value):
+    """Keep opaque loader-extension keys visible without interpreting their values."""
+    return (value.keys() & CONDITIONS) | {
+        key for key in value if isinstance(key, str) and LOAD_CONDITION_KEY.fullmatch(key)
+    }
+
+
+def opaque_condition_reason(value):
+    fields = condition_fields(value) - CONDITIONS
+    return f"unsupported loader condition field: {min(fields)}" if fields else None
 
 
 def identifier(part):
@@ -154,7 +167,7 @@ def target_recipe(value, basin_bucket=None, *, inline_bucket=1000):
                 return {"tag": "minecraft:" + tag}
         return ingredient
 
-    if not isinstance(value, dict):
+    if not isinstance(value, dict) or opaque_condition_reason(value):
         return value
     kind = value.get("type")
     if isinstance(kind, str) and "minecraft:" + kind in VANILLA_RECIPES:
@@ -173,6 +186,15 @@ def target_recipe(value, basin_bucket=None, *, inline_bucket=1000):
         if kind == "minecraft:smithing_transform":
             value = {key: convert(v) if key in {"template", "base", "addition"} else v
                      for key, v in value.items()}
+    if kind == "create:sequenced_assembly":
+        return normalize_assembly(value, inline_bucket, CONDITIONS)
+    if kind == "createaddition:liquid_burning":
+        # The native burner selects by serializer, not path. Preserve loader
+        # conditions for reload; the virtual bucket is not the amount debited.
+        inputs = value.get("ingredients")
+        if not isinstance(inputs, list) or len(inputs) != 1:
+            raise ValueError("expected one sized fluid input")
+        return dict(value, ingredients=[convert_fluid(inputs[0], bucket=inline_bucket)])
     if isinstance(kind, str) and kind in BASIN_TYPES and not value.keys() & CONDITIONS:
         return normalize_basin(value, basin_bucket, inline_bucket=inline_bucket)
     if isinstance(kind, str) and kind in port_bottling.TYPES and not value.keys() & CONDITIONS:
@@ -222,7 +244,7 @@ def category(name):
 
 
 class Release:
-    def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True):
+    def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True, inventory_progression=False):
         self.source_path = Path(path)
         self.data = {}
         self.issues = {}
@@ -270,7 +292,12 @@ class Release:
                         try:
                             if kind_path[0] == "advancement":
                                 import port_unlocks
-                                target = port_unlocks.target(name, value) if port_unlocks.recipe_unlock(name, value) else value
+                                if port_unlocks.recipe_unlock(name, value):
+                                    target = port_unlocks.target(name, value)
+                                elif inventory_progression and port_unlocks.inventory_progress(name, value):
+                                    target = port_unlocks.progress_data(name, value)
+                                else:
+                                    target = value
                             elif kind_path[0] == "recipe":
                                 target = target_recipe(value, basin_bucket, inline_bucket=self.inline_bucket)
                             else:
@@ -281,6 +308,9 @@ class Release:
                         if target != value:
                             raw = (json.dumps(target, indent=2, ensure_ascii=False) + "\n").encode()
                             value, self.converted[name] = decode(raw, name)
+                    if kind_path[0] == "recipe" and isinstance(value, dict):
+                        if error := opaque_condition_reason(value):
+                            self.issues.setdefault(name, error)
                     self.data[name] = (value, raw)
                 self.hashes[kind, name] = digest
 
@@ -337,12 +367,18 @@ def extend_tag(path, source, local, previous=None):
     return additions
 
 
-def reason(name, value, recipe_types, maps=None):
+def reason(name, value, recipe_types, maps=None, *, inventory_progression=False):
     kind = name.split("/")[1]
     if kind == "data_maps":
         return port_data_maps.reason(value, (maps or {}).get(name))
     if kind == "advancement":
         import port_unlocks
+        if inventory_progression and port_unlocks.inventory_progress(name, value):
+            try:
+                port_unlocks.progress_data(name, value)
+            except ValueError as error:
+                return str(error)
+            return None
         if not port_unlocks.recipe_unlock(name, value):
             return "review advancement"
         try:
@@ -354,6 +390,8 @@ def reason(name, value, recipe_types, maps=None):
         return f"review {kind}"
     if not isinstance(value, dict):
         return "expected a JSON object"
+    if kind == "recipe" and (error := opaque_condition_reason(value)):
+        return error
     if value.keys() & CONDITIONS:
         return "loader conditions"
     if kind == "recipe":
@@ -421,7 +459,18 @@ def safe_path(path, *, directory=False):
     return path
 
 
-def plan(release, before, port, selected, recipe_types):
+def sibling_release_path(jar, name, digest):
+    """Resolve one explicit companion release file, never an ambient classpath."""
+    if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+()-]*\.jar", name)
+            or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)):
+        raise ValueError("invalid dependency release pin")
+    path = safe_path(Path(os.path.abspath(Path(jar).parent)) / name)
+    if not path.is_file() or path == Path(jar).resolve():
+        raise ValueError("missing separate pinned dependency " + name)
+    return path
+
+
+def plan(release, before, port, selected, recipe_types, *, inventory_progression=False):
     import port_unlocks
     local = local_data(port) if port else {}
     maps = port_data_maps.reviewed(port)
@@ -441,13 +490,13 @@ def plan(release, before, port, selected, recipe_types):
         elif current == new:
             state = (port_data_maps.reason(release.data[name][0], maps[name]) if name in maps else None) or "match"
         elif current and current == original and name in release.converted:
-            state = reason(name, release.data[name][0], recipe_types, maps) or "update"
+            state = reason(name, release.data[name][0], recipe_types, maps, inventory_progression=inventory_progression) or "update"
         elif current and current != old:
             state = "local edit"
         elif old and not current:
             state = "local omission"
         else:
-            state = reason(name, release.data[name][0], recipe_types, maps) or ("update" if current else "add")
+            state = reason(name, release.data[name][0], recipe_types, maps, inventory_progression=inventory_progression) or ("update" if current else "add")
         if state in ("add", "update", "match") and port_unlocks.recipe_unlock(name, release.data[name][0]):
             keys = port_unlocks.reward_paths(release.data[name][0])
             if any(key not in local and key not in selected_paths for key in keys):
@@ -456,9 +505,17 @@ def plan(release, before, port, selected, recipe_types):
                 for key in keys:
                     source = release.data.get(key, (None,))[0]
                     target = decode(safe_path(local[key]).read_bytes(), key)[0] if key in local else source
-                    if any(not isinstance(v, dict) or v.keys() & CONDITIONS for v in (source, target)):
+                    if any(not isinstance(v, dict) or condition_fields(v) for v in (source, target)):
                         state = "review conditional or external recipe reward"
                         break
+        if inventory_progression and state in ("add", "update", "match") and port_unlocks.inventory_progress(name, release.data[name][0]):
+            def available(key):
+                if key in selected_paths and key not in release.issues:
+                    return release.data.get(key, (None,))[0]
+                return None
+            def current_data(key):
+                return decode(safe_path(local[key]).read_bytes(), key)[0] if key in local else None
+            state = port_unlocks.progress_parent(name, release.data[name][0], available, current_data) or state
         yield {"path": name, "status": state}, local.get(name)
 
 
@@ -569,8 +626,12 @@ def summary(report):
 
 
 def run(args):
-    after = Release(args.jar, basin_bucket=args.basin_bucket)
-    before = Release(args.against, basin_bucket=args.basin_bucket) if args.against else None
+    if policy := getattr(args, "basin_thermal", None):
+        if policy.stat().st_size > 16_384:
+            raise ValueError("basin thermal provider policy exceeds 16 KiB")
+        args.basin_thermal_sources = thermal_sources(decode(policy.read_bytes(), policy)[0])
+    after = Release(args.jar, basin_bucket=args.basin_bucket, inventory_progression=args.inventory_progression)
+    before = Release(args.against, basin_bucket=args.basin_bucket, inventory_progression=args.inventory_progression) if args.against else None
     changes = list(after.changes(before))
     data = [entry["path"] for entry in changes if entry["kind"] == "data"]
     selected = set()
@@ -606,7 +667,7 @@ def run(args):
     elif args.port and not (args.port / "Cargo.toml").is_file():
         raise ValueError("expected a port with Cargo.toml (use --init for a new port)")
     blocked = bool(report["data"])
-    for row, local in plan(after, before, args.port, selected, set(args.recipe_type)):
+    for row, local in plan(after, before, args.port, selected, set(args.recipe_type), inventory_progression=args.inventory_progression):
         report["data"].append(row)
         name = row["path"]
         if args.extend_tags and local and row["status"] in {"local edit", "update"}:
@@ -699,6 +760,7 @@ def main(argv=None):
     parser.add_argument("--against", type=Path, help="previous JAR, limit work to its delta")
     parser.add_argument("--methods", action="store_true", help="compare Java methods with --against using JDK 25+")
     parser.add_argument("--port", type=Path, help="Rust crate, e.g. mods/easy-villagers")
+    parser.add_argument("--inventory-progression", action="store_true", help="adopt reviewed native inventory criteria and parent chains")
     parser.add_argument("--select", action="append", help="glob below data/ using singular names (repeatable)")
     parser.add_argument("--extend-tags", action="store_true", help="append reviewed missing tag members, keeping local additions")
     parser.add_argument("--compat-tags", nargs=2, type=Path, metavar=("CURRENT_JAR", "RESULTS"),
@@ -715,6 +777,8 @@ def main(argv=None):
     action.add_argument("--craft", type=Path, help="generate a server scenario from selected crafting recipes")
     parser.add_argument("--craft-debit", action="store_true",
                         help="also verify consumed inputs and returned containers in a Survival crafting table")
+    parser.add_argument("--craft-missing", metavar="ITEM",
+                        help="omit one matching vanilla ingredient from an isolated Survival table grid")
     parser.add_argument("--craft-remainder", action="append", default=[], metavar="ITEM=ITEM|none",
                         help="reviewed per-item crafting remainder for --craft-debit")
     action.add_argument("--stonecut", type=Path, help="check visible stonecutter choices and Survival outputs")
@@ -722,6 +786,8 @@ def main(argv=None):
     action.add_argument("--cook", type=Path, help="check cooking time, consumption and outputs in ticking stations")
     action.add_argument("--pot", type=Path, help="check cooking time, consumption and output in Farmer's Delight pots")
     action.add_argument("--board", type=Path, help="check cutting board tools, ingredient debit, wear and outputs")
+    parser.add_argument("--board-random", action="store_true",
+                        help="also sample mixed guaranteed and single-item chance outputs with --board")
     action.add_argument("--basin", type=Path, help="check powered Create mixing and compacting recipes")
     action.add_argument("--bottling", type=Path, help="check Create spout and item drain transfers")
     action.add_argument("--grind", type=Path, help="check powered Create millstones and crushing wheels")
@@ -746,14 +812,20 @@ def main(argv=None):
     parser.add_argument("--ingredient-tags", type=Path, metavar="JAR",
                         help="exercise direct alternatives and loader tag members in --craft scenarios")
     parser.add_argument("--fluid", action="append", default=[], help="basin fluid tag example, e.g. c:milk=minecraft:milk")
+    parser.add_argument("--basin-thermal", type=Path, metavar="JSON",
+                        help="reviewed cooled/frozen block states for --basin checks")
     parser.add_argument("--item-alias", action="append", default=[], help="stonecutting or cooking test input only, old:id=new:id")
     args = parser.parse_args(argv)
     if args.methods and not args.against:
         parser.error("--methods requires --against")
     scenario = (args.craft or args.stonecut or args.smith or args.cook or args.basin or args.grind
                 or args.bottling or args.fan or args.depot or args.apply_block or args.mechanical or args.pot or args.board)
+    if args.board_random and not args.board:
+        parser.error("--board-random requires --board")
     if args.shared_state is not None and not args.apply_block:
         parser.error("--shared-state requires --apply-block")
+    if args.inventory_progression and (not args.port or not args.select or args.init or scenario or args.wear):
+        parser.error("--inventory-progression requires --port and --select without another generator")
     if args.extend_tags and (not args.port or not args.select or args.init or scenario or args.wear):
         parser.error("--extend-tags needs --select and an existing --port, without scenarios")
     if args.compat_tags and (not args.port or args.against or args.extend_tags or args.init or scenario or args.wear):
@@ -781,6 +853,8 @@ def main(argv=None):
         parser.error("--craft-at requires --craft without --polymorph or --retry-failed")
     if args.craft_debit and (not args.craft or args.craft_at or args.retry_failed):
         parser.error("--craft-debit requires --craft at a vanilla table without --retry-failed")
+    if args.craft_missing and (not args.craft or args.craft_at or args.polymorph or args.retry_failed):
+        parser.error("--craft-missing requires --craft at a vanilla table without --polymorph or --retry-failed")
     if args.craft_remainder and not args.craft_debit:
         parser.error("--craft-remainder requires --craft-debit")
     if not args.craft and (args.retry_failed or args.ingredient_tags):
@@ -789,6 +863,8 @@ def main(argv=None):
         parser.error("--item-alias requires --stonecut or --cook")
     if args.fluid and not (args.basin or args.bottling):
         parser.error("--fluid requires --basin or --bottling")
+    if args.basin_thermal and not args.basin:
+        parser.error("--basin-thermal requires --basin")
     try:
         return run(args)
     except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as error:

@@ -1,17 +1,89 @@
 //! Create 6.0.10's SeatBlock and SeatEntity.
+use std::sync::{LazyLock, OnceLock};
 
 use moddedmc_api::{
-    Pos, RegistrationError, Registry,
-    abi::{CARRIER_SEAT, ENTITY_PASSENGER},
+    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    abi::{CARRIER_SEAT, CollisionBox, CollisionContext, ENTITY_PASSENGER},
+    block_physics::{self, BlockPhysics, StateLanding},
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
-    entities::{ENTITY_LIVING, ENTITY_PLAYER, Entity},
+    entities::{ENTITY_LIVING, ENTITY_PLAYER, EntitiesExtension, Entity},
     interaction::{BlockUseResult, UseBlock},
+    mobs::{self, MonsterCategory},
 };
 
 use crate::{CONTENT, ENTITIES, StateIds, TAGS};
 
 const KEY: &str = "create:seat";
 const TRAIN_KEY: &str = "create:train_seat";
+
+const DEFAULT_SEAT_HOSTILE_MOBS: bool = true;
+
+struct LandingHost {
+    physics: BlockPhysics,
+    landing: StateLanding,
+    monsters: MonsterCategory,
+}
+
+static LANDING: OnceLock<LandingHost> = OnceLock::new();
+
+pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    moddedmc_api::entities::require()?.require_extension(EntitiesExtension::SimulatedPlayer)?;
+    let physics = block_physics::require()?;
+    physics.require_land()?;
+    physics.require_landing_bounce()?;
+    let _ = LANDING.set(LandingHost {
+        physics,
+        landing: block_physics::require_state_landing()?,
+        monsters: mobs::require_monster_category()?,
+    });
+    Ok(())
+}
+
+fn configured_hostile_seating(source: &str) -> Result<bool, toml::de::Error> {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Server {
+        logistics: Logistics,
+    }
+
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default, rename_all = "camelCase")]
+    struct Logistics {
+        seat_hostile_mobs: Option<bool>,
+    }
+
+    let settings = toml::from_str::<Server>(source)?;
+    Ok(settings
+        .logistics
+        .seat_hostile_mobs
+        .unwrap_or(DEFAULT_SEAT_HOSTILE_MOBS))
+}
+
+fn can_pick_up(mob: Entity<'_>) -> bool {
+    static HOSTILE: LazyLock<bool> = LazyLock::new(|| {
+        configured_hostile_seating(crate::server_settings::source()).unwrap_or_else(|error| {
+            moddedmc_api::warn(&format!("Create: cannot parse seat settings: {error}"));
+            DEFAULT_SEAT_HOSTILE_MOBS
+        })
+    });
+    if !mob
+        .view()
+        .is_some_and(|view| view.kind & (ENTITY_PLAYER | ENTITY_LIVING) == ENTITY_LIVING)
+    {
+        return false;
+    }
+    let kind = mob.registry_id();
+    if matches!(kind, "shulker" | "minecraft:shulker") {
+        return false;
+    }
+    !TAGS
+        .get()
+        .is_some_and(|tags| tags.contains("entity_type", "create:ignore_seat", kind))
+        && (*HOSTILE
+            || LANDING
+                .get()
+                .is_some_and(|host| !host.monsters.contains(mob)))
+}
 
 #[derive(serde::Deserialize, serde::Serialize)]
 struct TrainSeatTag {
@@ -68,8 +140,35 @@ const IDS: [&str; 16] = [
 ];
 const RIDING_HEIGHT: f64 = 1.0 / 16.0;
 const TAG: &[u8] = &[10, 0, 0, 0];
+const OTHER_HEIGHT: i16 = 6;
+const PLAYER_COLLISION: [CollisionBox; 1] = [seat_box(3)];
+
+const fn seat_box(height: i16) -> CollisionBox {
+    CollisionBox {
+        min: [0.0; 3],
+        max: [1.0, height as f64 / 16.0, 1.0],
+    }
+}
+
+unsafe extern "C" fn move_collision(
+    context: *const CollisionContext,
+    out: *mut CollisionBox,
+    capacity: usize,
+) -> usize {
+    // SAFETY: the host lends the entity context for the duration of the query.
+    if !unsafe { context.as_ref() }.is_some_and(|query| query.is_player)
+        || out.is_null()
+        || capacity == 0
+    {
+        return usize::MAX;
+    }
+    // SAFETY: the host supplied at least one writable slot.
+    unsafe { out.write(PLAYER_COLLISION[0]) };
+    1
+}
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let host = LANDING.get().ok_or(RegistrationError::InvalidDefinition)?;
     for (index, color) in COLORS.into_iter().enumerate() {
         let name = color
             .split('_')
@@ -91,10 +190,9 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             x: 0,
             y: 0,
             orientation: [0.0, 0.0, 0.0, 1.0],
-            // The host has one shape, used here for the default non-player context.
             shape: &[ShapeBox {
                 min: [0, 0, 0],
-                max: [16, 6, 16],
+                max: [16, OTHER_HEIGHT, 16],
             }],
         });
         content.add_block(
@@ -108,8 +206,28 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             Some(crate::placed_state),
         )?;
+        let id = IDS[index];
+        for state in &states {
+            let selector = format!("{id}[{}]", state.properties);
+            // Selection is higher than either of the movement shapes in AllShapes.
+            content.set_state_shapes(
+                registry,
+                &selector,
+                &[seat_box(OTHER_HEIGHT)],
+                &[seat_box(8)],
+                Some(move_collision),
+            )?;
+            if content.client_player_collision_available() {
+                content.set_client_player_collision(registry, &selector, &PLAYER_COLLISION)?;
+            }
+            // SeatBlock halves distance before the vanilla safe-fall threshold.
+            host.landing.set(registry, &selector, 0.5, 1.0)?;
+        }
+        let rebound = f64::from(0.66_f32);
+        host.physics
+            .set_landing_bounce(registry, id, rebound, rebound * 0.8)?;
     }
-    Ok(())
+    host.physics.on_land(registry, &IDS, on_landed)
 }
 
 pub fn placed_state(args: Placement<'_>, id: &str) -> Option<u32> {
@@ -195,6 +313,27 @@ fn passenger(world: World<'_>, position: [f64; 3], carrier: i32) -> Option<(i32,
         })
 }
 
+/// Check the actual non-player rider, not a nearby prospective conductor.
+/// Missing or partly restored entity relationships are not an empty berth.
+pub(crate) fn observe_train_conductor(world: World<'_>, carrier: i32) -> Option<bool> {
+    let entities = ENTITIES.get()?;
+    let mobs = moddedmc_api::mobs::require().ok()?;
+    let riders = entities.with_entity(world, carrier, |seat| {
+        is_train_carrier(seat).then(|| mobs.passengers(seat))
+    })??;
+    let mut staffed = false;
+    for id in riders {
+        let conductor = entities.with_entity(world, id, |rider| {
+            if rider.vehicle() != Some(carrier) {
+                return None;
+            }
+            rider.view().map(|info| info.kind & ENTITY_PLAYER == 0)
+        })??;
+        staffed |= conductor;
+    }
+    Some(staffed)
+}
+
 /// Preserve the physical carrier of either a player or a mob during assembly.
 pub(crate) fn mounted_carrier(world: World<'_>, pos: Pos) -> Option<[u8; 16]> {
     let entities = ENTITIES.get()?;
@@ -216,6 +355,7 @@ pub(crate) fn board_train(
     position: [f64; 3],
     player: i32,
     saved: Option<i32>,
+    leashed_only: bool,
 ) -> Option<[u8; 16]> {
     let entities = ENTITIES.get()?;
     let mobs = moddedmc_api::mobs::require().ok()?;
@@ -230,6 +370,10 @@ pub(crate) fn board_train(
         {
             return None;
         }
+        let rider = leashed_passenger(world, player);
+        if leashed_only && rider.is_none() {
+            return None;
+        }
         if let Some(id) = saved {
             let uuid = entities.with_entity(world, id, |entity| {
                 is_train_carrier(entity)
@@ -242,9 +386,23 @@ pub(crate) fn board_train(
                 }
                 entities.with_entity(world, rider, |rider| rider.stop_riding());
             }
-            return player.start_riding(id, true).then_some(uuid);
+            let mounted = rider.map_or_else(
+                || player.start_riding(id, true),
+                |rider| {
+                    entities.with_entity(world, rider, |mob| mob.start_riding(id, true))
+                        == Some(true)
+                },
+            );
+            return mounted.then_some(uuid);
         }
-        let id = sit_down(world, position, player)?;
+        let id = rider.map_or_else(
+            || sit_down(world, position, player),
+            |rider| {
+                entities
+                    .with_entity(world, rider, |mob| sit_down(world, position, mob))
+                    .flatten()
+            },
+        )?;
         let uuid = entities
             .with_entity(world, id, |entity| {
                 let uuid = mobs.uuid(entity)?;
@@ -252,7 +410,11 @@ pub(crate) fn board_train(
             })
             .flatten();
         if uuid.is_none() {
-            player.stop_riding();
+            if let Some(rider) = rider {
+                entities.with_entity(world, rider, |mob| mob.stop_riding());
+            } else {
+                player.stop_riding();
+            }
             entities.with_entity(world, id, |entity| entity.discard());
         }
         uuid
@@ -319,11 +481,36 @@ struct ItemId {
     id: String,
 }
 
+/// SeatBlock.getLeashed shares the same eligibility as a fallen mob.
+/// Read the host's actual leash holder; proximity or merely holding a lead
+/// does not authorize moving a mob.
+pub(crate) fn leashed_passenger(world: World<'_>, player: Entity<'_>) -> Option<i32> {
+    let entities = ENTITIES.get()?;
+    let mobs = moddedmc_api::mobs::require().ok()?;
+    let body = player.body()?;
+    entities
+        .entities_matching(
+            world,
+            body.min.map(|n| n - 10.0),
+            body.max.map(|n| n + 10.0),
+            player.id(),
+            0,
+        )
+        .into_iter()
+        .find(|&id| {
+            entities.with_entity(world, id, |mob| {
+                can_pick_up(mob)
+                    && mobs.health(mob).is_some_and(|(health, _)| health > 0.0)
+                    && mobs.leash_holder(mob) == Some(player.id())
+            }) == Some(true)
+        })
+}
+
 pub fn use_item_on(context: &UseBlock<'_>, selector: &str) -> BlockUseResult {
     let Some(player) = context.player else {
         return BlockUseResult::Pass;
     };
-    if context.sneaking {
+    if context.sneaking || player.is_simulated_player() {
         return BlockUseResult::TryEmptyHand;
     }
     let item = context
@@ -378,32 +565,29 @@ pub fn use_item_on(context: &UseBlock<'_>, selector: &str) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
-    if sit_down(world, pos, player).is_some() {
+    let seated = leashed_passenger(world, player).map_or_else(
+        || sit_down(world, pos, player).is_some(),
+        |rider| {
+            ENTITIES.get().is_some_and(|entities| {
+                entities.with_entity(world, rider, |mob| sit_down(world, pos, mob).is_some())
+                    == Some(true)
+            })
+        },
+    );
+    if seated {
         BlockUseResult::Success
     } else {
         BlockUseResult::Fail
     }
 }
 
-pub fn on_landed(world: World<'_>, pos: Pos, entity: Entity<'_>) {
-    let kind = entity.type_id();
+fn on_landed(world: World<'_>, pos: Pos, _state: u32, entity: Entity<'_>, _distance: f64) {
     if entity.vehicle().is_some()
-        || kind == "shulker"
-        || !entity.view().is_some_and(|view| {
-            view.kind & (ENTITY_PLAYER | ENTITY_LIVING) == ENTITY_LIVING
-                && view.motion[1] < 0.0
-                && view.position[1].floor() as i32 == pos.y
-        })
+        || !can_pick_up(entity)
+        || !entity
+            .view()
+            .is_some_and(|view| view.position[1].floor() as i32 == pos.y)
     {
-        return;
-    }
-    if TAGS.get().is_some_and(|tags| {
-        tags.contains(
-            "entity_type",
-            "create:ignore_seat",
-            &format!("minecraft:{kind}"),
-        )
-    }) {
         return;
     }
     let position = position(pos);
@@ -435,5 +619,19 @@ pub fn event(world: World<'_>, ids: &StateIds, event: &ContentEvent) {
                 seat.discard();
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::configured_hostile_seating;
+
+    #[test]
+    fn hostile_seat_setting_uses_the_release_section_and_default() {
+        assert!(configured_hostile_seating("").unwrap());
+        assert!(configured_hostile_seating("[trains]\nseatHostileMobs = false").unwrap());
+        assert!(!configured_hostile_seating("[logistics]\nseatHostileMobs = false").unwrap());
+        assert!(configured_hostile_seating("[logistics]\nseatHostileMobs = true").unwrap());
+        assert!(configured_hostile_seating("[logistics]\nseatHostileMobs = 'false'").is_err());
     }
 }

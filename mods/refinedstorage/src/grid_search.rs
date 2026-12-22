@@ -7,12 +7,35 @@ mod query;
 use super::{
     Control, NEXT, Network, OPERATIONS, PREVIOUS, Player, REQUEST, RUNTIME, Request, Runtime,
     SESSIONS, Stack, World, blocks, craftable, current_block, decorated, disk, fluid_storage,
-    graph, grid_preferences::Preferences, indicator, matrix, matrix_menu, monitor, same_view,
+    grid_preferences::Preferences, indicator, matrix, matrix_menu, monitor, same_view,
     security_manager, stack, storage_policy, visible_stacks,
 };
 use moddedmc_api::native_screen;
 use query::{Field, Query};
 use std::{collections::HashMap, sync::Arc};
+
+/// Extra digital providers on the remote wire of an ordinary block Grid.
+#[derive(Clone, Copy)]
+pub(super) enum StockScope {
+    Local,
+    Source,
+    Receiver(crate::bridge::WiredGrid),
+}
+
+impl StockScope {
+    fn targets(
+        self,
+        api: Runtime,
+        world: World<'_>,
+        net: &Network,
+    ) -> Option<Vec<crate::bridge::OutboundTarget>> {
+        match self {
+            Self::Local => Some(Vec::new()),
+            Self::Source => crate::bridge::outbound_targets(api, world, net),
+            Self::Receiver(link) => link.receiver_targets(api),
+        }
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct Grid {
@@ -20,6 +43,7 @@ pub(super) struct Grid {
     visible: Arc<[Request]>,
     start: usize,
     capacity: usize,
+    scope: StockScope,
     pub query: String,
 }
 
@@ -28,6 +52,7 @@ impl Grid {
         preferences: Preferences,
         start: usize,
         capacity: usize,
+        scope: StockScope,
         controls: &mut Vec<Control>,
     ) -> Self {
         // Managed controls stay installed through edits, even across an empty result.
@@ -48,6 +73,7 @@ impl Grid {
             visible: Arc::from([]),
             start,
             capacity,
+            scope,
             query: String::new(),
         }
     }
@@ -68,7 +94,9 @@ impl Grid {
         page: &mut usize,
         slots: &mut [Option<Vec<u8>>],
     ) {
-        if let Some(requests) = resources(api, world, net, self.preferences, &self.query) {
+        if let Some(requests) =
+            resources(api, world, net, self.preferences, &self.query, self.scope)
+        {
             let query = std::mem::take(&mut self.query);
             self.draw(requests, &query, page, slots);
         }
@@ -119,8 +147,24 @@ pub(super) fn resources(
     net: &Network,
     preferences: Preferences,
     input: &str,
+    scope: StockScope,
 ) -> Option<Vec<Request>> {
-    let stacks = visible_stacks(api, world, net)?;
+    let mut stacks = visible_stacks(api, world, net)?;
+    let mut history = Vec::new();
+    for remote in scope.targets(api, world, net)? {
+        remote.link.observe(|source| {
+            for record in remote.target.records(source)? {
+                if stacks.len() >= 5000 {
+                    return None;
+                }
+                stacks.push((record.sample, record.count));
+            }
+            if preferences.sort == stack::Sort::LastModified {
+                history.extend(remote.target.tracked(source)?);
+            }
+            Some(())
+        })??;
+    }
     let mut requests = stack::aggregate_counts(stacks);
     // The Grid also lists what the network's patterns make, stored or not.
     let craftable = craftable(api, world, net);
@@ -146,7 +190,6 @@ pub(super) fn resources(
         )
     });
     filter_items(api, &mut requests, input);
-    let mut history = Vec::new();
     if preferences.sort == stack::Sort::LastModified {
         for target in storage_policy::targets(api, world, net, true)? {
             history.extend(target.tracked(world)?);
@@ -342,10 +385,26 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
     let Some(grid) = session.grid.as_mut() else {
         return;
     };
-    let Ok(net) = graph(api, world, session.site) else {
-        return;
-    };
-    let Some(requests) = resources(api, world, &net, grid.preferences, text) else {
+    let Some(requests) = crate::with_grid_network(
+        api,
+        world,
+        session.site,
+        session.wired_grid,
+        |source, net| {
+            if session.wired_grid.is_some()
+                && !security_manager::allowed(
+                    api,
+                    source,
+                    net.controller,
+                    player,
+                    security_manager::Permission::Open,
+                )
+            {
+                return None;
+            }
+            resources(api, source, net, grid.preferences, text, grid.scope)
+        },
+    ) else {
         return;
     };
     session.page = 0;

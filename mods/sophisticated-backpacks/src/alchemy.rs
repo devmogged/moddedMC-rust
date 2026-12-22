@@ -3,6 +3,7 @@ use super::*;
 use filters::Native;
 use moddedmc_api::stacks::PotionEffect;
 use player_upgrades::{Condition, LivingState, PotionMatch};
+use sophisticated_consumable_data::{ConsumeEffect, first_effect};
 
 const ID: &str = "sophisticatedbackpacks:alchemy_upgrade";
 const ADVANCED: &str = "sophisticatedbackpacks:advanced_alchemy_upgrade";
@@ -160,6 +161,48 @@ pub(super) fn filter_page(slot: usize, start: usize) -> u8 {
     } else {
         EXTRA_PAGE + ((start / PAGE_SLOTS - 1) * usize::from(MAX_UPGRADES) + slot) as u8
     }
+}
+
+/// Page turns keep the same physical upgrade slot; the open path additionally
+/// checks the actual installed wrapper and its configured filter count.
+pub(super) fn turn_page(page: u8, slot: usize, tag: u64) -> Option<u8> {
+    let start = page_start(page);
+    let next = match tag {
+        PREVIOUS => start.checked_sub(PAGE_SLOTS)?,
+        NEXT => start
+            .checked_add(PAGE_SLOTS)
+            .filter(|v| *v < MAX_FILTER_SLOTS)?,
+        _ => return None,
+    };
+    Some(filter_page(slot, next))
+}
+
+pub(super) fn worn_rule_control(page: u8, tag: u64) -> bool {
+    if matches!(tag, MATCH_ALL | MATCH_DURATION | MATCH_AMPLIFIER) {
+        return true;
+    }
+    let start = page_start(page) as u64;
+    [CONDITION, LOWER_HEALTH, RAISE_HEALTH]
+        .into_iter()
+        .any(|base| {
+            let end = (start + PAGE_SLOTS as u64).min(MAX_FILTER_SLOTS as u64);
+            (base + start..base + end).contains(&tag)
+        })
+}
+
+/// A ghost edit refreshes without closing the screen or returning its cursor.
+/// Keep the binding for each possible rule position stable through that edit.
+/// Only present controls receive icons; edit() rejects empty rules or a health
+/// adjustment on anything but Hurt.
+pub(super) fn rule_bindings(count: usize, start: usize) -> impl Iterator<Item = (u8, u64)> {
+    (start..count.min(start + PAGE_SLOTS)).flat_map(move |index| {
+        let local = (index - start) as u8;
+        [
+            (9 + local, CONDITION + index as u64),
+            (18 + local, LOWER_HEALTH + index as u64),
+            (27 + local, RAISE_HEALTH + index as u64),
+        ]
+    })
 }
 
 pub(super) fn set_template(
@@ -368,7 +411,7 @@ pub(super) fn edit(filter: &mut filters::Filter, tag: u64, placed: bool, advance
 #[derive(Clone, Copy)]
 enum Carrier {
     Held(Owner),
-    Placed([i32; 3]),
+    Placed(placed_transfer::Session),
 }
 
 struct Drink {
@@ -420,7 +463,7 @@ enum Kind {
 
 impl Kind {
     fn of(raw: &[u8]) -> Option<Self> {
-        if !processing::safe_stack(raw) {
+        if !processing::alchemy_stack(raw) {
             return None;
         }
         match item_id(raw)?.as_str() {
@@ -434,40 +477,27 @@ impl Kind {
     }
 }
 
-enum ConsumableFilter {
-    Apply(Vec<PotionEffect>),
-    Remove(Vec<String>),
-    RemoveTag(String),
-    Clear,
-    WorldAction,
-}
+struct ConsumableFilter(ConsumeEffect);
 
 impl ConsumableFilter {
     fn condition(&self) -> Condition {
-        match self {
-            Self::Apply(effects) => Rule::for_potion(effects).condition,
-            Self::Remove(_) | Self::RemoveTag(_) | Self::Clear => Condition::NegativeEffect,
-            Self::WorldAction => Condition::Never,
+        match &self.0 {
+            ConsumeEffect::Apply(effects) => Rule::for_potion(effects).condition,
+            ConsumeEffect::Remove(_) | ConsumeEffect::RemoveTag(_) | ConsumeEffect::Clear => {
+                Condition::NegativeEffect
+            }
+            ConsumeEffect::WorldAction => Condition::Never,
         }
     }
 
     fn applies(&self, host: &Host, entity: Entity<'_>, matching: PotionMatch) -> Option<bool> {
-        match self {
-            Self::Apply(effects) => {
+        match &self.0 {
+            ConsumeEffect::Apply(effects) => {
                 Some(matching.should_apply(effects, &active_effects(host, entity, effects)?))
             }
-            Self::Clear | Self::WorldAction => Some(true),
-            Self::RemoveTag(tag) => Some(host.effects.active_effects(entity)?.iter().any(
-                |(_, effect)| host.effects.status_effect_in_tag(entity, effect, tag) == Some(true),
-            )),
-            Self::Remove(ids) => {
-                let active = host.effects.active_effects(entity)?;
-                let present = |id: &String| active.iter().any(|(_, effect)| effect == id);
-                Some(if matching.all {
-                    ids.iter().all(present)
-                } else {
-                    ids.iter().any(present)
-                })
+            ConsumeEffect::Clear | ConsumeEffect::WorldAction => Some(true),
+            ConsumeEffect::Remove(_) | ConsumeEffect::RemoveTag(_) => {
+                sophisticated_consumable_data::removal_applies(&self.0, entity, matching.all)
             }
         }
     }
@@ -475,73 +505,7 @@ impl ConsumableFilter {
 
 fn consumable_filter(host: &Host, stack: &[u8]) -> Option<ConsumableFilter> {
     let raw = host.stacks.component(stack, "minecraft:consumable")?;
-    let nbt: HashMap<String, Value> = fastnbt::from_bytes(&raw).ok()?;
-    let Value::Compound(value) = nbt.get("value")? else {
-        return None;
-    };
-    let Value::List(effects) = value.get("on_consume_effects")? else {
-        return None;
-    };
-    for effect in effects {
-        let Value::Compound(effect) = effect else {
-            continue;
-        };
-        let Some(Value::String(kind)) = effect.get("type") else {
-            continue;
-        };
-        match kind.trim_start_matches("minecraft:") {
-            "clear_all_effects" => return Some(ConsumableFilter::Clear),
-            "teleport_randomly" => return Some(ConsumableFilter::WorldAction),
-            "remove_effects" => {
-                let ids = match effect.get("effects")? {
-                    Value::String(id) => {
-                        if let Some(tag) = id.strip_prefix('#') {
-                            return Some(ConsumableFilter::RemoveTag(tag.to_owned()));
-                        }
-                        vec![id.clone()]
-                    }
-                    Value::List(entries) => entries
-                        .iter()
-                        .filter_map(|id| match id {
-                            Value::String(id) => Some(id.clone()),
-                            _ => None,
-                        })
-                        .collect(),
-                    _ => return None,
-                };
-                return Some(ConsumableFilter::Remove(ids));
-            }
-            "apply_effects" => {
-                let Value::List(entries) = effect.get("effects")? else {
-                    return None;
-                };
-                let effects = entries
-                    .iter()
-                    .filter_map(|entry| {
-                        let Value::Compound(effect) = entry else {
-                            return None;
-                        };
-                        let Value::String(id) = effect.get("id")? else {
-                            return None;
-                        };
-                        let amplifier = match effect.get("amplifier") {
-                            Some(Value::Int(value)) => u8::try_from(*value).ok()?,
-                            Some(Value::Byte(value)) => *value as u8,
-                            _ => 0,
-                        };
-                        Some(PotionEffect {
-                            id: id.clone(),
-                            amplifier,
-                            duration: 0,
-                        })
-                    })
-                    .collect();
-                return Some(ConsumableFilter::Apply(effects));
-            }
-            _ => {}
-        }
-    }
-    None
+    first_effect(&raw, true).map(ConsumableFilter)
 }
 
 fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
@@ -554,7 +518,7 @@ fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
     {
         return None;
     }
-    let activity = entity.player_activity().unwrap_or_default();
+    let activity = sophisticated_consumable_data::living_activity(entity);
     Some(LivingState {
         health,
         max_health,
@@ -563,7 +527,6 @@ fn living_state(host: &Host, entity: Entity<'_>) -> Option<LivingState> {
         on_fire: activity.burning,
         mining: activity.mining,
         sprinting: activity.sprinting,
-        // shortcut: non-player burning and sprinting need a generic entity query.
         ..Default::default()
     })
 }
@@ -785,9 +748,6 @@ fn admit_exchange(bag: &Bag, slot: usize, remainder: &[u8], host: &Host) -> Opti
 
 pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now: u64) {
     let Some(host) = HOST.get() else { return };
-    if closed_root(host, entity, id) != Some(true) {
-        return;
-    }
     let Some(owner) = Owner::capture(entity) else {
         return;
     };
@@ -797,7 +757,7 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     let Some(store) = read_shared(world) else {
         return;
     };
-    if store.root_lockout(id, tier).is_some() || !store.idle_upgrade_root(id) {
+    if store.root_lockout(id, tier).is_some() || store.canonical(id) != id {
         return;
     }
     let Some(snapshot) = host.transfers.snapshot(entity) else {
@@ -841,13 +801,6 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     }
 }
 
-fn loaded(world: World<'_>, position: [i32; 3]) -> bool {
-    let [x, y, z] = position;
-    let mut state = [content::UNLOADED_STATE];
-    world.read(&[moddedmc_api::abi::Pos { x, y, z }], &mut state)
-        && state[0] != content::UNLOADED_STATE
-}
-
 fn bounds(position: [i32; 3]) -> ([f64; 3], [f64; 3]) {
     (
         position.map(|p| f64::from(p) - 3.0),
@@ -867,15 +820,22 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         return;
     };
     for (&id, placement) in &store.placed {
-        if placement.dimension != dimension || !store.idle_upgrade_root(id) {
+        if placement.dimension != dimension || store.canonical(id) != id {
             continue;
         }
         let Some((_, tier)) = single_bag(&placement.stack) else {
             continue;
         };
-        if !loaded(world, placement.position) {
+        let Some(observed) =
+            placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)
+        else {
             continue;
-        }
+        };
+        let cell = placed_transfer::Session {
+            position: placement.position,
+            state: observed.state,
+            incarnation: observed.incarnation,
+        };
         let members = inception::members(&store, id);
         let (min, max) = bounds(placement.position);
         for upgrade_bag in inception::upgrade_bags(&members) {
@@ -913,7 +873,7 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
                                     &store,
                                     (id, tier),
                                     &sources,
-                                    Carrier::Placed(placement.position),
+                                    Carrier::Placed(cell),
                                     upgrade,
                                 )
                             })
@@ -936,12 +896,11 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         if let Carrier::Held(owner) = drink.carrier
             && (!owner.matches(entity)
                 || !has_unique_loaded_carrier(world, entity, drink.root, drink.tier)
-                || !nerfs::active_carrier(world, entity, drink.root, drink.tier)
-                || closed_root(host, entity, drink.root) != Some(true))
+                || !nerfs::active_carrier(world, entity, drink.root, drink.tier))
         {
             return;
         }
-        let Ok(_lock) = STORE_LOCK.try_lock() else {
+        let Ok(lock) = STORE_LOCK.try_lock() else {
             return;
         };
         let Some(&key) = KEY.get() else { return };
@@ -951,11 +910,12 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
         let Some(mut store) = Store::decode(&before) else {
             return;
         };
-        if !store.idle_upgrade_root(drink.root)
+        if store.canonical(drink.root) != drink.root
             || store.group_view(drink.root, drink.tier) != drink.link
         {
             return;
         }
+        let mut placed_snapshot = None;
         let members = match drink.carrier {
             Carrier::Held(_) => {
                 if store.root_lockout(drink.root, drink.tier).is_some() {
@@ -971,20 +931,23 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                 }
                 inception::held_members(&store, drink.root, &snapshot)
             }
-            Carrier::Placed(position) => {
-                if !no_foreign_carrier(world, None, drink.root)
-                    || !store.placed.get(&drink.root).is_some_and(|p| {
-                        p.position == position
-                            && world.dimension_id() == Some(p.dimension.as_str())
-                            && single_bag(&p.stack) == Some((drink.root, drink.tier))
-                    })
-                    || placed_transfer::live_carrier_snapshot(
-                        world, &store, drink.root, drink.tier, position,
-                    )
-                    .is_none()
-                {
+            Carrier::Placed(cell) => {
+                if !no_foreign_carrier(world, None, drink.root) {
                     return;
                 }
+                let Some(observed) = placed_transfer::live_carrier_snapshot(
+                    world,
+                    &store,
+                    drink.root,
+                    drink.tier,
+                    cell.position,
+                ) else {
+                    return;
+                };
+                if observed.state != cell.state || observed.incarnation != cell.incarnation {
+                    return;
+                }
+                placed_snapshot = Some((cell.pos(), observed));
                 inception::members(&store, drink.root)
             }
         };
@@ -1031,17 +994,33 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
             let Some(after) = store.encode() else { return };
             after
         };
-        finish.finish(
-            world,
-            entity,
-            &consumed,
-            creative,
-            moddedmc_api::block_output::ArchiveEdit {
-                key,
-                expected: Some(&before),
-                replacement: &after,
-            },
-        );
+        // Menu writes can hold the native player lock while taking STORE_LOCK.
+        // The exact archive is still compared at finish; a paid placed use
+        // also fences the same physical backpack that started the drink.
+        drop(lock);
+        let edit = moddedmc_api::block_output::ArchiveEdit {
+            key,
+            expected: Some(&before),
+            replacement: &after,
+        };
+        let committed = if let Some((position, snapshot)) = placed_snapshot
+            && !creative
+        {
+            let Ok(native) = interaction::require_placed_consumable_archive_cells() else {
+                return;
+            };
+            let cells = [moddedmc_api::multi_entity_cas::Participant {
+                position,
+                expected: &snapshot,
+                replacement: &snapshot.nbt,
+            }];
+            native.finish(world, entity, &consumed, &cells, edit, false)
+        } else {
+            finish.finish(world, entity, &consumed, creative, edit)
+        };
+        if committed && !creative {
+            queue_cargo_refresh(world, &store, drink.source);
+        }
     });
 }
 

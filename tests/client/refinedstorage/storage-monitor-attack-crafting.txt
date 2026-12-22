@@ -62,18 +62,31 @@ client read_screen
 client assert_result {"pointer":"/slots/4/item","equals":"minecraft:oak_planks"}
 client assert_result {"pointer":"/slots/4/count","equals":1}
 client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+# Item quantities use released whole-item normalization, not fluid bucket units.
+# 5.75 planks needs exactly two real one-log/four-plank iterations.
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"5.75"}
+client wait_ticks {"ticks":35}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Autocrafting - 5"}
+client assert_result {"pointer":"/slots/4/count","equals":5}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:lime_dye"}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:2L}] unless data block -1 150 1 refinedstorage_autocrafting.tasks[0]
+expect ^Test passed$
 client screenshot {"name":"storage-monitor-attack-request"}
 client-step 10 slot_click {"slot":49,"button":0,"mode":"pickup"}
 client close_screen
 tick 200
 cmd data get block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_planks"}}].amount
-expect following block data: 4L$
+expect following block data: 8L$
 client look_at {"pos":[1.5,150.5,0.5]}
 client-step 10 attack {"ticks":1}
 client open_screen {"screen":"inventory"}
 client read_screen
 client assert_result {"pointer":"/slots/36/item","equals":"minecraft:oak_planks"}
-client assert_result {"pointer":"/slots/36/count","equals":4}
+client assert_result {"pointer":"/slots/36/count","equals":8}
 client screenshot {"name":"storage-monitor-attack-crafted"}
 client close_screen
 client assert_no_render_errors

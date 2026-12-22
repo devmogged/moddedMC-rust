@@ -30,7 +30,7 @@ abstract class MountedInputMixin {
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void moddedmc$attack(CallbackInfoReturnable<Boolean> cir) {
         Minecraft client = (Minecraft) (Object) this;
-        if (PlayerActions.suppressAttack(client) || PlayerActions.attackHeldItem(client)
+        if (PlayerActions.suppressAttackPress(client) || PlayerActions.attackHeldItem(client)
                 || MusketPresentation.fire(client) || MultipartTargeting.attack(client)) cir.setReturnValue(false);
     }
 
@@ -43,7 +43,8 @@ abstract class MountedInputMixin {
     @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
     private void moddedmc$use(CallbackInfo ci) {
         Minecraft client = (Minecraft) (Object) this;
-        if (PlayerActions.suppressUse(client) || MusketPresentation.scoped(client.player)) {
+        if (PlayerActions.suppressUse(client) || MusketPresentation.scoped(client.player)
+                || PlayerActions.controlUseHeldItem(client)) {
             ci.cancel();
         } else {
             PlayerActions.preUseGesture(client, true);

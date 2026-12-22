@@ -1,6 +1,6 @@
 //! Create 6.0.10's MechanicalPressBlock, PressingBehaviour and BeltPressingCallbacks.
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -17,7 +17,7 @@ use crate::{
     DIRECTIONS, EFFECTS, ENTITIES, ITEMS, STACKS, STONE, StateIds, basin,
     belt_inventory::{TransportedItemStack, count, next_int, with_count},
     kinetics::{FACES, Kind, Kinetics, face_axis, offset},
-    processing_recipes::{BasinProcess, ProcessingResult, RecipeBook},
+    processing_recipes::{BasinProcess, BoundBasinRecipe, ProcessingResult, RecipeBook},
 };
 
 pub const ID: &str = "create:mechanical_press";
@@ -144,19 +144,13 @@ pub fn add_states(content: Content, ids: &mut StateIds) {
 pub fn placed_state(args: Placement<'_>, states: &StateIds) -> Option<u32> {
     let positions = HORIZONTAL.map(|face| offset(args.position, FACES[usize::from(face)]));
     let mut found = [content::UNLOADED_STATE; 4];
-    args.world.read(&positions, &mut found);
-    let mut candidates = HORIZONTAL
-        .into_iter()
-        .zip(found)
-        .filter(|(face, block)| {
-            states
-                .kind(*block)
-                .is_some_and(|kind| kind.has_shaft_towards(face ^ 1))
-        })
-        .map(|(face, _)| face);
-    let first = candidates.next();
-    let preferred =
-        first.filter(|&face| candidates.all(|other| face_axis(face) == face_axis(other)));
+    if !args.world.read(&positions, &mut found) {
+        return None;
+    }
+    let kinds = crate::addon_kinetics::loaded_kinds(args.world, states, positions, found);
+    let preferred = moddedmc_api::services::create_kinetics::preferred_horizontal_shaft(|face| {
+        kinds[usize::from(face - 2)].is_some_and(|kind| kind.has_shaft_towards(face ^ 1))
+    });
     let facing = preferred.unwrap_or_else(|| {
         let horizontal = [3, 4, 2, 5][((args.yaw / 90.0 + 0.5).floor() as i32 & 3) as usize];
         horizontal ^ 1
@@ -186,6 +180,7 @@ impl PressingData {
 pub struct PressingBehaviour {
     pub data: PressingData,
     pub basin_recipe: Option<String>,
+    active_basin_recipe: Option<BoundBasinRecipe>,
     entity_scan_cooldown: u8,
 }
 
@@ -194,6 +189,7 @@ impl PressingBehaviour {
         Self {
             data,
             basin_recipe: None,
+            active_basin_recipe: None,
             entity_scan_cooldown: ENTITY_SCAN,
         }
     }
@@ -203,6 +199,7 @@ impl PressingBehaviour {
         self.data.running = true;
         self.data.ticks = 0;
         self.basin_recipe = None;
+        self.active_basin_recipe = None;
     }
 
     fn advance(&mut self, speed: f32) {
@@ -348,6 +345,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
         if press.data.running && press.data.mode == BASIN && !check_basin() {
             press.data = PressingData::EMPTY;
             press.basin_recipe = None;
+            press.active_basin_recipe = None;
             be.dirty = true;
             continue;
         }
@@ -372,15 +370,22 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
         }
         if press.data.ticks == STROKE && speed != 0.0 {
             if press.data.mode == BASIN {
-                if let Some(recipe) = press.basin_recipe.as_deref()
-                    && let Some(mut basin) = basin::Basin::load(world, below).and_then(|basin| {
-                        recipes.apply_basin(
-                            world,
-                            recipe,
-                            &basin,
-                            crate::basin_heat::at(world, above(below, -1)),
-                        )
-                    })
+                if press.active_basin_recipe.is_none() {
+                    press.active_basin_recipe = press
+                        .basin_recipe
+                        .as_deref()
+                        .and_then(|id| recipes.restore_basin(BasinProcess::Compacting, id));
+                }
+                if let Some(recipe) = press.active_basin_recipe.as_ref()
+                    && let Some(mut basin) = basin::Basin::load_for_processing(world, below)
+                        .and_then(|basin| {
+                            recipe.apply(
+                                &recipes,
+                                world,
+                                &basin,
+                                crate::basin_heat::at(world, above(below, -1)),
+                            )
+                        })
                 {
                     basin.save(world, below);
                 }
@@ -401,6 +406,7 @@ pub fn tick(world: World<'_>, states: &StateIds, kinetics: &mut Kinetics) {
             }
             if !press.data.running {
                 press.basin_recipe = None;
+                press.active_basin_recipe = None;
             }
         }
         be.dirty |= press.data != previous;
@@ -412,16 +418,17 @@ fn start_basin(
     world: World<'_>,
     pos: Pos,
     press: &mut PressingBehaviour,
-    recipes: &RecipeBook,
+    recipes: &Arc<RecipeBook>,
 ) -> bool {
     let heat = crate::basin_heat::at(world, above(pos, -1));
-    let Some(recipe) = basin::Basin::load(world, pos)
+    let Some(recipe) = basin::Basin::load_for_processing(world, pos)
         .and_then(|basin| recipes.matching_basin(world, BasinProcess::Compacting, &basin, heat))
     else {
         return false;
     };
     press.start(BASIN);
-    press.basin_recipe = Some(recipe.to_owned());
+    press.basin_recipe = Some(recipe.id().to_owned());
+    press.active_basin_recipe = Some(recipe);
     true
 }
 

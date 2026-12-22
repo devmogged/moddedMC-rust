@@ -1,0 +1,82 @@
+# A stock Survival player joins two belt ends, sees the paid alloy travel, and collects it from the Depot.
+seed 12345
+area -8 145 -8 14 160 12
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 149 -8 14 158 12 minecraft:air
+cmd fill -8 148 -8 14 148 12 minecraft:smooth_stone
+cmd setblock 4 150 2 create:basin
+cmd setblock 5 149 0 create:shaft[axis=x,waterlogged=false]
+cmd setblock 5 149 4 create:shaft[axis=x,waterlogged=false]
+cmd setblock 5 149 5 create:depot
+cmd setblock 5 150 2 minecraft:stone
+cmd setblock 4 152 2 create:mechanical_mixer
+cmd setblock 3 151 2 create:creative_motor[facing=up]
+cmd setblock 3 152 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics 3 151 2 128
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 6.5 149 2.5
+cmd item replace entity TestClient hotbar.0 with create:belt_connector
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,149.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,0]}
+client-step 5 use
+client look_at {"pos":[5.5,149.5,4.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,4]}
+client-step 5 use
+tick 10
+cmd execute if data block 5 149 0 {IsController:1b,Length:5} if block 5 149 2 create:belt
+expect ^Test passed$
+client hotbar_select {"slot":0}
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:andesite 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:andesite 0
+expect No items were found
+cmd tp TestClient 4.5 152 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_nugget 1
+client-step 5 key_press {"mapping":"key.drop","ticks":1}
+cmd tp TestClient 4.5 149 0.5
+tick 20
+cmd clear TestClient minecraft:iron_nugget 0
+expect No items were found
+tick 90
+cmd execute if block 4 150 2 create:basin[facing=down] if data block 4 150 2 OutputItems.Items[{id:"create:andesite_alloy",count:1}] unless data block 4 150 2 InputItems.Items[0]
+expect ^Test passed$
+cmd setblock 5 150 2 minecraft:air
+tick 30
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if block 4 150 2 create:basin[facing=east] unless data block 4 150 2 OutputItems.Items[0] if data block 5 149 0 Inventory.Items[{Item:{id:"create:andesite_alloy",count:1}}]
+expect ^Test passed$
+cmd tp TestClient 6.5 149 1.5
+client look_at {"pos":[5.5,149.35,2.5]}
+client assert_item_displays {"pos":[5,149,2],"model":"create:andesite_alloy","count":1}
+client screenshot {"name":"basin-belt-paid","hide_hud":true}
+cmd setblock 4 149 0 create:creative_motor[facing=east]
+tick 100
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 5 149 5 HeldItem.Item{id:"create:andesite_alloy",count:1} unless data block 5 149 0 Inventory.Items[0]
+expect ^Test passed$
+cmd tp TestClient 5.5 149 6.5
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,149.7,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client assert_item_displays {"pos":[5,149,5],"model":"create:andesite_alloy","count":1}
+client-step 5 use
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient create:andesite_alloy 0
+expect Found 1 matching item
+cmd execute unless data block 5 149 5 HeldItem.Item unless data block 5 149 0 Inventory.Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+stop

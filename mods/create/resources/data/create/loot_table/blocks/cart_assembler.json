@@ -2,7 +2,7 @@
   "type": "minecraft:block",
   "pools": [
     {
-      "bonus_rolls": 0.0,
+      "bonus_rolls": 0,
       "conditions": [
         {
           "condition": "minecraft:survives_explosion"
@@ -14,7 +14,83 @@
           "name": "create:cart_assembler"
         }
       ],
-      "rolls": 1.0
+      "rolls": 1
+    },
+    {
+      "bonus_rolls": 0,
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "conditions": [
+            {
+              "block": "create:cart_assembler",
+              "condition": "minecraft:block_state_property",
+              "properties": {
+                "rail_type": "regular"
+              }
+            }
+          ],
+          "name": "minecraft:rail"
+        },
+        {
+          "type": "minecraft:item",
+          "conditions": [
+            {
+              "block": "create:cart_assembler",
+              "condition": "minecraft:block_state_property",
+              "properties": {
+                "rail_type": "powered_rail"
+              }
+            }
+          ],
+          "name": "minecraft:powered_rail"
+        },
+        {
+          "type": "minecraft:item",
+          "conditions": [
+            {
+              "block": "create:cart_assembler",
+              "condition": "minecraft:block_state_property",
+              "properties": {
+                "rail_type": "detector_rail"
+              }
+            }
+          ],
+          "name": "minecraft:detector_rail"
+        },
+        {
+          "type": "minecraft:item",
+          "conditions": [
+            {
+              "block": "create:cart_assembler",
+              "condition": "minecraft:block_state_property",
+              "properties": {
+                "rail_type": "activator_rail"
+              }
+            }
+          ],
+          "name": "minecraft:activator_rail"
+        },
+        {
+          "type": "minecraft:item",
+          "conditions": [
+            {
+              "block": "create:cart_assembler",
+              "condition": "minecraft:block_state_property",
+              "properties": {
+                "rail_type": "controller_rail"
+              }
+            }
+          ],
+          "name": "create:controller_rail"
+        }
+      ],
+      "rolls": 1
     }
   ],
   "random_sequence": "create:blocks/cart_assembler"

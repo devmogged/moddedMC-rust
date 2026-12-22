@@ -2,15 +2,24 @@
 
 pub(crate) mod abyssal_ruins;
 mod cabins;
+mod cake_cave;
 pub(crate) mod caves;
 mod dino_bowl;
+mod donut_arch;
 pub(crate) mod ferrocave;
 mod layout;
+pub(crate) mod licowitch_tower;
 mod noise;
 mod noise_tables;
 mod ocean_trench;
 mod primordial_features;
+mod soda_bottle;
+mod templates;
 pub(crate) mod tesla_bulbs;
+mod volcano;
+
+pub(crate) use caves::smooth_min as release_smooth_min;
+pub(crate) use noise::surface_noise as release_simplex_3d;
 
 use std::{cell::RefCell, sync::OnceLock};
 

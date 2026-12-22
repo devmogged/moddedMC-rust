@@ -1,0 +1,116 @@
+# Ordinary advanced I/O filtering and a paid Compression partition coexist in a real chest.
+mods target/mods/sophisticated-storage.mmc
+start
+await 15 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:smooth_stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity tester hotbar.5 with sophisticatedstorage:iron_chest
+bot hotbar 5
+bot look 0 25
+bot place 1025 99 1025 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:iron_chest[facing=north,type=single]
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:advanced_filter_upgrade[minecraft:custom_data={FilteredCompression:61}]
+cmd item replace entity tester hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={FilteredCompression:62}]
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 81 sophisticatedstorage:advanced_filter_upgrade 1
+await 10 expect inventory ok slot 81 sophisticatedstorage:advanced_filter_upgrade 1
+bot inventory-click 81 left
+bot expect inventory-within 10 cursor sophisticatedstorage:advanced_filter_upgrade 1
+await 10 expect inventory ok cursor sophisticatedstorage:advanced_filter_upgrade 1
+bot inventory-click 45 left
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{FilteredCompression:61}}}] unless data entity tester Inventory[{id:"sophisticatedstorage:advanced_filter_upgrade"}]
+wait 1
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 82 sophisticatedstorage:compression_upgrade 1
+await 10 expect inventory ok slot 82 sophisticatedstorage:compression_upgrade 1
+bot inventory-click 82 left
+bot expect inventory-within 10 cursor sophisticatedstorage:compression_upgrade 1
+await 10 expect inventory ok cursor sophisticatedstorage:compression_upgrade 1
+bot inventory-click 46 left
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_filter_upgrade",count:1,components:{"minecraft:custom_data":{FilteredCompression:61}}}] if data block 1025 100 1025 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{FilteredCompression:62}}}] if data block 1025 100 1025 {"sophisticatedstorage:compression_bank_size":5b} unless data entity tester Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+
+bot inventory-close
+await 10 did: inventory-close
+bot use 1025 100 1025 north
+bot expect inventory-within 10 menu 90
+await 10 expect inventory ok menu 90
+# Edit the freshly paid Advanced Filter without losing access to the bank's separate Memory controls.
+bot expect inventory-within 10 slot 52 minecraft:book 1
+await 10 expect inventory ok slot 52 book 1
+bot inventory-click 52 left
+bot expect inventory-within 10 menu 81
+await 10 expect inventory ok menu 81
+bot inventory-click 39 left
+wait 1
+bot inventory-click 39 left
+bot expect inventory-within 10 slot 39 minecraft:lime_dye 1
+await 10 expect inventory ok slot 39 lime_dye 1
+bot inventory-click 40 left
+cmd item replace entity tester hotbar.2 with minecraft:blue_ice 3
+bot inventory-click 74 left
+bot expect inventory-within 10 cursor minecraft:blue_ice 3
+await 10 expect inventory ok cursor blue_ice 3
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:blue_ice 1
+await 10 expect inventory ok slot 0 blue_ice 1
+bot inventory-click 74 left
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:blue_ice",count:3}] if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{FilteredCompression:61,"sophisticatedstorage:filter_settings":{direction:"input",is_allow_list:1b,filter_items:{"0":{id:"minecraft:blue_ice",count:1}}}}}}]
+bot inventory-close
+await 10 did: inventory-close
+cmd setblock 1025 101 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 101 1025 container.0 with minecraft:packed_ice
+cmd item replace block 1025 101 1025 container.1 with minecraft:blue_ice
+await-cmd 14 ^Test passed$ && execute if data block 1025 100 1025 Items[{id:"minecraft:blue_ice",count:1}] if data block 1025 101 1025 Items[{id:"minecraft:packed_ice",count:1}] unless data block 1025 101 1025 Items[{id:"minecraft:blue_ice"}]
+cmd setblock 1025 101 1025 minecraft:air
+
+# Change only the output filter. It sees the denomination offered to the hopper,
+# not the underlying block: one Packed Ice can leave even though Blue Ice is refused.
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 10 slot 52 minecraft:book 1
+bot inventory-click 52 left
+bot expect inventory-within 10 menu 81
+await 10 expect inventory ok menu 81
+bot inventory-click 40 left
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{"sophisticatedstorage:filter_settings":{direction:"output"}}}}]
+cmd item replace entity tester hotbar.3 with minecraft:packed_ice 3
+bot expect inventory-within 10 slot 75 minecraft:packed_ice 3
+await 10 expect inventory ok slot 75 packed_ice 3
+bot inventory-click 75 left
+bot expect inventory-within 10 cursor minecraft:packed_ice 3
+await 10 expect inventory ok cursor packed_ice 3
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:packed_ice 1
+await 10 expect inventory ok slot 0 packed_ice 1
+bot inventory-click 75 left
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:3b,id:"minecraft:packed_ice",count:3}] if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{FilteredCompression:61,"sophisticatedstorage:filter_settings":{direction:"output",is_allow_list:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}]
+bot inventory-close
+await 10 did: inventory-close
+cmd setblock 1025 98 1025 minecraft:smooth_stone
+cmd setblock 1026 99 1025 minecraft:redstone_block
+cmd setblock 1025 99 1025 minecraft:hopper[facing=down]
+cmd item replace block 1025 99 1025 container.0 with minecraft:packed_ice 63
+cmd item replace block 1025 99 1025 container.1 with minecraft:cobblestone 64
+cmd item replace block 1025 99 1025 container.2 with minecraft:cobblestone 64
+cmd item replace block 1025 99 1025 container.3 with minecraft:cobblestone 64
+cmd item replace block 1025 99 1025 container.4 with minecraft:cobblestone 64
+cmd setblock 1026 99 1025 minecraft:smooth_stone
+await-cmd 14 ^Test passed$ && execute if data block 1025 99 1025 Items[{id:"minecraft:packed_ice",count:64}] unless data block 1025 99 1025 Items[{id:"minecraft:blue_ice"}] if data block 1025 100 1025 Items[{id:"minecraft:packed_ice",count:8}] unless data block 1025 100 1025 Items[{id:"minecraft:blue_ice"}]
+bot quit
+stop
+
+start
+await 15 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025 if data block 1025 99 1025 Items[{id:"minecraft:packed_ice",count:64}] if data block 1025 100 1025 Items[{id:"minecraft:packed_ice",count:8}]
+await-cmd 10 ^Test passed$ && execute if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:advanced_filter_upgrade",components:{"minecraft:custom_data":{FilteredCompression:61,"sophisticatedstorage:filter_settings":{direction:"output",is_allow_list:1b,filter_items:{"0":{id:"minecraft:packed_ice",count:1}}}}}}] if data block 1025 100 1025 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{FilteredCompression:62}}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+stop

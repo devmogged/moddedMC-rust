@@ -54,7 +54,7 @@ final class StandalonePackScreen extends Screen {
     private Button nameConfirm;
     private final HashMap<String, EditBox> formInputs = new HashMap<>();
     private final HashMap<String, ItemStack> formIcons = new HashMap<>();
-    private int formChoice;
+    private final HashMap<String, Integer> formChoices = new HashMap<>();
     private int choiceScroll;
     private int keyboardRow;
     private int animationTicks;
@@ -104,8 +104,10 @@ final class StandalonePackScreen extends Screen {
         if (selected.isEmpty()) selected = string(state, "selected");
         if (selectedEntry() == null) { selected = ""; page = 0; }
         var form = layout.form();
-        if (form != null) {
-            formChoice = Math.clamp(number(state, form.choice().name(), 0), 0, form.choice().options().size() - 1);
+        formChoices.clear();
+        if (form != null) for (var choice : form.choices()) {
+            formChoices.put(choice.name(),
+                    Math.clamp(number(state, choice.name(), 0), 0, choice.options().size() - 1));
         }
     }
 
@@ -169,7 +171,7 @@ final class StandalonePackScreen extends Screen {
         if (waiting || action.isEmpty()) return;
         var values = new JsonObject();
         for (var field : form.fields()) values.addProperty(field.name(), formInputs.get(field.name()).getValue());
-        values.addProperty(form.choice().name(), formChoice);
+        for (var choice : form.choices()) values.addProperty(choice.name(), formChoices.get(choice.name()));
         waiting = true;
         PackScreens.click(token, action, values.toString());
         minecraft.gui.setScreen(null);
@@ -190,6 +192,11 @@ final class StandalonePackScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return false; }
     @Override public void onClose() {
+        if (layout.form() != null && layout.form().applyOnClose() && !waiting
+                && !string(state, layout.form().action()).isEmpty()) {
+            submitForm();
+            return;
+        }
         PackScreens.close(token);
         super.onClose();
     }
@@ -876,11 +883,12 @@ final class StandalonePackScreen extends Screen {
                 graphics.setTooltipForNextFrame(Component.literal(control.label()), mx, my);
         }
         if (layout.form() != null) {
-            var choice = layout.form().choice();
-            graphics.text(font, choice.options().get(formChoice), left + choice.x() + 4,
-                    top + choice.y() + 6, 0xffffffff, true);
-            if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
-                graphics.setTooltipForNextFrame(Component.literal(choice.label()), mx, my);
+            for (var choice : layout.form().choices()) {
+                graphics.text(font, choice.options().get(formChoices.get(choice.name())), left + choice.x() + 4,
+                        top + choice.y() + 6, 0xffffffff, true);
+                if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
+                    graphics.setTooltipForNextFrame(Component.literal(choice.label()), mx, my);
+                }
             }
             if (layout.form().icons() != null) for (var icon : layout.form().icons()) {
                 var stack = formIcons.get(icon.model());
@@ -911,7 +919,9 @@ final class StandalonePackScreen extends Screen {
             panZ = terrain.z();
             return true;
         }
-        if (event.button() != 0) return super.mouseClicked(event, doubleClick);
+        // Keep explored-map input unchanged until panning and zoom are verified.
+        int primaryButton = map != null && map.explored() ? 0 : InputConstants.MOUSE_BUTTON_LEFT;
+        if (event.button() != primaryButton) return super.mouseClicked(event, doubleClick);
         if (advanceDialogue()) return true;
         if (layout.dialogue() != null) {
             if (!nameInput()) for (var list : layout.lists()) if (list.actionField() != null && visible(list.tab())) {
@@ -1067,10 +1077,10 @@ final class StandalonePackScreen extends Screen {
                 refreshPlot();
                 return true;
             }
-            if (layout.form() != null) {
-                var choice = layout.form().choice();
+            if (layout.form() != null) for (var choice : layout.form().choices()) {
                 if (hit(mx - left, my - top, choice.x(), choice.y(), choice.width(), choice.height())) {
-                    formChoice = Math.clamp(formChoice + (vertical > 0 ? 1 : -1), 0, choice.options().size() - 1);
+                    int next = formChoices.get(choice.name()) + (vertical > 0 ? 1 : -1);
+                    formChoices.put(choice.name(), Math.clamp(next, 0, choice.options().size() - 1));
                     return true;
                 }
             }

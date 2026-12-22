@@ -1,0 +1,108 @@
+# Configure real endpoints in Survival; validate exact range, compost input/output, and anchor backpressure.
+mods target/mods/create.mmc
+config-file ../fixtures/create-arm-vanilla/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 2052.5 101 2012.5
+await-cmd 20 ^Test passed$ && execute if loaded 2045 99 2005 if loaded 2067 104 2020
+cmd fill 2045 100 2005 2067 106 2020 minecraft:air
+cmd fill 2045 99 2005 2067 99 2020 minecraft:smooth_stone
+cmd setblock 2049 99 2012 create:creative_motor[facing=up]
+cmd setblock 2049 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2049 100 2013 create:depot
+cmd setblock 2056 100 2012 minecraft:composter[level=0]
+cmd setblock 2054 100 2013 minecraft:respawn_anchor[charges=3]
+cmd setblock 2058 100 2012 create:depot
+cmd setblock 2050 100 2011 minecraft:redstone_block
+cmd kinetics 2049 99 2012 128
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+cmd tp tester 2049.5 100 2015.5 180 40
+await 8 \[bot\] teleported to .*2049\.5.*2015\.5
+bot look-at 2049.5 100.80 2013.5
+wait 0.4
+bot use 2049 100 2013 up
+await 8 Take items here
+cmd tp tester 2055.0 100 2015.0 180 35
+await 8 \[bot\] teleported to .*2055.*2015
+bot look-at 2056.5 100.80 2012.5
+wait 0.4
+bot use 2056 100 2012 up
+await 8 Take items here
+wait 0.45
+bot use 2056 100 2012 up
+await 8 Deposit items here
+bot look-at 2054.5 100.96 2013.5
+wait 0.4
+bot use 2054 100 2013 up
+await 8 Deposit items here
+wait 0.45
+bot use 2054 100 2013 up
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:mechanical_arm",count:1,components:{"minecraft:custom_data":{CreateArm:{points:[{kind:"respawn_anchor",take:0b}]}}}}]
+bot look-at 2058.5 100.75 2012.5
+wait 0.4
+bot use 2058 100 2012 up
+await 8 Take items here
+cmd tp tester 2050.5 100 2014.5 180 43
+await 8 \[bot\] teleported to .*2050\.5.*2014\.5
+bot look-at 2050.5 99.99 2012.5
+wait 0.4
+bot use 2050 99 2012 up
+await-cmd 8 ^Test passed$ && execute if block 2050 100 2012 create:mechanical_arm[ceiling=false] if data block 2050 100 2012 Arm.InteractionPoints[{kind:"composter",pos:[6,0,0],take:0b}] if data block 2050 100 2012 Arm.InteractionPoints[{kind:"respawn_anchor",take:0b}] unless data block 2050 100 2012 Arm.InteractionPoints[{pos:[8,0,0]}]
+cmd item replace entity tester hotbar.0 with minecraft:stone[minecraft:custom_data={ArmControl:71}] 2
+bot look-at 2049.5 100.80 2013.5
+wait 0.4
+bot use 2049 100 2013 up
+await-cmd 8 following block data: 71$ && data get block 2049 100 2013 HeldItem.Item.components."minecraft:custom_data".ArmControl
+cmd setblock 2050 100 2011 minecraft:air
+wait 3
+await-cmd 8 ^Test passed$ && execute if block 2056 100 2012 minecraft:composter[level=0] if block 2054 100 2013 minecraft:respawn_anchor[charges=3] if data block 2049 100 2013 HeldItem.Item{count:2}
+bot use 2049 100 2013 up
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:stone",count:2,components:{"minecraft:custom_data":{ArmControl:71}}}] unless data block 2049 100 2013 HeldItem
+cmd item replace entity tester hotbar.0 with minecraft:pumpkin_pie[minecraft:custom_data={ArmControl:72}]
+wait 0.45
+bot use 2049 100 2013 up
+await-cmd 25 ^Test passed$ && execute if block 2056 100 2012 minecraft:composter[level=1] unless data block 2049 100 2013 HeldItem unless data entity tester Inventory[{id:"minecraft:pumpkin_pie"}]
+cmd item replace entity tester hotbar.0 with minecraft:glowstone[minecraft:custom_data={ArmControl:73}] 2
+wait 0.45
+bot use 2049 100 2013 up
+await-cmd 25 ^Test passed$ && execute if block 2056 100 2012 minecraft:composter[level=1] if block 2054 100 2013 minecraft:respawn_anchor[charges=4] if data block 2049 100 2013 HeldItem.Item{count:1,components:{"minecraft:custom_data":{ArmControl:73}}}
+bot quit
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+wait 2
+await-cmd 10 ^Test passed$ && execute if block 2054 100 2013 minecraft:respawn_anchor[charges=4] if data block 2049 100 2013 HeldItem.Item{count:1,components:{"minecraft:custom_data":{ArmControl:73}}}
+# A second Arm takes the one native bone meal and leaves the emptied composter.
+cmd setblock 2061 99 2012 create:creative_motor[facing=up]
+cmd setblock 2061 100 2012 create:cogwheel[axis=y,waterlogged=false]
+cmd setblock 2061 100 2013 create:depot
+cmd setblock 2063 100 2013 minecraft:composter[level=8]
+cmd kinetics 2061 99 2012 128
+cmd item replace entity tester hotbar.0 with create:mechanical_arm
+cmd tp tester 2062.5 100 2015.5 180 37
+await 8 \[bot\] teleported to .*2062\.5.*2015\.5
+bot look-at 2063.5 100.94 2013.5
+wait 0.4
+bot use 2063 100 2013 up
+await 8 Take items here
+bot look-at 2061.5 100.80 2013.5
+wait 0.4
+bot use 2061 100 2013 up
+await 8 Take items here
+wait 0.45
+bot use 2061 100 2013 up
+await 8 Deposit items here
+bot look-at 2062.5 99.99 2012.5
+wait 0.4
+bot use 2062 99 2012 up
+await-cmd 25 ^Test passed$ && execute if block 2063 100 2013 minecraft:composter[level=0] if data block 2061 100 2013 HeldItem.Item{id:"minecraft:bone_meal",count:1}
+wait 2
+await-cmd 10 ^Test passed$ && execute if data block 2061 100 2013 HeldItem.Item{id:"minecraft:bone_meal",count:1} unless data block 2062 100 2012 Arm.HeldItem
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

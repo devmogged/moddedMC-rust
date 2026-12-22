@@ -1,0 +1,118 @@
+# -Seed 12345: the old archive has no Volcano structure type. Pay a
+# physical dropped stack into a Core generated across four cave chunks.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd execute positioned 6236 -34 -4432 run locate structure alexscaves:volcano
+await 20 The nearest alexscaves:volcano is at \[6080, ~, -4704\]
+cmd forceload add 6064 -4720 6111 -4689
+await-cmd 60 volcano-neighbors-loaded$ && execute if loaded 6080 -14 -4704 if loaded 6075 -14 -4709 if loaded 6102 -13 -4704 run say volcano-neighbors-loaded
+await-cmd 8 volcano-native-core$ && execute if biome 6080 -34 -4704 alexscaves:primordial_caves if block 6080 -14 -4704 alexscaves:volcanic_core run say volcano-native-core
+await-cmd 6 following block data: 0$ && data get block 6080 -14 -4704 BossSpawnCooldown
+# Read generated materials on both sides of the cross-chunk inner wall.
+await-cmd 8 volcano-natural-materials$ && execute if block 6080 -15 -4704 minecraft:lava if block 6079 -14 -4704 minecraft:lava if block 6080 -64 -4704 minecraft:bedrock run say volcano-natural-materials
+# A connected observer keeps these actors in the player simulation radius.
+cmd fill 6102 57 -4692 6106 57 -4688 minecraft:smooth_stone
+cmd fill 6102 58 -4692 6106 61 -4688 minecraft:air
+botstart pilgrim
+await 25 \[bot\] joined as pilgrim
+bot physics manual
+cmd gamemode survival pilgrim
+cmd tp pilgrim 6104.5 58 -4689.5
+await 12 \[bot\] teleported to .*6104\.5.*-4689\.5
+# The original witness area is the Core-centered box, not a sphere.
+cmd fill 6092 57 -4692 6096 57 -4688 minecraft:smooth_stone
+cmd fill 6092 58 -4692 6096 61 -4688 minecraft:air
+botstart witness
+await 22 \[bot\] joined as witness
+bot physics manual
+cmd gamemode survival witness
+cmd tp witness 6094.5 58 -4689.5
+await 12 \[bot\] teleported to .*6094\.5.*-4689\.5
+botstart artist
+await 22 \[bot\] joined as artist
+bot physics manual
+cmd gamemode creative artist
+cmd tp artist 6095.5 58 -4688.5
+await 12 \[bot\] teleported to .*6095\.5.*-4688\.5
+botstart ghost
+await 22 \[bot\] joined as ghost
+bot physics manual
+cmd gamemode spectator ghost
+cmd tp ghost 6093.5 58 -4690.5
+await 12 \[bot\] teleported to .*6093\.5.*-4690\.5
+await-cmd 8 volcano-no-unpaid-credit$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/summon_luxtructosaurus=false}] if entity @a[name=artist,advancements={alexscaves:alexscaves/summon_luxtructosaurus=false}] run say volcano-no-unpaid-credit
+cmd summon minecraft:item 6080.5 -12.99 -4703.5 {Tags:["volcano_wrong"],NoGravity:1b,Invulnerable:1b,PickupDelay:32767s,Item:{id:"minecraft:gold_ingot",count:1}}
+cmd summon minecraft:item 6102.5 -12.99 -4703.5 {Tags:["volcano_far"],NoGravity:1b,Invulnerable:1b,PickupDelay:32767s,Item:{id:"alexscaves:ominous_catalyst",count:1}}
+cmd summon minecraft:item 6080.5 -12.99 -4703.5 {Tags:["volcano_protected"],NoGravity:1b,Invulnerable:1b,PickupDelay:32767s,Item:{id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{VolcanoProbe:2}}}}
+wait 0.6
+await-cmd 7 volcano-no-free-awakening$ && execute unless entity @e[type=alexscaves:luxtructosaurus] if entity @e[tag=volcano_wrong] if entity @e[tag=volcano_far] if entity @e[tag=volcano_protected] run say volcano-no-free-awakening
+cmd summon minecraft:item 6080.5 -12.99 -4703.5 {Tags:["volcano_payment"],NoGravity:1b,Invulnerable:1b,PickupDelay:300s,Item:{id:"alexscaves:ominous_catalyst",count:2,components:{"minecraft:custom_data":{VolcanoProbe:1}}}}
+await-cmd 15 volcano-paid-living-boss$ && execute if entity @e[type=alexscaves:luxtructosaurus,nbt={Health:600f}] run say volcano-paid-living-boss
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus]
+await-cmd 6 following entity data: \[6080\.5d, [0-9.]+d, -4703\.5d\]$ && data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Pos
+await-cmd 7 volcano-debited-exactly-one$ && execute if entity @e[tag=volcano_payment,nbt={Item:{id:"alexscaves:ominous_catalyst",count:1,components:{"minecraft:custom_data":{VolcanoProbe:1}}}}] if entity @e[tag=volcano_wrong] if entity @e[tag=volcano_far] if entity @e[tag=volcano_protected] run say volcano-debited-exactly-one
+await-cmd 6 following block data: 2[0-3][0-9]{3}$ && data get block 6080 -14 -4704 BossSpawnCooldown
+await-cmd 8 volcano-credit-exact-witnesses$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/summon_luxtructosaurus=true}] if entity @a[name=artist,advancements={alexscaves:alexscaves/summon_luxtructosaurus=true}] if entity @a[name=ghost,advancements={alexscaves:alexscaves/summon_luxtructosaurus=false}] if entity @a[name=pilgrim,advancements={alexscaves:alexscaves/summon_luxtructosaurus=false}] run say volcano-credit-exact-witnesses
+cmd save-all flush
+await 30 Saved the game
+botselect ghost
+bot quit
+botselect artist
+bot quit
+botselect witness
+bot quit
+botselect pilgrim
+bot quit
+stop
+start
+await-cmd 60 volcano-reloaded$ && execute if loaded 6080 -14 -4704 run say volcano-reloaded
+await-cmd 6 following block data: 2[0-3][0-9]{3}$ && data get block 6080 -14 -4704 BossSpawnCooldown
+botstart pilgrim
+await 25 \[bot\] joined as pilgrim
+bot physics manual
+cmd tp pilgrim 6104.5 58 -4689.5
+await 12 \[bot\] teleported to .*6104\.5.*-4689\.5
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:luxtructosaurus]
+await-cmd 7 volcano-remainder-cold$ && execute if entity @e[tag=volcano_payment,nbt={Item:{count:1}}] if entity @e[tag=volcano_wrong] if entity @e[tag=volcano_far] run say volcano-remainder-cold
+botstart witness
+await 22 \[bot\] joined as witness
+await-cmd 8 volcano-credit-cold$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/summon_luxtructosaurus=true}] if entity @a[name=pilgrim,advancements={alexscaves:alexscaves/summon_luxtructosaurus=false}] run say volcano-credit-cold
+# Use the one real awakened actor after cold. Reposition and wound it only to isolate the player's ordinary final hit.
+cmd attribute @e[type=alexscaves:luxtructosaurus,limit=1] minecraft:movement_speed base set 0
+cmd fill 6087 149 -4702 6101 149 -4689 minecraft:smooth_stone
+cmd fill 6087 150 -4702 6101 162 -4689 minecraft:air
+# The headless attack selects the packet's initial spawn position. Rejoin the
+# saved witness after moving the boss to avoid a fresh player's cold spawn.
+bot quit
+await 12 witness left the game
+cmd tp @e[type=alexscaves:luxtructosaurus,limit=1] 6094.5 150 -4697.5
+cmd data merge entity @e[type=alexscaves:luxtructosaurus,limit=1] {Health:1f}
+botstart witness
+await 30 \[bot\] joined as witness
+bot physics manual
+cmd gamemode survival witness
+cmd item replace entity witness hotbar.0 with minecraft:diamond_sword
+cmd effect give witness minecraft:resistance 30 4 true
+cmd attribute witness minecraft:knockback_resistance base set 1
+bot hotbar 0
+cmd tp witness 6094.5 150 -4693.5 180 0
+await 12 \[bot\] teleported to .*6094\.5.*-4693\.5
+await-cmd 8 following entity data: 1f$ && data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Health
+await-cmd 8 volcano-finisher-armed$ && execute if data entity witness Inventory[{Slot:0b,id:"minecraft:diamond_sword"}] run say volcano-finisher-armed
+await-cmd 8 volcano-no-early-defeat$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=false}] run say volcano-no-early-defeat
+bot expect entity-within 8 minecraft:ravager near 6094.5 150 -4697.5 within 0.4 count 1
+await 10 \[bot\] did: expect entity-within 8 minecraft:ravager
+wait 1.4
+bot attack minecraft:ravager 6094.5 150 -4697.5
+await 10 \[bot\] did: attack minecraft:ravager
+cmd data get entity @e[type=alexscaves:luxtructosaurus,limit=1] Health
+await-cmd 10 volcano-real-finale$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/defeat_luxtructosaurus=true}] run say volcano-real-finale
+await-cmd 3 volcano-death-wait$ && execute if entity @e[type=alexscaves:luxtructosaurus,nbt={Health:0f}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}] run say volcano-death-wait
+bot quit
+botselect pilgrim
+bot quit
+stop
+start
+await-cmd 25 volcano-real-drop-after-cold$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:tectonic_shard"}}] unless entity @e[type=alexscaves:luxtructosaurus] run say volcano-real-drop-after-cold
+stop

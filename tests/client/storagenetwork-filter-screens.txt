@@ -54,10 +54,21 @@ expect following block data: 1b$
 cmd data get block 0 150 0 storagenetwork_filter.needsRedstone
 expect following block data: 1b$
 cmd setblock 0 150 0 storagenetwork:export_kabel[south=inventory]
+cmd item replace entity TestClient hotbar.0 with storagenetwork:speed_upgrade
 client-step 12 wait_ticks {"ticks":10}
 client look_at {"pos":[0.5,150.5,0.5]}
+client hotbar_select {"slot":0}
 client-step 12 use {"ticks":1}
-client read_screen {"include_layout":true}
+cmd execute unless data entity TestClient Inventory[{id:"storagenetwork:speed_upgrade"}] run say SSN_SPEED_PAID
+expect SSN_SPEED_PAID
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+cmd data get block 0 150 0 storagenetwork_filter.upgrades[0]
+expect following block data: "storagenetwork:speed_upgrade"$
+client read_screen {"include_layout":true,"tooltip_slot":18}
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:repeater"}
+client assert_result {"pointer":"/slots/18/tooltip/0","equals":"Speed Upgrade"}
+client assert_result {"pointer":"/slots/18/count","equals":1}
 client assert_result {"pointer":"/slots/0/pos","equals":[8,45]}
 client assert_result {"pointer":"/slots/17/pos","equals":[152,63]}
 client assert_result {"pointer":"/slots/18/pos","equals":[98,6]}

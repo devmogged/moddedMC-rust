@@ -201,6 +201,8 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     set_flight_control,
     move_control_has_wanted,
     set_climbing,
+    random_ground_away,
+    active_wooden_door,
 };
 
 unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
@@ -670,7 +672,7 @@ unsafe extern "C" fn stage_target_veto(reg: Reg, callback: abi::TargetVetoCallba
 pub fn register_target_veto(callback: Option<abi::TargetVetoCallback>) {
     if let Some(callback) = callback {
         TARGET_VETO_CALLBACKS.push(callback);
-        let _ = pumpkin_core::entity::mob::install_target_veto_hook(target_veto);
+        let _ = pumpkin_core::entity::mob::install_local_target_veto_hook(target_veto);
     }
 }
 
@@ -2197,13 +2199,19 @@ fn dispatch_entity_use(
             return;
         }
         for callback in callbacks {
-            let (result, committed) = crate::interaction::use_mob(
-                callback,
-                &world,
-                &player,
-                (&mut stack, hand, slot),
+            let (result, committed) = crate::native_entity::with_clicked_hit(
                 event.target.as_ref(),
-                &context,
+                event.target_position,
+                || {
+                    crate::interaction::use_mob(
+                        callback,
+                        &world,
+                        &player,
+                        (&mut stack, hand, slot),
+                        event.target.as_ref(),
+                        &context,
+                    )
+                },
             );
             if committed || result != abi::USE_PASS {
                 if !committed
@@ -2974,6 +2982,27 @@ impl Goal for ModGoal {
         .filter(|(bit, _)| self.controls & bit != 0)
         .fold(Controls::empty(), |all, (_, control)| all | control)
     }
+
+    fn tick_reach(
+        &self,
+        mob: &dyn Mob,
+        running: bool,
+    ) -> Option<pumpkin_core::entity::ai::goal::GoalReach> {
+        if running || self.controls & goal_control::CHECK_DORMANT == 0 {
+            return None;
+        }
+        let Handler::Shared(callback) = &self.handler else {
+            return None;
+        };
+        let world = mob.get_entity().world.load_full();
+        let base: &dyn EntityBase = mob;
+        let world_ref = ptr::from_ref(world.as_ref()).cast();
+        let entity_ref = ptr::from_ref(&base).cast();
+        // SAFETY: the world and the mob outlive this synchronous callback.
+        let dormant =
+            unsafe { callback(abi::goal_phase::IS_DORMANT, self.key, world_ref, entity_ref) };
+        dormant.then(pumpkin_core::entity::ai::goal::GoalReach::default)
+    }
 }
 
 /// # Safety
@@ -3016,11 +3045,16 @@ fn finite(Vec3([x, y, z]): Vec3) -> Option<Vector3<f64>> {
 
 fn native_navigator(profile: abi::MobNavigator) -> Navigator {
     use abi::MobNavigator::{
-        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer,
-        LiquidGround, RegisteredFluidSwimmer, Swimming,
+        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, GroundWoodenDoors,
+        LiquidBreachingSwimmer, LiquidGround, RegisteredFluidSwimmer, Swimming,
     };
     match profile {
         Ground => Navigator::ground(),
+        GroundWoodenDoors => {
+            let mut navigator = Navigator::ground();
+            navigator.set_can_open_doors(true);
+            navigator
+        }
         Flying => Navigator::flying(),
         Swimming | BreachingSwimmer => {
             // WaterAnimal sets this on the mob. Replacing a carrier navigator
@@ -3039,8 +3073,8 @@ fn native_navigator(profile: abi::MobNavigator) -> Navigator {
 
 const fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
     use abi::MobNavigator::{
-        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, LiquidBreachingSwimmer,
-        LiquidGround, RegisteredFluidSwimmer, Swimming,
+        Amphibious, AmphibiousSwimmer, BreachingSwimmer, Flying, Ground, GroundWoodenDoors,
+        LiquidBreachingSwimmer, LiquidGround, RegisteredFluidSwimmer, Swimming,
     };
     Some(match profile {
         0 => Ground,
@@ -3052,6 +3086,7 @@ const fn decode_navigator(profile: u8) -> Option<abi::MobNavigator> {
         6 => LiquidGround,
         7 => RegisteredFluidSwimmer,
         8 => AmphibiousSwimmer,
+        9 => GroundWoodenDoors,
         _ => return None,
     })
 }
@@ -3411,6 +3446,77 @@ unsafe extern "C" fn random_ground_position(
     });
     let Some(target) = target else { return false };
     *out = Vec3([target.x, target.y, target.z]);
+    true
+}
+
+unsafe extern "C" fn random_ground_away(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    avoid: Vec3,
+    out: *mut Vec3,
+) -> bool {
+    if !(0..=64).contains(&horizontal)
+        || !(0..=64).contains(&vertical)
+        || !avoid
+            .0
+            .into_iter()
+            .all(|n| n.is_finite() && n.abs() <= 30_000_000.)
+    {
+        return false;
+    }
+    // SAFETY: the caller borrows the mob and output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let [x, y, z] = avoid.0;
+    let Some(pos) =
+        default_random_pos::get_pos_away(mob, horizontal, vertical, Vector3::new(x, y, z))
+    else {
+        return false;
+    };
+    let world = mob.get_entity().world.load();
+    if !world.is_loaded(&BlockPos::floored_v(pos)) {
+        return false;
+    }
+    *out = Vec3([pos.x, pos.y, pos.z]);
+    true
+}
+
+unsafe extern "C" fn active_wooden_door(raw: EntityRef, out: *mut abi::Pos) -> bool {
+    use pumpkin_core::entity::ai::goal::door_interact::DoorInteractGoal;
+    // SAFETY: the callback borrows the live entity and the writable position.
+    let (Some(base), Some(out)) = (unsafe { entity(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    let Some(mob) = base
+        .get_mob()
+        .filter(|_| crate::mobs::registered_kind(base).is_some())
+    else {
+        return false;
+    };
+    if !mob
+        .get_mob_entity()
+        .steered()
+        .navigator()
+        .can_navigate_ground()
+    {
+        return false;
+    }
+    let mut door = DoorInteractGoal::new();
+    // Native DoorInteract uses loaded state or air, never generating terrain.
+    if !door.can_use(mob) || door.is_open(mob) {
+        return false;
+    }
+    let pos = door.door_pos;
+    if !base.get_entity().world.load().is_loaded(&pos) {
+        return false;
+    }
+    *out = abi::Pos {
+        x: pos.0.x,
+        y: pos.0.y,
+        z: pos.0.z,
+    };
     true
 }
 

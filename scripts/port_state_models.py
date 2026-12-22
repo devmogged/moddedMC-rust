@@ -1,7 +1,11 @@
 """Bind exact release blockstate selectors to models in a reviewed native port."""
 
 import argparse
+import functools
+import hashlib
+import itertools
 import json
+import math
 import re
 import zipfile
 from collections import defaultdict
@@ -53,7 +57,29 @@ def selectors(value):
     return dict(sorted(result.items()))
 
 
-def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
+def posed_selectors(data, axes):
+    """Single exact original variants on a finite product; no synthesized angle or fallback."""
+    if not isinstance(data, dict) or set(data) != {"variants"} or not isinstance(data["variants"], dict):
+        raise ValueError("posed model requires literal variants")
+    axes = dict(_axes(axes))
+    expected = {",".join(f"{k}={v}" for k, v in zip(axes, parts, strict=True))
+                for parts in itertools.product(*axes.values())}
+    result = {}
+    for raw, reference in data["variants"].items():
+        key = ",".join(sorted(raw.split(",")))
+        if key not in expected or key in result:
+            raise ValueError(f"unreviewed or duplicated posed variant: {raw}")
+        # Identical model/rotation admission as a single layer; no random choice or UV remap.
+        _, (model, x, y) = _layer({"when": {}, "apply": reference}, axes)
+        if model.startswith("moddedmc:"):
+            raise ValueError(f"{raw}: invalid release model")
+        result[key] = (model, x * 90, y * 90)
+    if result.keys() != expected:
+        raise ValueError("incomplete posed variant product")
+    return dict(sorted(result.items()))
+
+
+def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None, posed=None):
     """Suggest compact rules for uniform families. Keep refusals tied to their block IDs."""
     if not patterns or len(patterns) > 256:
         raise ValueError("select between 1 and 256 block families")
@@ -63,7 +89,9 @@ def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
                 or "*" in pattern.split(":")[0] or pattern.count("*") > 1 or pattern in families):
             raise ValueError(f"invalid or repeated block pattern {pattern!r}")
         families[pattern] = []
-    blocks, review, items = {}, {}, {}
+    blocks, review, items, poses = {}, {}, {}, {}
+    posed = posed or {}
+    excluded = defaultdict(set)
     watch = families if suggest_range else ranges
 
     def visit(kind, name, raw):
@@ -80,15 +108,26 @@ def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
             return
         if not valid_id(key) or len(matches) != 1 or key in blocks:
             raise ValueError(f"{name}: invalid or multiply selected block")
-        families[matches[0]].append(key)
+        pattern, = matches
+        if pattern in posed and key in posed[pattern].get("exclude", ()):
+            excluded[pattern].add(key)
+            return
+        families[pattern].append(key)
         try:
-            blocks[key] = selectors(decode(raw, name)[0])
+            data = decode(raw, name)[0]
+            if pattern in posed:
+                poses[key] = posed_selectors(data, posed[pattern]["posed_axes"])
+                blocks[key] = {k: v[0] for k, v in poses[key].items()}
+            else:
+                blocks[key] = selectors(data)
         except ValueError as error:
             review[key] = str(error)
 
     release = Release(jar, visit, normalize=False)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during block model analysis")
+    if any(excluded[p] != set(r.get("exclude", ())) for p, r in posed.items()):
+        raise ValueError("excluded posed block does not exist in the release")
     rules = {}
     for pattern, ids in sorted(families.items()):
         if not ids:
@@ -123,27 +162,281 @@ def scan(jar, patterns, expected=None, *, ranges=None, suggest_range=None):
             if suggest_range:
                 rules[pattern] = candidate
         result["definitions"] = definitions
+    if poses:
+        result["poses"] = dict(sorted(poses.items()))
     return result
+
+
+_PROPERTIES = re.compile(r"[a-z0-9_]{1,40}")
+_CHOICE = re.compile(r"[a-z0-9_-]{1,40}")
+
+
+def _axes(policy):
+    if not isinstance(policy, dict) or not 1 <= len(policy) <= 8:
+        raise ValueError("multipart needs reviewed finite properties")
+    axes = []
+    for axis, values in sorted(policy.items()):
+        if (not isinstance(axis, str) or not _PROPERTIES.fullmatch(axis)
+                or not isinstance(values, list) or not 1 <= len(values) <= 32
+                or not all(isinstance(value, str) and _CHOICE.fullmatch(value) for value in values)
+                or len(set(values)) != len(values)):
+            raise ValueError(f"invalid multipart property {axis!r}")
+        axes.append((axis, sorted(values)))
+    if math.prod(len(values) for _, values in axes) > 256:
+        raise ValueError("multipart has more than 256 reviewed states")
+    return axes
+
+
+def _layer(part, axes):
+    if not isinstance(part, dict) or not {"apply"} <= part.keys() <= {"when", "apply"}:
+        raise ValueError("expected a direct multipart condition and application")
+    keys = dict(axes)
+    when = part.get("when", {})
+    if not isinstance(when, dict) or not when.keys() <= keys.keys():
+        raise ValueError("multipart condition has an unreviewed property or operator")
+    if any(not isinstance(value, str) or value not in keys[key] for key, value in when.items()):
+        raise ValueError("multipart condition requires exact reviewed values")
+    apply = part["apply"]
+    if (not isinstance(apply, dict) or not {"model"} <= apply.keys() <= {"model", "x", "y", "uvlock"}
+            or not valid_id(apply["model"]) or apply.get("uvlock", False) is not False):
+        raise ValueError("multipart layer must be one model without weights or uvlock")
+    angles = apply.get("x", 0), apply.get("y", 0)
+    if any(type(a) is not int or not -360 <= a <= 360 or a % 90 for a in angles):
+        raise ValueError("multipart rotations must be cardinal quarter turns")
+    return when, (apply["model"], *(a // 90 % 4 for a in angles))
+
+
+def _geometry(model, read, owner, trail=()):
+    if model in trail or len(trail) >= 12:
+        raise ValueError(f"cyclic or excessive model inheritance at {model}")
+    if model.startswith("minecraft:block/"):
+        return {}, None, True
+    ns, path = model.split(":", 1)
+    if ns != owner:
+        raise ValueError(f"{model}: external model parent needs explicit asset-closure review")
+    data = decode(read(f"assets/{ns}/models/{path}.json"), model)[0]
+    if (not isinstance(data, dict) or data.keys() - {
+            "format_version", "credit", "groups", "display", "textures", "elements", "parent",
+            "ambientocclusion", "gui_light"}):
+        raise ValueError(f"{model}: unsupported model metadata or custom loader")
+    parent = data.get("parent")
+    if parent is None:
+        parent_textures, source_elements, ambient = {}, None, True
+    else:
+        if isinstance(parent, str) and ":" not in parent:
+            parent = "minecraft:" + parent
+        if not valid_id(parent):
+            raise ValueError(f"{model}: invalid model parent")
+        parent_textures, source_elements, ambient = _geometry(parent, read, owner, (*trail, model))
+    textures = data.get("textures", {})
+    elements = data.get("elements", source_elements)
+    if not isinstance(textures, dict) or any(not isinstance(value, str) for value in textures.values()):
+        raise ValueError(f"{model}: invalid textures")
+    if elements is None and parent is None:
+        raise ValueError(f"{model}: missing model geometry")
+    if elements is not None and (not isinstance(elements, list) or not 1 <= len(elements) <= 128):
+        raise ValueError(f"{model}: invalid or excessive model geometry")
+    ambient = data.get("ambientocclusion", ambient)
+    if type(ambient) is not bool:
+        raise ValueError(f"{model}: invalid ambient occlusion")
+    return {**parent_textures, **textures}, elements, ambient
+
+
+def _sprite(key, textures):
+    seen = set()
+    while isinstance(key, str) and key.startswith("#"):
+        if key in seen or len(seen) >= 16:
+            raise ValueError(f"cyclic texture variable {key}")
+        seen.add(key)
+        key = textures.get(key[1:])
+    if isinstance(key, str) and ":" not in key:
+        key = "minecraft:" + key
+    if not valid_id(key):
+        raise ValueError(f"missing or invalid texture {key!r}")
+    return key
+
+
+def local_states(jar, source, expected=None):
+    """Validate an exact multipart domain and emit bindings, never source geometry."""
+    axes, local, extensions, fallbacks = {}, {}, {}, defaultdict(dict)
+    if len(source) > 32 or not all(
+            valid_id(block) and not block.startswith("minecraft:") for block in source):
+        raise ValueError("select at most 32 exact non-vanilla multipart blocks")
+    for block, policy in source.items():
+        if (not isinstance(policy, dict)
+                or not {"axes", "local"} <= policy.keys() <= {"axes", "local", "native", "missing_models"}):
+            raise ValueError(f"{block}: multipart needs reviewed axes and a local vanilla fallback")
+        axes[block] = _axes(policy["axes"])
+        fallback = policy["local"]
+        if not valid_id(fallback) or not fallback.startswith("minecraft:block/"):
+            raise ValueError(f"{block}: multipart fallback must be a vanilla block model")
+        local[block] = fallback
+        if "native" in policy:
+            domain = dict(axes[block])
+            extras = _axes(policy["native"])
+            if any(axis not in domain or set(values).intersection(domain[axis]) for axis, values in extras):
+                raise ValueError(f"{block}: native extensions overlap or do not name release properties")
+            extensions[block] = dict(extras)
+        if "missing_models" in policy:
+            names = policy["missing_models"]
+            ns = block.split(":", 1)[0]
+            if (not isinstance(names, list) or not 1 <= len(names) <= 64
+                    or not all(isinstance(name, str) and name.startswith("block/")
+                               and valid_id(f"{ns}:{name}") for name in names)
+                    or len(set(names)) != len(names)):
+                raise ValueError(f"{block}: invalid local-only model fallback list")
+            for name in names:
+                if fallbacks[ns].setdefault(name, fallback) != fallback:
+                    raise ValueError(f"{block}: conflicting model fallback {name}")
+
+    release = Release(jar, normalize=False)
+    if expected and expected != release.sha256:
+        raise ValueError("release changed before multipart analysis")
+    outputs, blocks = {}, {}
+    with zipfile.ZipFile(jar) as archive:
+        @functools.cache
+        def read(path):
+            try:
+                info = archive.getinfo(path)
+            except KeyError as error:
+                raise ValueError(f"missing multipart asset {path}") from error
+            if info.file_size > 2 << 20:
+                raise ValueError(f"excessive multipart asset {path}")
+            raw = archive.read(info)
+            if hashlib.sha256(raw).hexdigest() != release.hashes.get(("assets", path)):
+                raise ValueError(f"release changed during multipart analysis of {path}")
+            return raw
+
+        @functools.cache
+        def check_model(model, owner):
+            textures, elements, _ = _geometry(model, read, owner)
+            sprites = set()
+            for element in elements or ():
+                if not isinstance(element, dict) or not isinstance(element.get("faces"), dict):
+                    raise ValueError(f"{model}: invalid multipart faces")
+                for face in element["faces"].values():
+                    if not isinstance(face, dict):
+                        raise ValueError(f"{model}: invalid multipart face")
+                    sprites.add(_sprite(face.get("texture"), textures))
+            if "particle" in textures:
+                sprites.add(_sprite("#particle", textures))
+            for sprite in sprites:
+                ns, texture = sprite.split(":", 1)
+                if ns == owner:
+                    read(f"assets/{ns}/textures/{texture}.png")
+
+        for block, props in sorted(axes.items()):
+            ns, key = block.split(":", 1)
+            name = f"assets/{ns}/blockstates/{key}.json"
+            data = decode(read(name), name)[0]
+            if (not isinstance(data, dict) or data.keys() != {"multipart"}
+                    or not isinstance(data["multipart"], list) or not 1 <= len(data["multipart"]) <= 64):
+                raise ValueError(f"{block}: expected a bounded multipart blockstate")
+            rules = [_layer(part, props) for part in data["multipart"]]
+            for _, (model, _, _) in rules:
+                check_model(model, ns)
+            states = blocks[block] = {}
+            seen = set()
+            for values in itertools.product(*(values for _, values in props)):
+                key_values = {axis: value for (axis, _), value in zip(props, values, strict=True)}
+                selector = ",".join(f"{axis}={value}" for axis, value in key_values.items())
+                matches = {i for i, (when, _) in enumerate(rules) if when.items() <= key_values.items()}
+                if not matches:
+                    raise ValueError(f"{block}[{selector}]: missing multipart layers in the release domain")
+                seen |= matches
+                states[selector] = local[block]
+            if len(seen) != len(rules):
+                raise ValueError(f"{block}: read all release layers before generating this domain")
+        for ns, entries in fallbacks.items():
+            for name in entries:
+                read(f"assets/{ns}/models/{name}.json")
+            path = f"resources/assets/{ns}/moddedmc/block_model_fallbacks.json"
+            outputs[path] = (json.dumps(entries, indent=2, sort_keys=True) + "\n").encode()
+        native = defaultdict(dict)
+        for block, values in extensions.items():
+            ns, key = block.split(":", 1)
+            native[ns][key] = values
+        for ns, entries in native.items():
+            path = f"resources/assets/{ns}/moddedmc/multipart_native.json"
+            outputs[path] = (json.dumps(entries, indent=2, sort_keys=True) + "\n").encode()
+    return release.sha256, blocks, outputs, local, extensions
+
+
+def state_domain(pattern, keys, kind):
+    """Bind one reviewed, source-checked property to a Rust value domain."""
+    axis, _, _ = keys[0].partition("=")
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", axis):
+        raise ValueError(f"{pattern}: domain needs a named Rust-compatible property")
+    values = [key.partition("=")[2] for key in keys]
+    if kind == "numeric":
+        if any(not re.fullmatch(r"0|[1-9][0-9]{0,2}", value) or int(value) > 255 for value in values):
+            raise ValueError(f"{pattern}: numeric domain needs literal u8 values")
+        members = sorted((int(value), key) for value, key in zip(values, keys, strict=True))
+    elif kind == "enum":
+        type_name = axis.title().replace("_", "")
+        variants = [value.title().replace("_", "") for value in values]
+        if (type_name == "Self" or len(set(variants)) != len(variants)
+                or any(not re.fullmatch(r"[A-Z][A-Za-z0-9]*", v) or v == "Self" for v in variants)):
+            raise ValueError(f"{pattern}: invalid or ambiguous Rust variant names")
+        members = list(zip(variants, keys, strict=True))
+    else:
+        raise ValueError(f"{pattern}: expected a numeric or enum domain")
+    return axis, (kind, members)
 
 
 def select(jar, policy, *, expected=None):
     if not isinstance(policy, dict):
         raise ValueError("expected block patterns and reviewed state keys")
-    patterns, ranges = {}, {}
+    patterns, ranges, domains, multipart, posed = {}, {}, {}, {}, {}
     for pattern, value in policy.items():
-        if isinstance(value, dict) and value.keys() == {"states", "item_range"}:
-            ranges[pattern] = (value["states"], value["item_range"])
+        if isinstance(value, dict) and "posed_axes" in value and value.keys() <= {"posed_axes", "exclude"}:
+            exclusions = value.get("exclude", [])
+            if (not isinstance(exclusions, list) or any(not isinstance(k, str) or not valid_id(k)
+                    or not fnmatchcase(k, pattern) for k in exclusions) or len(set(exclusions)) != len(exclusions)):
+                raise ValueError(f"{pattern}: invalid posed exclusions")
+            axes = dict(_axes(value["posed_axes"]))
+            patterns[pattern] = [",".join(f"{k}={v}" for k, v in zip(axes, parts, strict=True))
+                                 for parts in itertools.product(*axes.values())]
+            posed[pattern] = value
+            continue
+        if isinstance(value, dict) and value.keys() == {"multipart"}:
+            multipart[pattern] = value["multipart"]
+            continue
+        if isinstance(value, dict) and "states" in value and value.keys() <= {"states", "item_range", "domain"}:
+            if "domain" in value:
+                domains[pattern] = value["domain"]
+            if "item_range" in value:
+                ranges[pattern] = (value["states"], value["item_range"])
             value = value["states"]
         if not isinstance(value, list) or not all(isinstance(k, str) for k in value):
             raise ValueError(f"{pattern}: expected reviewed state selectors")
         patterns[pattern] = value
-    chosen = scan(jar, patterns, expected, ranges=ranges)
+    projected = local_states(jar, multipart, expected) if multipart else None
+    if patterns:
+        chosen = scan(jar, patterns, projected[0] if projected else expected, ranges=ranges, posed=posed)
+    elif projected:
+        chosen = dict(sha256=projected[0], blocks={}, rules={}, review={})
+    else:
+        raise ValueError("expected at least one reviewed block model")
     if chosen["review"]:
         key = min(chosen["review"])
         raise ValueError(f"{key}: {chosen['review'][key]}")
     for pattern, keys in patterns.items():
         if sorted(keys) != chosen["rules"].get(pattern):
             raise ValueError(f"{pattern}: review changed or inconsistent state selectors")
+    if domains:
+        bindings = {}
+        enum_names = {}
+        for pattern, kind in sorted(domains.items()):
+            axis, binding = state_domain(pattern, patterns[pattern], kind)
+            if axis in bindings and bindings[axis] != binding:
+                raise ValueError(f"{pattern}: inconsistent {kind} domain for {axis}")
+            if kind == "enum":
+                name = axis.title().replace("_", "")
+                if enum_names.setdefault(name, axis) != axis:
+                    raise ValueError(f"{pattern}: ambiguous Rust domain type {name}")
+            bindings[axis] = binding
+        chosen["domains"] = bindings
     models = {model for states in chosen["blocks"].values() for model in states.values()}
     # Validate the release itself. Shipped native placeholders cannot satisfy missing source art.
     roots = sorted(model for model in models if not model.startswith("minecraft:"))
@@ -154,6 +447,14 @@ def select(jar, policy, *, expected=None):
         chosen["assets"] = sorted(files)
     else:
         chosen["assets"] = []
+    if projected:
+        _, composite, files, local, extensions = projected
+        if composite.keys() & chosen["blocks"].keys():
+            raise ValueError("a block cannot use both selector and multipart rules")
+        chosen["blocks"] = dict(sorted({**chosen["blocks"], **composite}.items()))
+        chosen["model_fallbacks"] = files
+        chosen["local_multipart"] = local
+        chosen["native_extensions"] = extensions
     return chosen
 
 
@@ -163,22 +464,34 @@ def check_update(old, new):
         raise ValueError(f"{min(changed)}: review changed native block membership")
 
 
-def compare(expected, registered):
+def compare(expected, registered, extensions=None):
     """Check each release selector on every native state that carries its axis."""
     missing, wrong, extra, failed = [], [], [], set()
     total = matched = 0
     for block, selectors in sorted(expected.items()):
-        prop = next(iter(selectors)).partition("=")[0]
+        axes = [part.partition("=")[0] for part in next(iter(selectors)).split(",") if part]
         unseen = set(selectors)
+        native = (extensions or {}).get(block, {})
+        values = {axis: set() for axis in axes}
+        for selector in selectors:
+            for part in selector.split(",") if selector else ():
+                axis, val = part.split("=", 1)
+                values[axis].add(val)
         total += len(selectors)
         for properties, model in registered.get(block, []):
             label = ",".join(f"{k}={v}" for k, v in sorted(properties.items()))
             state = f"{block}[{label}]"
-            if prop and prop not in properties:
+            if any(prop not in properties for prop in axes):
                 # Older saves may still use an independent native selector.
                 extra.append(state)
                 continue
-            selector = f"{prop}={properties[prop]}" if prop else ""
+            selector = ",".join(f"{prop}={properties[prop]}" for prop in axes)
+            if (selector not in selectors and any(
+                    properties[axis] in native.get(axis, ()) for axis in axes)
+                    and all(properties[axis] in values[axis] or properties[axis] in native.get(axis, ())
+                            for axis in axes)):
+                extra.append(state)
+                continue
             unseen.discard(selector)
             if model != selectors.get(selector):
                 failed.add(block)
@@ -197,23 +510,93 @@ def summary(chosen):
                   assets=len(chosen.get("assets", [])))
     if "definitions" in chosen:
         result["item_ranges"] = len(chosen["definitions"])
+    if local := chosen.get("local_multipart"):
+        result["local_multipart"] = len(local)
     return result
 
 
+def pose_module(poses):
+    # Store a palette per block and share identical selector/index/rotation maps between colors.
+    # E.g. 48 differently colored devices have one 24-state transform, not 1,152 match arms.
+    palettes, tables = defaultdict(list), {}
+    for block, states in sorted(poses.items()):
+        palette = tuple(dict.fromkeys(v[0] for v in states.values()))
+        shape = tuple((key, palette.index(model), x, y) for key, (model, x, y) in states.items())
+        group = tables.setdefault(shape, len(tables))
+        palettes[(group, palette)].append(block)
+    lines = ["", "#[rustfmt::skip]", "pub(crate) fn pose(id: &str, properties: &str) -> Option<(&'static str, i16, i16)> {",
+             "    let (table, palette): (u16, &[&'static str]) = match id {"]
+    for (group, palette), blocks in palettes.items():
+        ids = " |\n        ".join(f'"{k}"' for k in blocks)
+        options = ", ".join(f'"{v}"' for v in palette)
+        lines.append(f"        {ids} => ({group}, &[{options}]),")
+    lines += ["        _ => return None,", "    };", "    let (index, x, y) = match (table, properties) {"]
+    for shape, group in tables.items():
+        for key, index, x, y in shape:
+            lines.append(f'        ({group}, "{key}") => ({index}, {x}, {y}),')
+    lines += ["        _ => return None,", "    };", "    Some((*palette.get(index)?, x, y))", "}"]
+    return lines
+
+
 def module(chosen):
+    local = chosen.get("local_multipart", {})
     grouped = defaultdict(list)
     for block, states in chosen["blocks"].items():
-        grouped[tuple(states.items())].append(block)
-    lines = ["// Generated by scripts/port_state_models.py from reviewed blockstates.",
-             "#[rustfmt::skip]",
-             "pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {",
-             "    Some(match id {"]
-    for states, ids in grouped.items():
-        keys = " |\n        ".join(f'"{key}"' for key in ids)
-        lines.append(f"        {keys} => match properties {{")
-        lines.extend(f'            "{key}" => "{model}",' for key, model in states)
-        lines.extend(["            _ => return None,", "        },"])
-    lines.extend(["        _ => return None,", "    })", "}"])
+        if block not in local and block not in chosen.get("poses", {}):
+            grouped[tuple(states.items())].append(block)
+    lines = ["// Generated by scripts/port_state_models.py from reviewed blockstates."]
+    if grouped:
+        lines.extend(["#[rustfmt::skip]",
+                      "pub(crate) fn model(id: &str, properties: &str) -> Option<&'static str> {",
+                      "    Some(match id {"])
+        for states, ids in grouped.items():
+            keys = " |\n        ".join(f'"{key}"' for key in ids)
+            lines.append(f"        {keys} => match properties {{")
+            lines.extend(f'            "{key}" => "{model}",' for key, model in states)
+            lines.extend(["            _ => return None,", "        },"])
+        lines.extend(["        _ => return None,", "    })", "}"])
+    if poses := chosen.get("poses"):
+        lines.extend(pose_module(poses))
+    if local:
+        lines.extend(["", "pub(crate) fn local_multipart_model(id: &str) -> Option<&'static str> {",
+                      "    Some(match id {"])
+        lines.extend(f'        "{block}" => "{fallback}",' for block, fallback in sorted(local.items()))
+        lines.extend(["        _ => return None,", "    })", "}", "",
+                      "pub(crate) fn register_local_multipart(",
+                      "    content: moddedmc_api::content::Content,",
+                      "    registry: &mut moddedmc_api::Registry<'_>,",
+                      ") -> Result<(), moddedmc_api::RegistrationError> {"])
+        lines.extend(f'    content.set_multipart_model(registry, "{block}")?;' for block in sorted(local))
+        lines.extend(["    Ok(())", "}"])
+    for axis, (kind, members) in sorted(chosen.get("domains", {}).items()):
+        lines.append("")
+        if kind == "numeric":
+            values = ", ".join(str(value) for value, _ in members)
+            declaration = f"    pub(crate) const VALUES: [u8; {len(members)}] = [{values}];"
+            lines.append(f"pub(crate) mod {axis}_domain {{")
+            if len(declaration) > 100:
+                lines.append("    #[rustfmt::skip]")
+            lines.extend([declaration, "",
+                          "    pub(crate) const fn property(value: u8) -> Option<&'static str> {",
+                          "        Some(match value {"])
+            lines.extend(f'            {value} => "{key}",' for value, key in members)
+            lines.extend(["            _ => return None,", "        })", "    }", "}"])
+        else:
+            name = axis.title().replace("_", "")
+            values = ", ".join(f"Self::{variant}" for variant, _ in members)
+            lines.extend(["#[derive(Clone, Copy, Debug, Eq, PartialEq)]", f"pub(crate) enum {name} {{"])
+            lines.extend(f"    {variant}," for variant, _ in members)
+            lines.extend(["}", "", f"impl {name} {{"])
+            declaration = f"    pub(crate) const ALL: [Self; {len(members)}] = "
+            if len(declaration) + len(values) + 3 <= 100:
+                lines.append(f"{declaration}[{values}];")
+            else:
+                lines.append(f"{declaration}[")
+                lines.extend(f"        Self::{variant}," for variant, _ in members)
+                lines.append("    ];")
+            lines.extend(["", "    pub(crate) const fn property(self) -> &'static str {", "        match self {"])
+            lines.extend(f'            Self::{variant} => "{key}",' for variant, key in members)
+            lines.extend(["        }", "    }", "}"])
     return ("\n".join(lines) + "\n").encode()
 
 
@@ -249,6 +632,7 @@ def main():
         chosen = select(args.jar, decode(rules.read_bytes(), rules)[0])
         files = {args.port / OUTPUT: module(chosen)}
         files.update((args.port / name, raw) for name, raw in chosen.get("definitions", {}).items())
+        files.update((args.port / name, raw) for name, raw in chosen.get("model_fallbacks", {}).items())
         changes = changed_files(files, {}, args.write)
         if args.write:
             write_files(changes)

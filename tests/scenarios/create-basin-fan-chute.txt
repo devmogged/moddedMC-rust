@@ -1,0 +1,91 @@
+# Paid Mixer stock must climb a powered lower chute, diagonal elbow and top chute to the barrel.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd forceload add 3008 3008 3024 3024
+cmd tp tester 3013.5 301 3009.5
+await-cmd 25 ^Test passed$ && execute if loaded 3010 299 3010 if loaded 3020 307 3020
+cmd fill 3008 298 3008 3024 298 3024 minecraft:stone
+cmd fill 3008 299 3008 3024 309 3024 minecraft:air
+cmd setblock 3011 302 3012 create:basin
+cmd setblock 3012 301 3012 create:chute
+cmd setblock 3013 302 3012 create:chute[facing=east,shape=normal,waterlogged=false]
+cmd setblock 3013 303 3012 create:chute
+cmd setblock 3013 304 3012 minecraft:barrel[facing=up,open=false]
+cmd setblock 3012 299 3012 create:creative_motor[facing=up]
+cmd setblock 3012 300 3012 create:encased_fan[facing=up]
+cmd setblock 3011 304 3012 create:mechanical_mixer
+cmd setblock 3010 303 3012 create:creative_motor[facing=up]
+cmd setblock 3010 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3010 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3010 303 3012 128
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3012 299 3012 Speed=128(?:\.0)? Stress= && kinetics 3012 299 3012 128
+await-cmd 10 ^create:encased_fan\[.*\] at 3012 300 3012 Speed=128(?:\.0)? Stress= && kinetics 3012 300 3012
+await-cmd 10 ^Test passed$ && execute if block 3013 302 3012 create:chute[facing=east] if block 3013 303 3012 create:chute[facing=down] if data block 3013 304 3012 {Items:[]}
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with minecraft:andesite 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:andesite 0
+cmd item replace entity tester weapon.mainhand with minecraft:iron_nugget 1
+await 10 Replaced a slot on tester
+cmd tp tester 3011.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3013.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:iron_nugget 0
+await-cmd 25 ^Test passed$ && execute if data block 3013 304 3012 Items[{id:"create:andesite_alloy",count:1}] unless data block 3013 304 3012 Items[1] unless data block 3011 302 3012 InputItems.Items[0] unless data block 3011 302 3012 OutputItems.Items[0] unless data block 3011 302 3012 Overflow[0] unless data block 3012 301 3012 Item.id unless data block 3013 302 3012 Item.id unless data block 3013 303 3012 Item.id unless entity @e[type=minecraft:item,x=3012.5,y=301,z=3012.5,distance=..5]
+# Reverse the fan: the original paid alloy drains back from the upper Barrel.
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3012 299 3012 Speed=-128(?:\.0)? Stress= && kinetics 3012 299 3012 -128
+await-cmd 12 ^create:encased_fan\[.*\] at 3012 300 3012 Speed=-128(?:\.0)? Stress= && kinetics 3012 300 3012
+await-cmd 20 ^Test passed$ && execute if data block 3013 304 3012 {Items:[]} if data block 3012 301 3012 Item{id:"create:andesite_alloy",count:1} unless data block 3013 302 3012 Item.id unless data block 3013 303 3012 Item.id unless data block 3011 302 3012 Overflow[0]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if data block 3013 304 3012 {Items:[]} if data block 3012 301 3012 Item{id:"create:andesite_alloy",count:1} unless data block 3011 302 3012 Overflow[0]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3012 299 3012 Speed=128(?:\.0)? Stress= && kinetics 3012 299 3012 128
+await-cmd 20 ^Test passed$ && execute if data block 3013 304 3012 Items[{id:"create:andesite_alloy",count:1}] unless data block 3013 304 3012 Items[1] unless data block 3012 301 3012 Item.id unless data block 3013 302 3012 Item.id unless data block 3013 303 3012 Item.id
+# In a separate line, the already-rising chute must refuse direct output until it has an eligible route.
+cmd setblock 3017 302 3012 create:basin
+cmd setblock 3018 301 3012 create:chute
+cmd setblock 3018 299 3012 create:creative_motor[facing=up]
+cmd setblock 3018 300 3012 create:encased_fan[facing=up]
+cmd setblock 3017 304 3012 create:mechanical_mixer
+cmd setblock 3016 303 3012 create:creative_motor[facing=up]
+cmd setblock 3016 304 3012 create:cogwheel[axis=y,waterlogged=false]
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3016 303 3012 Speed=128(?:\.0)? Stress= && kinetics 3016 303 3012 128
+await-cmd 12 ^create:creative_motor\[facing=up\] at 3018 299 3012 Speed=128(?:\.0)? Stress= && kinetics 3018 299 3012 128
+await-cmd 12 ^create:encased_fan\[.*\] at 3018 300 3012 Speed=128(?:\.0)? Stress= && kinetics 3018 300 3012
+cmd item replace entity tester weapon.mainhand with minecraft:andesite 1
+await 10 Replaced a slot on tester
+cmd tp tester 3017.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3019.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:andesite 0
+cmd item replace entity tester weapon.mainhand with minecraft:iron_nugget 1
+await 10 Replaced a slot on tester
+cmd tp tester 3017.5 304 3012.5 0 90
+wait 0.3
+bot drop-item
+wait 0.3
+cmd tp tester 3019.5 301 3009.5
+await-cmd 8 No items were found && clear tester minecraft:iron_nugget 0
+await-cmd 20 ^Test passed$ && execute if data block 3017 302 3012 OutputItems.Items[{id:"create:andesite_alloy",count:1}] if data block 3013 304 3012 Items[{id:"create:andesite_alloy",count:1}] unless data block 3018 301 3012 Item.id unless data block 3017 302 3012 InputItems.Items[0] unless data block 3017 302 3012 Overflow[0] unless entity @e[type=minecraft:item,x=3018.5,y=301,z=3012.5,distance=..4]
+cmd setblock 3019 304 3012 minecraft:barrel[facing=up,open=false]
+cmd setblock 3019 303 3012 create:chute
+cmd setblock 3019 302 3012 create:chute[facing=east,shape=normal,waterlogged=false]
+await-cmd 20 ^Test passed$ && execute if data block 3019 304 3012 Items[{id:"create:andesite_alloy",count:1}] if data block 3013 304 3012 Items[{id:"create:andesite_alloy",count:1}] unless data block 3017 302 3012 OutputItems.Items[0] unless data block 3017 302 3012 Overflow[0] unless data block 3018 301 3012 Item.id unless data block 3019 302 3012 Item.id unless data block 3019 303 3012 Item.id unless entity @e[type=minecraft:item,x=3018.5,y=301,z=3012.5,distance=..4]
+reject-log (?i)panicked|trapped|failed to register
+bot quit
+stop

@@ -1,0 +1,18 @@
+{
+  "ARMORED_ACID": {
+    "advancement": "alexscaves:alexscaves/enter_acid_with_armor",
+    "trigger": "alexscaves:enter_acid_with_armor"
+  },
+  "RUST": {
+    "advancement": "alexscaves:alexscaves/acid_create_rust",
+    "trigger": "alexscaves:acid_create_rust"
+  },
+  "CAVE_PAINTING": {
+    "advancement": "alexscaves:alexscaves/cave_painting",
+    "trigger": "alexscaves:cave_painting"
+  },
+  "MYSTERY_CAVE_PAINTING": {
+    "advancement": "alexscaves:alexscaves/mystery_cave_painting",
+    "trigger": "alexscaves:mystery_cave_painting"
+  }
+}

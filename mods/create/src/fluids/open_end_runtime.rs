@@ -6,7 +6,9 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, abi,
     content::{self, BlockUpdate, World},
-    fluid_world::{self, FluidCell, FluidWorld},
+    fluid_world::{
+        self, FluidCell, FluidWorld, NativeFluidPlacementSource, NativeFluidPlacementStatus,
+    },
     services::create_open_pipe_effects::Consume,
 };
 
@@ -19,7 +21,7 @@ use super::{
     tank::TankInventory,
     vanilla_targets::{self, Fluid, Target},
 };
-use crate::{CONTENT, DIRECTIONS, EFFECTS, TAGS, belt_inventory::next_int};
+use crate::{CONTENT, DIRECTIONS, EFFECTS, ENTITIES, TAGS, belt_inventory::next_int};
 
 const BUCKET: u32 = 1_000;
 static FLUID_WORLD: OnceLock<FluidWorld> = OnceLock::new();
@@ -109,7 +111,7 @@ enum Change {
     Evaporate,
 }
 
-pub(super) fn waterlogged_state(cell: &FluidCell, wet: bool) -> Option<u32> {
+pub(crate) fn waterlogged_state(cell: &FluidCell, wet: bool) -> Option<u32> {
     let content = CONTENT.get()?;
     let state = content.describe_state(cell.state)?;
     let selector = if wet {
@@ -145,7 +147,7 @@ fn source_plan(
             {
                 Change::Keep
             } else {
-                Change::Liquid(CONTENT.get()?.state(&format!("{id}[level=14]"))?)
+                Change::Liquid(world_fluid_state(id, 14)?)
             }
         }
         _ => return None,
@@ -161,6 +163,56 @@ fn fluid_stack(id: &str, amount: u32) -> FluidStack {
     }
 }
 
+fn world_fluid_state(id: &str, level: u8) -> Option<u32> {
+    let native;
+    let block = if matches!(id, "minecraft:water" | "minecraft:lava") {
+        id
+    } else {
+        if fluid_world::require_registration()
+            .ok()?
+            .by_fluid(id)?
+            .source
+            != id
+        {
+            return None;
+        }
+        native = fluid_world::require_placement().ok()?.definition(id)?;
+        &native.block
+    };
+    CONTENT.get()?.state(&format!("{block}[level={level}]"))
+}
+
+fn registered_target(
+    world: World<'_>,
+    face: BlockFace,
+    cell: &FluidCell,
+    fluid: &FluidStack,
+) -> Option<Change> {
+    if fluid.components.is_some()
+        || cell.source
+        || cell.has_waterlogged_property
+        || cell
+            .fluid
+            .as_ref()
+            .is_some_and(|existing| existing != &fluid.id)
+    {
+        return None;
+    }
+    let state = world_fluid_state(&fluid.id, 0)?;
+    let plan = fluid_world::require_placement().ok()?.place(
+        world,
+        &fluid.id,
+        face.connected_pos(),
+        BUCKET,
+        NativeFluidPlacementSource::Api,
+        true,
+    )?;
+    // The ordinary pipe world-source path handles only normal placement.
+    // Existing open-pipe effect services continue to take precedence.
+    (plan.status == NativeFluidPlacementStatus::Placed && plan.amount == BUCKET)
+        .then_some(Change::Liquid(state))
+}
+
 fn target_plan(
     world: World<'_>,
     face: BlockFace,
@@ -168,28 +220,40 @@ fn target_plan(
     fluid: &FluidStack,
 ) -> Option<Change> {
     let id = fluid.id.as_str();
-    let water = id == "minecraft:water";
-    let vanilla_fluid = water || id == "minecraft:lava";
+    let vanilla = matches!(id, "minecraft:water" | "minecraft:lava");
+    let place = crate::server_settings::fluid_output().pipe_placement;
+    let water_tag = id == "minecraft:water"
+        || TAGS
+            .get()
+            .is_some_and(|tags| tags.contains("fluid", "minecraft:water", id));
     let kind = FluidKind {
         id,
         amount: fluid.amount,
-        flowing: vanilla_fluid,
-        has_block_state: vanilla_fluid,
-        water_tag: water,
+        flowing: true,
+        has_block_state: vanilla
+            || (fluid.components.is_none() && world_fluid_state(id, 0).is_some()),
+        water_tag,
     };
     let output_pos = face.connected_pos();
     let evaporates = FLUID_WORLD.get()?.water_evaporates(world, output_pos);
-    match open_end::plan_fill(cell_plan(cell), kind, true, evaporates, false) {
-        FillDecision::PlaceSource => Some(Change::Liquid(CONTENT.get()?.state(id)?)),
+    match open_end::plan_fill(cell_plan(cell), kind, place, evaporates, false) {
+        FillDecision::AcceptWithoutPlacing => {
+            if !vanilla {
+                registered_target(world, face, cell, fluid)?;
+            }
+            Some(Change::Keep)
+        }
+        FillDecision::PlaceSource if vanilla => Some(Change::Liquid(CONTENT.get()?.state(id)?)),
+        FillDecision::PlaceSource => registered_target(world, face, cell, fluid),
         FillDecision::Waterlog => Some(Change::Waterlog(waterlogged_state(cell, true)?)),
         FillDecision::Evaporate => Some(Change::Evaporate),
         FillDecision::ReactWithExisting => {
-            let block = match (id, cell.fluid.as_deref(), cell.source) {
-                ("minecraft:water", Some("minecraft:lava"), true) => "minecraft:obsidian",
-                ("minecraft:lava", Some("minecraft:water"), true) => "minecraft:stone",
-                _ => "minecraft:cobblestone",
-            };
-            if let Some(state) = CONTENT.get()?.state(block) {
+            // A Spill event can change the world immediately without accepting,
+            // charging, or blocking an unrelated destination's share of fluid.
+            let existing = cell.fluid.as_deref()?;
+            if let Some(state) = open_end::spill_product(id, water_tag, existing, cell.source)
+                .and_then(|block| CONTENT.get()?.state(block))
+            {
                 apply(world, face, cell.state, Change::Set(state));
             }
             None
@@ -238,7 +302,7 @@ fn apply(world: World<'_>, face: BlockFace, expected: u32, change: Change) -> bo
                 fluids.schedule_tick(world, position, "minecraft:water", 1);
             }
             Change::Liquid(_) => {
-                if let Some(fluid) = world.fluid_id(position) {
+                if let Some(fluid) = fluids.inspect(world, position).and_then(|cell| cell.fluid) {
                     fluids.schedule_default_tick(world, position, &fluid);
                 }
             }
@@ -288,7 +352,43 @@ pub struct OpenEnd {
     before: TankInventory,
     change: Change,
     pulling: bool,
-    effect: Option<Consume>,
+    source_advancement: Option<&'static str>,
+    effect: Option<OutletEffect>,
+}
+
+#[derive(Clone, Copy)]
+enum OutletEffect {
+    Tea,
+    Addon(Consume),
+}
+
+fn tea_effect(world: World<'_>, area: abi::CollisionBox) -> bool {
+    let (Some(time), Some(entities), Some(effects)) =
+        (world.game_time(), ENTITIES.get(), EFFECTS.get())
+    else {
+        return false;
+    };
+    if time % 5 == 0 {
+        for id in entities.entities_in(world, area.min, area.max, -1) {
+            entities.with_entity(world, id, |entity| {
+                if entity
+                    .view()
+                    .is_some_and(|view| view.kind & (abi::ENTITY_PLAYER | abi::ENTITY_LIVING) != 0)
+                {
+                    effects.add_effect_with_flags(
+                        entity,
+                        "minecraft:haste",
+                        21,
+                        0,
+                        false,
+                        false,
+                        false,
+                    );
+                }
+            });
+        }
+    }
+    true
 }
 
 impl OpenEnd {
@@ -299,12 +399,18 @@ impl OpenEnd {
     ) -> Option<(Self, TankInventory)> {
         let before = read_buffer(world, face)?;
         let mut available = before.clone();
-        let change = if before.amount() == 0 {
+        let (change, source_advancement) = if before.amount() == 0 {
             let (fluid, change) = source_plan(world, face, cell)?;
             available.fill(&fluid, false);
-            change
+            let special = specials()?.get(&cell.state).map(|(target, _)| target);
+            let credit = match (fluid.id.as_str(), special) {
+                ("minecraft:water", None) => Some("create:water_supply"),
+                ("create:honey", Some(Target::Honey { .. })) => Some("create:honey_drain"),
+                _ => None,
+            };
+            (change, credit)
         } else {
-            Change::Keep
+            (Change::Keep, None)
         };
         Some((
             Self {
@@ -313,6 +419,7 @@ impl OpenEnd {
                 before,
                 change,
                 pulling: true,
+                source_advancement,
                 effect: None,
             },
             available,
@@ -325,23 +432,35 @@ impl OpenEnd {
         cell: &FluidCell,
         fluid: &FluidStack,
     ) -> Option<(Self, TankInventory)> {
-        let effect = super::addon_open_pipe::effect(&fluid.id);
+        let effect = if fluid.id == "create:tea" {
+            EFFECTS.get()?.require_effect_flags().ok()?;
+            Some(OutletEffect::Tea)
+        } else {
+            super::addon_open_pipe::effect(&fluid.id).map(OutletEffect::Addon)
+        };
         let change = if effect.is_some() {
             Change::Keep
         } else {
             target_plan(world, face, cell, fluid)?
         };
         let before = read_buffer(world, face)?;
+        let available = if matches!(effect, Some(OutletEffect::Tea)) {
+            // Create caps accepted non-placeable effect fluid to one mB per fill.
+            TankInventory::new(1, 1).ok()?
+        } else {
+            before.clone()
+        };
         Some((
             Self {
                 face,
                 expected: cell.state,
-                before: before.clone(),
+                before,
                 change,
                 pulling: false,
+                source_advancement: None,
                 effect,
             },
-            before,
+            available,
         ))
     }
 
@@ -367,13 +486,16 @@ impl OpenEnd {
             Change::Keep
         };
         if apply(world, self.face, self.expected, change) {
+            if let Some(advancement) = self.source_advancement {
+                crate::advancements::award_machine(world, self.face.pos, advancement);
+            }
             return true;
         }
         write_buffer(world, self.face, &self.before);
         false
     }
 
-    fn consume(&self, world: World<'_>, tank: &TankInventory, effect: Consume) -> bool {
+    fn consume(&self, world: World<'_>, tank: &TankInventory, effect: OutletEffect) -> bool {
         let pos = self.face.connected_pos();
         if !matches_state(world, pos, self.expected) {
             return false;
@@ -394,8 +516,12 @@ impl OpenEnd {
             min: [x, y - down, z],
             max: [x + 1., y + 1., z + 1.],
         };
-        // SAFETY: the add-on registered a process-lifetime effect and the world is borrowed.
-        if unsafe { effect(world.as_raw(), area, tank.amount()) } {
+        let consumed = match effect {
+            OutletEffect::Tea => tea_effect(world, area),
+            // SAFETY: registered for the process lifetime, with the world borrowed.
+            OutletEffect::Addon(run) => unsafe { run(world.as_raw(), area, tank.amount()) },
+        };
+        if consumed {
             return true;
         }
         if had_buffer {

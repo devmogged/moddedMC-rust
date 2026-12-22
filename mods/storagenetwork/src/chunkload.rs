@@ -254,12 +254,12 @@ pub fn refresh(api: Runtime, world: World<'_>, pos: Pos) {
     });
 }
 
-pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) {
-    if events.is_empty() && !tick.is_multiple_of(20) {
+pub fn tick(api: Runtime, world: World<'_>, refresh: bool, events: &[ContentEvent]) {
+    if events.is_empty() && !refresh {
         return;
     }
     with_sites(api, world, |dimension, sites| {
-        if events.is_empty() && (!tick.is_multiple_of(20) || sites.leases.is_empty()) {
+        if events.is_empty() && (!refresh || sites.leases.is_empty()) {
             return;
         }
         let mut candidates = HashSet::new();
@@ -272,7 +272,7 @@ pub fn tick(api: Runtime, world: World<'_>, tick: u64, events: &[ContentEvent]) 
                 candidates.insert(event.position);
             }
         }
-        if tick.is_multiple_of(20) {
+        if refresh {
             candidates.extend(sites.leases.keys().copied());
         }
         for pos in candidates {

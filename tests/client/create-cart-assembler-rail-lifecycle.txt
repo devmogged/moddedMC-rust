@@ -1,0 +1,160 @@
+# Create 6.0.10 stationary Cart Assembler: actual Survival install/swap/rotate/reclaim.
+seed 20261210
+area -7 149 -7 13 159 9
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+bot join Builder
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd tp Builder 9.5 151 7.5
+bot Builder await-teleport
+cmd execute if loaded -7 150 -7 if loaded 13 150 -7 if loaded -7 150 9 if loaded 13 150 9 run say assembler_stock_terrain
+expect assembler_stock_terrain$
+cmd fill -7 151 -7 13 159 9 minecraft:air
+cmd fill -7 150 -7 13 150 9 minecraft:smooth_stone
+cmd setblock 0 151 1 minecraft:detector_rail[powered=false,shape=east_west,waterlogged=false]
+cmd setblock 7 151 3 minecraft:stone
+cmd setblock 7 152 3 create:controller_rail[backwards=true,shape=north_south,waterlogged=false]
+cmd execute if block 0 151 1 minecraft:detector_rail[shape=east_west] if block 7 152 3 create:controller_rail[backwards=true,shape=north_south]
+expect ^Test passed$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:cart_assembler 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=detector_rail,shape=east_west,powered=false,backwards=true,waterlogged=false] if data entity TestClient Inventory[{id:"create:cart_assembler",count:1}] unless data entity TestClient Inventory[{id:"minecraft:detector_rail"}]
+expect ^Test passed$
+# Ordinary and sticky pistons move their stone controls, never the paid shell.
+cmd setblock 0 151 2 minecraft:piston[facing=north]
+cmd setblock -3 151 5 minecraft:piston[facing=east]
+cmd setblock -2 151 5 minecraft:stone
+cmd setblock 0 151 3 minecraft:redstone_block
+cmd setblock -4 151 5 minecraft:redstone_block
+tick 8
+cmd execute if block -3 151 5 minecraft:piston[extended=true] if block -1 151 5 minecraft:stone if block 0 151 2 minecraft:piston[extended=false] if block 0 151 1 create:cart_assembler[rail_type=detector_rail] if block 0 151 0 minecraft:air
+expect ^Test passed$
+cmd setblock 0 151 3 minecraft:air
+cmd setblock -4 151 5 minecraft:air
+tick 8
+cmd setblock 0 151 2 minecraft:air
+cmd setblock -3 151 5 minecraft:air
+cmd setblock 0 151 3 minecraft:sticky_piston[facing=north]
+cmd setblock -4 151 5 minecraft:sticky_piston[facing=east]
+cmd setblock 0 151 4 minecraft:redstone_block
+cmd setblock -5 151 5 minecraft:redstone_block
+tick 8
+cmd execute if block 0 151 2 minecraft:piston_head if block -3 151 5 minecraft:piston_head
+expect ^Test passed$
+cmd setblock -2 151 5 minecraft:stone
+cmd setblock 0 151 4 minecraft:air
+cmd setblock -5 151 5 minecraft:air
+tick 8
+cmd execute if block -4 151 5 minecraft:sticky_piston[extended=false] if block -3 151 5 minecraft:stone if block -2 151 5 minecraft:air if block 0 151 3 minecraft:sticky_piston[extended=false] if block 0 151 2 minecraft:air if block 0 151 1 create:cart_assembler[rail_type=detector_rail,shape=east_west]
+expect ^Test passed$
+# Nearby piston motion must not turn the shell's wire carrier into a different logical model.
+client look_at {"pos":[0.5,151.25,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,1],"face":"north"},"ranges":{"distance":[1.66,1.70]}}
+# A nearby bare block is not a rail and must not consume the remaining shell.
+client look_at {"pos":[1.5,150.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 1 151 0 minecraft:air if data entity TestClient Inventory[{id:"create:cart_assembler",count:1}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:powered_rail
+client hotbar_select {"slot":1}
+# Use the real upper face from an elevated step. The paid rail must not be placed above the shell.
+cmd setblock 0 152 0 minecraft:smooth_stone
+client camera {"pos":[0.5,153,0.5],"yaw":0,"pitch":65}
+client look_at {"pos":[0.5,152.0,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,1],"face":"up"}}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=powered_rail,shape=east_west,powered=false,backwards=true,waterlogged=false] if block 0 152 1 minecraft:air if data entity TestClient Inventory[{Slot:1b,id:"minecraft:detector_rail",count:1}] unless data entity TestClient Inventory[{id:"minecraft:powered_rail"}] unless entity @e[type=minecraft:item,x=0.5,y=151,z=1.5,distance=..3]
+expect ^Test passed$
+cmd setblock 0 152 0 minecraft:air
+# A covered shell still exchanges on its genuine exposed side. No covering cell or stack is overwritten.
+cmd setblock 0 152 1 minecraft:glass
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.24,1.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[0,151,1],"face":"north"}}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=detector_rail,shape=east_west] if block 0 152 1 minecraft:glass if data entity TestClient Inventory[{Slot:1b,id:"minecraft:powered_rail",count:1}] unless data entity TestClient Inventory[{id:"minecraft:detector_rail"}] unless entity @e[type=minecraft:item,x=0.5,y=151,z=1.5,distance=..3]
+expect ^Test passed$
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=powered_rail,shape=east_west] if block 0 152 1 minecraft:glass if data entity TestClient Inventory[{Slot:1b,id:"minecraft:detector_rail",count:1}] unless data entity TestClient Inventory[{id:"minecraft:powered_rail"}] unless entity @e[type=minecraft:item,x=0.5,y=151,z=1.5,distance=..3]
+expect ^Test passed$
+cmd setblock 0 152 1 minecraft:air
+cmd setblock -1 151 1 minecraft:redstone_block
+tick 5
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=powered_rail,powered=true]
+expect ^Test passed$
+client camera {"pos":[2.8,151,-0.9],"yaw":41,"pitch":25}
+client look_at {"pos":[0.5,151.36,1.5]}
+client assert_model {"pos":[0,151,1],"expected":"create:block/cart_assembler/block_powered_rail_powered"}
+client screenshot {"name":"powered-installed-cart-assembler"}
+cmd setblock -1 151 1 minecraft:air
+tick 5
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=powered_rail,powered=false]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.3 with create:wrench
+client hotbar_select {"slot":3}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.22,1.5]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=powered_rail,shape=north_south,powered=false,backwards=true]
+expect ^Test passed$
+client-step 6 sneak {"phase":"hold","ticks":1}
+client look_at {"pos":[0.5,151.22,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+client-step 6 sneak {"phase":"release","ticks":1}
+cmd execute if block 0 151 1 minecraft:powered_rail[shape=north_south]
+expect ^Test passed$
+cmd clear TestClient create:cart_assembler 0
+expect Found 2 matching item\(s\) on player TestClient$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:cart_assembler",count:2}] if data entity TestClient Inventory[{id:"minecraft:detector_rail",count:1}] unless data entity TestClient Inventory[{id:"minecraft:powered_rail"}]
+expect ^Test passed$
+client screenshot {"name":"wrench-restores-original-powered-rail"}
+
+# Install over the second rail. Real tool removal of its support pays each drop once.
+client hotbar_select {"slot":0}
+client camera {"pos":[7.5,151,0.5],"yaw":0,"pitch":23}
+client look_at {"pos":[7.5,152.05,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,152,3]}
+client-step 8 use {"ticks":1}
+cmd execute if block 7 152 3 create:cart_assembler[rail_type=controller_rail,shape=north_south,backwards=true] if data entity TestClient Inventory[{id:"create:cart_assembler",count:1}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond_pickaxe
+client hotbar_select {"slot":2}
+client look_at {"pos":[7.5,151.45,3.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,151,3]}
+client-step 24 attack {"ticks":20}
+tick 8
+cmd execute if block 7 151 3 minecraft:air if block 7 152 3 minecraft:air if block 0 151 1 minecraft:powered_rail[shape=north_south]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=7.5,y=151,z=3.5,distance=..2.5,nbt={Item:{id:"create:cart_assembler",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=7.5,y=151,z=3.5,distance=..2.5,nbt={Item:{id:"create:controller_rail",count:1}}]
+expect ^Test passed\. Count: 1$
+# Undisarmed ordinary tripwire in the same client still changes its actual model on neighbor updates.
+cmd setblock -4 151 0 minecraft:tripwire[attached=false,disarmed=false,powered=false]
+client-step 4 wait_ticks {"ticks":4}
+client assert_model {"pos":[-4,151,0],"expected":"minecraft:block/tripwire_ns"}
+cmd setblock -3 151 0 minecraft:tripwire[attached=false,disarmed=false,powered=false]
+client-step 4 wait_ticks {"ticks":4}
+cmd execute if block -4 151 0 minecraft:tripwire[east=true]
+expect ^Test passed$
+client assert_model {"pos":[-4,151,0],"expected":"minecraft:block/tripwire_n"}
+cmd setblock -3 151 0 minecraft:air
+client-step 4 wait_ticks {"ticks":4}
+cmd execute if block -4 151 0 minecraft:tripwire[east=false]
+expect ^Test passed$
+client assert_model {"pos":[-4,151,0],"expected":"minecraft:block/tripwire_ns"}
+client assert_no_render_errors
+stop

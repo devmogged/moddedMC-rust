@@ -1,0 +1,29 @@
+# Pay for the opposing station and install the authored Back Bay one-shot.
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2453.5 101 2447.5 -90 35
+await 8 \[bot\] teleported to .*2453\.5.*2447\.5
+bot use 2454 100 2449 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b,id:"create:track_station"}].components."minecraft:custom_data"."moddedmc:data"
+bot use 2453 99 2450
+await-cmd 8 Track Station targets 2454 100 2449 Connected && station 2453 100 2450
+cmd item replace entity tester weapon.mainhand with create:wrench
+bot use 2453 100 2450
+await 8 Rename station -> create:train_name/[0-9]+/open_station$
+bot click-label Rename station
+await 8 Save station name -> create:train_name/[0-9]+/set_station$
+bot click create:train_name/1/set_station/Back Bay
+await 8 Station name saved
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={RearService:1}]
+bot use-item main
+await 8 Destination name -> create:mail_schedule/1/station_filter$
+bot click create:mail_schedule/1/station_filter/Back Bay
+await 8 Destination name saved
+bot use-item main
+await 8 Run itinerary once -> create:mail_schedule/[1-9][0-9]*/one_shot$
+bot click-label Run itinerary once
+await 8 Schedule will run once
+bot use 2451 100 2450
+await 8 Named destination schedule
+await-cmd 8 No items were found && clear tester create:schedule 0

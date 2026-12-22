@@ -1,0 +1,70 @@
+# Paid block-to-actor, siren, Shears recovery and exact default bomb-to-egg progression.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing true
+cmd forceload add 1017 1017 1134 1056
+await-cmd 45 ^Test passed$ && execute if loaded 1030 150 1030 if loaded 1090 150 1030
+cmd fill 1025 149 1025 1125 149 1035 minecraft:bedrock
+cmd fill 1025 150 1025 1125 155 1035 minecraft:air
+cmd setblock 1032 150 1030 alexscaves:nuclear_siren
+cmd setblock 1030 150 1030 alexscaves:nuclear_bomb
+cmd setblock 1032 150 1031 minecraft:comparator[facing=north]
+cmd setblock 1032 150 1032 minecraft:redstone_wire
+botstart bombkeeper
+await 24 \[bot\] joined as bombkeeper
+bot physics manual
+cmd gamemode survival bombkeeper
+cmd tp bombkeeper 1030.5 150 1033.5
+await 12 \[bot\] teleported to .*1030\.5.*150\.0.*1033\.5
+cmd item replace entity bombkeeper weapon.mainhand with minecraft:flint_and_steel
+bot use 1030 150 1030 south main 0.5 0.6 1
+await-cmd 8 ^Test passed$ && execute if block 1030 150 1030 minecraft:air if entity @e[type=alexscaves:nuclear_bomb,x=1030,y=150,z=1030,distance=..2] if data entity bombkeeper Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}]
+await-cmd 6 ^Test passed$ && execute if block 1032 150 1030 alexscaves:nuclear_siren[powered=false] if block 1032 150 1032 minecraft:redstone_wire[power=15]
+# Offhand-only Shears pay exactly one, drop one original bomb, and don't leave
+# the alarm or the actor alive. The unrelated item in the main hand is not charged.
+cmd item replace entity bombkeeper weapon.mainhand with minecraft:stone
+cmd item replace entity bombkeeper weapon.offhand with minecraft:shears
+bot use-entity interaction 1030.5 150 1030.5 off
+await 7 \[bot\] sound: alexscaves:nuclear_bomb_defuse
+await-cmd 7 ^Test passed. Count: 1$ && execute unless entity @e[type=alexscaves:nuclear_bomb] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_bomb",count:1}}] if data entity bombkeeper Inventory[{Slot:-106b,id:"minecraft:shears",components:{"minecraft:damage":1}}] if entity @a[name=bombkeeper,advancements={alexscaves:alexscaves/defuse_nuclear_bomb=true}]
+await-cmd 8 ^Test passed$ && execute if block 1032 150 1032 minecraft:redstone_wire[power=0]
+cmd tp bombkeeper 1030.5 150 1030.5
+await-cmd 8 ^Test passed$ && execute if data entity bombkeeper Inventory[{id:"alexscaves:nuclear_bomb",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_bomb"}}]
+# A held two-charge stack loses just one charge. Support below the newly armed
+# block is air, so the real actor, not a timer at its original block, falls.
+cmd setblock 1086 155 1030 alexscaves:nuclear_bomb
+cmd item replace entity bombkeeper weapon.mainhand with minecraft:fire_charge 2
+cmd tp bombkeeper 1086.5 155 1033.5
+await 8 \[bot\] teleported to .*1086\.5.*155\.0.*1033\.5
+bot use 1086 155 1030 south main 0.5 0.55 1
+await-cmd 8 ^Test passed$ && execute if block 1086 155 1030 minecraft:air if entity @e[type=alexscaves:nuclear_bomb,x=1086,y=150,z=1030,distance=..2] if data entity bombkeeper Inventory[{Slot:0b,id:"minecraft:fire_charge",count:1}]
+# Original extra-NBT methods do not save the tracked Time; cold reopens the
+# live actor at its fallen position and gives it a fresh fuse, not a new block.
+cmd setblock 1089 150 1030 alexscaves:tremorzilla_egg
+cmd setblock 1117 150 1030 alexscaves:tremorzilla_egg
+cmd effect give bombkeeper minecraft:resistance 60 4 true
+stop
+start
+cmd difficulty normal
+cmd gamerule minecraft:mob_griefing true
+await-cmd 45 ^Test passed$ && execute if loaded 1086 150 1030 if loaded 1117 150 1030
+await-cmd 6 ^Test passed$ && execute if entity @e[type=alexscaves:nuclear_bomb,x=1086,y=150,z=1030,distance=..2] if block 1086 155 1030 minecraft:air if block 1117 150 1030 alexscaves:tremorzilla_egg
+botstart bombkeeper
+await 15 \[bot\] joined as bombkeeper
+await-cmd 28 ^Test passed$ && execute if entity @e[type=alexscaves:nuclear_explosion,x=1086,y=150,z=1030,distance=..2] unless entity @e[type=alexscaves:nuclear_bomb,x=1086,y=150,z=1030,distance=..2]
+await-cmd 10 ^Test passed$ && execute if entity @e[type=alexscaves:tremorzilla,x=1089,y=150,z=1030,distance=..3] if block 1089 150 1030 minecraft:air
+await-cmd 16 ^Test passed$ && execute if entity @e[type=alexscaves:tremorzilla,x=1117,y=150,z=1030,distance=..3] if block 1117 150 1030 minecraft:air
+# Already-powered placement and changes after placement use the same native
+# path. A no-grief bomb still detonates, but must leave its Egg untouched.
+cmd gamerule minecraft:mob_griefing false
+cmd setblock 1042 150 1030 minecraft:redstone_block
+cmd setblock 1043 150 1030 alexscaves:nuclear_bomb
+cmd setblock 1043 150 1034 alexscaves:nuclear_bomb
+cmd setblock 1042 150 1034 minecraft:redstone_block
+cmd setblock 1045 150 1032 alexscaves:tremorzilla_egg
+await-cmd 8 ^Test passed. Count: 2$ && execute if block 1043 150 1030 minecraft:air if block 1043 150 1034 minecraft:air if entity @e[type=alexscaves:nuclear_bomb,x=1043,y=150,z=1032,distance=..4]
+await-cmd 26 ^Test passed. Count: 2$ && execute if block 1045 150 1032 alexscaves:tremorzilla_egg if entity @e[type=alexscaves:nuclear_explosion,x=1043,y=150,z=1032,distance=..4]
+reject (?i)panicked
+stop

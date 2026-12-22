@@ -1,0 +1,81 @@
+# Stock Java Survival: apply each released enchantment to a real selected item.
+# Independent native cases enforce dry/wet and exact live actors.
+seed 12345
+area 3714 127 3714 3738 136 3748
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd weather clear
+cmd time set noon
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 3712 3712 3743 3759
+cmd fill 3715 128 3715 3736 128 3747 minecraft:stone
+cmd fill 3715 129 3715 3736 137 3747 minecraft:air
+cmd execute if block 3720 128 3720 minecraft:stone if block 3729 128 3732 minecraft:stone
+expect ^Test passed$
+tick 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3720.5 129 3720.5 0 0
+client wait_chunks
+client wait_position {"pos":[3720.5,129,3720.5],"tolerance":0.2}
+client-step 6 hotbar_select {"slot":1}
+client-step 5 wait_ticks {"ticks":3}
+cmd data get entity TestClient SelectedItemSlot
+expect following entity data: 1$
+cmd item replace entity TestClient weapon.mainhand with alexscaves:sea_staff[minecraft:custom_data={Marker:711}]
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+expect following entity data: 711$
+cmd enchant TestClient alexscaves:triple_splash 1
+expect Applied enchantment .*triple_splash
+client look_at {"pos":[3720.5,130.62,3734.0]}
+client assert_pick {"expected":null}
+client-step 4 use {"ticks":1}
+cmd execute if entity @e[type=alexscaves:water_bolt]
+expect ^Test passed\. Count: 3$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:damage"
+expect following entity data: 1$
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data".Marker
+expect following entity data: 711$
+client assert_sound {"id":"alexscaves:sea_staff_cast","since_tick":0}
+client screenshot {"name":"sea-staff-paid-triple-splash"}
+tick 85
+cmd execute unless entity @e[type=alexscaves:water_bolt]
+expect ^Test passed$
+
+client-step 6 hotbar_select {"slot":2}
+client-step 5 wait_ticks {"ticks":3}
+cmd data get entity TestClient SelectedItemSlot
+expect following entity data: 2$
+cmd item replace entity TestClient weapon.mainhand with alexscaves:sea_staff[minecraft:damage=57,minecraft:custom_data={Marker:712}]
+cmd item replace entity TestClient weapon.offhand with alexscaves:sea_staff[minecraft:damage=61,minecraft:custom_data={Marker:713}]
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".Marker
+expect following entity data: 712$
+cmd enchant TestClient alexscaves:seapairing 1
+expect Applied enchantment .*seapairing
+tick 220
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect following entity data: 57$
+client screenshot {"name":"sea-staff-seapairing-dry-control"}
+cmd fill 3727 129 3730 3732 132 3736 minecraft:water
+cmd effect give TestClient minecraft:water_breathing 120 0 true
+cmd tp TestClient 3729.5 129 3732.5 0 0
+client wait_chunks
+client wait_position {"pos":[3729.5,129,3732.5],"tolerance":0.2}
+cmd execute if block 3729 129 3732 minecraft:water if block 3729 130 3732 minecraft:water
+expect ^Test passed$
+tick 380
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:damage"
+expect (?:following entity data: 0$|Found no elements matching .*damage)
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".Marker
+expect following entity data: 712$
+cmd data get entity TestClient Inventory[{Slot:2b}].components."minecraft:enchantments"."alexscaves:seapairing"
+expect following entity data: 1$
+cmd data get entity TestClient Inventory[{Slot:-106b}].components."minecraft:damage"
+expect following entity data: 61$
+cmd data get entity TestClient Inventory[{Slot:-106b}].components."minecraft:custom_data".Marker
+expect following entity data: 713$
+client screenshot {"name":"sea-staff-seapairing-submerged-repaired"}
+client assert_no_render_errors
+stop

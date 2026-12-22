@@ -244,11 +244,11 @@ fn block([x, y, z]: [i32; 3]) -> Pos {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
 
     fn save(&self, mob: Entity<'_>) {
-        crate::save_mob_state(mob, self);
+        crate::save_mob_state_cached(mob, self);
     }
 
     fn begin_circle(&mut self) {

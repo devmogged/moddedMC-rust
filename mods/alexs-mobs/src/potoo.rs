@@ -23,7 +23,7 @@ const PERCHES: &str = "alexsmobs:potoo_perches";
 const GLOVE: &str = "alexsmobs:falconry_glove";
 const SIDES: [[i32; 2]; 4] = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq)]
 struct Perch {
     block: [i32; 3],
     side: usize,
@@ -48,7 +48,7 @@ impl Perch {
         at
     }
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     flying: bool,
@@ -94,10 +94,10 @@ impl Default for State {
 }
 impl State {
     fn load(e: Entity<'_>) -> Self {
-        crate::load_mob_state(e)
+        crate::load_mob_state_cached(e)
     }
     fn save(&self, e: Entity<'_>) {
-        crate::save_mob_state(e, self);
+        crate::save_mob_state_cached(e, self);
     }
     fn fly(&mut self, m: mobs::Mobs, e: Entity<'_>, enabled: bool) {
         self.flying = enabled && m.age(e).unwrap_or(0) >= 0;

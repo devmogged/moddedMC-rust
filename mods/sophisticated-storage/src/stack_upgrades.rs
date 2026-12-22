@@ -291,6 +291,25 @@ pub(crate) fn installed(data: &Compound) -> &[Value] {
     }
 }
 
+/// A moved shelf must be an actual list of singleton upgrade stacks. Unlike a
+/// display reader, enrollment must not treat an unrecognized shelf as empty.
+pub(crate) fn movable_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
+    if !matches!(data.get(INSTALLED), None | Some(Value::List(_))) {
+        return None;
+    }
+    let slots = read_slots(data, size)?;
+    slots
+        .iter()
+        .flatten()
+        .all(|stack| matches!(stack.get("count"), Some(Value::Int(1))))
+        .then_some(slots)
+}
+
+/// Move only the real paid upgrades; keep the physical shell's tier/slot count.
+pub(crate) fn clear_installed(data: &mut Compound) {
+    data.remove(INSTALLED);
+}
+
 pub(crate) fn read_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
     let mut result = vec![None; size];
     for (index, value) in installed(data).iter().enumerate() {
@@ -331,6 +350,10 @@ fn capacity(storage: &Storage, factors: impl Iterator<Item = f64>) -> u32 {
     (combined * 64.0).clamp(1.0, f64::from(i32::MAX)) as u32
 }
 
+pub(crate) fn proposed_limit(storage: &Storage, slots: &[Option<Compound>]) -> u32 {
+    capacity(storage, slots.iter().flatten().filter_map(factor))
+}
+
 pub(crate) fn base_limit(storage: &Storage, data: &Compound) -> u32 {
     let factors = installed(data).iter().filter_map(|upgrade| match upgrade {
         Value::Compound(stack) => factor(stack),
@@ -339,7 +362,7 @@ pub(crate) fn base_limit(storage: &Storage, data: &Compound) -> u32 {
     capacity(storage, factors)
 }
 
-fn fits(inventory: &Inventory, base_limit: u32) -> bool {
+pub(crate) fn fits(inventory: &Inventory, base_limit: u32) -> bool {
     let Some(api) = API.get() else { return false };
     inventory.batches().all(|(count, stack)| {
         api.stacks
@@ -360,8 +383,19 @@ fn supported(stack: &Compound) -> bool {
         })
 }
 
-pub(crate) fn accepts(bytes: &[u8]) -> bool {
-    decode_stack(bytes).as_ref().is_some_and(supported)
+fn supported_menu(stack: &Compound) -> bool {
+    supported(stack) || crate::compression::is_upgrade(stack)
+}
+
+pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
+    decode_stack(bytes).as_ref().is_some_and(|stack| {
+        if view.compression {
+            crate::compression::accepts_beside_partition(stack)
+                || crate::compression::accepts(view, stack)
+        } else {
+            supported(stack) || crate::compression::accepts(view, stack)
+        }
+    })
 }
 
 pub(crate) fn has_installed(data: &Compound) -> bool {
@@ -424,11 +458,13 @@ pub(crate) fn checked_slots<'a>(
 }
 
 pub(crate) fn change_menu<'a>(
-    storage: &Storage,
+    world: World<'_>,
+    container: &Container,
     inventory: &mut Inventory,
     before: impl Iterator<Item = Option<&'a [u8]>>,
     after: impl Iterator<Item = Option<&'a [u8]>>,
 ) -> Option<()> {
+    let storage = container.storage;
     let data = inventory.entity_data();
     let installed = read_slots(data, crate::upgrade_slots::count(storage, data))?;
     let after = checked_slots(
@@ -436,17 +472,14 @@ pub(crate) fn change_menu<'a>(
         &installed,
         before,
         after,
-        supported,
+        supported_menu,
     )?;
     if after == installed {
         return Some(());
     }
-    let factors = after
-        .iter()
-        .flatten()
-        .filter_map(factor)
-        .collect::<Vec<_>>();
-    if !fits(inventory, capacity(storage, factors.into_iter())) {
+    if after.iter().flatten().any(crate::compression::is_upgrade) {
+        crate::compression::install_menu(world, container, inventory, &installed, &after)?;
+    } else if !fits(inventory, proposed_limit(storage, &after)) {
         return None;
     }
     crate::upgrade_slots::remember(storage, inventory.entity_data_mut());
@@ -476,6 +509,13 @@ pub(crate) fn apply(
     stack.insert("count".into(), Value::Int(1));
     let success = || {
         let mut inventory = container.inventory()?;
+        let compressed = crate::compression::has_mode(inventory.entity_data());
+        if compressed
+            && (held_factor.is_none() || !crate::compression::admits_view(&container, &inventory))
+        {
+            return None;
+        }
+        let old_limit = base_limit(container.storage, inventory.entity_data());
         let mut upgrades = read_slots(
             inventory.entity_data(),
             crate::upgrade_slots::count(storage, inventory.entity_data()),
@@ -501,10 +541,7 @@ pub(crate) fn apply(
             }
             upgrades[slot] = Some(stack.clone());
             if held_factor.is_some_and(|factor| factor < 1.0)
-                && !fits(
-                    &inventory,
-                    capacity(storage, upgrades.iter().flatten().filter_map(factor)),
-                )
+                && !fits(&inventory, proposed_limit(storage, &upgrades))
             {
                 upgrades[slot] = None;
                 break;
@@ -513,6 +550,10 @@ pub(crate) fn apply(
         }
         if applied == 0 {
             return Some(false);
+        }
+        if compressed {
+            let limit = proposed_limit(container.storage, &upgrades);
+            crate::compression::resize(event.world, &mut inventory, old_limit, limit)?;
         }
         let consume = applied as i32;
         crate::upgrade_slots::remember(storage, inventory.entity_data_mut());
@@ -577,8 +618,13 @@ pub(crate) fn drop_installed(
     ) else {
         return;
     };
+    // An unknown wrapper cannot execute, but a validated later layout still owns
+    // the real items in UpgradeItems. Drop these exact stacks, never its virtual quotes.
+    let paid_compression = crate::compression::active(storage, inventory.entity_data())
+        || crate::compression::floor::access(storage, inventory.entity_data())
+            == crate::compression::floor::Access::ReadOnly;
     for stack in upgrades.iter().flatten() {
-        if supported(stack)
+        if (supported(stack) || (paid_compression && crate::compression::is_upgrade(stack)))
             && let Ok(bytes) = fastnbt::to_bytes(stack)
             && api
                 .stacks
