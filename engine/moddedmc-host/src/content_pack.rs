@@ -39,10 +39,12 @@ use crate::{content_multipart, content_panes};
 mod advancements;
 mod archive;
 mod download;
+pub mod game_pack;
 mod jukebox;
 mod legacy_signs;
 mod notices;
 mod obj_mesh;
+mod pack_frames;
 mod ponder;
 mod snapshot;
 
@@ -1344,10 +1346,13 @@ impl BlobIndex {
     }
 
     fn get(&self, hash: &str) -> Option<&str> {
-        let digest = parse_sha256_hex(hash)?;
+        self.get_digest(&parse_sha256_hex(hash)?)
+    }
+
+    fn get_digest(&self, digest: &[u8; 32]) -> Option<&str> {
         let idx = self
             .entries
-            .binary_search_by_key(&digest, |(entry, _, _)| *entry)
+            .binary_search_by_key(digest, |(entry, _, _)| *entry)
             .ok()?;
         let (_, start, len) = self.entries[idx];
         let start = start as usize;
@@ -1395,6 +1400,7 @@ fn attach_catalog_routes(
             asset_route(asset_zip, &catalog.blob_index_path)?,
         );
     *app = router;
+    game_pack::configure(catalog, asset_zip);
     Ok(catalog.manifest_hash)
 }
 
