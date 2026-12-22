@@ -12,26 +12,15 @@ use moddedmc_api::{
     stacks,
 };
 
+use crate::release_layouts::{FURNACE_OUTPUT, FURNACE_PORT};
+
 use super::{
-    ACCESS, BARREL, COMPONENT, CORE, Furnace, INPUT, MENU, OUTPUT, ROD, WASTE, consume, core_at,
-    count, output_stack, read_slot, recipe_input, recipes, same_preimage, schedule, states,
+    ACCESS, COMPONENT, CORE, Furnace, MENU, consume, core_at, count, output_stack, read_slot,
+    recipe_input, recipes, same_preimage, schedule, states,
 };
 
 static HOPPERS: OnceLock<MixedItemTransfer> = OnceLock::new();
 const BLOCKS: [&str; 2] = [CORE, COMPONENT];
-
-// Native face IDs in the same clock order as the four core states.
-const HORIZONTAL: [u8; 4] = [2, 5, 3, 4];
-
-fn side(facing: usize, face: u8) -> &'static [usize] {
-    match face {
-        0 => &[OUTPUT, WASTE],
-        1..=5 if face == HORIZONTAL[(facing + 1) % 4] => &[BARREL],
-        1..=5 if face == HORIZONTAL[(facing + 3) % 4] => &[ROD],
-        1..=5 => &[INPUT],
-        _ => &[],
-    }
-}
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let io = item_input::require()?;
@@ -47,7 +36,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     io.register(registry, &BLOCKS, |offer| receive(offer, None))?;
     io.register_outputs(
         registry,
-        BLOCKS.map(|block| (block, crate::release_layouts::NUCLEAR_FURNACE_SLOTS as u32)),
+        BLOCKS.map(|block| (block, FURNACE_OUTPUT.advertised())),
         |take| extract(take, None),
     )?;
     io.register_output_candidates(registry, &BLOCKS, candidates)?;
@@ -56,13 +45,8 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     })
 }
 
-fn endpoint(
-    world: World<'_>,
-    position: Pos,
-    state: u32,
-    face: u8,
-) -> Option<(Pos, EntitySnapshot, &'static [usize])> {
-    if face > 5 || super::super::read(world, &[position])[0] != state {
+fn endpoint(world: World<'_>, position: Pos, state: u32) -> Option<(Pos, EntitySnapshot, usize)> {
+    if super::super::read(world, &[position])[0] != state {
         return None;
     }
     let pos = core_at(world, position, state)?;
@@ -71,12 +55,12 @@ fn endpoint(
         .cores
         .iter()
         .position(|&id| id == snapshot.state)?;
-    Some((pos, snapshot, side(facing, face)))
+    Some((pos, snapshot, facing))
 }
 
 fn candidates(query: OutputQuery<'_>, visitor: &mut dyn FnMut(u32)) {
-    if let Some((_, _, slots)) = endpoint(query.world, query.position, query.state, query.face) {
-        for &slot in slots {
+    if let Some((_, _, facing)) = endpoint(query.world, query.position, query.state) {
+        for &slot in FURNACE_PORT.slots(facing, query.face) {
             visitor(slot as u32);
         }
     }
@@ -84,14 +68,13 @@ fn candidates(query: OutputQuery<'_>, visitor: &mut dyn FnMut(u32)) {
 
 fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
     (|| {
-        let (pos, snapshot, slots) =
-            endpoint(offer.world, offer.position, offer.state, offer.face)?;
-        let &[slot] = slots else { return None };
+        let (pos, snapshot, facing) = endpoint(offer.world, offer.position, offer.state)?;
+        let slot = FURNACE_PORT.input(facing, offer.face)?;
         let offered = read_slot(Some(offer.stack))??;
         if count(&offered) != 1 {
             return None;
         }
-        if slot == INPUT {
+        if FURNACE_PORT.requires_recipe(slot) {
             let Value::String(id) = offered.get("id")? else {
                 return None;
             };
@@ -102,7 +85,7 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
         let mut furnace = Furnace::load(&snapshot.nbt)?;
         let combined = output_stack(stacks::require().ok()?, &furnace.slots[slot], offered)?;
         if !offer.simulate {
-            if slot == INPUT
+            if FURNACE_PORT.requires_recipe(slot)
                 && recipe_input(furnace.slots[slot].as_ref()) != recipe_input(Some(&combined))
             {
                 super::SavedFields::set_cook_time(&mut furnace.nbt, 0);
@@ -118,9 +101,9 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
 }
 
 fn extract(take: Take<'_>, hopper: Option<&HopperTransfer<'_>>) -> Option<Vec<u8>> {
-    let (pos, snapshot, slots) = endpoint(take.world, take.position, take.state, take.face)?;
+    let (pos, snapshot, facing) = endpoint(take.world, take.position, take.state)?;
     let slot = usize::try_from(take.slot).ok()?;
-    if !slots.contains(&slot) {
+    if !FURNACE_PORT.slots(facing, take.face).contains(&slot) {
         return None;
     }
     let mut furnace = Furnace::load(&snapshot.nbt)?;
@@ -184,18 +167,32 @@ fn settle(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        super::{BARREL, INPUT, OUTPUT, ROD, WASTE},
+        FURNACE_PORT,
+    };
+
+    const HORIZONTAL: [u8; 4] = [2, 5, 3, 4];
 
     #[test]
     fn sided_slots_rotate_and_down_keeps_the_two_outputs_ordered() {
         for (facing, direction) in HORIZONTAL.into_iter().enumerate() {
-            assert_eq!(side(facing, 0), [OUTPUT, WASTE]);
-            assert_eq!(side(facing, 1), [INPUT]);
-            assert_eq!(side(facing, direction), [INPUT]);
-            assert_eq!(side(facing, HORIZONTAL[(facing + 2) % 4]), [INPUT]);
-            assert_eq!(side(facing, HORIZONTAL[(facing + 1) % 4]), [BARREL]);
-            assert_eq!(side(facing, HORIZONTAL[(facing + 3) % 4]), [ROD]);
-            assert!(side(facing, u8::MAX).is_empty());
+            assert_eq!(FURNACE_PORT.slots(facing, 0), [OUTPUT, WASTE]);
+            assert_eq!(FURNACE_PORT.slots(facing, 1), [INPUT]);
+            assert_eq!(FURNACE_PORT.slots(facing, direction), [INPUT]);
+            assert_eq!(
+                FURNACE_PORT.slots(facing, HORIZONTAL[(facing + 2) % 4]),
+                [INPUT]
+            );
+            assert_eq!(
+                FURNACE_PORT.slots(facing, HORIZONTAL[(facing + 1) % 4]),
+                [BARREL]
+            );
+            assert_eq!(
+                FURNACE_PORT.slots(facing, HORIZONTAL[(facing + 3) % 4]),
+                [ROD]
+            );
+            assert!(FURNACE_PORT.slots(facing, u8::MAX).is_empty());
         }
     }
 }

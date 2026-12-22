@@ -564,13 +564,10 @@ fn take(args: Take<'_>) -> Option<Vec<u8>> {
     }
     let proposal =
         crate::release_layouts::ROLLING_OUTPUT.quote(args.slot, &mill.output, args.expected)?;
-    if let Some((index, rest)) = proposal.debit {
+    proposal.finish(|index, rest| {
         mill.output[index] = rest;
-        if !commit(args.world, args.position, &snapshot, data, &mill) {
-            return None;
-        }
-    }
-    Some(proposal.item)
+        commit(args.world, args.position, &snapshot, data, &mill).then_some(())
+    })
 }
 
 fn use_block(args: &mut UseBlock<'_>) -> BlockUseResult {
