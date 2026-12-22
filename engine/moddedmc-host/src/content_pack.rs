@@ -39,7 +39,7 @@ use crate::{content_multipart, content_panes};
 mod advancements;
 mod archive;
 mod download;
-pub(crate) mod game_pack;
+pub mod game_pack;
 mod jukebox;
 mod legacy_signs;
 mod notices;

@@ -110,7 +110,7 @@ pub(super) fn configure(catalog: &CatalogFiles, zip: &Path) {
     }));
 }
 
-pub(crate) fn available() -> bool {
+pub fn available() -> bool {
     SOURCE.get().is_some()
 }
 
@@ -153,7 +153,7 @@ impl Iterator for ObjectFrames {
     }
 }
 
-pub(crate) fn respond(bytes: Vec<u8>) -> Response {
+pub fn respond(bytes: Vec<u8>) -> Response {
     Box::pin(async move {
         let request = Request::decode(&bytes)?;
         let source = Arc::clone(SOURCE.get()?);
