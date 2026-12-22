@@ -1373,7 +1373,7 @@ impl Grid {
                     let targets =
                         BucketTargets::digital(storage_policy::targets(api, source, net, false)?);
                     let records = aggregate_targets(source, targets)?;
-                    Some((records, history, Vec::new()))
+                    Some((records, history, pattern_fluids(api, source, net)))
                 } else {
                     crate::fluid_processing::warm(api, source, net);
                     Some((
@@ -1756,22 +1756,34 @@ impl Grid {
     }
 
     fn preview_fluid(&self, api: Runtime, ctx: &Action<'_>, shown: &Record) {
-        let Ok(net) = crate::graph(api, ctx.world, self.site) else {
-            return;
-        };
-        let Some(current) = aggregate_network(api, ctx.world, &net) else {
-            return;
-        };
-        if !pattern_fluids(api, ctx.world, &net).contains(&shown.resource)
-            || current
-                .iter()
-                .find(|r| r.resource == shown.resource)
-                .map_or(0, |r| r.amount)
-                != shown.amount
-        {
+        let allowed = crate::request::with_owner(
+            api,
+            ctx.world,
+            self.site,
+            &ctx.player,
+            self.wired,
+            |source, owner| {
+                let net = crate::graph(api, source, owner).ok()?;
+                let current = if self.wired.is_some() {
+                    let targets =
+                        BucketTargets::digital(storage_policy::targets(api, source, &net, false)?);
+                    aggregate_targets(source, targets)?
+                } else {
+                    aggregate_network(api, source, &net)?
+                };
+                (pattern_fluids(api, source, &net).contains(&shown.resource)
+                    && current
+                        .iter()
+                        .find(|r| r.resource == shown.resource)
+                        .map_or(0, |r| r.amount)
+                        == shown.amount)
+                    .then_some(())
+            },
+        );
+        if allowed.is_none() {
             return;
         }
-        let _ = crate::show_view(
+        let _ = crate::show_view_scoped(
             &ctx.player,
             ctx.world,
             self.site,
@@ -1781,6 +1793,7 @@ impl Grid {
                 crate::autocrafting::Resource::Fluid(shown.resource.clone()),
                 BUCKET,
             ),
+            self.wired,
         );
     }
 
@@ -1807,6 +1820,18 @@ impl Grid {
             return;
         };
         let record = self.records.get(index);
+        if index < catalogue::CAPACITY
+            && !ctx.quick_move
+            && let Some(shown) = record
+            && shown.amount == 0
+            && api
+                .cursor
+                .get(&ctx.player, api.matrix_kind, ctx.inventory)
+                .is_some_and(|s| s.is_empty())
+        {
+            self.preview_fluid(api, ctx, shown);
+            return;
+        }
         if let Some(link) = self.wired {
             if index < catalogue::CAPACITY
                 && let Some(record) = record
@@ -1828,18 +1853,6 @@ impl Grid {
                     let _ = self.withdraw_linked_bucket(api, ctx, link, record, gesture);
                 }
             }
-            return;
-        }
-        if index < catalogue::CAPACITY
-            && !ctx.quick_move
-            && let Some(shown) = record
-            && shown.amount == 0
-            && api
-                .cursor
-                .get(&ctx.player, api.matrix_kind, ctx.inventory)
-                .is_some_and(|s| s.is_empty())
-        {
-            self.preview_fluid(api, ctx, shown);
             return;
         }
         if gesture.deposit_only() && record.is_none() {
