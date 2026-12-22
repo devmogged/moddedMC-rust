@@ -294,8 +294,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] The [Nuclear Furnace's optional Smelting mode](../tests/scenarios/alexscaves-nuclear-furnace-smelting.txt) accepts ordinary smelting recipes, burns for the original half-length fission window, and pays cooked output and waste into their separate slots across a cold restart.
 - [x] The [Nuclear Furnace's custom recipe mode](../tests/scenarios/alexscaves-nuclear-furnace-custom.txt) takes precedence over the ordinary furnace switch, rejects vanilla-only recipes without spending a rod, and cooks its own datapack recipes with the original normal-speed fission window. A paid component-bearing result and the separate waste barrel survive restart and are collectible from the real menu.
   The [stock Java case](../tests/client/alexscaves-nuclear-furnace-custom.txt) pays the recipe, collects both named ingots and the waste drum after a cold restart, and leaves neither in the machine.
-- [ ] Taking a Nuclear Furnace result grants the originating recipes' stored experience, including its fractional roll.
-- [ ] Furnace automation follows the core's facing: the left side accepts empty barrels, the right side accepts rods, the other incoming faces use the feed slot, and the base exports results and waste independently.
+- [x] Taking a Nuclear Furnace result grants the originating recipes' stored experience, including its fractional roll.
+  The [native case](../tests/scenarios/alexscaves-nuclear-furnace-experience.txt) charges three hopper-fed completions, restarts with the active recipe rate changed, and gets 21 XP from one paid pickup. [Stock Java Survival](../tests/client/alexscaves-nuclear-furnace-experience.txt) pays from the waste slot first, ignores the removed recipe, and never pays twice. Focused Rust tests cover both sides of the fractional roll.
+- [x] Furnace automation follows the core's facing: the left side accepts empty barrels, the right side accepts rods, the other incoming faces use the feed slot, and the base exports results and waste independently.
+  The [native automation case](../tests/scenarios/alexscaves-nuclear-furnace-automation.txt) feeds all three paths through a survival-assembled furnace, preserves mismatched feed, and pays both outputs through the same attached hopper into a chest that survives restart.
+- [ ] A player taking either Nuclear Furnace result unlocks the originating recipes and triggers the released crafted and smelted events, even when earlier outputs were extracted by a hopper.
 
 
 ## Alex's Mobs
