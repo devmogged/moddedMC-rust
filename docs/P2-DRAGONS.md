@@ -37,6 +37,14 @@ Two of these behaviors were also checked on a dedicated Fabric 1.20.1 server run
 
 For a recipe **data** audit, `scripts/port_recipe_archive_check.py` compares the official source JAR with the sealed native package. Pass both paths, namespace `saintsdragons`, their complete SHA-256 digests, and `--unchanged-type` for `saintsdragons:draconic_crucible` and `saintsdragons:draconic_crucible_smelting`. The 0.9.88 release contains 35 shaped, six cooking and 14 custom Crucible recipes. A matching definition does not prove the station consumes inputs or delivers the result. The two extra native potion definitions are listed separately.
 
+### Grounded Atroxiia and raised powder snow
+
+Run `saints-dragons-atroxiia-follow-stone`, `saints-dragons-atroxiia-follow-one-high`, and `saints-dragons-atroxiia-follow-two-high` as separate fresh-world scenarios. Each tames an adult, places its owner 30 blocks away, releases normal AI, and checks the dragon's position after 400 and 800 ticks. In the original 0.9.88 reference and the native port, it follows on dry stone but stops at both raised powder banks. The native adult currently stops about 2.39 blocks earlier; these tests do not claim identical path selection, freezing behavior or handling of every snow layout.
+
+### Optional Starcatcher integration
+
+The port supplies the ordinary `starcatcher:common_fishes` item tag for raw Moop. There is no native Starcatcher fish-registry provider here. The 0.9.88 release's optional `saintsdragons:moop_fish` registry entry and its `starcatcher:common_entries` fish tag are not part of this integration. This does not affect standalone Moop gameplay.
+
 ## P2b: adult roster
 
 Use `/saintsdragons spawn <species> <x> <y> <z>` or a `saintsdragons:<species>_spawn_egg` on a block. All ten creatures have distinct saved types and their original adult rigs. The new types use the shared ground AI and autonomous flight where applicable. Moop uses the cod's swimming controller. Their movement selects clips from each species' animation file. Stock clients see the Cindervane fallback or a single display marker for the newer types. The port packages eight released entity loot tables and registers the six custom drops they use. Raw Mossback currently inherits the vanilla raw rabbit's food behavior.

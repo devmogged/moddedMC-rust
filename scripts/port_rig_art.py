@@ -67,7 +67,14 @@ def check(name, read, visit, served, files, client):
     textures = rig.get("textures", {})
     if not isinstance(textures, dict):
         raise ValueError(f"invalid rig textures in {name}")
-    for texture in [rig.get("texture"), *textures.values()]:
+    equipment = rig.get("equipment_layers", [])
+    if not isinstance(equipment, list):
+        raise ValueError(f"invalid rig equipment in {name}")
+    # The Companion treats unqualified equipment IDs as vanilla assets; the
+    # base texture and variant map retain their existing qualified-ID contract.
+    layers = [f"minecraft:{entry}" if isinstance(entry, str) and ":" not in entry else entry
+              for entry in equipment]
+    for texture in [rig.get("texture"), *textures.values(), *layers]:
         if not valid_id(texture):
             raise ValueError(f"invalid rig texture in {name}")
         ns, path = texture.split(":")
