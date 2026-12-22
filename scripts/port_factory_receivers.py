@@ -15,6 +15,56 @@ OWNER = re.compile(r"[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*")
 ARGUMENT = re.compile(r"\((L[A-Za-z0-9_$/]+;|[IZ])\)L[A-Za-z0-9_$/]+;")
 
 
+MANIFEST_PATH = "META-INF/MANIFEST.MF"
+MAX_MANIFEST = 64 << 10
+HEADER = re.compile(rb"[A-Za-z0-9_-]{1,70}")
+VERSIONED_CLASS = re.compile(r"META-INF/versions/([1-9][0-9]{0,9})/(.+)\.class")
+
+
+def possible_multi_release(data):
+    """Bounded main-section reader. Malformed or repeated headers aren't proof of inactivity."""
+    headers = []
+    for line in re.split(rb"\r\n|\r|\n", data):
+        if not line:
+            break
+        if line.startswith(b" "):
+            if not headers:
+                return True
+            headers[-1].extend(line[1:])
+        else:
+            headers.append(bytearray(line))
+    flags = []
+    for header in headers:
+        name, separator, value = header.partition(b": ")
+        if not separator or not HEADER.fullmatch(name):
+            return True
+        if name.lower() == b"multi-release":
+            flags.append(value.lower())
+    return len(flags) > 1 or flags == [b"true"]
+
+
+def versioned_owners(archive, hashes):
+    """Find potentially selected class alternatives; don't pick a JVM or a loader."""
+    owners = {match[2] for kind, path in hashes if kind == "class"
+              and (match := VERSIONED_CLASS.fullmatch(path))
+              and 9 <= int(match[1]) <= 2_147_483_647 and OWNER.fullmatch(match[2])}
+    if not owners:
+        return owners
+    manifests = [path for kind, path in hashes if kind == "other" and path.upper() == MANIFEST_PATH]
+    if not manifests:
+        return set()
+    if len(manifests) != 1:
+        return owners
+    path, = manifests
+    member = archive.getinfo(path)
+    if member.file_size > MAX_MANIFEST:
+        return owners
+    raw = archive.read(member)
+    if hashlib.sha256(raw).hexdigest() != hashes["other", path]:
+        raise ValueError("release changed during receiver manifest analysis")
+    return owners if possible_multi_release(raw) else set()
+
+
 def writes_this(code, declaring, descriptor):
     """Accept only simple setter writes on this, ending in the exact same reference."""
     kind = ARGUMENT.fullmatch(descriptor)
@@ -51,6 +101,7 @@ class ClassIndex:
     def __init__(self, archive, hashes, readers):
         self.archive = archive
         self.hashes = hashes
+        self.versioned = versioned_owners(archive, hashes)
         self.loaded = set()
         self.readers = readers
         self.tables = {mode: {} for mode in readers}
@@ -61,7 +112,7 @@ class ClassIndex:
             return
         selected = {}
         for owner in todo:
-            if not OWNER.fullmatch(owner):
+            if not OWNER.fullmatch(owner) or owner in self.versioned:
                 continue
             entry = owner + ".class"
             digest = self.hashes.get(("class", entry))
@@ -95,28 +146,31 @@ class ReceiverIndex(ClassIndex):
 
 def returned(families, jar, hashes):
     """Add return identity evidence only; a loader or Rust binding still needs review."""
-    lookups = []
-    for row in families:
-        site = row["allocation"]
-        owner = site["type"]
-        if ("class", owner + ".class") not in hashes:
-            row["result_review"] = "allocation class absent from release"
-        elif "then" not in site and "declared_return" not in site:
-            row["result"] = dict(type=owner, flow="new")
-        else:
-            row["result_review"] = "receiver or declared type could not be proved"
-            if "declared_return" in site or site["then"][0] == owner:
-                lookups.append((row, owner, ()))
-    if not lookups:
-        return
     with zipfile.ZipFile(jar) as archive:
         index = ReceiverIndex(archive, hashes)
+        lookups = []
+        for row in families:
+            site = row["allocation"]
+            owner = site["type"]
+            if owner in index.versioned or row["factory"][0] in index.versioned:
+                row["result_review"] = "versioned allocation or factory class selection unresolved"
+            elif ("class", owner + ".class") not in hashes:
+                row["result_review"] = "allocation class absent from release"
+            elif "then" not in site and "declared_return" not in site:
+                row["result"] = dict(type=owner, flow="new")
+            else:
+                row["result_review"] = "receiver or declared type could not be proved"
+                if "declared_return" in site or site["then"][0] == owner:
+                    lookups.append((row, owner, ()))
         for _ in range(MAX_DEPTH):
             if not lookups:
                 break
             index.add(owner for _, owner, _ in lookups)
             next_lookups = []
             for row, owner, seen in lookups:
+                if owner in index.versioned:
+                    row["result_review"] = "versioned receiver declaration or ancestor selection unresolved"
+                    continue
                 site = row["allocation"]
                 if "declared_return" in site:
                     parent = site["declared_return"]

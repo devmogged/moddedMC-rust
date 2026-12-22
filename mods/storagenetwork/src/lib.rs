@@ -31,6 +31,7 @@ mod scheduler;
 mod search;
 mod settings;
 mod stack;
+mod terminal_open;
 mod topology;
 
 use inventory::{Live, RequestAmount};
@@ -1537,26 +1538,18 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
         if ctx.with_item {
             return BlockUseResult::TryEmptyHand;
         }
-        let expanded = def.id == "storagenetwork:request_expanded";
-        let opened = if expanded || def.id == "storagenetwork:request" {
-            craft::open(&player, ctx.world, ctx.position, None, expanded)
-        } else {
-            show_catalogue(
-                &player,
-                ctx.world,
-                ctx.position,
-                search::Page::default(),
-                None,
-                None,
-                None,
-            )
-        };
-        return if opened {
-            BlockUseResult::Success
-        } else {
+        if def.id == "storagenetwork:inventory" {
+            let _ = terminal_open::open(&player, ctx.world, ctx.position);
+        } else if !craft::open(
+            &player,
+            ctx.world,
+            ctx.position,
+            None,
+            def.id == "storagenetwork:request_expanded",
+        ) {
             ctx.action_bar("Connect a root and at least one link cable to a chest");
-            BlockUseResult::Success
-        };
+        }
+        return BlockUseResult::Success;
     }
     if def.role == Role::Root
         && ctx.with_item
@@ -1633,6 +1626,7 @@ fn catalogue_click(ctx: GhostClick<'_>) {
                 quick_move: ctx.kind == GhostClickKind::QuickMove,
             },
             Some(ctx),
+            false,
         );
         return;
     }
@@ -1673,14 +1667,15 @@ fn catalogue_click(ctx: GhostClick<'_>) {
             quick_move: ctx.kind == GhostClickKind::QuickMove,
         },
         Some(ctx),
+        false,
     );
 }
 
 fn action(ctx: Action<'_>) {
-    apply_action(ctx, None);
+    apply_action(ctx, None, false);
 }
 
-fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
+fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
@@ -1701,6 +1696,15 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>) {
             session.remote.is_some(),
         )
     {
+        return;
+    }
+    if !serial
+        && session.filter_id.is_none()
+        && session.remote.is_none()
+        && blocks::kind(api.content, session.block_state)
+            .is_some_and(|(def, _)| def.id == "storagenetwork:inventory")
+    {
+        let _ = terminal_open::action(&ctx, session.site, click.as_ref());
         return;
     }
     if let Some(block) = session.filter_id {
@@ -2265,8 +2269,8 @@ fn transfer_catalogue(
                     cursor,
                     player_slot,
                 ),
-                inventory::Credit::Cradle(edit) => {
-                    let Ok(count) = u8::try_from(edit.moved) else {
+                inventory::Credit::Content { cell, count } => {
+                    let Ok(count) = u8::try_from(count) else {
                         return false;
                     };
                     let view = containers::CatalogueView {
@@ -2276,7 +2280,7 @@ fn transfer_catalogue(
                     };
                     api.linked
                         .content
-                        .deposit(world, view, edit.participant(), count, player_slot)
+                        .deposit(world, view, cell, count, player_slot)
                 }
             }
         })
@@ -2539,6 +2543,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     };
     cable::refresh(api, world, events);
     cradle::tick(api, world, events);
+    terminal_open::tick(api, world, tick);
     let world_clock = world.game_time();
     let refresh_links = settings::chunk_refresh_due(world_clock, tick);
     receiver::tick(api, world, refresh_links, events);

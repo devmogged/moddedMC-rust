@@ -1,4 +1,4 @@
-//! Decoder for negotiated `moddedmc:compact_chunk` v4 batches.
+//! Decoder for negotiated `moddedmc:compact_chunk` v4 and v5 batches.
 
 use pumpkin_data::{BlockStateId, packet::CURRENT_MC_VERSION};
 use pumpkin_protocol::ser::{NetworkReadExt as _, NetworkReadSliceExt as _};
@@ -6,7 +6,8 @@ use pumpkin_protocol::ser::{NetworkReadExt as _, NetworkReadSliceExt as _};
 use crate::terrain::Section;
 
 pub const CHANNEL: &str = "moddedmc:compact_chunk";
-const VERSION: u8 = 4;
+const VERSION_V4: u8 = 4;
+const VERSION_V5: u8 = 5;
 const BIOME_REPEAT_TAG: u8 = 0xFF;
 const SECTION_VOLUME: usize = 4096;
 
@@ -139,8 +140,8 @@ impl<'a> RangeDecoder<'a> {
 }
 
 enum ParsedSection {
-    Uniform(BlockStateId),
-    RangeCoded(Vec<BlockStateId>),
+    Uniform(BlockStateId, usize),
+    RangeCoded(Vec<BlockStateId>, Vec<usize>),
     Dense(Box<[BlockStateId]>),
 }
 
@@ -374,7 +375,7 @@ fn skip_compact_biomes(bytes: &mut &[u8], section_index: usize) -> Result<(), St
 )]
 pub fn decode_batch(mut bytes: &[u8]) -> Result<Vec<(i32, i32, Vec<Section>)>, String> {
     let version = bytes.get_u8().map_err(|e| e.to_string())?;
-    if version != VERSION {
+    if version != VERSION_V4 && version != VERSION_V5 {
         return Err(format!("unsupported compact_chunk version {version}"));
     }
     let chunk_count = count(&mut bytes, 256)?;
@@ -402,12 +403,14 @@ pub fn decode_batch(mut bytes: &[u8]) -> Result<Vec<(i32, i32, Vec<Section>)>, S
                         *dict
                             .get(idx)
                             .ok_or("compact chunk dict index out of range")?,
+                        idx,
                     )
                 }
                 1 => {
                     let _bits = bytes.get_u8().map_err(|e| e.to_string())?;
                     let pal_len = count(&mut bytes, 256)?;
                     let mut pal = Vec::with_capacity(pal_len);
+                    let mut dict_ids = Vec::with_capacity(pal_len);
                     for _ in 0..pal_len {
                         let idx = count(&mut bytes, dict.len())?;
                         pal.push(
@@ -415,8 +418,9 @@ pub fn decode_batch(mut bytes: &[u8]) -> Result<Vec<(i32, i32, Vec<Section>)>, S
                                 .get(idx)
                                 .ok_or("compact chunk dict index out of range")?,
                         );
+                        dict_ids.push(idx);
                     }
-                    ParsedSection::RangeCoded(pal)
+                    ParsedSection::RangeCoded(pal, dict_ids)
                 }
                 2 => {
                     let bits = usize::from(bytes.get_u8().map_err(|e| e.to_string())?);
@@ -494,27 +498,66 @@ pub fn decode_batch(mut bytes: &[u8]) -> Result<Vec<(i32, i32, Vec<Section>)>, S
         .read_slice_borrowed(rc_len)
         .map_err(|e| e.to_string())?;
 
-    let mut rc = RangeDecoder::new(rc_bytes);
     let mut escape_pos = 0usize;
     let mut mtf = Vec::with_capacity(256);
     let mut out = Vec::with_capacity(parsed_chunks.len());
-    for chunk in parsed_chunks {
-        let mut sections = Vec::with_capacity(chunk.sections.len());
-        for section in chunk.sections {
-            let decoded = match section {
-                ParsedSection::Uniform(s) => Section::Uniform(s),
-                ParsedSection::Dense(s) => Section::Dense(s),
-                ParsedSection::RangeCoded(pal) => Section::Dense(decode_block_section(
-                    &pal,
-                    &mut rc,
-                    escapes,
-                    &mut escape_pos,
-                    &mut mtf,
-                )?),
-            };
-            sections.push(decoded);
+    if version == VERSION_V5 {
+        let mut dec = crate::compact_chunk_v5::BinRangeDecoder::new(rc_bytes);
+        let mut models = crate::compact_chunk_v5::V5BlockModels::new();
+        let mut above_of = vec![-1i16; dict.len()];
+        let mut dict_to_local = vec![-1i16; dict.len()];
+        for chunk in parsed_chunks {
+            let mut prev_top = [-1i16; 256];
+            let mut sections = Vec::with_capacity(chunk.sections.len());
+            for section in chunk.sections {
+                let decoded = match section {
+                    ParsedSection::Uniform(s, d_idx) => {
+                        prev_top.fill(d_idx as i16);
+                        Section::Uniform(s)
+                    }
+                    ParsedSection::Dense(s) => {
+                        prev_top.fill(-1);
+                        Section::Dense(s)
+                    }
+                    ParsedSection::RangeCoded(pal, dict_ids) => {
+                        Section::Dense(crate::compact_chunk_v5::decode_block_section_v5(
+                            &pal,
+                            &dict_ids,
+                            &mut prev_top,
+                            &mut above_of,
+                            &mut dict_to_local,
+                            &mut models,
+                            &mut dec,
+                            escapes,
+                            &mut escape_pos,
+                            &mut mtf,
+                        )?)
+                    }
+                };
+                sections.push(decoded);
+            }
+            out.push((chunk.x, chunk.z, sections));
         }
-        out.push((chunk.x, chunk.z, sections));
+    } else {
+        let mut rc = RangeDecoder::new(rc_bytes);
+        for chunk in parsed_chunks {
+            let mut sections = Vec::with_capacity(chunk.sections.len());
+            for section in chunk.sections {
+                let decoded = match section {
+                    ParsedSection::Uniform(s, _) => Section::Uniform(s),
+                    ParsedSection::Dense(s) => Section::Dense(s),
+                    ParsedSection::RangeCoded(pal, _) => Section::Dense(decode_block_section(
+                        &pal,
+                        &mut rc,
+                        escapes,
+                        &mut escape_pos,
+                        &mut mtf,
+                    )?),
+                };
+                sections.push(decoded);
+            }
+            out.push((chunk.x, chunk.z, sections));
+        }
     }
     Ok(out)
 }

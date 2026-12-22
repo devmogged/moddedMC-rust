@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:cave_codex"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.cave_codex.title",
+      "fallback": "Cave Codex"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.cave_codex.desc",
+      "fallback": "Obtain a Cave Codex."
+    }
+  },
+  "parent": "alexscaves:alexscaves/cave_tablet",
+  "criteria": {
+    "cave_codex": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:cave_codex"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

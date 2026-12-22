@@ -1,0 +1,65 @@
+# At nine blocks, the released grounded body can pay a Stomp but neither
+# the close side-kick selection nor the ordinary Ravager swing can reach.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1008 1071 1071
+await-cmd 45 ^Test passed$ && execute if loaded 1040 150 1040 if loaded 1040 150 1049
+cmd fill 1027 149 1027 1061 149 1061 minecraft:smooth_stone
+cmd fill 1027 150 1027 1061 164 1061 minecraft:air
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {PersistenceRequired:1b,Tags:["ground_attack_lux"]}
+cmd attribute @e[tag=ground_attack_lux,limit=1] minecraft:movement_speed base set 0
+botstart defender
+await 25 \[bot\] joined as defender
+bot physics manual
+cmd gamemode survival defender
+cmd attribute defender minecraft:max_health base set 200
+cmd effect give defender minecraft:instant_health 1 8 true
+cmd tp defender 1040.5 150 1049.5 180 0
+await 12 \[bot\] teleported to .*1040\.5.*1049\.5
+await-cmd 6 following entity data: 200f$ && data get entity defender Health
+botstart ranger
+await 25 \[bot\] joined as ranger
+bot physics manual
+cmd gamemode creative ranger
+cmd tp ranger 1042.5 150 1045.5
+await 12 \[bot\] teleported to .*1042\.5.*1045\.5
+botselect defender
+cmd tick sprint 1200t
+await 30 commands.tick.sprint.report
+await-cmd 8 following entity data: (?:[1-9]?[0-9]|1[0-9][0-9])(?:\.[0-9]+)?f$ && data get entity defender Health
+await-cmd 8 follows-ranger-creative$ && execute if data entity ranger {Health:20f} run say follows-ranger-creative
+# The released kick is allowed off the ground, but Stomp isn't selected.
+# Separate the ordinary Stomp cohort from a new actor suspended over the floor.
+cmd kill @e[tag=ground_attack_lux,limit=1]
+cmd tp defender 1040.5 150 1046.0 180 0
+await 12 \[bot\] teleported to .*1040\.5.*1046\.0
+cmd attribute defender minecraft:max_health base set 1000
+cmd attribute defender minecraft:knockback_resistance base set 1
+cmd effect give defender minecraft:instant_health 1 9 true
+# Each forward flank is in one sphere only; the distant rear cow is outside
+# both and outside the now-live tail path.
+cmd summon minecraft:cow 1034.7 150 1043 {NoAI:1b,PersistenceRequired:1b,Tags:["lux_damage_control","lux_flank_right"]}
+cmd summon minecraft:cow 1046.3 150 1043 {NoAI:1b,PersistenceRequired:1b,Tags:["lux_damage_control","lux_flank_left"]}
+cmd summon minecraft:cow 1040.5 150 1018.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["lux_damage_control","lux_rear"]}
+cmd execute as @e[tag=lux_damage_control] run attribute @s minecraft:max_health base set 1000
+cmd execute as @e[tag=lux_damage_control] run attribute @s minecraft:knockback_resistance base set 1
+cmd execute as @e[tag=lux_damage_control] run data merge entity @s {Health:1000f}
+cmd summon alexscaves:luxtructosaurus 1040.5 153 1040.5 {NoGravity:1b,PersistenceRequired:1b,Tags:["suspended_kick_lux"]}
+cmd attribute @e[tag=suspended_kick_lux,limit=1] minecraft:movement_speed base set 0
+cmd tick sprint 2400t
+await-all 60 \[bot\] entity sound: alexscaves:luxtructosaurus_kick && commands.tick.sprint.report
+cmd tick freeze
+await-cmd 8 following entity data: [1-9][0-9]{0,2}(?:\.[0-9]+)?f$ && data get entity @e[tag=lux_flank_left,limit=1] Health
+await-cmd 8 following entity data: [1-9][0-9]{0,2}(?:\.[0-9]+)?f$ && data get entity @e[tag=lux_flank_right,limit=1] Health
+await-cmd 8 following entity data: 1000f$ && data get entity @e[tag=lux_rear,limit=1] Health
+await-cmd 8 persists-ranger-creative$ && execute if data entity ranger {Health:20f} run say persists-ranger-creative
+reject-log (?i)panicked|failed to register|\[bot\] error
+botselect ranger
+bot quit
+botselect defender
+bot quit
+stop

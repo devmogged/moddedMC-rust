@@ -22,7 +22,7 @@ pub const TEMPT: u64 = 64883;
 pub const FOLLOW: u64 = 64884;
 pub const WANDER: u64 = 64885;
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     flowers: Vec<String>,
@@ -46,10 +46,10 @@ struct State {
 
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn eat(&mut self, flower: &str, roll: u64) -> Option<bool> {
         if self.flowers.iter().any(|f| f == flower) {

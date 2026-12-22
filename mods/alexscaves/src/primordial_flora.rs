@@ -242,6 +242,10 @@ pub(crate) fn register(
         .on_bonemeal(registry, bonemeal)?;
     let mut blocks = vec![
         LEAVES,
+        crate::cave_vines::FLYTRAP,
+        crate::cave_vines::VINE,
+        crate::cave_vines::VINE_PLANT,
+        crate::pewen_tree::SAPLING,
         FIDDLEHEAD,
         crate::ambersol::AMBERSOL,
         crate::dinosaur_chops::RAW,
@@ -455,6 +459,8 @@ fn random_tick(world: World<'_>, pos: Pos, state: u32) {
         decay_leaves(world, pos, state);
     } else if !crate::ambersol::random_tick(world, pos, state)
         && !crate::cave_eggs::random_tick(world, pos, state)
+        && !crate::cave_vines::random_tick(world, pos, state)
+        && !crate::pewen_tree::random_tick(world, pos, state)
     {
         crate::candy_decor::unfrost_loaded(world, pos, state);
         crate::dinosaur_chops::random_tick(world, pos, state);
@@ -473,7 +479,10 @@ fn decay_leaves(world: World<'_>, pos: Pos, state: u32) {
 }
 
 fn bonemeal(world: World<'_>, _actor: Option<Entity<'_>>, pos: Pos, state: u32) -> bool {
-    if let Some(result) = crate::licoroot_growth::bonemeal(world, pos, state) {
+    if let Some(result) = crate::licoroot_growth::bonemeal(world, pos, state)
+        .or_else(|| crate::cave_vines::bonemeal(world, pos, state))
+        .or_else(|| crate::pewen_tree::bonemeal(world, pos, state))
+    {
         return result;
     }
     let Some(states) = states() else {

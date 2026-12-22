@@ -60,5 +60,7 @@
       },
       "local": "minecraft:block/iron_block"
     }
-  }
+  },
+  "create_new_age:*motor": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}},
+  "create_new_age:*motor_extension": {"posed_axes": {"facing": ["down", "up", "north", "east", "south", "west"]}}
 }

@@ -1,0 +1,84 @@
+# A real full inventory must not discard or duplicate a transformed Fluid Grid container.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc
+start
+cmd forceload add 0 0
+await-cmd 20 ^Test passed && execute if loaded 0 150 0
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:61000L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5
+await 8 \[bot\] teleported to
+cmd clear tester
+cmd item replace entity tester hotbar.0 with railways:red_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:4,Marker:103}] 2
+cmd give tester minecraft:cobblestone 2240
+cmd item replace entity tester hotbar.8 with minecraft:air
+bot hotbar 8
+bot use 0 150 1 south
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+await 12 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
+await 12 \[bot\] expect inventory ok slot 0 lava_bucket 1
+cmd item replace entity tester hotbar.8 with minecraft:cobblestone 64
+bot expect inventory-within 8 slot 81 railways:red_paint_pitcher 2
+await 10 \[bot\] expect inventory ok slot 81 (?:railways:)?red_paint_pitcher 2
+# Remove the machine after the client acquired its live result view, then act on the stale screen.
+cmd tick freeze
+await 8 The game is frozen
+cmd setblock 0 150 1 minecraft:air
+bot inventory-click 81 shift-left
+await 5 \[bot\] did: inventory-click 81 shift-left
+await-cmd 8 \bRS_STACKED_STALE_NOT_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:2}] unless data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint"}] positioned 0.5 150 3.5 unless entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:103}}}}] run say RS_STACKED_STALE_NOT_PAID
+cmd tick unfreeze
+await 8 The game is running normally
+bot inventory-close
+cmd setblock 0 150 1 refinedstorage:grid
+cmd item replace entity tester hotbar.8 with minecraft:air
+bot use 0 150 1 south
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+await 12 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
+await 12 \[bot\] expect inventory ok slot 0 lava_bucket 1
+cmd item replace entity tester hotbar.8 with minecraft:cobblestone 64
+bot inventory-click 81 shift-left
+await-cmd 10 \bRS_STACKED_WIRED_OVERFLOW$ && execute if data entity tester Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1}] unless data entity tester Inventory[{id:"railways:empty_paint_pitcher"}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] positioned 0.5 150 3.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:103}}}}] run say RS_STACKED_WIRED_OVERFLOW
+bot inventory-close
+bot quit
+await 25 INFO tester left the game
+botstart holder
+await 30 \[bot\] joined as holder
+cmd gamemode survival holder
+cmd tp holder 4.5 150 3.5
+await 8 \[bot\] teleported to
+cmd clear holder
+cmd item replace entity holder hotbar.0 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:105},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:30L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:106,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:lava",amount:61000L}]}}}}}]
+cmd item replace entity holder hotbar.1 with railways:blue_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:2,Marker:104}] 2
+cmd give holder minecraft:cobblestone 2176
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:lava_bucket 1
+await 12 \[bot\] expect inventory ok slot 0 lava_bucket 1
+bot inventory-click 82 shift-left
+await-cmd 10 \bRS_STACKED_HELD_OVERFLOW$ && execute if data entity holder Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1}] unless data entity holder Inventory[{id:"railways:empty_paint_pitcher"}] if data entity holder Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:20L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] positioned 4.5 150 3.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:104}}}}] run say RS_STACKED_HELD_OVERFLOW
+bot inventory-close
+bot quit
+stop
+start
+botstart holder
+await 30 \[bot\] joined as holder
+await-cmd 20 \bRS_STACKED_OVERFLOW_COLD$ && execute if data entity holder Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1}] if data entity holder Inventory[{Slot:0b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:20L}}}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"railways:paint",components:{Color:"blue"},amount:250L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] run say RS_STACKED_OVERFLOW_COLD
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:103}}}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:104}}}}]
+cmd item replace entity holder hotbar.2 with minecraft:air
+cmd execute at holder run tp @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:104}}}},limit=1] holder
+await-cmd 12 \bRS_STACKED_COLD_PICKUP$ && execute if data entity holder Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{Marker:104}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:104}}}}] run say RS_STACKED_COLD_PICKUP
+bot quit
+stop

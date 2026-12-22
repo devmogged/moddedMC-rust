@@ -195,13 +195,13 @@ use crate::{
     pages::{Page, control_stack},
 };
 use moddedmc_api::{
-    Player,
+    Player, RegistrationError,
     content::World,
     entities::Entity,
-    inventory_menu::{self, Access, Control, ManagedSlots, Validity},
+    inventory_menu::{self, Access, Control, GhostClick, GhostClickKind, ManagedSlots, Validity},
 };
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{LazyLock, Mutex},
 };
 
@@ -340,6 +340,87 @@ impl PersonalPreset {
 type Open = HashMap<(usize, String), (View, bool)>;
 static OPEN: LazyLock<Mutex<Open>> = LazyLock::new(Mutex::default);
 
+/// Older Hosts can still open the legacy material-filter controls.
+pub(crate) fn bind_slots() -> Result<(), RegistrationError> {
+    if inventory_menu::require_managed_catalogue().is_ok()
+        && let Ok(ghost) = inventory_menu::require_catalogue()
+    {
+        ghost.bind(|event| valid(&event), sample_click)?;
+    }
+    Ok(())
+}
+
+fn sample_click(event: GhostClick<'_>) {
+    let apply = || {
+        if event.kind != GhostClickKind::Pickup
+            || event.player_slot.is_some()
+            || event.cursor.is_some_and(|cursor| !cursor.is_empty())
+        {
+            return None;
+        }
+        let select_slot = match event.button {
+            0 => true,
+            1 => false,
+            _ => return None,
+        };
+        let view = View::decode(event.context)?;
+        if editor_id(view, false) != event.inventory
+            || OPEN.lock().ok()?.get(&key(event.world, &event.player)) != Some(&(view, false))
+        {
+            return None;
+        }
+        let menu = *MENU.get()?;
+        if !inventory_menu::require_cursor()
+            .ok()?
+            .get(&event.player, menu, event.inventory)?
+            .is_empty()
+        {
+            return None;
+        }
+        let (container, page) = load(event.world, &event.player, view)?;
+        let slot = page.range().nth(event.slot?)?;
+        let mut inventory = container.inventory()?;
+        let limited = container.storage.is_limited();
+        let filters = partition_samples(event.world, view, &inventory)?;
+        let presentation = Presentation {
+            limited,
+            compressed: view.compression,
+            filters: &filters,
+        };
+        let before = settings_stacks(page, &inventory, false, presentation)?;
+        let exact = limited || exact(&inventory);
+        if !set_selection(&mut inventory, &filters, slot, select_slot, exact)? {
+            return Some(());
+        }
+        let filters = partition_samples(event.world, view, &inventory)?;
+        let after = settings_stacks(
+            page,
+            &inventory,
+            false,
+            Presentation {
+                filters: &filters,
+                ..presentation
+            },
+        )?;
+        API.get()?
+            .menus
+            .mutate_wide_recovery(
+                event.world,
+                menu,
+                event.inventory,
+                &EDITOR_ACCESS,
+                &before,
+                &after,
+                &EDITOR_LIMITS,
+                || container.commit(event.world, inventory),
+            )
+            .then_some(())?;
+        crate::pages::schedule_refresh(event.world, view.position);
+        Some(())
+    };
+    let _ = apply();
+}
+
 fn tab_slot(page: Page) -> usize {
     if page.item_count() > TAB { NEXT } else { TAB }
 }
@@ -360,7 +441,6 @@ pub(crate) fn load(world: World<'_>, player: &Player<'_>, view: View) -> Option<
     let container = Container::load(world, view.position)?;
     let page = container.page(view.page)?;
     (view.reachable(player)
-        && !view.compression
         && container.view(page) == view
         && !container.blocked(world)
         && !crate::locking::is_locked(container.inventory()?.entity_data())
@@ -395,8 +475,14 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
     let (container, page) = load(world, player, view)?;
     let inv = container.inventory()?;
     let limited = container.storage.is_limited();
-    let stacks = settings_stacks(page, &inv, protect, limited)?;
-    let can_sort = !limited;
+    let filters = partition_samples(world, view, &inv)?;
+    let presentation = Presentation {
+        limited,
+        compressed: view.compression,
+        filters: &filters,
+    };
+    let stacks = settings_stacks(page, &inv, protect, presentation)?;
+    let can_sort = presentation.auxiliary();
     if protect
         && API
             .get()?
@@ -417,7 +503,7 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
             .then_some(())?;
     }
     let controls = (0..page.range().len())
-        .chain((REMEMBER_ALL..=BACK).filter(|&slot| slot != MODE || (can_sort && !protect)))
+        .chain((REMEMBER_ALL..=BACK).filter(|&slot| slot != MODE || (!limited && !protect)))
         .chain((can_sort && page.item_count() <= TEMPLATES).then_some(TEMPLATES))
         .chain(
             can_sort
@@ -455,14 +541,42 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
             None,
             || Some(stacks),
         )
-        .then_some(())
+        .then_some(())?;
+    if !protect && let Ok(gestures) = inventory_menu::require_managed_catalogue() {
+        let samples = (1_u64 << page.range().len()) - 1;
+        gestures.allow(player, menu, editor_id(view, false), samples, 0, false);
+    }
+    Some(())
+}
+
+type PartitionSamples = BTreeMap<usize, Compound>;
+
+fn partition_samples(world: World<'_>, view: View, inv: &Inventory) -> Option<PartitionSamples> {
+    if view.compression {
+        crate::compression::memory_templates(world, inv)
+    } else {
+        Some(BTreeMap::new())
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Presentation<'a> {
+    limited: bool,
+    compressed: bool,
+    filters: &'a PartitionSamples,
+}
+
+impl Presentation<'_> {
+    fn auxiliary(self) -> bool {
+        !self.limited && !self.compressed
+    }
 }
 
 fn settings_stacks(
     page: Page,
     inv: &Inventory,
     protect: bool,
-    limited: bool,
+    presentation: Presentation<'_>,
 ) -> Option<Vec<Option<Vec<u8>>>> {
     let bounds = page.range();
     if bounds.len() > REMEMBER_ALL {
@@ -501,11 +615,16 @@ fn settings_stacks(
                     Value::Compound(stack) => item_id(stack),
                     _ => None,
                 }?;
-                Some(control_stack(id, "Remembered (click to clear)")?)
+                Some(control_stack(id, "Remembered (right-click to clear)")?)
             } else if let Some((_, bytes)) = inv.preview(slot) {
                 Some(control_stack(
                     item_id(&decode_stack(&bytes)?)?,
-                    "Click to remember slot",
+                    "Left-click to remember slot",
+                )?)
+            } else if let Some(filter) = presentation.filters.get(&slot) {
+                Some(control_stack(
+                    item_id(filter)?,
+                    "Left-click to remember filter",
                 )?)
             } else {
                 None
@@ -521,19 +640,19 @@ fn settings_stacks(
     )?);
     stacks[NEXT] = Some(control_stack(
         "minecraft:arrow",
-        if !limited && page.item_count() > TEMPLATES {
+        if presentation.auxiliary() && page.item_count() > TEMPLATES {
             "Next storage page (shift-click for personal templates)"
         } else {
             "Next storage page"
         },
     )?);
-    if !limited && page.item_count() <= TEMPLATES {
+    if presentation.auxiliary() && page.item_count() <= TEMPLATES {
         stacks[TEMPLATES] = Some(control_stack(
             "minecraft:bookshelf",
             "Personal storage templates",
         )?);
     }
-    if !limited {
+    if !presentation.limited {
         stacks[MODE] = Some(control_stack(
             "minecraft:comparator",
             if exact(inv) {
@@ -543,7 +662,7 @@ fn settings_stacks(
             },
         )?);
     }
-    let can_sort = !limited;
+    let can_sort = presentation.auxiliary();
     stacks[BACK] = Some(control_stack("minecraft:barrel", "Back to storage")?);
     if can_sort {
         stacks[tab_slot(page)] = Some(control_stack(
@@ -565,11 +684,19 @@ fn settings_stacks(
 
 /// Selection uses actual stock. Empty slots keep prior memory when
 /// selecting a whole inventory. Partition-generated templates are separate.
-fn select(inv: &Inventory, slot: usize, exact: bool) -> Option<Option<Value>> {
-    let Some((_, bytes)) = inv.preview(slot) else {
+fn select(
+    inv: &Inventory,
+    filters: &PartitionSamples,
+    slot: usize,
+    exact: bool,
+) -> Option<Option<Value>> {
+    let mut stack = if let Some((_, bytes)) = inv.preview(slot) {
+        decode_stack(&bytes)?
+    } else if let Some(filter) = filters.get(&slot) {
+        filter.clone()
+    } else {
         return Some(None);
     };
-    let mut stack = decode_stack(&bytes)?;
     stack.insert("count".into(), Value::Int(1));
     Some(Some(if exact {
         Value::Compound(stack)
@@ -578,10 +705,45 @@ fn select(inv: &Inventory, slot: usize, exact: bool) -> Option<Option<Value>> {
     }))
 }
 
-fn remember_all(inv: &mut Inventory, match_components: bool) -> Option<bool> {
+fn set_selection(
+    inv: &mut Inventory,
+    filters: &PartitionSamples,
+    slot: usize,
+    selectable: bool,
+    exact: bool,
+) -> Option<bool> {
+    let present = reserved(inv.entity_data(), slot);
+    if present == selectable {
+        return Some(false);
+    }
+    let next = if selectable {
+        Some(select(inv, filters, slot, exact)??)
+    } else {
+        None
+    };
+    let Value::Compound(filters) = inv
+        .entity_data_mut()
+        .entry(KEY.into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    if let Some(next) = next {
+        filters.insert(slot.to_string(), next);
+    } else {
+        filters.remove(&slot.to_string());
+    }
+    Some(true)
+}
+
+fn remember_all(
+    inv: &mut Inventory,
+    filters: &PartitionSamples,
+    match_components: bool,
+) -> Option<bool> {
     let mut updated = slots(inv.entity_data()).cloned().unwrap_or_default();
     for slot in 0..inv.capacity() {
-        if let Some(sample) = select(inv, slot, match_components)? {
+        if let Some(sample) = select(inv, filters, slot, match_components)? {
             updated.insert(slot.to_string(), sample);
         }
     }
@@ -615,8 +777,15 @@ pub(crate) fn action(
     }
     let (container, page) = load(world, player, view)?;
     let mut inv = container.inventory()?;
-    let match_components = container.storage.is_limited() || exact(&inv);
-    if !container.storage.is_limited()
+    let limited = container.storage.is_limited();
+    let filters = partition_samples(world, view, &inv)?;
+    let presentation = Presentation {
+        limited,
+        compressed: view.compression,
+        filters: &filters,
+    };
+    let match_components = limited || exact(&inv);
+    if presentation.auxiliary()
         && ((!quick && slot == TEMPLATES as u64 && page.item_count() <= TEMPLATES)
             || (quick && slot == NEXT as u64 && page.item_count() > TEMPLATES))
     {
@@ -625,14 +794,10 @@ pub(crate) fn action(
     if quick {
         return None;
     }
-    if slot == tab_slot(page) as u64 && !container.storage.is_limited() {
+    if slot == tab_slot(page) as u64 && presentation.auxiliary() {
         return open_tab(world, player, view, !protect);
     }
-    let before = if protect {
-        Some(settings_stacks(page, &inv, true, false)?)
-    } else {
-        None
-    };
+    let before = settings_stacks(page, &inv, protect, presentation)?;
     match usize::try_from(slot).ok()? {
         BACK => return crate::open_view(world, player, page, &container).then_some(()),
         NEXT => {
@@ -653,7 +818,7 @@ pub(crate) fn action(
         }
         CLEAR_ALL if protect => set_no_sort(inv.entity_data_mut(), []),
         REMEMBER_ALL => {
-            if !remember_all(&mut inv, match_components)? {
+            if !remember_all(&mut inv, &filters, match_components)? {
                 return Some(());
             }
         }
@@ -675,7 +840,7 @@ pub(crate) fn action(
             let mut updated = Compound::new();
             for (key, value) in old {
                 let slot = key.parse::<usize>().ok()?;
-                if let Some(sample) = select(&inv, slot, next)? {
+                if let Some(sample) = select(&inv, &filters, slot, next)? {
                     updated.insert(key, sample);
                     continue;
                 }
@@ -710,47 +875,39 @@ pub(crate) fn action(
             let before = slots(inv.entity_data())
                 .and_then(|slots| filter(slots, slot))
                 .is_some();
-            let next = if before {
-                None
-            } else {
-                Some(select(&inv, slot, match_components)??)
-            };
-            let Value::Compound(slots) = inv
-                .entity_data_mut()
-                .entry(KEY.into())
-                .or_insert_with(|| Value::Compound(Compound::new()))
-            else {
-                return None;
-            };
-            if let Some(next) = next {
-                slots.insert(slot.to_string(), next);
-            } else {
-                slots.remove(&slot.to_string());
+            if !set_selection(&mut inv, &filters, slot, !before, match_components)? {
+                return Some(());
             }
         }
     }
-    if let Some(before) = before {
-        let stacks = settings_stacks(page, &inv, true, false)?;
-        // Reopening an existing managed inventory retains its old projection.
-        // Publish these non-takeable markers alongside the exact settings write.
-        API.get()?
-            .menus
-            .mutate_wide_recovery(
-                world,
-                menu,
-                id,
-                &EDITOR_ACCESS,
-                &before,
-                &stacks,
-                &EDITOR_LIMITS,
-                || container.commit(world, inv),
-            )
-            .then_some(())?;
-        return Some(());
-    }
-    container.commit(world, inv).then_some(())?;
+    // Reopening a managed view with the same ID keeps the prior projection.
+    // Compare/publish its exact preimage, physical Chest sides and all viewer
+    // samples together, for both selected and cleared Memory and No Sort slots.
+    let filters = partition_samples(world, view, &inv)?;
+    let after = settings_stacks(
+        page,
+        &inv,
+        protect,
+        Presentation {
+            filters: &filters,
+            ..presentation
+        },
+    )?;
+    API.get()?
+        .menus
+        .mutate_wide_recovery(
+            world,
+            menu,
+            id,
+            &EDITOR_ACCESS,
+            &before,
+            &after,
+            &EDITOR_LIMITS,
+            || container.commit(world, inv),
+        )
+        .then_some(())?;
     crate::pages::schedule_refresh(world, view.position);
-    open_tab(world, player, view, protect)
+    Some(())
 }
 
 #[cfg(test)]
@@ -835,8 +992,8 @@ mod tests {
         );
         assert_eq!(tail.insert(&fastnbt::to_bytes(&left).unwrap(), 64), Some(0));
         head.append(tail.clone());
-        assert_eq!(remember_all(&mut head, true), Some(true));
-        assert_eq!(remember_all(&mut head, true), Some(false));
+        assert_eq!(remember_all(&mut head, &BTreeMap::new(), true), Some(true));
+        assert_eq!(remember_all(&mut head, &BTreeMap::new(), true), Some(false));
         assert!(allows(head.entity_data(), 0, &right));
         assert!(!allows(head.entity_data(), 0, &left));
         assert!(reserved(head.entity_data(), 1));
@@ -916,6 +1073,7 @@ mod personal_preset_tests {
         let template = sophisticated_template_data::Template {
             memory: None,
             no_sort: Some(vec![2]),
+            item_display: None,
         };
         let preset = PersonalPreset {
             no_sort: vec![2],

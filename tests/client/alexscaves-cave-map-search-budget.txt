@@ -1,0 +1,38 @@
+# The same ordinary Cave Map use sees the smaller released spiral in Survival.
+seed 12345
+area 7024 -23 -2304 7055 -13 -2273
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/alexscaves-map-search/bounded.toml alexscaves-general.toml
+start
+cmd difficulty peaceful
+cmd forceload add 7024 -2304 7055 -2273
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 7036.5 -21 -2288.5
+client-step 24 wait_ticks {"ticks":24}
+client wait_chunks
+cmd fill 7034 -22 -2290 7038 -22 -2285 minecraft:stone
+cmd fill 7034 -21 -2290 7038 -16 -2285 minecraft:air
+cmd setblock 7037 -18 -2286 minecraft:light[level=15]
+cmd tp TestClient 7036.5 -21 -2288.5 0 0
+client-step 15 wait_ticks {"ticks":15}
+cmd execute positioned 7036.5 -21 -2288.5 if entity @a[name=TestClient,distance=..3]
+expect ^Test passed
+cmd execute if biome 7036 -20 -2288 alexscaves:magnetic_caves
+expect ^Test passed
+cmd item replace entity TestClient hotbar.0 with alexscaves:cave_map[minecraft:custom_data={BiomeTargetResourceKey:"alexscaves:candy_cavity"}]
+client hotbar_select {"slot":0}
+client-step 22 use {"ticks":1}
+client assert_chat {"text":"Could not find the cave biome within 26 blocks."}
+cmd data get entity TestClient Inventory[{id:"alexscaves:cave_map"}].components."minecraft:custom_data".Loading
+expect 0b
+cmd data get entity TestClient Inventory[{id:"alexscaves:cave_map"}].components."minecraft:custom_data".MapUUID
+expect Found no elements
+cmd item replace entity TestClient hotbar.0 with alexscaves:cave_map[minecraft:custom_data={BiomeTargetResourceKey:"alexscaves:magnetic_caves"}]
+client-step 20 use {"ticks":1}
+client-step 420 wait_ticks {"ticks":420,"timeout_ms":35000}
+cmd data get entity TestClient Inventory[{id:"alexscaves:cave_map"}].components."minecraft:custom_data".Filled
+expect 1b
+client assert_no_render_errors
+stop

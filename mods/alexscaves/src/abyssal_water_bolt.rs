@@ -146,7 +146,12 @@ pub(crate) fn spawn_bolt(world: World<'_>, mage: Entity<'_>, victim: Entity<'_>)
     fastnbt::to_bytes(&state).is_ok_and(|data| named.spawn(world, ID, uuid, origin, &data))
 }
 
-fn segment_box(from: [f64; 3], next: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<f64> {
+pub(crate) fn segment_box(
+    from: [f64; 3],
+    next: [f64; 3],
+    min: [f64; 3],
+    max: [f64; 3],
+) -> Option<f64> {
     let mut near = 0.0_f64;
     let mut far = 1.0_f64;
     for i in 0..3 {
@@ -168,6 +173,16 @@ fn segment_box(from: [f64; 3], next: [f64; 3], min: [f64; 3], max: [f64; 3]) -> 
     Some(near)
 }
 
+fn may_hit(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, target: Entity<'_>) -> bool {
+    target.id() != actor.id()
+        && target.id() != owner.id()
+        && target.flags() & ENTITY_ALIVE != 0
+        && !is_deep_one(target)
+        && !crate::deep_one_reputation::friendly_to(world, owner, target)
+        && mobs::require()
+            .is_ok_and(|mobs| !mobs.allied(target, owner) && !mobs.allied(actor, target))
+}
+
 fn near_targets(
     world: World<'_>,
     actor: Entity<'_>,
@@ -186,11 +201,7 @@ fn near_targets(
         .filter_map(|id| {
             entities
                 .with_entity(world, id, |target| {
-                    if id == owner.id()
-                        || target.flags() & ENTITY_ALIVE == 0
-                        || is_deep_one(target)
-                        || crate::deep_one_reputation::friendly_to(world, owner, target)
-                    {
+                    if !may_hit(world, actor, owner, target) {
                         return None;
                     }
                     let body = target.body()?;
@@ -206,7 +217,13 @@ fn near_targets(
         .min_by(f64::total_cmp)
 }
 
-fn do_splash(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut Bolt) {
+fn do_splash(
+    world: World<'_>,
+    actor: Entity<'_>,
+    owner: Entity<'_>,
+    bolt: &mut Bolt,
+    rebound_origin: [f64; 3],
+) {
     let (Ok(entities), Ok(mobs), Some(body), Some(view)) = (
         entities::require(),
         mobs::require(),
@@ -237,11 +254,7 @@ fn do_splash(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut 
         ENTITY_NON_LIVING,
     ) {
         entities.with_entity(world, id, |target| {
-            if id == owner.id()
-                || target.flags() & ENTITY_ALIVE == 0
-                || is_deep_one(target)
-                || crate::deep_one_reputation::friendly_to(world, owner, target)
-            {
+            if !may_hit(world, actor, owner, target) {
                 return;
             }
             let accepted =
@@ -257,10 +270,19 @@ fn do_splash(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut 
     {
         bolt.ricochet = false;
         entities.with_entity(world, hit, |victim| {
-            ricochet(world, actor, owner, victim, bolt.bubbling);
+            ricochet(world, actor, owner, victim, rebound_origin, bolt.bubbling);
         });
     }
     bolt.dying.get_or_insert(5);
+}
+
+// The released secondary bolt starts at the impact and aims at the top of the
+// new living target plus 0.3, not a multiple of its height. This matters for
+// short prey, and keeps the rebound's initial direction consistent with the
+// subsequently turning Water Bolt.
+fn rebound_velocity(from: [f64; 3], mut target: [f64; 3], height: f64) -> Option<[f64; 3]> {
+    target[1] += f64::from(SEEK + height as f32);
+    normalized(std::array::from_fn(|i| target[i] - from[i]))
 }
 
 fn ricochet(
@@ -268,15 +290,12 @@ fn ricochet(
     actor: Entity<'_>,
     owner: Entity<'_>,
     hit: Entity<'_>,
+    origin: [f64; 3],
     bubbling: bool,
 ) {
-    let (Ok(entities), Ok(mobs), Some(point), Some(body), Some(impact)) = (
-        entities::require(),
-        mobs::require(),
-        actor.view(),
-        hit.body(),
-        hit.view(),
-    ) else {
+    let (Ok(entities), Ok(mobs), Some(body), Some(impact)) =
+        (entities::require(), mobs::require(), hit.body(), hit.view())
+    else {
         return;
     };
     let nearest = entities
@@ -290,11 +309,7 @@ fn ricochet(
         .into_iter()
         .filter_map(|id| {
             entities.with_entity(world, id, |target| {
-                if id == owner.id()
-                    || target.flags() & ENTITY_ALIVE == 0
-                    || is_deep_one(target)
-                    || crate::deep_one_reputation::friendly_to(world, owner, target)
-                {
+                if !may_hit(world, actor, owner, target) {
                     return None;
                 }
                 let at = target.view()?.position;
@@ -311,18 +326,17 @@ fn ricochet(
             })?
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
-    let Some((_, mut target, height, uuid)) = nearest else {
+    let Some((_, target, height, uuid)) = nearest else {
         return;
     };
-    target[1] += (1. + f64::from(SEEK)) * height;
-    let Some(velocity) = normalized(std::array::from_fn(|i| target[i] - point.position[i])) else {
+    let Some(velocity) = rebound_velocity(origin, target, height) else {
         return;
     };
     spawn_staff_bolt(
         world,
         owner,
         StaffBolt {
-            origin: point.position,
+            origin,
             velocity,
             target: Some(uuid),
             seek_strength: SEEK,
@@ -369,6 +383,18 @@ fn seek(world: World<'_>, origin: [f64; 3], bolt: &mut Bolt) {
     });
 }
 
+fn approach_side(point: [f64; 3], from: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|i| {
+        if point[i] > from[i] {
+            point[i].next_down()
+        } else if point[i] < from[i] {
+            point[i].next_up()
+        } else {
+            point[i]
+        }
+    })
+}
+
 fn step(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut Bolt) {
     let (Some(view), Ok(colliders)) = (actor.view(), projectile_world::require_actor_contact())
     else {
@@ -396,10 +422,9 @@ fn step(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut Bolt)
     let contact = near_targets(world, actor, owner, from, next);
     let geometry = block.as_ref().map_or(1., |hit| hit.fraction);
     if let Some(contact) = contact.filter(|&contact| contact <= geometry && bolt.age > 2) {
-        actor.set_position(std::array::from_fn(|i| {
-            from[i] + bolt.velocity[i] * contact
-        }));
-        do_splash(world, actor, owner, bolt);
+        let point = std::array::from_fn(|i| from[i] + bolt.velocity[i] * contact);
+        actor.set_position(point);
+        do_splash(world, actor, owner, bolt, point);
     } else if let Some(block) = block {
         if !block.loaded {
             return;
@@ -407,7 +432,12 @@ fn step(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, bolt: &mut Bolt)
         let point = std::array::from_fn(|i| from[i] + bolt.velocity[i] * block.fraction);
         actor.set_position(point);
         if colliders.block(actor, Some(owner.id()), false, block.block, point) {
-            do_splash(world, actor, owner, bolt);
+            // The native sweep parks the original bolt exactly on a closed
+            // collision face. Launch a rebound from its incoming (air) side:
+            // a zero-length re-hit would otherwise consume it before takeoff.
+            // An actual wall in the rebound's path is still hit normally.
+            let launch = approach_side(point, from);
+            do_splash(world, actor, owner, bolt, launch);
         }
     } else {
         actor.set_position(next);
@@ -475,6 +505,25 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rebound_starts_on_the_incoming_side_of_a_closed_wall_face() {
+        let p = [9., 7., -4.];
+        assert_eq!(
+            approach_side(p, [10., 7., -5.]),
+            [9f64.next_up(), 7., (-4f64).next_down()]
+        );
+        assert_eq!(approach_side(p, p), p);
+    }
+
+    #[test]
+    fn ricochet_aims_above_short_and_tall_targets_by_the_same_offset() {
+        for height in [0.5, 2., 4.] {
+            let direction = rebound_velocity([2., 10., 3.], [6., 10., 3.], height).unwrap();
+            assert!((4. * direction[1] / direction[0] - (height + 0.3)).abs() < 1e-6);
+            assert_eq!(direction[2], 0.);
+        }
+    }
 
     #[test]
     fn swept_body_uses_nearest_fraction_and_rejects_parallel_miss() {

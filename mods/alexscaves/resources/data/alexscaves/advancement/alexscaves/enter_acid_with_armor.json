@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:acid_bucket"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.enter_acid_with_armor.title",
+      "fallback": "Bath Bomb"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.enter_acid_with_armor.desc",
+      "fallback": "Enter acid while wearing armor, which will recieve the majority of the damage instead"
+    }
+  },
+  "parent": "alexscaves:alexscaves/discover_toxic_caves",
+  "criteria": {
+    "enter_acid_with_armor": {
+      "trigger": "alexscaves:enter_acid_with_armor"
+    }
+  }
+}

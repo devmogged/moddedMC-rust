@@ -1,0 +1,3 @@
+[item-behavior]
+cave_map_search_attempts = 64
+cave_map_search_width = 4

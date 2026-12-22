@@ -1,0 +1,127 @@
+# A paid moving train keeps real forward momentum across an ordinary server restart.
+mods target/mods/create.mmc
+config-file ../fixtures/create-train-cold-motion/server.toml create/server.toml
+start
+steps create-track-and-bogey
+cmd setblock 2451 101 2449 minecraft:barrel
+cmd setblock 2451 102 2449 minecraft:stone
+# The first fuel burns for 50 ticks. The release consumes the lava bucket on the slower final approach.
+cmd item replace block 2451 101 2449 container.0 with minecraft:bamboo
+cmd item replace block 2451 101 2449 container.1 with minecraft:lava_bucket
+cmd item replace block 2451 101 2449 container.2 with minecraft:iron_ingot 5
+await-cmd 8 ^Test passed$ && execute if data block 2451 101 2449 Items[{Slot:0b,id:"minecraft:bamboo",count:1}] if data block 2451 101 2449 Items[{Slot:1b,id:"minecraft:lava_bucket",count:1}] if data block 2451 101 2449 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+await 8 Replaced a slot on tester with \[Super Glue\]
+bot use 2450 101 2449 south
+wait 0.5
+bot use 2451 102 2449 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.45]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.5
+bot use 2451 100 2450
+await-cmd 10 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+await-cmd 8 ^Test passed$ && execute if block 2451 101 2449 minecraft:air
+bot input none
+# Add a long, straight main line beyond the near platform, away from station easing.
+cmd tp tester 2413.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2413\.5.*2447\.5
+await-cmd 10 ^Test passed$ && execute if loaded 2398 99 2448 if loaded 2435 104 2452
+cmd fill 2398 100 2447 2435 104 2452 minecraft:air
+cmd fill 2398 99 2447 2435 99 2452 minecraft:stone
+cmd fill 2398 100 2449 2435 100 2449 create:track[shape=xo,turn=false,waterlogged=false]
+cmd setblock 2404 100 2451 minecraft:stone
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2404.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2404\.5.*2447\.5
+bot use 2403 100 2449
+wait 0.5
+bot use 2404 99 2450
+await-cmd 10 Track Station targets 2403 100 2449 Connected && station 2404 100 2450
+# Pay a clear entry ahead of the mid-journey save. Change it only on the restored world.
+cmd item replace entity tester weapon.mainhand with create:track_signal
+cmd tp tester 2420.5 101 2447.5 90 35
+await 8 \[bot\] teleported to .*2420\.5.*2447\.5
+bot use 2420 100 2449
+wait 0.5
+cmd tp tester 2420.5 101 2450.5 90 60
+await 8 \[bot\] teleported to .*2420\.5.*2450\.5
+bot use 2420 99 2451
+await-cmd 8 Train Signal targets 2420 100 2449 Entry Green Powered=false$ && trainsignal 2420 100 2451
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={MotionProfile:1}]
+cmd tp tester 2404.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2404\.5.*2451\.5
+bot use 2404 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd tick freeze
+await 8 The game is frozen
+bot use 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+# Take two displacements of the real rolling bogey. A cold re-plan still has to
+# obey every live signal; it must not restart this unobstructed paid trip from rest.
+cmd tick sprint 195t
+await 12 \[bot\].*commands.tick.sprint.report
+steps create-train-measure-cruise
+await-cmd 6 warm_moving$ && execute at @e[type=minecraft:marker,tag=real_cruise_start,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] positioned ~-1 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.15] run say warm_moving
+cmd kill @e[type=minecraft:marker,tag=real_cruise_start]
+bot quit
+stop
+start
+cmd tick freeze
+await 8 The game is frozen
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2420.5 101 2450.5 90 60
+await 8 \[bot\] teleported to .*2420\.5.*2450\.5
+await-cmd 10 physical_entry_loaded$ && execute if loaded 2420 100 2452 run say physical_entry_loaded
+cmd setblock 2420 100 2452 minecraft:redstone_block
+await-cmd 8 physical_lever_on$ && execute if block 2420 100 2452 minecraft:redstone_block run say physical_lever_on
+cmd tick sprint 2t
+await 12 \[bot\].*commands.tick.sprint.report
+steps create-train-measure-cruise
+await-cmd 6 cold_kept_momentum$ && execute at @e[type=minecraft:marker,tag=real_cruise_start,limit=1] if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=0.85..1.15,sort=nearest,limit=1] positioned ~-1 ~ ~ if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},distance=..0.15] run say cold_kept_momentum
+cmd kill @e[type=minecraft:marker,tag=real_cruise_start]
+await-cmd 8 Train Signal targets 2420 100 2449 Entry Red Powered=true$ && trainsignal 2420 100 2451
+cmd tick sprint 230t
+await 12 \[bot\].*commands.tick.sprint.report
+cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
+await-cmd 8 cold_train_before_entry$ && execute if entity @e[type=minecraft:item_display,x=2420.65,y=99.5,z=2449,dx=1.75,dy=1.5,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say cold_train_before_entry
+await-cmd 8 ^Track Station targets 2403 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2404 100 2450
+cmd tick sprint 80t
+await 12 \[bot\].*commands.tick.sprint.report
+await-cmd 8 cold_train_still_before_entry$ && execute if entity @e[type=minecraft:item_display,x=2420.65,y=99.5,z=2449,dx=1.75,dy=1.5,dz=1,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say cold_train_still_before_entry
+cmd setblock 2420 100 2452 minecraft:air
+cmd tick unfreeze
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2404 100 2450
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2404 100 2450
+cmd tp tester 2404.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2404\.5.*2451\.5
+bot input sneak
+bot use 2404 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+# Freshly-cleared woodland can leave leaf litter in the next hotbar slot.
+# Keep the refunded itinerary and the picked-up items; disassembly requires an empty hand.
+await-cmd 8 free_assembly_slot$ && execute unless data entity tester Inventory[{Slot:8b}] run say free_assembly_slot
+bot hotbar 8
+await 8 \[bot\] did: hotbar 8
+bot input sneak
+wait 0.5
+bot use 2404 100 2450
+await-cmd 8 \bmotion_barrel_settled$ && execute if block 2405 101 2449 minecraft:barrel run say motion_barrel_settled
+cmd data get block 2405 101 2449 Items
+# Mounted fuel returns the bucket to the first available slot, independent of where the lava began.
+await-cmd 8 \bmotion_bucket_returned$ && execute if data block 2405 101 2449 Items[{Slot:0b,id:"minecraft:bucket",count:1}] unless data block 2405 101 2449 Items[{Slot:1b}] run say motion_bucket_returned
+await-cmd 8 \bmotion_iron_retained$ && execute if data block 2405 101 2449 Items[{Slot:2b,id:"minecraft:iron_ingot",count:5}] run say motion_iron_retained
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

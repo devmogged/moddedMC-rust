@@ -56,6 +56,7 @@ bot physics manual
 cmd tp diver 3444.5 -45 2404.5 90 20
 await 20 \[bot\] teleported to .*3444\.5.*2404\.5
 bot use 3442 -45 2404 east
+bot expect inventory-within 5 menu 63
 await-cmd 12 Test passed && execute if data block 3442 -45 2404 Items[0] if data block 3442 -45 2404 Items[{id:"minecraft:nether_star",count:1,components:{"minecraft:custom_data":{Marker:337}}}] unless data block 3442 -45 2404 LootTable
 bot inventory-close
 reject-log (?i)panicked|skipping structure alexscaves:(ocean_trench|abyssal_ruins)|unknown loot table|\[bot\] error

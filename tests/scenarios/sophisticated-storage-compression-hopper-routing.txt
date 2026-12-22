@@ -29,6 +29,9 @@ cmd setblock 1029 100 1025 minecraft:hopper[facing=down,enabled=false]
 cmd setblock 1030 100 1025 minecraft:redstone_block
 cmd data merge block 1029 100 1025 {Items:[{Slot:0b,id:"minecraft:packed_ice",count:62},{Slot:1b,id:"minecraft:dirt",count:64},{Slot:2b,id:"minecraft:dirt",count:64},{Slot:3b,id:"minecraft:dirt",count:64},{Slot:4b,id:"minecraft:dirt",count:64}]}
 cmd setblock 1030 100 1025 minecraft:air
+await-cmd 6 ^Test passed$ && execute if block 1029 100 1025 minecraft:hopper[facing=down,enabled=true]
+# Let the receiving hopper complete both transfers on its own tick.
+wait 2
 await-cmd 12 ^Test passed$ && execute if data block 1029 100 1025 Items[{Slot:0b,id:"minecraft:packed_ice",count:64}] if data block 1029 101 1025 Items[{Slot:1b,id:"minecraft:packed_ice",count:7}] unless data block 1029 101 1025 Items[{Slot:0b}] unless data block 1029 101 1025 Items[{Slot:2b}]
 # An incompatible component-bearing offer is not a compression rung. It keeps its mark in ordinary storage.
 cmd setblock 1025 102 1025 minecraft:hopper[facing=down]

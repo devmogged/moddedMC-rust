@@ -58,8 +58,12 @@ pub(super) fn tick(world: World<'_>) {
             let settings = &bag.settings.display;
             let Some(stack) = settings
                 .slot
-                .and_then(|slot| bag.items.get(slot))
-                .and_then(Option::as_deref)
+                .and_then(|slot| {
+                    bag.items
+                        .get(slot)?
+                        .as_deref()
+                        .or_else(|| bag.settings.memory.get(&slot).map(Vec::as_slice))
+                })
                 .and_then(filters::ghost)
             else {
                 continue;

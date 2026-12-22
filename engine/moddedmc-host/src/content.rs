@@ -140,6 +140,7 @@ pub static CONTENT: abi::ContentV1 = abi::ContentV1 {
     set_collision_envelope,
     set_sign_text_color,
     skip_tick_events,
+    set_client_player_collision,
 };
 pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     size: size_of::<abi::ItemsV1>(),
@@ -320,6 +321,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     snowing_at,
     ring_bell,
     entity_ticking,
+    state_light_emission,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -2094,6 +2096,7 @@ pub struct Registration {
     material: Option<BlockMaterial>,
     falling: bool,
     falling_landing: Option<abi::FallingLandingFn>,
+    native_rail_pass: Option<abi::NativeRailPassFn>,
     mining_experience: Option<pumpkin_util::math::experience::Experience>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
@@ -2293,6 +2296,7 @@ fn apply_shape_template(
 
 struct RuntimeBlockCallbacks {
     falling_landing: Option<abi::FallingLandingFn>,
+    native_rail_pass: Option<abi::NativeRailPassFn>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
     sign_wall: Option<Box<str>>,
@@ -2321,6 +2325,7 @@ struct RuntimeBlockCallbacks {
 impl RuntimeBlockCallbacks {
     fn is_empty(&self) -> bool {
         self.falling_landing.is_none()
+            && self.native_rail_pass.is_none()
             && self.placement.is_none()
             && self.native_placement.is_none()
             && self.sign_wall.is_none()
@@ -2406,6 +2411,7 @@ impl RuntimeBlock {
         }
         let raw_callbacks = RuntimeBlockCallbacks {
             falling_landing: block.falling_landing,
+            native_rail_pass: block.native_rail_pass,
             placement: block.placement,
             native_placement: block.native_placement,
             sign_wall: block.sign_wall.take().map(String::into_boxed_str),
@@ -2723,6 +2729,7 @@ struct Runtime {
     dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
     carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
+    fluid_reactions: ResidentFluidReactions,
 }
 
 #[derive(Clone, Copy)]
@@ -2884,6 +2891,38 @@ fn staging_block_mut<'a>(
 ) -> Option<&'a mut Registration> {
     let &index = staging.content_index.get(id)?;
     staging.content.get_mut(index)
+}
+
+/// Register this module's own straight rail and retain its observe-only passage callback.
+pub unsafe extern "C" fn register_straight_rail(
+    reg: Reg,
+    block: Str,
+    callback: abi::NativeRailPassFn,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: native registration arguments remain borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging_block_mut(staging, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.native_rail_pass.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.entity.is_empty()
+        || block.states.is_empty()
+        || block.states.iter().any(|state| {
+            !matches!(
+                state.properties.get("shape").map(String::as_str),
+                Some("east_west" | "north_south")
+            )
+        })
+    {
+        return code::INVALID_DEFINITION;
+    }
+    block.native_rail_pass = Some(callback);
+    code::OK
 }
 
 fn staging_item_mut<'a>(
@@ -3101,7 +3140,7 @@ pub const fn block_pos(pos: Pos) -> BlockPos {
     BlockPos(Vector3::new(pos.x, pos.y, pos.z))
 }
 
-const fn abi_pos(pos: BlockPos) -> Pos {
+pub const fn abi_pos(pos: BlockPos) -> Pos {
     Pos {
         x: pos.0.x,
         y: pos.0.y,
@@ -3188,6 +3227,16 @@ pub struct StateCache {
     properties: HashMap<String, Arc<BTreeMap<String, String>>>,
     /// One shared map per distinct property set, so equal sets are the same pointer.
     distinct_properties: HashSet<Arc<BTreeMap<String, String>>>,
+}
+
+/// Whether this registrar introduced an actual stack, not an itemless block alias.
+pub fn staged_owns_item(staging: &crate::Staging<'_>, id: &str) -> bool {
+    staging.content_item_index.contains_key(id)
+        || staging
+            .content_index
+            .get(id)
+            .and_then(|&index| staging.content.get(index))
+            .is_some_and(|entry| entry.item_alias.is_none())
 }
 
 fn block_id_exists(staging: &crate::Staging<'_>, id: &str) -> bool {
@@ -3305,6 +3354,56 @@ unsafe extern "C" fn set_collision_envelope(
         return code::INVALID_DEFINITION;
     };
     state.collision_envelope = Some(envelope);
+    code::OK
+}
+
+unsafe extern "C" fn set_client_player_collision(
+    reg: Reg,
+    selector: Str,
+    boxes: *const abi::CollisionBox,
+    count: usize,
+) -> i32 {
+    if count > MAX_NATIVE_SHAPE_BOXES || (count != 0 && boxes.is_null()) {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registering mod borrows the selector, registrar and nonempty boxes.
+    let (staging, selector) = unsafe { (native::staging(reg), selector.str()) };
+    let raw = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the validated nonempty extent is borrowed only during this call.
+        unsafe { std::slice::from_raw_parts(boxes, count) }
+    };
+    let Some(shape) = fractional_shape(raw) else {
+        return code::INVALID_DEFINITION;
+    };
+    if shape.iter().any(|bounds| {
+        bounds.min.x < 0.0
+            || bounds.min.y < 0.0
+            || bounds.min.z < 0.0
+            || bounds.max.x > 1.0
+            || bounds.max.y > 1.0
+            || bounds.max.z > 1.0
+    }) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(state) = staged_exact_state(staging, selector) else {
+        return code::INVALID_DEFINITION;
+    };
+    if state.collision_callback.is_none()
+        || state.visual.glass_render == Some(content_pack::GlassRender::Fluid)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if state.visual.player_collision.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    state.visual.player_collision = Some(
+        shape
+            .into_iter()
+            .map(content_pack::shape_box_bits)
+            .collect(),
+    );
     code::OK
 }
 
@@ -3455,6 +3554,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
                 multipart: false,
                 beacon_color: None,
                 glass_render: None,
+                player_collision: None,
             },
         });
     }
@@ -3488,6 +3588,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         sign_text_colors: [None; 2],
         falling: false,
         falling_landing: None,
+        native_rail_pass: None,
         mining_experience: None,
         random_tick: None,
         active_entity_tick_end: None,
@@ -6037,6 +6138,27 @@ struct NativeFluid {
     properties: abi::NativeFluidPropertiesV2,
     vaporize: Option<abi::FluidBucketVaporizeFn>,
     placement: Option<abi::NativeFluidPlacementFn>,
+    reactions: Vec<ResidentFluidReaction>,
+    after_fluid_update: Option<abi::FluidResidentAfterUpdate>,
+}
+
+#[derive(Debug)]
+struct ResidentFluidReaction {
+    resident: String,
+    neighbor: String,
+    source_product: String,
+    flowing_product: String,
+}
+
+struct ResidentFluidProducts {
+    source: BlockStateId,
+    flowing: BlockStateId,
+}
+
+#[derive(Default)]
+struct ResidentFluidReactions {
+    products: HashMap<u16, HashMap<u16, ResidentFluidProducts>>,
+    after_update: HashMap<u16, abi::FluidResidentAfterUpdate>,
 }
 
 #[derive(Debug)]
@@ -6082,6 +6204,116 @@ impl FluidIdentity {
 }
 
 static FLUID_IDENTITIES: OnceLock<Vec<FluidIdentity>> = OnceLock::new();
+
+pub static FLUID_REACTIONS: abi::FluidReactionsV2 = abi::FluidReactionsV2 {
+    base: abi::FluidReactionsV1 {
+        size: size_of::<abi::FluidReactionsV2>(),
+        register: register_fluid_reaction,
+        after_update: register_after_fluid_update,
+    },
+    register_by_state: register_fluid_reaction_by_state,
+};
+
+unsafe extern "C" fn register_fluid_reaction(
+    reg: Reg,
+    resident: Str,
+    neighbor: Str,
+    product: Str,
+) -> i32 {
+    // SAFETY: the staging registrar and the three names live through forwarding.
+    unsafe { register_fluid_reaction_by_state(reg, resident, neighbor, product, product) }
+}
+
+unsafe extern "C" fn register_fluid_reaction_by_state(
+    reg: Reg,
+    resident: Str,
+    neighbor: Str,
+    source_product: Str,
+    flowing_product: Str,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: definition and registrar are borrowed for the complete call.
+    let (staging, resident, neighbor, source_product, flowing_product) = unsafe {
+        (
+            native::staging(reg),
+            resident.str(),
+            neighbor.str(),
+            source_product.str(),
+            flowing_product.str(),
+        )
+    };
+    let native = |key: &str| {
+        staging.content_items.iter().position(|item| {
+            item.fluid_pair
+                .as_ref()
+                .is_some_and(|pair| pair.native.is_some() && pair.source == key)
+        })
+    };
+    let (a, b) = (native(resident), native(neighbor));
+    let vanilla_family = |key| matches!(key, "minecraft:water" | "minecraft:lava");
+    let Some(owner) = a.or(b).filter(|_| {
+        resident != neighbor
+            && (a.is_some() || vanilla_family(resident))
+            && (b.is_some() || vanilla_family(neighbor))
+            && [source_product, flowing_product]
+                .into_iter()
+                .all(|product| {
+                    staging.content.iter().any(|block| block.id == product)
+                        || Block::from_registry_key(product).is_some()
+                })
+    }) else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(native) = staging.content_items[owner]
+        .fluid_pair
+        .as_mut()
+        .and_then(|pair| pair.native.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if native
+        .reactions
+        .iter()
+        .any(|entry| entry.resident == resident && entry.neighbor == neighbor)
+    {
+        return code::DUPLICATE_ID;
+    }
+    native.reactions.push(ResidentFluidReaction {
+        resident: resident.into(),
+        neighbor: neighbor.into(),
+        source_product: source_product.into(),
+        flowing_product: flowing_product.into(),
+    });
+    code::OK
+}
+
+unsafe extern "C" fn register_after_fluid_update(
+    reg: Reg,
+    source: Str,
+    after: abi::FluidResidentAfterUpdate,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: definition and registrar are borrowed through the call.
+    let (staging, source) = unsafe { (native::staging(reg), source.str()) };
+    let Some(native) = staging
+        .content_items
+        .iter_mut()
+        .filter_map(|item| item.fluid_pair.as_mut())
+        .find(|pair| pair.source == source)
+        .and_then(|pair| pair.native.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if native.after_fluid_update.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    native.after_fluid_update = Some(after);
+    code::OK
+}
 
 pub unsafe extern "C" fn register_fluid_pair(
     reg: Reg,
@@ -6220,6 +6452,8 @@ unsafe fn register_native_fluid_inner(
         properties,
         vaporize: None,
         placement,
+        reactions: Vec::new(),
+        after_fluid_update: None,
     });
     // SAFETY: the liquid block was staged without changing the item array.
     let item = &mut unsafe { native::staging(reg) }.content_items[index];
@@ -6430,6 +6664,19 @@ pub unsafe extern "C" fn native_fluid_definition_v2(
         unsafe { (out.put)(out.ctx, key, Str::from(value.as_str())) };
     }
     true
+}
+
+pub fn filled_source_bucket(fluid: &str) -> Option<&'static Item> {
+    match fluid {
+        "minecraft:water" => Some(&Item::WATER_BUCKET),
+        "minecraft:lava" => Some(&Item::LAVA_BUCKET),
+        _ => {
+            let pair = fluid_identity_by(fluid, false)?;
+            (pair.source == fluid && !pair.bucket.is_empty())
+                .then(|| Item::from_registry_key(&pair.bucket))
+                .flatten()
+        }
+    }
 }
 
 fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity> {
@@ -8694,6 +8941,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         dispenser_actions: HashMap::new(),
         item_ticks: HashMap::new(),
         carried_item_ticks: HashMap::new(),
+        fluid_reactions: ResidentFluidReactions::default(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
     let mut registered_state_ids = Vec::new();
@@ -8733,6 +8981,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
     }
     runtime.blocks = RuntimeBlockTable::from_entries(runtime_block_entries);
     registry.install()?;
+    runtime.fluid_reactions = resolve_fluid_reactions(&fluid_identities)?;
     crate::brewing::install()?;
     crate::worldgen_piece_chests::install()?;
     crate::worldgen_structure_replacements::install()?;
@@ -8857,6 +9106,61 @@ fn piston_connection_policy(
     decision
 }
 
+fn resolve_fluid_reactions(fluids: &[FluidIdentity]) -> io::Result<ResidentFluidReactions> {
+    let mut rules = ResidentFluidReactions::default();
+    let family = |key| Fluid::from_registry_key(key).map(|fluid| fluid.to_flowing().id);
+    let product = |key| {
+        let state = Block::from_registry_key(key)?.default_state.id;
+        Fluid::fluid_state_of(state).1.is_empty.then_some(state)
+    };
+    for (pair, native) in fluids
+        .iter()
+        .filter_map(|pair| Some((pair, pair.native.as_ref()?)))
+    {
+        if let Some(after) = native.after_fluid_update {
+            let id = family(&pair.source).ok_or_else(|| {
+                io::Error::other(format!("fluid update family {} missing", pair.source))
+            })?;
+            rules.after_update.insert(id, after);
+        }
+        for rule in &native.reactions {
+            let (Some(resident), Some(neighbor), Some(source), Some(flowing)) = (
+                family(&rule.resident),
+                family(&rule.neighbor),
+                product(&rule.source_product),
+                product(&rule.flowing_product),
+            ) else {
+                return Err(io::Error::other(format!(
+                    "unresolved fluid reaction {rule:?}"
+                )));
+            };
+            if rules
+                .products
+                .entry(resident)
+                .or_default()
+                .insert(neighbor, ResidentFluidProducts { source, flowing })
+                .is_some()
+            {
+                return Err(io::Error::other(format!(
+                    "duplicate fluid reaction {rule:?}"
+                )));
+            }
+        }
+    }
+    Ok(rules)
+}
+
+fn after_resident_fluid_update(world: &Arc<World>, pos: BlockPos, family: u16) {
+    let Some(after) = RUNTIME
+        .get()
+        .and_then(|runtime| runtime.fluid_reactions.after_update.get(&family))
+    else {
+        return;
+    };
+    // SAFETY: the installed package remains loaded; this world is borrowed through the call.
+    unsafe { after(ptr::from_ref(world.as_ref()).cast(), abi_pos(pos)) };
+}
+
 fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_item_ticks = !runtime.item_ticks.is_empty();
     let has_carried_item_ticks = !runtime.carried_item_ticks.is_empty();
@@ -8866,7 +9170,33 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
     let has_native_block_loot =
         !runtime.native_block_loot.is_empty() || !runtime.content_block_loot.is_empty();
     let has_collision_callbacks = !runtime.collision_callbacks.is_empty();
+    let has_fluid_reactions = !runtime.fluid_reactions.products.is_empty()
+        || !runtime.fluid_reactions.after_update.is_empty();
     if RUNTIME.set(runtime).is_err()
+        || (has_fluid_reactions
+            && !pumpkin_core::block::fluid::resident_reactions::install(
+                pumpkin_core::block::fluid::resident_reactions::ResidentFluidHooks {
+                    has_rules: |family| {
+                        RUNTIME
+                            .get()
+                            .is_some_and(|r| r.fluid_reactions.products.contains_key(&family))
+                    },
+                    product: |resident, neighbor, source| {
+                        let products = RUNTIME
+                            .get()?
+                            .fluid_reactions
+                            .products
+                            .get(&resident)?
+                            .get(&neighbor)?;
+                        Some(if source {
+                            products.source
+                        } else {
+                            products.flowing
+                        })
+                    },
+                    after_update: after_resident_fluid_update,
+                },
+            ))
         || (has_piston_block_entity_policies
             && !pumpkin_core::block::blocks::piston::piston::install_piston_block_entity_policy(
                 piston_block_entity_policy,
@@ -9471,6 +9801,11 @@ pub fn item_stack_access(
     block: &Block,
 ) -> Option<(abi::ContentStackInsertFn, abi::ContentStackExtractFn)> {
     runtime_block(block.id)?.callbacks()?.item_stack_access
+}
+
+/// Passage observer for this exact frozen registered block (unregistered IDs have none).
+pub fn native_rail_callback(block: &Block) -> Option<abi::NativeRailPassFn> {
+    runtime_block(block.id)?.callbacks()?.native_rail_pass
 }
 
 fn runtime_block(id: BlockId) -> Option<&'static RuntimeBlock> {
@@ -10851,7 +11186,7 @@ fn wants_tick_events(id: BlockStateId) -> bool {
     })
 }
 
-fn owner(id: BlockStateId) -> Option<usize> {
+pub fn owner(id: BlockStateId) -> Option<usize> {
     let entry = content::state(id.as_u32())?;
     Some(RUNTIME.get()?.blocks.get(entry.block.id.as_u16())?.owner())
 }
@@ -10972,18 +11307,22 @@ pub fn player_break_output(
         return PlayerBreakOutcome::Pass;
     };
     let player: &dyn EntityBase = args.player;
-    // SAFETY: world and player handles are borrowed through the synchronous callback.
-    match unsafe {
-        callback(
-            ptr::from_ref(args.world).cast(),
-            ptr::from_ref(&player).cast(),
-            abi_pos(args.position),
-            args.state.as_u32(),
-            args.allowed,
-            args.drop,
-            args.player.get_entity().is_sneaking(),
-        )
-    } {
+    let actor = ptr::from_ref(&player).cast();
+    let decision = crate::block_output::player_split::scoped(args, actor, || {
+        // SAFETY: world and player handles are borrowed through this synchronous callback.
+        unsafe {
+            callback(
+                ptr::from_ref(args.world).cast(),
+                actor,
+                abi_pos(args.position),
+                args.state.as_u32(),
+                args.allowed,
+                args.drop,
+                args.player.get_entity().is_sneaking(),
+            )
+        }
+    });
+    match decision {
         abi::PLAYER_BREAK_COMMITTED if args.allowed => PlayerBreakOutcome::Broken,
         abi::PLAYER_BREAK_PASS => PlayerBreakOutcome::Pass,
         _ => PlayerBreakOutcome::Denied,
@@ -11023,7 +11362,10 @@ unsafe extern "C" fn non_player_break_loot_at(
     out: Sink,
 ) -> bool {
     use pumpkin_core::world::NonPlayerBreakRequest;
-    // SAFETY: SDK borrows the original request only for its active callback.
+    if !crate::block_output::secondary::preview(context) {
+        return false;
+    }
+    // SAFETY: the current callback owns this exact request for its scope.
     let (Some(request), Some(state)) = (
         unsafe { context.cast::<NonPlayerBreakRequest<'_>>().as_ref() },
         BlockStateId::from_runtime_id(state),
@@ -11065,8 +11407,11 @@ pub fn non_player_break_output(
         loot_context: ptr::from_ref(request).cast(),
         loot_at: non_player_break_loot_at,
     };
-    // SAFETY: request, world and context live for the synchronous callback.
-    match unsafe { callback(&raw const context) } {
+    let decision = crate::block_output::secondary::scoped(&context, || {
+        // SAFETY: request, world and context live for the synchronous callback.
+        unsafe { callback(&raw const context) }
+    });
+    match decision {
         abi::PLAYER_BREAK_COMMITTED => NonPlayerBreakOutcome::Broken,
         abi::PLAYER_BREAK_PASS => NonPlayerBreakOutcome::Pass,
         _ => NonPlayerBreakOutcome::Denied,
@@ -11225,6 +11570,11 @@ thread_local! {
 /// Whether this thread is dispatching the serial content tick for this world.
 pub fn in_world_tick(world: WorldRef) -> bool {
     TICK_WORLD.with(|current| current.get() == world && !world.is_null())
+}
+
+/// True only for this module's ordinary serial callback in the exact world.
+pub fn in_owned_tick(world: WorldRef, owner: usize) -> bool {
+    in_world_tick(world) && TICK_OWNER.with(|current| current.get() == Some(owner))
 }
 
 /// A saved archive is shared by dimensions in one save. This does not grant
@@ -13398,6 +13748,25 @@ unsafe extern "C" fn can_support_center(raw: WorldRef, pos: Pos, face: u8) -> i3
         .map_or(-1, i32::from)
 }
 
+extern "C" fn state_light_emission(state: u32) -> i32 {
+    BlockStateId::from_runtime_id(state).map_or(-1, |id| i32::from(id.to_state().luminance))
+}
+
+#[test]
+fn native_emission_distinguishes_states_of_the_same_block() {
+    // SAFETY: the static selectors are readable for the whole call.
+    let unlit = unsafe { state("minecraft:redstone_lamp[lit=false]".into()) };
+    // SAFETY: the static selector is readable for the whole call.
+    let lit = unsafe { state("minecraft:redstone_lamp[lit=true]".into()) };
+    // SAFETY: the static selector is readable for the whole call.
+    let stone = unsafe { state("minecraft:stone".into()) };
+    assert_ne!(unlit, lit);
+    assert_eq!(state_light_emission(unlit), 0);
+    assert_eq!(state_light_emission(lit), 15);
+    assert_eq!(state_light_emission(stone), 0);
+    assert_eq!(state_light_emission(u32::MAX), -1);
+}
+
 /// Writes the selector `state` parses back: content properties in their stored order, vanilla
 /// ones in the block's definition order.
 unsafe extern "C" fn describe_state(state: u32, out: Sink) -> bool {
@@ -13656,12 +14025,17 @@ unsafe extern "C" fn fluid_id(raw: WorldRef, pos: Pos, out: Sink) -> bool {
         return false;
     };
     let pos = block_pos(pos);
-    if world.get_block_state_id_if_loaded(&pos).is_none() {
+    let Some(state_id) = world.get_block_state_id_if_loaded(&pos) else {
         return false;
+    };
+    if state_id == BlockStateId::AIR {
+        // SAFETY: the id is live until the synchronous sink returns.
+        unsafe { (out.put)(out.ctx, 0, Str::new(b"minecraft:empty")) };
+        return true;
     }
     // Pumpkin reports fluid families by their flowing member; vanilla's type is the source one
     // for source states, waterlogged blocks included.
-    let (fluid, state) = world.get_fluid_and_fluid_state(&pos);
+    let (fluid, state) = Fluid::fluid_state_of(state_id);
     let id = if fluid.matches_type(&Fluid::WATER) {
         if state.is_source {
             "minecraft:water"
@@ -13813,6 +14187,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     set_mob_collision_disabled: crate::entities::set_mob_collision_disabled,
     reset_player_floating_ticks: crate::entities::reset_player_floating_ticks,
     player_has_item_prefix: crate::entities::player_has_item_prefix,
+    fire_immune: crate::entities::fire_immune,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
@@ -14687,6 +15062,7 @@ mod carrier_tests {
                         multipart: false,
                         beacon_color: None,
                         glass_render: None,
+                        player_collision: None,
                     },
                 }
             })
@@ -14718,6 +15094,7 @@ mod carrier_tests {
                 sign_text_colors: [None; 2],
                 falling: false,
                 falling_landing: None,
+                native_rail_pass: None,
                 mining_experience: None,
                 random_tick: None,
                 active_entity_tick_end: None,

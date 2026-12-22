@@ -1,0 +1,97 @@
+# Real stock Survival crafts the released Raygun, earns the routed advancement,
+# then pays one existing marked Rod to reload a depleted marked unit.
+seed 12345
+area 1026 148 1034 1064 160 1048
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1027 149 1035 1063 149 1047 minecraft:smooth_stone
+cmd fill 1027 150 1035 1063 159 1047 minecraft:air
+cmd fill 1047 150 1038 1047 154 1044 minecraft:polished_andesite
+cmd setblock 1030 150 1040 minecraft:crafting_table
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+# Load the authored floor before enabling Survival gravity and any paid action.
+cmd gamemode spectator TestClient
+client camera {"pos":[1032.5,150,1040.5],"yaw":90,"pitch":25}
+client wait_chunks
+cmd tp TestClient 1032.5 150 1040.5 90 25
+client wait_position {"pos":[1032.5,150,1040.5],"tolerance":0.2}
+cmd gamemode survival TestClient
+tick 3
+client wait_position {"pos":[1032.5,150,1040.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with alexscaves:polymer_plate 4
+cmd item replace entity TestClient hotbar.1 with alexscaves:uranium_rod 2
+cmd item replace entity TestClient hotbar.2 with alexscaves:fissile_core
+client hotbar_select {"slot":3}
+client look_at {"pos":[1030.99,150.6,1040.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1040]}
+client-step 6 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":2,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":5,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":4,"button":0}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":40,"button":0}
+client close_screen
+tick 8
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/raygun=true}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:raygun",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:polymer_plate"}] unless data entity TestClient Inventory[{id:"alexscaves:fissile_core"}] unless data entity TestClient Inventory[{id:"alexscaves:uranium_rod"}]
+expect ^Test passed$
+# A separate depleted unit lets this same playthrough observe the native
+# inventory order and loaded cooldown without spending roughly 2,000 ticks.
+cmd item replace entity TestClient hotbar.0 with alexscaves:raygun[minecraft:custom_data={ChargeUsed:1000,RaygunWitness:847}]
+cmd item replace entity TestClient hotbar.1 with alexscaves:uranium_rod[minecraft:custom_data={AmmoWitness:274}] 2
+cmd item replace entity TestClient hotbar.2 with alexscaves:uranium_rod 1
+cmd summon minecraft:cow 1042.5 150 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ray_front"]}
+cmd summon minecraft:cow 1052.5 150 1040.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ray_wall"]}
+cmd attribute @e[tag=stock_ray_front,limit=1] minecraft:max_health base set 80
+cmd attribute @e[tag=stock_ray_front,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=stock_ray_front,limit=1] {Health:80f}
+client hotbar_select {"slot":0}
+client look_at {"pos":[1042.5,151.05,1040.5]}
+client-step 7 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{ChargeUsed:0,RaygunWitness:847}}}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:uranium_rod",count:1,components:{"minecraft:custom_data":{AmmoWitness:274}}}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:uranium_rod",count:1}] if data entity @e[tag=stock_ray_front,limit=1] {Health:80f}
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:raygun_reload","since_tick":0}
+client-step 48 use {"phase":"hold","ticks":44}
+client-step 7 use {"phase":"release"}
+client assert_sound {"id":"alexscaves:raygun_start","since_tick":0}
+cmd data get entity @e[tag=stock_ray_front,limit=1] Health
+expect following entity data: (?:[1-6][0-9]|7[0-5])(?:\.[0-9]+)?f$
+cmd execute if data entity @e[tag=stock_ray_front,limit=1] active_effects[{id:"alexscaves:irradiated"}] if data entity @e[tag=stock_ray_wall,limit=1] {Health:10f} if block 1047 151 1040 minecraft:polished_andesite
+expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".ChargeUsed
+expect following entity data: (?:[1-9]|[1-8][0-9])$
+# Exhaust a marked one-unit stack to a known exact state without having to
+# sample its asynchronous charge total into an operator scoreboard.
+cmd clear TestClient alexscaves:uranium_rod
+cmd item replace entity TestClient hotbar.0 with alexscaves:raygun[minecraft:custom_data={ChargeUsed:999,RaygunWitness:848}]
+client look_at {"pos":[1042.5,156.5,1040.5]}
+client-step 30 use {"phase":"hold","ticks":26}
+client-step 7 use {"phase":"release"}
+client assert_sound {"id":"alexscaves:raygun_empty","since_tick":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{ChargeUsed:1000,RaygunWitness:848}}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:raygun",count:1,components:{"minecraft:custom_data":{ChargeUsed:1000,RaygunWitness:848}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/raygun=true}]
+expect ^Test passed\. Count: 1$
+client disconnect
+stop

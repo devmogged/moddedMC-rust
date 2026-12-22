@@ -203,10 +203,9 @@ pub(crate) fn placed(event: &BlockItemPlaced<'_>) {
     let Some(chest) = Chest::read(&description) else {
         return;
     };
-    if packing::is_packed_bytes(&current.nbt)
-        || crate::linked_storage::has_marker(&current.nbt)
-        || crate::compression::blocks_fallback(&current.nbt)
-    {
+    // A re-placed portable chest has already restored its physical upgrades.
+    // Validate/move it through the same owner-aware join as an upgraded neighbor.
+    if packing::is_packed_bytes(&current.nbt) || crate::linked_storage::has_marker(&current.nbt) {
         return;
     }
 
@@ -390,6 +389,13 @@ pub(crate) struct Container {
     secondary_slots: usize,
 }
 
+#[derive(PartialEq, Eq)]
+pub(crate) struct PlacedSource {
+    primary: u64,
+    side: Option<(Pos, u64)>,
+    group: Option<u64>,
+}
+
 impl Container {
     pub(crate) fn load(world: World<'_>, pos: Pos) -> Option<Self> {
         Self::from_snapshot(world, pos, world.entity_snapshot(pos)?)
@@ -449,6 +455,11 @@ impl Container {
                             (pos, snapshot, data, slots),
                         )
                     };
+                    if crate::compression::has_ranges(&main)
+                        && !crate::compression::joined_ranges(storage, &main, &side)
+                    {
+                        return None;
+                    }
                     let shared = if crate::linked_storage::is_marked(&main) {
                         crate::linked_storage::same_pair(&main, &side)?;
                         Some(crate::linked_storage::SharedBank::read(
@@ -477,6 +488,11 @@ impl Container {
                         primary_slots,
                         secondary_slots,
                     });
+                }
+                if crate::compression::has_ranges(&data) {
+                    // Do not open an unpaired-looking slice of an unloaded or
+                    // mismatched double. A genuine physical split changes type.
+                    return None;
                 }
             }
         }
@@ -539,7 +555,10 @@ impl Container {
 
     pub(crate) fn inventory(&self) -> Option<Inventory> {
         if let Some(bank) = &self.shared {
-            return bank.inventory();
+            let mut inventory = bank.inventory()?;
+            let physical = fastnbt::from_bytes(&self.snapshot.nbt).ok()?;
+            locking::copy_shell_settings(&physical, inventory.entity_data_mut());
+            return Some(inventory);
         }
         let mut inventory = Inventory::read_storage(&self.snapshot.nbt, self.storage)?;
         if let Some((_, other)) = &self.other {
@@ -556,6 +575,40 @@ impl Container {
             !self.storage.is_limited(),
             index,
         )
+    }
+
+    /// A linked secondary never runs the bank's ticking upgrades.
+    pub(crate) fn is_tick_owner(&self) -> bool {
+        self.shared
+            .as_ref()
+            .is_none_or(crate::linked_storage::SharedBank::is_primary)
+    }
+
+    /// A delayed drink belongs to these physical cells and this bank, not
+    /// another endpoint subsequently placed at the same coordinate.
+    pub(crate) fn placed_source(&self) -> PlacedSource {
+        PlacedSource {
+            primary: self.snapshot.incarnation,
+            side: self
+                .other
+                .as_ref()
+                .map(|(pos, cell)| (*pos, cell.incarnation)),
+            group: self
+                .shared
+                .as_ref()
+                .map(crate::linked_storage::SharedBank::id),
+        }
+    }
+
+    pub(crate) fn unchanged_participants(&self) -> Vec<Participant<'_>> {
+        std::iter::once((self.position, &self.snapshot))
+            .chain(self.other.as_ref().map(|(pos, cell)| (*pos, cell)))
+            .map(|(position, expected)| Participant {
+                position,
+                expected,
+                replacement: &expected.nbt,
+            })
+            .collect()
     }
 
     pub(crate) fn unchanged(&self, world: World<'_>) -> bool {
@@ -587,13 +640,12 @@ impl Container {
             kind: crate::upgrade_limits::Kind::of(self.storage),
             upgrade_start: page.item_count() as u8,
             upgrade_slots: page.upgrade_slots() as u8,
-            primary_slots: self.primary_slots as u8,
+            primary_slots: self.primary_slots as u16,
             secondary_slots: self.secondary_slots as u8,
             compression,
-            compression_width: if compression {
+            compression_mask: if compression {
                 data.as_ref()
-                    .and_then(crate::compression::width)
-                    .unwrap_or(0) as u8
+                    .map_or(u64::MAX, |d| crate::compression::page_mask(d, page.range()))
             } else {
                 0
             },

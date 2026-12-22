@@ -90,7 +90,14 @@ pub(crate) fn register(
             &Block {
                 id: block.id,
                 display_name: block.name,
-                entity: if block.id == crate::weighted_ejector::ID {
+                // Paid Cart Assemblers need a live entity before the first native
+                // cart passes after chunk load, even with no custom settings yet.
+                entity: if matches!(
+                    block.id,
+                    crate::weighted_ejector::ID
+                        | crate::cart_assembler_rail::ID
+                        | crate::schematic::cannon::ID
+                ) {
                     block.id
                 } else {
                     ""
@@ -149,8 +156,8 @@ pub(crate) fn register(
         if item.foil {
             components.insert("minecraft:enchantment_glint_override", Value::Byte(1));
         }
-        if item.id == "create:cardboard_sword" {
-            components.insert("minecraft:cooking_fuel", nbt!({"burn_time": 1000}));
+        if let Some(ticks) = crate::release_item_maps::item_fuel(item.id) {
+            components.insert("minecraft:cooking_fuel", nbt!({"burn_time": ticks}));
         }
         if item.id == "create:extendo_grip" {
             components.insert("minecraft:max_damage", Value::Int(200));

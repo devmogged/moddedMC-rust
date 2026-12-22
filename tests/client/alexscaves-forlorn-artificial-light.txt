@@ -1,0 +1,99 @@
+# The Survival client pays a real torch, then physically douses a campfire.
+# Use the near-spawn floor so a delayed distant upper section cannot invalidate the fixture.
+seed 12345
+area -8 145 -8 24 177 8
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set midnight
+cmd forceload add -8 -8 23 7
+tick 30
+cmd execute if loaded 0 150 -1 if loaded 9 150 -1
+expect ^Test passed$
+cmd fill -7 149 -7 22 149 6 minecraft:smooth_stone
+cmd fill -7 150 -7 22 160 6 minecraft:air
+cmd setblock -1 149 -2 minecraft:sea_lantern
+cmd fill 6 150 -7 6 154 6 minecraft:smooth_stone
+cmd setblock 8 150 -1 minecraft:torch
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3.5 150 2.65 180 0
+client wait_position {"pos":[3.5,150,2.65],"tolerance":0.15}
+client camera {"pos":[3.5,150,2.65],"yaw":180,"pitch":0}
+client wait_chunks
+cmd execute at TestClient if block ~ ~-1 ~ minecraft:smooth_stone
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:torch 1
+client hotbar_select {"slot":0}
+client look_at {"pos":[3.5,149.99,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,-1]}
+client-step 12 use {"ticks":1}
+cmd execute if block 3 150 -1 minecraft:torch unless data entity TestClient Inventory[{Slot:0b,id:"minecraft:torch"}]
+expect ^Test passed$
+# There is more than one body radius of separation from the new glass.
+cmd fill -6 150 1 5 153 1 minecraft:glass
+cmd fill 1 150 2 1 153 4 minecraft:glass
+cmd fill 5 150 2 5 153 4 minecraft:glass
+cmd fill 1 150 4 5 153 4 minecraft:glass
+cmd fill 1 154 1 5 154 4 minecraft:glass
+cmd execute at TestClient if block ~ ~ ~ minecraft:air if block ~ ~1 ~ minecraft:air
+expect ^Test passed$
+cmd summon alexscaves:underzealot 0.5 150 -0.5 {PersistenceRequired:1b,Tags:["stock_light_breaker"]}
+client look_at {"pos":[3.5,150.4,-0.5]}
+client screenshot {"name":"paid-torch-from-behind-the-glass"}
+tick 210
+cmd execute if block 3 150 -1 minecraft:air if block 8 150 -1 minecraft:torch if block -1 149 -2 minecraft:sea_lantern
+expect ^Test passed$
+cmd execute positioned 3.5 150.5 -0.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:torch"}}]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Health
+expect data: 20(?:\.0)?f$
+client screenshot {"name":"underzealot-broke-the-paid-torch"}
+cmd kill @e[tag=stock_light_breaker]
+cmd fill 1 150 2 5 154 4 minecraft:air
+# Remove the earlier control emitters before the lower-plane moth cohort.
+cmd setblock 8 150 -1 minecraft:air
+cmd setblock -1 149 -2 minecraft:smooth_stone
+cmd fill 6 150 -7 6 154 6 minecraft:air
+# Put the same low light inside a tall but closed ordinary cave. A free
+# waypoint in this room is physically above the former orbit band.
+cmd fill 6 149 -7 22 149 7 minecraft:smooth_stone
+cmd fill 6 150 -7 22 175 7 minecraft:air
+cmd fill 6 150 -7 6 176 7 minecraft:smooth_stone
+cmd fill 22 150 -7 22 176 7 minecraft:smooth_stone
+cmd fill 7 150 -7 21 176 -7 minecraft:smooth_stone
+cmd fill 7 150 7 21 176 7 minecraft:smooth_stone
+cmd fill 7 176 -6 21 176 6 minecraft:smooth_stone
+cmd setblock 9 150 -1 minecraft:campfire[lit=true]
+cmd setblock 15 150 3 minecraft:campfire[lit=false]
+cmd summon alexscaves:gloomoth 14.5 150 -0.5 {PersistenceRequired:1b,Tags:["stock_light_moth"]}
+cmd tp TestClient 9.5 150 2.3 180 0
+client wait_position {"pos":[9.5,150,2.3],"tolerance":0.2}
+client camera {"pos":[9.5,150,2.3],"yaw":180,"pitch":0}
+client wait_chunks
+tick 200
+cmd execute positioned 9.5 150.5 -0.5 if entity @e[tag=stock_light_moth,nbt={NoGravity:1b},distance=..6.5]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_shovel 1
+client hotbar_select {"slot":0}
+client look_at {"pos":[9.5,150.28,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[9,150,-1]}
+client screenshot {"name":"gloomoth-at-the-still-lit-campfire"}
+client-step 12 use {"ticks":1}
+cmd execute if block 9 150 -1 minecraft:campfire[lit=false]
+expect ^Test passed$
+# Sample the real trajectory without pinning a random landing to one instant.
+tick 70
+cmd execute positioned 7 154 -6 if entity @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] run tag @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] add free_cave_flight
+tick 60
+cmd execute positioned 7 154 -6 if entity @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] run tag @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] add free_cave_flight
+tick 60
+cmd execute positioned 7 154 -6 if entity @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] run tag @e[tag=stock_light_moth,nbt={NoGravity:1b},dx=14,dy=21,dz=12,tag=!free_cave_flight] add free_cave_flight
+cmd data get entity @e[tag=stock_light_moth,limit=1] Pos
+cmd execute if entity @e[tag=stock_light_moth,tag=free_cave_flight] if block 9 150 -1 minecraft:campfire[lit=false] if block 15 150 3 minecraft:campfire[lit=false]
+expect ^Test passed$
+client assert_no_render_errors
+stop

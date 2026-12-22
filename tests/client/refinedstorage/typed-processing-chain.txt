@@ -1,5 +1,6 @@
-# A stock Survival player authors two separate patterns and starts one chain.
-# The measured intermediate never enters ordinary storage; only the bucket does.
+# Three external honey -> lava -> water -> water bucket patterns, authored in
+# Survival. The real player supplies the two external returns; intermediates
+# stay owned by the task across restart and the only item output is one bucket.
 seed 46
 area -8 145 -8 8 158 8
 properties gamemode=survival
@@ -13,7 +14,7 @@ cmd fill -7 150 -7 7 155 7 minecraft:air
 cmd setworldspawn 0 150 4
 cmd setblock 0 150 0 refinedstorage:creative_controller
 cmd setblock 0 150 -1 refinedstorage:64b_fluid_storage_block
-cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:1000L}]}}
+cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"create:honey",amount:1000L}]}}
 cmd setblock -1 150 -1 refinedstorage:1k_storage_block
 cmd setblock 0 150 1 refinedstorage:pattern_grid
 cmd setblock 0 150 -2 refinedstorage:pattern_grid
@@ -23,6 +24,10 @@ cmd setblock 2 150 0 minecraft:cauldron
 cmd setblock -2 150 0 minecraft:cauldron
 cmd fill 1 150 -1 4 150 -1 refinedstorage:cable
 cmd setblock 4 150 0 refinedstorage:cable
+cmd setblock -1 151 -1 refinedstorage:pattern_grid[facing=north]
+cmd setblock 3 150 -1 refinedstorage:autocrafter[facing=north]
+cmd setblock 3 150 -2 refinedstorage:interface
+cmd data merge block 3 150 -2 {refinedstorage_interface:{redstone:1b}}
 cmd setblock -3 150 -1 minecraft:barrel
 cmd setblock -2 150 -1 refinedstorage:importer[facing=west]
 tick 35
@@ -33,8 +38,38 @@ client wait_chunks
 client hotbar_select {"slot":0}
 cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
 cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.3 with create:honey_bucket
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":27}
+client look_at {"pos":[-0.5,151.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,151,-1]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":44,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 close_screen
+cmd execute if data block -1 151 -1 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{fluid:"create:honey"}}] if data block -1 151 -1 refinedstorage_processing_editor.outputs[{amount:81000L,resource:{fluid:"minecraft:lava"}}]
+expect Test passed
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client-step 10 use {"ticks":1}
+client camera {"pos":[3.5,150,1.5],"yaw":180,"pitch":27}
+client look_at {"pos":[3.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,-1]}
+client-step 10 wait_ticks {"ticks":6}
+client-step 10 use {"ticks":1}
+tick 8
+cmd data get block 3 150 -1 refinedstorage_autocrafting.patterns
+cmd execute if data block 3 150 -1 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:pattern"}]
+expect ^Test passed$
+
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":27}
 client look_at {"pos":[0.5,150.5,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 10 wait_ticks {"ticks":6}
 client-step 10 use {"ticks":1}
 client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
 client-step 10 slot_click {"slot":44,"button":0,"mode":"pickup"}
@@ -84,6 +119,32 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client-step 10 close_screen
 tick 70
+cmd execute if data block 3 150 -2 refinedstorage_interface.stock."0"[{id:"create:honey",amount:1000L}] if block 2 150 0 minecraft:cauldron if block -2 150 0 minecraft:cauldron unless data block 0 150 -1 refinedstorage_storage_block.fluids[0] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:lava"}}]
+expect Test passed
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[3.5,150,3.5],"yaw":180,"pitch":26}
+client wait_chunks
+cmd execute if data block 3 150 -2 refinedstorage_interface.stock."0"[{id:"create:honey",amount:1000L}] if block 2 150 0 minecraft:cauldron if block -2 150 0 minecraft:cauldron unless data block 0 150 -1 refinedstorage_storage_block.fluids[0] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:lava"}}]
+expect Test passed
+cmd setblock 3 150 1 minecraft:cauldron
+cmd item replace entity TestClient hotbar.0 with minecraft:lava_bucket
+client hotbar_select {"slot":0}
+client look_at {"pos":[3.5,150.6,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,150,1]}
+client-step 10 use {"ticks":1}
+cmd execute if block 3 150 1 minecraft:lava_cauldron if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}]
+expect Test passed
+cmd setblock 4 150 1 refinedstorage:importer[facing=west]
+tick 100
+cmd execute if block 3 150 1 minecraft:cauldron if block 2 150 0 minecraft:lava_cauldron unless data block 0 150 -1 refinedstorage_storage_block.fluids[0]
+expect Test passed
+cmd setblock 4 150 1 minecraft:air
+client camera {"pos":[-0.5,150,2.5],"yaw":180,"pitch":27}
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
 cmd execute if block 2 150 0 minecraft:lava_cauldron if block -2 150 0 minecraft:cauldron unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:lava"}] unless data block 0 150 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}]
 expect Test passed
 client-step 10 use {"ticks":1}
@@ -100,7 +161,8 @@ client wait_chunks
 cmd execute if block 2 150 0 minecraft:lava_cauldron if block -2 150 0 minecraft:cauldron if data block -1 150 0 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}]
 expect Test passed
 cmd data merge block 0 150 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:64000L}]}}
-cmd setblock 3 150 1 minecraft:cauldron
+cmd execute if block 3 150 1 minecraft:cauldron
+expect Test passed
 cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
 client hotbar_select {"slot":0}
 client look_at {"pos":[3.5,150.6,1.5]}

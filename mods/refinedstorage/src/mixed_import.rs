@@ -1,13 +1,18 @@
-//! Settle an Importer's native source slot together with the receiving disk.
+//! Settle an Importer's source together with a receiving disk or processing task.
 
-use moddedmc_api::{content::UNLOADED_STATE, multi_entity_cas::Participant};
+use moddedmc_api::{
+    containers::{self, Container},
+    content::{UNLOADED_STATE, World},
+    multi_entity_cas::Participant,
+};
 
 use crate::{
     Runtime, Stack,
+    item_exchange::ExternalSlots,
     mixed_export::native_stack,
     regulator,
     storage_policy::Target,
-    transfer::{self, Endpoint, External, Live, Port, Provider},
+    transfer::{self, Endpoint, Live, MachineProvider, Port, Provider},
 };
 
 const ACTOR: &str =
@@ -17,50 +22,61 @@ pub(crate) fn import(
     api: Runtime,
     io: &mut Live<'_>,
     source: Endpoint,
-    external: &[(Endpoint, External)],
-    digital: &[Target],
+    destinations: &[MachineProvider<'_>],
     port: &Port,
 ) -> Option<(Stack, u32)> {
     let world = io.world;
     let container = api.containers.at(world, source.pos, source.face)?;
     let slots = container.slots().filter(|&count| count <= 256)?;
-    let destinations = transfer::providers(external, digital, true);
+    let native = if destinations.iter().any(|target| target.link.is_some()) {
+        ExternalSlots::open_readonly(api, world, source)
+    } else {
+        None
+    };
     for slot in 0..slots {
-        let Some(item) = container
-            .stack(slot)
-            .as_deref()
-            .and_then(Stack::parse)
-            .filter(|item| port.allows(item))
-        else {
+        let Some((item, quota)) = slot_offer(io, source, &container, port, slot) else {
             continue;
         };
-        let desired = regulator::desired(&port.upgrades, &item);
-        let mut quota = port.rate().min(item.count);
-        if desired > 0 {
-            let Some(current) = transfer::exact_amount(io, source, &item) else {
-                continue;
-            };
-            quota = quota.min(u32::try_from(current.saturating_sub(desired)).unwrap_or(u32::MAX));
-        }
         let mut moved = 0;
-        for destination in &destinations {
+        let mut local = 0;
+        for destination in destinations {
             let remaining = quota - moved;
             if remaining == 0 {
                 break;
             }
-            moved += match destination {
-                Provider::Physical(target, policy) if policy.can_insert && policy.allows(&item) => {
+            let accepted = match (&destination.provider, destination.link) {
+                (Provider::Digital(target), Some(link)) => native
+                    .as_ref()
+                    .and_then(|native| {
+                        native.move_linked(
+                            api,
+                            (link, target),
+                            slot,
+                            (&item, remaining),
+                            true,
+                            ACTOR,
+                        )
+                    })
+                    .unwrap_or(0),
+                (Provider::Physical(target, policy), _)
+                    if policy.can_insert && policy.allows(&item) =>
+                {
                     transfer::move_to(io, source, slot, *target, &item, remaining)
                 }
-                Provider::Digital(target) => into_disk(
+                (Provider::Digital(target), None) => into_disk(
                     api, io.world, &container, source, slot, &item, remaining, target,
                 )
                 .unwrap_or(0),
                 _ => 0,
             };
+            moved += accepted;
+            if destination.link.is_none() {
+                local += accepted;
+            }
         }
         if moved > 0 {
-            return Some((item, moved));
+            // Local processing jobs cannot claim credit published in another world.
+            return Some((item, local));
         }
     }
     None
@@ -77,6 +93,118 @@ fn into_disk(
     quota: u32,
     target: &Target,
 ) -> Option<u32> {
+    let (state, preimage, offered) = quote_source(world, source, location, slot, item, quota)?;
+    let (before, replacement, change) =
+        target.prepare_move_as(world, item, offered.count, true, Some(ACTOR))?;
+    settle_source(
+        api,
+        world,
+        source,
+        location,
+        (slot, state, &preimage),
+        item,
+        change.accepted,
+        &[Participant {
+            position: target.site,
+            expected: &before,
+            replacement: &replacement,
+        }],
+    )
+    .then_some(change.accepted)
+}
+
+/// Registered machines and vanilla inventories have different transaction
+/// surfaces. Pair the owner's pure source edit with the receipt instead of
+/// running its live extraction before the destination has been paid.
+#[allow(clippy::too_many_arguments)]
+fn settle_source(
+    api: Runtime,
+    world: World<'_>,
+    source: &Container<'_>,
+    location: Endpoint,
+    (slot, state, preimage): (u32, u32, &[u8]),
+    item: &Stack,
+    amount: u32,
+    receivers: &[Participant<'_>],
+) -> bool {
+    let Some(before) = world.entity_snapshot(location.pos) else {
+        return native_stack(item, amount).is_some_and(|moved| {
+            api.mixed_item
+                .compare(source, slot, state, preimage, &moved, false, receivers)
+        });
+    };
+    let try_registered = || {
+        if before.state != state || receivers.iter().any(|edit| edit.position == location.pos) {
+            return None;
+        }
+        let quoted = Stack::parse(preimage)?;
+        let current = Stack::parse(&source.stack(slot)?)?;
+        if current.count != quoted.count || !current.same_item(&quoted) {
+            return None;
+        }
+        let plan = containers::require_item_plans().ok()?.extract(
+            source,
+            &before,
+            slot,
+            u8::try_from(amount).ok()?,
+        )?;
+        let moved = Stack::parse(&plan.stack)?;
+        if moved.count != amount
+            || !moved.same_item(item)
+            || !crate::item_exchange::changed_image(&before.nbt, &plan.entity)
+        {
+            return None;
+        }
+        let edits: Vec<_> = receivers
+            .iter()
+            .map(|edit| Participant {
+                position: edit.position,
+                expected: edit.expected,
+                replacement: edit.replacement,
+            })
+            .chain(std::iter::once(Participant {
+                position: location.pos,
+                expected: &before,
+                replacement: &plan.entity,
+            }))
+            .collect();
+        api.multi_entity_cas.compare(world, &edits).then_some(())
+    };
+    if try_registered().is_none() {
+        return false;
+    }
+    world.update_comparator_output(location.pos);
+    true
+}
+
+fn slot_offer(
+    io: &mut Live<'_>,
+    origin: Endpoint,
+    container: &moddedmc_api::containers::Container<'_>,
+    port: &Port,
+    slot: u32,
+) -> Option<(Stack, u32)> {
+    let item = Stack::parse(&container.stack(slot)?)?;
+    if !port.allows(&item) {
+        return None;
+    }
+    let desired = regulator::desired(&port.upgrades, &item);
+    let mut quota = port.rate().min(item.count);
+    if desired > 0 {
+        let current = transfer::exact_amount(io, origin, &item)?;
+        quota = quota.min(u32::try_from(current.saturating_sub(desired)).unwrap_or(u32::MAX));
+    }
+    (quota > 0).then_some((item, quota))
+}
+
+fn quote_source(
+    world: moddedmc_api::content::World<'_>,
+    source: &moddedmc_api::containers::Container<'_>,
+    location: Endpoint,
+    slot: u32,
+    item: &Stack,
+    quota: u32,
+) -> Option<(u32, Vec<u8>, Stack)> {
     let mut state = [UNLOADED_STATE];
     if !world.read(&[location.pos], &mut state) || state[0] == UNLOADED_STATE {
         return None;
@@ -90,22 +218,76 @@ fn into_disk(
     if !offered.same_item(item) || offered.count > quota {
         return None;
     }
-    let (before, replacement, change) =
-        target.prepare_move_as(world, item, offered.count, true, Some(ACTOR))?;
-    let transferred = native_stack(item, change.accepted)?;
-    api.mixed_item
-        .compare(
-            source,
-            slot,
-            state[0],
-            &preimage,
-            &transferred,
-            false,
-            &[Participant {
-                position: target.site,
-                expected: &before,
-                replacement: &replacement,
-            }],
-        )
-        .then_some(change.accepted)
+    (offered.count > 0).then_some((state[0], preimage, offered))
+}
+
+/// A dispatched child owns its output ahead of ordinary disk capacity. Apply
+/// the exact source debit and every changed task image together. `None`
+/// means no typed claim; a refused comparison is retried next tick, never paid
+/// a second time through the ordinary storage fallback.
+pub(crate) fn typed_child_output(
+    api: Runtime,
+    io: &mut Live<'_>,
+    origin: Endpoint,
+    port: &Port,
+    net: &crate::network::Network,
+    waiting: &crate::Waiting,
+) -> Option<bool> {
+    use crate::autocrafting::Resource;
+    use moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+    let wanted = waiting.typed_child_items();
+    if wanted.is_empty() {
+        return None;
+    }
+    let container = api.containers.at(io.world, origin.pos, origin.face)?;
+    let slots = container.slots().filter(|&n| n <= 256)?;
+    for slot in 0..slots {
+        let Some((item, quota)) = slot_offer(io, origin, &container, port, slot) else {
+            continue;
+        };
+        let key = Resource::Item(item.clone());
+        if !wanted
+            .get(item.id.as_str())
+            .is_some_and(|candidates| candidates.contains(&&key))
+        {
+            continue;
+        }
+        let Some((state, preimage, offered)) =
+            quote_source(io.world, &container, origin, slot, &item, quota)
+        else {
+            continue;
+        };
+        let plan =
+            crate::fluid_processing::ResourceReceipts::plan(io.world, net, key, offered.count);
+        let claimed = offered.count - plan.unclaimed();
+        if claimed == 0 {
+            continue;
+        }
+        let source_edit = usize::from(io.world.entity_snapshot(origin.pos).is_some());
+        let Some(cells) = plan.finish(0, MAX_MULTI_ENTITY_CAS_PARTICIPANTS - source_edit) else {
+            return Some(false);
+        };
+        let edits: Vec<_> = cells
+            .iter()
+            .map(|cell| Participant {
+                position: cell.site,
+                expected: &cell.before,
+                replacement: &cell.replacement,
+            })
+            .collect();
+        return Some(
+            !edits.is_empty()
+                && settle_source(
+                    api,
+                    io.world,
+                    &container,
+                    origin,
+                    (slot, state, &preimage),
+                    &item,
+                    claimed,
+                    &edits,
+                ),
+        );
+    }
+    None
 }

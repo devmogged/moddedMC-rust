@@ -1,0 +1,33 @@
+# Exact 2.0.2 Candy Cavity hostile ecology, with a small player shelter in an
+# actually generated Candy biome. We never sign in spawn eggs or summon a mob.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -2256 -1570 -2161 -1505
+await-cmd 55 ^Test passed$ && execute if loaded -2237 -24 -1535 if loaded -2181 -24 -1535 if biome -2208 -26 -1536 alexscaves:candy_cavity
+# Only the player shelter is placed. All birth locations in the actual
+# surrounding biome keep their original stone, candy, air and light.
+cmd fill -2245 -25 -1539 -2239 -18 -1533 minecraft:stone
+cmd fill -2244 -24 -1538 -2240 -19 -1534 minecraft:air
+await-cmd 12 ^Test passed$ && execute if biome -2208 -26 -1536 alexscaves:candy_cavity if block -2208 -26 -1536 alexscaves:block_of_frosted_chocolate if block -2208 -25 -1536 minecraft:cave_air
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:caniac] unless entity @e[type=alexscaves:gumbeeper] unless entity @e[type=alexscaves:caramel_cube]
+botstart delver
+await 30 \[bot\] joined as delver
+bot physics manual
+cmd gamemode survival delver
+cmd tp delver -2242.5 -24 -1535.5
+await 12 \[bot\] teleported to .*-2242\.5.*-1535\.5
+cmd effect give delver minecraft:resistance 120 4 true
+cmd gamerule minecraft:spawn_mobs true
+cmd tick rate 60
+await-cmd 70 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute positioned -2242.5 -24 -1535.5 as @e[type=alexscaves:caniac,distance=..128] at @s if biome ~ ~ ~ alexscaves:candy_cavity
+await-cmd 45 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute positioned -2242.5 -24 -1535.5 as @e[type=alexscaves:gumbeeper,distance=..128] at @s if biome ~ ~ ~ alexscaves:candy_cavity
+await-cmd 45 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute positioned -2242.5 -24 -1535.5 as @e[type=alexscaves:caramel_cube,distance=..128] at @s if biome ~ ~ ~ alexscaves:candy_cavity
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+await-cmd 8 data: (?:4|10|16)(?:\.0)?f$ && execute positioned -2242.5 -24 -1535.5 run data get entity @e[type=alexscaves:caramel_cube,distance=..128,limit=1,sort=nearest] Health
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

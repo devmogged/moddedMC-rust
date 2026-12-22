@@ -1,0 +1,58 @@
+# Reloading tag membership, not the continued existence of the grit item, controls the paid crusher.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+datapack tests/fixtures/processing-recipe-conditions/empty-dust empty-dust
+datapack tests/fixtures/processing-recipe-conditions/condition-control condition-control
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2250.5 101 2240.5
+await-cmd 30 ^Test passed && execute if loaded 2240 99 2237 if loaded 2260 106 2250
+cmd fill 2240 99 2237 2260 99 2250 minecraft:stone
+cmd fill 2240 100 2237 2260 106 2250 minecraft:air
+cmd gamemode survival tester
+cmd setblock 2246 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2248 102 2244 create:crushing_wheel[axis=z]
+cmd setblock 2246 102 2243 create:creative_motor[facing=south]
+cmd setblock 2248 102 2243 create:creative_motor[facing=south]
+cmd setblock 2247 101 2244 create:depot
+await-cmd 15 Speed= && kinetics 2246 102 2243
+await-cmd 15 Speed= && kinetics 2248 102 2243
+cmd kinetics 2246 102 2243 -128
+cmd kinetics 2248 102 2243 128
+await-cmd 10 ^Test passed && execute if block 2247 102 2244 create:crushing_wheel_controller[facing=down,valid=true]
+cmd tp tester 2247.5 101 2242.5
+cmd item replace entity tester weapon.mainhand with minecraft:stone 64
+bot use 2247 101 2244
+await-cmd 8 block data: "minecraft:stone"$ && data get block 2247 101 2244 HeldItem.Item.id
+cmd item replace entity tester weapon.mainhand with createaddition:diamond_grit
+await-cmd 5 Found 1 matching item && clear tester createaddition:diamond_grit 0
+await-cmd 6 No items were found && clear tester #c:dusts/diamond 0
+cmd summon minecraft:item 2247.5 104 2244.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
+await-cmd 30 block data: "minecraft:clay_ball"$ && data get block 2247 102 2244 Inventory.Items[0].id
+cmd setblock 2247 101 2244 minecraft:air
+await-cmd 12 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:clay_ball"}}]
+cmd datapack disable "file/empty-dust"
+await-cmd 10 Found 1 matching item && clear tester #c:dusts/diamond 0
+cmd summon minecraft:item 2247.5 104 2244.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:32767s}
+await-cmd 35 ^Test passed && execute if entity @e[type=minecraft:item,nbt={Item:{id:"createaddition:diamond_grit",count:1}}]
+# A Java mod dependency may have a different native package id than its recipe output namespace.
+cmd setblock 2253 101 2244 create:depot
+cmd setblock 2253 103 2244 createaddition:tesla_coil[facing=up,powered=false]
+cmd data merge block 2253 103 2244 {energy:101}
+cmd summon minecraft:item 2253.5 102.5 2244.5 {Item:{id:"minecraft:recovery_compass",count:1},PickupDelay:32767s}
+await-cmd 25 block data: "minecraft:quartz"$ && data get block 2253 101 2244 HeldItem.Item.id
+await-cmd 5 block data: 1$ && data get block 2253 103 2244 energy
+cmd tp tester 2253.5 101 2242.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot use 2253 101 2244
+await-cmd 5 Found 1 matching item && clear tester minecraft:quartz 0
+cmd data merge block 2253 103 2244 {energy:101}
+cmd summon minecraft:item 2253.5 102.5 2244.5 {Item:{id:"minecraft:clock",count:1},PickupDelay:32767s}
+await-cmd 10 block data: "minecraft:clock"$ && data get block 2253 101 2244 HeldItem.Item.id
+wait 2
+await-cmd 5 block data: 101$ && data get block 2253 103 2244 energy
+await-cmd 5 block data: "minecraft:clock"$ && data get block 2253 101 2244 HeldItem.Item.id
+bot quit
+stop

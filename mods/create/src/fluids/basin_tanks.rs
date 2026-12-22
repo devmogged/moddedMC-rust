@@ -11,6 +11,8 @@ use super::{
 };
 use crate::processing_recipes::item_id;
 
+pub(crate) mod interop;
+
 const CAPACITY: u32 = 1_000;
 const OUTPUT: usize = 0;
 const INPUT: usize = 1;
@@ -96,30 +98,28 @@ impl BasinTanks {
     /// each output segment. Both tanks' postimages must be committed together
     /// by the caller, and input tanks are never a source here.
     pub(crate) fn forward_outlet_to(&mut self, receiver: &mut BasinTanks) -> u32 {
+        self.move_whole_outputs(|dose| receiver.offer_whole_input(dose))
+    }
+
+    /// Stage complete output batches for another Basin or this Basin's
+    /// own released spillway queue. Never consume a refused or partial dose.
+    pub(crate) fn move_whole_outputs(
+        &mut self,
+        mut accept: impl FnMut(&FluidStack) -> bool,
+    ) -> u32 {
         let mut moved = 0;
         for source in &mut self.0[OUTPUT] {
             let Some(fluid) = source.fluid().cloned() else {
                 continue;
             };
-            let Some(target) = receiver.hatch_inlet(&fluid) else {
-                continue;
-            };
-            if target.fill(&fluid, true) != fluid.amount {
-                continue;
-            }
-
             let mut source_after = source.clone();
-            let mut target_after = target.clone();
             let Some(drained) = source_after.drain(&fluid, false) else {
                 continue;
             };
-            if drained.amount != fluid.amount || target_after.fill(&drained, false) != fluid.amount
-            {
-                continue;
+            if drained.amount == fluid.amount && accept(&drained) {
+                *source = source_after;
+                moved += fluid.amount;
             }
-            *source = source_after;
-            *target = target_after;
-            moved += fluid.amount;
         }
         moved
     }
@@ -129,7 +129,12 @@ impl BasinTanks {
         let Some(target) = self.hatch_inlet(fluid) else {
             return false;
         };
-        target.fill(fluid, true) == fluid.amount && target.fill(fluid, false) == fluid.amount
+        let mut after = target.clone();
+        if after.fill(fluid, true) != fluid.amount || after.fill(fluid, false) != fluid.amount {
+            return false;
+        }
+        *target = after;
+        true
     }
 
     /// Unsided capability: insertion is input-only and enforces variety;

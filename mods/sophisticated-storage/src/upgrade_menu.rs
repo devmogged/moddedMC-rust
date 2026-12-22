@@ -121,7 +121,9 @@ impl Editor {
 #[derive(Clone)]
 struct Session {
     editor: Editor,
+    bank: Option<u64>,
     world: usize,
+    dimension: String,
     owner: String,
 }
 
@@ -255,7 +257,7 @@ pub(crate) fn open(
         if !view.reachable(player) {
             return None;
         }
-        let (_, _, upgrades) = load(world, editor)?;
+        let (container, _, upgrades) = load(world, editor)?;
         let panel = panel(world, editor, &upgrades)?;
         let controls: Vec<_> = [BACK, PREVIOUS, NEXT]
             .into_iter()
@@ -270,7 +272,9 @@ pub(crate) fn open(
             editor.id,
             Session {
                 editor,
+                bank: container.shared_bank_id(),
                 world: world.id(),
+                dimension: world.dimension_id()?.to_owned(),
                 owner: player.name().to_owned(),
             },
         );
@@ -466,7 +470,7 @@ pub(crate) fn action(world: World<'_>, player: &Player<'_>, tag: u64, id: u64) -
             }
             pages::schedule_refresh(world, container.position);
         }
-        refresh(world, container.position);
+        refresh_transport(world, container.position, container.shared_bank_id());
         return Some(());
     }
     let mut state = State::read(upgrade)?;
@@ -574,6 +578,24 @@ pub(crate) fn tick(world: World<'_>, now: u64) {
 }
 
 pub(crate) fn refresh(world: World<'_>, pos: Pos) {
+    refresh_transport(world, pos, None);
+}
+
+/// Refresh already-open record panels on peer endpoints without scanning chunks.
+pub(crate) fn refresh_transport(world: World<'_>, pos: Pos, bank: Option<u64>) {
+    refresh_matching(world, pos, bank, |kind| matches!(kind, Kind::Jukebox(_)));
+}
+
+pub(crate) fn refresh_cooking(world: World<'_>, pos: Pos, bank: Option<u64>) {
+    refresh_matching(world, pos, bank, |kind| matches!(kind, Kind::Cooking(_)));
+}
+
+fn refresh_matching(
+    world: World<'_>,
+    pos: Pos,
+    bank: Option<u64>,
+    peer_panel: impl Fn(Kind) -> bool,
+) {
     let (Some(api), Some(&menu)) = (API.get(), MENU.get()) else {
         return;
     };
@@ -582,30 +604,40 @@ pub(crate) fn refresh(world: World<'_>, pos: Pos) {
         .map(|sessions| {
             sessions
                 .values()
-                .filter(|s| s.world == world.id() && s.editor.view.position == pos)
+                .filter(|s| {
+                    (s.world == world.id() && s.editor.view.position == pos)
+                        || (bank.is_some() && s.bank == bank && peer_panel(s.editor.kind))
+                })
                 .cloned()
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
     for s in sessions {
-        if !api.menus.is_open(world, menu, s.editor.id) {
-            continue;
-        }
-        let Some((container, _, upgrades)) = load(world, s.editor) else {
-            continue;
+        let refresh = |view_world: World<'_>| {
+            if view_world.id() != s.world || !api.menus.is_open(view_world, menu, s.editor.id) {
+                return;
+            }
+            let Some((container, _, upgrades)) = load(view_world, s.editor) else {
+                return;
+            };
+            let Some(panel) = panel(view_world, s.editor, &upgrades) else {
+                return;
+            };
+            if !api.menus.mutate(
+                view_world,
+                menu,
+                s.editor.id,
+                &panel.access,
+                &panel.slots,
+                || container.unchanged(view_world),
+            ) {
+                schedule_refresh(view_world, s.editor.view.position);
+            }
         };
-        let Some(panel) = panel(world, s.editor, &upgrades) else {
-            continue;
-        };
-        if !api.menus.mutate(
-            world,
-            menu,
-            s.editor.id,
-            &panel.access,
-            &panel.slots,
-            || container.unchanged(world),
-        ) {
-            schedule_refresh(world, pos);
+        if s.world == world.id() {
+            refresh(world);
+        } else if let Ok(worlds) = moddedmc_api::content::loaded_worlds::require() {
+            worlds.with_world(&s.dimension, refresh);
         }
     }
 }

@@ -316,6 +316,10 @@ fn plan_next_exchange(
     None
 }
 
+pub(super) fn manual_action(tag: u64) -> bool {
+    matches!(tag, STORE_ALL | TAKE_ALL | STORE_LEVEL | TAKE_LEVEL)
+}
+
 pub(super) fn controls(pump: Pump) -> Vec<(u8, u64, &'static str, String)> {
     let mut controls = vec![
         (
@@ -440,7 +444,10 @@ pub(super) fn exchange(
     {
         return false;
     }
-    let placement = ctx.placed.and_then(|_| store.placed.get(&ctx.bag));
+    let placement = ctx.placed.and_then(|_| store.placed.get(&ctx.root().0));
+    if ctx.placed.is_some() && placement.is_none() {
+        return false;
+    }
     exchange_at(
         world,
         entity,
@@ -463,6 +470,9 @@ fn exchange_at(
     manual_context: Option<Context>,
 ) -> Option<usize> {
     let (id, tier) = carrier;
+    // The selected child owns the XP balance. The physical parent, not that
+    // child, must still be carried or placed where the menu was opened.
+    let (carrier_id, carrier_tier) = manual_context.map_or(carrier, Context::root);
     let (only, tag) = manual;
     let points_api = interaction::require_player_experience().ok()?;
     let transaction = player_transactions::require_archive_level_transfers().ok()?;
@@ -474,7 +484,18 @@ fn exchange_at(
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let root = store.canonical(id);
-    if !accessible(world, entity, &store, id, tier, placed) || (tag.is_none() && root != id) {
+    let guest = manual_context.and_then(|ctx| ctx.guest_holder.map(|holder| (ctx, holder)));
+    if let Some((ctx, holder)) = guest {
+        if !tag.is_some_and(manual_action)
+            || !guest_resources(ctx)
+            || (ctx.bag, ctx.carrier_tier()) != (id, tier)
+            || !guest_write_allowed(world, entity, ctx, holder)
+        {
+            return None;
+        }
+    } else if !accessible(world, entity, &store, carrier_id, carrier_tier, placed)
+        || (tag.is_none() && root != id)
+    {
         return None;
     }
     if tag.is_some() {
@@ -492,7 +513,10 @@ fn exchange_at(
     }
 
     let snapshot = host.transfers.snapshot(entity)?;
-    let duplicate = |raw: &[u8]| stack_bag(raw).is_some_and(|(other, _)| other == id);
+    let duplicate = |raw: &[u8]| match guest {
+        Some((ctx, _)) => guest_resource_carrier(ctx, raw),
+        None => stack_bag(raw).is_some_and(|(other, _)| other == id || other == carrier_id),
+    };
     if duplicate(&snapshot.cursor) {
         return None;
     }
@@ -500,8 +524,13 @@ fn exchange_at(
         if snapshot.slots.iter().any(|raw| duplicate(raw)) {
             return None;
         }
-        let cell =
-            placed_transfer::live_carrier_snapshot(world, &store, id, tier, placement.position)?;
+        let cell = placed_transfer::live_carrier_snapshot(
+            world,
+            &store,
+            carrier_id,
+            carrier_tier,
+            placement.position,
+        )?;
         if manual_context
             .and_then(|ctx| ctx.placed)
             .is_some_and(|session| {
@@ -513,12 +542,30 @@ fn exchange_at(
         let [x, y, z] = placement.position;
         Some((moddedmc_api::Pos { x, y, z }, cell))
     } else {
-        if !worn::unique(world, entity, &snapshot.slots, id, tier) {
+        if guest.is_some() {
+            if snapshot.slots.iter().any(|raw| duplicate(raw)) {
+                return None;
+            }
+        } else if !worn::unique(world, entity, &snapshot.slots, carrier_id, carrier_tier)
+            || (id != carrier_id
+                && snapshot
+                    .slots
+                    .iter()
+                    .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id)))
+        {
             return None;
         }
         None
     };
-    let mut members = if cell.is_some() {
+    // Only the displayed wrapper pays this manual request. For a nested view
+    // that is the selected child; for a linked endpoint it is the canonical
+    // bank. Never walk into sibling bags or any bag the guest is carrying.
+    if id != carrier_id && !no_foreign_carrier(world, None, id) {
+        return None;
+    }
+    let mut members = if guest.is_some() || manual_context.is_some_and(|ctx| ctx.parent.is_some()) {
+        vec![root]
+    } else if cell.is_some() {
         inception::members(&store, root)
     } else {
         inception::held_members(&store, root, &snapshot)
@@ -568,6 +615,11 @@ fn exchange_at(
             replacement_state: cell.state,
             replacement: Some(&cell.nbt),
         });
+    if guest.is_some_and(|(ctx, holder)| {
+        !active(ctx) || !guest_write_allowed(world, entity, ctx, holder)
+    }) {
+        return None;
+    }
     transaction
         .compare_points(
             world,

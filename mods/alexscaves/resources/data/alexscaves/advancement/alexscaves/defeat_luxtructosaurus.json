@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:tectonic_shard"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.defeat_luxtructosaurus.title",
+      "fallback": "The End... of the Beginning"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.defeat_luxtructosaurus.desc",
+      "fallback": "Defeat the Luxtructosaurus"
+    },
+    "frame": "challenge"
+  },
+  "parent": "alexscaves:alexscaves/summon_luxtructosaurus",
+  "criteria": {
+    "killed": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": {
+          "type": "alexscaves:luxtructosaurus"
+        }
+      }
+    }
+  }
+}

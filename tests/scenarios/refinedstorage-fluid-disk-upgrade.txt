@@ -31,8 +31,7 @@ wait 1
 bot inventory-close
 await-cmd 5 following entity data: 63000L$ && data get entity tester Inventory[{id:"refinedstorage:256b_fluid_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.fluids[0].amount
 await-cmd 5 following entity data: 1000L$ && data get entity tester Inventory[{id:"refinedstorage:256b_fluid_storage_disk"}].components."minecraft:custom_data".refinedstorage_disk.fluids[1].amount
-cmd clear tester refinedstorage:64b_fluid_storage_part 0
-await Found 1 matching item
+await-cmd 8 ^Found 1 matching item && clear tester refinedstorage:64b_fluid_storage_part 0
 cmd clear tester refinedstorage:256b_fluid_storage_part 0
 await No items were found
 cmd clear tester refinedstorage:64b_fluid_storage_disk 0

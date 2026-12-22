@@ -1,18 +1,119 @@
+use std::collections::HashSet;
 use std::ffi::c_void;
 use std::sync::atomic::Ordering;
 
-use moddedmc_api::abi::{BeaconBeamSection, Pos, Str, WorldPointsV1, WorldRef};
+use moddedmc_api::abi::{
+    BeaconBeamSection, LoadedBlockMatch, Pos, Str, WorldPointsV1, WorldPointsV1LoadedBlocks,
+    WorldRef,
+};
 use pumpkin_core::block::entities::beacon::BeaconBlockEntity;
 use pumpkin_core::world::World;
-use pumpkin_data::{Block, dye_color::DyeColor, poi_type::PoiType};
+use pumpkin_data::{Block, BlockStateId, dye_color::DyeColor, poi_type::PoiType};
 use pumpkin_util::math::{position::BlockPos, vector2::Vector2};
 use pumpkin_world::{chunk::ChunkHeightmapType, poi::Occupancy};
 
-pub static API: WorldPointsV1 = WorldPointsV1 {
-    size: size_of::<WorldPointsV1>(),
-    points,
-    beacon_beam,
+pub static API: WorldPointsV1LoadedBlocks = WorldPointsV1LoadedBlocks {
+    base: WorldPointsV1 {
+        size: size_of::<WorldPointsV1LoadedBlocks>(),
+        points,
+        beacon_beam,
+    },
+    match_loaded_blocks,
 };
+
+unsafe extern "C" fn match_loaded_blocks(
+    raw: WorldRef,
+    center: Pos,
+    radius: u32,
+    states: *const u32,
+    count: usize,
+    limit: usize,
+    ctx: *mut c_void,
+    put: unsafe extern "C" fn(*mut c_void, LoadedBlockMatch),
+) -> bool {
+    if radius > 32
+        || [center.x, center.y, center.z]
+            .iter()
+            .any(|v| v.unsigned_abs() > 30_000_000)
+        || states.is_null()
+        || !(1..=64).contains(&count)
+        || !(1..=4096).contains(&limit)
+    {
+        return false;
+    }
+    // SAFETY: the caller borrows its world and IDs for the call.
+    let Some(world) = (unsafe { crate::content::world(raw) }) else {
+        return false;
+    };
+    // SAFETY: non-null, bounded input is a borrowed slice per the ABI contract.
+    let Some(states) = unsafe { std::slice::from_raw_parts(states, count) }
+        .iter()
+        .copied()
+        .map(BlockStateId::from_runtime_id)
+        .collect::<Option<HashSet<_>>>()
+    else {
+        return false;
+    };
+    let center = crate::content::block_pos(center);
+    let radius = radius as i32;
+    let square = i64::from(radius * radius);
+    let mut hits = Vec::new();
+    for x in (center.0.x - radius).div_euclid(16)..=(center.0.x + radius).div_euclid(16) {
+        for z in (center.0.z - radius).div_euclid(16)..=(center.0.z + radius).div_euclid(16) {
+            let _ = world.level.read_chunk_sync(&Vector2::new(x, z), |chunk| {
+                let palettes = chunk
+                    .section
+                    .block_sections
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                for (section, palette) in palettes.iter().enumerate() {
+                    let y = chunk.section.min_y + section as i32 * 16;
+                    if y > center.0.y + radius || y + 15 < center.0.y - radius {
+                        continue;
+                    }
+                    if !palette.any_palette_entry(|state| states.contains(&state)) {
+                        continue;
+                    }
+                    palette.for_each_matching(
+                        |state| states.contains(&state),
+                        |local_x, local_y, local_z, state| {
+                            if hits.len() > limit {
+                                return;
+                            }
+                            let pos = BlockPos::new(
+                                x * 16 + local_x as i32,
+                                y + local_y as i32,
+                                z * 16 + local_z as i32,
+                            );
+                            if distance_squared(pos, center) <= square {
+                                hits.push(LoadedBlockMatch {
+                                    pos: Pos {
+                                        x: pos.0.x,
+                                        y: pos.0.y,
+                                        z: pos.0.z,
+                                    },
+                                    state: state.as_u32(),
+                                });
+                            }
+                        },
+                    );
+                    if hits.len() > limit {
+                        break;
+                    }
+                }
+            });
+            if hits.len() > limit {
+                return false;
+            }
+        }
+    }
+    // Invoke no mod callback while any chunk or palette lock is held.
+    for hit in hits {
+        // SAFETY: the callback and context are borrowed for the synchronous call.
+        unsafe { put(ctx, hit) };
+    }
+    true
+}
 
 unsafe extern "C" fn points(
     raw: WorldRef,

@@ -60,6 +60,7 @@ public final class PackCache {
         // The game's resource manager owns each download until its removal is complete.
         Path zip = downloads.resolve("pack-" + id + (managed ? "-" + UUID.randomUUID() : "") + ".zip");
         try {
+            Exception packFailure = null;
             try {
                 Manifest manifest = manifest(cache, id, fetch);
                 Path assembled = cache.resolve("pack-" + id + ".zip");
@@ -67,8 +68,17 @@ public final class PackCache {
                     assemble(cache, zip, manifest, fetch);
                     if (managed) rememberAssembly(cache, assembled, zip, budget);
                 }
+            } catch (IOException | RuntimeException error) {
+                packFailure = error;
+                throw error;
             } finally {
-                prune(cache, zip, budget);
+                try {
+                    prune(cache, zip, budget);
+                } catch (IOException | RuntimeException cleanup) {
+                    if (packFailure == null) throw cleanup;
+                    // The caller uses the primary timeout to select the verified ZIP fallback.
+                    packFailure.addSuppressed(cleanup);
+                }
             }
             if (managed) {
                 for (Path path : retired) releaseDownload(path);
@@ -239,7 +249,13 @@ public final class PackCache {
                     boolean root = folder.equals(cache);
                     if (!(root ? name.matches("(manifest-[0-9a-f]{64}\\.json|pack-[0-9a-f]{64}\\.zip)")
                             : validHash(name))) {
-                        if (name.matches("(asset|pack)-[0-9]+\\.tmp")) Files.deleteIfExists(path);
+                        if (name.matches("(asset|pack)-[0-9]+\\.tmp")) {
+                            try {
+                                Files.deleteIfExists(path);
+                            } catch (IOException ignored) {
+                                // A stale temporary file is never reused; retry cleanup later.
+                            }
+                        }
                         continue;
                     }
                     long size = Files.size(path);
@@ -295,15 +311,24 @@ public final class PackCache {
         return hash != null && hash.matches("[0-9a-f]{64}");
     }
 
-    private static byte[] verified(Path path, String key, String hash, int max, int size, Fetch fetch) throws IOException {
-        if (Files.isRegularFile(path) && Files.size(path) <= max) {
+    private static byte[] readCached(Path path, int max) {
+        if (!Files.isRegularFile(path)) return null;
+        try {
+            if (Files.size(path) > max) return null;
             try (var in = Files.newInputStream(path)) {
-                byte[] data = in.readNBytes(max + 1);
-                if (matches(data, hash, max, size)) {
-                    Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis()));
-                    return data;
-                }
+                return in.readNBytes(max + 1);
             }
+        } catch (IOException unreadableCache) {
+            // Fetch and verify the object normally; never publish from an unreadable cache file.
+            return null;
+        }
+    }
+
+    private static byte[] verified(Path path, String key, String hash, int max, int size, Fetch fetch) throws IOException {
+        byte[] cached = readCached(path, max);
+        if (cached != null && matches(cached, hash, max, size)) {
+            Files.setLastModifiedTime(path, FileTime.fromMillis(System.currentTimeMillis()));
+            return cached;
         }
         byte[] data;
         try (var in = fetch.open(key)) {

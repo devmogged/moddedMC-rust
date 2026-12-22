@@ -1,0 +1,79 @@
+# One paid physical wrapper remains usable after binding two ordinary Barrel endpoints.
+seed 5201
+area -6 145 -6 12 158 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
+cmd fill -6 149 -6 12 155 6 minecraft:air
+cmd setblock 0 149 0 sophisticatedstorage:iron_barrel[facing=north]
+cmd setblock 5 149 0 sophisticatedstorage:iron_barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={PaidLinkedBank:851}]
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PaidLinkedBank:851}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+expect ^Test passed$
+cmd setblock 0 150 0 minecraft:hopper[facing=down]
+cmd item replace block 0 150 0 container.0 with minecraft:blue_ice 1
+tick 20
+cmd execute if data block 0 149 0 Items[{id:"minecraft:blue_ice",count:1}] unless data block 0 150 0 Items[0]
+expect ^Test passed$
+cmd setblock 0 150 0 minecraft:air
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={PaidLinkedBank:852}]
+client-step 20 use {"ticks":1}
+cmd execute if data block 0 149 0 "sophisticatedstorage:shared_bank" unless data block 0 149 0 Items[0] unless data block 0 149 0 UpgradeItems[0] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[5.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[5.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute if data block 5 149 0 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data block 5 149 0 Items[0] unless data block 5 149 0 UpgradeItems[0]
+expect ^Test passed$
+
+client hotbar_select {"slot":8}
+client-step 20 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:blue_ice"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:packed_ice"}
+client assert_result {"pointer":"/cursor/count","equals":9}
+client-step 16 slot_click {"slot":87,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:9}] unless data entity TestClient Inventory[{id:"minecraft:blue_ice"}]
+expect ^Test passed$
+client close_screen
+client disconnect
+
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 20 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/45/properties/name","equals":"Compression Upgrade"}
+client-step 16 slot_click {"slot":45,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:packed_ice",count:9}] if data entity TestClient Inventory[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{PaidLinkedBank:851}}}] unless data entity TestClient Inventory[{id:"minecraft:blue_ice"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

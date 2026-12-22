@@ -65,6 +65,12 @@ client look_at {"pos":[1.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
 client-step 10 use {"ticks":1}
 client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/52/item","equals":"minecraft:hopper"}
+cmd data get block 1 150 0 refinedstorage_autocrafting.lm
+expect following block data: 2$
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client-step 10 close_screen
 cmd data get block -1 150 0 refinedstorage_storage_block.fluids[0].amount
@@ -90,7 +96,7 @@ cmd data get block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0].amou
 expect following block data: 1000L$
 cmd setblock 2 150 0 minecraft:cauldron
 tick 45
-cmd execute if block 2 150 0 minecraft:water_cauldron[level=3] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0]
+cmd execute if block 2 150 0 minecraft:water_cauldron[level=3] if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[0]
 expect Test passed
 client look_at {"pos":[2.5,150.41,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
@@ -101,7 +107,8 @@ client-step 10 use {"ticks":1}
 client-step 10 wait_ticks {"ticks":10}
 cmd data get entity TestClient Inventory[{Slot:0b}].id
 expect following entity data: "minecraft:water_bucket"$
-cmd execute if block 2 150 0 minecraft:cauldron
+tick 20
+cmd execute if block 2 150 0 minecraft:cauldron if data block 1 150 0 refinedstorage_autocrafting{lm:2,locked:0b} if data block 1 150 0 refinedstorage_autocrafting.tasks[0]
 expect Test passed
 client camera {"pos":[3.5,150,-2.5],"yaw":32,"pitch":24}
 client look_at {"pos":[2.5,150.5,-0.5]}

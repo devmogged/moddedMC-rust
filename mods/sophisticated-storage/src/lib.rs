@@ -37,8 +37,15 @@ mod names;
 mod packing;
 mod pages;
 mod paintbrush;
+mod release_block_components;
 mod release_catalog;
+mod release_comparators;
+mod release_conditions;
+mod release_finishers;
+mod release_item_conditions;
+mod release_placement;
 mod release_settings;
+mod release_tool_properties;
 mod shulkers;
 mod sort_order;
 mod stack_upgrades;
@@ -57,6 +64,17 @@ mod voiding;
 mod wood;
 mod workstation;
 mod xp_pump;
+
+fn resource_id(id: &str) -> bool {
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    let ordinary = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
+    !namespace.is_empty()
+        && !path.is_empty()
+        && namespace.bytes().all(ordinary)
+        && path.bytes().all(|c| ordinary(c) || c == b'/')
+}
 
 use std::sync::OnceLock;
 
@@ -94,9 +112,7 @@ struct SophisticatedStorage;
 
 impl Mod for SophisticatedStorage {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
-        let resources = moddedmc_api::resources::require()?;
-        resources.require_packaged_mod_presence()?;
-        resources.require_pack_item_filter()?;
+        release_conditions::start()?;
         general_config::configure();
         compression::configure();
         limited_config::configure();
@@ -203,6 +219,7 @@ impl Mod for SophisticatedStorage {
             decoration::placed(event);
             barrel_material::placed(event);
             barrel_material_brush::placed_holder(event);
+            controller::automatic::placed(event.world, event.position);
         })?;
         api.content
             .on_neighbor_shape(registry, double_chests::update_shape)?;
@@ -249,11 +266,13 @@ impl Mod for SophisticatedStorage {
                     .unwrap_or((1 << pages::MAX_MENU_SLOTS) - 1)
             },
         )?;
+        memory::bind_slots()?;
         MENU.set(menu).map_err(|_| RegistrationError::DuplicateId)
     }
 }
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
+    controller::automatic::tick(world, events);
     linked_storage::tick(world);
     upgrade_slots::tick(world, events);
     if time.is_multiple_of(20) {
@@ -295,14 +314,14 @@ struct View {
     base_limit: u32,
     upgrade_start: u8,
     upgrade_slots: u8,
-    primary_slots: u8,
+    primary_slots: u16,
     secondary_slots: u8,
     compression: bool,
-    compression_width: u8,
+    compression_mask: u64,
 }
 
 impl View {
-    const CONTEXT_LEN: usize = 40;
+    const CONTEXT_LEN: usize = 48;
 
     fn encode(self) -> [u8; Self::CONTEXT_LEN] {
         let mut context = [0; Self::CONTEXT_LEN];
@@ -316,10 +335,12 @@ impl View {
         context[26..34].copy_from_slice(&self.partner.to_le_bytes());
         context[34] = self.upgrade_start;
         context[35] = self.upgrade_slots;
-        context[36] = self.primary_slots;
+        let [low, high] = self.primary_slots.to_le_bytes();
+        context[36] = low;
         context[37] = self.secondary_slots;
+        context[40..48].copy_from_slice(&self.compression_mask.to_le_bytes());
         context[38] = u8::from(self.compression);
-        context[39] = self.compression_width;
+        context[39] = high;
         context
     }
 
@@ -340,9 +361,9 @@ impl View {
             partner: u64::from_le_bytes(context.get(26..34)?.try_into().ok()?),
             upgrade_start: *context.get(34)?,
             upgrade_slots: *context.get(35)?,
-            primary_slots: *context.get(36)?,
+            primary_slots: u16::from_le_bytes([context[36], context[39]]),
             secondary_slots: *context.get(37)?,
-            compression_width: context[39],
+            compression_mask: u64::from_le_bytes(context[40..48].try_into().ok()?),
             compression: match context[38] {
                 0 => false,
                 1 => true,
@@ -383,11 +404,11 @@ impl View {
     fn switches_compression(self, old: Self) -> bool {
         (self.compression != old.compression
             || self.compression
-                && self.compression_width == old.compression_width
-                && self.base_limit != old.base_limit)
+                && (self.compression_mask != old.compression_mask
+                    || self.base_limit != old.base_limit))
             && Self {
                 compression: old.compression,
-                compression_width: old.compression_width,
+                compression_mask: old.compression_mask,
                 base_limit: old.base_limit,
                 ..self
             } == old
@@ -398,24 +419,17 @@ impl View {
         start..start + usize::from(self.upgrade_slots)
     }
 
-    fn protected_prefix(self, page: pages::Page) -> usize {
-        let width = usize::from(self.compression_width);
-        if width == 0 {
-            return page.item_count();
-        }
-        width
-            .saturating_sub(page.range().start)
-            .min(page.item_count())
-    }
-
     fn access(self, page: pages::Page) -> Vec<Access> {
         let mut access = page.access();
         if self.compression {
-            let end = self.protected_prefix(page);
-            access[..end].fill(Access {
-                take: false,
-                insert: false,
-            });
+            for (i, access) in access[..page.item_count()].iter_mut().enumerate() {
+                if self.compression_mask & (1 << i) != 0 {
+                    *access = Access {
+                        take: false,
+                        insert: false,
+                    };
+                }
+            }
         }
         access[self.upgrade_range()].fill(STORAGE_ACCESS);
         access
@@ -429,13 +443,13 @@ impl View {
     ) -> Option<Vec<Option<Vec<u8>>>> {
         let mut stacks = page.stacks(inventory)?;
         if self.compression {
-            page.clear_unavailable_controls(&mut stacks);
+            page.set_compression_controls(&mut stacks)?;
         }
         if self.compression
-            && page.index == 0
             && let Some(world) = world
-            && let Some(quoted) = compression::projection(world, inventory, self.base_limit)
         {
+            let quoted =
+                compression::projection(world, inventory, self.base_limit, page.range(), true)?;
             stacks.get_mut(..quoted.len())?.clone_from_slice(&quoted);
         }
         if self.upgrade_slots != 0 {
@@ -451,19 +465,26 @@ impl View {
         let mut limits = page.limits(self.base_limit);
         limits[self.upgrade_range()].fill(1);
         if self.compression {
-            let end = self.protected_prefix(page);
-            limits[..end].fill(0);
+            for (i, limit) in limits[..page.item_count()].iter_mut().enumerate() {
+                if self.compression_mask & (1 << i) != 0 {
+                    *limit = 0;
+                }
+            }
         }
         limits
     }
 
     fn reachable(self, player: &Player<'_>) -> bool {
-        let player = player.position();
-        let dx = player.x - f64::from(self.position.x) - 0.5;
-        let dy = player.y - f64::from(self.position.y) - 0.5;
-        let dz = player.z - f64::from(self.position.z) - 0.5;
-        dx * dx + dy * dy + dz * dz <= BLOCK_REACH_SQUARED
+        within_storage_reach(player, self.position)
     }
+}
+
+fn within_storage_reach(player: &Player<'_>, position: Pos) -> bool {
+    let p = player.position();
+    let dx = p.x - f64::from(position.x) - 0.5;
+    let dy = p.y - f64::from(position.y) - 0.5;
+    let dz = p.z - f64::from(position.z) - 0.5;
+    dx * dx + dy * dy + dz * dz <= BLOCK_REACH_SQUARED
 }
 
 fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
@@ -481,6 +502,16 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
         };
     };
     if packing::is_packed_bytes(&snapshot.nbt) {
+        if event.with_item
+            && event
+                .stack
+                .read()
+                .and_then(|raw| inventory::decode_stack(&raw))
+                .is_some_and(|stack| tiers::target(storage, &stack).is_some())
+        {
+            tiers::feedback(event, "Unpack the storage before upgrading its tier");
+            return BlockUseResult::Fail;
+        }
         return if event.with_item && (event.main_hand || storage.is_limited()) {
             BlockUseResult::Fail
         } else {
@@ -529,12 +560,22 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
+    if let Some(result) = packing::pack_chest(event, storage, &snapshot) {
+        return result;
+    }
+    if let Some(result) = compression::install(event, storage, &snapshot) {
+        upgrade_visual::refresh(event.world, event.position);
+        return result;
+    }
     let pair = (storage.family == Family::Chest && double_chests::is_double(snapshot.state))
         .then(|| Container::from_snapshot(event.world, event.position, snapshot.clone()))
         .flatten();
     let primary = pair.as_ref().map_or(&snapshot, |c| &c.snapshot);
     if compression::blocks_fallback(&primary.nbt) {
         if event.with_item {
+            if let Some(result) = tiers::apply(event, storage, &snapshot) {
+                return result;
+            }
             // Crouching with a matching chest is the ordinary side-placement
             // gesture, not a request to open this partition empty-handed.
             if event.sneaking
@@ -569,20 +610,13 @@ fn use_storage(event: &mut UseBlock<'_>) -> BlockUseResult {
             BlockUseResult::Fail
         };
     }
-    if let Some(result) = compression::install(event, storage, &snapshot) {
-        upgrade_visual::refresh(event.world, event.position);
-        return result;
-    }
     if let Some(result) = paintbrush::apply(event, &snapshot) {
         return result;
     }
     if !event.main_hand && !storage.is_limited() {
         return BlockUseResult::Pass;
     }
-    if let Some(result) = group_packing::seal(event, &snapshot) {
-        return result;
-    }
-    if (storage.family != Family::Chest || !double_chests::is_double(snapshot.state))
+    if storage.family != Family::Chest
         && let Some(result) = packing::pack(event, storage, &snapshot)
     {
         upgrade_visual::refresh(event.world, event.position);
@@ -652,17 +686,19 @@ fn open_view(
     let Some(inventory) = container.inventory() else {
         return false;
     };
-    let width = if view.compression {
+    let mask = if view.compression {
         if !compression::admits_view(container, &inventory) || container.lid_blocked(world) {
             return false;
         }
-        view.protected_prefix(page)
+        view.compression_mask
     } else {
         0
     };
     let controls = if view.compression {
-        let mut controls = compression::controls(view.position, width);
+        let mut controls = compression::controls(view.position, mask);
         controls.extend(page.next_control(view.position));
+        controls.extend(page.compression_memory_control(view.position));
+        controls.extend(page.compression_filter_control(view.position));
         controls
     } else {
         page.controls(view.position)
@@ -702,10 +738,9 @@ fn open_view(
     );
     if view.compression {
         return opened
-            && (width == 0
-                || inventory_menu::require_result_actions().is_ok_and(|actions| {
-                    actions.allow(player, menu, view.menu_id(), (1 << width) - 1)
-                }));
+            && (mask == 0
+                || inventory_menu::require_result_actions()
+                    .is_ok_and(|actions| actions.allow(player, menu, view.menu_id(), mask)));
     }
     if opened
         && let Some(slot) = page.filter_slot()
@@ -751,8 +786,7 @@ fn valid_menu(event: Validity<'_>) -> bool {
     if view.is_tank() {
         return view.menu_id() == event.inventory
             && view.reachable(&event.player)
-            && tanks::upgrade_view(event.world, view.position)
-                .is_some_and(|(current, ..)| current == view);
+            && tanks::menu::visible_view(event.world, view.position) == Some(view);
     }
     view.menu_id() == event.inventory
         && view.reachable(&event.player)
@@ -811,10 +845,14 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         return;
     };
     if view.compression {
-        if let Some(changed_view) =
-            compression::change(&mut event, &container, page, view, inventory)
-        {
-            if changed_view {
+        if let Some(change) = compression::change(&mut event, &container, page, view, inventory) {
+            if change.ground {
+                magnets::changed(world, container.position);
+            }
+            if change.hopper {
+                hopper_upgrades::changed(world, container.position);
+            }
+            if change.view {
                 pages::schedule_view_mode(world, event.change.player_uuid, view);
             }
             upgrade_visual::refresh(world, container.position);

@@ -1,10 +1,103 @@
 //! Register and place persistent variants of the native minecart.
 
+use std::{mem::offset_of, sync::OnceLock};
+
 use crate::{
     InterfacePrefix, InterfaceUnavailable, Pos, RegistrationError, Registry, abi, content::World,
 };
 
-const BLOCK_USE_OFFSET: usize = std::mem::offset_of!(abi::NativeMinecartsV1, enable_block_use);
+const BLOCK_USE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, enable_block_use);
+const STRAIGHT_RAIL_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, register_straight_rail);
+const CART_CARGO_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mounted_cells);
+
+const PORTABLE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, place_portable);
+
+/// The argument has no raw player/world/entity handle. The archive owner describes its
+/// released cargo only; the host handles the real interaction and physical item.
+pub struct PortableCart<'a> {
+    pub placing: bool,
+    pub creative: bool,
+    pub facing: u8,
+    /// Existing carrier when packing, newly generated native UUID when placing.
+    pub cart: [u8; 16],
+    pub dimension: &'a str,
+    pub position: Pos,
+    pub archive: Option<&'a [u8]>,
+    pub payload: &'a [u8],
+}
+
+pub struct PortablePlan {
+    pub archive: Vec<u8>,
+    /// Required when packing, absent when placing.
+    pub payload: Option<Vec<u8>>,
+}
+
+pub type PortablePlanner = fn(PortableCart<'_>) -> Option<PortablePlan>;
+static PORTABLE: OnceLock<PortablePlanner> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_portable(
+    raw: *const abi::NativePortableCart,
+    out: abi::Sink,
+) -> bool {
+    crate::guard("native portable cart", false, || {
+        // SAFETY: the host borrows all input bytes, context and sink for this callback.
+        let Some((raw, planner)) = (unsafe { raw.as_ref() }).zip(PORTABLE.get()) else {
+            return false;
+        };
+        // SAFETY: the host lends each bounded descriptor until this exact callback returns.
+        let (dimension, archive, payload) = unsafe {
+            (
+                raw.dimension.str(),
+                raw.archive.bytes(),
+                raw.payload.bytes(),
+            )
+        };
+        let Some(plan) = planner(PortableCart {
+            placing: raw.placing,
+            creative: raw.creative,
+            facing: raw.facing,
+            cart: raw.cart,
+            dimension,
+            position: raw.position,
+            archive: raw.archive_present.then_some(archive),
+            payload,
+        }) else {
+            return false;
+        };
+        if raw.placing == plan.payload.is_some()
+            || plan.archive.len() > abi::MAX_SAVED_DATA_BYTES
+            || plan
+                .payload
+                .as_ref()
+                .is_some_and(|data| data.is_empty() || data.len() > abi::MAX_STACK_DATA)
+        {
+            return false;
+        }
+        // SAFETY: output buffers live until the synchronous sink returns.
+        unsafe {
+            (out.put)(out.ctx, 0, abi::Str::new(&plan.archive));
+            if let Some(data) = &plan.payload {
+                (out.put)(out.ctx, 1, abi::Str::new(data));
+            }
+        }
+        true
+    })
+}
+/// Discharge the marked cart's cargo when ordinary vehicle damage would remove it.
+pub type CartPreDestroy = fn(World<'_>, crate::entities::Entity<'_>) -> bool;
+
+static PRE_DESTROY: OnceLock<CartPreDestroy> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_destroy(world: abi::WorldRef, cart: abi::EntityRef) -> bool {
+    let (Some(world), Some(cart), Some(callback)) = (
+        World::borrowed(world),
+        crate::entities::Entity::borrowed(cart),
+        PRE_DESTROY.get(),
+    ) else {
+        return false;
+    };
+    crate::guard("native cart pre-destroy", false, || callback(world, cart))
+}
 
 #[derive(Clone, Copy)]
 pub struct Minecarts(InterfacePrefix<abi::NativeMinecartsV1>);
@@ -15,6 +108,54 @@ pub fn require() -> Result<Minecarts, InterfaceUnavailable> {
 }
 
 impl Minecarts {
+    pub fn require_portable(self) -> Result<Self, InterfaceUnavailable> {
+        self.0
+            .upto(PORTABLE_OFFSET)
+            .map(|_| self)
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:native_minecarts.place_portable",
+                version: 1,
+            })
+    }
+
+    /// Call after registering this module's mounted cart cargo archive.
+    pub fn register_portable(
+        self,
+        registry: &mut Registry<'_>,
+        wrench: &str,
+        item: &str,
+        planner: PortablePlanner,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(PORTABLE_OFFSET)
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        if PORTABLE.get().is_some() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the interface covers the tail; strings and registrar are borrowed at startup.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_portable).read())(
+                registry.reg,
+                wrench.into(),
+                item.into(),
+                dispatch_portable,
+            )
+        })?;
+        PORTABLE
+            .set(planner)
+            .map_err(|_| RegistrationError::DuplicateId)
+    }
+
+    /// Request placement from the portable item's active ordinary on-block callback. The
+    /// server resolves the exact hand and clicked rail; the mod supplies no position or stack.
+    pub fn place_portable(self, player: crate::entities::Entity<'_>) -> bool {
+        let Some(api) = self.0.upto(PORTABLE_OFFSET) else {
+            return false;
+        };
+        // SAFETY: this table includes the appended entry and the actor is borrowed.
+        unsafe { ((&raw const (*api).place_portable).read())(player.raw()) }
+    }
     pub fn require_block_use(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(BLOCK_USE_OFFSET)
@@ -38,6 +179,131 @@ impl Minecarts {
         RegistrationError::from_code(unsafe {
             ((&raw const (*api).enable_block_use).read())(registry.reg, id.into())
         })
+    }
+
+    /// Require the optional straight content rail interface.
+    pub fn require_straight_rails(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(STRAIGHT_RAIL_OFFSET)
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:native_minecarts.register_straight_rail",
+                version: 1,
+            })
+    }
+
+    /// Opt an already staged entity block into flat rail motion and read-only passage.
+    ///
+    /// Every state must have `shape=east_west` or `shape=north_south`. The engine does not
+    /// provide any powered-rail behavior. Revalidate the receipt on a later normal world tick
+    /// before using gameplay APIs.
+    pub fn register_straight_rail(
+        self,
+        registry: &mut Registry<'_>,
+        id: &str,
+        callback: abi::NativeRailPassFn,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(STRAIGHT_RAIL_OFFSET)
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the tail is size-checked and the registration arguments are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_straight_rail).read())(registry.reg, id.into(), callback)
+        })
+    }
+
+    /// Require both owned-cart destruction preparation and durable cargo settlement.
+    pub fn require_pre_destroy(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(CART_CARGO_OFFSET)
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:native_minecarts.settle_mounted_cells",
+                version: 1,
+            })
+    }
+
+    /// Register the module's own saved archive and namespaced marker compound.
+    ///
+    /// Bind the marker (canonical `Cart` UUID string and `Dimension`) together with
+    /// a cargo reservation using `Entity::compare_data_archive`. A reservation is
+    /// not ownership of any cells. The callback borrows the exact marked cart
+    /// only after normal vehicle removal admission. Return true once it owns
+    /// no live cargo, or false to keep this exact owned cart.
+    pub fn register_pre_destroy(
+        self,
+        registry: &mut Registry<'_>,
+        marker_key: &str,
+        archive: crate::saved_data::Key,
+        callback: CartPreDestroy,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(CART_CARGO_OFFSET)
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        PRE_DESTROY
+            .set(callback)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table covers both fields; registration arguments remain borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_pre_destroy).read())(
+                registry.reg,
+                marker_key.into(),
+                archive.0,
+                dispatch_destroy,
+            )
+        })
+    }
+
+    /// Commit the marked cart's reserved source, or place live cargo in clear cells.
+    ///
+    /// Use one owned archive and one to eight exact loaded cells near the cart.
+    /// Native block entities use a full NBT preimage and incarnation zero;
+    /// registered content block entities use their exact nonzero incarnation.
+    /// Caller computes the actual released shape and opaque cargo accounting.
+    #[allow(clippy::too_many_arguments)]
+    pub fn settle_mounted_cells(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        anchor: Pos,
+        action: u8,
+        cells: &[crate::block_output::CellEdit<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(api) = self.0.upto(CART_CARGO_OFFSET) else {
+            return false;
+        };
+        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+            || archive.expected.is_none()
+        {
+            return false;
+        }
+        let cells: Vec<_> = cells
+            .iter()
+            .map(|cell| abi::OutputCellEdit {
+                position: cell.position,
+                state: cell.state,
+                incarnation: cell.incarnation,
+                expected: abi::Str::new(cell.expected.unwrap_or_default()),
+                replacement_state: cell.replacement_state,
+                replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+            })
+            .collect();
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the full appended field and all descriptors remain live.
+        unsafe {
+            ((&raw const (*api).settle_mounted_cells).read())(
+                world.raw(),
+                cart.raw(),
+                anchor,
+                action,
+                cells.as_ptr(),
+                cells.len(),
+                &raw const archive,
+            )
+        }
     }
 
     /// Register a variant ID and its default displayed block.

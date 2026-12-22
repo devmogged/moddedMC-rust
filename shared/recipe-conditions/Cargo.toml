@@ -1,0 +1,12 @@
+[package]
+name = "moddedmc-recipe-conditions"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Evaluate loader recipe conditions against installed native packages and live datapack tags"
+
+[dependencies]
+moddedmc-api.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1.2.1"

@@ -10,6 +10,8 @@ await-cmd 6 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=trai
 bot input none
 await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_side,limit=1] Health
 await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_air,limit=1] Health
+await-cmd 8 following entity data: 1(?:\.0+)?f$ && data get entity @e[tag=train_impact_fatal,limit=1] Health
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_roadkill=false}]
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop

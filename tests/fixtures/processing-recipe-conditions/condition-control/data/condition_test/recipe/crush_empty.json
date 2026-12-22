@@ -1,0 +1,20 @@
+{
+  "type": "create:crushing",
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:tag_empty",
+      "tag": "c:dusts/diamond"
+    }
+  ],
+  "ingredients": [
+    {
+      "item": "minecraft:diamond"
+    }
+  ],
+  "processing_time": 100,
+  "results": [
+    {
+      "id": "minecraft:clay_ball"
+    }
+  ]
+}

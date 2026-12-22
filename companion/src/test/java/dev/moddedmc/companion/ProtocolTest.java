@@ -5,6 +5,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ProtocolTest {
+    @Test void compactV5DoesNotSelectGamePackTransport() {
+        // An existing V5-capable server can negotiate chunks without offering any pack.
+        var result = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
+                .putShort(Protocol.VERSION).putInt(0x10000).array());
+        assertNotNull(result);
+        assertEquals(Protocol.COMPACT_CHUNKS_V5, result.flags());
+        assertEquals(0, result.flags() & Protocol.GAME_PACK_ASSETS);
+        assertNull(result.offer());
+        int both = Protocol.COMPACT_CHUNKS_V5 | Protocol.GAME_PACK_ASSETS | Protocol.HASHED_ASSETS;
+        var combined = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE + 52)
+                .putShort(Protocol.VERSION).putInt(both).array());
+        assertNotNull(combined);
+        assertEquals(both, combined.flags());
+    }
+
     @Test void gamePackTransportRequiresAHashedOffer() {
         int mask = Protocol.GAME_PACK_ASSETS;
         assertNotEquals(0, ByteBuffer.wrap(Protocol.hello()).getInt(Short.BYTES) & mask);
@@ -32,20 +47,21 @@ class ProtocolTest {
         assertNotEquals(0, advertised & Protocol.LOGICAL_BLOCK_MODELS);
         assertNotEquals(0, advertised & Protocol.MOB_IDENTITY);
         assertNotEquals(0, advertised & Protocol.DISTANT_TERRAIN_LOD);
+        assertNotEquals(0, advertised & Protocol.COMPACT_CHUNKS_V5);
 
         var supported = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
                 .putShort(Protocol.VERSION)
                 .putInt(Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES
                         | Protocol.COMPACT_CHUNKS | Protocol.STREAM_COMPRESSION
                         | Protocol.COMPACT_ENTITY_ANIMATION
-                        | Protocol.LOGICAL_BLOCK_MODELS | Protocol.DISTANT_TERRAIN_LOD)
+                        | Protocol.LOGICAL_BLOCK_MODELS | Protocol.DISTANT_TERRAIN_LOD | Protocol.COMPACT_CHUNKS_V5)
                 .array());
         assertNotNull(supported);
         assertEquals(
                 Protocol.PLAYER_ACTIONS | Protocol.EXTENDED_ENTITY_LEASES
                         | Protocol.COMPACT_CHUNKS | Protocol.STREAM_COMPRESSION
                         | Protocol.COMPACT_ENTITY_ANIMATION
-                        | Protocol.LOGICAL_BLOCK_MODELS | Protocol.DISTANT_TERRAIN_LOD,
+                        | Protocol.LOGICAL_BLOCK_MODELS | Protocol.DISTANT_TERRAIN_LOD | Protocol.COMPACT_CHUNKS_V5,
                 supported.flags());
 
         var legacy = Protocol.answer(ByteBuffer.allocate(Protocol.HEADER_SIZE)
@@ -56,5 +72,6 @@ class ProtocolTest {
         assertEquals(0, legacy.flags() & Protocol.EXTENDED_ENTITY_LEASES);
         assertEquals(0, legacy.flags() & Protocol.LOGICAL_BLOCK_MODELS);
         assertEquals(0, legacy.flags() & Protocol.DISTANT_TERRAIN_LOD);
+        assertEquals(0, legacy.flags() & Protocol.COMPACT_CHUNKS_V5);
     }
 }

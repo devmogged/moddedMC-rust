@@ -1,0 +1,27 @@
+{
+  "description": {
+    "translate": "enchantment.alexscaves.relentless_darkness",
+    "fallback": "Relentless Darkness"
+  },
+  "supported_items": "alexscaves:dreadbow",
+  "weight": 1,
+  "max_level": 1,
+  "min_cost": {
+    "base": 1,
+    "per_level_above_first": 20
+  },
+  "max_cost": {
+    "base": 41,
+    "per_level_above_first": 10
+  },
+  "anvil_cost": 8,
+  "slots": [
+    "mainhand",
+    "offhand"
+  ],
+  "exclusive_set": [
+    "alexscaves:dark_nock",
+    "alexscaves:precise_volley",
+    "alexscaves:twilight_perfection"
+  ]
+}

@@ -90,6 +90,83 @@ pub(super) fn held_target(raw: &[u8]) -> Option<u64> {
     target(&single)
 }
 
+/// A funded Linker only shrinks: older V2 settlement can enroll this fresh secondary alone.
+pub(super) fn inventory_secondary(
+    press: &moddedmc_api::stack_interactions::ArchivePress<'_>,
+) -> moddedmc_api::stack_interactions::ArchiveDecision {
+    use moddedmc_api::stack_interactions::ArchiveDecision::Refuse;
+    let Some(group) = held_target(press.cursor) else {
+        return Refuse;
+    };
+    let Some(store) = press
+        .archive
+        .and_then(Store::decode)
+        .filter(|s| s.groups.contains_key(&group))
+    else {
+        return Refuse;
+    };
+    bind_inventory_bag(press, store)
+}
+
+/// A single blank cursor Linker and the fresh bag both gain their own native payload.
+/// A stack of blanks needs another physical destination; it cannot use this operation.
+pub(super) struct FreshPrimary;
+
+impl moddedmc_api::stack_interactions::ArchiveInteraction for FreshPrimary {
+    fn secondary(
+        press: moddedmc_api::stack_interactions::ArchivePress<'_>,
+    ) -> moddedmc_api::stack_interactions::ArchiveDecision {
+        use moddedmc_api::stack_interactions::ArchiveDecision::{Pass, Refuse};
+        let Some((count, single)) = held_single(press.cursor) else {
+            return Refuse;
+        };
+        if matches!(linker(&single), Some(Linker::Target(_))) {
+            return Pass;
+        }
+        if count != 1 || linker(&single) != Some(Linker::Blank) {
+            return Refuse;
+        }
+        let store = match press.archive {
+            None => Store::default(),
+            Some(raw) => {
+                let Some(s) = Store::decode(raw) else {
+                    return Refuse;
+                };
+                s
+            }
+        };
+        bind_inventory_bag(&press, store)
+    }
+}
+
+fn bind_inventory_bag(
+    press: &moddedmc_api::stack_interactions::ArchivePress<'_>,
+    mut store: Store,
+) -> moddedmc_api::stack_interactions::ArchiveDecision {
+    use moddedmc_api::stack_interactions::ArchiveDecision::{Commit, Refuse};
+    let Some((tier, Identity::Fresh)) = carrier(press.slot) else {
+        return Refuse;
+    };
+    if !mob_backpacks::plain_for_stash(press.slot) {
+        return Refuse;
+    }
+    let Some((id, bound)) = store.bind_fresh(press.slot, tier) else {
+        return Refuse;
+    };
+    let Ok(HeldLink { hand, extra: None }) = store.enroll_held(id, press.player, press.cursor)
+    else {
+        return Refuse;
+    };
+    let Some(archive) = store.encode() else {
+        return Refuse;
+    };
+    Commit {
+        cursor: hand,
+        slot: bound,
+        archive,
+    }
+}
+
 pub(super) fn splits_blank(raw: &[u8]) -> bool {
     held_single(raw)
         .is_some_and(|(count, single)| count > 1 && linker(&single) == Some(Linker::Blank))

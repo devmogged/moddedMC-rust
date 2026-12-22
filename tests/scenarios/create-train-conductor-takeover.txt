@@ -139,7 +139,11 @@ bot input sneak
 bot use 2440 100 2450
 await 8 Reclaimed the Train Schedule
 bot input none
+# Reclaim into the player's actual inventory; no indirect pickup off the station.
 await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2440 100 2450
+await-cmd 8 \bsingle_reclaimed_itinerary$ && execute unless entity @e[type=minecraft:item,x=2440.5,y=101,z=2450.5,distance=..5,nbt={Item:{id:"create:schedule"}}] run say single_reclaimed_itinerary
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop

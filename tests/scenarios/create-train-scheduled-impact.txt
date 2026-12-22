@@ -18,6 +18,7 @@ await-cmd 26 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440
 await-cmd 6 following entity data: (?:8[7-9]|9[0-5])(?:\.\d+)?f$ && data get entity @e[tag=train_impact_grounded,limit=1] Health
 await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_side,limit=1] Health
 await-cmd 8 following entity data: 100(?:\.0+)?f$ && data get entity @e[tag=train_impact_air,limit=1] Health
+await-cmd 10 \bautomatic_fatal_without_driver$ && execute unless entity @e[tag=train_impact_fatal] if entity @a[name=tester,advancements={create:train_roadkill=false}] run say automatic_fatal_without_driver
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop

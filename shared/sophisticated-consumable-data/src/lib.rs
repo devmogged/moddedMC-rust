@@ -3,12 +3,85 @@ use fastnbt::Value;
 use moddedmc_api::stacks::PotionEffect;
 use std::collections::HashMap;
 
+/// Release Alchemy uses Entity activity for fire/sprint, but only a real
+/// player's active destruction state can satisfy its Mining condition.
+pub struct LivingActivity {
+    pub burning: bool,
+    pub sprinting: bool,
+    pub mining: bool,
+}
+
+pub fn living_activity(entity: moddedmc_api::entities::Entity<'_>) -> LivingActivity {
+    use moddedmc_api::abi::{ENTITY_NONPLAYER_BURNING, ENTITY_NONPLAYER_SPRINTING};
+
+    if let Some(player) = entity.player_activity() {
+        LivingActivity {
+            burning: player.burning,
+            sprinting: player.sprinting,
+            mining: player.mining,
+        }
+    } else {
+        let flags = entity.flags();
+        LivingActivity {
+            burning: flags & ENTITY_NONPLAYER_BURNING != 0,
+            sprinting: flags & ENTITY_NONPLAYER_SPRINTING != 0,
+            mining: false,
+        }
+    }
+}
+
 pub enum ConsumeEffect {
     Apply(Vec<PotionEffect>),
     Remove(Vec<String>),
     RemoveTag(String),
     Clear,
     WorldAction,
+}
+
+/// Resolve the actual current registry holders, not just effects that happen
+/// to be on one player. None includes Hosts without mob-effect tag enumeration.
+pub fn removal_tag_values(tag: &str) -> Option<Vec<String>> {
+    moddedmc_api::tags::require()
+        .ok()?
+        .values("mob_effect", tag)
+}
+
+/// Both portable and placed Alchemy use exactly the same remove-effects
+/// selector. A valid empty tag or empty list is not a reason to consume food.
+pub fn removal_applies(
+    rule: &ConsumeEffect,
+    entity: moddedmc_api::entities::Entity<'_>,
+    all: bool,
+) -> Option<bool> {
+    let host = moddedmc_api::effects::require().ok()?;
+    let active = host.active_effects(entity)?;
+    let matches = |ids: &[String]| {
+        let has = |id: &String| active.iter().any(|(_, held)| held == id);
+        !ids.is_empty()
+            && if all {
+                ids.iter().all(has)
+            } else {
+                ids.iter().any(has)
+            }
+    };
+    match rule {
+        ConsumeEffect::Remove(ids) => Some(matches(ids)),
+        ConsumeEffect::RemoveTag(tag) => {
+            if let Some(values) = removal_tag_values(tag) {
+                Some(matches(&values))
+            } else if !all {
+                // On older Hosts membership can still prove "any" exactly.
+                Some(
+                    active
+                        .iter()
+                        .any(|(_, id)| host.status_effect_in_tag(entity, id, tag) == Some(true)),
+                )
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
 }
 
 /// The component comes from the host's effective stack inspection, including

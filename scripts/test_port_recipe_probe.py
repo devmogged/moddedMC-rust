@@ -6,7 +6,10 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from types import SimpleNamespace
+
 import port_recipe_probe as probe
+import port_recipe_shapes as shapes
 
 SHAPED = {
     "type": "minecraft:crafting_shaped", "pattern": [" A", "BA"],
@@ -16,6 +19,41 @@ SHAPED = {
 
 
 class RecipeProbeTest(unittest.TestCase):
+    def test_generated_finisher_selectors_are_post_match_and_exact(self):
+        nxt = shapes.NEXT
+        conditional = [{"type":"sophisticatedcore:item_enabled", "itemRegistryName":"demo:magnet"}]
+        row = {"type":nxt, "neoforge:conditions":conditional, "key":{"D":"#c:plates", "U":"demo:pickup"},
+               "pattern":["DUD"], "result":{"id":"demo:magnet"}}
+        policy = dict(source_sha256="pin", namespace="demo",recipe_namespace="demo-native",
+                      serializers=[nxt],plain_sources=[])
+        def read(recipe, rules=policy):
+            rel = SimpleNamespace(sha256="pin",issues={},data={"demo/recipe/alternate.json":(recipe,None)})
+            return shapes.finisher_rows(rel,rules)
+        self.assertEqual(read(row),[("demo-native:alternate",nxt,["demo:pickup"],"demo:magnet",None)])
+        for wrong in (dict(row,pattern=["UU"]),dict(row,key={"U":"demo:pickup","D":"demo:other"}),
+                      dict(row,result={"id":"demo:magnet","count":2}),dict(row,**{"neoforge:conditions":[]}),
+                      dict(row,**{"neoforge:conditions":[dict(conditional[0],itemRegistryName="demo:other")]})):
+            with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+                read(wrong)
+        with self.assertRaisesRegex(ValueError,"recorded gameplay"):
+            read(row,dict(policy,source_sha256="different"))
+        book={"type":shapes.BOOK,"enchantment":"demo:silk_touch","level":0,"result":{"id":"demo:target"}}
+        out=read(book,dict(policy,serializers=[shapes.BOOK]))
+        self.assertEqual(out[0][-1],("demo:silk_touch",0))
+        with self.assertRaises(ValueError):
+            read(dict(book,level=True),dict(policy,serializers=[shapes.BOOK]))
+        key="demo/recipe/coloring/red_cabinet.json"
+        rel=SimpleNamespace(sha256="pin",issues={},data={key:({"type":shapes.RECOLOR,"ingredient":"#demo:devices",
+                         "color":"red","result":"demo:red_cabinet"},None)})
+        rows=shapes.finisher_rows(rel,dict(policy,recipe_namespace="demo",serializers=[shapes.RECOLOR]))
+        module=shapes.finisher_module(rows).decode()
+        self.assertIn('"#demo:devices"; "red"',module)
+        self.assertNotIn('"blue"',module)
+        # A release's default tint can produce the base id; not every output is <color>_<family>.
+        rel.data[key][0]["result"]="demo:cabinet"
+        rows=shapes.finisher_rows(rel,dict(policy,recipe_namespace="demo",serializers=[shapes.RECOLOR]))
+        self.assertIn('"demo:cabinet", K::Recolor', shapes.finisher_module(rows).decode())
+
     def test_release_slots_alternatives_and_machine_roles(self):
         path = "demo/recipe/sub/item.json"
         self.assertEqual(probe.query(path, SHAPED), (

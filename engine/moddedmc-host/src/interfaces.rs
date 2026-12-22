@@ -166,9 +166,27 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ANVIL_RULES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RULES).cast(),
         (abi::ANVIL_RECIPES, 1) => ptr::from_ref(&crate::anvil::ANVIL_RECIPES).cast(),
         (abi::STACK_INTERACTIONS, 1) => ptr::from_ref(&crate::stack_interactions::TABLE).cast(),
+        (abi::STACK_INTERACTIONS, 2) => {
+            ptr::from_ref(&crate::stack_interactions::archived::TABLE.v2).cast()
+        }
+        (abi::STACK_INTERACTIONS, 3) => {
+            ptr::from_ref(&crate::stack_interactions::archived::TABLE).cast()
+        }
+        (abi::STACK_INTERACTIONS, 4) => {
+            ptr::from_ref(&crate::stack_interactions::archived::BINDING_TABLE).cast()
+        }
+        (abi::STACK_INTERACTIONS, 5) => {
+            ptr::from_ref(&crate::stack_interactions::archived::OBSERVER_TABLE).cast()
+        }
+        (abi::STACK_INTERACTIONS, 6) => {
+            ptr::from_ref(&crate::stack_interactions::archived::SPLIT_TABLE).cast()
+        }
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
         (abi::STORED_ITEM_PLACEMENT, 1) => {
             ptr::from_ref(&crate::interaction::stored_placement::TABLE).cast()
+        }
+        (abi::HELD_FACE_PATTERN, 1) => {
+            ptr::from_ref(&crate::interaction::face_pattern::TABLE).cast()
         }
         (abi::BLOCK_REPLACEMENT_SELECTION, 1) => {
             ptr::from_ref(&crate::interaction::BLOCK_REPLACEMENT_SELECTION).cast()
@@ -218,6 +236,12 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 6) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V6).cast()
         }
+        (abi::MULTI_ENTITY_CAS, 9) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V9).cast()
+        }
+        (abi::MULTI_ENTITY_CAS, 8) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V8).cast()
+        }
         (abi::MULTI_ENTITY_CAS, 7) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V7).cast()
         }
@@ -226,6 +250,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::ADMITTED_CELL_PLACEMENT, 2) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::ADMITTED_CELL_PLACEMENT_V2)
+                .cast()
+        }
+        (abi::ADMITTED_CELL_PLACEMENT, 3) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::ADMITTED_CELL_PLACEMENT_V3)
                 .cast()
         }
         (abi::ACTOR_HOPPER, 2) => {
@@ -253,17 +281,31 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTENT_INVENTORY_TRANSFER, 2) => {
             ptr::from_ref(&crate::containers::CONTENT_INVENTORY_TRANSFER).cast()
         }
+        (abi::JUKEBOX_RECORDS, 1) => ptr::from_ref(&crate::containers::jukebox::INTERFACE).cast(),
         (abi::NATIVE_INVENTORY_TRANSFER, 1) => ptr::from_ref(
+            &crate::containers::mixed::NATIVE_INVENTORY_TRANSFER
+                .base
+                .base
+                .base,
+        )
+        .cast(),
+        (abi::NATIVE_INVENTORY_TRANSFER, 2) => ptr::from_ref(
             &crate::containers::mixed::NATIVE_INVENTORY_TRANSFER
                 .base
                 .base,
         )
         .cast(),
-        (abi::NATIVE_INVENTORY_TRANSFER, 2) => {
+        (abi::NATIVE_INVENTORY_TRANSFER, 3) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER.base).cast()
         }
-        (abi::NATIVE_INVENTORY_TRANSFER, 3) => {
+        (abi::NATIVE_INVENTORY_TRANSFER, 4) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 5) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V5).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 6) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V6).cast()
         }
         (abi::NATIVE_CONTAINER_DEPOSIT, 1) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_DEPOSIT).cast()
@@ -280,11 +322,18 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_CONTAINER_WITHDRAW, 4) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_WITHDRAW_V4).cast()
         }
+        (abi::GUARDED_ARCHIVE_TRANSFER, 2) => {
+            ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER_V2).cast()
+        }
         (abi::GUARDED_ARCHIVE_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER).cast()
         }
         (abi::GUARDED_ITEM_DEBIT, 1) => {
             ptr::from_ref(&crate::containers::GUARDED_ITEM_DEBIT).cast()
+        }
+        (abi::MIXED_ITEM_BATCH, 1) => ptr::from_ref(&crate::containers::mixed::batch::TABLE).cast(),
+        (abi::MIXED_ITEM_BATCH, 2) => {
+            ptr::from_ref(&crate::containers::mixed::batch::TABLE_V2).cast()
         }
         (abi::MIXED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::MIXED_ITEM_TRANSFER).cast()
@@ -297,6 +346,15 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::MIXED_ITEM_TRANSFER, 4) => {
             ptr::from_ref(&crate::containers::mixed::adjacent::TRANSFER).cast()
+        }
+        (abi::MIXED_ITEM_TRANSFER, 5) => {
+            ptr::from_ref(&crate::containers::mixed::adjacent::ARCHIVE_TRANSFER).cast()
+        }
+        (abi::ARCHIVE_BUCKET, 1) => {
+            ptr::from_ref(&crate::fluid_world::archive_bucket::TABLE).cast()
+        }
+        (abi::MIXED_FLUID_TRANSFER, 5) => {
+            ptr::from_ref(&crate::fluid_world::MACHINE_SOURCE_PLACEMENT).cast()
         }
         (abi::MIXED_FLUID_TRANSFER, 4) => {
             ptr::from_ref(&crate::fluid_world::SOURCE_PLACEMENT).cast()
@@ -395,6 +453,8 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::ENERGY_WORLD, 1) => ptr::from_ref(&crate::energy_world::ENERGY_WORLD).cast(),
         (abi::FLUID_WORLD, 1) => ptr::from_ref(&crate::fluid_world::FLUID_WORLD).cast(),
+        (abi::FLUID_REACTIONS, 1) => ptr::from_ref(&crate::content::FLUID_REACTIONS.base).cast(),
+        (abi::FLUID_REACTIONS, 2) => ptr::from_ref(&crate::content::FLUID_REACTIONS).cast(),
         (abi::BOAT_PHYSICS, 1) => ptr::from_ref(&crate::boat_physics::BOAT_PHYSICS).cast(),
         (moddedmc_api::services::fluid_handlers::NAME, 1) => {
             ptr::from_ref(&crate::fluid_world::FLUID_HANDLERS).cast()
@@ -503,11 +563,26 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MANAGED_RECIPE_TRANSFER, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::transfer::TABLE).cast()
         }
+        (abi::NATIVE_SCREEN_SEARCH, 4) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::PREVIEW_TABLE).cast()
+        }
+        (abi::NATIVE_SCREEN_SEARCH, 3) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::INSERT_TABLE).cast()
+        }
+        (abi::NATIVE_SCREEN_SEARCH, 2) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::WHEEL_TABLE).cast()
+        }
         (abi::NATIVE_SCREEN_SEARCH, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::SEARCH_TABLE).cast()
         }
+        (abi::NATIVE_SCREEN_TEXT, 2) => {
+            ptr::from_ref(&crate::inventory_menu::NATIVE_SCREEN_TEXT_PREVIEW).cast()
+        }
         (abi::NATIVE_SCREEN_TEXT, 1) => {
             ptr::from_ref(&crate::inventory_menu::NATIVE_SCREEN_TEXT).cast()
+        }
+        (abi::NATIVE_SCREEN, 3) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::TREE_TABLE).cast()
         }
         (abi::NATIVE_SCREEN, 2) => {
             ptr::from_ref(&crate::inventory_menu::presentation::TEXTURED_TABLE).cast()
@@ -667,6 +742,12 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_DROPS, 1) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS).cast(),
         (abi::ARCHIVE_DROPS, 2) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V2).cast(),
         (abi::ARCHIVE_DROPS, 3) => ptr::from_ref(&crate::block_output::ARCHIVE_DROPS_V3).cast(),
+        (abi::PLAYER_BREAK_SPLIT, 1) => {
+            ptr::from_ref(&crate::block_output::player_split::TABLE).cast()
+        }
+        (abi::NON_PLAYER_BREAK_SPLIT, 1) => {
+            ptr::from_ref(&crate::block_output::secondary::TABLE).cast()
+        }
         (abi::BLOCK_BREAK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::BREAK_OUTPUT).cast(),
         (abi::BLOCK_OUTPUT, 1) => ptr::from_ref(&crate::block_output::TABLE).cast(),
         (abi::ACTOR_TRANSACTION, 1) => {
@@ -717,6 +798,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::PLACED_CONSUMABLE, 2) => {
             ptr::from_ref(&crate::interaction::PLACED_CONSUMABLE_V2).cast()
         }
+        (abi::PLACED_CONSUMABLE, 3) => {
+            ptr::from_ref(&crate::interaction::PLACED_CONSUMABLE_V3).cast()
+        }
         (abi::STUCK_MOVEMENT, 1) => ptr::from_ref(&crate::content::STUCK_MOVEMENT).cast(),
         (abi::PLAYER_EXPERIENCE, 1) => ptr::from_ref(&crate::interaction::PLAYER_EXPERIENCE).cast(),
         (abi::WORLD, 1) => ptr::from_ref(&WORLD).cast(),
@@ -760,6 +844,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::WORLDGEN_PROCEDURAL_STRUCTURES, 1 | 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worldgen_procedural_structures::TABLE).cast()
+        }
+        (abi::WORLDGEN_PREPARED_FLOORS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worldgen_procedural_structures::PREPARED).cast()
         }
         (abi::WORLDGEN_STRUCTURE_TERRAIN, 1) => {
             ptr::from_ref(&crate::worldgen_procedural_structures::TERRAIN).cast()

@@ -158,6 +158,17 @@ pub(crate) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
     if from_station != wrench {
         return None;
     }
+    show_controls(context, controller)
+}
+
+/// The station has already matched its registered state and linked rail target.
+/// Reuse the same player- and incarnation-bound controls as its wrench.
+pub(crate) fn open_station(context: &UseBlock<'_>) -> Option<BlockUseResult> {
+    show_controls(context, CONTROLLERS[0].to_owned())
+}
+
+fn show_controls(context: &UseBlock<'_>, controller: String) -> Option<BlockUseResult> {
+    let from_station = controller == CONTROLLERS[0];
     let Some(entity) = context.player.filter(|player| player.may_build()) else {
         return Some(BlockUseResult::Fail);
     };
@@ -232,7 +243,14 @@ pub(crate) fn use_block(context: &UseBlock<'_>) -> Option<BlockUseResult> {
         );
     }
     player.show_menu(&Menu {
-        title: "Door Control".into(),
+        title: if from_station
+            && crate::trains::station::assembly_mode(context.world, context.position) == Some(true)
+        {
+            "Train Assembly"
+        } else {
+            "Door Control"
+        }
+        .into(),
         body: format!("Current setting: {}", current.label()),
         buttons,
     });

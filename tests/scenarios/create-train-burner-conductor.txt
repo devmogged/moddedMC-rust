@@ -1,0 +1,62 @@
+# A real fuelled Blaze Burner can conduct without a passenger; it keeps its fuel while mounted.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+cmd setblock 2451 100 2451 minecraft:stone
+cmd setblock 2453 100 2451 minecraft:stone
+cmd gamemode survival tester
+cmd setblock 2451 101 2449 minecraft:oak_planks
+cmd setblock 2452 101 2449 minecraft:oak_planks
+cmd setblock 2451 102 2449 create:blaze_burner[blaze=smouldering,facing=east]
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd item replace entity tester weapon.mainhand with minecraft:coal
+bot use 2451 102 2449 south
+await-cmd 8 No items were found && clear tester minecraft:coal 0
+await-cmd 8 paid_burner_heated$ && execute if block 2451 102 2449 create:blaze_burner[blaze=kindled] run say paid_burner_heated
+await-cmd 8 block data: (1600|15[0-9]{2})$ && data get block 2451 102 2449 burnTimeRemaining
+steps create-train-assemble-rear-cab
+steps create-train-rear-service
+await-cmd 30 ^Back Bay targets 2454 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2453 100 2450
+await-cmd 8 ^Track Station targets 2449 100 2449 Connected at [0-9.]+/[0-9.]+$ && station 2451 100 2450
+# Keep the paid conductor mounted for more ticks than the allowed stationary window.
+cmd tick freeze
+await 8 The game is frozen
+cmd tick sprint 400t
+await 15 \[bot\].*commands.tick.sprint.report
+cmd tick unfreeze
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 10 ^Back Bay targets 2454 100 2449 Connected .* Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2453 100 2450
+cmd tp tester 2453.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2453\.5.*2451\.5
+bot hotbar 7
+bot input sneak
+wait 0.5
+bot use 2453 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+bot hotbar 8
+bot input sneak
+wait 0.4
+bot use 2453 100 2450
+bot input none
+await-cmd 10 powered_burner_restored$ && execute if block 2454 102 2449 create:blaze_burner[blaze=kindled] if data block 2454 102 2449 {fuelLevel:1b} run say powered_burner_restored
+await-cmd 8 block data: 15[0-9]{2}$ && data get block 2454 102 2449 burnTimeRemaining
+cmd tick freeze
+await 8 The game is frozen
+cmd tick sprint 1250t
+await 20 \[bot\].*commands.tick.sprint.report
+await-cmd 12 block data: [23][0-9]{2}$ && data get block 2454 102 2449 burnTimeRemaining
+cmd tick sprint 350t
+await 15 \[bot\].*commands.tick.sprint.report
+await-cmd 8 stationary_fuel_consumed$ && execute if block 2454 102 2449 create:blaze_burner[blaze=smouldering] if data block 2454 102 2449 {burnTimeRemaining:0} run say stationary_fuel_consumed
+cmd tick unfreeze
+await-cmd 8 Found 1 matching item\(s\) on player tester$ && clear tester create:schedule 0
+bot quit
+stop
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:

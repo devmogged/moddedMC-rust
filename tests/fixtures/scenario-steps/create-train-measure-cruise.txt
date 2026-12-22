@@ -1,0 +1,7 @@
+# Record the native bogey position and advance five ticks, without touching the train.
+cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos
+cmd execute at @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] run summon minecraft:marker ~ ~ ~ {Tags:["real_cruise_start"]}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,tag=real_cruise_start]
+cmd tick sprint 5t
+await 12 \[bot\].*commands.tick.sprint.report
+cmd data get entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}},sort=nearest,limit=1] Pos

@@ -1,0 +1,16 @@
+{
+  "device_slots": {
+    "HOLD": {
+      "entry": [
+        "com/talhanation/smallships/world/inventory/ShipContainerMenu",
+        "<init>",
+        "(Lnet/minecraft/world/inventory/MenuType;ILnet/minecraft/world/entity/player/Inventory;Lcom/talhanation/smallships/world/entity/ship/ContainerShip;)V"
+      ],
+      "page_data": [
+        "containerData",
+        "com/talhanation/smallships/world/entity/ship/ContainerShip"
+      ],
+      "classes": []
+    }
+  }
+}

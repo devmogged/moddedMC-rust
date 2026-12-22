@@ -1,0 +1,56 @@
+# A real Survival Quill owns its two clicked corners; sneak-use clears the selection.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 370.5 102 374.5 0 40
+await-cmd 20 ^Test passed$ && execute if loaded 368 99 371 if loaded 378 107 380
+cmd fill 368 99 371 378 99 380 minecraft:stone
+cmd fill 368 100 371 378 106 380 minecraft:air
+cmd setblock 371 100 376 minecraft:oak_planks
+cmd setblock 373 100 376 minecraft:polished_andesite
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill[minecraft:custom_data={PaidQuill:73}]
+await 8 Replaced a slot on tester with \[Schematic And Quill\]
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp tester 373.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*373\.5.*373\.5
+bot use 373 100 376 north
+await 8 Second position set\.
+bot input sneak
+bot use 373 100 376 north
+await 8 Removed selection\.
+bot input none
+bot use 373 100 376 north
+await 8 First position set\.
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{PaidQuill:73}}}] unless data entity tester Inventory[{id:"create:schematic"}]
+# Choose the other corner in reverse order, then take the ordinary dialog's instant conversion.
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot use 371 100 376 north
+await 8 Second position set\.
+bot use 371 100 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",Bounds:[3,1,1],Deployed:0b}}}}]
+bot click-replay
+cmd tp tester 375.5 100 375.5 0 30
+await 8 \[bot\] teleported to .*375\.5.*375\.5
+bot look-at 375.5 99.99 378.5
+wait 0.3
+bot use 375 99 378 up
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",Bounds:[3,1,1],Deployed:1b,Anchor:[374,100,378]}}}}] if block 374 100 378 minecraft:air if block 376 100 378 minecraft:air
+bot quit
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"My Schematic",Bounds:[3,1,1],Deployed:1b,Anchor:[374,100,378]}}}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

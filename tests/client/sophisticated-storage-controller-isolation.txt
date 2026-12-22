@@ -1,0 +1,78 @@
+# Separate real Survival Controller placements share a wall of storage without sharing stock.
+seed 2091
+area -6 145 -6 12 158 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
+cmd fill -6 149 -6 12 155 6 minecraft:air
+cmd setblock 1 149 0 sophisticatedstorage:barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={Workshop:733}] 7
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen
+client-step 16 slot_click {"slot":0,"button":1,"mode":"swap"}
+client close_screen
+cmd execute if data block 1 149 0 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Workshop:733}}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:controller 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,148.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
+client-step 16 use {"ticks":1}
+cmd execute if block 0 149 0 sophisticatedstorage:controller if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:controller",count:1}]
+expect ^Test passed$
+cmd setblock 3 149 0 sophisticatedstorage:chest[facing=north,type=single,waterlogged=false]
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[2.5,148.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,148,0]}
+client-step 16 use {"ticks":1}
+cmd execute if block 2 149 0 sophisticatedstorage:controller unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot[minecraft:custom_data={Workshop:744}] 5
+client hotbar_select {"slot":8}
+client look_at {"pos":[3.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
+client-step 16 use {"ticks":1}
+client read_screen
+client-step 16 slot_click {"slot":0,"button":1,"mode":"swap"}
+client close_screen
+cmd execute if data block 3 149 0 Items[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{Workshop:744}}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={Workshop:733}] 4
+client hotbar_select {"slot":1}
+client look_at {"pos":[2.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,0]}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{Workshop:733}}}] if data block 1 149 0 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Workshop:733}}}] if data block 3 149 0 Items[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{Workshop:744}}}] unless data block 3 149 0 Items[{id:"minecraft:diamond"}]
+expect ^Test passed$
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":30}
+client look_at {"pos":[0.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}] if data block 1 149 0 Items[{id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{Workshop:733}}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[2.5,149,-2.5],"yaw":0,"pitch":30}
+cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={Workshop:733}] 2
+client hotbar_select {"slot":1}
+client look_at {"pos":[2.5,149.5,0.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,149,0]}
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{Workshop:733}}}] if data block 1 149 0 Items[{id:"minecraft:diamond",count:11,components:{"minecraft:custom_data":{Workshop:733}}}] if data block 3 149 0 Items[{id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{Workshop:744}}}] unless data block 3 149 0 Items[{id:"minecraft:diamond"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

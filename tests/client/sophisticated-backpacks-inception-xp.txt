@@ -1,0 +1,124 @@
+# A stock visitor pays and withdraws XP in the physical child of another player's camp backpack.
+seed 2091
+area 1 148 0 12 156 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 156 12 minecraft:air
+cmd setworldspawn 5 150 8
+bot join Builder
+cmd tp Builder 6.5 150 8.5 180 30
+bot Builder await-teleport
+cmd gamemode survival Builder
+cmd item replace entity Builder hotbar.0 with sophisticatedbackpacks:gold_backpack
+cmd item replace entity Builder hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampParent:5}]
+cmd item replace entity Builder hotbar.2 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity Builder hotbar.3 with minecraft:diamond[minecraft:custom_data={CampChild:3}] 3
+bot Builder hotbar 0
+bot Builder use-item main
+tick 20
+bot Builder inventory-click 49 left
+tick 14
+bot Builder inventory-click 82 shift-left
+tick 14
+bot Builder inventory-click 45 left
+tick 14
+bot Builder inventory-click 83 shift-left
+tick 14
+bot Builder inventory-click 47 left
+tick 14
+bot Builder inventory-click 0 left
+tick 14
+bot Builder inventory-click 84 shift-left
+tick 14
+bot Builder expect slot 0 minecraft:diamond 3
+bot Builder inventory-close
+tick 12
+bot Builder input sneak
+bot Builder place 5 149 6 up
+tick 15
+bot Builder input none
+cmd execute if block 5 150 6 sophisticatedbackpacks:gold_backpack_block unless data entity Builder Inventory[{id:"sophisticatedbackpacks:gold_backpack"}]
+expect ^Test passed$
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd tp TestClient 5.5 150 8.5 180 25
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.15}
+cmd item replace entity TestClient inventory.16 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={CampXp:541}]
+cmd item replace entity TestClient inventory.17 with sophisticatedbackpacks:xp_pump_upgrade[minecraft:custom_data={CampXp:542}]
+cmd experience set TestClient 4 levels
+cmd experience set TestClient 3 points
+cmd experience set Builder 3 levels
+cmd experience set Builder 2 points
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client-step 18 slot_click {"slot":47,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":70,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":71,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/11/item","equals":"minecraft:experience_bottle"}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:xp_pump_upgrade"}] run say CHILD_XP_STOCK_PAID
+expect \bCHILD_XP_STOCK_PAID$
+client-step 18 slot_click {"slot":11,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/29/item","equals":"minecraft:hopper"}
+client-step 18 slot_click {"slot":29,"button":0}
+tick 32
+cmd experience query TestClient levels
+expect TestClient has 0 experience levels
+cmd experience query TestClient points
+expect TestClient has 0 experience points
+cmd experience query Builder levels
+expect Builder has 3 experience levels
+cmd experience query Builder points
+expect Builder has 2 experience points
+client close_screen
+client disconnect
+restart
+client join
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 5.5 150 8.5 180 25
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.15}
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client-step 20 use {"ticks":1}
+client-step 18 slot_click {"slot":47,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":11,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/34/item","equals":"minecraft:chest"}
+client-step 18 slot_click {"slot":34,"button":0}
+tick 32
+cmd experience query TestClient levels
+expect TestClient has 4 experience levels
+cmd experience query TestClient points
+expect TestClient has 3 experience points
+client-step 18 slot_click {"slot":34,"button":0}
+tick 25
+cmd experience query TestClient levels
+expect TestClient has 4 experience levels
+cmd experience query TestClient points
+expect TestClient has 3 experience points
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop

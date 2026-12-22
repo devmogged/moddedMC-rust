@@ -1,0 +1,60 @@
+# Exact 2.0.2 Tower template supplied only to the local pack. Spawn and
+# track the real room occupant before staging the player's clear melee reach.
+seed 12345
+area -2672 -10 -1296 -2609 32 -1249
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:licowitch_tower
+expect alexscaves:licowitch_tower is at \[-2640, ~, -1280\]
+cmd forceload add -2672 -1296 -2609 -1249
+cmd setworldspawn -2622 14 -1267
+cmd fill -2625 13 -1271 -2618 19 -1262 minecraft:glass hollow
+cmd execute if block -2651 9 -1263 minecraft:barrel[facing=east] if block -2648 20 -1265 minecraft:chest[facing=east]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient -2621.5 14 -1266.5 90 0
+client wait_position {"pos":[-2621.5,14,-1266.5],"tolerance":0.2}
+client wait_chunks
+cmd effect give TestClient minecraft:night_vision 180 0 true
+cmd execute unless entity @e[type=alexscaves:licowitch]
+expect ^Test passed$
+cmd gamerule minecraft:spawn_mobs true
+tick 2200
+cmd gamerule minecraft:spawn_mobs false
+cmd execute at TestClient run tag @e[type=alexscaves:licowitch,x=-2662,y=3,z=-1280,dx=22,dy=17,dz=27,sort=nearest,limit=1] add wild_tower_licowitch
+cmd execute if entity @e[type=alexscaves:licowitch,tag=wild_tower_licowitch]
+expect ^Test passed\. Count: 1$
+# Staging a stable encounter from the already-born entity does not create it
+# or modify the correct kind, health or released damage sounds.
+cmd data merge entity @e[tag=wild_tower_licowitch,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd execute at @e[tag=wild_tower_licowitch,limit=1] run fill ~1 ~ ~-1 ~3 ~2 ~1 minecraft:air
+cmd execute at @e[tag=wild_tower_licowitch,limit=1] run setblock ~2 ~-1 ~ minecraft:stone
+cmd execute at @e[tag=wild_tower_licowitch,limit=1] run tp TestClient ~2.3 ~ ~ 90 14
+client wait_chunks
+client-step 20 wait_ticks {"ticks":15}
+cmd item replace entity TestClient hotbar.0 with minecraft:stone_sword
+client hotbar_select {"slot":0}
+client-step 27 wait_ticks {"ticks":24}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 5 attack {"ticks":1}
+cmd data get entity @e[tag=wild_tower_licowitch,limit=1] Health
+expect following entity data: 35(?:\.0)?f$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:stone_sword",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:licowitch_hurt","since_tick":0}
+client screenshot {"name":"wild-licowitch-in-its-native-tower"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if entity @e[type=alexscaves:licowitch,tag=wild_tower_licowitch] if block -2651 9 -1263 minecraft:barrel[facing=east] if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

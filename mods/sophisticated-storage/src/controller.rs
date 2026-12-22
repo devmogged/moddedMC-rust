@@ -1,3 +1,5 @@
+pub(crate) mod automatic;
+
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{LazyLock, Mutex},
@@ -7,7 +9,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::ENTITY_SNEAKING,
-    content::{Block, BlockMaterial, Content, State, World, WorldExtension},
+    content::{Block, BlockMaterial, Content, EntitySnapshot, State, World, WorldExtension},
     entities::{self, EntitiesExtension},
     interaction::{BlockUseResult, UseBlock},
     multi_entity_cas,
@@ -107,7 +109,15 @@ fn neighbors(center: Pos) -> impl Iterator<Item = (Pos, bool)> {
 }
 
 pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
-    // shortcut: adjacent storage has one controller per network until automatic ownership is persisted.
+    walk_network(world, origin, saved, |_, _| {})
+}
+
+fn walk_network(
+    world: World<'_>,
+    origin: Pos,
+    saved: &[u8],
+    mut visit: impl FnMut(Pos, &EntitySnapshot),
+) -> Vec<Pos> {
     let mut seen = HashSet::from([origin]);
     let mut queue = neighbors(origin).collect::<VecDeque<_>>();
     queue.extend(links::seeds(world, origin, saved));
@@ -119,16 +129,25 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
         let Some(snapshot) = world.entity_snapshot(pos) else {
             continue;
         };
+        if !automatic::admits(world, &snapshot.nbt, origin) {
+            continue;
+        }
         if connectors::is_connector(snapshot.state) {
+            visit(pos, &snapshot);
             if walk {
                 queue.extend(neighbors(pos));
             }
+            continue;
+        }
+        if crate::storage_io::is_port(snapshot.state) {
+            visit(pos, &snapshot);
             continue;
         }
         if crate::tanks::is_state(snapshot.state) {
             if !crate::packing::is_packed_bytes(&snapshot.nbt) {
                 let bound = links::controller_of(&snapshot.nbt);
                 if bound.is_none_or(|root| root == origin) {
+                    visit(pos, &snapshot);
                     stores.push(pos);
                     if walk && bound.is_none() {
                         queue.extend(neighbors(pos));
@@ -141,8 +160,18 @@ pub(crate) fn network(world: World<'_>, origin: Pos, saved: &[u8]) -> Vec<Pos> {
             continue;
         };
         let current_link = links::controller_of(&container.snapshot.nbt);
-        if current_link.is_some_and(|root| root != origin) {
+        if current_link.is_some_and(|root| root != origin)
+            || !automatic::admits(world, &container.snapshot.nbt, origin)
+            || container
+                .other
+                .as_ref()
+                .is_some_and(|(_, cell)| !automatic::admits(world, &cell.nbt, origin))
+        {
             continue;
+        }
+        visit(container.position, &container.snapshot);
+        if let Some((position, snapshot)) = &container.other {
+            visit(*position, snapshot);
         }
         let other = if pos != container.position {
             Some(container.position)
@@ -183,6 +212,9 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> BlockUseResult {
                 return crate::barrel_material_brush::apply(event, &snapshot, true)
                     .or(Some(BlockUseResult::Pass));
             }
+        }
+        if let Some(result) = crate::tiers::controller(event, &snapshot) {
+            return Some(result);
         }
         if let Some(result) = crate::paintbrush::apply_network(event, &snapshot) {
             return Some(result);
@@ -283,7 +315,20 @@ fn deposit(
             let mut reused = cached.is_some();
             let mut next = cached.or_else(|| load_offer(world, position, &stack));
             while let Some((container, mut inventory)) = next {
-                if !eligible(&inventory, item, &offered, route) {
+                let known = eligible(&inventory, item, &offered, route);
+                let projected_stock = !known
+                    && matches!(route, Route::ExactStock | Route::ItemStock)
+                    && crate::compression::has_mode(inventory.entity_data())
+                    && crate::compression::has_projected_stock(
+                        world,
+                        &inventory,
+                        crate::stack_upgrades::base_limit(
+                            container.storage,
+                            inventory.entity_data(),
+                        ),
+                        &stack,
+                    );
+                if !known && !projected_stock {
                     if route != Route::ItemMemory {
                         pending.push((position, (container, inventory)));
                     }
@@ -294,9 +339,15 @@ fn deposit(
                     next = load_offer(world, position, &stack);
                     continue;
                 }
-                let Some((target, replacement, stored)) =
-                    plan(&container, &mut inventory, stacks, &stack, &offered, route)
-                else {
+                let Some((target, replacement, stored)) = plan(
+                    world,
+                    &container,
+                    &mut inventory,
+                    stacks,
+                    &stack,
+                    &offered,
+                    route,
+                ) else {
                     if route != Route::ItemMemory {
                         pending.push((position, (container, inventory)));
                     }
@@ -321,15 +372,26 @@ fn deposit(
                     inventory,
                     target,
                     |inventory| {
-                        container.commit_with(inventory, |participants| {
-                            tx.compare_player(
+                        if let Some(bank) = container.shared_bank() {
+                            bank.commit_controller_deposit(
                                 world,
                                 player,
+                                &container,
+                                inventory,
                                 std::slice::from_ref(&edit),
-                                participants,
-                                None,
                             )
-                        })
+                            .unwrap_or(false)
+                        } else {
+                            container.commit_with(inventory, |participants| {
+                                tx.compare_player(
+                                    world,
+                                    player,
+                                    std::slice::from_ref(&edit),
+                                    participants,
+                                    None,
+                                )
+                            })
+                        }
                     },
                 )? {
                     return None;
@@ -355,12 +417,15 @@ fn load_offer(
     stack: &[u8],
 ) -> Option<(Container, crate::inventory::Inventory)> {
     let container = Container::load(world, position)?;
-    if crate::compression::blocks_fallback(&container.snapshot.nbt)
-        || !shulkers::accepts(container.storage, stack)
-    {
+    if !shulkers::accepts(container.storage, stack) {
         return None;
     }
     let inventory = container.inventory()?;
+    if crate::compression::has_mode(inventory.entity_data())
+        && !crate::compression::admits_view(&container, &inventory)
+    {
+        return None;
+    }
     filters::allows(&inventory, stack, Transfer::Input).then_some((container, inventory))
 }
 
@@ -381,6 +446,7 @@ fn eligible(
 }
 
 fn plan(
+    world: World<'_>,
     container: &Container,
     inventory: &mut crate::inventory::Inventory,
     stacks: ItemStacks,
@@ -390,8 +456,18 @@ fn plan(
 ) -> Option<(usize, Vec<u8>, bool)> {
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
+    let compressed = crate::compression::has_mode(inventory.entity_data());
+    if compressed
+        && let Some((slot, remainder)) =
+            crate::compression::quote_controller_offer(world, inventory, base_limit, stack)
+    {
+        return Some((slot, remainder, true));
+    }
     let limit = stack_limit(base_limit, stack, info.max_count);
     let (target, remaining, stored) = (0..container.slots()).find_map(|target| {
+        if compressed && crate::compression::protected(inventory.entity_data(), target) {
+            return None;
+        }
         let existing_only = match route {
             Route::ExactStock => true,
             Route::ItemStock => false,

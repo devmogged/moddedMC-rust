@@ -18,12 +18,20 @@ use crate::{
     inventory::{Compound, Inventory},
 };
 
-const TAPE: &[(&str, &str, i32)] = &[
-    ("sophisticatedstorage:packing_tape", "Packing Tape", 8),
+use crate::release_tool_properties as released;
+
+const TAPE: &[(&str, &str, i32, bool)] = &[
+    (
+        "sophisticatedstorage:packing_tape",
+        "Packing Tape",
+        released::PACKING_TAPE as i32,
+        released::PACKING_TAPE_FOIL,
+    ),
     (
         "sophisticatedstorage:super_packing_tape",
         "Super Packing Tape",
-        32,
+        released::SUPER_PACKING_TAPE as i32,
+        released::SUPER_PACKING_TAPE_FOIL,
     ),
 ];
 pub(crate) const PACKED: &str = "packed";
@@ -44,13 +52,13 @@ pub(crate) fn require(interaction: Interaction) -> Result<(), InterfaceUnavailab
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let defaults = items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for &(id, display_name, durability) in TAPE {
+    for &(id, display_name, durability, foil) in TAPE {
         let mut components = Compound::from([
             ("minecraft:max_stack_size".into(), Value::Int(1)),
             ("minecraft:max_damage".into(), Value::Int(durability)),
             ("minecraft:damage".into(), Value::Int(0)),
         ]);
-        if durability == 32 {
+        if foil {
             components.insert(
                 "minecraft:enchantment_glint_override".into(),
                 Value::Byte(1),
@@ -113,8 +121,6 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             "sophisticatedstorage:iron_chest_from_copper_chest",
             "sophisticatedstorage:iron_shulker_box_from_copper_shulker_box",
             "sophisticatedstorage:iron_tank_from_copper_tank",
-            crate::filters::ADVANCED_FILTER,
-            crate::compacting::ADVANCED,
         ])
         .collect::<Vec<_>>();
     let limited_iron_conversions = [1, 2, 3, 4].map(|size| {
@@ -133,7 +139,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     recipes.extend_from_slice(crate::group_packing::DOUBLE_RECIPES);
     if crate::general_config::drop_packed() {
         let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-        for &(id, _, _) in TAPE {
+        for &(id, _, _, _) in TAPE {
             let name = id
                 .strip_prefix("sophisticatedstorage:")
                 .ok_or(RegistrationError::InvalidDefinition)?;
@@ -255,6 +261,53 @@ pub(crate) fn pack(
     Some(result)
 }
 
+/// Packing a Chest is a physical action on its real cells, not a click in the
+/// virtual Compression menu. Refuse unknown pairs and invalid saved layouts
+/// before spending tape on either half.
+pub(crate) fn pack_chest(
+    event: &UseBlock<'_>,
+    storage: &Storage,
+    clicked: &EntitySnapshot,
+) -> Option<BlockUseResult> {
+    if storage.family != Family::Chest || !event.with_item || !event.main_hand {
+        return None;
+    }
+    let held = crate::inventory::decode_stack(&event.stack.read()?)?;
+    let id = crate::filters::item_id(&held)?;
+    if !TAPE.iter().any(|(tape, _, _, _)| *tape == id) {
+        return None;
+    }
+    let permitted = event.player.is_some_and(|actor| {
+        actor.may_build()
+            && actor
+                .as_player()
+                .is_some_and(|p| crate::within_storage_reach(&p, event.position))
+    });
+    let result = || {
+        if !permitted || clicked.state != event.state {
+            return None;
+        }
+        let container = Container::from_snapshot(event.world, event.position, clicked.clone())?;
+        let double = crate::double_chests::is_double(clicked.state);
+        if double != container.other.is_some() || container.shared_bank().is_some() {
+            return None;
+        }
+        if crate::compression::blocks_fallback(container.data())
+            && !crate::compression::admits_view(&container, &container.inventory()?)
+        {
+            return None;
+        }
+        if double {
+            crate::group_packing::seal(event, clicked)
+        } else {
+            let result = pack(event, storage, clicked)?;
+            crate::upgrade_visual::refresh(event.world, event.position);
+            Some(result)
+        }
+    };
+    Some(result().unwrap_or(BlockUseResult::Fail))
+}
+
 pub(crate) fn disabled_wood_tape(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     if !crate::general_config::drop_packed() || !event.with_item {
         return None;
@@ -262,7 +315,7 @@ pub(crate) fn disabled_wood_tape(event: &UseBlock<'_>) -> Option<BlockUseResult>
     let hand = event.stack.read()?;
     let stack = crate::inventory::decode_stack(&hand)?;
     let id = crate::filters::item_id(&stack)?;
-    TAPE.iter().any(|(tape, _, _)| *tape == id).then(|| {
+    TAPE.iter().any(|(tape, _, _, _)| *tape == id).then(|| {
         event.action_bar("Packing Tape is disabled when automatic packed drops are enabled.");
         BlockUseResult::Fail
     })
@@ -281,7 +334,7 @@ pub(crate) fn seal(
     let Value::String(item) = stack.get("id")? else {
         return None;
     };
-    let &(_, _, durability) = TAPE.iter().find(|(id, _, _)| item == id)?;
+    let &(_, _, durability, _) = TAPE.iter().find(|(id, _, _, _)| item == id)?;
     let success = || {
         let mut entity: Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
         if is_packed(&entity) || snapshot.state != event.state || !can_pack() {
@@ -307,7 +360,7 @@ pub(crate) fn tape_remainder(bytes: &[u8], double_chest: bool) -> Option<Vec<u8>
     let Value::String(id) = stack.get("id")? else {
         return None;
     };
-    let &(_, _, durability) = TAPE.iter().find(|(item, _, _)| id == item)?;
+    let &(_, _, durability, _) = TAPE.iter().find(|(item, _, _, _)| id == item)?;
     wear_tape(stack, durability, double_chest)
 }
 

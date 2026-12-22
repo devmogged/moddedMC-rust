@@ -1,0 +1,414 @@
+//! Native 26.3 saved-stack templates for the Create-family ProcessingOutput codec.
+//! Chance, counts, fluid results, recipe admission and host registry validation remain with the port.
+use fastnbt::Value as Nbt;
+use serde_json::Value as Json;
+use std::collections::HashMap;
+
+pub type ItemTemplate = HashMap<String, Nbt>;
+
+/// Read/plan the one-item withdrawal exposed by a released machine handler.
+/// Its owner still commits the selected bank and actual destination together.
+pub struct MachineOutput(pub std::ops::Range<usize>);
+
+pub trait MachineStack {
+    fn fields(&self) -> Option<&ItemTemplate>;
+    fn from_fields(fields: ItemTemplate) -> Self;
+}
+impl MachineStack for ItemTemplate {
+    fn fields(&self) -> Option<&ItemTemplate> {
+        Some(self)
+    }
+    fn from_fields(fields: ItemTemplate) -> Self {
+        fields
+    }
+}
+impl MachineStack for Nbt {
+    fn fields(&self) -> Option<&ItemTemplate> {
+        if let Nbt::Compound(f) = self {
+            Some(f)
+        } else {
+            None
+        }
+    }
+    fn from_fields(fields: ItemTemplate) -> Self {
+        Nbt::Compound(fields)
+    }
+}
+
+pub struct OutputProposal<T> {
+    pub item: Vec<u8>,
+    /// Probes never debit. A paid last item yields Some((index, None)).
+    pub debit: Option<(usize, Option<T>)>,
+}
+
+impl MachineOutput {
+    /// Includes refused input indices of a CombinedInvWrapper; this keeps
+    /// the original logical numbering while refusing holes on extraction.
+    pub fn advertised(&self) -> u32 {
+        u32::try_from(self.0.end).unwrap_or(0)
+    }
+
+    pub fn quote<T: MachineStack>(
+        &self,
+        slot: u32,
+        bank: &[Option<T>],
+        expected: Option<&[u8]>,
+    ) -> Option<OutputProposal<T>> {
+        let slot = usize::try_from(slot).ok()?;
+        if !self.0.contains(&slot) || self.0.len() != bank.len() {
+            return None;
+        }
+        let index = slot - self.0.start;
+        let saved = bank[index].as_ref()?.fields()?;
+        let quantity = |s: &ItemTemplate| match s.get("count") {
+            None => Some(1), // native ItemStack codec default
+            Some(Nbt::Int(n)) => Some(*n),
+            Some(Nbt::Short(n)) => Some(i32::from(*n)),
+            Some(Nbt::Byte(n)) => Some(i32::from(*n)),
+            _ => None,
+        };
+        let n = quantity(saved)?;
+        if n <= 0
+            || !matches!(saved.get("id"), Some(Nbt::String(id)) if !id.is_empty() && id!="minecraft:air")
+        {
+            return None;
+        }
+        let unit = |mut stack: ItemTemplate| -> Option<ItemTemplate> {
+            // A released recipe may omit the empty patch. Preserve every
+            // other field, including nonempty, removal and explicit defaults.
+            stack.insert("count".into(), Nbt::Int(1));
+            if !matches!(
+                stack
+                    .entry("components".into())
+                    .or_insert_with(|| Nbt::Compound(ItemTemplate::new())),
+                Nbt::Compound(_)
+            ) {
+                return None;
+            }
+            Some(stack)
+        };
+        let moved = unit(saved.clone())?;
+        let debit = if let Some(expected) = expected {
+            let wanted: ItemTemplate = fastnbt::from_bytes(expected).ok()?;
+            if quantity(&wanted)? != 1 || unit(wanted)? != moved {
+                return None;
+            }
+            Some((
+                index,
+                (n > 1).then(|| {
+                    let mut left = saved.clone();
+                    left.insert("count".into(), Nbt::Int(n - 1));
+                    T::from_fields(left)
+                }),
+            ))
+        } else {
+            None
+        };
+        Some(OutputProposal {
+            item: fastnbt::to_bytes(&moved).ok()?,
+            debit,
+        })
+    }
+}
+
+fn identifier(raw: &str) -> Option<String> {
+    let (ns, path) = raw.split_once(':').unwrap_or(("minecraft", raw));
+    let allowed = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b);
+    if ns.is_empty()
+        || path.is_empty()
+        || !ns.bytes().all(allowed)
+        || !path.bytes().all(|b| allowed(b) || b == b'/')
+    {
+        return None;
+    }
+    Some(format!("{ns}:{path}"))
+}
+
+/// Convert JSON data, not a textual SNBT literal. Never truncate an integer into a float.
+pub fn json_to_nbt(value: &Json) -> Option<Nbt> {
+    Some(match value {
+        Json::Null => return None,
+        Json::Bool(value) => Nbt::Byte(i8::from(*value)),
+        Json::Number(value) if value.is_f64() => Nbt::Double(value.as_f64()?),
+        Json::Number(value) => {
+            let n = value.as_i64()?;
+            i32::try_from(n).map_or(Nbt::Long(n), Nbt::Int)
+        }
+        Json::String(value) => Nbt::String(value.clone()),
+        Json::Array(values) => Nbt::List(values.iter().map(json_to_nbt).collect::<Option<_>>()?),
+        Json::Object(values) => Nbt::Compound(
+            values
+                .iter()
+                .map(|(k, v)| Some((k.clone(), json_to_nbt(v)?)))
+                .collect::<Option<_>>()?,
+        ),
+    })
+}
+
+/// Keep complete result data. The host must still validate the result against its item and component registries.
+pub fn item_template(id: &str, patch: Option<&Json>) -> Option<ItemTemplate> {
+    let id = identifier(id)?;
+    if id == "minecraft:air" {
+        return None;
+    }
+    let mut stack = HashMap::from([("id".into(), Nbt::String(id))]);
+    if let Some(patch) = patch {
+        stack.insert("components".into(), Nbt::Compound(component_patch(patch)?));
+    }
+    Some(stack)
+}
+
+fn component_patch(patch: &Json) -> Option<HashMap<String, Nbt>> {
+    // 1.21.1 can encode 0..255, but the stock 26.3 ItemEnchantments codec only
+    // accepts 1..255. Reject a zero-bearing recipe rather than dropping that entry.
+    let mut parts = HashMap::new();
+    let mut hidden = Vec::new();
+    for (raw, value) in patch.as_object()? {
+        let remove = raw.starts_with('!');
+        let id = identifier(raw.strip_prefix('!').unwrap_or(raw))?;
+        let (key, opposite) = if remove {
+            (format!("!{id}"), id.clone())
+        } else {
+            (id.clone(), format!("!{id}"))
+        };
+        if parts.contains_key(&key) || parts.contains_key(&opposite) {
+            return None;
+        }
+        let data = if remove {
+            if !value.as_object()?.is_empty() {
+                return None;
+            }
+            Nbt::Compound(HashMap::new())
+        } else if matches!(
+            id.as_str(),
+            "minecraft:enchantments" | "minecraft:stored_enchantments"
+        ) {
+            let obj = value.as_object()?;
+            let levels = if let Some(levels) = obj.get("levels") {
+                if obj.keys().any(|k| k != "levels" && k != "show_in_tooltip") {
+                    return None;
+                }
+                if let Some(show) = obj.get("show_in_tooltip")
+                    && !show.as_bool()?
+                {
+                    hidden.push(id.clone());
+                }
+                levels.as_object()?
+            } else {
+                obj
+            };
+            let mut out = HashMap::new();
+            for (ench, level) in levels {
+                let n = i32::try_from(level.as_i64()?).ok()?;
+                if !(1..=255).contains(&n) || out.insert(identifier(ench)?, Nbt::Int(n)).is_some() {
+                    return None;
+                }
+            }
+            Nbt::Compound(out)
+        } else {
+            json_to_nbt(value)?
+        };
+        parts.insert(key, data);
+    }
+    if !hidden.is_empty() {
+        if parts.contains_key("!minecraft:tooltip_display") {
+            return None;
+        }
+        let tip = parts
+            .entry("minecraft:tooltip_display".to_owned())
+            .or_insert_with(|| Nbt::Compound(HashMap::new()));
+        let Nbt::Compound(fields) = tip else {
+            return None;
+        };
+        if fields
+            .keys()
+            .any(|k| k != "hide_tooltip" && k != "hidden_components")
+            || fields
+                .get("hide_tooltip")
+                .is_some_and(|v| !matches!(v, Nbt::Byte(0 | 1)))
+        {
+            return None;
+        }
+        let Nbt::List(list) = fields
+            .entry("hidden_components".to_owned())
+            .or_insert_with(|| Nbt::List(Vec::new()))
+        else {
+            return None;
+        };
+        if !list
+            .iter()
+            .all(|v| matches!(v,Nbt::String(s) if identifier(s).as_deref()==Some(s.as_str())))
+        {
+            return None;
+        }
+        hidden.sort_unstable();
+        for id in hidden {
+            let value = Nbt::String(id);
+            if !list.contains(&value) {
+                list.push(value)
+            }
+        }
+    }
+    Some(parts)
+}
+
+/// Project one release component predicate onto its saved 26.3 value. A 1.21.1
+/// enchantment also has a per-component visibility flag; other hidden components and
+/// the whole-item tooltip switch must not affect a non-strict enchantment predicate.
+pub fn predicate_component(key: &str, value: &Json) -> Option<(String, Nbt, Option<bool>)> {
+    let key = identifier(key)?;
+    let visibility = if matches!(
+        key.as_str(),
+        "minecraft:enchantments" | "minecraft:stored_enchantments"
+    ) && value.get("levels").is_some()
+    {
+        Some(
+            !value
+                .get("show_in_tooltip")
+                .map_or(Some(true), Json::as_bool)?,
+        )
+    } else {
+        None
+    };
+    let raw = Json::Object(serde_json::Map::from_iter([(key.clone(), value.clone())]));
+    let target = component_patch(&raw)?.remove(&key)?;
+    Some((key, target, visibility))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn machine_bank_never_exposes_input_or_debits_a_probe_or_wrong_component() {
+        let port = MachineOutput(1..3);
+        let held = fastnbt::nbt!({"id":"minecraft:clay_ball","count":8i32});
+        let other = fastnbt::nbt!({"id":"minecraft:clay_ball","count":2i32,
+            "components":{"minecraft:custom_data":{"lot":4i32}}});
+        let src = [Some(held.clone()), Some(other.clone())];
+        let bare_one = fastnbt::nbt!({"id":"minecraft:clay_ball","count":1i32});
+        let expected = fastnbt::to_bytes(&bare_one).unwrap();
+        assert_eq!(port.advertised(), 3);
+        assert!(port.quote(0, &src, None).is_none());
+        assert!(port.quote(3, &src, None).is_none());
+        assert!(port.quote(1, &src, None).unwrap().debit.is_none());
+        assert!(port.quote(2, &src, Some(&expected)).is_none());
+        assert!(
+            port.quote(1, &src, Some(&fastnbt::to_bytes(&held).unwrap()))
+                .is_none()
+        );
+        let paid = port.quote(1, &src, Some(&expected)).unwrap();
+        assert_eq!(
+            paid.debit,
+            Some((
+                0,
+                Some(fastnbt::nbt!({"id":"minecraft:clay_ball","count":7i32}))
+            ))
+        );
+        let probe = port.quote(2, &src, None).unwrap();
+        let paid = port.quote(2, &src, Some(&probe.item)).unwrap();
+        assert_eq!(
+            paid.debit,
+            Some((1, Some(fastnbt::from_bytes(&probe.item).unwrap())))
+        );
+        assert_eq!(src, [Some(held), Some(other)]);
+    }
+
+    #[test]
+    fn input_enchantments_project_their_own_visibility_but_flat_target_components_do_not() {
+        let (key, saved, hidden) =
+            predicate_component("enchantments", &json!({"levels":{"unbreaking":1}})).unwrap();
+        assert_eq!(key, "minecraft:enchantments");
+        assert_eq!(saved, fastnbt::nbt!({"minecraft:unbreaking":1i32}));
+        assert_eq!(hidden, Some(false));
+        let (_, _, hidden) = predicate_component(
+            "stored_enchantments",
+            &json!({"levels":{"mending":1},"show_in_tooltip":false}),
+        )
+        .unwrap();
+        assert_eq!(hidden, Some(true));
+        assert_eq!(
+            predicate_component("minecraft:enchantments", &json!({"minecraft:unbreaking":1}),)
+                .unwrap()
+                .2,
+            None
+        );
+    }
+
+    #[test]
+    fn missing_empty_removed_and_false_remain_distinct() {
+        let raw = json!({"!minecraft:rarity":{}, "enchantment_glint_override":false,
+            "custom_data":{"id":17, "n":3147483648_i64, "enabled":false, "ratio":0.25}});
+        let none = item_template("quartz", None).unwrap();
+        assert_eq!(
+            none.get("id"),
+            Some(&Nbt::String("minecraft:quartz".into()))
+        );
+        assert!(!none.contains_key("components"));
+        assert_eq!(
+            item_template("quartz", Some(&json!({}))).unwrap()["components"],
+            fastnbt::nbt!({})
+        );
+        let actual = item_template("quartz", Some(&raw)).unwrap();
+        assert_eq!(
+            actual["components"],
+            fastnbt::nbt!({
+                "!minecraft:rarity":{}, "minecraft:enchantment_glint_override":0i8,
+                "minecraft:custom_data":{"id":17i32,"n":3147483648_i64,"enabled":0i8,"ratio":0.25f64}
+            })
+        );
+    }
+
+    #[test]
+    fn enchantments_preserve_legacy_visibility_and_other_components() {
+        let raw = json!({"stored_enchantments":{"levels":{"channeling":1},"show_in_tooltip":false},
+            "minecraft:enchantments":{"levels":{"minecraft:unbreaking":2},"show_in_tooltip":false},
+            "minecraft:tooltip_display":{"hide_tooltip":true,"hidden_components":["minecraft:attribute_modifiers","minecraft:enchantments"]}});
+        let patch = item_template("minecraft:enchanted_book", Some(&raw)).unwrap();
+        assert_eq!(
+            patch["components"],
+            fastnbt::nbt!({
+                "minecraft:stored_enchantments":{"minecraft:channeling":1i32},
+                "minecraft:enchantments":{"minecraft:unbreaking":2i32},
+                "minecraft:tooltip_display":{"hide_tooltip":1i8,"hidden_components":["minecraft:attribute_modifiers","minecraft:enchantments","minecraft:stored_enchantments"]}
+            })
+        );
+        assert!(
+            item_template("paper", Some(&json!({"enchantments":{"unbreaking":-1}})),).is_none()
+        );
+        assert!(item_template("paper", Some(&json!({"enchantments":{"unbreaking":0}}))).is_none());
+        assert!(
+            predicate_component(
+                "stored_enchantments",
+                &json!({"levels":{"mending":1,"efficiency":0}})
+            )
+            .is_none()
+        );
+        assert!(
+            predicate_component("enchantments", &json!({"levels":{"unbreaking":255}})).is_some()
+        );
+    }
+
+    #[test]
+    fn malformed_or_conflicting_patches_refuse_the_entire_output() {
+        for bad in [
+            json!(null),
+            json!([]),
+            json!({"x":null}),
+            json!({"!custom_data":{"bad":1}}),
+            json!({"!custom_data":{},"minecraft:custom_data":{}}),
+            json!({"minecraft:custom_data":{},"custom_data":{}}),
+            json!({"enchantments":{"levels":{"unbreaking":256}}}),
+            json!({"enchantments":{"levels":{"unbreaking":1,"minecraft:unbreaking":1}}}),
+            json!({"enchantments":{"levels":{},"show_in_tooltip":0}}),
+            json!({"enchantments":{"levels":{},"show_in_tooltip":false},"!tooltip_display":{}}),
+            json!({"enchantments":{"levels":{},"show_in_tooltip":false},"tooltip_display":{"unknown":1}}),
+        ] {
+            assert!(item_template("paper", Some(&bad)).is_none(), "{bad}");
+        }
+        for bad in ["", "minecraft:", "bad id", "foo:bar:baz", "minecraft:air"] {
+            assert!(item_template(bad, None).is_none());
+        }
+    }
+}

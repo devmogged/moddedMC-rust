@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:quarry_smasher"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.finished_quarry.title",
+      "fallback": "Bedrock or Bust"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.finished_quarry.desc",
+      "fallback": "Have a Magnetic Quarry smash all the way down until there are no more blocks left to break"
+    }
+  },
+  "parent": "alexscaves:alexscaves/quarry",
+  "criteria": {
+    "finished_quarry": {
+      "trigger": "alexscaves:finished_quarry"
+    }
+  }
+}

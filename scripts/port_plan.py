@@ -27,6 +27,7 @@ import port_mob_sounds
 import port_modules
 import port_motion
 import port_recipes
+import port_recipe_shapes
 import port_registry
 import port_settings
 import port_spawns
@@ -86,6 +87,16 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "material":
+                from port_registrate import material_module
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = material_module(entry["jar"], policy, entry["sha256"])
+                row.update(registrations=len(policy["blocks"]))
+            elif name == "stress":
+                from port_registrate import stress_module
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = stress_module(entry["jar"], policy, entry["sha256"])
+                row.update(registrations=len(policy["blocks"]))
             elif name == "persisted":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_blocks.select_saved_fields(entry["jar"], policy, expected=entry["sha256"])
@@ -94,11 +105,23 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                            if "profiles" in policy else len(chosen), owner=policy["owner"])
                 if products is not None:
                     products["persisted_source"] = chosen
+            elif name == "comparator":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_blocks.comparator_module(entry["jar"], policy, entry["sha256"])
+                row.update(block=policy["block"], owner=policy["entity"])
             elif name == "catalog":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_native.reviewed_item_catalog(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_native.catalog_module(chosen)
                 row.update(registrations=len(chosen))
+            elif name == "finish":
+                policy, _ = decode(rules.read_bytes(), rules)
+                release = Release(entry["jar"], normalize=False)
+                if release.sha256 != entry["sha256"]:
+                    raise ValueError("release changed during crafting finisher extraction")
+                chosen = port_recipe_shapes.finisher_rows(release, policy)
+                expected = port_recipe_shapes.finisher_module(chosen)
+                row.update(recipes=len(chosen))
             elif name == "machine":
                 policy, _ = decode(rules.read_bytes(), rules)
                 release = Release(entry["jar"], normalize=False)
@@ -106,7 +129,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                     raise ValueError("release changed during machine recipe analysis")
                 chosen = port_recipes.machine_recipe_policy(release, policy)
                 expected = port_recipes.machine_recipe_module(chosen)
+                resources = port_recipes.machine_fluid_resources(release, chosen)
                 row.update(families=chosen["types"])
+                if resources:
+                    row["fluid_recipes"] = len(resources)
                 if codec := chosen.get("codec"):
                     _, _, ingredient, result = port_recipes.selected_machine_codec(chosen)
                     row["profiles"] = dict(codec=codec, ingredient=ingredient, result=result)
@@ -152,16 +178,20 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])
                 proof = port_settings.provider.load(port) if isinstance(policy, dict) and "provider" in policy else None
                 chosen = port_settings.select(evidence, policy, proof=proof)
-                expected = port_settings.module(chosen)
-                source = evidence["owners"][policy["owner"]]
-                if proof:
-                    pending = source["review"]
-                    names = [k for g in policy["provider"]["groups"].values() for k in g["fields"]]
-                    source = dict(source, provider_sha256=proof["sha256"],
-                                  provider={k: chosen[k] for k in names},
-                                  review={k: v for k, v in pending.items() if k not in chosen})
-                row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()),
-                           owner=policy["owner"], source=source)
+                expected = port_settings.module(chosen, startup_bindings=policy.get("startup_bindings"))
+                if "sections" in policy:
+                    owners = sorted({section["owner"] for section in policy["sections"]})
+                    row.update(owners=owners, source={k: evidence["owners"][k] for k in owners})
+                else:
+                    source = evidence["owners"][policy["owner"]]
+                    if proof:
+                        pending = source["review"]
+                        names = [k for g in policy["provider"]["groups"].values() for k in g["fields"]]
+                        source = dict(source, provider_sha256=proof["sha256"],
+                                      provider={k: chosen[k] for k in names},
+                                      review={k: v for k, v in pending.items() if k not in chosen})
+                    row.update(owner=policy["owner"], source=source)
+                row.update(fields=len(chosen), defaults=sum(len(s["defaults"]) for s in chosen.values()))
                 if products is not None:
                     products["settings_fields"] = chosen
             elif name == "maps":
@@ -374,7 +404,7 @@ def goal_report(row, port, gaps, outputs):
 
 
 def factory_checks(outputs, events):
-    """Join constructor owners to exact override sites. A linked test has not necessarily run."""
+    """Use shared triage for each exact factory override. Links are not test runs."""
     by_owner = defaultdict(list)
     for hook in events["hooks"]:
         if hook["kind"] == "override":
@@ -382,7 +412,6 @@ def factory_checks(outputs, events):
     for output in outputs:
         if output.get("family") != "factory" or "sources" not in output:
             continue
-        mapping = port_hooks.aliases()
         checks = {}
         for key, path in output["sources"].items():
             sites = by_owner[path]
@@ -392,11 +421,38 @@ def factory_checks(outputs, events):
                 continue
             hook, = sites
             handler = port_actions.key(hook)
-            action = events.get("actions", {}).get(handler, {})
-            sdk = sorted({mapping[t]["candidate"] for t in hook["targets"] if t in mapping})
-            status = ("client_only" if hook["client_only"] else "ambiguous" if len(sdk) != 1
-                      else "linked" if action.get("scenarios") else "unlinked")
-            checks[key] = dict(status=status, handler=handler, sdk=sdk, **action)
+            triage = events.get("triage", {}).get(handler)
+            if not triage:
+                checks[key] = dict(status="unobserved", handler=handler, sdk=[])
+                continue
+            activity = "client_only" if hook["client_only"] else triage["activity"]
+            evidence = triage["evidence"]
+            sdk = triage["operations"]
+            sdk_review = triage.get("sdk_review")
+            if triage["kinds"] != ["override"] or len(sdk) > 1:
+                sdk_review = "ambiguous"
+            elif not sdk:
+                sdk_review = sdk_review or "unmapped"
+            if activity in {"client_only", "disabled", "ambiguous", "load"}:
+                status = activity
+            elif sdk_review == "ambiguous":
+                status = "ambiguous"
+            elif evidence == "stale":
+                status = "stale"
+            elif sdk_review:
+                status = "unmapped"
+            else:
+                # --link-check expects an exact candidate without a current scenario
+                # to be unlinked. Its independent evidence may still be unobserved.
+                status = "linked" if evidence == "linked" else "unlinked"
+            action = (events.get("actions", {}).get(handler, {})
+                      if evidence != "stale" and status != "ambiguous" and not sdk_review else {})
+            module = events.get("modules", {}).get(hook["owner"])
+            checks[key] = dict(status=status, handler=handler, sdk=[] if sdk_review else sdk,
+                               activity=activity, evidence=evidence,
+                               module_default=port_hooks.module_default(module), **action)
+            if sdk_review:
+                checks[key]["sdk_review"] = sdk_review
         output["checks"] = checks
 
 
@@ -576,6 +632,8 @@ def summary(report, limit):
                   f"{sum(h['client_only'] for h in affected)} marked client. Check external and indirect calls.")
             if impact["warnings"] or impact["nested"]:
                 print("    Incomplete hook evidence. Review warnings and nested archives in --json.")
+            if skipped := impact.get("skipped_checks"):
+                print(f"    {len(skipped)} stale or retired check bindings omitted. See --json for handlers.")
             for kind in ("scenarios", "client"):
                 if impact[kind]:
                     print(f"    Suggested {kind}: {', '.join(impact[kind])}")

@@ -22,7 +22,7 @@ const BIOMES: &str =
 const TAME: &str = "alexsmobs:sugar_glider_tameables";
 const BREED: &str = "alexsmobs:sugar_glider_breedables";
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct State {
     owner: Option<[u8; 16]>,
@@ -44,10 +44,10 @@ struct State {
 }
 impl State {
     fn load(mob: Entity<'_>) -> Self {
-        crate::load_mob_state(mob)
+        crate::load_mob_state_cached(mob)
     }
     fn save(&self, mob: Entity<'_>) -> bool {
-        crate::save_mob_state(mob, self)
+        crate::save_mob_state_cached(mob, self)
     }
     fn sit(&self) -> bool {
         self.command == 2

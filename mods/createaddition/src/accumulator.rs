@@ -149,6 +149,15 @@ fn contains(origin: Pos, a: Accumulator, p: Pos) -> bool {
         && (origin.z..origin.z + i32::from(a.width)).contains(&p.z)
         && (origin.y..origin.y + i32::from(a.height)).contains(&p.y)
 }
+
+fn outlet_sides(part_y: i32, base_y: i32, height: u8) -> [(i32, bool); 2] {
+    // ModularAccumulatorBlockEntity.tickOutput in 1.7.2 services TOP first.
+    [
+        (1, part_y == base_y + i32::from(height) - 1),
+        (-1, part_y == base_y),
+    ]
+}
+
 fn controller_from_tag(tag: &Tag, here: Pos) -> Option<Pos> {
     match tag.get("Controller") {
         None => Some(here),
@@ -222,8 +231,7 @@ fn comparator_level(energy: i32, capacity: i32) -> u8 {
     if energy <= 0 || capacity <= 0 {
         return 0;
     }
-    let fraction = f64::from(energy as f32 / capacity as f32);
-    (fraction * 14.0 + 1.0).clamp(0.0, 15.0).floor() as u8
+    crate::release_comparators::controller_signal(energy as u32, capacity as u32)
 }
 
 fn comparator_output(world: World<'_>, p: Pos, state: u32) -> u8 {
@@ -1054,15 +1062,19 @@ pub fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         if blocked(world, owner) {
             continue;
         }
-        for (side, edge) in [
-            (-1, p.y == owner.y),
-            (1, p.y == owner.y + i32::from(a.height) - 1),
-        ] {
+        for (side, edge) in outlet_sides(p.y, owner.y, a.height) {
             if !edge {
                 continue;
             }
             let other = offset(p, 0, side, 0);
-            if is_accumulator(world, other) {
+            // An adjacent accumulator can be a different bank (for example
+            // above a column at its configured height cap). The release
+            // asks that outlet's actual energy capability. Never route
+            // back into our own physical store or guess an unready owner.
+            if is_accumulator(world, other)
+                && canonical(world, other)
+                    .is_none_or(|(target_owner, _, _, _)| target_owner == owner)
+            {
                 continue;
             }
             let face = if side < 0 { 1 } else { 0 };
@@ -1218,6 +1230,14 @@ pub(crate) fn transfer(
 #[cfg(test)]
 mod comparator_tests {
     use super::*;
+
+    #[test]
+    fn outlets_claim_the_upward_face_first_without_opening_middle_faces() {
+        assert_eq!(outlet_sides(100, 100, 1), [(1, true), (-1, true)]);
+        assert_eq!(outlet_sides(100, 100, 4), [(1, false), (-1, true)]);
+        assert_eq!(outlet_sides(101, 100, 4), [(1, false), (-1, false)]);
+        assert_eq!(outlet_sides(103, 100, 4), [(1, true), (-1, false)]);
+    }
 
     #[test]
     fn topology_projection_rejects_replacements_but_accepts_nbt_key_order() {

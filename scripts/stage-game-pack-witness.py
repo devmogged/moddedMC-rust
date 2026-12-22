@@ -5,7 +5,7 @@ import json
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
-FIXTURE = Path(__file__).resolve().parents[1] / "tests/client/fixtures/game-pack-one-port"
+FIXTURE = Path(__file__).resolve().parents[1] / "tests/fixtures/game-pack-one-port"
 LANG = "assets/demo/lang/en_us.json"
 SONG = "data/demo/jukebox_song/one_port_witness.json"
 LIMIT = 32 * 1024 * 1024

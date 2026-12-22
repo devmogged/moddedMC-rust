@@ -291,6 +291,25 @@ pub(crate) fn installed(data: &Compound) -> &[Value] {
     }
 }
 
+/// A moved shelf must be an actual list of singleton upgrade stacks. Unlike a
+/// display reader, enrollment must not treat an unrecognized shelf as empty.
+pub(crate) fn movable_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
+    if !matches!(data.get(INSTALLED), None | Some(Value::List(_))) {
+        return None;
+    }
+    let slots = read_slots(data, size)?;
+    slots
+        .iter()
+        .flatten()
+        .all(|stack| matches!(stack.get("count"), Some(Value::Int(1))))
+        .then_some(slots)
+}
+
+/// Move only the real paid upgrades; keep the physical shell's tier/slot count.
+pub(crate) fn clear_installed(data: &mut Compound) {
+    data.remove(INSTALLED);
+}
+
 pub(crate) fn read_slots(data: &Compound, size: usize) -> Option<Vec<Option<Compound>>> {
     let mut result = vec![None; size];
     for (index, value) in installed(data).iter().enumerate() {
@@ -371,7 +390,8 @@ fn supported_menu(stack: &Compound) -> bool {
 pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
     decode_stack(bytes).as_ref().is_some_and(|stack| {
         if view.compression {
-            factor(stack).is_some()
+            crate::compression::accepts_beside_partition(stack)
+                || crate::compression::accepts(view, stack)
         } else {
             supported(stack) || crate::compression::accepts(view, stack)
         }
@@ -598,10 +618,13 @@ pub(crate) fn drop_installed(
     ) else {
         return;
     };
+    // An unknown wrapper cannot execute, but a validated later layout still owns
+    // the real items in UpgradeItems. Drop these exact stacks, never its virtual quotes.
+    let paid_compression = crate::compression::active(storage, inventory.entity_data())
+        || crate::compression::floor::access(storage, inventory.entity_data())
+            == crate::compression::floor::Access::ReadOnly;
     for stack in upgrades.iter().flatten() {
-        if (supported(stack)
-            || (crate::compression::active(storage, inventory.entity_data())
-                && crate::compression::is_upgrade(stack)))
+        if (supported(stack) || (paid_compression && crate::compression::is_upgrade(stack)))
             && let Ok(bytes) = fastnbt::to_bytes(stack)
             && api
                 .stacks

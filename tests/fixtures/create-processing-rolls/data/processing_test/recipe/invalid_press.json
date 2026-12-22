@@ -1,0 +1,5 @@
+{
+  "type": "create:pressing",
+  "ingredients": [{"item": "minecraft:clock"}],
+  "results": [{"id":"minecraft:iron_nugget","components":{"processing_test:unknown":{}}}]
+}

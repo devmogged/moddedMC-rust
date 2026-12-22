@@ -22,3 +22,28 @@ impl SavedFields {
         nbt.insert("heat".into(), Value::Float(self.heat));
     }
 }
+
+pub(crate) mod energiser {
+    use std::collections::HashMap;
+
+    use fastnbt::Value;
+
+    pub(crate) struct SavedFields {
+        pub(crate) charge: i64,
+    }
+
+    impl SavedFields {
+        pub(crate) fn read(nbt: &HashMap<String, Value>) -> Self {
+            Self {
+                charge: match nbt.get("Energy") {
+                    Some(Value::Long(value)) => *value,
+                    _ => 0,
+                },
+            }
+        }
+
+        pub(crate) fn write_to(self, nbt: &mut HashMap<String, Value>) {
+            nbt.insert("Energy".into(), Value::Long(self.charge));
+        }
+    }
+}

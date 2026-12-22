@@ -159,6 +159,18 @@ impl AutomaticCraft {
             Some(true)
         } else if cells.iter().any(|cell| *cell != cells[0]) {
             Some(false)
+        } else if cells[0].as_ref()?.len() == 1
+            && raw.iter().flatten().all(|ingredient| {
+                // A direct item or a single-member tag gives the same one-entry
+                // Java list regardless of its JSON spelling. Do not assume the
+                // normalized set supplies order or multiplicity for alternatives.
+                !ingredient.is_array()
+                    || ingredient
+                        .as_array()
+                        .is_some_and(|values| values.len() == 1)
+            })
+        {
+            Some(true)
         } else {
             None
         };
@@ -328,8 +340,11 @@ mod automation_tests {
         let shape = AutomaticCraft::parse(path, holed, &mut tags).unwrap();
         assert!(shape.cells[3].is_none());
         assert_eq!(shape.square_compression, Some(false));
-        let ambiguous = br##"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:iron_ingot","minecraft:iron_ingot","minecraft:iron_ingot","#example:iron"]}"##;
-        let shape = AutomaticCraft::parse(path, ambiguous, &mut tags).unwrap();
+        let aliases = br##"{"type":"minecraft:crafting_shapeless","ingredients":["minecraft:iron_ingot","minecraft:iron_ingot","minecraft:iron_ingot","#example:iron"]}"##;
+        let shape = AutomaticCraft::parse(path, aliases, &mut tags).unwrap();
+        assert_eq!(shape.square_compression, Some(true));
+        let ordered_aliases = br##"{"type":"minecraft:crafting_shapeless","ingredients":[["minecraft:iron_ingot","minecraft:gold_ingot"],["minecraft:gold_ingot","minecraft:iron_ingot"],["minecraft:iron_ingot","minecraft:gold_ingot"],["minecraft:iron_ingot","minecraft:gold_ingot"]]}"##;
+        let shape = AutomaticCraft::parse(path, ordered_aliases, &mut tags).unwrap();
         assert_eq!(shape.square_compression, None);
         assert!(
             AutomaticCraft::parse("example:recipe/proof_manual_only.json", shaped, &mut tags)

@@ -1,0 +1,101 @@
+# One actual placed Tank primary runs the XP Pump; the remote may pay manual controls.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1055 1039
+await-cmd 20 \bXP_TANKS_LOADED$ && execute if loaded 1044 100 1028 if loaded 1028 100 1028 run say XP_TANKS_LOADED
+cmd fill 1024 99 1024 1055 99 1039 minecraft:stone
+cmd fill 1024 100 1024 1055 104 1039 minecraft:air
+botstart keeper
+await 15 joined as keeper
+cmd gamemode survival keeper
+cmd tp keeper 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+cmd item replace entity keeper hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 10 \bXP_HOME_PAID$ && execute if block 1028 100 1028 sophisticatedstorage:tank if data entity keeper Inventory[{Slot:0b,count:1}] run say XP_HOME_PAID
+cmd item replace entity keeper hotbar.1 with sophisticatedcore:ender_linker
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 10 \bXP_HOME_BOUND$ && execute if data block 1028 100 1028 tankFluid.Group if data entity keeper Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" run say XP_HOME_BOUND
+cmd tp keeper 1044.5 100 1025.5 0 25
+await 10 teleported to .*1044
+bot hotbar 0
+bot place 1044 99 1028 up
+await-cmd 10 \bXP_REMOTE_PAID$ && execute if block 1044 100 1028 sophisticatedstorage:tank unless data entity keeper Inventory[{Slot:0b}] run say XP_REMOTE_PAID
+bot hotbar 1
+bot use 1044 100 1028 north
+await-cmd 10 \bXP_REMOTE_BOUND$ && execute if data block 1044 100 1028 tankFluid.Member unless data entity keeper Inventory[{Slot:1b}] run say XP_REMOTE_BOUND
+cmd item replace entity keeper hotbar.2 with sophisticatedstorage:xp_pump_upgrade[minecraft:custom_data={CampPump:19}]
+bot hotbar 2
+bot use 1044 100 1028 north
+await-cmd 10 \bXP_BANK_PUMP_PAID$ && execute unless data entity keeper Inventory[{Slot:2b}] unless data block 1028 100 1028 UpgradeItems[] unless data block 1044 100 1028 UpgradeItems[] run say XP_BANK_PUMP_PAID
+# This bank contains one actual water bucket: no nearby XP or repair can spend it.
+cmd item replace entity keeper hotbar.4 with minecraft:water_bucket
+bot hotbar 4
+bot use 1044 100 1028 north
+await-cmd 10 \bWATER_PAID$ && execute if data entity keeper Inventory[{Slot:4b,id:"minecraft:bucket"}] run say WATER_PAID
+cmd experience set keeper 11 levels
+cmd experience set keeper 0 points
+cmd item replace entity keeper armor.head with minecraft:iron_helmet[minecraft:damage=4,minecraft:enchantments={"minecraft:mending":1},minecraft:custom_data={CampHelmet:7}]
+cmd tp keeper 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+wait 1
+await-cmd 5 keeper has 11 experience levels && experience query keeper levels
+await-cmd 5 ^Test passed$ && execute if data entity keeper Inventory[{Slot:103b,components:{"minecraft:damage":4,"minecraft:custom_data":{CampHelmet:7}}}]
+cmd gamemode adventure keeper
+wait 1
+await-cmd 5 keeper has 11 experience levels && experience query keeper levels
+cmd tp keeper 1044.5 100 1025.5 0 25
+await 10 teleported to .*1044
+cmd gamemode survival keeper
+bot use 1044 100 1028 north
+await-cmd 10 \bWATER_BACK$ && execute if data entity keeper Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say WATER_BACK
+wait 1
+await-cmd 5 keeper has 11 experience levels && experience query keeper levels
+await-cmd 5 ^Test passed$ && execute if data entity keeper Inventory[{Slot:103b,components:{"minecraft:damage":4,"minecraft:custom_data":{CampHelmet:7}}}]
+# The remote never ticks. At the primary an Adventure player is not a payer either.
+cmd gamemode adventure keeper
+cmd tp keeper 1028.5 100 1025.5 0 25
+await 10 teleported to .*1028
+wait 1
+await-cmd 5 keeper has 11 experience levels && experience query keeper levels
+await-cmd 5 ^Test passed$ && execute if data entity keeper Inventory[{Slot:103b,components:{"minecraft:damage":4,"minecraft:custom_data":{CampHelmet:7}}}]
+cmd gamemode survival keeper
+await-cmd 10 keeper has 10 experience levels && experience query keeper levels
+await-cmd 10 ^Test passed$ && execute if data entity keeper Inventory[{Slot:103b,id:"minecraft:iron_helmet",components:{"minecraft:custom_data":{CampHelmet:7},"minecraft:enchantments":{"minecraft:mending":1}}}] unless data entity keeper Inventory[{Slot:103b,components:{"minecraft:damage":4}}]
+cmd tp keeper 1044.5 100 1025.5 0 25
+await 10 teleported to .*1044
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart keeper
+await 15 joined as keeper
+cmd experience set keeper 0 levels
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 10 slot 0 sophisticatedstorage:xp_pump_upgrade 1
+bot inventory-click 17 left
+bot expect inventory-within 10 slot 8 minecraft:emerald 1
+bot inventory-click 8 left
+await-cmd 10 keeper has 2 experience levels && experience query keeper levels
+await-cmd 5 keeper has 9 experience points && experience query keeper points
+bot inventory-click 8 left
+wait 0.5
+await-cmd 5 keeper has 2 experience levels && experience query keeper levels
+await-cmd 5 keeper has 9 experience points && experience query keeper points
+bot inventory-close
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 10 slot 0 sophisticatedstorage:xp_pump_upgrade 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedstorage:xp_pump_upgrade 1
+bot inventory-click 47 left
+await-cmd 10 \bXP_BANK_PUMP_BACK$ && execute if data entity keeper Inventory[{Slot:2b,id:"sophisticatedstorage:xp_pump_upgrade",count:1,components:{"minecraft:custom_data":{CampPump:19}}}] unless data block 1028 100 1028 UpgradeItems[] unless data block 1044 100 1028 UpgradeItems[] run say XP_BANK_PUMP_BACK
+bot inventory-close
+bot quit
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+stop

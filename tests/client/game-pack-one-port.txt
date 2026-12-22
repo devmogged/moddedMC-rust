@@ -5,7 +5,8 @@
 # uses a vanilla stand-in and does not make the host generate a resource pack.
 # Set MODDEDMC_PACK_TRANSPORT=game and verify that the advertised loopback
 # MODDEDMC_PACK_URL cannot be reached. Leave the regular game listener reachable.
-# Use a fresh isolated test client. Reconnect without resetting its cache.
+# Use variant A and en_us in a fresh isolated client. Keep its cache across reconnect.
+# Resolve the fixture-only translation on the real client on both joins.
 # The server's per-connection counters, not this client fixture, prove zero new objects.
 seed 4123
 area -4 148 -4 4 154 4
@@ -16,9 +17,16 @@ expect serving resource pack
 client join {"timeout_ms":150000}
 client wait_resource_pack {"required":true,"timeout_ms":150000}
 client wait_chunks
+cmd tellraw TestClient {"text":"Cold witness: ","extra":[{"translate":"jukebox_song.demo.one_port_witness"}]}
+client wait_ticks {"ticks":10}
+client assert_chat {"text":"Cold witness: One Port A"}
 client assert_no_render_errors
 client disconnect
 client reconnect {"timeout_ms":150000}
 client wait_resource_pack {"required":true,"timeout_ms":150000}
+client wait_chunks
+cmd tellraw TestClient {"text":"Warm witness: ","extra":[{"translate":"jukebox_song.demo.one_port_witness"}]}
+client wait_ticks {"ticks":10}
+client assert_chat {"text":"Warm witness: One Port A"}
 client assert_no_render_errors
 stop

@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:galena"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.discover_magnetic_caves.title",
+      "fallback": "Opposites Attract"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.discover_magnetic_caves.desc",
+      "fallback": "Enter the Magnetic Caves"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/cave_map",
+  "criteria": {
+    "discover": {
+      "conditions": {
+        "location": {
+          "biomes": "alexscaves:magnetic_caves"
+        }
+      },
+      "trigger": "minecraft:location"
+    }
+  }
+}

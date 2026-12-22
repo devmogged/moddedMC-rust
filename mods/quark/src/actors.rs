@@ -24,6 +24,8 @@ fn event(event: Event<'_>) -> bool {
     // Existing Totems of Holding carry only their 16-byte archive ID.
     if data.as_slice() == event.actor.uuid {
         crate::oddities::totem::actor_event(event)
+    } else if data.starts_with(crate::parrot_eggs::PREFIX) {
+        crate::parrot_eggs::event(event, &data)
     } else {
         crate::mob_catalogue::soul_bead::event(event, &data)
     }

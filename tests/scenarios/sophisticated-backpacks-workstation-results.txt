@@ -9,9 +9,9 @@ cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:stonecutter_upgrade
 cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:smithing_upgrade
-cmd item replace entity tester inventory.0 with minecraft:cut_sandstone 2
+cmd item replace entity tester inventory.0 with minecraft:cut_sandstone[minecraft:custom_data={QuarryLedger:{Paid:34,Name:"South"}}] 2
 cmd item replace entity tester inventory.1 with minecraft:netherite_upgrade_smithing_template
-cmd item replace entity tester inventory.2 with minecraft:diamond_boots
+cmd item replace entity tester inventory.2 with minecraft:diamond_boots[minecraft:custom_data={RoadLedger:{Owner:"tester",Paid:7}},minecraft:damage=16]
 cmd item replace entity tester inventory.3 with minecraft:netherite_ingot
 bot expect inventory-within 10 slot 12 minecraft:netherite_ingot 1
 bot hotbar 0
@@ -26,7 +26,11 @@ bot expect inventory-within 10 slot 11 minecraft:smithing_table 1
 bot inventory-click 10 left
 bot expect inventory-within 10 slot 1 minecraft:gray_dye 1
 bot inventory-click 54 left
+bot expect inventory-within 10 cursor minecraft:cut_sandstone 2
+await 10 expect inventory ok cursor cut_sandstone 2
 bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:cut_sandstone 2
+await 10 expect inventory ok slot 0 cut_sandstone 2
 bot expect inventory-within 10 slot 3 minecraft:cut_sandstone_slab 2
 bot expect inventory-within 10 slot 2 minecraft:air 0
 bot inventory-click 3 left
@@ -61,10 +65,124 @@ bot expect inventory-within 10 slot 64 minecraft:netherite_boots 1
 await 10 expect inventory ok slot 64 netherite_boots 1
 bot inventory-close
 await 10 \[bot\] did: inventory-close
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:18b,id:"minecraft:cut_sandstone_slab",count:4}] if data entity tester Inventory[{Slot:19b,id:"minecraft:netherite_boots",count:1}]
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:18b,id:"minecraft:cut_sandstone_slab",count:4}] if data entity tester Inventory[{Slot:19b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_data":{RoadLedger:{Owner:"tester",Paid:7}},"minecraft:damage":16}}]
 await-cmd 10 No items were found && clear tester minecraft:diamond_boots 0
 await-cmd 10 No items were found && clear tester minecraft:netherite_ingot 0
 await-cmd 10 No items were found && clear tester minecraft:netherite_upgrade_smithing_template 0
-reject (?i)panicked|trapped|failed to register|\[bot\] error
+# The same genuine worn upgrade set is usable by a second Survival player.
+cmd forceload add 1024 1024 1039 1039
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1026
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 103 1039 minecraft:air
+cmd tp tester 1028.5 100 1026.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity tester hotbar.3 with sophisticatedbackpacks:crafting_upgrade
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 11 minecraft:smithing_table 1
+bot inventory-click 84 shift-left
+bot expect inventory-within 8 slot 12 minecraft:crafting_table 1
+await 10 expect inventory ok slot 12 crafting_table 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot inventory-click 36 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:netherite_backpack 1
+bot inventory-click 6 left
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:102b,id:"sophisticatedbackpacks:netherite_backpack"}]
+botstart helper
+await 20 \[bot\] joined as helper
+cmd gamemode survival helper
+cmd tp helper 1028.5 100 1024.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1024\.5
+cmd item replace entity helper hotbar.0 with minecraft:cut_sandstone 2
+cmd item replace entity helper hotbar.1 with minecraft:netherite_upgrade_smithing_template
+cmd item replace entity helper hotbar.2 with minecraft:diamond_boots[minecraft:custom_name="Travel boots",minecraft:custom_data={HandsOff:{Owner:"helper",Paid:8}}]
+cmd item replace entity helper hotbar.3 with minecraft:netherite_ingot
+cmd item replace entity helper hotbar.4 with minecraft:birch_log[minecraft:custom_data={PaidTimber:31}]
+bot hotbar 8
+wait 1
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:stonecutter 1
+await 10 expect inventory ok slot 10 stonecutter 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 1 minecraft:gray_dye 1
+bot inventory-click 81 left
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 3 minecraft:cut_sandstone_slab 2
+bot inventory-click 3 left
+bot expect inventory-within 8 slot 2 minecraft:cut_sandstone_slab 2
+bot inventory-click 2 left
+bot expect inventory-within 8 cursor minecraft:cut_sandstone_slab 2
+bot inventory-click 2 left
+bot expect inventory-within 8 cursor minecraft:cut_sandstone_slab 4
+bot inventory-click 81 left
+await-cmd 10 ^Test passed$ && execute if data entity helper Inventory[{Slot:0b,id:"minecraft:cut_sandstone_slab",count:4}]
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 11 minecraft:smithing_table 1
+bot inventory-click 11 left
+bot expect inventory-within 8 slot 9 minecraft:paper 1
+bot inventory-click 82 left
+bot inventory-click 0 left
+bot inventory-click 83 left
+bot inventory-click 1 left
+bot inventory-click 84 left
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 4 minecraft:netherite_boots 1
+bot inventory-click 4 left
+bot expect inventory-within 8 cursor minecraft:netherite_boots 1
+bot inventory-click 83 left
+await-cmd 10 ^Test passed$ && execute if data entity helper Inventory[{Slot:2b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_name":"Travel boots","minecraft:custom_data":{HandsOff:{Owner:"helper",Paid:8}}}}] unless data entity helper Inventory[{id:"minecraft:diamond_boots"}] unless data entity helper Inventory[{id:"minecraft:netherite_ingot"}] unless data entity helper Inventory[{id:"minecraft:netherite_upgrade_smithing_template"}]
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 12 minecraft:crafting_table 1
+bot inventory-click 12 left
+bot expect inventory-within 8 slot 14 minecraft:gray_dye 1
+bot inventory-click 85 left
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 13 minecraft:birch_planks 4
+bot inventory-click 13 left
+bot expect inventory-within 8 cursor minecraft:birch_planks 4
+bot inventory-click 85 left
+await-cmd 10 ^Test passed$ && execute if data entity helper Inventory[{Slot:4b,id:"minecraft:birch_planks",count:4}]
+# The wearer takes the bag off with a second real input in the shared grid.
+# The guest's screen closes without delivering an unpaid second result.
+cmd item replace entity helper hotbar.5 with minecraft:oak_log[minecraft:custom_data={PaidTimber:32}]
+bot inventory-click 86 left
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 13 minecraft:oak_planks 4
+await 10 expect inventory ok slot 13 oak_planks 4
+botselect tester
+bot inventory-click 6 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:netherite_backpack 1
+bot inventory-click 36 left
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] unless data entity tester Inventory[{Slot:102b}]
+botselect helper
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await-cmd 10 ^Test passed$ && execute if data entity helper Inventory[{Slot:4b,id:"minecraft:birch_planks",count:4}] unless data entity helper Inventory[{id:"minecraft:oak_planks"}] unless data entity helper Inventory[{id:"minecraft:oak_log"}]
+bot quit
+botselect tester
+bot quit
+stop
+start
+await 20 sophisticated_backpacks ready
+botstart tester
+await 20 \[bot\] joined as tester
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 12 minecraft:crafting_table 1
+bot inventory-click 12 left
+bot expect inventory-within 8 slot 0 minecraft:oak_log 1
+bot expect inventory-within 8 slot 13 minecraft:oak_planks 4
+bot inventory-click 13 left
+bot expect inventory-within 8 cursor minecraft:oak_planks 4
+bot inventory-click 86 left
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}] if data entity tester Inventory[{Slot:5b,id:"minecraft:oak_planks",count:4}] if data entity tester Inventory[{Slot:18b,id:"minecraft:cut_sandstone_slab",count:4}] if data entity tester Inventory[{Slot:19b,id:"minecraft:netherite_boots",count:1,components:{"minecraft:custom_data":{RoadLedger:{Owner:"tester",Paid:7}},"minecraft:damage":16}}] unless data entity tester Inventory[{id:"minecraft:birch_planks"}]
+bot inventory-close
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop

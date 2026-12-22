@@ -9,6 +9,7 @@ use std::{
     },
 };
 
+use crate::trains::platform_timetable::{self as timetable, Timetable};
 use crate::{
     CONTENT, DIRECTIONS, StateIds,
     belt_tunnel::{read, shift},
@@ -601,6 +602,12 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
         return Some("create:gauge_status");
     }
     let block_id = desc.split('[').next()?;
+    if block_id == crate::trains::station::ID {
+        return Some(crate::trains::station::ID);
+    }
+    if block_id == crate::trains::observer::ID {
+        return Some(crate::trains::observer::ID);
+    }
     if block_id == crate::trains::signal::ID && crate::signal_displays::enabled() {
         return Some(crate::trains::signal::ID);
     }
@@ -616,6 +623,11 @@ fn source_id(world: World<'_>, states: &StateIds, pos: Pos) -> Option<&'static s
 type SourceChoice = (&'static str, i32, &'static str);
 fn source_choices(source: &str) -> Vec<SourceChoice> {
     let static_choices: &[SourceChoice] = match source {
+        crate::trains::station::ID => &[
+            (timetable::SUMMARY, 0, "Train Station Summary"),
+            (timetable::STATUS, 0, "Train Schedule Status"),
+        ],
+        crate::trains::observer::ID => &[("create:observed_train_name", 0, "Detected Train Name")],
         "create:redstone_power" => &[
             ("create:redstone_power", 0, "Redstone Power"),
             ("create:redstone_power", 1, "Redstone Power - Progress Bar"),
@@ -1045,6 +1057,7 @@ fn allows_label(id: &str, nixie_target: bool) -> bool {
             | "create:entity_name"
             | "create:read_package_address"
             | "create:enchant_power"
+            | "create:observed_train_name"
             | "create:accumulate_items"
             | "create:item_throughput"
             | "create:kinetic_speed"
@@ -1377,6 +1390,21 @@ fn source_text(
         return None;
     }
     let signal_target = crate::signal_displays::target(world, dest).is_some();
+    if id == timetable::STATUS {
+        let present = kinetics
+            .train_runtime
+            .present_train(pos)
+            .and_then(|train| train.waiting_status);
+        return serde_json::to_string(present.as_deref().unwrap_or("")).ok();
+    }
+    if id == "create:observed_train_name" {
+        let Some(text) = kinetics.train_runtime.observed_train_name(pos) else {
+            // The release's EMPTY_LINE suppresses a configured label on a sign
+            // when the filtered observer has no real train.
+            return Some(serde_json::Value::String(String::new()).to_string());
+        };
+        return prepend_label(serde_json::to_string(&text).ok()?, label(source));
+    }
     if primary == crate::trains::signal::ID && crate::signal_displays::source(id) {
         let aspect = kinetics.signal_updates.aspect_at(pos);
         let name = crate::signal_displays::name(aspect);
@@ -1695,6 +1723,14 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
                     action: format!("{PREFIX}{nonce}/edit"),
                 }),
             )
+            .chain(
+                (source == crate::trains::station::ID && timetable::configured(&fields).is_some())
+                    .then(|| MenuButton {
+                        label: "Configure timetable".into(),
+                        tooltip: "Choose stations and platform columns".into(),
+                        action: format!("{PREFIX}{nonce}/timetable"),
+                    }),
+            )
             .collect(),
     });
     Some(BlockUseResult::Success)
@@ -1703,6 +1739,8 @@ pub(crate) fn use_block(ctx: &mut UseBlock<'_>) -> Option<BlockUseResult> {
 enum ConfigAction<'a> {
     Select(i32, usize),
     Edit,
+    BoardOptions,
+    BoardField(timetable::Field<'a>),
     Label(&'a str),
 }
 
@@ -1712,6 +1750,10 @@ fn config_action(action: &str) -> Option<(u64, ConfigAction<'_>)> {
         .and_then(|s| s.split_once('/'))?;
     let action = if rest == "edit" {
         ConfigAction::Edit
+    } else if rest == "timetable" {
+        ConfigAction::BoardOptions
+    } else if let Some(value) = rest.strip_prefix("board/") {
+        ConfigAction::BoardField(timetable::Field::parse(value)?)
     } else if rest == "clear" {
         ConfigAction::Label("")
     } else if let Some(label) = rest.strip_prefix("label/") {
@@ -1779,8 +1821,8 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                             && (0..s.lines).contains(&line)
                             && source_choices(s.source).get(choice).is_some()
                     }
-                    ConfigAction::Edit => s.label_edit.is_none(),
-                    ConfigAction::Label(_) => s.label_edit.is_some(),
+                    ConfigAction::Edit | ConfigAction::BoardOptions => s.label_edit.is_none(),
+                    ConfigAction::Label(_) | ConfigAction::BoardField(_) => s.label_edit.is_some(),
                 }
         }) {
             return;
@@ -1827,6 +1869,38 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             || crate::signal_displays::target(world, dest).is_some();
         let (line, choice) = match action {
             ConfigAction::Select(line, choice) if (0..lines).contains(&line) => (line, choice),
+            ConfigAction::BoardOptions if session.source == crate::trains::station::ID => {
+                let Some(source) = timetable::configured(&fields) else {
+                    return;
+                };
+                let nonce = NONCE.fetch_add(1, Ordering::Relaxed);
+                session.nonce = nonce;
+                session.label_edit = Some(fields.clone());
+                SESSIONS
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .insert(player.name().into(), session);
+                timetable::show(player, &format!("{PREFIX}{nonce}/board"), source);
+                return;
+            }
+            ConfigAction::BoardField(field) if session.source == crate::trains::station::ID => {
+                if session.label_edit.as_ref() != Some(&fields)
+                    || timetable::configured(&fields).is_none()
+                {
+                    return;
+                }
+                if let Some(Value::Compound(source)) = fields.get_mut("Source") {
+                    field.apply(source);
+                    if fastnbt::to_bytes(&fields)
+                        .is_ok_and(|bytes| world.compare_entity(session.pos, &before, &bytes))
+                    {
+                        crate::with_world(world, |k| {
+                            k.display_links.dirty.insert(session.pos);
+                        });
+                    }
+                }
+                return;
+            }
             ConfigAction::Edit => {
                 let Some(current) = configured_label(&fields, session.source, nixie_target) else {
                     return;
@@ -1875,6 +1949,10 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
             }
             _ => HashMap::from([("Id".into(), Value::String(id.into()))]),
         };
+        if id == timetable::SUMMARY {
+            let station = shift(session.pos, link.facing ^ 1);
+            timetable::populate(&mut source, crate::trains::station::name_at(world, station));
+        }
         if id == "create:kinetic_speed" {
             source.insert("Directional".into(), Value::Int(mode));
         }
@@ -2289,6 +2367,25 @@ impl Active {
                 Some(Value::Int(mode)) => *mode,
                 _ => 0,
             };
+            if id == timetable::SUMMARY
+                && source_id(world, states, source_pos) == Some(crate::trains::station::ID)
+            {
+                if let Some(lines) = crate::display_board::target_lines(world, states, dest)
+                    && (0..lines).contains(&line)
+                {
+                    let departures = Timetable::read(source, (lines - line) as usize);
+                    crate::display_board::display_list_from_link(
+                        world,
+                        states,
+                        dest,
+                        line,
+                        &[],
+                        pos,
+                        crate::display_board::ListLayout::Timetable(&departures),
+                    );
+                }
+                continue;
+            }
             let external = source_id(world, states, source_pos)
                 .and_then(|primary| external_source(primary, &id, mode));
             let external_multi_line = external

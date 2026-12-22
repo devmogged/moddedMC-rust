@@ -34,10 +34,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.Slot;
 import dev.moddedmc.testkit.mixin.ContainerScreenAccess;
+import dev.moddedmc.companion.ManagedRecipeProbe;
 import dev.moddedmc.testkit.mixin.ChatComponentAccess;
+import dev.moddedmc.testkit.mixin.HudOverlayAccess;
 import dev.moddedmc.testkit.mixin.WidgetTooltipAccess;
 import dev.moddedmc.testkit.mixin.TooltipTextAccess;
 import dev.moddedmc.testkit.mixin.MousePositionAccess;
@@ -51,13 +54,13 @@ import java.util.*;
 public final class Testkit implements FabricClientGameTest {
     private static final List<String> CAPABILITIES = List.of("hello", "ping", "join",
         "disconnect", "reconnect", "wait_ticks", "wait_position", "look_at", "camera", "wait_chunks", "move",
-        "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "open_screen",
+        "jump", "sneak", "use", "attack", "hotbar_select", "key_press", "bind_key", "set_control_key", "open_screen",
         "close_screen", "read_screen", "screen_key", "screen_click", "screen_move", "type_text", "slot_click", "slot_drag", "scroll", "screenshot", "assert_screenshot_pixels", "assert_model", "assert_item_tint",
         "assert_display_cycle", "assert_block_part",
         "assert_item_context", "assert_item_mesh", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
         "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_timed_block_model", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
-        "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
+        "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_action_bar", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
     private long previousCommandTick;
@@ -151,6 +154,7 @@ public final class Testkit implements FabricClientGameTest {
     }
     private void disconnect() {
         ctx.runOnClient(mc -> {
+            ControlKey.clear();
             MovingAudioObservation.clear();
             if (mc.level != null || mc.getConnection() != null) mc.disconnect(new TitleScreen(), false);
             else mc.gui.setScreen(new TitleScreen());
@@ -567,6 +571,10 @@ public final class Testkit implements FabricClientGameTest {
                 var entry = advancements.get(Identifier.parse(Wire.string(a, "advancement")));
                 var progress = entry == null ? null : advancements.progress().get(entry);
                 info.addProperty("advancement_done", progress != null && progress.isDone());
+                if (entry != null) entry.value().display().ifPresent(display -> {
+                    info.addProperty("advancement_title", display.title().getString());
+                    info.addProperty("advancement_description", display.description().getString());
+                });
             }
             if (screen instanceof AbstractContainerScreen<?> container) {
                 var menu = container.getMenu();
@@ -1952,6 +1960,12 @@ public final class Testkit implements FabricClientGameTest {
                     return Wire.object("mapping", name, "previous", previous, "key", mapping.saveString());
                 });
             }
+            case "set_control_key" -> {
+                requireConnected();
+                boolean down = bool(a, "down", false);
+                ctx.runOnClient(mc -> ControlKey.set(down));
+                yield Wire.object("down", down);
+            }
             case "move", "jump", "sneak", "use", "attack", "key_press" -> {
                 requireConnected();
                 KeyMapping key = ctx.computeOnClient(mc -> switch (r.command()) {
@@ -2061,6 +2075,22 @@ public final class Testkit implements FabricClientGameTest {
                 if (matched == null) throw fail("ASSERTION", "Chat did not contain " + text);
                 yield Wire.object("message", matched);
             }
+            case "read_action_bar" -> ctx.computeOnClient(mc -> {
+                var hud = (HudOverlayAccess) mc.gui.hud;
+                var message = hud.testkitOverlayTime() > 0 ? hud.testkitOverlayMessage() : null;
+                var spans = new JsonArray();
+                if (message != null) {
+                    message.visit((style, text) -> {
+                        if (!text.isEmpty()) {
+                            var color = style.getColor();
+                            spans.add(Wire.object("text", text, "rgb", color == null ? null : color.getValue()));
+                        }
+                        return Optional.empty();
+                    }, net.minecraft.network.chat.Style.EMPTY);
+                }
+                return Wire.object("message", message == null ? "" : message.getString(),
+                    "span_count", spans.size(), "spans", spans);
+            });
             case "screen_move" -> {
                 ctx.runOnClient(mc -> {
                     Screen screen = mc.gui.screen();
@@ -2137,6 +2167,16 @@ public final class Testkit implements FabricClientGameTest {
                 boolean handled = ctx.computeOnClient(mc -> {
                     Screen screen = mc.gui.screen();
                     if (screen == null) throw blocked("PREREQUISITE", "No open screen");
+                    if (a.has("managed_recipe")) {
+                        if (!FabricLoader.getInstance().isModLoaded("moddedmc-companion"))
+                            throw blocked("PREREQUISITE", "The companion is not loaded");
+                        if (!(screen instanceof AbstractContainerScreen<?> current) ||
+                                !(current.getMenu() instanceof ChestMenu menu))
+                            throw blocked("PREREQUISITE", "No open managed crafting menu");
+                        var id = Identifier.tryParse(Wire.string(a, "managed_recipe"));
+                        if (id == null) throw new IllegalArgumentException("Expected a recipe ID");
+                        return ManagedRecipeProbe.select(menu, id);
+                    }
                     if (a.has("jei_transfer")) {
                         if (!FabricLoader.getInstance().isModLoaded("jei")) throw blocked("PREREQUISITE", "JEI is not loaded");
                         JeiScreen.clickTransfer(mc, screen, Wire.string(a, "jei_transfer"));
@@ -2170,8 +2210,22 @@ public final class Testkit implements FabricClientGameTest {
                     int modifiers = bool(a, "shift", false) ? InputConstants.MOD_SHIFT : 0;
                     if (bool(a, "control", false)) modifiers |= InputConstants.MOD_CONTROL;
                     var event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
+                    MouseButtonEvent release = event;
+                    if (a.has("drag_to")) {
+                        var to = a.getAsJsonArray("drag_to");
+                        if (to == null || to.size() != 2)
+                            throw new IllegalArgumentException("Expected drag endpoint [dx,dy]");
+                        double tx = number(to.get(0)) + screen.width / 2;
+                        double ty = number(to.get(1)) + screen.height / 2;
+                        if (!(tx >= 0 && tx < screen.width && ty >= 0 && ty < screen.height))
+                            throw new IllegalArgumentException("Drag endpoint outside screen");
+                        release = new MouseButtonEvent(tx, ty, event.buttonInfo());
+                    }
                     boolean accepted = screen.mouseClicked(event, false);
-                    screen.mouseReleased(event);
+                    try {
+                        if (release != event) accepted = accepted && mc.gui.screen() == screen
+                                && screen.mouseDragged(release, release.x() - x, release.y() - y);
+                    } finally { screen.mouseReleased(release); }
                     return accepted;
                 });
                 waitTicks(r, 1);
@@ -2181,6 +2235,7 @@ public final class Testkit implements FabricClientGameTest {
             case "slot_drag" -> slotDrag(r);
             case "scroll" -> {
                 double amount = number(a.get("amount"));
+                int repeat = integer(a, "repeat", 1, 16, 1);
                 if (a.has("screen_offset")) {
                     var offsets = a.getAsJsonArray("screen_offset");
                     if (a.has("slot") || offsets == null || offsets.size() != 2)
@@ -2188,12 +2243,15 @@ public final class Testkit implements FabricClientGameTest {
                     double x = number(offsets.get(0)), y = number(offsets.get(1));
                     boolean consumed = ctx.computeOnClient(mc -> {
                         var screen = mc.gui.screen();
-                        return screen != null && screen.mouseScrolled(screen.width / 2 + x, screen.height / 2 + y, 0, amount);
+                        if (screen == null) return false;
+                        for (int i = 0; i < repeat; i++)
+                            if (!screen.mouseScrolled(screen.width / 2 + x, screen.height / 2 + y, 0, amount)) return false;
+                        return true;
                     });
                     if (!consumed) throw fail("ASSERTION", "Screen declined scroll input");
                 } else {
                     if (a.has("slot")) targetSlot(Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
-                    ctx.getInput().scroll(amount);
+                    for (int i = 0; i < repeat; i++) ctx.getInput().scroll(amount);
                 }
                 waitTicks(r, 1); yield Wire.object("amount", amount);
             }

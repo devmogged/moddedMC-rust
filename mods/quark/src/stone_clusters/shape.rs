@@ -286,12 +286,12 @@ impl OctaveSimplex {
 
     #[inline]
     #[allow(clippy::suboptimal_flops)]
-    fn exceeds_single(&self, x: f64, y: f64, distance: f64) -> bool {
+    fn exceeds_single_scaled(&self, x_scaled: &[f64; OCTAVE_COUNT], y: f64, distance: f64) -> bool {
         let threshold = distance - 0.5;
         let mut partial = 0.0;
         let mut terms = [0.0_f64; OCTAVE_COUNT];
         for i in (0..OCTAVE_COUNT).rev() {
-            let term = self.octaves[i].sample_2d(x * FREQ[i], y * FREQ[i]) * WEIGHT[i];
+            let term = self.octaves[i].sample_2d(x_scaled[i], y * FREQ[i]) * WEIGHT[i];
             terms[i] = term;
             partial += term;
             let margin = REMAINING_MAX[i] + BOUND_EPS;
@@ -311,18 +311,24 @@ impl OctaveSimplex {
 
     #[inline]
     #[allow(clippy::suboptimal_flops)]
-    fn exceeds_blended(&self, x: f64, edge_x: f64, y: f64, blend: f64, distance: f64) -> bool {
+    fn exceeds_blended_scaled(
+        &self,
+        x_scaled: &[f64; OCTAVE_COUNT],
+        edge_x_scaled: &[f64; OCTAVE_COUNT],
+        y: f64,
+        blend: f64,
+        distance: f64,
+    ) -> bool {
         let threshold = distance - 0.5;
         let mut partial_a = 0.0;
         let mut partial_b = 0.0;
         let mut terms_a = [0.0_f64; OCTAVE_COUNT];
         let mut terms_b = [0.0_f64; OCTAVE_COUNT];
         for i in (0..OCTAVE_COUNT).rev() {
-            let f = FREQ[i];
             let w = WEIGHT[i];
-            let y_scaled = y * f;
-            let ta = self.octaves[i].sample_2d(x * f, y_scaled) * w;
-            let tb = self.octaves[i].sample_2d(edge_x * f, y_scaled) * w;
+            let y_scaled = y * FREQ[i];
+            let ta = self.octaves[i].sample_2d(x_scaled[i], y_scaled) * w;
+            let tb = self.octaves[i].sample_2d(edge_x_scaled[i], y_scaled) * w;
             terms_a[i] = ta;
             terms_b[i] = tb;
             partial_a += ta;
@@ -347,11 +353,26 @@ impl OctaveSimplex {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Column {
+    x_scaled: [f64; OCTAVE_COUNT],
+    blend: f64,
+}
+
+impl Default for Column {
+    fn default() -> Self {
+        Self {
+            x_scaled: [0.0; OCTAVE_COUNT],
+            blend: -1.0,
+        }
+    }
+}
+
 pub(super) struct Shape<'a> {
     noise: &'a OctaveSimplex,
     center_x: f64,
     center_z: f64,
-    edge_x: f64,
+    edge_x_scaled: [f64; OCTAVE_COUNT],
     pub radius: [i32; 3],
 }
 
@@ -364,32 +385,62 @@ fn radii(center: Pos, size: [i32; 2], variation: [i32; 2]) -> [i32; 3] {
 impl<'a> Shape<'a> {
     pub fn around(cluster: &'a Cluster, center: Pos) -> Self {
         let center_x = f64::from(center.x);
+        let edge_x = -PI + center_x;
+        let mut edge_x_scaled = [0.0_f64; OCTAVE_COUNT];
+        for i in 0..OCTAVE_COUNT {
+            edge_x_scaled[i] = edge_x * FREQ[i];
+        }
         Self {
             noise: &cluster.noise,
             center_x,
             center_z: f64::from(center.z),
-            edge_x: -PI + center_x,
+            edge_x_scaled,
             radius: radii(center, cluster.size, cluster.variation),
         }
     }
 
     #[inline]
-    pub fn contains_unit(&self, dy: f64, distance_sq: f64, phi: f64) -> bool {
+    pub fn column(&self, phi: f64) -> Column {
+        let x = phi + self.center_x;
+        let mut x_scaled = [0.0_f64; OCTAVE_COUNT];
+        for i in 0..OCTAVE_COUNT {
+            x_scaled[i] = x * FREQ[i];
+        }
+        let blend = if phi > CUTOFF {
+            (phi - CUTOFF) / (PI - CUTOFF)
+        } else {
+            -1.0
+        };
+        Column { x_scaled, blend }
+    }
+
+    #[inline]
+    pub fn contains_unit_col(&self, col: &Column, dy: f64, distance_sq: f64) -> bool {
         let distance = distance_sq.sqrt();
         let theta = if distance == 0.0 {
             0.0
         } else {
             (dy / distance).acos()
         };
-        let x = phi + self.center_x;
         let y = theta + self.center_z;
-        if phi > CUTOFF {
-            let blend = (phi - CUTOFF) / (PI - CUTOFF);
-            self.noise
-                .exceeds_blended(x, self.edge_x, y, blend, distance)
+        if col.blend >= 0.0 {
+            self.noise.exceeds_blended_scaled(
+                &col.x_scaled,
+                &self.edge_x_scaled,
+                y,
+                col.blend,
+                distance,
+            )
         } else {
-            self.noise.exceeds_single(x, y, distance)
+            self.noise.exceeds_single_scaled(&col.x_scaled, y, distance)
         }
+    }
+
+    #[cfg(test)]
+    #[inline]
+    pub fn contains_unit(&self, dy: f64, distance_sq: f64, phi: f64) -> bool {
+        let col = self.column(phi);
+        self.contains_unit_col(&col, dy, distance_sq)
     }
 }
 
@@ -451,11 +502,16 @@ mod tests {
             y: 54,
             z: -97,
         };
+        let edge_x = -PI + f64::from(center.x);
+        let mut edge_x_scaled = [0.0_f64; OCTAVE_COUNT];
+        for i in 0..OCTAVE_COUNT {
+            edge_x_scaled[i] = edge_x * FREQ[i];
+        }
         let shape = Shape {
             noise: &sampler,
             center_x: f64::from(center.x),
             center_z: f64::from(center.z),
-            edge_x: -PI + f64::from(center.x),
+            edge_x_scaled,
             radius: [19, 17, 21],
         };
         let [rx, ry, rz] = shape.radius;

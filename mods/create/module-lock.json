@@ -4,6 +4,13 @@
     "create"
   ],
   "modules": {
+    "comparator": {
+      "path": "src/release_comparators.rs",
+      "rules": {
+        "comparator-rules.json": "ae02b4a8c3cd21f542339ff5dc9c469db35e668410ab25b8f2bb0ca9a1c7db18"
+      },
+      "sha256": "920b9d36b1e613897bff202f9ee263fb8ca5ae03f509a2d1a4c0749815520144"
+    },
     "factory": {
       "path": "src/release_factories.rs",
       "rules": {
@@ -13,17 +20,64 @@
     },
     "fluids": {
       "path": "src/release_fluids.rs",
-      "rules": {
-        "fluids-rules.json": "32210bc748fc8042b5c68f22df6caeed6234248cff1e1ddb82f706dea106fd31"
+      "resources": {
+        "resources/data/create/fluid_transfer_sound/chocolate.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "resources/data/create/fluid_transfer_sound/honey.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
       },
-      "sha256": "80bd4fc53fbbbc3be841372318e3d35013481a8b6ee082cd24cb849234f1d54f"
+      "rules": {
+        "fluids-rules.json": "30bfd8e1f2b4dd770adbcaaca8ddf6eb2eacfb61ff8f8eeb50b8da5dc75f86ae"
+      },
+      "sha256": "7a46f88ad72d4de3d305b06c4edf3db44edd763ecc267217f4a5b6216395b109"
+    },
+    "layouts": {
+      "path": "src/release_layouts.rs",
+      "rules": {
+        "layouts-rules.json": "2893f907da6fdff60770fac95815fb8765d66db3c259d27cd462ca680b2cc410"
+      },
+      "sha256": "410b9e905e528ce0a4b63b80958053fdf86583ac82f820c8f741b5940a610af2"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
-      "rules": {
-        "machine-rules.json": "0bd733cd2ebad332a8b83346d55368992aed488088ccdba6bbbf0432e8c802b9"
+      "resources": {
+        "resources/data/create/recipe/compacting/andesite_from_flint.json": "583e165de555005521a9f8f6ed2c4165a5bd63c9d391817055b8c8d06aa77ac1",
+        "resources/data/create/recipe/compacting/chocolate.json": "2884890beb6a40b374ca0ab65ced17211c8ae59db7393cfe4f0d24ded546df60",
+        "resources/data/create/recipe/compacting/diorite_from_flint.json": "317495132355a1065166910bcec42b2e35a5d7d1672c9ba582346cd9db87e3a0",
+        "resources/data/create/recipe/compacting/granite_from_flint.json": "75ce84c63bd4bab6695be613344b440dfb225d2093e77798aaa942f0ad1e2b28",
+        "resources/data/create/recipe/compacting/honey.json": "25a5ade8ae8e694d52ecaa793b5a0f0df5c437cb40d48cd539a65c77fe74622c",
+        "resources/data/create/recipe/filling/blaze_cake.json": "9820a0e9d9ac36374142fcbb53e8c84cbda0babf5336f772cac5153ae31fe789",
+        "resources/data/create/recipe/filling/builders_tea.json": "38fe3ad3f276e1d897178ee2a0c71633b4e29722da8a6b1d5de0907ae2377a84",
+        "resources/data/create/recipe/filling/chocolate_glazed_berries.json": "371d8f64989946b59924a1ce1bbf9f35e14316a382c5047113417b7395750793",
+        "resources/data/create/recipe/filling/glowstone.json": "bc870e14ee274f8f567fc558b421cd86355fd3dd7587d82189f7844f23e4ce9d",
+        "resources/data/create/recipe/filling/grass_block.json": "88e0a841dd30bf85e3060a81c9ff3aa10f98545e4a6877e6c3144f42df5dcfda",
+        "resources/data/create/recipe/filling/gunpowder.json": "78c59683ac2083a51123c144c612207f6e08f77d968d11d57735296a5b3a082b",
+        "resources/data/create/recipe/filling/honey_bottle.json": "1f52238ee9b778ea915bbbd6cc4c09395156995e46c1d05291ab32b76a3b5c2c",
+        "resources/data/create/recipe/filling/honeyed_apple.json": "5654f25b72db4eec49b88fc3a6fdb953b6af75e60d34a22cef098e6ea8900283",
+        "resources/data/create/recipe/filling/redstone.json": "ebfe2623a4308396ff56f756f5eb6d2e3ca2670d7ead3f46f7e071af29b795c2",
+        "resources/data/create/recipe/filling/sweet_roll.json": "0a94253b1b80a8161a781c9f4be48fe9a0cac62e1107b54589ed9fdaaf59093f",
+        "resources/data/create/recipe/mixing/cardboard_pulp.json": "e590498a82e9c27420ec3013ee5bb29575893b9209699d6d9002a6c8cfdf2a8b",
+        "resources/data/create/recipe/mixing/chocolate.json": "f51647839746d5b8576f550c759d6f34f9467dcf7b3d430cacd8fd75115e8438",
+        "resources/data/create/recipe/mixing/dough_by_mixing.json": "3066759ac48d2cc9897ea31f1536b64d4c0533103e026dfb2c472beabb5e1ef0",
+        "resources/data/create/recipe/mixing/mud_by_mixing.json": "93ccc30e718a125f8f683f6da1d8def901052581f266c31ab2caf323cf7fda73",
+        "resources/data/create/recipe/mixing/tea.json": "85cee4ae31c28ee6ee3660726786e3f63b77e9fbca80155f39c1f2d8294dca79"
       },
-      "sha256": "1f4333133b015e406543611b2634516f2b30141c949bb402f0268804afacced3"
+      "rules": {
+        "machine-rules.json": "b3289f4ad6f7e502a7b24850d9a30b7477137e988663905ca6d48bdd0c824552"
+      },
+      "sha256": "0c688525b16193dbdf33f3285bb5f088aa8e77c1a7c5c4d4d6bf0e5d03154e88"
+    },
+    "maps": {
+      "path": "src/release_item_maps.rs",
+      "rules": {
+        "maps-rules.json": "1147a047a6f881c421a75979493903db27ce33ca1b2b0900108987dbb579cbfb"
+      },
+      "sha256": "632abff35d3aae769683fd92236033673f5c0808490952da823430d8125f2e69"
+    },
+    "material": {
+      "path": "src/release_materials.rs",
+      "rules": {
+        "material-rules.json": "c333b99b9b8cb4a37e1f457e5b71baa9bb40f518e4775dc5d46d8e158ee18995"
+      },
+      "sha256": "86d7d191bc35c22c084284cc631a494fb4fe244e2d1c4657b949adde45ca0e51"
     },
     "models": {
       "path": "src/release_models.rs",
@@ -42,9 +96,16 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "ea5e38e49d608f373647ef1a37fe969387639fd092ad3ac004343c17c51444cf"
+        "settings-rules.json": "1b19c5bc3dcfa016732f86233ca161d5549a9fa777b988417efdb897b44ffed5"
       },
-      "sha256": "730b1b84c5b67d523107b8806703566afbe28a5e645926e4ddd22e452ccbd7a8"
+      "sha256": "949b45cc823ab02ffc72045fbf816bf14b1931dd3a0fbf982735fb4f7363091e"
+    },
+    "stress": {
+      "path": "src/release_stress.rs",
+      "rules": {
+        "stress-rules.json": "fb97a3441cc24461842cc8e80c9c72338ba86aaf2610600d77bf5eb3936aa73f"
+      },
+      "sha256": "1fcb381260cc1d78f0b3966ce94f6f0bf5af3603ffc1db8866e198c23bf8ba37"
     }
   },
   "package": "create",

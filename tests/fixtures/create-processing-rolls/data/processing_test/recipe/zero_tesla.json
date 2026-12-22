@@ -1,0 +1,7 @@
+{
+  "type": "createaddition:charging",
+  "ingredients": [{"type":"neoforge:components","items":"minecraft:spyglass","components":{"minecraft:stored_enchantments":{"levels":{"minecraft:mending":1,"minecraft:efficiency":0}}}}],
+  "energy": 100,
+  "max_charge_rate": 50,
+  "results": [{"id":"minecraft:clay_ball","count":1}]
+}

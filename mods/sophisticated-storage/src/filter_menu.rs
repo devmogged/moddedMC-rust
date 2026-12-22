@@ -98,6 +98,9 @@ struct Session {
     world: usize,
     owner: String,
     opened: bool,
+    // A newer upgrade of the same type at another linked endpoint is not
+    // the one this player saw. Resynchronize before applying a stale click.
+    linked_upgrade: Option<Compound>,
     // Ordinary filters use the first picker. Hopper pull and push never share a sample.
     pickers: [TagPicker; 2],
     sample_slots: usize,
@@ -378,7 +381,10 @@ pub(crate) fn open_cooking_filter(
 
 pub(crate) fn open_from_tank(world: World<'_>, player: &Player<'_>, position: Pos) -> bool {
     (|| {
-        let (view, _, data) = tanks::upgrade_view(world, position)?;
+        let (view, _, data) = tanks::upgrade_view(world, position).or_else(|| {
+            tanks::menu::linked_upgrades(world, position)
+                .map(|(v, shell, _, data)| (v, shell, data))
+        })?;
         let upgrades = stack_upgrades::read_slots(&data, usize::from(view.upgrade_slots))?;
         let index = upgrades
             .iter()
@@ -396,6 +402,11 @@ pub(crate) fn open_from_tank(world: World<'_>, player: &Player<'_>, position: Po
 enum Backing {
     Inventory(Container, crate::inventory::Inventory),
     Tank(moddedmc_api::content::EntitySnapshot, Compound),
+    LinkedTank(
+        moddedmc_api::content::EntitySnapshot,
+        Box<crate::linked_storage::FluidView>,
+        Compound,
+    ),
 }
 
 impl Backing {
@@ -404,6 +415,13 @@ impl Backing {
             Self::Inventory(container, mut inventory) => {
                 stack_upgrades::write_slots(inventory.entity_data_mut(), upgrades);
                 container.commit(world, inventory)
+            }
+            Self::LinkedTank(saved, mut bank, mut data) => {
+                stack_upgrades::write_slots(&mut data, upgrades);
+                fastnbt::to_bytes(&data)
+                    .ok()
+                    .and_then(|data| bank.stage(data))
+                    .is_some_and(|after| bank.compare_shell(world, position, &saved, &after))
             }
             Self::Tank(saved, mut data) => {
                 stack_upgrades::write_slots(&mut data, upgrades);
@@ -495,8 +513,12 @@ fn kind(stack: Option<&Compound>) -> Kind {
 
 fn load(world: World<'_>, editor: Editor) -> Option<(Backing, Vec<Option<Compound>>)> {
     let (view, backing) = if editor.view.is_tank() {
-        let (view, saved, data) = tanks::upgrade_view(world, editor.view.position)?;
-        (view, Backing::Tank(saved, data))
+        if let Some((v, saved, data)) = tanks::upgrade_view(world, editor.view.position) {
+            (v, Backing::Tank(saved, data))
+        } else {
+            let (v, saved, bank, data) = tanks::menu::linked_upgrades(world, editor.view.position)?;
+            (v, Backing::LinkedTank(saved, Box::new(bank), data))
+        }
     } else {
         let container = Container::load(world, editor.view.position)?;
         let view = container.view(container.page(editor.view.page)?);
@@ -511,7 +533,9 @@ fn load(world: World<'_>, editor: Editor) -> Option<(Backing, Vec<Option<Compoun
             inventory.entity_data(),
             crate::upgrade_slots::count(container.storage, inventory.entity_data()),
         ),
-        Backing::Tank(_, data) => (data, usize::from(view.upgrade_slots)),
+        Backing::Tank(_, data) | Backing::LinkedTank(_, _, data) => {
+            (data, usize::from(view.upgrade_slots))
+        }
     };
     let upgrades = stack_upgrades::read_slots(data, slots)?;
     let upgrade = upgrades.get(usize::from(editor.upgrade))?.as_ref();
@@ -560,6 +584,12 @@ fn open(
         world: world.id(),
         owner: player.name().to_owned(),
         opened: false,
+        linked_upgrade: (editor.view.is_tank()
+            && world
+                .entity_snapshot(editor.view.position)
+                .is_some_and(|shell| crate::linked_storage::is_fluid_endpoint(&shell.nbt)))
+        .then(|| upgrade.cloned())
+        .flatten(),
         pickers: Default::default(),
         sample_slots: count,
         hopper_sample_slots: hopper(upgrade).map_or([0; 2], |hopper| {
@@ -972,6 +1002,9 @@ fn project(
     let upgrade = upgrades
         .get(usize::from(session.editor.upgrade))?
         .as_ref()?;
+    if session.linked_upgrade.is_some() {
+        session.linked_upgrade = Some(upgrade.clone());
+    }
     session.sample_slots = session.count(upgrade)?;
     if let Some(hopper) = hopper(Some(upgrade)) {
         session.hopper_sample_slots = session.hopper_counts(upgrade, hopper);
@@ -1061,6 +1094,7 @@ fn refresh_other_views(world: World<'_>, changed: Editor) {
 pub(crate) fn action(
     world: World<'_>,
     player: &Player<'_>,
+    actor: moddedmc_api::entities::Entity<'_>,
     tag: u64,
     inventory: u64,
 ) -> Option<()> {
@@ -1079,7 +1113,7 @@ pub(crate) fn action(
     let (backing, mut upgrades) = load(world, editor)?;
     let storage = match &backing {
         Backing::Inventory(container, _) => Some(container.storage),
-        Backing::Tank(..) => None,
+        Backing::Tank(..) | Backing::LinkedTank(..) => None,
     };
     match slot {
         RETURN => {
@@ -1093,6 +1127,9 @@ pub(crate) fn action(
                     crate::upgrade_menu::Kind::Cooking(cooking::kind_for_upgrade(upgrade)?),
                 )
                 .then_some(());
+            }
+            if matches!(&backing, Backing::LinkedTank(..)) {
+                return tanks::menu::open_linked(world, player, position);
             }
             let Backing::Inventory(container, _) = backing else {
                 return tanks::menu::open(world, player, position);
@@ -1116,6 +1153,18 @@ pub(crate) fn action(
         _ => {}
     }
     let current = upgrades.get(usize::from(editor.upgrade))?.as_ref()?;
+    let linked = matches!(&backing, Backing::LinkedTank(..));
+    if linked != session.linked_upgrade.is_some() {
+        return None;
+    }
+    if linked {
+        if !actor.may_build() || moddedmc_api::mobs::require().ok()?.game_mode(actor)? != 0 {
+            return None;
+        }
+        if session.linked_upgrade.as_ref() != Some(current) {
+            return project(world, session, &upgrades, || true);
+        }
+    }
     let count = session.count(current)?;
     let advanced = editor.advanced(current);
     let defaults = Compound::new();
@@ -1163,7 +1212,7 @@ pub(crate) fn action(
     if editor.kind == Kind::Alchemy {
         crate::alchemy::edit_rule(settings, count, slot, &cursor)?;
     } else if editor.kind == Kind::XpPump {
-        if xp_pump::manual(world, position, player, settings, slot).is_some() {
+        if xp_pump::manual(world, position, actor, settings, slot).is_some() {
             return Some(());
         }
         xp_pump::change(settings, slot)?;
@@ -1178,12 +1227,25 @@ pub(crate) fn action(
             &session.pickers,
         )?;
     } else {
-        change(settings, slot, (count, advanced), &cursor, &session, kind)?;
+        change(
+            settings,
+            slot,
+            (count, advanced),
+            &cursor,
+            &session,
+            kind,
+            |sample, advanced, settings| {
+                compacting::sample_has_recipe(world, sample, advanced, settings)
+            },
+        )?;
     }
     project(world, session, &upgrades, || {
         backing.commit(world, position, upgrades.clone())
     })?;
     refresh_other_views(world, editor);
+    if linked && let Some((_, _, bank, _)) = tanks::menu::linked_upgrades(world, position) {
+        bank.refresh(world);
+    }
     if editor.cooking_filter().is_some() {
         cooking::changed(world, position);
         crate::upgrade_menu::refresh(world, position);
@@ -1215,6 +1277,7 @@ fn change(
     cursor: &[u8],
     session: &Session,
     kind: FilterKind,
+    compacting_sample: impl FnOnce(&Compound, bool, &Compound) -> bool,
 ) -> Option<()> {
     let editor = session.editor;
     if editor.tank_magnet() && !matches!(slot, DIRECTION | ENABLED) {
@@ -1232,6 +1295,20 @@ fn change(
             if policy.list == ListMode::Storage {
                 return None;
             }
+            let replacement = if cursor.is_empty() {
+                None
+            } else {
+                if editor.kind == Kind::Feeding && !feeding::edible(cursor) {
+                    return None;
+                }
+                let mut stack = decode_stack(cursor)?;
+                stack.insert("count".into(), Value::Int(1));
+                if editor.kind == Kind::Compacting && !compacting_sample(&stack, advanced, settings)
+                {
+                    return None;
+                }
+                Some(stack)
+            };
             let key = s.to_string();
             // Item and explicit fluid filters share a slot in the release.
             // An item edit (including clearing the slot) must also remove the
@@ -1240,15 +1317,10 @@ fn change(
                 filters::make_compound(settings, "filter_fluids")?.remove(&key);
             }
             let entries = filters::make_compound(settings, "filter_items")?;
-            if cursor.is_empty() {
-                entries.remove(&key);
-            } else {
-                if editor.kind == Kind::Feeding && !feeding::edible(cursor) {
-                    return None;
-                }
-                let mut stack = decode_stack(cursor)?;
-                stack.insert("count".into(), Value::Int(1));
+            if let Some(stack) = replacement {
                 entries.insert(key, Value::Compound(stack));
+            } else {
+                entries.remove(&key);
             }
             return Some(());
         }
@@ -1334,4 +1406,188 @@ fn change(
     settings.insert(cycle.0.into(), cycle.1);
     kind.resolve(settings).normalize(settings);
     Some(())
+}
+
+#[cfg(test)]
+mod compacting_sample_tests {
+    use super::*;
+
+    fn session(kind: Kind) -> Session {
+        Session {
+            editor: Editor {
+                view: View::decode(&[0; View::CONTEXT_LEN]).unwrap(),
+                upgrade: 0,
+                kind,
+                id: 0,
+            },
+            world: 0,
+            owner: String::new(),
+            opened: false,
+            linked_upgrade: None,
+            pickers: [TagPicker::default(), TagPicker::default()],
+            sample_slots: 2,
+            hopper_sample_slots: [0; 2],
+        }
+    }
+
+    fn stack(id: &str, count: i32) -> Compound {
+        Compound::from([
+            ("id".into(), Value::String(id.into())),
+            ("count".into(), Value::Int(count)),
+        ])
+    }
+
+    fn edit(
+        settings: &mut Compound,
+        slot: usize,
+        advanced: bool,
+        cursor: &[u8],
+        session: &Session,
+        lookup: impl FnOnce(&Compound, bool, &Compound) -> bool,
+    ) -> Option<()> {
+        let kind = if session.editor.kind == Kind::Filter {
+            FilterKind::Contents
+        } else {
+            FilterKind::Items
+        };
+        change(settings, slot, (2, advanced), cursor, session, kind, lookup)
+    }
+
+    fn sample(settings: &Compound) -> Option<&Compound> {
+        filters::compound(filters::compound(settings, "filter_items")?, "0")
+    }
+
+    fn catalog(stack: &Compound, advanced: bool, settings: &Compound) -> bool {
+        // The reversible controls are the checked-in compacting-shapes
+        // fixture: 1x2 flint, and 3x1 blaze powder on Advanced only.
+        assert_eq!(stack.get("count"), Some(&Value::Int(1)));
+        match filters::item_id(stack) {
+            Some("minecraft:flint") => true,
+            Some("minecraft:blaze_powder") => advanced,
+            // A standard 2x2 recipe without an unpacking recipe.
+            Some("minecraft:sand") => filters::flag(settings, compacting::COMPACT_NON_UNCRAFTABLE),
+            _ => false,
+        }
+    }
+
+    #[test]
+    fn compacting_refuses_a_sample_without_eligible_recipe_without_overwriting() {
+        let session = session(Kind::Compacting);
+        let mut settings = Compound::new();
+        let flint = fastnbt::to_bytes(&stack("minecraft:flint", 8)).unwrap();
+        let dirt = fastnbt::to_bytes(&stack("minecraft:dirt", 16)).unwrap();
+        assert_eq!(
+            edit(&mut settings, 0, false, &flint, &session, catalog),
+            Some(())
+        );
+        assert_eq!(sample(&settings), Some(&stack("minecraft:flint", 1)));
+        let before = settings.clone();
+        assert_eq!(
+            edit(&mut settings, 0, false, &dirt, &session, catalog),
+            None
+        );
+        assert_eq!(settings, before);
+    }
+
+    #[test]
+    fn compacting_distinguishes_basic_and_advanced_reversible_recipes() {
+        let session = session(Kind::Compacting);
+        let mut settings = Compound::new();
+        let powder = fastnbt::to_bytes(&stack("minecraft:blaze_powder", 7)).unwrap();
+        assert_eq!(
+            edit(&mut settings, 0, false, &powder, &session, catalog),
+            None
+        );
+        assert!(sample(&settings).is_none());
+        assert_eq!(
+            edit(&mut settings, 0, true, &powder, &session, catalog),
+            Some(())
+        );
+        assert_eq!(sample(&settings), Some(&stack("minecraft:blaze_powder", 1)));
+    }
+
+    #[test]
+    fn compacting_samples_follow_the_irreversible_recipe_toggle() {
+        let session = session(Kind::Compacting);
+        let mut settings = Compound::new();
+        let sand = fastnbt::to_bytes(&stack("minecraft:sand", 4)).unwrap();
+        assert_eq!(
+            edit(&mut settings, 0, false, &sand, &session, catalog),
+            None
+        );
+        assert!(sample(&settings).is_none());
+        assert_eq!(
+            edit(&mut settings, DIRECTION, false, &[], &session, catalog),
+            Some(())
+        );
+        assert!(filters::flag(
+            &settings,
+            compacting::COMPACT_NON_UNCRAFTABLE
+        ));
+        assert_eq!(
+            edit(&mut settings, 0, false, &sand, &session, catalog),
+            Some(())
+        );
+        assert_eq!(sample(&settings), Some(&stack("minecraft:sand", 1)));
+    }
+
+    #[test]
+    fn clearing_tag_modes_and_ordinary_filters_do_not_query_compacting_recipes() {
+        let compacting_session = session(Kind::Compacting);
+        let mut settings = Compound::new();
+        let panic_lookup = |_: &Compound, _: bool, _: &Compound| panic!("unrelated recipe lookup");
+        let flint = fastnbt::to_bytes(&stack("minecraft:flint", 8)).unwrap();
+        let dirt = fastnbt::to_bytes(&stack("minecraft:dirt", 16)).unwrap();
+        assert_eq!(
+            edit(&mut settings, 0, true, &flint, &compacting_session, catalog),
+            Some(())
+        );
+        assert_eq!(
+            edit(
+                &mut settings,
+                0,
+                true,
+                &[],
+                &compacting_session,
+                panic_lookup
+            ),
+            Some(())
+        );
+        assert!(sample(&settings).is_none());
+        for _ in 0..2 {
+            assert_eq!(
+                edit(
+                    &mut settings,
+                    PRIMARY,
+                    true,
+                    &[],
+                    &compacting_session,
+                    panic_lookup
+                ),
+                Some(())
+            );
+        }
+        assert_eq!(Primary::read(&settings), Primary::Tags);
+        let before = settings.clone();
+        assert_eq!(
+            edit(
+                &mut settings,
+                0,
+                true,
+                &dirt,
+                &compacting_session,
+                panic_lookup
+            ),
+            None
+        );
+        assert_eq!(settings, before);
+
+        let ordinary = session(Kind::Filter);
+        let mut settings = Compound::new();
+        assert_eq!(
+            edit(&mut settings, 0, false, &dirt, &ordinary, panic_lookup),
+            Some(())
+        );
+        assert_eq!(sample(&settings), Some(&stack("minecraft:dirt", 1)));
+    }
 }

@@ -39,6 +39,8 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     native_entity::require()?;
     projectile_world::require_named()?;
     projectile_world::require_named_actors()?;
+    crate::spears::require()?;
+    crate::extinction_spear::require()?;
     Ok(())
 }
 
@@ -53,7 +55,19 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::submarine::actor_event(&event) {
             return true;
         }
+        if crate::quarry::actor_event(&event) {
+            return true;
+        }
+        if crate::nucleeper::blast::actor_event(&event) {
+            return false;
+        }
+        if crate::nuclear_bomb::actor_event(&event) {
+            return false;
+        }
         if crate::melted_caramel::actor_event(&event) {
+            return false;
+        }
+        if crate::brainiac::barrel_projectile::actor_event(&event) {
             return false;
         }
         if crate::gumbeeper::actor_event(&event) {
@@ -62,12 +76,74 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::sugar_staff::actor_event(&event) {
             return false;
         }
+        if crate::desolate_dagger::actor_event(&event) {
+            return false;
+        }
+        if crate::galena_gauntlet::actor_event(&event) {
+            return false;
+        }
+        if crate::dreadbow::actor_event(&event) {
+            return false;
+        }
+        if crate::spears::actor_event(&event) {
+            return false;
+        }
+        if crate::extinction_spear::actor_event(&event) {
+            return false;
+        }
         crate::mine_guardian::actor_event(&event);
         crate::abyssal_waves::actor_event(&event);
         crate::abyssal_water_bolt::actor_event(&event)
     })?;
     crate::submarine::register_kind(kind)?;
+    crate::spears::register_kind(kind)?;
+    crate::galena_gauntlet::register_kind(kind)?;
+    crate::quarry::register(registry, kind)?;
     for definition in catalog {
+        if definition.id == crate::desolate_dagger::ID {
+            projectile_world::require_named()
+                .map_err(missing)?
+                .register::<crate::desolate_dagger::Factory>(
+                    registry,
+                    &definition.id,
+                    definition.width,
+                    definition.height,
+                )?;
+            continue;
+        }
+        if definition.id == crate::dreadbow::PROJECTILE {
+            projectile_world::require_named_commands()
+                .map_err(missing)?
+                .register::<crate::dreadbow::Factory>(
+                    registry,
+                    &definition.id,
+                    definition.width,
+                    definition.height,
+                )?;
+            continue;
+        }
+        if definition.id == crate::extinction_spear::SPIRIT {
+            projectile_world::require_named_commands()
+                .map_err(missing)?
+                .register::<crate::extinction_spear::Factory>(
+                    registry,
+                    &definition.id,
+                    definition.width,
+                    definition.height,
+                )?;
+            continue;
+        }
+        if crate::spears::Kind::of(&definition.id).is_some() {
+            projectile_world::require_named_commands()
+                .map_err(missing)?
+                .register::<crate::spears::Factory>(
+                    registry,
+                    &definition.id,
+                    definition.width,
+                    definition.height,
+                )?;
+            continue;
+        }
         if definition.id == crate::mine_guardian::ANCHOR {
             physical.register_physical::<Spawn>(
                 registry,
@@ -77,11 +153,31 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             )?;
             continue;
         }
+        if definition.id == crate::nucleeper::blast::ID {
+            crate::nucleeper::blast::register(registry, definition.width, definition.height)?;
+            continue;
+        }
+        if definition.id == crate::nuclear_bomb::ID {
+            crate::nuclear_bomb::register(registry, definition.width, definition.height)?;
+            continue;
+        }
         if definition.id == crate::submarine::ID {
+            continue;
+        }
+        if definition.id == crate::quarry::SMASHER {
             continue;
         }
         if definition.id == crate::abyssal_waves::ID {
             crate::abyssal_waves::register(registry, definition.width, definition.height)?;
+            continue;
+        }
+        if definition.id == crate::brainiac::barrel_projectile::ID
+            && crate::brainiac::barrel_projectile::configure(
+                registry,
+                definition.width,
+                definition.height,
+            )?
+        {
             continue;
         }
         if definition.id == crate::gumbeeper::BALL {
