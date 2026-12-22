@@ -2,6 +2,7 @@
 
 mod idle;
 mod repellent;
+mod wingbeats;
 
 use std::{
     collections::HashMap,
@@ -12,6 +13,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     abi::MobNavigator,
     content::World,
+    effects,
     entities::Entity,
     equipment,
     mob_ai::{self, Goal, StatefulGoal, goal_control},
@@ -44,17 +46,34 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     if idle::supported() {
         idle::register(reg)?;
     }
-    mob_ai::require_stateful_goals()
+    let goals =
+        mob_ai::require_stateful_goals().map_err(|_| RegistrationError::InvalidDefinition)?;
+    effects::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .add::<OrbitLight>(
-            reg,
-            &Goal {
-                kind: GLOOMOTH,
-                key: 0x676c_6f6f_6d6c_6974,
-                priority: 2,
-                controls: goal_control::MOVE | goal_control::LOOK,
-            },
-        )
+        .require_entity_sound()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    goals.add::<wingbeats::Wingbeats>(
+        reg,
+        &Goal {
+            kind: GLOOMOTH,
+            key: 0x676c_6f6f_6d61_7564,
+            priority: 6,
+            controls: 0,
+        },
+    )?;
+    goals.add::<OrbitLight>(
+        reg,
+        &Goal {
+            kind: GLOOMOTH,
+            key: 0x676c_6f6f_6d6c_6974,
+            priority: 2,
+            controls: goal_control::MOVE | goal_control::LOOK,
+        },
+    )
+}
+
+pub(crate) fn set_flying(moth: Entity<'_>, active: bool) {
+    wingbeats::set_flying(moth, active);
 }
 
 #[derive(Default)]
@@ -197,9 +216,7 @@ impl StatefulGoal for OrbitLight {
     }
 
     fn start(&mut self, _: World<'_>, moth: Entity<'_>) {
-        if let Ok(mobs) = mobs::require() {
-            mobs.set_no_gravity(moth, true);
-        }
+        set_flying(moth, true);
     }
 
     fn should_continue(&mut self, world: World<'_>, moth: Entity<'_>) -> bool {
@@ -266,10 +283,8 @@ impl StatefulGoal for OrbitLight {
 
     fn stop(&mut self, _: World<'_>, moth: Entity<'_>) {
         self.active = None;
-        if moth.vehicle().is_none()
-            && let Ok(mobs) = mobs::require()
-        {
-            mobs.set_no_gravity(moth, false);
+        if moth.vehicle().is_none() {
+            set_flying(moth, false);
         }
     }
 }

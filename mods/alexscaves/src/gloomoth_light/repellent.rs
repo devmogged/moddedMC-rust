@@ -6,7 +6,7 @@ use moddedmc_api::{
     content::World,
     entities::Entity,
     mob_ai::{self, Goal, MobAiExtension, StatefulGoal, goal_control},
-    mobs, world_points,
+    world_points,
 };
 
 use crate::{CONTENT, underzealot::GLOOMOTH};
@@ -147,9 +147,7 @@ impl StatefulGoal for Flee {
     }
 
     fn start(&mut self, _: World<'_>, moth: Entity<'_>) {
-        if let Ok(native) = mobs::require() {
-            native.set_no_gravity(moth, true);
-        }
+        super::set_flying(moth, true);
     }
 
     fn tick(&mut self, _: World<'_>, moth: Entity<'_>) {
