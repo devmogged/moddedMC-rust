@@ -2506,6 +2506,9 @@ pub struct BlockWorldV1 {
     /// Light emitted by the registered logical block state, before any propagation.
     /// Returns 0..=15, or -1 for an invalid or unavailable state id.
     pub state_light_emission: unsafe extern "C" fn(u32) -> i32,
+    /// Seeded vanilla block-biome membership, without generating/loading chunks.
+    /// Returns 1/0, or -1 if the origin or selected sample isn't loaded.
+    pub in_seeded_biome: unsafe extern "C" fn(WorldRef, Pos, Str) -> i32,
 }
 
 #[test]

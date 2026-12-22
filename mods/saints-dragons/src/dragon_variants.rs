@@ -36,9 +36,22 @@ impl Biomes {
         self.biome.is_empty() && self.tag.is_empty()
     }
 
-    fn matches(&self, matches: &impl Fn(&str) -> bool) -> bool {
-        self.biome.iter().any(|id| matches(id))
-            || self.tag.iter().any(|id| matches(&format!("#{id}")))
+    // Three-valued OR: a confirmed match wins, but unknown is not a confirmed exclusion.
+    fn matches(&self, matches: &impl Fn(&str) -> Option<bool>) -> Option<bool> {
+        let mut result = Some(false);
+        for answer in self
+            .biome
+            .iter()
+            .map(|id| matches(id))
+            .chain(self.tag.iter().map(|id| matches(&format!("#{id}"))))
+        {
+            match answer {
+                Some(true) => return Some(true),
+                None => result = None,
+                Some(false) => {}
+            }
+        }
+        result
     }
 }
 
@@ -216,7 +229,7 @@ pub(crate) fn spawn(species: &str, world: World<'_>, pos: Pos) -> String {
             registry,
             species,
             pos.y,
-            |biome| world.in_biome(pos, biome) == Some(true),
+            |biome| world.in_seeded_biome_or_raw(pos, biome),
             crate::ai::random,
         )
         .to_owned()
@@ -259,7 +272,7 @@ pub(crate) fn choose<'a>(
     registry: &'a Registry,
     species: &str,
     y: i32,
-    matches: impl Fn(&str) -> bool,
+    matches: impl Fn(&str) -> Option<bool>,
     roll: impl FnOnce(u64) -> u64,
 ) -> &'a str {
     let Some(entries) = registry.get(&format!("saintsdragons:{species}")) else {
@@ -270,8 +283,8 @@ pub(crate) fn choose<'a>(
         .filter(|v| {
             v.weight > 0
                 && (v.altitude.min..=v.altitude.max).contains(&y)
-                && !v.banned_biomes.matches(&matches)
-                && (v.allowed_biomes.empty() || v.allowed_biomes.matches(&matches))
+                && v.banned_biomes.matches(&matches) == Some(false)
+                && (v.allowed_biomes.empty() || v.allowed_biomes.matches(&matches) == Some(true))
         })
         .collect();
     // Java accumulates into a signed int, including its overflow behavior.
@@ -319,7 +332,7 @@ mod tests {
             (100, "minecraft:snowy_plains"),
             (110, "#mapmaker:highlands"),
         ] {
-            let allowed = |name: &str| name == matched;
+            let allowed = |name: &str| Some(name == matched);
             assert_eq!(
                 choose(&registry, "cindervane", y, allowed, |total| {
                     assert_eq!(total, 8);
@@ -343,7 +356,7 @@ mod tests {
                     &registry,
                     "cindervane",
                     y,
-                    |key| key == biome || (tag && key == "#mapmaker:highlands"),
+                    |key| Some(key == biome || (tag && key == "#mapmaker:highlands")),
                     |total| {
                         assert_eq!(total, 5);
                         4
@@ -356,6 +369,42 @@ mod tests {
             command_variant_in(&registry, "cindervane", "piebald").as_deref(),
             Some("saintsdragons:piebald")
         );
+    }
+
+    #[test]
+    fn unavailable_sample_cannot_clear_a_biome_ban_or_satisfy_a_required_biome() {
+        let input = br#"{"dragon":"saintsdragons:test","variants":[
+          {"id":"saintsdragons:default","name":"default","weight":0},
+          {"name":"banned","weight":1,"banned_biomes":{"biome":["lush_caves"],"tag":["probe:wet"]}},
+          {"name":"allowed","weight":1,"allowed_biomes":{"biome":["lush_caves"],"tag":["probe:wet"]}},
+          {"name":"unrestricted","weight":1}
+        ]}"#;
+        let mut registry = Registry::new();
+        assert_eq!(
+            overlay(&mut registry, "probe:dragon_variants/test.json", input),
+            Some(())
+        );
+        for (biome, tag, first, total) in [
+            (None, None, "probe:unrestricted", 1),
+            (Some(false), None, "probe:unrestricted", 1),
+            (None, Some(false), "probe:unrestricted", 1),
+            (Some(true), None, "probe:allowed", 2),
+            (None, Some(true), "probe:allowed", 2),
+            (Some(false), Some(false), "probe:banned", 2),
+        ] {
+            let matches = |name: &str| if name == "#probe:wet" { tag } else { biome };
+            assert_eq!(
+                choose(&registry, "test", 80, matches, |n| {
+                    assert_eq!(n, total);
+                    0
+                }),
+                first
+            );
+            assert_eq!(
+                choose(&registry, "test", 80, matches, |n| n - 1),
+                "probe:unrestricted"
+            );
+        }
     }
 
     #[test]

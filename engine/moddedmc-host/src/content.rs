@@ -322,6 +322,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     ring_bell,
     entity_ticking,
     state_light_emission,
+    in_seeded_biome,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1607,6 +1608,17 @@ unsafe extern "C" fn in_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
         return -1;
     }
     i32::from(crate::mobs::in_biomes(biomes, world.get_biome(&pos)))
+}
+
+unsafe extern "C" fn in_seeded_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
+    // SAFETY: the world and selector are borrowed for this call.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    let biomes = unsafe { biomes.str() };
+    world
+        .get_biome_if_loaded(&block_pos(pos))
+        .map_or(-1, |biome| i32::from(crate::mobs::in_biomes(biomes, biome)))
 }
 
 unsafe extern "C" fn surface_height(raw: WorldRef, x: i32, z: i32, heightmap: u8) -> i32 {
