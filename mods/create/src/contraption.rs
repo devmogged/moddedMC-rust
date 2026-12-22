@@ -1780,6 +1780,11 @@ impl Blocks {
                 if state.name == crate::steam_whistle::ID {
                     state.properties.insert("powered".into(), "false".into());
                 }
+                if crate::mounted_dispensing::is_dispensing_storage(&state.name) {
+                    // A delayed pulse belongs to the old stationary position.
+                    // The new block observes the redstone at its own destination.
+                    state.properties.insert("triggered".into(), "false".into());
+                }
                 if waterlog {
                     state
                         .properties

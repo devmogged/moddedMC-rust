@@ -29,10 +29,14 @@ pub(crate) fn is_dispensing_storage(id: &str) -> bool {
     matches!(id, "minecraft:dispenser" | "minecraft:dropper")
 }
 
-/// The nine private slots are not part of GetAllItems. Refuse a still-powered
-/// native block rather than transferring a pending stationary dispenser tick.
+/// The nine private slots are not part of GetAllItems. The scheduled native
+/// pulse belongs to the old world cell; the carried machine only responds to
+/// its movement visits, even if the last stationary blockstate was triggered.
 pub(crate) fn capture(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Option<Tag> {
-    if entry.properties.get("triggered").map(String::as_str) != Some("false") {
+    if !matches!(
+        entry.properties.get("triggered").map(String::as_str),
+        Some("false" | "true")
+    ) {
         return None;
     }
     let mut tag: Tag = fastnbt::from_bytes(&world.block_entity(pos)?).ok()?;

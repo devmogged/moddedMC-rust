@@ -33,6 +33,11 @@ pub(crate) enum Effect {
     },
 }
 
+enum BucketPlacement {
+    Place(Effect),
+    Blocked,
+}
+
 impl Visit {
     pub(crate) fn collect(body: &Blocks, before: Frame, after: Frame) -> Vec<Self> {
         body.dispensing_actors
@@ -96,8 +101,16 @@ impl Visit {
                 if count(&raw) != 1 {
                     return None;
                 }
-                let Some(effect) = self.place(world, fluid) else {
+                let Some(placement) = self.place(world, fluid) else {
                     return fallback(changed);
+                };
+                let BucketPlacement::Place(effect) = placement else {
+                    // Wrapped vanilla bucket placement ejects the still-filled
+                    // stack on a known solid refusal. This is NOT the empty
+                    // bucket from the successful path, nor an insertion into it.
+                    let effect = self.spawn(world, &paid)?;
+                    debit(body, self.block, slot, &raw)?;
+                    return Some((effect, true));
                 };
                 // Vanilla's wrapped placement returns the empty directly to
                 // the selected slot. It isn't a separate extra container.
@@ -112,7 +125,7 @@ impl Visit {
         Some((effect, true))
     }
 
-    fn place(self, world: World<'_>, fluid: &str) -> Option<Effect> {
+    fn place(self, world: World<'_>, fluid: &str) -> Option<BucketPlacement> {
         let action = match fluid {
             "minecraft:water" => ArchiveBucketAction::EmptyWater,
             "minecraft:lava" => ArchiveBucketAction::EmptyLava,
@@ -127,13 +140,16 @@ impl Visit {
                 && cell.has_waterlogged_property
                 && !cell.waterlogged))
         {
-            return None;
+            // Unavailable, replaceable and already-wet cells are still handled
+            // conservatively; no policy treats an unknown target as a refusal.
+            return (!cell.replaceable && cell.blocks_motion && cell.fluid.is_none())
+                .then_some(BucketPlacement::Blocked);
         }
-        Some(Effect::Bucket {
+        Some(BucketPlacement::Place(Effect::Bucket {
             journal,
             target: (target, cell.state),
             action,
-        })
+        }))
     }
 
     fn pickup(self, world: World<'_>, body: &mut Blocks) -> Option<Effect> {
