@@ -1189,6 +1189,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Simple Storage Network
 - [x] Content and linked storage
 - [x] [JEI crafting transfers](../tests/client/storagenetwork-jei.txt) from player inventory and network storage into standard and expanded crafting tables and remotes
+- [x] Server-resolved recipe selection can reserve and return registered Link stock through the bound Root, including when a Crafting Remote is used in another dimension.
+  [Stock Survival](../tests/client/storagenetwork-registered-recipe-transfer.txt) pays real registered ingredients into normal and Expanded Tables, refuses a replacement recipe when the Nether viewer's only Overworld Cable is cut, then returns the old log and charges a plank to craft one real button after repair. The button, remaining Barrel stock, and both component and dimension decoys survive restart.
 - [x] [Search from terminals and remotes](../tests/client/storagenetwork-search.txt) across all pages while keeping the cursor and crafting matrix
 - [x] A physical Inventory Terminal can request and deposit exact item stock through a Storage Link Cable on an ordinary registered Sophisticated Barrel.
   [Stock Survival](../tests/client/storagenetwork-registered-catalogue.txt) pays a marked half-stack to the cursor, returns it from a real player slot, and Shift-withdraws the full stack through restart. [Native Survival](../tests/scenarios/storagenetwork-registered-catalogue.txt) also proves that cutting the displayed link pays nothing before the link is repaired.
