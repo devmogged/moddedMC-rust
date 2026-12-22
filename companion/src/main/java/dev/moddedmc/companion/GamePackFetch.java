@@ -17,7 +17,32 @@ import java.util.function.Consumer;
 final class GamePackFetch {
     private final Object owner;
     private final Consumer<byte[]> send;
+    private final RequestBudget budget = new RequestBudget(System.nanoTime());
     private int nextId;
+
+    // Keep tiny cache misses from monopolizing a fast connection. The initial
+    // window can leave at once; slow links replenish while their replies travel.
+    static final class RequestBudget {
+        static final long INTERVAL = TimeUnit.SECONDS.toNanos(1) / 128;
+        static final long CAPACITY = PackCache.WINDOW_OBJECTS * INTERVAL;
+        private long credit = CAPACITY;
+        private long previous;
+
+        RequestBudget(long now) { previous = now; }
+
+        // Called under the transport lock. Zero spends a token; a positive
+        // result is the minimum wait before trying again and spends nothing.
+        long claimOrWait(long now) {
+            long elapsed = now - previous;
+            if (elapsed > 0) {
+                credit = Math.min(CAPACITY, credit + Math.min(elapsed, CAPACITY));
+                previous = now;
+            }
+            if (credit < INTERVAL) return INTERVAL - credit;
+            credit -= INTERVAL;
+            return 0;
+        }
+    }
     private boolean closed;
     private final Map<String, Pending> byKey = new HashMap<>();
     private final Map<Integer, Pending> byId = new HashMap<>();
@@ -37,7 +62,7 @@ final class GamePackFetch {
             public void prepare(List<PackCache.Missing> missing) throws IOException {
                 if (missing.isEmpty()) return;
                 if (deadline - System.nanoTime() <= 0) throw new IOException("Game resource pack deadline elapsed");
-                for (var asset : missing) request(asset.key(), asset.size());
+                for (var asset : missing) request(asset.key(), asset.size(), deadline);
             }
             public InputStream open(String key) throws IOException {
                 return openVerified(key, -1);
@@ -57,14 +82,29 @@ final class GamePackFetch {
         }
     }
 
-    private Pending request(String key, int expectedSize) throws IOException {
+    private Pending request(String key, int expectedSize, long deadline) throws IOException {
         final Pending item;
         synchronized (this) {
-            if (closed) throw new IOException("Game resource pack connection is not available");
-            var existing = byKey.get(key);
-            if (existing != null) return existing;
-            if (byId.size() >= PackCache.WINDOW_OBJECTS || nextId == Integer.MAX_VALUE)
-                throw new IOException("Game resource pack request window exceeded");
+            while (true) {
+                if (closed) throw new IOException("Game resource pack connection is not available");
+                var existing = byKey.get(key);
+                if (existing != null) return existing;
+                if (byId.size() >= PackCache.WINDOW_OBJECTS || nextId == Integer.MAX_VALUE)
+                    throw new IOException("Game resource pack request window exceeded");
+                long now = System.nanoTime();
+                long remaining = deadline - now;
+                if (remaining <= 0) throw new IOException("Game resource pack deadline elapsed");
+                long delay = budget.claimOrWait(now);
+                if (delay == 0) break;
+                // Only the cache worker waits. The network listener may freely
+                // receive responses or signal a disconnect meanwhile.
+                try {
+                    TimeUnit.NANOSECONDS.timedWait(this, Math.min(remaining, delay));
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Interrupted while requesting game resources", error);
+                }
+            }
             var request = PackFrames.request(++nextId, key);
             item = new Pending(request, new PackFrames.Assembly(request), new CompletableFuture<>(), expectedSize);
             byId.put(request.id(), item);
@@ -85,9 +125,11 @@ final class GamePackFetch {
 
     private InputStream fetch(String key, long timeoutNanos, int expectedSize) throws IOException {
         if (timeoutNanos <= 0) throw new IOException("Game resource pack deadline elapsed");
-        var current = request(key, expectedSize);
+        long deadline = System.nanoTime() + timeoutNanos;
+        var current = request(key, expectedSize, deadline);
         try {
-            return new ByteArrayInputStream(current.result().get(timeoutNanos, TimeUnit.NANOSECONDS));
+            return new ByteArrayInputStream(current.result().get(
+                    Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS));
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while receiving required game resources", error);
@@ -129,6 +171,7 @@ final class GamePackFetch {
 
     synchronized void close() {
         closed = true;
+        notifyAll();
         var error = new IOException("Disconnected during the required game resource transfer");
         for (var current : byId.values()) current.result().completeExceptionally(error);
         byId.clear();

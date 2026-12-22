@@ -233,4 +233,35 @@ final class GamePackFetchTest {
         assertEquals("Pack frame differs from advertised asset size", failure.getMessage());
         assertArrayEquals(new byte[]{2}, java.nio.file.Files.readAllBytes(dir.resolve("assets").resolve(hash)));
     }
+
+    @Test
+    void fastLocalPeerGetsOnlyAShortBurstAndSlowLinksKeepTheirFullWindow() {
+        long second = TimeUnit.SECONDS.toNanos(1);
+        var budget = new GamePackFetch.RequestBudget(0);
+        long clock = 0;
+        var sends = new java.util.ArrayList<Long>();
+        for (int i = 0; i < 3234; i++) {
+            long delay = budget.claimOrWait(clock);
+            if (delay > 0) {
+                clock += delay;
+                assertEquals(0L, budget.claimOrWait(clock));
+            }
+            sends.add(clock);
+        }
+        assertEquals(16, sends.stream().filter(t -> t == 0).count());
+        assertEquals((3234L - 16) * GamePackFetch.RequestBudget.INTERVAL, clock);
+        // At any point, one originally full bucket plus sustained traffic
+        // fits under this ceiling in a half-open one-second interval.
+        int earlier = 0;
+        for (int i = 0; i < sends.size(); i++) {
+            while (sends.get(i) - sends.get(earlier) >= second) earlier++;
+            assertTrue(i - earlier + 1 <= 16 + 128);
+        }
+        var wan = new GamePackFetch.RequestBudget(0);
+        for (int wave = 0; wave < 203; wave++) {
+            long now = wave * TimeUnit.MILLISECONDS.toNanos(150);
+            for (int j = 0; j < 16; j++) assertEquals(0L, wan.claimOrWait(now));
+            assertTrue(wan.claimOrWait(now) > 0); // no accidental seventeenth token
+        }
+    }
 }
