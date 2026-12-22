@@ -36,6 +36,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
         Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::nucleeper::ID) => crate::nucleeper::tick(world, mob),
+        Some(crate::gumbeeper::ID) => crate::gumbeeper::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(mob),
@@ -210,6 +211,7 @@ pub(crate) fn interact(
     match ctx.mob.map(logical_entity_id) {
         Some(crate::atlatitan::ID) => crate::atlatitan::interact(ctx),
         Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
+        Some(crate::gumbeeper::ID) => crate::gumbeeper::ignite(ctx),
         Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
         Some(crate::tremorsaurus_taming::ID) => {
             crate::tremorsaurus_taming::meal(ctx).unwrap_or_else(|| crate::pet_commands::feed(ctx))
@@ -260,6 +262,7 @@ pub(crate) fn accepted_hurt(
         }
         crate::gammaroach::ID => crate::gammaroach::accepted_hit(world, mob),
         crate::nucleeper::ID => crate::nucleeper::accepted_lightning(mob, source),
+        crate::gumbeeper::ID => crate::gumbeeper::accepted_lightning(mob, source),
         crate::luxtructosaurus::ID => crate::luxtructosaurus::brace_after_hit(world, mob),
         _ => {}
     }
