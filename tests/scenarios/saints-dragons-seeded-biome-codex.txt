@@ -25,6 +25,9 @@ cmd fillbiome 1024 80 1028 1027 83 1031 minecraft:lush_caves
 await 20 biome entry/entries set|biomes set|biome entries set
 cmd saintsdragons spawn stegonaut 1028 80 1028
 await 15 saintsdragons:stegonaut: spawned
+# The native initialization tick assigns the appearance after the summon acknowledgement.
+# Do not rewrite the actor's NBT until the original unmodified appearance is observable.
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:ravager,x=1028,y=80,z=1028,distance=..3,nbt={data:{moddedmc:{mob:"saintsdragons:stegonaut"},"saintsdragons:appearance":{custom_variant:"zzzbiometest:cave"}}}]
 cmd data merge entity @e[type=minecraft:ravager,x=1028,y=80,z=1028,distance=..4,limit=1] {NoAI:1b,CustomName:"BiomeProbe",Tags:["codex_biome_probe"]}
 await-cmd 20 ^Test passed && execute if entity @e[tag=codex_biome_probe,nbt={data:{"saintsdragons:appearance":{custom_variant:"zzzbiometest:cave"}}}]
 cmd item replace entity edgeqa hotbar.0 with saintsdragons:creative_dragon_tame_meal
