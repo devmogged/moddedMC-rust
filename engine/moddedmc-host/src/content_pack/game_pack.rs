@@ -1,10 +1,10 @@
 //! Optional configuration transport for the same immutable files served over HTTP.
 use std::collections::HashMap;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, OnceLock, Weak};
 
-use pumpkin_core::net::java::pending::ConfigurationPackFrame;
+use pumpkin_core::net::java::pending::{
+    ConfigurationPackFrame, ConfigurationPackResponse as Response,
+};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use super::{
@@ -19,7 +19,6 @@ use std::{
 };
 
 type Frames = Box<dyn Iterator<Item = ConfigurationPackFrame> + Send>;
-type Response = Pin<Box<dyn Future<Output = Option<Frames>> + Send>>;
 static SOURCE: OnceLock<Arc<Source>> = OnceLock::new();
 // Four maximum-sized assets can reside on the heap, shared by all active joins.
 const RESIDENT_KIB: usize = 32 * 1024;
@@ -296,8 +295,8 @@ pub fn respond(bytes: Vec<u8>) -> Response {
         let prepared =
             tokio::task::spawn_blocking(move || source.prepare(request, &mut state)).await;
         match prepared {
-            Ok(Ok(frames)) => Some(Box::new(frames) as Frames),
-            _ => Some(refused()),
+            Ok(Ok(frames)) => Some((request.digest, Box::new(frames) as Frames)),
+            _ => Some((request.digest, refused())),
         }
     })
 }

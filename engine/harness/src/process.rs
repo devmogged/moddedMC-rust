@@ -468,6 +468,9 @@ impl Server {
                 return Err("The fixed local one-tunnel HTTP witness is reachable".into());
             }
             command
+                // The fixture's cold/warm proof reads debug-level per-connection counters.
+                // An inherited RUST_LOG can override pumpkin.toml even in an isolated run.
+                .env("RUST_LOG", "debug")
                 .env("MODDEDMC_PACK_TRANSPORT", "game")
                 .env(
                     "MODDEDMC_PACK_URL",
