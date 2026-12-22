@@ -694,7 +694,11 @@ fn show_catalogue(
         &format!(
             "Storage Network {}{} {}/{}",
             sorting.mode.label(),
-            if sorting.descending { "↓" } else { "↑" },
+            if sorting.descending {
+                "â†“"
+            } else {
+                "â†‘"
+            },
             page.index + 1,
             pages
         ),
@@ -2201,6 +2205,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     };
     transfer_catalogue(
         api,
+        ctx.world,
         &net,
         kind,
         &click,
@@ -2220,12 +2225,13 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
 /// InsertMessage and RequestMessage use the same rules on every network screen.
 fn transfer_catalogue(
     api: Runtime,
+    source: World<'_>,
     net: &Network,
     kind: MenuKind,
     click: &GhostClick<'_>,
     expected: Option<&stack::Request>,
 ) {
-    let store = live(api, click.world);
+    let store = live(api, source);
     let cursor = click.cursor.unwrap_or_default();
     let menu = (kind, click.inventory);
     let from_player = click.player_slot.is_some();
