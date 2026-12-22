@@ -8254,6 +8254,7 @@ impl Mod for Backpacks {
                 },
             )?;
         }
+        everlasting::register(reg)?;
         if moddedmc_api::stack_interactions::archive_available() {
             let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
             for (id, ..) in TIERS {
