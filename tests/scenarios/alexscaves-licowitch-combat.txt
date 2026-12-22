@@ -29,9 +29,6 @@ wait 3
 await-cmd 6 ^Test passed$ && execute if entity @a[name=taster,gamemode=survival,nbt={Health:20f}] unless entity @e[type=alexscaves:spinning_peppermint] unless entity @e[type=alexscaves:sugar_staff_hex]
 cmd fill 1069 101 1058 1069 105 1080 minecraft:air
 cmd tp @e[tag=witch_trial,limit=1] 1068.5 101 1067.5 -90 0
-# Native carried Sugar Staff belongs to the real hostile windup, not the
-# default Witch's potion slot or an item conjured by the fixture.
-await-cmd 13 ^Test passed\. Count: 1$ && execute if entity @e[tag=witch_trial,nbt={equipment:{mainhand:{id:"alexscaves:sugar_staff"}}}]
 await-cmd 13 ^Test passed\. Count: 3$ && execute if entity @e[type=alexscaves:spinning_peppermint]
 # Vanilla witches are exempt from a Licowitch's spells even beside its target.
 cmd summon minecraft:witch 1073.5 101 1068.05 {NoAI:1b,PersistenceRequired:1b,Tags:["witch_ally"]}

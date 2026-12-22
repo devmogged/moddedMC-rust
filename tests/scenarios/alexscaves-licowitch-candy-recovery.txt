@@ -41,6 +41,19 @@ cmd damage @e[tag=ordinary_potion_witch,limit=1] 10 minecraft:generic
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=ordinary_potion_witch,nbt={Health:16f}]
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:witch,tag=ordinary_potion_witch,nbt={Health:16f,equipment:{mainhand:{id:"minecraft:potion"}}}]
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[tag=ordinary_potion_witch,nbt={Health:20f}]
+# A live target appears after a real idle meal starts. The registered actor
+# refuses to advance during the locked frames, then actually approaches.
+cmd tp candy_watcher 1227.5 120 1220.5
+await 10 \[bot\] teleported to .*1227\.5.*120\.0.*1220\.5
+cmd summon alexscaves:licowitch 1219.5 120 1220.5 {Health:30f,PersistenceRequired:1b,Tags:["active_candy_witch"]}
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=active_candy_witch,nbt={Health:30f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
+wait 1
+cmd gamemode survival candy_watcher
+wait 1
+await-cmd 4 ^Test passed\. Count: 1$ && execute if entity @e[tag=active_candy_witch,x=1219.5,y=120,z=1220.5,distance=..0.75,nbt={Health:30f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=active_candy_witch,nbt={Health:35f}] unless data entity @e[tag=active_candy_witch,limit=1] equipment.mainhand
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=active_candy_witch,x=1219.5,y=120,z=1220.5,distance=1.25..]
+await-cmd 13 ^Test passed\. Count: 1$ && execute if entity @e[tag=active_candy_witch,nbt={equipment:{mainhand:{id:"alexscaves:sugar_staff"}}}]
 reject-log (?i)panicked
 bot quit
 stop
