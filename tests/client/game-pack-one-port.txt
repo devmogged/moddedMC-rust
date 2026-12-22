@@ -13,7 +13,7 @@ area -4 148 -4 4 154 4
 properties gamemode=survival
 gamerules deterministic
 start
-expect serving resource pack
+# A real accepted pack and its translated witness below provide the content check.
 client join {"timeout_ms":150000}
 client wait_resource_pack {"required":true,"timeout_ms":150000}
 client wait_chunks
