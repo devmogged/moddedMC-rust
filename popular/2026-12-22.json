@@ -1,0 +1,96 @@
+{
+ "paths": [
+  {
+   "count": 294,
+   "path": "/devmogged/moddedMC-rust",
+   "title": "Overview",
+   "uniques": 52
+  },
+  {
+   "count": 264,
+   "path": "/devmogged/moddedMC-rust/pulls",
+   "title": "/pulls",
+   "uniques": 6
+  },
+  {
+   "count": 78,
+   "path": "/devmogged/moddedMC-rust/commits/main",
+   "title": "/commits/main",
+   "uniques": 6
+  },
+  {
+   "count": 58,
+   "path": "/devmogged/moddedMC-rust/issues",
+   "title": "/issues",
+   "uniques": 6
+  },
+  {
+   "count": 51,
+   "path": "/devmogged/moddedMC-rust/graphs/contributors",
+   "title": "/graphs/contributors",
+   "uniques": 3
+  },
+  {
+   "count": 20,
+   "path": "/devmogged/moddedMC-rust/actions",
+   "title": "/actions",
+   "uniques": 2
+  },
+  {
+   "count": 18,
+   "path": "/devmogged/moddedMC-rust/issues/3283",
+   "title": "/issues/3283",
+   "uniques": 3
+  },
+  {
+   "count": 16,
+   "path": "/devmogged/moddedMC-rust/stargazers",
+   "title": "/stargazers",
+   "uniques": 2
+  },
+  {
+   "count": 15,
+   "path": "/devmogged/moddedMC-rust/pull/3374",
+   "title": "/pull/3374",
+   "uniques": 1
+  },
+  {
+   "count": 11,
+   "path": "/devmogged/moddedMC-rust/pull/3041",
+   "title": "/pull/3041",
+   "uniques": 3
+  }
+ ],
+ "referrers": [
+  {
+   "count": 92,
+   "referrer": "github.com",
+   "uniques": 17
+  },
+  {
+   "count": 14,
+   "referrer": "devmogged.github.io",
+   "uniques": 2
+  },
+  {
+   "count": 10,
+   "referrer": "Google",
+   "uniques": 8
+  },
+  {
+   "count": 8,
+   "referrer": "reddit.com",
+   "uniques": 4
+  },
+  {
+   "count": 3,
+   "referrer": "up-for-grabs.net",
+   "uniques": 2
+  },
+  {
+   "count": 1,
+   "referrer": "search.brave.com",
+   "uniques": 1
+  }
+ ]
+}
