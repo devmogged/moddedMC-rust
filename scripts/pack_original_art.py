@@ -186,6 +186,7 @@ def fill(package, jars, vanilla=frozenset()):
                 definition = released[space].get(event)
                 if definition is None:
                     continue
+                contributing.add(art[table])  # the definition itself is upstream content
                 selected.setdefault(space, {})[event] = definition
             for sound in definition.get("sounds", []):
                 value = sound if isinstance(sound, str) else sound["name"]

@@ -188,6 +188,27 @@ class FillTest(unittest.TestCase):
                 self.assertNotIn(untouched, z.namelist())
                 self.assertEqual(z.read("LICENSE.md"), b"port's own license")
 
+    def test_create_notice_is_included_for_a_definition_only_merge(self):
+        with tempfile.TemporaryDirectory() as folder:
+            jar, package = Path(folder, packer.CREATE), Path(folder, "port.mmc")
+            source, target = packer.CREATE_NOTICE
+            table = "assets/create/sounds.json"
+            with ZipFile(jar, "w") as z:
+                z.writestr(table, '{"wrench":{"sounds":["create:wrench"]}}')
+                z.writestr(source, "original notice")
+            with ZipFile(package, "w") as z:
+                z.writestr(table, '{"local":{"sounds":[]}}')
+                z.writestr("assets/create/moddedmc/local_sounds.json", '{"create:wrench":{}}')
+                z.writestr("assets/create/sounds/wrench.ogg", b"already carried")
+            self.assertEqual(fill(package, [jar]), [target])
+            before = package.read_bytes()
+            self.assertEqual(fill(package, [jar]), [])
+            self.assertEqual(package.read_bytes(), before)
+            with ZipFile(package) as z:
+                self.assertEqual(set(json.loads(z.read(table))), {"local", "wrench"})
+                self.assertEqual(z.read(target), b"original notice")
+                self.assertEqual(z.read("assets/create/sounds/wrench.ogg"), b"already carried")
+
     def test_create_dependency_with_no_asset_notice_fails_before_changing_package(self):
         with tempfile.TemporaryDirectory() as folder:
             jar, package = Path(folder, packer.CREATE), Path(folder, "port.mmc")
