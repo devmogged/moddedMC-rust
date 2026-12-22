@@ -43,6 +43,10 @@ Two of these behaviors were also checked on a dedicated Fabric 1.20.1 server run
 
 For a recipe **data** audit, `scripts/port_recipe_archive_check.py` compares the official source JAR with the sealed native package. Pass both paths, namespace `saintsdragons`, their complete SHA-256 digests, and `--unchanged-type` for `saintsdragons:draconic_crucible` and `saintsdragons:draconic_crucible_smelting`. The 0.9.88 release contains 35 shaped, six cooking and 14 custom Crucible recipes. A matching definition does not prove the station consumes inputs or delivers the result. The two extra native potion definitions are listed separately.
 
+### Cindervane taming and saddling
+
+Run `saints-dragons-cindervane-tame-hands.txt` with a Saints-only package. It checks that Survival refuses the Creative Taming Meal without granting the award or taming the dragon. In Creative, the client uses either hand on separate wild adults and checks ownership on a second click. It then spends one saddle in Survival, mounts the correct dragon, and checks the advancement and both saddle states after restarting the world. The protocol client sends explicit hand interactions. This test does **not** prove that a physical mouse click in Fabric follows the same path.
+
 ### Check the 101 Creative-tab item identities
 
 The original 0.9.88 tab declares 101 entries. Its registered item IDs match the sealed Saints catalog in order. The stock-client `/saintsdragons items` helper offers a command for each of those 101 items and one extra, `saintsdragons:mossback` (the captured creature). The helper is not the Creative tab and does not grant anything. This is separate from unlocking, using or rendering the items. To check each registered item **on the wire**, run this in PowerShell after building the package:
