@@ -199,7 +199,7 @@ final class ReferenceClientCommands {
                 defer(future, deadline, false, true, () -> {
                     requirePlayer();
                     try {
-                        JsonObject result = ResourcePacks.observe(client, expected, required);
+                        JsonObject result = ResourcePacks.observe(client, expected, required, false, client.getOverlay() == null);
                         return result.remove("satisfied").getAsBoolean() ? result : null;
                     } catch (ReflectiveOperationException failure) {
                         throw blocked("UNSUPPORTED", "Pinned pack-manager observation unavailable");

@@ -201,7 +201,7 @@ public final class Testkit implements FabricClientGameTest {
         while (true) {
             checkActive(r);
             JsonObject result;
-            try { result = ctx.computeOnClient(mc -> ResourcePacks.observe(mc, id, required, deadHttp)); }
+            try { result = ctx.computeOnClient(mc -> ResourcePacks.observe(mc, id, required, deadHttp, mc.gui.overlay() == null)); }
             catch (ReflectiveOperationException e) {
                 throw blocked("UNSUPPORTED", "Pinned pack-manager observation unavailable");
             }
