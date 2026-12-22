@@ -370,7 +370,7 @@ pub(crate) struct BucketCell {
 #[derive(Clone, Copy)]
 enum PhysicalBucketProvider {
     Monitor,
-    NativeCatalogue,
+    LegacyCatalogue,
     None,
 }
 
@@ -449,25 +449,50 @@ impl BucketTargets {
             let target = match provider {
                 transfer::Provider::Digital(target) => target,
                 transfer::Provider::Physical(endpoint, policy) => {
-                    if matches!(physical, PhysicalBucketProvider::None) {
+                    if matches!(physical, PhysicalBucketProvider::None)
+                        || !policy.can_extract
+                        || !policy.allows(item)
+                    {
                         continue;
                     }
-                    let Some(slots) =
-                        crate::item_exchange::ExternalSlots::open_readonly(api, world, endpoint)
-                    else {
-                        continue;
-                    };
-                    use crate::item_exchange::Change;
-                    let Some((logical, change)) = (0..slots.size).find_map(|logical| {
-                        let (_, moved, edit) =
-                            slots.plan(logical, policy, item, 1, false, false)?;
-                        (moved == 1
-                            && (matches!(physical, PhysicalBucketProvider::Monitor)
-                                || matches!(&edit, Change::Slot { .. })))
-                        .then_some((logical, edit))
-                    }) else {
-                        continue;
-                    };
+                    use crate::item_exchange::{Change, ExternalSlots};
+                    let (logical, change) =
+                        if matches!(physical, PhysicalBucketProvider::LegacyCatalogue)
+                            && world.entity_snapshot(endpoint.pos).is_some()
+                        {
+                            if !api
+                                .containers
+                                .has_handler(world, endpoint.pos, endpoint.face)
+                            {
+                                continue;
+                            }
+                            let Some(paid) =
+                                crate::fluid_processing::bucket_quote(api, world, endpoint)?
+                            else {
+                                continue;
+                            };
+                            (
+                                None,
+                                Change::Entity {
+                                    site: endpoint.pos,
+                                    before: paid.before,
+                                    replacement: paid.replacement,
+                                },
+                            )
+                        } else {
+                            let Some(slots) = ExternalSlots::open_readonly(api, world, endpoint)
+                            else {
+                                continue;
+                            };
+                            let Some(result) = (0..slots.size).find_map(|logical| {
+                                let (_, moved, edit) =
+                                    slots.plan(logical, policy, item, 1, false, false)?;
+                                (moved == 1).then_some((Some(logical), edit))
+                            }) else {
+                                continue;
+                            };
+                            result
+                        };
                     let bridge = crate::network::neighbor(endpoint.pos, endpoint.face)?;
                     let before = world.entity_snapshot(bridge)?;
                     let wiring = blocks::node(api.content, before.state)?;
@@ -526,8 +551,11 @@ impl BucketTargets {
                                     nbt: cell.replacement.clone(),
                                     ..before
                                 };
+                                // This requires a second real provider quote based
+                                // on the already planned fluid edit, not the saved image.
                                 cell.replacement =
-                                    slots.extract_one_from_image(&staged, logical, item)?;
+                                    ExternalSlots::open_readonly(api, world, endpoint)?
+                                        .extract_one_from_image(&staged, logical?, item)?;
                             } else {
                                 if cells.len() + 2 > limit {
                                     return None;
@@ -1297,6 +1325,7 @@ impl Grid {
                     let records = aggregate_targets(source, targets)?;
                     Some((records, history, Vec::new()))
                 } else {
+                    crate::fluid_processing::warm(api, source, net);
                     Some((
                         aggregate_network(api, source, net)?,
                         history,
@@ -1495,8 +1524,10 @@ impl Grid {
                     &empty,
                     actor,
                     &mut cells,
+                    // The existing legacy view permits a live, provider-planned
+                    // foreign cell. Typed catalogues may only settle owned cells.
                     if native.is_some() && !catalogue::typed_fluids(ctx.inventory) {
-                        PhysicalBucketProvider::NativeCatalogue
+                        PhysicalBucketProvider::LegacyCatalogue
                     } else {
                         PhysicalBucketProvider::None
                     },
