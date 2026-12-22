@@ -57,13 +57,20 @@ bot attack minecraft:iron_golem 15.5 150 0.5
 wait 1.8
 bot attack minecraft:iron_golem 15.5 150 0.5
 await-cmd 5 ^Test passed\. Count: 1$ && execute unless entity @e[tag=club_close,nbt={Health:10f}] if entity @e[tag=club_wide,nbt={Health:10f}] if entity @e[tag=club_outside,nbt={Health:10f}] if entity @e[tag=club_friend,nbt={Health:10f}]
+await-cmd 5 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":6}}]
 # Release: a stronger existing primary Stun refuses the shorter original
 # instance; even Dazing II must not touch the independent neighbours.
 cmd effect give @e[tag=club_primary,limit=1] alexscaves:stunned 30 1 true
 cmd item replace entity keeper weapon.mainhand with alexscaves:primitive_club[minecraft:enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2}]
 wait 1.85
 bot attack minecraft:iron_golem 15.5 150 0.5
-await-cmd 4 stronger-primary-refused-sweep$ && execute if entity @e[tag=club_wide,nbt={Health:10f}] if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":1}}] run say stronger-primary-refused-sweep
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+await-cmd 4 stronger-primary-refused-sweep$ && execute if entity @e[tag=club_wide,nbt={Health:10f}] if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":4}}] run say stronger-primary-refused-sweep
 cmd effect clear @e[tag=club_primary,limit=1] alexscaves:stunned
 wait 1.85
 bot attack minecraft:iron_golem 15.5 150 0.5
@@ -79,7 +86,7 @@ wait 1.8
 bot attack minecraft:iron_golem 15.5 150 0.5
 await-cmd 6 ^Test passed\. Count: 1$ && execute unless entity @e[tag=club_wide,nbt={Health:10f}] if entity @e[tag=club_outside,nbt={Health:10f}] if entity @e[tag=club_friend,nbt={Health:10f}]
 await-cmd 4 ^Test passed$ && execute if data entity @e[tag=club_wide,limit=1] active_effects[{id:"alexscaves:stunned"}]
-await-cmd 4 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":7}}]
+await-cmd 4 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":10}}]
 reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
 bot quit
 stop
@@ -87,6 +94,6 @@ start
 botstart keeper
 await 30 \[bot\] joined as keeper
 await-cmd 5 is 0\.69[0-9]+$|is 0\.7[0-9]*$ && attribute keeper minecraft:attack_speed get
-await-cmd 4 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":7}}]
+await-cmd 4 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":10}}]
 bot quit
 stop
