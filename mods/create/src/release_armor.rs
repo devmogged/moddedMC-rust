@@ -1,3 +1,4 @@
+use serde::Deserialize;
 use std::{collections::HashMap, sync::OnceLock};
 
 use fastnbt::{Value, nbt};
@@ -176,4 +177,39 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )?;
     }
     Ok(())
+}
+
+/// Native fire-resistant component shared by armor, air sources and fan processing.
+pub(crate) fn fire_resistant(bytes: &[u8]) -> bool {
+    #[derive(Deserialize)]
+    struct Resistance {
+        value: DamageTypes,
+    }
+    #[derive(Deserialize)]
+    struct DamageTypes {
+        types: Value,
+    }
+    let Some(types) = crate::STACKS
+        .get()
+        .and_then(|stacks| stacks.component(bytes, "minecraft:damage_resistant"))
+        .and_then(|bytes| fastnbt::from_bytes::<Resistance>(&bytes).ok())
+        .map(|resistance| resistance.value.types)
+    else {
+        return false;
+    };
+    let Some(tags) = crate::TAGS.get() else {
+        return false;
+    };
+    let is_fire = |id: &str| tags.contains("damage_type", "minecraft:is_fire", id);
+    match types {
+        Value::String(tag) if tag == "#minecraft:is_fire" => true,
+        Value::String(tag) if tag.starts_with('#') => tags
+            .values("damage_type", &tag)
+            .is_some_and(|ids| ids.iter().any(|id| is_fire(id))),
+        Value::String(id) => is_fire(&id),
+        Value::List(ids) => ids
+            .iter()
+            .any(|id| matches!(id, Value::String(id) if is_fire(id))),
+        _ => false,
+    }
 }

@@ -33,6 +33,7 @@ const CHEST_SLOT: u32 = 38;
 const CUSTOM_DATA: &str = "minecraft:custom_data";
 // The release registers the component under this spelling.
 const AIR_COMPONENT: &str = "create:banktank_air";
+const AIR_WARNING: &str = "create:backtank_warning";
 const ROTATIONS: [i16; 4] = [0, 180, 270, 90];
 const SHAPE: [ShapeBox; 2] = [
     ShapeBox {
@@ -235,6 +236,7 @@ pub(crate) fn placed_stack(context: &mut BlockItemPlaced<'_>) {
         .map_or(0, |custom| integer(custom.get(AIR_COMPONENT)));
     if let Some(Value::Compound(custom)) = components.get_mut(CUSTOM_DATA) {
         custom.remove(AIR_COMPONENT);
+        custom.remove(AIR_WARNING);
         if custom.is_empty() {
             components.remove(CUSTOM_DATA);
         }
@@ -273,13 +275,22 @@ fn max_air(data: &Compound) -> i32 {
 pub(crate) struct AirSource {
     slot: u32,
     air: i32,
+    maximum: i32,
     before: Vec<u8>,
     stack: Compound,
 }
 
 impl AirSource {
-    /// Prepare the exact slot edit for a successful air-consuming action.
-    pub(crate) fn spend(mut self, units: i32) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+    /// The released warning thresholds are crossed only by a paid decrease.
+    pub(crate) fn warning_flags(&self, cost: i32) -> u8 {
+        let after = (self.air - cost).max(0);
+        let crossed = |threshold: f32| self.air as f32 > threshold && after as f32 <= threshold;
+        u8::from(crossed(self.maximum as f32 / 10.0)) | (u8::from(crossed(1.0)) << 1)
+    }
+
+    /// Keep the presentation cue in the same exact paid item update.
+    /// Tool spending clears any older cue rather than playing it again.
+    pub(crate) fn spend(mut self, units: i32, warnings: u8) -> Option<(u32, Vec<u8>, Vec<u8>)> {
         let Value::Compound(parts) = self.stack.get_mut("components")? else {
             return None;
         };
@@ -287,36 +298,64 @@ impl AirSource {
             return None;
         };
         custom.insert(AIR_COMPONENT.into(), Value::Int((self.air - units).max(0)));
+        if warnings == 0 {
+            custom.remove(AIR_WARNING);
+        } else {
+            custom.insert(AIR_WARNING.into(), Value::Int(i32::from(warnings)));
+        }
         Some((self.slot, self.before, fastnbt::to_bytes(&self.stack).ok()?))
     }
 }
 
 /// The original armor supplier excludes carried/offhand stacks and sorts by remaining air.
 pub(crate) fn first_air_source(player: moddedmc_api::entities::Entity<'_>) -> Option<AirSource> {
-    let tags = crate::TAGS.get()?;
-    (36..=39)
-        .filter_map(|slot| {
-            let before = player.player_inventory_stack(slot)?;
-            let stack = fastnbt::from_bytes::<Compound>(&before).ok()?;
-            let Value::String(id) = stack.get("id")? else {
-                return None;
-            };
-            if !tags.contains("item", "create:pressurized_air_sources", id) {
-                return None;
+    equipped_air_sources(player).min_by_key(|source| source.air)
+}
+
+/// Lava still chooses the lowest pressurized tank, but only when at least
+/// one equipped source has native fire resistance.
+pub(crate) fn lava_air_source(
+    player: moddedmc_api::entities::Entity<'_>,
+) -> Option<(AirSource, bool)> {
+    let mut resistant = false;
+    let source = equipped_air_sources(player)
+        .inspect(|source| {
+            if !resistant {
+                resistant = crate::release_armor::fire_resistant(&source.before);
             }
-            let parts = compound(stack.get("components"))?;
-            let custom = compound(parts.get(CUSTOM_DATA))?;
-            let capacity = compound(parts.get("minecraft:enchantments"))
-                .map_or(0, |levels| integer(levels.get("create:capacity")));
-            let air = integer(custom.get(AIR_COMPONENT)).min(capacity_air(capacity));
-            (air > 0).then_some(AirSource {
-                slot,
-                air,
-                before,
-                stack,
-            })
         })
-        .min_by_key(|source| source.air)
+        .min_by_key(|source| source.air)?;
+    Some((source, resistant))
+}
+
+fn equipped_air_sources(
+    player: moddedmc_api::entities::Entity<'_>,
+) -> impl Iterator<Item = AirSource> {
+    let tags = crate::TAGS.get();
+    (36..=39).filter_map(move |slot| {
+        let tags = tags?;
+        let before = player.player_inventory_stack(slot)?;
+        let stack = fastnbt::from_bytes::<Compound>(&before).ok()?;
+        let Value::String(id) = stack.get("id")? else {
+            return None;
+        };
+        if !tags.contains("item", "create:pressurized_air_sources", id) {
+            return None;
+        }
+        let parts = compound(stack.get("components"))?;
+        let custom = compound(parts.get(CUSTOM_DATA))?;
+        let capacity = compound(parts.get("minecraft:enchantments"))
+            .map_or(0, |levels| integer(levels.get("create:capacity")));
+        let maximum = capacity_air(capacity);
+        let air = integer(custom.get(AIR_COMPONENT)).min(maximum);
+        (air > 0).then_some(AirSource {
+            slot,
+            air,
+            maximum,
+            before,
+            stack,
+        })
+    })
 }
 
 /// Prepare a tool's air debit for the same transaction as its gameplay action.
@@ -325,7 +364,7 @@ pub(crate) fn spend_tool_air(
     uses: i32,
 ) -> Option<(u32, Vec<u8>, Vec<u8>)> {
     let cost = (crate::server_settings::backtank_air().checked_div(uses)?).max(1);
-    first_air_source(player)?.spend(cost)
+    first_air_source(player)?.spend(cost, 0)
 }
 
 fn comparator(data: &Compound) -> u8 {

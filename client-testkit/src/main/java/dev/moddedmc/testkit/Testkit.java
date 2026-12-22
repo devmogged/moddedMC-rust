@@ -59,7 +59,7 @@ public final class Testkit implements FabricClientGameTest {
         "assert_display_cycle", "assert_block_part",
         "assert_item_context", "assert_item_mesh", "assert_held_model_animation", "held_item_state", "wait_resource_pack", "reload_resources", "assert_sound", "set_subtitles", "assert_subtitle", "moving_audio", "assert_particle", "frame_stats",
         "assert_renderer", "entity_presentation", "assert_entity_effect", "entity_bounds", "assert_pick", "assert_render_state_changes", "assert_no_render_errors",
-        "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_timed_block_model", "assert_placement_presentation", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
+        "assert_break_stage", "assert_item_displays", "assert_item_display_interpolation", "assert_fluid_boxes", "assert_display_mesh", "assert_private_mesh", "assert_world_mesh", "assert_timed_block_model", "assert_placement_presentation", "assert_hud_text", "set_hud_hidden", "assert_block_tooltip", "assert_measurement",
         "assert_world_text", "assert_ponder_wires", "assert_ponder_parts", "assert_chat", "read_action_bar", "read_tag", "predict_interaction", "jvm_stats", "log_tail", "shutdown");
     private ClientGameTestContext ctx;
     private Path runDir;
@@ -2273,6 +2273,24 @@ public final class Testkit implements FabricClientGameTest {
             case "assert_fluid_boxes" -> assertFluidBoxes(a);
             case "assert_display_mesh" -> assertDisplayMesh(r);
             case "assert_placement_presentation" -> assertPlacementPresentation(r);
+            case "assert_hud_text" -> {
+                requireConnected();
+                String pattern = Wire.string(a, "pattern");
+                if (pattern.length() > 160) throw new IllegalArgumentException("HUD text pattern too long");
+                var regex = java.util.regex.Pattern.compile(pattern);
+                boolean present = bool(a, "present", true);
+                Integer fromCenter = a.has("from_center") ? a.get("from_center").getAsInt() : null;
+                Integer fromBottom = a.has("from_bottom") ? a.get("from_bottom").getAsInt() : null;
+                waitTicks(r, 1);
+                var submitted = ctx.computeOnClient(mc -> HudTextObservation.current());
+                boolean visible = submitted.stream().anyMatch(line -> regex.matcher(line.text()).find()
+                        && (fromCenter == null || line.fromCenter() == fromCenter)
+                        && (fromBottom == null || line.fromBottom() == fromBottom));
+                if (visible != present) {
+                    throw fail("ASSERTION", "HUD text " + pattern + " wanted=" + present + "; drew " + submitted);
+                }
+                yield Wire.object("visible", visible);
+            }
             case "set_hud_hidden" -> setHudHidden(r);
             case "assert_private_mesh" -> assertPrivateMesh(r);
             case "assert_world_mesh" -> assertWorldMesh(r);

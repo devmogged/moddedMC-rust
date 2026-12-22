@@ -200,41 +200,7 @@ impl FanProcessingType {
 }
 
 fn is_fire_resistant(item: &Value) -> bool {
-    #[derive(Deserialize)]
-    struct Resistance {
-        value: DamageTypes,
-    }
-    #[derive(Deserialize)]
-    struct DamageTypes {
-        types: Value,
-    }
-    let Some(types) = fastnbt::to_bytes(item)
-        .ok()
-        .and_then(|bytes| {
-            STACKS
-                .get()?
-                .component(&bytes, "minecraft:damage_resistant")
-        })
-        .and_then(|bytes| fastnbt::from_bytes::<Resistance>(&bytes).ok())
-        .map(|resistance| resistance.value.types)
-    else {
-        return false;
-    };
-    let Some(tags) = TAGS.get() else {
-        return false;
-    };
-    let is_fire = |id: &str| tags.contains("damage_type", "minecraft:is_fire", id);
-    match types {
-        Value::String(tag) if tag == "#minecraft:is_fire" => true,
-        Value::String(tag) if tag.starts_with('#') => tags
-            .values("damage_type", &tag)
-            .is_some_and(|ids| ids.iter().any(|id| is_fire(id))),
-        Value::String(id) => is_fire(&id),
-        Value::List(ids) => ids
-            .iter()
-            .any(|id| matches!(id, Value::String(id) if is_fire(id))),
-        _ => false,
-    }
+    fastnbt::to_bytes(item).is_ok_and(|bytes| crate::release_armor::fire_resistant(&bytes))
 }
 
 #[derive(Default)]
