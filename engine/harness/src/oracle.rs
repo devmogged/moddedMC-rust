@@ -49,6 +49,24 @@ impl Oracle {
     }
 
     pub fn mount(&self, dir: &Path) -> Result<(), String> {
+        // Reject a scratch directory under *any* mount before writing the first
+        // one. A run under mods/ would otherwise stage libraries/ there first.
+        if !self.directories.is_empty() {
+            let run = dir
+                .canonicalize()
+                .map_err(|e| format!("{}: {e}", dir.display()))?;
+            for source in self.directories.values() {
+                let path = source
+                    .canonicalize()
+                    .map_err(|e| format!("{}: {e}", source.display()))?;
+                if run.starts_with(&path) {
+                    return Err(format!(
+                        "oracle run directory inside source {}",
+                        source.display()
+                    ));
+                }
+            }
+        }
         for (name, source) in &self.directories {
             let target = dir.join(name);
             let staged = link_dir(source, &target);
@@ -101,13 +119,6 @@ const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
 fn copy_oracle_if_unprivileged(source: &Path, target: &Path, error: io::Error) -> io::Result<()> {
     if error.raw_os_error() != Some(ERROR_PRIVILEGE_NOT_HELD) {
         return Err(error);
-    }
-    let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    if parent.canonicalize()?.starts_with(source.canonicalize()?) {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "oracle would contain its copy",
-        ));
     }
     copy_oracle_tree(source, target)
 }
@@ -216,10 +227,39 @@ pub fn rewrite(text: &str, ids: &BTreeMap<String, String>, to_reference: bool) -
     out
 }
 
-#[cfg(all(windows, test))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn reject_nested_runs_before_staging_either_source() -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let descriptor = root.path().join("oracle.json");
+        let libraries = root.path().join("libraries");
+        let mods = root.path().join("mods");
+        fs::create_dir(&libraries)?;
+        fs::create_dir(&mods)?;
+        fs::write(libraries.join("fixture"), b"original")?;
+        fs::write(
+            &descriptor,
+            r#"{"minecraft":"1.21.1","args":["-version"],"directories":{"libraries":"libraries","mods":"mods"}}"#,
+        )?;
+        let oracle = Oracle::read(&descriptor)?;
+        for parent in [&mods, &libraries] {
+            let run = parent.join("run");
+            fs::create_dir(&run)?;
+            assert!(
+                oracle
+                    .mount(&run)
+                    .unwrap_err()
+                    .contains("oracle run directory inside source")
+            );
+            assert!(fs::read_dir(run)?.next().is_none());
+        }
+        Ok(())
+    }
+
+    #[cfg(windows)]
     #[test]
     fn private_oracle_copy_preserves_layout_and_source() -> io::Result<()> {
         let root = tempfile::tempdir()?;
@@ -240,8 +280,9 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(windows)]
     #[test]
-    fn unrelated_errors_and_recursive_mounts_do_not_create_targets() -> io::Result<()> {
+    fn unrelated_errors_do_not_create_targets() -> io::Result<()> {
         let root = tempfile::tempdir()?;
         let source = root.path().join("mods");
         fs::create_dir(&source)?;
@@ -250,10 +291,6 @@ mod tests {
         let result = copy_oracle_if_unprivileged(&source, &target, error);
         assert_eq!(result.err().and_then(|e| e.raw_os_error()), Some(5));
         assert!(!target.exists());
-        let inside = source.join("run");
-        let denied = io::Error::from_raw_os_error(ERROR_PRIVILEGE_NOT_HELD);
-        assert!(copy_oracle_if_unprivileged(&source, &inside, denied).is_err());
-        assert!(!inside.exists());
         Ok(())
     }
 }

@@ -91,7 +91,8 @@ Pass `--subject-mods <directory>` to link prebuilt `.mmc` packs into the subject
 On Windows accounts without symbolic link privileges, the harness copies the
 oracle libraries and mods into each scratch run. Use ordinary files and
 directories in the installation. A junction or symlink in a copied tree
-stops staging, and the run root must stay outside both source trees.
+stops staging. On every platform the harness checks that the scratch
+directory is outside both source trees before staging either of them.
 
 ### Reference client bootstrap (Create)
 
