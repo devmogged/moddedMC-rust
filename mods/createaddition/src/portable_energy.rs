@@ -7,7 +7,7 @@ use moddedmc_api::{
 };
 use std::{collections::HashMap, sync::OnceLock};
 
-const ID: &str = crate::release_display_parts::portable_energy_interface::BLOCK;
+const ID: &str = crate::release_machine_owners::PORTABLE_ENERGY_INTERFACE[0];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static MOUNTED: OnceLock<MountedEnergy> = OnceLock::new();
@@ -144,6 +144,10 @@ pub(crate) fn register(
     reg: &mut Registry<'_>,
     place: content::Place,
 ) -> Result<(), RegistrationError> {
+    // The exact machine owner and independently generated display binding must agree.
+    if ID != crate::release_display_parts::portable_energy_interface::BLOCK {
+        return Err(RegistrationError::InvalidDefinition);
+    }
     let api = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
     let faces = [2u8, 0, 1, 3, 4, 5];
     let props: Vec<_> = faces

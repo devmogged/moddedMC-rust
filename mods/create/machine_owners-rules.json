@@ -1,0 +1,11 @@
+{
+  "namespace": "create",
+  "owner": "com/simibubi/create/AllBlockEntityTypes",
+  "groups": [
+    "BASIN",
+    "MILLSTONE",
+    "CRUSHING_WHEEL_CONTROLLER",
+    "MECHANICAL_PRESS",
+    "MECHANICAL_MIXER"
+  ]
+}
