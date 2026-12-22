@@ -129,7 +129,7 @@ client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Train Name"}
 # Read the main hand when Disassemble is clicked, not when the screen opens.
-cmd item replace entity TestClient hotbar.2 from entity TestClient hotbar.0
+cmd item replace entity TestClient hotbar.2 with minecraft:cobblestone[minecraft:custom_data={UnrelatedKit:17}] 3
 cmd item replace entity TestClient hotbar.0 with minecraft:air
 cmd execute unless data entity TestClient Inventory[{Slot:0b}]
 expect ^Test passed$
@@ -140,7 +140,7 @@ cmd station 5 151 1
 expect Track Station targets 3 151 0 Connected .* Assembling$
 cmd execute if block 5 151 1 create:track_station[assembling=true] if block 4 152 0 create:small_bogey[axis=x] if block 4 153 0 create:controls[facing=east] positioned 4.5 152 0.5 unless entity @e[type=minecraft:item,distance=..4]
 expect ^Test passed$
-cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:3,components:{"minecraft:custom_data":{PlatformKit:9}}}] if block 5 151 2 minecraft:air
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:cobblestone",count:3,components:{"minecraft:custom_data":{UnrelatedKit:17}}}] if block 5 151 2 minecraft:air
 expect ^Test passed$
 cmd clear TestClient create:schedule 0
 expect Found 1 matching item
