@@ -328,7 +328,16 @@ foreach ($name in $species) {
         author = 'Leon Saint'
     }
     if ($name -eq 'nulljaw') { $rig.transition_ticks = 2 }
-    if ($name -in @('cindervane','atroxiia','ignivorus','nulljaw','raevyx','stegonaut')) {
+    if ($name -eq 'cindervane') {
+        # 0.9.88 registers flight before the triggered action. Both clips contribute their own bones.
+        $rig.controllers = @(
+            @{ name = 'movement'; transition_ticks = 3 }
+            @{ name = 'flight'; transition_ticks = 1 }
+            @{ name = 'cindervaneAction'; transition_ticks = 5 }
+            @{ name = 'interaction'; transition_ticks = 1 }
+        )
+    }
+    if ($name -in @('atroxiia','ignivorus','nulljaw','raevyx','stegonaut')) {
         $baseTransition = if ($name -eq 'nulljaw') { 2 } else { 3 }
         $rig.controllers = @(
             @{ name = 'movement'; transition_ticks = $baseTransition }

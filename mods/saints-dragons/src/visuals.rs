@@ -1,5 +1,6 @@
 //! Dragon animation state and stock-client model attached to the living carrier.
 
+mod cindervane_layers;
 mod hunt_clips;
 
 use std::{
@@ -125,6 +126,10 @@ impl Pose {
             return clip;
         }
         self.transition = None;
+        Self::locomotion(view, autonomous_landing)
+    }
+
+    fn locomotion(view: EntityView, autonomous_landing: Option<bool>) -> &'static str {
         let speed = view.motion[0].hypot(view.motion[2]);
         let vertical = view.motion[1];
         if view.on_ground {
@@ -583,10 +588,28 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                     }
                 }
             });
+        // Baby Cindervanes have a separate rig and leave ai::tick before this path.
+        // Only the matched original-assets pack declares the additional controllers.
+        let layers = if cfg!(feature = "original-assets")
+            && !view.on_ground
+            && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
+        {
+            cindervane_layers::active(clip, || {
+                let in_flight = crate::combat::cindervane_combat_air(mob)
+                    || crate::flight::released_active(mob.id())
+                    || crate::rider_flight::airborne(mob.id(), tick_count());
+                in_flight.then(|| {
+                    crate::rider_flight::visual_clip(mob.id(), tick_count())
+                        .unwrap_or_else(|| Pose::locomotion(view, landing))
+                })
+            })
+        } else {
+            None
+        };
         layered_interaction(
             "cindervane",
             clip,
-            None,
+            layers,
             interaction_clip(mob.id(), "cindervane", now),
         )
     });
