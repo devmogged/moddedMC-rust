@@ -289,7 +289,7 @@ function PlayitButton({
       for (let attempt = 0; attempt < 20; attempt++) {
         const setup = await api.addresses(device.id, server.name);
         if (setup.playit === "running" && setup.addresses.some((address) => address.kind === "playit")) {
-          toast("Playit game tunnel ready. Modded servers also need a reachable resource-pack URL.");
+          toast("Playit tunnel ready. Share the address with your friends. For modded servers, share the matching Companion too.");
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 2000));
