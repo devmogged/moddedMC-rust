@@ -275,8 +275,17 @@ impl Inventory {
         bytes: &[u8],
         limit: u32,
     ) -> Option<usize> {
-        let (slot, remaining) = self.insert_in_range(range, bytes, limit, false)?;
+        let (slot, remaining) = self.offer_ordinary_range(range, bytes, limit)?;
         (remaining == 0).then_some(slot).flatten()
+    }
+
+    pub(crate) fn offer_ordinary_range(
+        &mut self,
+        range: Range<usize>,
+        bytes: &[u8],
+        limit: u32,
+    ) -> Option<(Option<usize>, i32)> {
+        self.insert_in_range(range, bytes, limit, false)
     }
 
     fn insert_in_range(

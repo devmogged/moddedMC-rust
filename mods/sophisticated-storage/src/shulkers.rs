@@ -10,6 +10,7 @@ use moddedmc_api::{
     crafting::Finish,
     interaction::{Interaction, InteractionExtension, PlayerWillDestroy},
     loaded_volume,
+    stack_interactions::{self, Change, WorldInteraction},
 };
 
 use crate::{
@@ -256,79 +257,100 @@ pub(crate) fn register(
     content.on_native_block_loot(reg, customize_drop)?;
     content.on_clone_item(reg, clone_item)?;
     interaction.on_player_will_destroy(reg, creative_drop)?;
-    let interactions = moddedmc_api::stack_interactions::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    let interactions =
+        stack_interactions::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    let live = stack_interactions::world_available();
     for storage in STORAGE
         .iter()
         .filter(|storage| storage.family == Family::Shulker)
     {
-        interactions.register::<QuickStash>(reg, storage.id)?;
+        if live {
+            stack_interactions::register_world::<QuickStash>(reg, storage.id)?;
+        } else {
+            interactions.register::<QuickStash>(reg, storage.id)?;
+        }
     }
     Ok(())
 }
 
 struct QuickStash;
 
-impl moddedmc_api::stack_interactions::Interaction for QuickStash {
+impl stack_interactions::Interaction for QuickStash {
+    fn click(stack: &[u8], other: &[u8], _on_cursor: bool, secondary: bool) -> Option<Change> {
+        quick_stash(None, stack, other, secondary)
+    }
+}
+
+impl WorldInteraction for QuickStash {
     fn click(
+        world: World<'_>,
         stack: &[u8],
         other: &[u8],
         _on_cursor: bool,
         secondary: bool,
-    ) -> Option<moddedmc_api::stack_interactions::Change> {
-        if !secondary {
-            return None;
-        }
-        let mut shell = crate::inventory::decode_stack(stack)?;
-        let storage = STORAGE.iter().find(|s| {
-            s.family == Family::Shulker && Some(s.id) == crate::filters::item_id(&shell)
-        })?;
-        if shell.get("count") != Some(&Value::Int(1)) {
-            return None;
-        }
-        let components = crate::filters::compound(&shell, "components");
-        let custom = components.and_then(|c| crate::filters::compound(c, "minecraft:custom_data"));
-        let data = match custom.and_then(|c| c.get("pumpkin:portable_block_entity")) {
-            Some(Value::Compound(data)) => data.clone(),
-            Some(_) => return None,
-            None => Compound::from([("id".into(), Value::String(storage.id.into()))]),
-        };
-        if crate::filters::item_id(&data) != Some(storage.id)
-            || crate::linked_storage::is_marked(&data)
-            || crate::linked_storage::is_pair_primary(&data)
-            || crate::linked_storage::belongs_to_pair(&data)
-        {
-            return None;
-        }
-        if components.is_some_and(|c| {
-            c.contains_key("minecraft:container") || c.contains_key("minecraft:block_entity_data")
-        }) {
-            return None;
-        }
-        let mut inventory = Inventory::read_storage(&fastnbt::to_bytes(&data).ok()?, storage)?;
-        let rest = stash_offer(storage, &mut inventory, other)?;
-        // The host's attach operation only accepts a bare stack. Reattach
-        // precisely the validated body we just edited, leaving all other item
-        // components from the original physical Shulker intact.
-        if let Some(Value::Compound(components)) = shell.get_mut("components")
-            && let Some(Value::Compound(custom)) = components.get_mut("minecraft:custom_data")
-        {
-            custom.remove("pumpkin:portable_block_entity");
-        }
-        let packed = attach(
-            storage,
-            &fastnbt::to_bytes(&shell).ok()?,
-            &inventory.encode()?,
-        )?;
-        Some(moddedmc_api::stack_interactions::Change {
-            stack: packed,
-            other: rest,
-            event: 0,
-        })
+    ) -> Option<Change> {
+        quick_stash(Some(world), stack, other, secondary)
     }
 }
 
-fn supported_stash_upgrade(entry: &Value) -> bool {
+fn quick_stash(
+    world: Option<World<'_>>,
+    stack: &[u8],
+    other: &[u8],
+    secondary: bool,
+) -> Option<Change> {
+    if !secondary {
+        return None;
+    }
+    let mut shell = crate::inventory::decode_stack(stack)?;
+    let storage = STORAGE
+        .iter()
+        .find(|s| s.family == Family::Shulker && Some(s.id) == crate::filters::item_id(&shell))?;
+    if shell.get("count") != Some(&Value::Int(1)) {
+        return None;
+    }
+    let components = crate::filters::compound(&shell, "components");
+    let custom = components.and_then(|c| crate::filters::compound(c, "minecraft:custom_data"));
+    let data = match custom.and_then(|c| c.get("pumpkin:portable_block_entity")) {
+        Some(Value::Compound(data)) => data.clone(),
+        Some(_) => return None,
+        None => Compound::from([("id".into(), Value::String(storage.id.into()))]),
+    };
+    if crate::filters::item_id(&data) != Some(storage.id)
+        || crate::linked_storage::is_marked(&data)
+        || crate::linked_storage::is_pair_primary(&data)
+        || crate::linked_storage::belongs_to_pair(&data)
+    {
+        return None;
+    }
+    if components.is_some_and(|c| {
+        c.contains_key("minecraft:container") || c.contains_key("minecraft:block_entity_data")
+    }) {
+        return None;
+    }
+    let mut inventory = Inventory::read_storage(&fastnbt::to_bytes(&data).ok()?, storage)?;
+    let rest = stash_offer(world, storage, &mut inventory, other)?;
+    // The host's attach operation only accepts a bare stack. Reattach
+    // precisely the validated body we just edited, leaving all other item
+    // components from the original physical Shulker intact.
+    if let Some(Value::Compound(components)) = shell.get_mut("components")
+        && let Some(Value::Compound(custom)) = components.get_mut("minecraft:custom_data")
+    {
+        custom.remove("pumpkin:portable_block_entity");
+    }
+    let packed = attach(
+        storage,
+        &fastnbt::to_bytes(&shell).ok()?,
+        &inventory.encode()?,
+    )?;
+    Some(Change {
+        stack: packed,
+        other: rest,
+        event: 0,
+    })
+}
+
+fn supported_stash_upgrade(entry: &Value, live_compacting: bool, live_compression: bool) -> bool {
     let Value::Compound(upgrade) = entry else {
         return false;
     };
@@ -338,7 +360,14 @@ fn supported_stash_upgrade(entry: &Value) -> bool {
     // Stack and Void are part of the inventory operation below. The released
     // I/O, Magnet and Pickup wrappers don't change a direct insertion: a carried
     // Shulker targets the upgrade-processing inventory, not its block-side handler.
-    // Other insertion responders and compression partitions still need their own plan.
+    // Only admit the recipe responders once we can quote their actual world.
+    if live_compression {
+        return crate::compression::is_upgrade(upgrade)
+            || crate::compression::accepts_beside_partition(upgrade);
+    }
+    if crate::compacting::label(item).is_some() {
+        return live_compacting;
+    }
     crate::stack_upgrades::factor(upgrade).is_some()
         || crate::voiding::label(item).is_some()
         || matches!(
@@ -352,6 +381,7 @@ fn supported_stash_upgrade(entry: &Value) -> bool {
 /// The released portable and canonical wrappers use their upgrade-processing
 /// inventory, so use the same per-resource capacity for both stack clicks.
 pub(crate) fn stash_offer(
+    world: Option<World<'_>>,
     storage: &Storage,
     inventory: &mut Inventory,
     item: &[u8],
@@ -360,9 +390,16 @@ pub(crate) fn stash_offer(
         return None;
     }
     let data = inventory.entity_data();
-    if crate::compression::has_mode(data) || data.get("UpgradeItems").is_some_and(|upgrades| {
-        !matches!(upgrades, Value::List(entries) if entries.iter().all(supported_stash_upgrade))
-    }) {
+    let compressed = crate::compression::has_mode(data);
+    if (compressed
+        && (world.is_none()
+            || !crate::compression::active_for_capacity(storage, data, inventory.capacity())))
+        || data.get("UpgradeItems").is_some_and(|upgrades| {
+            !matches!(upgrades, Value::List(entries) if entries.iter().all(|entry| {
+                supported_stash_upgrade(entry, world.is_some() && !compressed, compressed)
+            }))
+        })
+    {
         return None;
     }
     let mut offer = crate::inventory::decode_stack(item)?;
@@ -376,14 +413,26 @@ pub(crate) fn stash_offer(
     if !(1..=i32::try_from(native).ok()?).contains(&original) {
         return None;
     }
-    let limit = crate::inventory::stack_limit(
-        crate::stack_upgrades::base_limit(storage, data),
-        item,
-        native,
-    );
-    let (_, remaining) = crate::voiding::offer(inventory, storage, item, limit)?;
+    let base = crate::stack_upgrades::base_limit(storage, data);
+    let limit = crate::inventory::stack_limit(base, item, native);
+    if compressed {
+        let rest = crate::compression::quote_stash_offer(world?, inventory, base, limit, item)?;
+        if !rest.is_empty()
+            && crate::inventory::decode_stack(&rest)?.get("count") == Some(&Value::Int(original))
+        {
+            return None;
+        }
+        return Some(rest);
+    }
+    let (stored, remaining) = crate::voiding::offer(inventory, storage, item, limit)?;
     if remaining == original {
         return None;
+    }
+    if stored.is_some()
+        && let Some(world) = world
+    {
+        // This is an inventory gesture, not a direct deposit into a bag menu.
+        crate::compacting::on_insert(world, storage, inventory, item, false);
     }
     if remaining == 0 {
         Some(Vec::new())
