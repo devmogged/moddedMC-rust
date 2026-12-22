@@ -1043,12 +1043,12 @@ fn menu_output_available(values: &HashMap<String, Vec<u8>>, id: Uuid) -> bool {
 
 /// The archive participants commit in the very same replacement as the
 /// journal; other participants must be read from authoritative disk storage.
-struct TransferStorage<'a, S> {
+struct TransferStorage<'a> {
     values: &'a HashMap<String, Vec<u8>>,
-    external: &'a mut S,
+    external: &'a mut dyn Storage,
 }
 
-impl<S: Storage> Storage for TransferStorage<'_, S> {
+impl Storage for TransferStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         if let Target::Archive(key) = target {
             return Ok(self.values.get(key).cloned());
@@ -1075,7 +1075,7 @@ fn stage_transfer(
     save: &mut Save,
     path: &Path,
     transfer: &Transfer,
-    external: &mut impl Storage,
+    external: &mut dyn Storage,
 ) -> Result<(), ReplayError> {
     let key = transfer_key(transfer.id);
     let encoded = transfer.encode().ok_or(ReplayError::Stale)?;
@@ -1128,7 +1128,7 @@ fn finish_transfer(
     save: &mut Save,
     path: &Path,
     id: Uuid,
-    external: &mut impl Storage,
+    external: &mut dyn Storage,
 ) -> Result<(), ReplayError> {
     let key = transfer_key(id);
     let Some(encoded) = save.values.get(&key) else {
@@ -1259,7 +1259,7 @@ pub fn commit_persisted_archive_transfer(
 fn commit_transfer_inner(
     path: &Path,
     transfer: &Transfer,
-    external: &mut impl Storage,
+    external: &mut dyn Storage,
     require_persisted_archive: bool,
 ) -> TransferOutcome {
     let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);

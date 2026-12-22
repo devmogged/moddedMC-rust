@@ -117,6 +117,12 @@ codegen-units = 16
 [profile.release.package.pumpkin-protocol]
 codegen-units = 16
 
+[profile.release.package.pumpkin-inventory]
+codegen-units = 16
+
+[profile.release.package.moddedmc-host]
+codegen-units = 16
+
 
 [profile.bench]
 debug = true
@@ -138,6 +144,12 @@ inherits = "release"
 lto = false
 codegen-units = 256
 incremental = true
+
+[profile.pack.package.pumpkin-inventory]
+codegen-units = 256
+
+[profile.pack.package.moddedmc-host]
+codegen-units = 256
 
 [workspace.dependencies]
 pumpkin = { path = "pumpkin/crates/pumpkin", default-features = false }
