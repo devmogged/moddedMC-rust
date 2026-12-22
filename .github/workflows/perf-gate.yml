@@ -312,3 +312,46 @@ jobs:
           path: ${{ runner.temp }}/perf-sample.json
           retention-days: 30
           overwrite: true
+      # Temporary, opt-in acceptance pair for this draft only. Reuse Perf's binaries; never publish a release.
+      - name: Package the exact-tree Saints Linux test pair
+        id: saints_pair
+        if: >-
+          steps.scope.outputs.needed == 'true' &&
+          github.event.pull_request.number == 3783 && github.event.pull_request.draft &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.head.ref == 'dot/dragons-binder-recovery' &&
+          contains(github.event.pull_request.body, 'Linux QA: include the tested server and bot.')
+        shell: bash
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BUILT_REV: ${{ steps.scope.outputs.head }}
+        run: |
+          set -euo pipefail
+          # Perf builds the synthetic merge commit. Only offer these as head binaries
+          # when its entire Git tree matches the submitted PR revision.
+          [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ && "$BUILT_REV" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$BUILT_REV" ]]
+          built_tree=$(git rev-parse "$BUILT_REV^{tree}")
+          if [[ "$built_tree" != "$(git rev-parse "$PR_HEAD^{tree}")" ]]; then
+            echo 'Base has advanced; no exact-tree Linux QA pair was archived.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/perf-gate-head"
+          for file in pack-dev moddedmc-bot; do
+            [[ -f "$dir/$file" && ! -L "$dir/$file" && -x "$dir/$file" ]]
+          done
+          # Only these two binaries and locally generated provenance enter the tarball.
+          record=$(mktemp -d "$RUNNER_TEMP/saints-pair.XXXXXX")
+          printf 'pr_head=%s\nbuilt_rev=%s\ntree=%s\n' "$PR_HEAD" "$BUILT_REV" "$built_tree" > "$record/source.txt"
+          (cd "$dir" && sha256sum pack-dev moddedmc-bot) > "$record/SHA256SUMS"
+          tar -czf "$RUNNER_TEMP/saints-linux-qa.tar.gz" -C "$dir" pack-dev moddedmc-bot -C "$record" source.txt SHA256SUMS
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - name: Retain Saints test binaries for one day
+        if: steps.saints_pair.outputs.ready == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: saints-linux-qa-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/saints-linux-qa.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
