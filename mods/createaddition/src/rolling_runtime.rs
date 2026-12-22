@@ -347,68 +347,32 @@ struct Mill {
     output: [Option<Value>; OUTPUT_SLOTS],
 }
 
-fn load_slots<const N: usize>(data: Option<&Value>) -> [Option<Value>; N] {
-    let mut slots = std::array::from_fn(|_| None);
-    if let Some(Value::Compound(data)) = data
-        && let Some(Value::List(items)) = data.get("Items")
-    {
-        for mut item in items.iter().cloned() {
-            let Value::Compound(fields) = &mut item else {
-                continue;
-            };
-            let Some(Value::Int(index)) = fields.remove("Slot") else {
-                continue;
-            };
-            if let Some(slot) = usize::try_from(index).ok().and_then(|i| slots.get_mut(i))
-                && count(&item) > 0
-                && item_id(&item).is_some()
-            {
-                *slot = Some(item);
-            }
-        }
-    }
-    slots
-}
-
-fn save_slots(slots: &[Option<Value>]) -> Value {
-    let items = slots
-        .iter()
-        .enumerate()
-        .filter_map(|(index, item)| {
-            let Value::Compound(mut item) = item.clone()? else {
-                return None;
-            };
-            item.insert("Slot".into(), Value::Int(index as i32));
-            Some(Value::Compound(item))
-        })
-        .collect();
-    Value::Compound(HashMap::from([
-        ("Size".into(), Value::Int(slots.len() as i32)),
-        ("Items".into(), Value::List(items)),
-    ]))
-}
-
 impl Mill {
     fn load(data: &Compound) -> Self {
-        let [input] = load_slots::<{ crate::release_layouts::ROLLING_INPUT_SLOTS }>(
-            data.get("InputInventory"),
-        );
+        let read_item = |fields| {
+            let item = Value::Compound(fields);
+            (count(&item) > 0 && item_id(&item).is_some()).then_some(item)
+        };
+        let [input]: [_; crate::release_layouts::ROLLING_INPUT_SLOTS] =
+            crate::release_layouts::ROLLING_SAVED_INPUT
+                .read(data, read_item)
+                .unwrap_or_default();
         Self {
             timer: match data.get("Timer") {
                 Some(Value::Int(n)) => *n,
                 _ => 0,
             },
             input,
-            output: load_slots(data.get("OutputInventory")),
+            output: crate::release_layouts::ROLLING_SAVED_OUTPUT
+                .read(data, read_item)
+                .unwrap_or_default(),
         }
     }
     fn save(&self, data: &mut Compound) {
         data.insert("Timer".into(), Value::Int(self.timer));
-        data.insert(
-            "InputInventory".into(),
-            save_slots(std::slice::from_ref(&self.input)),
-        );
-        data.insert("OutputInventory".into(), save_slots(&self.output));
+        let _ = crate::release_layouts::ROLLING_SAVED_INPUT
+            .store(data, std::slice::from_ref(&self.input));
+        let _ = crate::release_layouts::ROLLING_SAVED_OUTPUT.store(data, &self.output);
     }
     fn insert(&mut self, item: &Value, limit: i32, book: &Book) -> i32 {
         if book.find(item).is_none() || self.input.as_ref().is_some_and(|old| !same_item(old, item))
