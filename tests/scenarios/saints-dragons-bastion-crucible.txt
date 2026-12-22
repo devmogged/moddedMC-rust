@@ -1,0 +1,197 @@
+# 0.9.88 progression: loot, not an injected ingredient, funds one Draconic Crucible.
+# The chamber contains seeded vanilla loot-table chests, not generated Bastion terrain.
+# Positive seed and inventory-slot values below are for this pinned host; no Java RNG parity is claimed.
+mods target/mods/saints-dragons.mmc
+start
+await 45 moddedmc: loaded saints-dragons
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 50 ^Test passed$ && execute if loaded 1025 198 1025
+botstart finder
+await 35 \[bot\] joined as finder
+cmd gamemode survival finder
+cmd fill 1024 198 1024 1039 198 1032 minecraft:stone
+cmd fill 1024 199 1024 1039 203 1032 minecraft:air
+cmd tp finder 1025.5 199 1027.5 180 0
+await-cmd 12 ^Test passed && execute if entity @a[name=finder,gamemode=survival,advancements={saintsdragons:recipes/draconic_crucible=false}]
+
+# simple_dungeon, LootTableSeed=7; first-open resolves the previously unrolled table.
+cmd tp finder 1037.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1037\.5d$ && data get entity finder Pos[0]
+cmd setblock 1037 199 1025 minecraft:chest{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:7L}
+await-cmd 12 "minecraft:chests/simple_dungeon"$ && data get block 1037 199 1025 LootTable
+bot use 1037 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 15 Found no elements matching LootTable && data get block 1037 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1037 199 1025 Items
+await-cmd 12 ^Test passed$ && execute unless data block 1037 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+await-cmd 12 ^Test passed && execute if entity @a[name=finder,advancements={saintsdragons:recipes/draconic_crucible=false}]
+await-cmd 12 ^Test passed$ && execute unless data block 1037 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+
+# bastion_treasure, LootTableSeed=2; first-open resolves the previously unrolled table.
+cmd tp finder 1027.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1027\.5d$ && data get entity finder Pos[0]
+cmd setblock 1027 199 1025 minecraft:chest{LootTable:"minecraft:chests/bastion_treasure",LootTableSeed:2L}
+await-cmd 12 "minecraft:chests/bastion_treasure"$ && data get block 1027 199 1025 LootTable
+bot use 1027 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 15 Found no elements matching LootTable && data get block 1027 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1027 199 1025 Items
+await-cmd 12 ^Test passed$ && execute unless data block 1027 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+await-cmd 12 ^Test passed && execute if entity @a[name=finder,advancements={saintsdragons:recipes/draconic_crucible=false}]
+await-cmd 12 ^Test passed$ && execute unless data block 1027 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+
+# bastion_treasure, LootTableSeed=1; first-open resolves the previously unrolled table.
+cmd tp finder 1025.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1025\.5d$ && data get entity finder Pos[0]
+cmd setblock 1025 199 1025 minecraft:chest{LootTable:"minecraft:chests/bastion_treasure",LootTableSeed:1L}
+await-cmd 12 "minecraft:chests/bastion_treasure"$ && data get block 1025 199 1025 LootTable
+bot use 1025 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 15 Found no elements matching LootTable && data get block 1025 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1025 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1025 199 1025 Items[{Slot:4b,id:"saintsdragons:ancient_dragonite_fragment",count:1}]
+bot inventory-click 4 left
+bot inventory-click 54 left
+await-cmd 15 ^Test passed$ && execute if data entity finder Inventory[{Slot:0b,id:"saintsdragons:ancient_dragonite_fragment",count:1}]
+await-cmd 12 ^Test passed && execute if entity @a[name=finder,advancements={saintsdragons:recipes/draconic_crucible=true}]
+await-cmd 12 ^Test passed$ && execute if data block 1025 199 1025 Items[{Slot:10b,id:"saintsdragons:ancient_dragonite_fragment",count:1}]
+bot inventory-click 10 left
+bot inventory-click 54 left
+await-cmd 15 ^Test passed$ && execute if data entity finder Inventory[{Slot:0b,id:"saintsdragons:ancient_dragonite_fragment",count:2}]
+await-cmd 12 ^Test passed$ && execute unless data block 1025 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+
+# bastion_treasure, LootTableSeed=3; first-open resolves the previously unrolled table.
+cmd tp finder 1029.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1029\.5d$ && data get entity finder Pos[0]
+cmd setblock 1029 199 1025 minecraft:chest{LootTable:"minecraft:chests/bastion_treasure",LootTableSeed:3L}
+await-cmd 12 "minecraft:chests/bastion_treasure"$ && data get block 1029 199 1025 LootTable
+bot use 1029 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 15 Found no elements matching LootTable && data get block 1029 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1029 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1029 199 1025 Items[{Slot:19b,id:"saintsdragons:ancient_dragonite_fragment",count:1}]
+bot inventory-click 19 left
+bot inventory-click 54 left
+await-cmd 15 ^Test passed$ && execute if data entity finder Inventory[{Slot:0b,id:"saintsdragons:ancient_dragonite_fragment",count:3}]
+await-cmd 12 ^Test passed$ && execute if data block 1029 199 1025 Items[{Slot:21b,id:"saintsdragons:ancient_dragonite_fragment",count:1}]
+bot inventory-click 21 left
+bot inventory-click 54 left
+await-cmd 15 ^Test passed$ && execute if data entity finder Inventory[{Slot:0b,id:"saintsdragons:ancient_dragonite_fragment",count:4}]
+await-cmd 12 ^Test passed$ && execute unless data block 1029 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+
+# bastion_treasure, LootTableSeed=4; first-open resolves the previously unrolled table.
+cmd tp finder 1031.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1031\.5d$ && data get entity finder Pos[0]
+cmd setblock 1031 199 1025 minecraft:chest{LootTable:"minecraft:chests/bastion_treasure",LootTableSeed:4L}
+await-cmd 12 "minecraft:chests/bastion_treasure"$ && data get block 1031 199 1025 LootTable
+bot use 1031 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 15 Found no elements matching LootTable && data get block 1031 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1031 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1031 199 1025 Items[{Slot:5b,id:"saintsdragons:ancient_dragonite_fragment",count:1}]
+bot inventory-click 5 left
+bot inventory-click 54 left
+await-cmd 15 ^Test passed$ && execute if data entity finder Inventory[{Slot:0b,id:"saintsdragons:ancient_dragonite_fragment",count:5}]
+await-cmd 12 ^Test passed$ && execute if data block 1031 199 1025 Items[{Slot:9b,id:"saintsdragons:ancient_dragonite_fragment",count:1}]
+bot inventory-click 9 left
+bot inventory-click 54 left
+await-cmd 15 ^Test passed$ && execute if data entity finder Inventory[{Slot:0b,id:"saintsdragons:ancient_dragonite_fragment",count:6}]
+await-cmd 12 ^Test passed$ && execute unless data block 1031 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+
+# bastion_treasure, LootTableSeed=5; first-open resolves the previously unrolled table.
+cmd tp finder 1033.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1033\.5d$ && data get entity finder Pos[0]
+cmd setblock 1033 199 1025 minecraft:chest{LootTable:"minecraft:chests/bastion_treasure",LootTableSeed:5L}
+await-cmd 12 "minecraft:chests/bastion_treasure"$ && data get block 1033 199 1025 LootTable
+bot use 1033 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 15 Found no elements matching LootTable && data get block 1033 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1033 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1033 199 1025 Items[{Slot:6b,id:"saintsdragons:ancient_dragonite_fragment",count:1}]
+bot inventory-click 6 left
+bot inventory-click 54 left
+await-cmd 15 ^Test passed$ && execute if data entity finder Inventory[{Slot:0b,id:"saintsdragons:ancient_dragonite_fragment",count:7}]
+await-cmd 12 ^Test passed$ && execute if data block 1033 199 1025 Items[{Slot:21b,id:"saintsdragons:ancient_dragonite_fragment",count:1}]
+bot inventory-click 21 left
+bot inventory-click 54 left
+await-cmd 15 ^Test passed$ && execute if data entity finder Inventory[{Slot:0b,id:"saintsdragons:ancient_dragonite_fragment",count:8}]
+await-cmd 12 ^Test passed$ && execute unless data block 1033 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+bot inventory-close
+await 8 \[bot\] did: inventory-close
+
+# The furnace is a seed supply. Every fragment in the 3x3 recipe came from the four chests.
+cmd tp finder 1033.5 199 1027.5 180 0
+cmd setblock 1033 199 1026 minecraft:crafting_table
+cmd item replace entity finder hotbar.1 with minecraft:blast_furnace
+await-cmd 12 ^Test passed$ && execute if data entity finder Inventory[{Slot:1b,id:"minecraft:blast_furnace",count:1}]
+bot use 1033 199 1026 south
+bot expect inventory-within 15 slot 37 saintsdragons:ancient_dragonite_fragment 8
+await 20 \[bot\] expect inventory ok
+bot inventory-click 38 left
+bot inventory-click 5 left
+bot inventory-click 37 left
+bot inventory-click 1 right
+bot inventory-click 2 right
+bot inventory-click 3 right
+bot inventory-click 4 right
+bot inventory-click 6 right
+bot inventory-click 7 right
+bot inventory-click 8 right
+bot inventory-click 37 left
+bot expect inventory-within 10 slot 37 saintsdragons:ancient_dragonite_fragment 1
+await 15 \[bot\] expect inventory ok
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 \[bot\] expect inventory ok
+bot inventory-click 0 shift-left
+await 10 \[bot\] did: inventory-click 0 shift-left
+await-cmd 12 No items were found && clear finder saintsdragons:draconic_crucible 0
+bot inventory-click 37 left
+bot inventory-click 9 left
+bot expect inventory-within 15 slot 0 saintsdragons:draconic_crucible 1
+await 20 \[bot\] expect inventory ok
+bot inventory-click 0 shift-left
+await-cmd 15 Found 1 matching item && clear finder saintsdragons:draconic_crucible 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 No items were found && clear finder saintsdragons:ancient_dragonite_fragment 0
+await-cmd 10 No items were found && clear finder minecraft:blast_furnace 0
+cmd save-all flush
+await 90 Saved the game
+bot quit
+stop
+start
+await-cmd 45 ^Test passed$ && execute if loaded 1025 198 1025
+botstart finder
+await 40 \[bot\] joined as finder
+await-cmd 15 Found 1 matching item && clear finder saintsdragons:draconic_crucible 0
+await-cmd 15 No items were found && clear finder saintsdragons:ancient_dragonite_fragment 0
+await-cmd 12 ^Test passed && execute if entity @a[name=finder,advancements={saintsdragons:recipes/draconic_crucible=true}]
+cmd tp finder 1025.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1025\.5d$ && data get entity finder Pos[0]
+bot use 1025 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 10 block data: \[.*id: "minecraft: && data get block 1025 199 1025 Items
+await-cmd 12 ^Test passed$ && execute unless data block 1025 199 1025 LootTable unless data block 1025 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+bot inventory-close
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

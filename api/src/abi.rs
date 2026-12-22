@@ -9409,7 +9409,14 @@ pub struct MobContainersV1 {
         encode: CaptureMobFn,
     ) -> bool,
     /// Returns 1 for main hand, 0 for offhand and -1 on failure.
-    pub release: MobContainerReleaseFn,
+    pub release: unsafe extern "C" fn(
+        player: EntityRef,
+        hand: StackRef,
+        kind: Str,
+        saved: Str,
+        at: Vec3,
+        empty_container: Str,
+    ) -> i32,
 }
 
 /// Optional v1 tail: transform a unique filled item and restore its original saved actor,
