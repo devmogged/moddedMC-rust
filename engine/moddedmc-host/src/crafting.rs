@@ -1560,6 +1560,35 @@ unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Si
     true
 }
 
+unsafe extern "C" fn cooking_experience_by_id(raw: WorldRef, key: Str, out: *mut f32) -> bool {
+    if key.len == 0 || key.len > 512 {
+        return false;
+    }
+    // SAFETY: the SDK lends the live world, recipe key and output for this call.
+    let (Some(world), Ok(id), Some(out)) = (
+        unsafe { world(raw) },
+        std::str::from_utf8(unsafe { key.bytes() }),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    if !id.contains(':') {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let provider = server.recipe_manager.as_ref();
+    let Some(amount) = cooking_at_one_revision(provider, || provider.cooking_experience(id)) else {
+        return false;
+    };
+    if !amount.is_finite() || amount < 0.0 {
+        return false;
+    }
+    *out = amount;
+    true
+}
+
 unsafe extern "C" fn cooking_fuel(kind: u8, input: Str, out: Sink) -> u32 {
     let (Some(_), Some(stack)) = (cooking_kind(kind), read_stack(input)) else {
         return 0;
@@ -1706,6 +1735,7 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     menu_context,
     select_recipe_id,
     register_fallback_serializer,
+    cooking_experience_by_id,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
