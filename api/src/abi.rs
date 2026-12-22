@@ -7049,6 +7049,36 @@ const _: () = {
     );
 };
 
+pub const LINKED_FLUID_TRANSFER: &str = "moddedmc:linked_fluid_transfer";
+
+/// One exact loaded native cauldron and the plain amount to take or insert.
+#[repr(C)]
+pub struct LinkedNativeFluidEdit {
+    pub position: Pos,
+    pub face: u8,
+    pub expected_state: u32,
+    pub fluid: Str,
+    pub amount: u32,
+    pub insert: bool,
+}
+
+/// One same-save native cauldron exchange through an owned linked machine.
+#[repr(C)]
+pub struct LinkedFluidTransferV1 {
+    pub size: usize,
+    /// Unchanged local witnesses contain the adjacent machine; remote cells
+    /// include its exact linked stock and any read-only route witnesses.
+    pub compare_native_cell: unsafe extern "C" fn(
+        local: WorldRef,
+        tank: *const LinkedNativeFluidEdit,
+        local_guards: *const ContentEntityEdit,
+        local_count: usize,
+        remote: WorldRef,
+        remote_cells: *const ContentEntityEdit,
+        remote_count: usize,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct MultiEntityCasV1Archive {
     pub base: MultiEntityCasV1,

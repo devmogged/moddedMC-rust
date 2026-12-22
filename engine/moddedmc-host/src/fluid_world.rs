@@ -1,6 +1,8 @@
 //! Loaded fluid cells and scheduled ticks for drop-in mods.
 
 pub mod archive_bucket;
+mod linked_cauldron;
+pub use linked_cauldron::LINKED_FLUID_TRANSFER;
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use moddedmc_api::services::fluid_handlers::{

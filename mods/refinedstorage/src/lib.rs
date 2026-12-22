@@ -6627,6 +6627,12 @@ fn work_receiver_port(
     let done = bridge::with_receiver_device(api, world, site, role, None, |source, net, link| {
         let targets = storage_policy::targets(api, source, net, insert)?;
         let nearby = link.receiver_targets(api)?;
+        let fluids = mixed_fluid::LinkedBanks {
+            world: source,
+            digital: &targets,
+            local: [site, link.receiver_guard()],
+            remote: link.source_guards(),
+        };
         let link = bridge::MachineLink::Upstream {
             device: site,
             role,
@@ -6651,18 +6657,20 @@ fn work_receiver_port(
             world,
         };
         if insert {
-            mixed_import::import(api, &mut io, attached, &providers, policy);
+            if mixed_import::import(api, &mut io, attached, &providers, policy).is_none() {
+                fluids.import(api, world, attached, policy);
+            }
         } else {
-            // The adjacent Barrel is in this world; the payer must never be
-            // interpreted as same-world fluid or crafting stock at its coordinates.
+            // The adjacent inventory or vessel belongs to the receiver's
+            // world; only the actual linked digital banks are remote.
             mixed_export::export(
                 api,
                 &mut io,
                 &providers,
-                &[],
                 attached,
                 policy,
                 transfer_seed(now, site),
+                |policy, filter| fluids.export(api, world, attached, policy, filter),
                 |_, _| {},
             );
         }
@@ -7066,10 +7074,12 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     api,
                     &mut io,
                     &sources,
-                    &digital,
                     attached,
                     &mut policy,
                     seed,
+                    |policy, filter| {
+                        mixed_fluid::export(api, world, attached, &digital, policy, filter)
+                    },
                     missing,
                 );
             }
