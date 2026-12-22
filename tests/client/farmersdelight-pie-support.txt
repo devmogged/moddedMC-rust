@@ -39,4 +39,11 @@ expect ^Test passed$
 client screenshot {"name":"logical-floor-restart","hide_hud":true}
 # There must be no sky visible between the pies and their supports.
 client assert_screenshot_pixels {"names":["logical-floor","logical-floor-restart"],"x":385,"y":338,"width":513,"height":76,"rgb":"afcbff","min":0,"max":0}
+# Prove that both uncovered patches are lime and the detector remains opaque.
+client assert_screenshot_pixels {"names":["logical-floor"],"x":497,"y":350,"width":46,"height":52,"rgb":"5aa218","min":160,"max":2392}
+client assert_screenshot_pixels {"names":["logical-floor"],"x":748,"y":404,"width":112,"height":8,"rgb":"5ba318","min":48,"max":896}
+client assert_screenshot_pixels {"names":["logical-floor"],"x":562,"y":360,"width":156,"height":45,"rgb":"282116","min":128,"max":7020}
+client assert_screenshot_pixels {"names":["logical-floor-restart"],"x":497,"y":350,"width":46,"height":52,"rgb":"5aa218","min":160,"max":2392}
+client assert_screenshot_pixels {"names":["logical-floor-restart"],"x":748,"y":404,"width":112,"height":8,"rgb":"5ba318","min":48,"max":896}
+client assert_screenshot_pixels {"names":["logical-floor-restart"],"x":562,"y":360,"width":156,"height":45,"rgb":"282116","min":128,"max":7020}
 stop
