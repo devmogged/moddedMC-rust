@@ -121,7 +121,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
     private boolean flag(String key) { return key != null && state().getIntOr(key, 0) != 0; }
 
     private boolean enabled(ScreenLayout.Button button) {
-        if ((button.enabledWhen() != null && !flag(button.enabledWhen())) || !menu.getCarried().isEmpty()) return false;
+        if ((button.enabledWhen() != null && !flag(button.enabledWhen()))
+                || !button.acceptsCursor(menu.getCarried().isEmpty(), flag(button.cursorWhen()))) return false;
         if (button.requiredSlots() != null) {
             // The display slots describe materials; only the player's real inventory counts.
             // Accumulate identical materials so multiple requirement slots cannot spend the same items.
@@ -444,7 +445,8 @@ public final class PackScreen extends AbstractContainerScreen<ChestMenu> {
 
         TextureButton(ScreenLayout.Button definition) {
             super(leftPos + definition.x(), topPos + definition.y(), definition.width(), definition.height(),
-                    Component.literal(definition.label()));
+                    definition.labelKey() == null ? Component.literal(definition.label())
+                            : Component.translatableWithFallback(definition.labelKey(), definition.label()));
             this.definition = definition;
             atlas = layout.buttonAtlas(definition);
             atlasTexture = definition.vanilla() ? null : Identifier.fromNamespaceAndPath(texture.getNamespace(), atlas.texture());
