@@ -89,18 +89,25 @@ impl Live<'_> {
         (remaining.same_item(item) && remaining.count < count).then(|| count - remaining.count)
     }
 
-    /// Only the shared serial world can supply both registered provider plans.
-    /// A mixed native/registered move still compares the exact physical slot;
-    /// two registered plans compare both cells as one settled change.
+    /// Quote registered providers in the actual cable tick. Across a Receiver
+    /// the far end is native, so no registered callback runs in a foreign tick.
+    /// Commit the exact provider image and native slot together, never a refund.
     pub(super) fn transfer_registered(
         &self,
         (source, slot): (Endpoint, u32),
         item: &Stack,
+        destination: &Live<'_>,
         (target, target_slot): (Endpoint, u32),
         count: u32,
     ) -> Option<u32> {
         let source_before = self.world.entity_snapshot(source.target);
-        let target_before = self.world.entity_snapshot(target.target);
+        let target_before = destination.world.entity_snapshot(target.target);
+        if self.world.dimension_id() != destination.world.dimension_id()
+            && ((source_before.is_some() && source.role != crate::topology::Role::Import)
+                || (target_before.is_some() && target.role != crate::topology::Role::Export))
+        {
+            return None;
+        }
         let source_plan =
             |count| registered::take_slot(self, source, slot, item, source_before.clone()?, count);
         let planned_source = if source_before.is_some() {
@@ -114,7 +121,7 @@ impl Live<'_> {
         let mut credit = None;
         let amount = if let Some(before) = target_before {
             let (edit, accepted) = registered::put(
-                &self.container(target)?,
+                &destination.container(target)?,
                 target.target,
                 before,
                 item,
@@ -126,7 +133,7 @@ impl Live<'_> {
             // No registered side should reach this path without its loaded,
             // observed incarnation. Do not fall back to another inventory.
             source_before.as_ref()?;
-            self.accepted(target, target_slot, item, offered)?
+            destination.accepted(target, target_slot, item, offered)?
         };
         let debit = match planned_source {
             Some((quote, paid)) if paid.count == amount => Some(quote),
@@ -145,11 +152,11 @@ impl Live<'_> {
         let to = match &credit {
             Some(edit) => Content(edit.at()),
             None => {
-                native_before = self.stack(target, target_slot).unwrap_or_default();
-                self.native(target, target_slot, &native_before)?
+                native_before = destination.stack(target, target_slot).unwrap_or_default();
+                destination.native(target, target_slot, &native_before)?
             }
         };
-        self.commit(from, self.world, to, &item.with_count(amount)?)
+        self.commit(from, destination.world, to, &item.with_count(amount)?)
             .then_some(amount)
     }
 
