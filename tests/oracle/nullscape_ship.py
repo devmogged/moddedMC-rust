@@ -1,13 +1,14 @@
-"""Native Nullscape crashed-ship regression; no Java or generated assets required.
+"""Nullscape crashed-ship regression with optional saved Java loot comparison.
 
 Stage with nullscape_terrain.py stage; run nullscape-ship.txt on a fresh
 Anvil/ZLib server, -Seed 12345 -Keep. Then, with the server stopped:
-    python tests/oracle/nullscape_ship.py <native-run>
+    python tests/oracle/nullscape_ship.py <native-run> [--java-loot <java-run>]
 
 The release and the seed determine candidate X/Z, hull, rotation and child
 draws. They do NOT establish biome eligibility or terrain height. One actual
 native start and its Y=48 are fixed regression inputs. The other four are
-no-ship controls in this build, not independent proof of Java absence.
+no-ship controls. The paired check requires the same starts, loot and live
+counts and all rotated hull states in the official 26.3 save.
 """
 import argparse
 import gzip
@@ -24,6 +25,23 @@ SITES = {"east": (160, 10), "nose": (161, 56), "southwest": (-143, -143),
          "far": (211, -87), "north": (110, -39)}
 Y_ANCHOR = 48
 CARDINAL = {"north": "east", "east": "south", "south": "west", "west": "north"}
+
+# A bare 26.3 palette ID means the block's default state. Only expand the
+# five ship defaults from the corresponding vanilla block constructors.
+HULL_DEFAULTS = {
+    "minecraft:purpur_pillar": (("axis", "y"),),
+    "minecraft:purpur_stairs": (("facing", "north"), ("half", "bottom"), ("shape", "straight"),
+                                ("waterlogged", "false")),
+    "minecraft:purpur_slab": (("type", "bottom"), ("waterlogged", "false")),
+    "minecraft:end_rod": (("facing", "up"),),
+    "minecraft:magenta_stained_glass_pane": tuple((key, "false") for key in
+                                                 ("east", "north", "south", "waterlogged", "west")),
+}
+
+
+def hull_state(state):
+    name, fields = state
+    return name, fields or HULL_DEFAULTS.get(name, ())
 
 
 def clockwise(entry):
@@ -106,7 +124,7 @@ def predict(pack, hull, turn, rng):
     return expected, tuple(boxes), children
 
 
-def check_loot(children, stands, frames):
+def check_loot(children, stands, frames, *, java=False):
     pos, _, bottom, _ = children["brewing_stand"]
     if len(stands) != 1 or tuple(stands[0][k] for k in "xyz") != pos:
         raise ValueError("missing, duplicate or misplaced brewing stand")
@@ -127,21 +145,45 @@ def check_loot(children, stands, frames):
         if frame.get(key) != original[key]:
             raise ValueError(f"incorrect frame {key}")
     yaw, pitch = frame["Rotation"]
-    if yaw % 360 != (original["Rotation"][0] + 90 * rotation) % 360 or pitch != original["Rotation"][1]:
+    # Java ItemFrame.setDirection resets yaw for the upward-facing frame.
+    expected_yaw = 0 if java and original["Facing"] == 1 else original["Rotation"][0] + 90 * rotation
+    if yaw % 360 != expected_yaw % 360 or pitch != original["Rotation"][1]:
         raise ValueError("incorrect frame rotation")
 
 
-def read_site(folder, area, bounds, expected):
+def check_java_start(start, coords, bounds):
+    if not bounds:
+        if start is not None:
+            raise ValueError(f"unexpected Java ship at {coords}")
+        return
+    if not start or start.get("id") != SHIP or (start.get("ChunkX"), start.get("ChunkZ")) != coords:
+        raise ValueError(f"missing or misplaced Java ship at {coords}")
+    pieces = [("side_down", "CLOCKWISE_90"), ("loot/elytra", "CLOCKWISE_180"),
+              ("loot/brewing_stand_1", "CLOCKWISE_180")]
+    children = start.get("Children", [])
+    if len(children) != len(pieces):
+        raise ValueError(f"incorrect Java ship piece count at {coords}")
+    # Native bounds begin with the aggregate box, followed by the three pieces.
+    for i, (piece, (name, turn)) in enumerate(zip(children, pieces, strict=True), 1):
+        if (piece.get("id") != "minecraft:jigsaw" or piece.get("rotation") != turn
+                or piece.get("pool_element", {}).get("location") != SHIP + "/" + name
+                or piece.get("BB") != bounds[0][6 * i:6 * (i + 1)]):
+            raise ValueError(f"incorrect Java ship piece {name} at {coords}")
+
+
+def read_site(folder, area, bounds, expected, *, java=False):
     x0, z0, x1, z1 = area
     frames, stands, observed = [], [], {}
     for cx, cz in product(range(x0 >> 4, (x1 >> 4) + 1), range(z0 >> 4, (z1 >> 4) + 1)):
-        entity = saved.anvil_record(folder.parent / "entities", cx, cz)
-        if entity["Position"] != (cx, cz) or entity["DataVersion"] != saved.DATA_VERSION:
-            raise ValueError("wrong entity chunk")
-        frames.extend(e for e in entity["Entities"] if e["id"] == "minecraft:item_frame")
+        # Java omits empty entity records. Terrain is mandatory on both servers.
+        entity = saved.anvil_record(folder.parent / "entities", cx, cz, sparse=java)
+        if entity is not None:
+            if entity["Position"] != (cx, cz) or entity["DataVersion"] != saved.DATA_VERSION:
+                raise ValueError("wrong entity chunk")
+            frames.extend(e for e in entity["Entities"] if e["id"] == "minecraft:item_frame")
         record = saved.chunk(folder, cx, cz)
         boxes = [b["boxes"] for b in record.get("PumpkinStructureBounds", []) if b["id"] == SHIP]
-        if boxes != bounds:
+        if not java and boxes != bounds:
             raise ValueError(f"unexpected ship bounds at {cx} {cz}: {boxes}")
         stands.extend(b for b in record["block_entities"] if b["id"] == "minecraft:brewing_stand")
         sections = saved.sections(record)
@@ -152,17 +194,28 @@ def read_site(folder, area, bounds, expected):
                 continue
             if y >> 4 not in palette:
                 palette[y >> 4] = saved.cells(sections[y >> 4]["block_states"], biome=False)
-            observed[pos] = palette[y >> 4][(x & 15) + 16 * (z & 15) + 256 * (y & 15)]
+            value = palette[y >> 4][(x & 15) + 16 * (z & 15) + 256 * (y & 15)]
+            observed[pos] = hull_state(value) if java else value
     if observed != expected:
         first = next(p for p in expected if observed.get(p) != expected[p])
         raise ValueError(f"wrong state at {first}: {observed.get(first)} != {expected[first]}")
     return stands, frames
 
 
-def check(native):
+def check(native, java=None):
+    if java is None:
+        saved.saved_identity(native)
+    else:
+        saved.check_matching_worlds(native, java)
+        saved.check_jar(java)
     pack = terrain.pinned_pack()
-    probes = terrain.read_run(native, pack, java=False,
-                              parse_probes=lambda lines: terrain.probe_values(lines, "nullscape-ship.txt"))
+
+    def parse(lines):
+        return terrain.probe_values(lines, "nullscape-ship.txt")
+
+    probes = terrain.read_run(native, pack, java=False, parse_probes=parse)
+    if java is not None:
+        terrain.compare(probes, terrain.read_run(java, pack, java=True, parse_probes=parse))
     for name, coords in SITES.items():
         present = name == "far"
         if any(probes[name + suffix] != int(present) for suffix in ("_frame", "_restart_frame")):
@@ -182,10 +235,24 @@ def check(native):
             raise ValueError(f"unexpected stand or frame at {name}")
         else:
             print(f"{name}: no-ship control matched; not a loot pass")
-    print("Native regression only. No Java terrain height or final ship data compared.")
+        if java is not None:
+            folder = java / saved.REGION
+            starts = saved.chunk(folder, *coords)["structures"]["starts"]
+            check_java_start(starts.get(SHIP), coords, bounds)
+            java_stands, java_frames = read_site(folder, area, bounds, expected, java=True)
+            if present:
+                check_loot(children, java_stands, java_frames, java=True)
+                print(f"{name}: {len(expected)} Java states, piece bounds, loot and both counts matched. "
+                      f"Body yaw: native={frames[0]['Rotation'][0]}, Java={java_frames[0]['Rotation'][0]}")
+            elif java_stands or java_frames:
+                raise ValueError(f"unexpected Java stand or frame at {name}")
+    if java is None:
+        print("Native regression only. No Java terrain height or final ship data compared.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("native", type=Path)
-    check(parser.parse_args().native)
+    parser.add_argument("--java-loot", type=Path, help="Matching Java 26.3 nullscape-ship run")
+    args = parser.parse_args()
+    check(args.native, args.java_loot)

@@ -116,6 +116,9 @@ def observe(folder, bounds, expected, *, exact=False):
                 for i, (block, props) in enumerate(blocks):
                     x, y, z = pos = (16 * cx + i % 16, 16 * cy + i // 256, 16 * cz + i // 16 % 16)
                     if pos in expected or (block == BONE and x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1):
+                        # 26.3 saves the default RotatedPillarBlock as a bare ID.
+                        if block == BONE and not props:
+                            props = (("axis", "y"),)
                         if exact:
                             observed[pos] = (block, props)
                         elif block == BONE:

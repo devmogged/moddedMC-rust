@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 import zlib
 
+import nullscape_chorus as chorus
 import nullscape_saved as saved
 import nullscape_spikes as spikes
 
@@ -64,11 +65,11 @@ class SavedTerrain(unittest.TestCase):
                 write_metadata(run / "world/data/minecraft/world_gen_settings.dat",
                                metadata_compound("data", settings))
             with patch.object(saved.terrain, "pinned_pack") as pack, patch.object(saved, "chunk") as chunk:
-                for check in (saved.compare, spikes.check):
+                for check in (saved.compare, spikes.check, chorus.check):
                     with self.assertRaisesRegex(ValueError, "incorrect saved seed"):
                         check(native, java)
                 (java / "world/data/minecraft/world_gen_settings.dat").unlink()
-                for check in (saved.compare, spikes.check):
+                for check in (saved.compare, spikes.check, chorus.check):
                     with self.assertRaisesRegex(ValueError, "missing, conflicting"):
                         check(native, java)
                 with self.assertRaisesRegex(ValueError, "must be separate"):
@@ -122,9 +123,15 @@ class SavedTerrain(unittest.TestCase):
             folder = Path(tmp)
             file = folder / "r.-1.0.mca"
             original = region(terrain())
+            file.write_bytes(original)
+            self.assertIsNone(saved.anvil_record(folder, -2, 0, sparse=True))
+            with self.assertRaisesRegex(ValueError, "missing chunk"):
+                saved.anvil_record(folder, -2, 0)
             file.write_bytes(original[:4096])
             with self.assertRaisesRegex(ValueError, "truncated Anvil header"):
                 saved.chunk(folder, -1, 0)
+            with self.assertRaisesRegex(ValueError, "truncated Anvil header"):
+                saved.anvil_record(folder, -2, 0, sparse=True)
 
             for start, expected in ((0, "missing chunk"), (1, "invalid Anvil location")):
                 data = bytearray(original)

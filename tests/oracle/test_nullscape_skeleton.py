@@ -21,6 +21,25 @@ def comp(name, value):
 
 
 class NullscapeSkeletonTests(unittest.TestCase):
+    def test_only_bare_bone_blocks_use_the_vertical_default(self):
+        pos = (0, 16, 0)
+        expected = {pos: "y"}
+        vertical = {pos: (skeleton.BONE, (("axis", "y"),))}
+
+        def observe(block):
+            record = {"sections": [{"Y": y, "block_states": {"palette": [block]}} for y in range(24)]}
+            with patch.object(skeleton.saved, "chunk", return_value=record):
+                return skeleton.observe(None, pos + pos, expected, exact=True)
+
+        self.assertEqual(observe(skeleton.BONE), vertical)
+        for entry in ({"id": skeleton.BONE, "properties": {"axis": "x"}},
+                      {"id": skeleton.BONE, "properties": {"axis": "y", "unexpected": "true"}},
+                      skeleton.AIR):
+            direct, native, java = skeleton.final_differences(expected, vertical, observe(entry))
+            self.assertEqual(set(direct), {pos})
+            self.assertFalse(native)
+            self.assertEqual(set(java), {pos})
+
     def test_positional_rule_uses_java_int_before_long(self):
         # JDK Random.nextFloat()*2^24, including both sides of X overflow.
         for pos, numerator in [

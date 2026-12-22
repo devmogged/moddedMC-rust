@@ -256,6 +256,7 @@ def explain(heights, native, reference):
 
 
 def check(native, java):
+    saved.check_matching_worlds(native, java)
     pack = terrain.pinned_pack()
     terrain.compare(terrain.read_run(native, pack, java=False), terrain.read_run(java, pack, java=True))
     saved.check_jar(java)

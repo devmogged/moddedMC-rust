@@ -89,9 +89,15 @@ def compound(data):
     return result
 
 
-def anvil_record(folder, x, z):
+def anvil_record(folder, x, z, *, sparse=False):
     path = folder / f"r.{x >> 5}.{z >> 5}.mca"
-    with path.open("rb") as region:
+    try:
+        region = path.open("rb")
+    except FileNotFoundError:
+        if sparse:
+            return None
+        raise
+    with region:
         # Validate ownership of the indexed sectors before reading NBT. Two
         # slots can point at the same valid payload after a damaged save index.
         header = region.read(8192)
@@ -101,6 +107,8 @@ def anvil_record(folder, x, z):
         slot = (x & 31) + 32 * (z & 31)
         offset, sectors = divmod(locations[slot], 256)
         if not offset and not sectors:
+            if sparse:
+                return None
             raise ValueError(f"missing chunk {x} {z}")
         if offset < 2 or not sectors:
             raise ValueError(f"invalid Anvil location for chunk {x} {z}")
