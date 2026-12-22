@@ -251,7 +251,7 @@ impl Iterator for ObjectFrames {
             ),
             Object::Spool { .. } => {
                 // A fixed-size buffer per emitted frame, independent of total object size.
-                match self.disk.as_mut().and_then(|f| {
+                let Some(bytes) = self.disk.as_mut().and_then(|f| {
                     spool_frame(
                         f,
                         end - self.offset,
@@ -260,16 +260,14 @@ impl Iterator for ObjectFrames {
                         self.offset as u32,
                     )
                     .ok()
-                }) {
-                    Some(bytes) => bytes,
-                    None => {
-                        self.offset = self.total as usize;
-                        return Some(ConfigurationPackFrame {
-                            data: frame(self.request, -1, 0, &[]),
-                            content_bytes: 0,
-                        });
-                    }
-                }
+                }) else {
+                    self.offset = self.total as usize;
+                    return Some(ConfigurationPackFrame {
+                        data: frame(self.request, -1, 0, &[]),
+                        content_bytes: 0,
+                    });
+                };
+                bytes
             }
         };
         let content_bytes = end - self.offset;
@@ -358,13 +356,23 @@ mod tests {
         let b = source.prepare(open(7, Kind::Asset, [2; 32]), &mut state)?;
         assert!(Arc::ptr_eq(&a.object, &b.object));
         let Object::Spool { file, .. } = a.object.as_ref() else {
-            panic!("expected bounded disk backing")
+            return Err(std::io::Error::other("expected bounded disk backing"));
         };
         let scratch = file.path().to_owned();
-        assert_eq!(a.next().unwrap().data[12..], body[..CHUNK_SIZE]);
+        assert_eq!(
+            a.next()
+                .ok_or_else(|| std::io::Error::other("missing fixture frame"))?
+                .data[12..],
+            body[..CHUNK_SIZE]
+        );
         let bytes: Vec<_> = b.flat_map(|f| f.data.into_iter().skip(12)).collect();
         assert_eq!(bytes, body);
-        assert_eq!(a.next().unwrap().data[12..], body[CHUNK_SIZE..]);
+        assert_eq!(
+            a.next()
+                .ok_or_else(|| std::io::Error::other("missing fixture frame"))?
+                .data[12..],
+            body[CHUNK_SIZE..]
+        );
         assert!(a.next().is_none());
         assert!(scratch.exists());
         drop(a);
