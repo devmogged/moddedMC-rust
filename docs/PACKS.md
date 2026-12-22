@@ -16,8 +16,7 @@ saints-dragons = { version = "0.1.0", source = "mods" }
 wayshrine = { path = "../../mods/wayshrine" }
 
 [targets]
-laptop = "x86_64-pc-windows-msvc"
-pi = "aarch64-unknown-linux-gnu"
+laptop = "x86_64-pc-windows-gnu"
 ```
 
 Server settings such as view distance are not part of a pack yet. Set them in each server's own config.
@@ -44,6 +43,8 @@ through `cargo zigbuild`, which needs `zig` on PATH and the target installed
 (`rustup target add aarch64-unknown-linux-gnu`). Every target gets
 `pack-<id>[.exe]`, even a pack that only uses the stock server.
 
+Saint’s Dragons `0.1.0` in the public catalog contains `windows-x86_64.dll` only. The sample therefore declares a single Windows target. To build that target on Linux, install `cargo-zigbuild`, Zig, and the Rust `x86_64-pc-windows-gnu` target. A Windows-and-Pi build needs a `windows-x86_64.dll` **and** a `linux-aarch64.so` in every selected public package; choosing another target does not add a missing library.
+
 An explicit staged public index supports exact `{ version = "0.1.0", source = "mods" }`
 entries when running the builder on Linux. It can still validate and build
 other requested target platforms using the existing cross-build tools. Put the
@@ -52,8 +53,10 @@ approved devmogged/mods `index.toml` and its listed
 an independently trusted receipt; hashing a newly obtained, unverified index
 does not establish trust.
 
-```powershell
-cargo run -p moddedmc-pack -- build path/to/pack.toml --public-index-dir path/to/staged-release --public-index-sha256 <trusted-sha256>
+```sh
+# Set TRUSTED_INDEX_SHA256 to the digest from your trusted receipt.
+cargo run -p moddedmc-pack -- build path/to/pack.toml --target laptop \
+  --public-index-dir path/to/staged-release --public-index-sha256 "$TRUSTED_INDEX_SHA256"
 ```
 
 These options do nothing if the pack has no public-index entries. They do not
