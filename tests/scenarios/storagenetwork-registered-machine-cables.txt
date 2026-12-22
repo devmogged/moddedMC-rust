@@ -1,0 +1,43 @@
+# Stock Link and Machine Cables pay registered storage plans, not native-slot aliases.
+mods target/mods/storagenetwork.mmc target/mods/sophisticated-storage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1028 150 1027
+cmd fill 1024 149 1024 1032 149 1034 minecraft:stone
+cmd fill 1024 150 1024 1032 155 1034 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1026 150 1028 storagenetwork:import_kabel[south=inventory]
+cmd setblock 1026 150 1029 minecraft:barrel
+cmd item replace block 1026 150 1029 container.0 with minecraft:diamond[minecraft:custom_data={PaidImport:12}] 7
+await-cmd 16 ^Test passed$ && execute unless data block 1026 150 1029 Items[0] if data block 1028 150 1027 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PaidImport:12}}}]
+cmd setblock 1026 150 1028 minecraft:air
+cmd setblock 1026 150 1026 storagenetwork:export_kabel[north=inventory]
+cmd setblock 1026 150 1025 minecraft:barrel
+cmd data merge block 1026 150 1026 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{PaidImport:12}}}]}}
+await-cmd 16 ^Test passed$ && execute unless data block 1028 150 1027 Items[0] if data block 1026 150 1025 Items[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{PaidImport:12}}}]
+cmd setblock 1026 150 1026 minecraft:air
+
+# With both sides registered, a mismatched component filter must not debit either store.
+cmd setblock 1026 150 1029 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1026 150 1029 {Items:[{Slot:7b,id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PaidRegistered:13}}}]}
+cmd setblock 1026 150 1028 storagenetwork:import_kabel[south=inventory]
+await-cmd 16 ^Test passed$ && execute unless data block 1026 150 1029 Items[0] if data block 1028 150 1027 Items[{id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PaidRegistered:13}}}]
+cmd setblock 1026 150 1028 minecraft:air
+cmd setblock 1026 150 1025 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1026 150 1026 storagenetwork:export_kabel[north=inventory]
+cmd data merge block 1026 150 1026 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{WrongVariant:99}}}]}}
+wait 5
+await-cmd 8 ^Test passed$ && execute unless data block 1026 150 1025 Items[0] if data block 1028 150 1027 Items[{id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PaidRegistered:13}}}]
+cmd data merge block 1026 150 1026 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{PaidRegistered:13}}}]}}
+await-cmd 16 ^Test passed$ && execute unless data block 1028 150 1027 Items[0] if data block 1026 150 1025 Items[{id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PaidRegistered:13}}}]
+cmd setblock 1026 150 1026 minecraft:air
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if data block 1026 150 1025 Items[{id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PaidRegistered:13}}}] unless data block 1028 150 1027 Items[0] unless data block 1026 150 1029 Items[0]
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
