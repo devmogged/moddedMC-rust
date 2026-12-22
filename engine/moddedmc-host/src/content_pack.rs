@@ -2698,7 +2698,7 @@ mod rig_equipment_tests {
     const SADDLE: &str = "assets/qa_gear/textures/entity/saddle.png";
     const CHEST: &str = "assets/qa_gear/textures/entity/chest.png";
 
-    fn rig_fixture(layers: Value) -> (Pack, Vec<u8>) {
+    fn rig_fixture(layers: &Value) -> (Pack, Vec<u8>) {
         let mut pack = Pack::default();
         for (path, bytes) in [
             (
@@ -2721,12 +2721,12 @@ mod rig_equipment_tests {
             "texture": "qa_dragon:textures/entity/base.png",
             "equipment_layers": layers,
         });
-        (pack, serde_json::to_vec(&descriptor).unwrap())
+        (pack, descriptor.to_string().into_bytes())
     }
 
     #[test]
     fn equipment_layers_reach_the_resource_zip_even_without_texture_aliases() -> io::Result<()> {
-        let (mut pack, bytes) = rig_fixture(json!([
+        let (mut pack, bytes) = rig_fixture(&json!([
             "qa_gear:textures/entity/saddle.png",
             "qa_gear:textures/entity/chest.png"
         ]));
@@ -2755,8 +2755,10 @@ mod rig_equipment_tests {
                 "qa_gear:textures/entity/missing.png"
             ]),
             json!(["qa_gear:models/item/saddle.json"]),
+            json!(["qa_gear:textures/entity/saddle.PNG"]),
+            json!(["textures/../entity/saddle.png"]),
         ] {
-            let (mut pack, bytes) = rig_fixture(layers);
+            let (mut pack, bytes) = rig_fixture(&layers);
             pack.rig_bytes(DESCRIPTOR.into(), bytes);
             assert!(pack.missing);
             assert!(pack.files.is_empty());
@@ -2765,7 +2767,7 @@ mod rig_equipment_tests {
 
     #[test]
     fn repeated_equipment_and_stock_textures_do_not_require_extra_asset_reads() {
-        let (mut pack, bytes) = rig_fixture(json!([
+        let (mut pack, bytes) = rig_fixture(&json!([
             "qa_dragon:textures/entity/base.png",
             "textures/entity/boat/oak.png"
         ]));
@@ -5020,16 +5022,13 @@ impl Pack {
                     return;
                 };
                 // The client accepts an unqualified Identifier as a vanilla texture, too.
-                let (_, path) = id.split_once(':').unwrap_or(("minecraft", id));
-                if !path.starts_with("textures/") || !path.ends_with(".png") {
+                let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+                if !valid_texture_path(namespace, path) {
                     self.missing = true;
                     return;
                 }
                 if id.contains(':') {
                     resources.push((Some(layer), "", ""));
-                } else if !valid_model(&format!("minecraft:{id}")) {
-                    self.missing = true;
-                    return;
                 }
             }
         }

@@ -1686,18 +1686,27 @@ fn start_stomp(s: &mut State) {
 pub(crate) fn display_clips(
     world: World<'_>,
     mob: Entity<'_>,
+    wet: bool,
 ) -> (Option<&'static str>, Option<&'static str>) {
     let state = State::load(mob);
     (
         combat_clip(&state),
-        bulldoze_display_clip(world, mob, &state),
+        mounted_ground_display_clip(world, mob, &state, wet),
     )
 }
 
-/// 0.9.88 IgnivorusAnimationHandler selects these loops from the controlling
-/// rider's input, not actual velocity (which can be zero against a wall).
-fn bulldoze_display_clip(world: World<'_>, mob: Entity<'_>, state: &State) -> Option<&'static str> {
-    if !state.bulldoze || now() < state.locked_until || collision_flight(mob).aerial {
+/// 0.9.88 IgnivorusAnimationHandler selects mounted locomotion from rider input
+/// (even against an obstacle). Water supersedes phase two, but not bulldozing.
+fn mounted_ground_display_clip(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &State,
+    wet: bool,
+) -> Option<&'static str> {
+    if (!state.bulldoze && (!state.phase_two || wet))
+        || now() < state.locked_until
+        || collision_flight(mob).aerial
+    {
         return None;
     }
     let rider = state.rider?;
@@ -1706,12 +1715,23 @@ fn bulldoze_display_clip(world: World<'_>, mob: Entity<'_>, state: &State) -> Op
     }
     ENTITIES.get()?.with_entity(world, rider, |rider| {
         let [strafe, _, forward] = rider.body()?.input;
-        Some(if strafe.abs() > 0.01 || forward.abs() > 0.01 {
-            "bulldozing"
-        } else {
-            "bulldozer_idle"
-        })
+        let moving = strafe.abs() > 0.01 || forward.abs() > 0.01;
+        Some(ground_loop(state, moving, state.accelerate))
     })?
+}
+
+/// The collision track and the displayed rig must select the same ground loop.
+fn ground_loop(state: &State, moving: bool, running: bool) -> &'static str {
+    match (state.bulldoze, state.phase_two, moving, running) {
+        (true, _, true, _) => "bulldozing",
+        (true, _, false, _) => "bulldozer_idle",
+        (_, true, false, _) => "phase2_idle",
+        (_, true, true, false) => "phase2_walk",
+        (_, true, true, true) => "phase2_run",
+        (_, false, false, _) => "idle",
+        (_, false, true, false) => "walk",
+        (_, false, true, true) => "run",
+    }
 }
 
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
@@ -1885,21 +1905,8 @@ pub(crate) fn collision_clips(
         }
     } else if wet {
         "swim"
-    } else if s.bulldoze {
-        if moving {
-            "bulldozing"
-        } else {
-            "bulldozer_idle"
-        }
     } else {
-        match (s.phase_two, moving, running) {
-            (true, true, true) => "phase2_run",
-            (true, true, false) => "phase2_walk",
-            (true, false, _) => "phase2_idle",
-            (false, true, true) => "run",
-            (false, true, false) => "walk",
-            _ => "idle",
-        }
+        ground_loop(&s, moving, running)
     };
     (
         base,

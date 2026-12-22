@@ -1,0 +1,55 @@
+# 0.9.88 IgnivorusAnimationHandler: mounted phase-two grounded loops depend on rider input and acceleration.
+# Verify the live rig component, not just combat flags or a collision-track calculation.
+mods target/mods/saints-dragons.mmc
+start
+steps saints-ignivorus-bulldoze-setup
+# The shared bulldoze course intentionally has a waterlogged fence. Seal and dry
+# this separate ground/motion arena before giving movement; an 8-block-wide
+# dragon brushing that fence would correctly select swim instead of run.
+cmd gamerule minecraft:mob_griefing false
+cmd fill 1013 100 1014 1037 111 1014 minecraft:glass
+cmd fill 1013 100 1038 1037 111 1038 minecraft:glass
+cmd fill 1013 100 1015 1013 111 1037 minecraft:glass
+cmd fill 1037 100 1015 1037 111 1037 minecraft:glass
+cmd fill 1014 100 1015 1036 111 1037 minecraft:air
+await-cmd 10 ^Test passed && execute if block 1027 101 1031 minecraft:air if block 1013 101 1025 minecraft:glass if block 1037 101 1025 minecraft:glass
+cmd tick sprint 32t
+await 60 commands.tick.sprint.report
+bot action moddedmc:double_tap/forward pressed
+bot action moddedmc:double_tap/forward released
+await-cmd 10 has the following entity data: 0b$ && data get entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat".bulldoze
+cmd tick sprint 32t
+await 60 commands.tick.sprint.report
+bot input none
+bot action moddedmc:double_tap/back pressed
+bot action moddedmc:double_tap/back released
+await-cmd 12 ^Test passed && execute if data entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat"{phase_two:1b,bulldoze:0b}
+await-cmd 12 has the following entity data: "animation.ignivorus.phase2_idle" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot input forward
+await-cmd 12 has the following entity data: "animation.ignivorus.phase2_walk" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot action saintsdragons:accelerate pressed
+await-cmd 12 has the following entity data: "animation.ignivorus.phase2_run" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot input none
+await-cmd 12 has the following entity data: "animation.ignivorus.phase2_idle" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot action saintsdragons:accelerate released
+bot input left
+await-cmd 12 has the following entity data: "animation.ignivorus.phase2_walk" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot input none
+await-cmd 12 has the following entity data: "animation.ignivorus.phase2_idle" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot action moddedmc:double_tap/back pressed
+bot action moddedmc:double_tap/back released
+await-cmd 12 ^Test passed && execute if data entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat"{phase_two:0b,bulldoze:0b}
+await-cmd 12 has the following entity data: "animation.ignivorus.idle" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+# Enter again in the dry, then put the stationary mounted dragon in a real pool.
+# Upstream prioritizes swimming ahead of phase-two ground loops, but not bulldoze.
+cmd tick sprint 55t
+await 60 commands.tick.sprint.report
+bot action moddedmc:double_tap/back pressed
+bot action moddedmc:double_tap/back released
+await-cmd 12 has the following entity data: "animation.ignivorus.phase2_idle" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd fill 1014 100 1015 1036 103 1037 minecraft:water
+await 10 Successfully filled
+await-cmd 12 has the following entity data: "animation.ignivorus.swim" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+await-cmd 8 ^Test passed && execute as tester on vehicle if entity @s[tag=q_ignivorus] if data entity @s data."saintsdragons:ignivorus_combat"{phase_two:1b,bulldoze:0b}
+bot quit
+stop
