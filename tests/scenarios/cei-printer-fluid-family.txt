@@ -1,4 +1,4 @@
-# The printer accepts source XP for a recipe naming its flowing variant.
+# The legacy recipes/ directory still accepts a recipe naming flowing XP when the tank holds source XP.
 mods target/mods/create.mmc target/mods/create-enchantment-industry.mmc
 datapack tests/fixtures/cei-printer-recipe cei-recipe
 start

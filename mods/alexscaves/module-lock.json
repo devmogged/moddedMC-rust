@@ -63,6 +63,13 @@
       },
       "sha256": "5d70f2eda25d1159922f1407321669acb39e8b4431db4ecdc3f8f835c5d451d2"
     },
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "ed5412eabb942118b59e217e757d71df3eb28e131bd88016e5dc2e23cbada0b6"
+      },
+      "sha256": "c821637793630931a2852aadac318fbdfd48e59e3e5fef17a0d13806e695504d"
+    },
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {

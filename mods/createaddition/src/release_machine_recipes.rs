@@ -78,3 +78,24 @@ pub(crate) fn recipe_input(
         moddedmc_processing_results::predicate_component,
     )
 }
+
+pub(crate) mod rolling {
+    use std::sync::Arc;
+
+    use moddedmc_api::resources::{RecipeCache, Resources};
+
+    use crate::rolling_runtime::Book;
+
+    static CACHE: RecipeCache<Book> = RecipeCache::new();
+
+    pub(crate) const RECIPE_TYPE: &str = "createaddition:rolling";
+
+    pub(crate) fn current(resources: Resources) -> Option<Arc<Book>> {
+        let (_, book) = CACHE.current(resources, |resources| {
+            resources.item_recipe_book::<Book>(|book, id, bytes, tags, valid| {
+                let _ = book.add(id, bytes, tags, valid);
+            })
+        })?;
+        Some(book)
+    }
+}

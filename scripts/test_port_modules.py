@@ -21,6 +21,76 @@ from port_jar import Release
 from port_test_fixture import JavaFixture
 
 
+class ReleasedMachineBooks(unittest.TestCase):
+    def test_two_books_share_only_stable_data_and_keep_exact_types(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "machines.jar"
+            with zipfile.ZipFile(jar, "w") as archive:
+                for family in ("charge", "roll"):
+                    archive.writestr(f"data/demo/recipe/{family}.json", json.dumps({"type": f"demo:{family}"}))
+            release = Release(jar, normalize=False)
+            charging = dict(rust_module="charging", book="Book", loader="items",
+                            return_generation=True, types=["demo:charge"])
+            rolling = dict(rust_module="rolling", book="Book", loader="typed_items",
+                           return_generation=False, types=["demo:roll"])
+            rules = dict(charging, profiles={"rolling": rolling})
+            result = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, rules))
+            self.assertTrue(result.startswith(port_recipes.machine_recipe_module(charging)))
+            self.assertEqual(result.count(b"static CACHE: RecipeCache<Book>"), 2)
+            self.assertIn(b"pub(crate) mod rolling", result)
+            self.assertIn(b'demo:roll', result)
+            self.assertIn(b'item_recipe_book', result)
+            for invalid in (
+                dict(rolling, types=["demo:unknown"]),
+                dict(rolling, profiles={"recursive": rolling}),
+                dict(rolling, fluid_recipes={"namespace": "demo"}),
+                dict(rolling, types=["demo:roll", "demo:charge"]),
+            ):
+                with self.assertRaises(ValueError):
+                    port_recipes.machine_recipe_policy(release, dict(charging, profiles={"rolling": invalid}))
+
+    def test_machine_serializer_follows_the_stored_constructor_not_nearby_literals(self):
+        owner = "demo/CookingRecipes"
+        root = "net/minecraftforge/registries/DeferredRegister"
+        holder = "Lnet/minecraftforge/registries/RegistryObject;"
+        recipe = "demo/CustomerRecipe"
+        serializer = "net/minecraft/world/item/crafting/SimpleCookingSerializer"
+        factory = f"()L{serializer}$CookieBaker;"
+        supplier = (owner, "lambda$recipe$0", "()Lnet/minecraft/world/item/crafting/RecipeSerializer;")
+        static = (owner, "<clinit>", "()V")
+        rules = dict(owner=owner, field="FURNACE", serializer=serializer, recipe=recipe)
+        reg = [
+            ("STATIC",),
+            ("GETSTATIC", "net/minecraft/core/registries/Registries", "RECIPE_SERIALIZER",
+                "Lnet/minecraft/resources/ResourceKey;"),
+            ("STRING", "demo"),
+            ("INVOKESTATIC", root, "create", f"(Lnet/minecraft/resources/ResourceKey;Ljava/lang/String;)L{root};"),
+            ("PUTSTATIC", owner, "REGISTRAR", f"L{root};"),
+            ("GETSTATIC", owner, "REGISTRAR", f"L{root};"),
+            ("STRING", "furnace"),
+            ("LAMBDA", "get", "()Ljava/util/function/Supplier;", "STATIC", *supplier),
+            ("INVOKEVIRTUAL", root, "register", f"(Ljava/lang/String;Ljava/util/function/Supplier;){holder}"),
+            ("PUTSTATIC", owner, "FURNACE", holder),
+            ("RETURN",),
+        ]
+        build = [
+            ("STATIC",), ("NEW", serializer), ("DUP",),
+            ("LAMBDA", "cook", factory, "CONSTRUCTOR", recipe, "<init>", "()V"),
+            ("INT", "100"),
+            ("INVOKESPECIAL", serializer, "<init>", f"({factory[2:]}I)V"),
+            ("ARETURN",),
+        ]
+        self.assertEqual(port_recipes.recipe_serializer_source({static:reg, supplier:build}, rules,
+                                                                "demo:furnace"), {"default_ticks":100})
+        for registration, allocation, recipe_type in (
+            (reg[:5] + [("GETSTATIC", owner, "OTHER", f"L{root};")] + reg[6:], build, "demo:furnace"),
+            (reg, build[:4] + [("INT", "75"), ("IADD",)] + build[4:], "demo:furnace"),
+            (reg, build[:3] + [(*build[3][:4], "demo/OtherRecipe", *build[3][5:])] + build[4:], "demo:furnace"),
+            (reg, build, "unrelated:furnace"),
+        ):
+            with self.assertRaisesRegex(ValueError, "unverified machine serializer"):
+                port_recipes.recipe_serializer_source({static:registration, supplier:allocation}, rules, recipe_type)
+
 class ReleasedPlacement(unittest.TestCase):
     def test_property_receives_actual_direction_from_the_only_returning_path(self):
         b=port_blocks; side=("port/Barrel","FACING")

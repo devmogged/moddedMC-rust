@@ -8,17 +8,17 @@ use std::{
 use moddedmc_api::{
     content::World,
     crafting::{self, CookingKind, CookingRecipe},
-    resources::{self, RecipeCache},
-    stacks,
+    resources, stacks,
 };
 use moddedmc_processing_ingredients::{Candidates, RecipeInput, legacy_cooking_items};
 use moddedmc_processing_results::{legacy_cooking_stack, predicate_component, predicate_stack};
 use serde_json::Value;
 
-use crate::{discovery::startup_setting, release_settings as release};
-
-const TYPE: &str = "alexscaves:nuclear_furnace";
-static CUSTOM: RecipeCache<Book> = RecipeCache::new();
+use crate::{
+    discovery::startup_setting,
+    release_machine_recipes::{self, DEFAULT_TICKS, RECIPE_TYPE},
+    release_settings as release,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Mode {
@@ -86,13 +86,7 @@ impl Mode {
 }
 
 fn book() -> Option<Arc<Book>> {
-    let resources = resources::require().ok()?;
-    let (_, book) = CUSTOM.current(resources, |active| {
-        active.item_recipe_book(|book: &mut Book, resource, bytes, tags, valid| {
-            let _ = book.add(resource, bytes, tags, valid);
-        })
-    })?;
-    Some(book)
+    release_machine_recipes::current(resources::require().ok()?)
 }
 
 pub(super) fn experience(world: World<'_>, id: &str) -> Option<f32> {
@@ -114,13 +108,13 @@ fn recipe_id(resource: &str) -> Option<String> {
 }
 
 #[derive(Default)]
-struct Book {
+pub(crate) struct Book {
     recipes: Candidates<CookingRecipe>,
     experience: BTreeMap<String, f32>,
 }
 
 impl Book {
-    fn add(
+    pub(crate) fn add(
         &mut self,
         id: String,
         bytes: &[u8],
@@ -128,7 +122,7 @@ impl Book {
         valid: impl Fn(&[u8]) -> bool,
     ) -> Option<()> {
         let raw: Value = serde_json::from_slice(bytes).ok()?;
-        if raw.get("type")?.as_str()? != TYPE {
+        if raw.get("type")?.as_str()? != RECIPE_TYPE {
             return None;
         }
         let input = RecipeInput::compile(
@@ -149,7 +143,7 @@ impl Book {
         }
         let ticks = match raw.get("cookingtime") {
             Some(value) => u32::try_from(value.as_i64()?).ok()?,
-            None => 100, // ACRecipeRegistry's SimpleCookingSerializer
+            None => DEFAULT_TICKS,
         };
         let experience = match raw.get("experience") {
             Some(value) => value.as_f64()? as f32,

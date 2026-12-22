@@ -4,6 +4,7 @@ pub(crate) mod processing;
 mod recipes;
 
 pub(crate) use processing::{on_changes, use_block};
+pub(crate) use recipes::Book;
 
 use std::sync::OnceLock;
 
