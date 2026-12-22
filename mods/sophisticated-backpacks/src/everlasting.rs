@@ -1,18 +1,24 @@
 //! Dropped everlasting backpacks use the vanilla bubble-column rise, then hover.
 use crate::{HOST, NS, Store, TIERS, everlasting, read_shared, single_bag};
-use moddedmc_api::{RegistrationError, Registry, abi, content::World, entities::Entity, stacks};
+use moddedmc_api::{
+    RegistrationError, Registry, abi, content::World, entities::Entity, fluid_world, stacks,
+};
 use std::{
     hash::{BuildHasher, RandomState},
     sync::{
-        LazyLock,
+        LazyLock, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
 };
 
 static NATIVE_ITEM_TICKS: AtomicBool = AtomicBool::new(false);
+static FLUID_GEOMETRY: OnceLock<fluid_world::FluidGeometry> = OnceLock::new();
 static PARTICLES: LazyLock<RandomState> = LazyLock::new(RandomState::new);
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if let Ok(geometry) = fluid_world::require_geometry() {
+        let _ = FLUID_GEOMETRY.set(geometry);
+    }
     let Ok(ground) =
         stacks::require_ground_entities().and_then(stacks::GroundEntities::require_item_tick)
     else {
@@ -60,42 +66,29 @@ fn below_world(min_y: Option<i32>, y: f64) -> bool {
     min_y.is_some_and(|floor| y < f64::from(floor) + 1.0)
 }
 
-// Dropped items can briefly report dry entity flags while already inside a
-// live source, especially after a teleport. Do not park them under that surface.
-// Flowing fluid still uses the native body's contact rather than a full cube.
-fn immersed_in_source(world: World<'_>, [x, y, z]: [f64; 3]) -> bool {
+// This callback runs before native fluid flags refresh. The same loaded
+// geometry used by fluid queries keeps a rising bag moving through the real
+// surface, rather than treating a momentary dry flag as the end of the rise.
+fn immersed_in_fluid(world: World<'_>, [x, y, z]: [f64; 3]) -> bool {
     let position = moddedmc_api::Pos {
         x: x.floor() as i32,
         y: y.floor() as i32,
         z: z.floor() as i32,
     };
-    world.with_fluid_id(position, |fluid| {
-        let selector = match fluid {
-            "minecraft:water" => "minecraft:water[level=0]",
-            "minecraft:lava" => "minecraft:lava[level=0]",
-            _ => return false,
-        };
-        let Some(state) = world.block_state(position) else {
-            return false;
-        };
-        if moddedmc_api::content::require()
-            .ok()
-            .and_then(|content| content.state(selector))
-            != Some(state)
-        {
-            return false;
-        }
-        // An exposed vanilla source is eight ninths high. A continuing
-        // fluid column fills the whole cell.
-        y - f64::from(position.y) < 8.0 / 9.0
-            || world.with_fluid_id(
-                moddedmc_api::Pos {
-                    y: position.y + 1,
-                    ..position
-                },
-                |above| above == fluid,
-            ) == Some(true)
-    }) == Some(true)
+    let wet = world.with_fluid_id(position, |fluid| {
+        matches!(
+            fluid,
+            "minecraft:water"
+                | "minecraft:flowing_water"
+                | "minecraft:lava"
+                | "minecraft:flowing_lava"
+        )
+    });
+    wet == Some(true)
+        && FLUID_GEOMETRY
+            .get()
+            .and_then(|geometry| geometry.heights(world, position))
+            .is_some_and(|heights| y < f64::from(position.y) + f64::from(heights.height))
 }
 
 fn set_motion(entity: Entity<'_>, velocity: [f64; 3]) -> bool {
@@ -124,7 +117,7 @@ fn step_drop(
     let reported = entity.water_contact().map(|(water, _, lava)| water || lava);
     let wet = if below_world(world.min_y(), y)
         || reported == Some(true)
-        || immersed_in_source(world, view.position)
+        || immersed_in_fluid(world, view.position)
     {
         Some(true)
     } else {

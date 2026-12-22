@@ -37,10 +37,13 @@ client hotbar_select {"slot":3}
 client-step 5 key_press {"mapping":"key.drop","ticks":1}
 cmd tag @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:diamond_backpack",components:{"minecraft:custom_data":{EverlastingCase:908}}}}] add honest_plain
 expect Added tag.*honest_plain
+# Center both real thrown entities without carrying their old sideways throw into the lava shaft.
+cmd data merge entity @e[tag=honest_plain,limit=1] {Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=honest_salvage,limit=1] {Motion:[0d,0d,0d]}
 cmd tp @e[tag=honest_plain,limit=1] 3.5 150.3 1.5
 cmd tp @e[tag=honest_salvage,limit=1] 3.5 150.3 1.5
 tick 180
-cmd execute positioned 3.5 154.3 1.5 if entity @e[tag=honest_salvage,distance=..1,nbt={NoGravity:1b}] unless entity @e[tag=honest_plain] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}]
+cmd execute positioned 3.5 154.3 1.5 if entity @e[tag=honest_salvage,distance=..0.4,nbt={NoGravity:1b}] unless entity @e[tag=honest_plain] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:diamond_backpack"}]
 expect ^Test passed$
 cmd setblock 3 153 1 minecraft:glass
 client disconnect
@@ -49,7 +52,7 @@ restart
 client reconnect {"timeout_ms":60000}
 client wait_resource_pack
 client wait_chunks
-cmd execute positioned 3.5 154.3 1.5 if entity @e[tag=honest_salvage,distance=..1,nbt={NoGravity:1b}] unless entity @e[tag=honest_plain]
+cmd execute positioned 3.5 154.3 1.5 if entity @e[tag=honest_salvage,distance=..0.4,nbt={NoGravity:1b}] unless entity @e[tag=honest_plain]
 expect ^Test passed$
 cmd tp TestClient 3.5 154 1.5
 client wait_position {"pos":[3.5,154,1.5],"tolerance":0.2}
