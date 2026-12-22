@@ -41,6 +41,7 @@ mod archive;
 mod download;
 mod jukebox;
 mod legacy_signs;
+mod notices;
 mod obj_mesh;
 #[cfg(test)]
 mod pack_frames;
@@ -79,6 +80,7 @@ pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 /// Loaded mod resources, with shipped `assets/` checked before local jars.
 static ASSET_ROOTS: Mutex<AssetRoots> = Mutex::new(AssetRoots {
     all: Vec::new(),
+    notices: BTreeMap::new(),
     by_namespace: BTreeMap::new(),
 });
 
@@ -108,6 +110,8 @@ impl ShippedAsset {
 #[derive(Default)]
 struct AssetRoots {
     all: Vec<AssetRoot>,
+    /// Root LICENSE.md from each loaded package, keyed by the validated mod id.
+    notices: BTreeMap<String, ShippedAsset>,
     /// Each namespace's shipped files (`assets/<namespace>/...`) and the first root holding them.
     by_namespace: BTreeMap<String, HashMap<String, usize>>,
 }
@@ -225,12 +229,12 @@ pub fn add_asset_root(root: PathBuf) {
         .push(AssetRoot::Dir(root));
 }
 
-pub fn add_asset_archive(archive: Arc<crate::mmc_archive::MmcArchive>) {
+pub fn add_asset_archive(id: &str, archive: Arc<crate::mmc_archive::MmcArchive>) {
     crate::text_localization::add_languages_from_archive(&archive);
     ASSET_ROOTS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .push(AssetRoot::Mmc(archive));
+        .register_archive(id, archive);
 }
 
 pub fn close_archive_readers() {
@@ -1565,11 +1569,10 @@ fn build_and_snapshot(
         pack.action_assets();
         pack.namespace_assets(blocks, items)?;
         pack.statistic_translations();
-        let roots = ASSET_ROOTS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .all
-            .clone();
+        let (roots, notices) = {
+            let roots = ASSET_ROOTS.lock().unwrap_or_else(PoisonError::into_inner);
+            (roots.all.clone(), roots.notices.clone())
+        };
         pack.jukebox_assets(&roots)?;
         pack.fluid_assets(fluids, blocks)?;
         if blocks.is_empty() && items.is_empty() && pack.files.is_empty() {
@@ -1577,7 +1580,8 @@ fn build_and_snapshot(
         }
         let preparation = started.elapsed();
         let started_build = Instant::now();
-        let (pack, display_models, visibility_tags) = build_pack(pack, blocks, items)?;
+        let (mut pack, display_models, visibility_tags) = build_pack(pack, blocks, items)?;
+        pack.add_notices(&notices)?;
         io::Result::Ok(Some((
             pack,
             display_models,
