@@ -3164,6 +3164,7 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
 }
 
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    schematic::cannon::player_placed(world, player, pos, state);
     if let Some(states) = states() {
         elevator::player_placed(world, pos, state, states);
         if states

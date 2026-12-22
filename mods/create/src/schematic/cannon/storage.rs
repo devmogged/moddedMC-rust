@@ -75,6 +75,7 @@ pub(super) struct MachineData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checklist_out: Option<Value>,
     pub checklist_due: i64,
+    pub default_yaw: f32,
     pub empty_schematics: u32,
     pub running: bool,
     pub finished: bool,
@@ -154,6 +155,8 @@ impl Machine {
 #[serde(default)]
 pub(super) struct Feed {
     pub index: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aim: Option<[i32; 3]>,
     pub finishing: bool,
     pub fuel: u32,
     pub pending: Vec<ByteArray>,
@@ -174,6 +177,11 @@ impl Feed {
     pub(super) fn finish(&mut self) {
         self.index = 0;
         self.finishing = false;
+        self.aim = None;
+    }
+
+    pub(super) fn aim_at(&mut self, at: Pos) {
+        self.aim = Some([at.x, at.y, at.z]);
     }
 
     pub(super) fn reserved(&self) -> Option<u32> {

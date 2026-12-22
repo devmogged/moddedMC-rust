@@ -729,7 +729,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The stock player takes the actual Empty Schematic. Repeating the action in the native case leaves just that one item.
 - [x] Mining a Schematicannon drops the unburned Gunpowder still in its fuel slot.
   The native miner reclaims the machine and two marked Gunpowder, without getting a second Empty Schematic.
-- [ ] Placement sets the Schematicannon barrel's idle yaw from the player direction and flips it on sneak placement.
+- [x] Placement sets the Schematicannon barrel's idle yaw from the player direction and flips it on sneak placement.
 - [ ] The Schematicannon moves and aims its barrel, renders the launched block during flight, and places it on the released arrival timing.
   The [native paid flight](../tests/scenarios/create-schematicannon-airborne.txt) keeps the distant target empty while the charged block is still airborne, then places it only once. A later shot leaves a player's intervening block intact and returns the exact paid material. Moving barrel poses and uncommon block payloads remain open.
   The [stock Survival print](../tests/client/create-schematicannon-airborne.txt) follows the same changing in-flight display through two positions over the still-empty target, then checks landing, the cold material counts and the completed blank.

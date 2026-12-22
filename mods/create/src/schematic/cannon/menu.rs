@@ -268,7 +268,16 @@ fn apply(
             next.pending.clear();
             saved.set(next);
             machine.data.running = false;
-            machine.with_feed(world, pos, &saved)?.then_some(())
+            if !machine.with_feed(world, pos, &saved)? {
+                return None;
+            }
+            super::visual::draw(
+                world,
+                pos,
+                world.game_time().unwrap_or_default(),
+                &saved.feed(),
+            );
+            Some(())
         }
         "mode" => {
             machine.data.replace = match machine.data.replace {
