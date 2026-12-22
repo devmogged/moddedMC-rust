@@ -66,7 +66,9 @@ client assert_result {"pointer":"/slots/0/count","equals":3}
 client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client-step 16 slot_click {"slot":49,"button":0}
 client read_screen
-client assert_result {"pointer":"/slots/0/item","equals":"sophisticatedbackpacks:everlasting_upgrade"}
+# Stock sees the custom item's vanilla carrier. Its exact logical item and mark are checked after withdrawal.
+client assert_result {"pointer":"/title","equals":"Diamond Backpack - Upgrades"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
 client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client close_screen
 cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:everlasting_upgrade",count:1,components:{"minecraft:custom_data":{EverlastingCase:906}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{EverlastingCase:907}}}] unless entity @e[type=minecraft:item,nbt={Item:{components:{"minecraft:custom_data":{EverlastingCase:905}}}}]
