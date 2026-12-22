@@ -21,13 +21,15 @@ import net.minecraft.world.entity.Entity;
 
 /** Optional server-pack mounted display. Does not draw or consume other actions for ordinary mounts. */
 public final class MountedAbilityHud {
+    record Notice(String state, String primary, String secondary) {}
     record Definition(MountedHudState.Style kind, String value, String active, String mode,
-                      String charge, String toggle, Map<String,Identifier> sprites) {}
+                      String charge, String toggle, Map<String,Identifier> sprites, Notice notice) {}
     record Tracked(Definition definition, CompoundTag data) {}
     private static ClientLevel world;
     private static UUID mount;
     private static Definition definition;
     private static MountedHudState state;
+    private static MountedModeNotice modeNotice;
     private static final MountedHudState.Visibility visibility = new MountedHudState.Visibility();
     private MountedAbilityHud() {}
     private static String key(JsonObject json,String key) {
@@ -36,6 +38,18 @@ public final class MountedAbilityHud {
         String id=el.getAsString();
         if(id.length()>100 || !id.matches("[a-z0-9_.-]+:[a-z0-9_.-]+"))throw new IllegalArgumentException("Invalid HUD key");
         return id;
+    }
+    private static Notice readNotice(JsonObject def, String namespace) {
+        try {
+            if (!def.has("mode_notice")) return null;
+            var notice = def.getAsJsonObject("mode_notice");
+            String state = key(notice, "state");
+            String primary = notice.get("primary").getAsString(), secondary = notice.get("secondary").getAsString();
+            String prefix = "ui." + namespace + ".";
+            if (!state.startsWith(namespace + ":") || !primary.startsWith(prefix) || !secondary.startsWith(prefix)
+                    || primary.equals(secondary) || !primary.matches("[a-z0-9_.-]{1,100}") || !secondary.matches("[a-z0-9_.-]{1,100}")) return null;
+            return new Notice(state, primary, secondary);
+        } catch (RuntimeException ignored) { return null; }
     }
     static Definition read(JsonObject rig,ResourceManager resources,String rigNamespace) {
         if(!rig.has("ability_hud"))return null;
@@ -60,13 +74,13 @@ public final class MountedAbilityHud {
             }
             if (!key(def,"toggle").equals(rigNamespace+":toggle_dragon_ui")) return null;
             return new Definition(style,key(def,"value"),key(def,"active"),style==MountedHudState.Style.DUAL_ENERGY?key(def,"mode"):null,
-                    style==MountedHudState.Style.CHARGE_AND_ENERGY?key(def,"charge"):null,key(def,"toggle"),Map.copyOf(sprites));
+                    style==MountedHudState.Style.CHARGE_AND_ENERGY?key(def,"charge"):null,key(def,"toggle"),Map.copyOf(sprites),readNotice(def,rigNamespace));
         } catch(RuntimeException ignored){return null;}
     }
     private static Float unit(CompoundTag tag,String key){return tag.get(key) instanceof FloatTag ? tag.getFloatOr(key,Float.NaN) : null;}
     private static Integer tier(CompoundTag tag,String key){return key!=null && tag.get(key) instanceof IntTag ? tag.getIntOr(key,-1):null;}
     private static Byte bit(CompoundTag tag,String key){return key!=null && tag.get(key) instanceof ByteTag ? tag.getByteOr(key,(byte)-1):null;}
-    private static void clear(){world=null;mount=null;definition=null;state=null;}
+    private static void clear(){world=null;mount=null;definition=null;state=null;modeNotice=null;}
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(MountedAbilityHud::tick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->{DisplayRigs.clearHudBody();clear();});
@@ -80,7 +94,9 @@ public final class MountedAbilityHud {
         if(sample==null){clear();return;}
         if(client.level!=world || !v.getUUID().equals(mount) || d!=definition || state==null) {
             clear(); world=client.level; mount=v.getUUID(); definition=d;state=new MountedHudState(sample);
+            if (d.notice()!=null) modeNotice=new MountedModeNotice();
         }
+        if (modeNotice!=null) modeNotice.sample(bit(data,d.notice().state()),System.currentTimeMillis());
         state.update(d.kind(),sample);
     }
     public static boolean toggle(Minecraft client,String action) {
@@ -92,8 +108,22 @@ public final class MountedAbilityHud {
     public static void draw(GuiGraphicsExtractor g,float partial){
         var client=Minecraft.getInstance();
         var vehicle=client.player==null?null:client.player.getVehicle();
-        if(state==null || definition==null || !visibility.visible(definition.toggle()) || client.player==null || client.player.isSpectator() || !client.player.isAlive() || client.gui.hud.isHidden() || client.level!=world || vehicle==null || !vehicle.isAlive() || vehicle.getFirstPassenger()!=client.player || !vehicle.getUUID().equals(mount))return;
+        if(state==null || definition==null || client.player==null || client.player.isSpectator() || !client.player.isAlive() || client.gui.hud.isHidden() || client.level!=world || vehicle==null || !vehicle.isAlive() || vehicle.getFirstPassenger()!=client.player || !vehicle.getUUID().equals(mount))return;
         var d=definition;
+        long now=System.currentTimeMillis();
+        if (modeNotice!=null && modeNotice.showing(now)) {
+            var n=d.notice();
+            var label=net.minecraft.network.chat.Component.translatable(modeNotice.secondary()?n.secondary():n.primary());
+            var frame=modeNotice.frame(now,g.guiWidth(),g.guiHeight(),client.font.width(label));
+            if(frame!=null) {
+                int x=frame.x(), y=frame.y(), w=frame.width(), border=frame.border();
+                g.fill(x,y-2,x+w,y+12,frame.background());
+                g.fill(x,y-2,x+w,y-1,border);g.fill(x,y+11,x+w,y+12,border);
+                g.fill(x,y-2,x+1,y+12,border);g.fill(x+w-1,y-2,x+w,y+12,border);
+                g.text(client.font,label,x+6,y,frame.text(),false);
+            }
+        }
+        if (!visibility.visible(d.toggle())) return;
         state.paint(d.kind(),(role,x,y,u,v,w,h,tw,th,a)->{
             int tint=(Math.clamp(Math.round(255*a),0,255)<<24)|0xffffff;
             g.blit(RenderPipelines.GUI_TEXTURED,d.sprites().get(role),x,y,u,v,w,h,tw,th,tint);

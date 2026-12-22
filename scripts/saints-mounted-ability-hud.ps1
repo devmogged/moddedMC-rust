@@ -25,5 +25,10 @@ function Add-SaintsMountedAbilityHud($rig, $copies, $assets, $name) {
     $hud=[ordered]@{ kind=$kind; value=$energy; active=$active; toggle='saintsdragons:toggle_dragon_ui'; sprites=$sprites }
     if($kind -eq 'dual_energy'){ $hud.mode='saintsdragons:breath_poison' }
     if($kind -eq 'charge_and_energy'){ $hud.charge='saintsdragons:fireball_charge' }
+    if($name -eq 'raevyx'){
+        $hud.mode_notice=[ordered]@{
+            state='saintsdragons:melee_secondary'; primary='ui.saintsdragons.melee_mode.primary'; secondary='ui.saintsdragons.melee_mode.secondary'
+        }
+    }
     $rig.ability_hud=$hud
 }

@@ -392,6 +392,10 @@ fn body_stack(
                 "saintsdragons:beam_energy".to_owned(),
                 Value::Float(energy.unit()),
             );
+            custom.insert(
+                "saintsdragons:melee_secondary".to_owned(),
+                Value::Byte(i8::from(energy.secondary())),
+            );
         }
     }
     if !link.dying
@@ -1386,6 +1390,7 @@ mod mounted_beam_wire {
         };
         let actual = fields("raevyx", link);
         assert_eq!(actual["saintsdragons:beam_energy"], Value::Float(0.375));
+        assert_eq!(actual["saintsdragons:melee_secondary"], Value::Byte(0));
         assert_eq!(actual["moddedmc:rig_beaming"], Value::Byte(1));
         for (species, link) in [
             (

@@ -3318,7 +3318,8 @@ pub(crate) fn rig_inputs(mob: Entity<'_>) -> (bool, bool, Option<RiderBeamEnergy
     (
         state.key_pitch,
         state.beaming(),
-        RiderBeamEnergy::observed(state.rider, seated, state.energy),
+        RiderBeamEnergy::observed(state.rider, seated, state.energy)
+            .map(|sample| sample.with_secondary(state.melee_mode)),
     )
 }
 

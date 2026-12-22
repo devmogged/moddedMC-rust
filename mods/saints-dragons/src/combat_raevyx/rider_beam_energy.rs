@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct RiderBeamEnergy(u32);
+pub(crate) struct RiderBeamEnergy(u32, bool);
 
 impl RiderBeamEnergy {
     pub(crate) fn observed(
@@ -11,11 +11,22 @@ impl RiderBeamEnergy {
         if registered.is_none() || registered != seated || !(0.0..=1.0).contains(&unit) {
             return None;
         }
-        Some(Self(if unit == 0.0 {
-            0.0_f32.to_bits()
-        } else {
-            unit.to_bits()
-        }))
+        Some(Self(
+            if unit == 0.0 {
+                0.0_f32.to_bits()
+            } else {
+                unit.to_bits()
+            },
+            false,
+        ))
+    }
+
+    pub(crate) fn with_secondary(self, secondary: bool) -> Self {
+        Self(self.0, secondary)
+    }
+
+    pub(crate) fn secondary(self) -> bool {
+        self.1
     }
 
     pub(crate) fn unit(self) -> f32 {
@@ -48,6 +59,16 @@ mod tests {
             RiderBeamEnergy::observed(Some(9), Some(9), -0.0),
             RiderBeamEnergy::observed(Some(9), Some(9), 0.0)
         );
+    }
+
+    #[test]
+    fn handed_off_mode_is_canonical_and_does_not_change_energy() {
+        let sample = RiderBeamEnergy::observed(Some(5), Some(5), 0.5).unwrap();
+        assert!(!sample.secondary());
+        let secondary = sample.with_secondary(true);
+        assert!(secondary.secondary());
+        assert_eq!(secondary.unit().to_bits(), sample.unit().to_bits());
+        assert_ne!(sample, secondary); // changing mode causes a body metadata refresh even at constant energy
     }
 
     #[test]
