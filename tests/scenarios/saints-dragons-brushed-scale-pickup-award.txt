@@ -1,0 +1,67 @@
+# Grooming produces released scale loot and persists the regrowth timer.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+wait 3
+cmd tp tester 1025.5 160 1027.5
+cmd forceload add 1016 1016 1034 1034
+wait 3
+cmd fill 1016 159 1016 1034 159 1034 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1016 160 1016 1034 165 1034 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd time set midnight
+cmd cindervane spawn 1025 160 1025
+await 30 cindervane: spawned
+cmd data merge entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025.5,y=160,z=1025.5,distance=..4,limit=1] {NoAI:1b,Tags:["plucking_probe"]}
+await 10 Modified entity data
+cmd tp @e[tag=plucking_probe,limit=1] 1025.5 160 1025.5
+await 10 Teleported Ravager
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 160 1025.5 off
+wait 0.5
+expect requires Creative mode
+cmd cindervane find 1025 160 1025
+wait 0.5
+expect state=wild
+cmd gamemode creative tester
+wait 0.3
+bot use-entity ravager 1025.5 160 1025.5 off
+wait 0.5
+expect Dragon tamed
+bot use-entity ravager 1025.5 160 1025.5 off
+wait 0.5
+expect already yours
+cmd gamemode survival tester
+cmd item replace entity tester weapon.offhand with saintsdragons:scale_plucker
+wait 0.5
+bot use-entity ravager 1025.5 160 1025.5 off
+wait 0.5
+expect Cindervane's scales are ready to be brushed normally
+cmd tp tester 1025.5 160 1029
+await 12 Teleported tester
+await-cmd 6 ^Test passed && execute unless entity @a[name=tester,advancements={saintsdragons:acquire_dragon_scale=true}]
+cmd item replace entity tester weapon.offhand with saintsdragons:golden_dragon_brush
+wait 0.5
+bot use-entity ravager 1025.5 160 1025.5 off
+wait 0.5
+expect Brushed off (6|7|8|9|10) scales
+cmd data get entity @e[type=minecraft:item,x=1025,y=160,z=1025,distance=..4,nbt={Item:{id:"saintsdragons:cindervane_scale"}},limit=1] Item.id
+wait 0.5
+expect saintsdragons:cindervane_scale
+await-cmd 8 ^Test passed && execute unless entity @a[name=tester,advancements={saintsdragons:acquire_dragon_scale=true}] unless data entity tester Inventory[{id:"saintsdragons:cindervane_scale"}]
+cmd tp tester 1025.5 160 1025.5
+await-cmd 8 Found [1-9][0-9]* matching item && clear tester saintsdragons:cindervane_scale 0
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={saintsdragons:acquire_dragon_scale=true}]
+cmd data get entity tester Inventory[{id:"saintsdragons:cindervane_scale"}]
+cmd data get entity tester Inventory[{Slot:-106b}].components
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={saintsdragons:acquire_dragon_scale=true}] if data entity tester Inventory[{id:"saintsdragons:cindervane_scale"}]
+bot quit
+stop

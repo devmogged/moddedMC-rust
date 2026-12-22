@@ -1,0 +1,72 @@
+# Real Survival rider ascends from a platform, pitches down and steers out. No flight-state edits, teleport while mounted or command-granted rewards.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1001 1001 1041 1041
+await-cmd 60 ^Test passed && execute if loaded 1001 219 1001 if loaded 1001 219 1041 if loaded 1041 219 1001 if loaded 1041 219 1041
+cmd fill 1001 219 1001 1041 219 1041 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1001 220 1001 1041 232 1041 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 220 1028.5 0 0
+await 20 \[bot\] teleported to .*1025\.5.*220\.0.*1028\.5
+wait 2.0
+cmd gamerule minecraft:mob_griefing false
+cmd saintsdragons spawn raevyx 1025 220 1025
+await-all 45 saintsdragons:raevyx: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},limit=1] add q_raevyx
+await 10 Added tag
+cmd data merge entity @e[tag=q_raevyx,limit=1] {NoAI:1b}
+cmd tp @e[tag=q_raevyx,limit=1] 1025.5 220 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 220 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+cmd gamemode survival tester
+cmd data merge entity @e[tag=q_raevyx,limit=1] {NoAI:0b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=q_raevyx,limit=1] unless entity @e[tag=q_raevyx,nbt={NoAI:1b}]
+bot use-entity ravager 1025.5 220 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+bot input none
+bot look 0 0
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,gamemode=survival] unless entity @a[name=tester,advancements={saintsdragons:raevyx_dive_exit=true}]
+await-cmd 6 following entity data: 300$ && data get entity tester XpTotal
+bot action saintsdragons:ascend pressed
+wait 0.6
+bot action saintsdragons:ascend held
+wait 0.6
+bot action saintsdragons:ascend held
+wait 0.6
+await-cmd 10 ^Test passed && execute if entity @e[tag=q_raevyx,x=1000,y=230,z=1000,dx=60,dy=180,dz=80] unless entity @a[name=tester,advancements={saintsdragons:raevyx_dive_exit=true}]
+cmd data get entity @e[tag=q_raevyx,limit=1] Pos
+cmd tick rate 5
+wait 0.4
+bot action saintsdragons:ascend released
+bot look 0 65
+bot input forward
+wait 0.5
+await-cmd 4 ^Test passed && execute unless entity @a[name=tester,advancements={saintsdragons:raevyx_dive_exit=true}]
+cmd data get entity @e[tag=q_raevyx,limit=1] Pos
+bot look 0 -10
+bot input forward
+await-cmd 8 ^Test passed && execute if entity @a[name=tester,advancements={saintsdragons:raevyx_dive_exit=true}]
+await-cmd 6 following entity data: 400$ && data get entity tester XpTotal
+cmd tick rate 20
+bot input none
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 6 ^Test passed && execute if entity @a[name=tester,advancements={saintsdragons:raevyx_dive_exit=true}]
+await-cmd 6 following entity data: 400$ && data get entity tester XpTotal
+bot quit
+stop
