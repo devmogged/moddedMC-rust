@@ -813,6 +813,7 @@ fn changed(mut event: ManagedChange<'_>) {
 enum CraftAction {
     Result(bool),
     Clear(Option<(usize, Vec<u8>)>),
+    Recipe(transfer::QueuedRecipe),
     Catalogue(CatalogueClick),
 }
 
@@ -911,7 +912,7 @@ fn update_on_source_tick(source: World<'_>, id: u64) {
     let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
         return;
     };
-    let Some((grid, pending)) = GRIDS.lock().ok().and_then(|mut grids| {
+    let Some((mut grid, pending)) = GRIDS.lock().ok().and_then(|mut grids| {
         let grid = grids.get_mut(&id)?;
         let pending = grid.pending_craft.take();
         Some((grid.clone(), pending))
@@ -955,6 +956,9 @@ fn update_on_source_tick(source: World<'_>, id: u64) {
                     ) {
                         player.action_bar("Crafting grid unchanged");
                     }
+                }
+                Some(CraftAction::Recipe(recipe)) => {
+                    transfer::settle(api, grid_api, source, &player, &mut grid, recipe);
                 }
                 Some(CraftAction::Catalogue(saved)) => {
                     if let Some(net) = grid.network(api, source) {
