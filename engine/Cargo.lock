@@ -1624,6 +1624,7 @@ dependencies = [
  "moddedmc-host",
  "pumpkin",
  "pumpkin-core",
+ "tracing",
 ]
 
 [[package]]

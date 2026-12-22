@@ -1,5 +1,5 @@
 //! Private QA host: cancel only the first emerald in the Saints grooming test pen.
-//! Build explicitly: cargo build -p pack-dev --example saints_grooming_veto
+//! Build explicitly: `cargo build -p pack-dev --example saints_grooming_veto`
 //! Not the release server. No plugin, mod, or observer is installed in a normal pack.
 use pumpkin_core::{
     plugin::{
@@ -29,13 +29,13 @@ impl EventRwHandler<ItemSpawnEvent> for VetoOneEmerald {
                 return;
             }
             if matches!(event.item_name.as_str(), "diamond" | "minecraft:diamond") {
-                println!("SAINTS_FIXTURE diamond spawn reached listener");
+                tracing::info!("SAINTS_FIXTURE diamond spawn reached listener");
             }
             if matches!(event.item_name.as_str(), "emerald" | "minecraft:emerald")
                 && !self.first.swap(true, Ordering::SeqCst)
             {
                 event.cancelled = true;
-                println!("SAINTS_FIXTURE veto one emerald after first output");
+                tracing::info!("SAINTS_FIXTURE veto one emerald after first output");
             }
         })
     }

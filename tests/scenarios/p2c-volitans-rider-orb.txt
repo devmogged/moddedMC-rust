@@ -1,0 +1,133 @@
+# Saint's Dragons 0.9.88 (upstream ddcb6c6a): Volitans.java maps a held
+# primary to poison ball. VolitansPoisonBallAbility.java waits for 13 ready
+# ticks then releases on the eighth firing tick. This is a server/input,
+# carrier, ownership and effect check, not an audio/visual or UI test.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+expect registered player action saintsdragons:ability_primary
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1001 1001 1041 1041
+await-cmd 60 ^Test passed && execute if loaded 1001 99 1001 if loaded 1001 99 1041 if loaded 1041 99 1001 if loaded 1041 99 1041
+cmd fill 1001 99 1001 1041 99 1041 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1001 100 1001 1041 112 1041 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Teleport only after the floor is ready; a non-flying Creative client
+# otherwise falls below it during first-time chunk generation.
+cmd tp tester 1025.5 100 1028.5 0 0
+await 20 \[bot\] teleported to .*1025\.5.*100\.0.*1028\.5
+cmd saintsdragons spawn volitans 1025 100 1025
+await-all 45 saintsdragons:volitans: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:volitans"}}},limit=1] add q_volitans
+await 10 Added tag
+bot action saintsdragons:ability_primary pressed
+bot action saintsdragons:ability_primary released
+await 10 \[bot\] did: action saintsdragons:ability_primary released
+cmd execute if entity @e[tag=q_volitans,limit=1] unless data entity @e[tag=q_volitans,limit=1] data."saintsdragons:volitans_combat"{last:"roar"}
+await 5 ^Test passed
+cmd data merge entity @e[tag=q_volitans,limit=1] {NoAI:1b}
+cmd tp @e[tag=q_volitans,limit=1] 1025.5 100 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:saddle
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.5
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+cmd data merge entity @e[tag=q_volitans,limit=1] {NoAI:0b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=q_volitans,limit=1] unless entity @e[tag=q_volitans,nbt={NoAI:1b}]
+bot input none
+bot look 0 0
+# A backstop keeps launch origin and wall impact on a fixed, clear line.
+cmd fill 1016 100 1039 1035 114 1039 minecraft:stone
+await 5 Successfully filled
+cmd summon minecraft:pig 1025.5 100 1036.5 {NoAI:1b,Silent:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0d}],Tags:["orb_in"]}
+await 10 Summoned new Pig
+cmd summon minecraft:villager 1024.5 100 1036.5 {NoAI:1b,Silent:1b,Tags:["orb_ally"]}
+await 10 Summoned new Villager
+cmd execute if entity @e[tag=orb_in,nbt={Health:40.0f}] unless entity @e[type=minecraft:interaction,x=1025,y=100,z=1025,distance=..30]
+await 5 ^Test passed
+cmd tick rate 5
+await 10 Set the target tick rate
+bot action saintsdragons:ability_primary pressed
+await-cmd 10 has the following entity data: "?poison_ball"?$ && data get entity @e[tag=q_volitans,limit=1] data."saintsdragons:volitans_combat".last
+wait 3.0
+cmd execute if entity @e[tag=orb_in,nbt={Health:40.0f}] unless entity @e[type=minecraft:interaction,x=1025,y=100,z=1025,distance=..30]
+await 5 ^Test passed
+cmd tick freeze
+await 8 The game is frozen
+bot action saintsdragons:ability_primary released
+await 10 \[bot\] did: action saintsdragons:ability_primary released
+cmd time query gametime
+await 5 The game time is [0-9]+ tick
+cmd tick step 7
+wait 2.0
+cmd time query gametime
+await 5 The game time is [0-9]+ tick
+cmd execute if entity @e[tag=orb_in,nbt={Health:40.0f}] unless entity @e[type=minecraft:interaction,x=1025,y=100,z=1025,distance=..30]
+await 5 ^Test passed
+cmd tick step 1
+await-cmd 10 ^Test passed && execute if entity @e[type=minecraft:interaction,x=1025,y=100,z=1025,distance=..30]
+cmd time query gametime
+await 5 The game time is [0-9]+ tick
+cmd tick unfreeze
+await 8 The game is running normally
+await-cmd 10 has the following entity data: \[\{duration: (?:11[0-9]|120), id: "minecraft:poison" && data get entity @e[tag=orb_in,limit=1] active_effects
+cmd data get entity @e[tag=orb_in,limit=1] Health
+await 5 Pig has the following entity data: 28f$
+await-cmd 5 ^Test passed && execute as @e[tag=orb_in,limit=1] on attacker if entity @s[tag=q_volitans]
+cmd execute if entity @e[tag=orb_ally,nbt={Health:20.0f}] unless entity @e[tag=orb_ally,nbt={active_effects:[{id:"minecraft:poison"}]}]
+await 5 ^Test passed
+cmd tick rate 20
+await 10 Set the target tick rate
+# A second charge interrupted by dismount must not later fire on key-up.
+# RideableDragonBase.removePassenger forcibly ends the controlling ability.
+# Establish a different last ability through normal input, so the following
+# observed transition proves a second charge really began before dismount.
+wait 1.7
+bot action saintsdragons:flex pressed
+bot action saintsdragons:flex released
+await-cmd 8 has the following entity data: "?flex"?$ && data get entity @e[tag=q_volitans,limit=1] data."saintsdragons:volitans_combat".last
+wait 3.8
+cmd kill @e[tag=orb_in]
+cmd summon minecraft:pig 1025.5 100 1036.5 {NoAI:1b,Silent:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0d}],Tags:["cancel_target"]}
+await 8 Summoned new Pig
+bot action saintsdragons:ability_primary pressed
+await-cmd 8 has the following entity data: "?poison_ball"?$ && data get entity @e[tag=q_volitans,limit=1] data."saintsdragons:volitans_combat".last
+wait 1.1
+bot input sneak
+wait 0.5
+bot expect riding none
+await 10 \[bot\] expect riding ok none
+bot input none
+bot action saintsdragons:ability_primary released
+await 8 \[bot\] did: action saintsdragons:ability_primary released
+wait 1.7
+cmd execute if entity @e[tag=cancel_target,nbt={Health:40.0f}] unless entity @e[tag=cancel_target,nbt={active_effects:[{id:"minecraft:poison"}]}] unless entity @e[type=minecraft:interaction,x=1025,y=100,z=1025,distance=..32]
+await 8 ^Test passed
+# Remount normally and tap. A fresh roar, not the interrupted orb, reaches
+# the very same target and attributes its different effect.
+cmd tp tester 1025.5 100 1028.5 0 0
+cmd tp @e[tag=q_volitans,limit=1] 1025.5 100 1025.5 0 0
+wait 0.6
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.4
+bot expect riding ravager
+await 10 \[bot\] expect riding ok ravager
+bot action saintsdragons:ability_primary pressed
+bot action saintsdragons:ability_primary released
+await-cmd 6 has the following entity data: "?roar"?$ && data get entity @e[tag=q_volitans,limit=1] data."saintsdragons:volitans_combat".last
+await-cmd 8 ^Test passed && execute if entity @e[tag=cancel_target,nbt={Health:30.0f,active_effects:[{id:"minecraft:poison",amplifier:2b}]}]
+stop
