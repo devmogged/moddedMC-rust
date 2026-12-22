@@ -4,6 +4,16 @@
     "create_central_kitchen"
   ],
   "modules": {
+    "parts": {
+      "path": "src/release_display_parts.rs",
+      "resources": {
+        "resources/assets/create_central_kitchen/moddedmc/display_parts.json": "7d6f9c21e18aaff5bd3a3717cd10982dfca82b49dadb1f0b2e0d694dcfe73d83"
+      },
+      "rules": {
+        "parts-rules.json": "8aa47cd07e5d26ba576a9e2d8ada4c7a8dfa86f049b1d8c7dad3d4c7385fcaf0"
+      },
+      "sha256": "5d83c8b1b3361f402882ccbea5d618b16fcc913c13a833dc0368c2fcfeda6153"
+    },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {

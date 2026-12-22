@@ -877,6 +877,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] The electric motor's rear setting board and the electric pump's side setting board distinguish signed Speed from unsigned Settings; copy/paste respects the destination limit, and selecting RPM does not supply energy.
 - [x] Very large configured scroll ranges above the native board's supported span retain the original selectable and copyable settings.
 - [x] Wires and energy storage
+- [ ] The Portable Energy Interface's stationary and carried collars follow the released extension timing, easing and powered-model transitions throughout docking and release.
 - [x] Tesla coil and liquid burner
 - [x] The Liquid Blaze Burner accepts datapack fuel recipes by type regardless of directory, testing a direct fluid or a sized fluid tag against a plain 1,000 mB stack while spending 100 mB per burn.
   The [Survival client](../tests/client/createaddition-sized-fluid-fuel.txt) pays a lava bucket, gets an empty bucket back and checks the saved tank after each datapack reload.

@@ -1,0 +1,13 @@
+{
+  "namespace": "create_central_kitchen",
+  "owner": "plus/dragons/createcentralkitchen/client/registry/CCKPartialModels",
+  "groups": {
+    "chef_hats": {
+      "mode": "attachments",
+      "fields": {
+        "chef_hat": "CHEF_HAT",
+        "chef_hat_small": "CHEF_HAT_SMALL"
+      }
+    }
+  }
+}

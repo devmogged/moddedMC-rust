@@ -1,6 +1,10 @@
 //! Declarative mounted FE storage using Create's contraption ownership.
 use crate::services::stationary_energy::{Sink, SinkCallback, StoreQuote, settlement};
-use crate::{InterfaceUnavailable, Pos, abi, content::World, services};
+use crate::{
+    InterfaceUnavailable, Pos, abi,
+    content::{ContentEvent, World},
+    services,
+};
 
 pub const NAME: &str = "create:mounted_energy";
 pub const VERSION: u32 = 1;
@@ -46,6 +50,14 @@ pub struct GroupTable {
     pub settle_group: settlement::group::Callback,
 }
 
+/// Optional v1 suffix. Add-ons forward events for their own placed docks;
+/// Create's content subscription doesn't receive them.
+#[repr(C)]
+pub struct VisualEventsTable {
+    pub base: GroupTable,
+    pub events: unsafe extern "C" fn(abi::WorldRef, *const ContentEvent, usize),
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(SettlementTable, base) == 0);
     assert!(std::mem::offset_of!(SettlementTable, settle) == size_of::<IdentifiedTable>());
@@ -53,6 +65,9 @@ const _: () = {
     assert!(std::mem::offset_of!(GroupTable, base) == 0);
     assert!(std::mem::offset_of!(GroupTable, settle_group) == size_of::<SettlementTable>());
     assert!(size_of::<GroupTable>() == size_of::<SettlementTable>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(VisualEventsTable, base) == 0);
+    assert!(std::mem::offset_of!(VisualEventsTable, events) == size_of::<GroupTable>());
+    assert!(size_of::<VisualEventsTable>() == size_of::<GroupTable>() + size_of::<usize>());
 };
 
 #[derive(Clone, Copy)]
@@ -66,6 +81,18 @@ pub fn require() -> Result<MountedEnergy, InterfaceUnavailable> {
 }
 
 impl MountedEnergy {
+    /// Refresh the portable display for owner-scoped position events. Old providers
+    /// without the optional suffix still serve energy normally.
+    pub fn visual_events(self, world: World<'_>, events: &[ContentEvent]) {
+        // SAFETY: the provider size is checked before borrowing the world and
+        // immutable event storage for this synchronous call.
+        if !events.is_empty()
+            && let Ok(table) = unsafe { services::require::<VisualEventsTable>(NAME, VERSION) }
+        {
+            // SAFETY: the provider receives the live world and slice only until this call returns.
+            unsafe { (table.events)(world.raw(), events.as_ptr(), events.len()) };
+        }
+    }
     /// Forward a joint request after checking both portable ports' limits.
     pub fn settle_group(self, decision: settlement::group::Decision<'_>) {
         // SAFETY: require the entire suffix and forward the original requests synchronously.

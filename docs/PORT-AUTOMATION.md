@@ -101,6 +101,15 @@ speed multiplier), not extra recipes. Caves and Enchantment Industry continue to
 datapack values at runtime. A single generation is published only when the complete load is
 stable; individual parser refusal, output bounds and payment remain native port logic.
 
+For moving model parts, `parts-rules.json` selects reviewed static Flywheel fields and the states
+that use them. The importer follows the literal ResourceLocation factory and accepts only a
+model JSON present in the pinned JAR. It emits native model identities and maps the chosen
+display aliases, preserving unrelated or custom entries in the installed manifest. The Create
+Fluid and Storage ports and the Crafts & Additions Energy provider use it for the three
+shifting parts. Central Kitchen also binds both chef-hat sizes to the existing Burner Hat
+service. Pose, connection, simulation and payment stay native.
+Regeneration does not copy release models or textures into the repository.
+
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key
 and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the
