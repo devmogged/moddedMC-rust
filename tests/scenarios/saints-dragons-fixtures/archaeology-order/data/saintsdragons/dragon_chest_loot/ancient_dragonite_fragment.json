@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "entries": [
+    {
+      "loot_table": "minecraft:archaeology/trail_ruins_rare",
+      "item": "saintsdragons:ancient_dragonite_fragment",
+      "count": 1,
+      "chance": 1
+    },
+    {
+      "loot_table": "minecraft:archaeology/desert_pyramid",
+      "item": "saintsdragons:ancient_dragonite_fragment",
+      "count": 1,
+      "chance": 1
+    }
+  ]
+}
