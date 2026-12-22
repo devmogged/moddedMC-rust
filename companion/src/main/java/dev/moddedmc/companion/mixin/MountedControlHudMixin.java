@@ -1,5 +1,6 @@
 package dev.moddedmc.companion.mixin;
 
+import dev.moddedmc.companion.BacktankHud;
 import dev.moddedmc.companion.PlayerActions;
 import dev.moddedmc.companion.TrainCabHud;
 import net.minecraft.client.DeltaTracker;
@@ -14,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class MountedControlHudMixin {
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void moddedmc$mountTips(GuiGraphicsExtractor graphics, DeltaTracker delta, CallbackInfo ci) {
+        BacktankHud.draw(graphics);
         PlayerActions.drawMountTips(graphics);
         TrainCabHud.draw(graphics, delta.getGameTimeDeltaPartialTick(false));
     }

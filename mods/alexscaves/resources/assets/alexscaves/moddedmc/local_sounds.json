@@ -159,6 +159,8 @@
   "tremorsaurus_idle",
   "tremorsaurus_roar",
   "tremorsaurus_throw",
+  "tremorzilla_beam_start",
+  "tremorzilla_beam_end",
   "tremorzilla_bite",
   "tremorzilla_death",
   "tremorzilla_hurt",
