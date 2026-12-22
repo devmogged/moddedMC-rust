@@ -104,7 +104,7 @@ pub(crate) fn queue_carried_provider(
             expected,
             Gesture::CarriedProvider(face),
             ctx.stack_nbt.to_owned(),
-            Vec::new(),
+            (Vec::new(), Vec::new()),
         );
     }
     true
@@ -196,8 +196,13 @@ pub(crate) fn tier_tank(
     let mut view = FluidView::load(event.world, pos, &cell.nbt)?;
     // A hit anywhere on the primary column buys the entire member. A remote
     // endpoint of the same bank never buys a cheaper local tier.
+    let target_state = tanks::upgraded_tank_state(kit, cell.state)?;
     if view.marker.group != view.marker.member {
-        return Some(tiers::Attempt::NotApplied);
+        return Some(if event.position == pos {
+            tiers::Attempt::Refused(tiers::LINKED_PRIMARY_ONLY.into())
+        } else {
+            tiers::Attempt::NotApplied
+        });
     }
     let bank = view.archive.banks.get_mut(&view.marker.group)?;
     let ep = bank.endpoints.get(&view.marker.member)?;
@@ -206,7 +211,6 @@ pub(crate) fn tier_tank(
     } else {
         placed_column_cells(event.world, pos, cell, view.marker, bank.profile, ep)?
     };
-    let target_state = tanks::upgraded_tank_state(kit, cell.state)?;
     let cost = i32::from(ep.height);
     let offered = match held.get("count") {
         None => 1,
@@ -222,7 +226,10 @@ pub(crate) fn tier_tank(
         40
     };
     let next_hand = tiers::paid_hand(raw, held.clone(), cost, event.creative)?;
-    let upgraded = tanks::linked_tier(&cells, bank.profile, &bank.data, target_state, kit)?;
+    let Some(upgraded) = tanks::linked_tier(&cells, bank.profile, &bank.data, target_state, kit)
+    else {
+        return Some(tiers::Attempt::Refused(tiers::DOES_NOT_FIT.into()));
+    };
     let edits = cells
         .iter()
         .zip(&upgraded.cells)

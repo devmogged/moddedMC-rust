@@ -688,7 +688,7 @@ pub(super) fn upgrade_at(
             .iter()
             .any(|(_, _, tank)| !super::fits_upgrade_slots(&tank.data, tank.tier, target_tier))
     {
-        return Some(Attempt::NotApplied);
+        return Some(Attempt::Refused(crate::tiers::DOES_NOT_FIT.into()));
     }
     let fluid = fluid.to_owned();
     let per_cell = super::effective_capacity(target_tier, 1, &column.root().2.data);
