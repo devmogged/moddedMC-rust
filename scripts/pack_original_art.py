@@ -33,6 +33,7 @@ JARS = {
     "create-central-kitchen": ["create-central-kitchen-2.6.2b.jar", "FarmersDelight-1.21.1-1.3.4.jar", CREATE],
     "create-copper-zinc": ["create_copper_and_zinc-2.0.0-neoforge-1.21.1.jar", CREATE],
     "create-enchantment-industry": ["create-enchantment-industry-fabric-1.20.1-2.5.4.jar", CREATE],
+    "create-more-recipes": [CREATE],  # cooler flame OBJ and spout models come from the dependency
     "create-new-age": ["create-new-age-1.2.0+neoforge-mc1.21.1.jar", CREATE],
     "create-ultimate-factory": ["create_ultimate_factory-2.2.4-fabric-26.2.jar", CREATE],
     "createaddition": ["createaddition-1.7.2.jar", CREATE],
@@ -55,6 +56,7 @@ JARS = {
     "sophisticated-storage": ["sophisticatedstorage-26.3-1.5.137.2257.jar"],
     "storagenetwork": ["storagenetwork-26.1.2-1.13.2.jar"],
 }
+CREATE_NOTICE = ("LICENSE.md_create-1.21.1", "assets/create/moddedmc/notices/create-1.21.1-6.0.10.txt")
 CLIENT_1_20 = "minecraft-1.20.1-client.jar"
 CLIENT_1_21 = "minecraft-1.21.1-client.jar"
 # Extra inputs of the release packers and stagers.
@@ -129,12 +131,16 @@ def fill(package, jars, vanilla=frozenset()):
                         and info.file_size <= ASSET_LIMIT):
                     art.setdefault(name, archive)
         added, replacements, pending = {}, {}, []
+        contributing = set()
 
         def add(name, data=None):
             if name in carried or name in added or (data is None and name not in art):
                 return
-            added[name] = art[name].read(name) if data is None else data
-            if name.endswith((".json", ".mtl")):
+            if data is None:
+                contributing.add(art[name])
+                data = art[name].read(name)
+            added[name] = data
+            if name.endswith((".json", ".mtl", ".obj")):
                 pending.append((name, added[name]))
             if name.endswith(".png"):
                 add(name + ".mcmeta")
@@ -198,10 +204,19 @@ def fill(package, jars, vanilla=frozenset()):
             else:
                 add(table, encoded)
         pending += [(name, data) for name, data in carried.items()
-                    if name.startswith("assets/") and name.endswith((".json", ".mtl"))]
+                    if name.startswith("assets/") and name.endswith((".json", ".mtl", ".obj"))]
         while pending:
             name, data = pending.pop()
             if re.fullmatch(r"assets/[^/]+/(?:sounds\.json|moddedmc/local_sounds\.json)", name):
+                continue
+            if name.endswith(".obj"):
+                # OBJ material libraries are relative to the model, not Minecraft resource IDs.
+                for line in data.decode("utf-8", "replace").splitlines():
+                    words = line.partition("#")[0].split()
+                    if words[:1] == ["mtllib"]:
+                        for material in words[1:]:
+                            if re.fullmatch(r"(?:[a-z0-9_-]+/)*[a-z0-9_.-]+\.mtl", material):
+                                add(name.rsplit("/", 1)[0] + "/" + material)
                 continue
             for namespace, path in REFERENCE.findall(data.decode("utf-8", "replace")):
                 for space in [namespace] if namespace else [name.split("/")[1], "minecraft"]:
@@ -209,6 +224,17 @@ def fill(package, jars, vanilla=frozenset()):
                     for kind, suffix in KINDS:
                         add(f"assets/{space}/{kind}/{path}")
                         add(f"assets/{space}/{kind}/{path}{suffix}")
+        # This upstream explicitly distinguishes its code license from its asset rights.
+        # Bundle that exact release's notice with any bytes borrowed from it.
+        for source in contributing:
+            if Path(source.filename).name == CREATE:
+                origin, target = CREATE_NOTICE
+                if origin not in source.namelist() or not 0 < source.getinfo(origin).file_size <= ASSET_LIMIT:
+                    raise ValueError(f"missing or oversized Create asset license: {origin}")
+                notice = source.read(origin)
+                if target in carried and carried[target] != notice:
+                    raise ValueError(f"conflicting bundled Create asset license: {target}")
+                add(target, notice)
     finally:
         for archive in archives:
             archive.close()

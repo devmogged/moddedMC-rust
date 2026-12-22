@@ -160,6 +160,46 @@ class FillTest(unittest.TestCase):
                 self.assertEqual(json.loads(z.read(table)), {"fixture": {"sounds": ["quark:fixture"]}})
                 self.assertEqual(z.read("assets/quark/sounds/fixture.ogg"), b"existing synthetic bytes")
 
+    def test_create_more_recipes_borrows_only_named_create_assets_with_notice(self):
+        with tempfile.TemporaryDirectory() as folder:
+            cache = Path(folder)
+            jar, package = cache / packer.CREATE, cache / "create-more-recipes.mmc"
+            self.assertEqual(JARS["create-more-recipes"], [jar.name])
+            stem = "assets/create/models/block/blaze_burner/"
+            obj, mtl, untouched = (stem + n for n in ["blaze_flame.obj", "blaze_flame.mtl", "unused.mtl"])
+            notice, bundled_notice = packer.CREATE_NOTICE
+            with ZipFile(jar, "w") as z:
+                z.writestr(obj, "  mtllib blaze_flame.mtl # material\\nmtllib ../elsewhere.mtl\\n")
+                z.writestr(mtl, "newmtl m_0\\nmap_Kd #0\\n")
+                z.writestr(untouched, "unused")
+                z.writestr(stem + "../elsewhere.mtl", "do not follow")
+                z.writestr(notice, "Create Team: original asset license")
+            with ZipFile(package, "w") as z:
+                z.writestr("assets/cmr/moddedmc/display_parts.json", json.dumps({
+                    "snowman_cooler/flame": {"obj": "create:models/block/blaze_burner/blaze_flame.obj"}}))
+                z.writestr("LICENSE.md", b"port's own license")
+            self.assertEqual(set(fill(package, [jar])), {obj, mtl, bundled_notice})
+            before = package.read_bytes()
+            self.assertEqual(fill(package, [jar]), [])
+            self.assertEqual(package.read_bytes(), before)
+            with ZipFile(package) as z, ZipFile(jar) as original:
+                for carried, upstream in [(obj, obj), (mtl, mtl), (bundled_notice, notice)]:
+                    self.assertEqual(z.read(carried), original.read(upstream))
+                self.assertNotIn(untouched, z.namelist())
+                self.assertEqual(z.read("LICENSE.md"), b"port's own license")
+
+    def test_create_dependency_with_no_asset_notice_fails_before_changing_package(self):
+        with tempfile.TemporaryDirectory() as folder:
+            jar, package = Path(folder, packer.CREATE), Path(folder, "port.mmc")
+            with ZipFile(jar, "w") as z:
+                z.writestr("assets/create/models/item/shaft.json", "{}")
+            with ZipFile(package, "w") as z:
+                z.writestr("assets/cmr/items/shaft.json", '{"model":"create:item/shaft"}')
+            before = package.read_bytes()
+            with self.assertRaisesRegex(ValueError, "Create asset license"):
+                fill(package, [jar])
+            self.assertEqual(package.read_bytes(), before)
+
     def test_every_listed_crate_exists(self):
         paths = [f"mods/{crate}/Cargo.toml" for crate in JARS]
         if (ROOT / ".git").exists():
