@@ -3483,7 +3483,9 @@ fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
 /// existing instance: vanilla hydration owns the saved base and modifiers.
 pub fn prepare_attributes(living: &pumpkin_core::entity::living::LivingEntity, kind: &str) {
     let types = types();
-    let Some(registration) = types.get(kind) else { return };
+    let Some(registration) = types.get(kind) else {
+        return;
+    };
     if registration.attributes.is_empty() || living.entity.entity_type != registration.carrier {
         return;
     }
