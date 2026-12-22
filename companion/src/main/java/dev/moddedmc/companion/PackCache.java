@@ -2,8 +2,10 @@ package dev.moddedmc.companion;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -228,11 +230,17 @@ public final class PackCache {
         }
     }
 
+    // ZIP headers contain many tiny writes. Keep them off the system-call path when
+    // rebuilding a pack from thousands of verified local assets on Windows.
+    static ZipOutputStream zipWriter(OutputStream destination) {
+        return new ZipOutputStream(new BufferedOutputStream(destination, 64 * 1024));
+    }
+
     private static Path assemble(Path cache, Path zip, Manifest manifest, Fetch fetch) throws IOException {
         Files.createDirectories(cache.resolve("assets"));
         Path temporary = Files.createTempFile(zip.getParent(), "pack-", ".tmp");
         try {
-            try (var out = new ZipOutputStream(Files.newOutputStream(temporary))) {
+            try (var out = zipWriter(Files.newOutputStream(temporary))) {
                 var assets = manifest.assets();
                 var game = fetch instanceof Prefetch window ? window : null;
                 for (int index = 0; index < assets.size();) {
