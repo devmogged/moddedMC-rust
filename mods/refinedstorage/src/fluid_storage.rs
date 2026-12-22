@@ -367,6 +367,13 @@ pub(crate) struct BucketCell {
     pub replacement: Vec<u8>,
 }
 
+#[derive(Default)]
+struct BucketQuote {
+    accepted: u32,
+    retained: u32,
+    cells: Vec<BucketCell>,
+}
+
 #[derive(Clone, Copy)]
 enum PhysicalBucketProvider {
     Monitor,
@@ -429,9 +436,8 @@ impl BucketTargets {
         insert: bool,
         actor: Option<&str>,
     ) -> Option<Vec<BucketCell>> {
-        let (accepted, cells) =
-            self.prepare_amount(world, resource, BUCKET as u32, insert, actor)?;
-        (u64::from(accepted) == BUCKET).then_some(cells)
+        let quote = self.prepare_amount(world, resource, BUCKET as u32, insert, actor)?;
+        (u64::from(quote.accepted) == BUCKET).then_some(quote.cells)
     }
 
     /// Plan the exact plain bucket, preserving provider priority and composing
@@ -615,7 +621,7 @@ impl BucketTargets {
         amount: u32,
         insert: bool,
         actor: Option<&str>,
-    ) -> Option<(u32, Vec<BucketCell>)> {
+    ) -> Option<BucketQuote> {
         enum Target<'a> {
             Digital(&'a storage_policy::Target),
             External(Endpoint, &'a External),
@@ -638,6 +644,7 @@ impl BucketTargets {
         targets.sort_by_key(|(priority, _)| Reverse(*priority));
 
         let mut remaining = u64::from(amount);
+        let mut retained = 0u64;
         let mut cells: Vec<BucketCell> = Vec::new();
         for (_, target) in targets {
             let site = match &target {
@@ -648,9 +655,9 @@ impl BucketTargets {
                 continue;
             }
             let edit = match target {
-                Target::Digital(target) => target
-                    .prepare_fluid_move_as(world, resource, remaining, insert, actor)
-                    .map(|(before, replacement, (accepted, _))| (before, replacement, accepted)),
+                Target::Digital(target) => {
+                    target.prepare_fluid_move_as(world, resource, remaining, insert, actor)
+                }
                 Target::External(endpoint, policy) => {
                     if !(if insert {
                         policy.can_insert
@@ -660,6 +667,8 @@ impl BucketTargets {
                     {
                         continue;
                     }
+                    // A foreign pure plan reports accepted input, not retained
+                    // output. It can void, so do not award a root receipt for it.
                     prepare_external(
                         world,
                         endpoint,
@@ -667,15 +676,17 @@ impl BucketTargets {
                         u32::try_from(remaining).ok()?,
                         insert,
                     )
+                    .map(|(before, replacement, accepted)| (before, replacement, (accepted, 0)))
                 }
             };
-            let Some((before, replacement, accepted)) = edit else {
+            let Some((before, replacement, (accepted, kept))) = edit else {
                 continue;
             };
             if cells.len() == moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
                 return None;
             }
             remaining = remaining.checked_sub(accepted)?;
+            retained = retained.checked_add(kept)?;
             cells.push(BucketCell {
                 site,
                 before,
@@ -685,8 +696,47 @@ impl BucketTargets {
                 break;
             }
         }
-        let moved = amount.checked_sub(u32::try_from(remaining).ok()?)?;
-        (moved > 0).then_some((moved, cells))
+        let accepted = amount.checked_sub(u32::try_from(remaining).ok()?)?;
+        (accepted > 0).then_some(BucketQuote {
+            accepted,
+            retained: u32::try_from(retained).ok()?,
+            cells,
+        })
+    }
+
+    /// Manual fluid returns enter the same in-flight output route as Importers:
+    /// an expected child resource is used before general storage, while a root
+    /// is only credited for a quantity that a bank keeps. The caller settles
+    /// these edits together with the exact transformed player container.
+    fn prepare_processing_return(
+        &self,
+        world: World<'_>,
+        net: &Network,
+        resource: &Resource,
+        amount: u32,
+        actor: &str,
+    ) -> Option<(u32, Vec<BucketCell>)> {
+        let arrivals = crate::fluid_processing::ResourceReceipts::plan(
+            world,
+            net,
+            crate::autocrafting::Resource::Fluid(resource.clone()),
+            amount,
+        );
+        let left = arrivals.unclaimed();
+        let mut bank = if left == 0 {
+            BucketQuote::default()
+        } else {
+            self.prepare_amount(world, resource, left, true, Some(actor))
+                .unwrap_or_default()
+        };
+        let accepted = amount.checked_sub(left)?.checked_add(bank.accepted)?;
+        if accepted == 0 {
+            return None;
+        }
+        let room =
+            moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS.checked_sub(bank.cells.len())?;
+        bank.cells.extend(arrivals.finish(bank.retained, room)?);
+        Some((accepted, bank.cells))
     }
 }
 
@@ -2198,13 +2248,24 @@ impl Grid {
         let net = crate::graph(api, world, self.site).ok()?;
         let targets = BucketTargets::network(api, world, &net, movement.into_grid)?;
         let (amount, replacement, cells) = movement.prepare(|amount| {
-            targets.prepare_amount(
-                world,
-                &movement.resource,
-                amount,
-                movement.into_grid,
-                Some(ctx.player.name()),
-            )
+            if movement.into_grid {
+                targets.prepare_processing_return(
+                    world,
+                    &net,
+                    &movement.resource,
+                    amount,
+                    ctx.player.name(),
+                )
+            } else {
+                let quote = targets.prepare_amount(
+                    world,
+                    &movement.resource,
+                    amount,
+                    false,
+                    Some(ctx.player.name()),
+                )?;
+                Some((quote.accepted, quote.cells))
+            }
         })?;
         let cells: Vec<_> = cells
             .iter()
