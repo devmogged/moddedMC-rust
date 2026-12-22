@@ -80,7 +80,7 @@ Install the mod's dedicated server and its dependencies outside `run/`. Place a 
 }
 ```
 
-`java` can be omitted to use the Java executable on PATH. The executable and source directories resolve relative to the descriptor. Launch arguments run from the new reference directory, and the harness appends `nogui`. Use the loader's `unix_args.txt` on Linux. The harness links `libraries` and `mods` into each scratch server directory and keeps its world, properties, configs and logs local to the run. On Windows this requires directory symlink permission.
+`java` can be omitted to use the Java executable on PATH. The executable and source directories resolve relative to the descriptor. Launch arguments run from the new reference directory, and the harness appends `nogui`. Use the loader's `unix_args.txt` on Linux. The harness links `libraries` and `mods` into each scratch server directory and keeps its world, properties, configs and logs local to the run. Windows uses a private copy when the account lacks permission to create directory symlinks.
 
 ```powershell
 engine/target/pack/moddedmc-harness.exe run tests/harness-oracle/oak-boat.txt --reference oracle:cache/harness-oracle/create-neoforge-1.21.1/oracle.json --subject engine/target/pack/pack-dev.exe
