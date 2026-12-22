@@ -341,8 +341,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [stock configured charge](../tests/client/create-diving-helmet-paid-air.txt) fills a paid Netherite Backtank to 4 + 3 per Capacity level and spends two of those units in two submerged seconds.
 - [x] A player who starts breathing from a worn Backtank underwater earns Ready for the Depths; a Water Breathing effect alone does not grant it. The released title and earned state survive the [stock client restart](../tests/client/create-diving-helmet-paid-air.txt).
 - [ ] Diving Helmets intrinsically grant Aqua Affinity at level one without accepting a redundant Aqua Affinity enchantment.
-- [ ] The worn Diving Helmet HUD shows the total available backtank time underwater; the released low-air and depleted warnings use their timed subtitle and sound cues.
-- [ ] Netherite Diving Helmet lava exposure consumes a valid pressure source only when a fire-resistant source is present and awards the released first-lava diving advancement.
+- [x] The worn Diving Helmet HUD shows the total available backtank time underwater; the released low-air and depleted warnings use their timed subtitle and sound cues.
+  The [stock Survival diver](../tests/client/create-diving-lava-hud.txt) sees the remaining time at the released water and lava positions. Both paid thresholds show the correct timed subtitle and play one bass and steam cue each. Water Breathing hides the underwater clock; the empty marked tank does not replay its cue after restart.
+- [x] Netherite Diving Helmet lava exposure consumes a valid pressure source only when a fire-resistant source is present and awards the released first-lava diving advancement.
+  The [native lava case](../tests/scenarios/create-diving-lava-paid.txt) rejects a Copper helmet with a fire-resistant tank. A Netherite helmet with only Copper pressure earns Swimming with the Striders without charging the tank, while the fire-resistant source pays two units over forty ticks.
+- [ ] Air-powered tool use plays the released Backtank low-pressure and depleted warning cues when its paid durability substitution crosses either threshold.
 - [ ] A charged Netherite Backtank with Netherite Diving Helmet, qualifying Netherite leggings and boots grants the released immunity until any piece or the usable pressure is gone.
 - [ ] Worn Copper and Netherite Diving Boots reproduce the released sinking, grounded jump and horizontal movement while in water without changing swimming or flying.
 - [ ] The released Netherite diving movement multipliers preserve the lava floor, sprint and jump transitions and distinguish eye-submerged from surface movement.

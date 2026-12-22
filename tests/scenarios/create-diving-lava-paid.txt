@@ -22,11 +22,11 @@ bot use-item main
 await-cmd 8 following entity data: "create:netherite_diving_helmet"$ && data get entity lava_diver equipment.head.id
 cmd tick freeze
 await 8 The game is frozen
-cmd tp lava_diver 1029.5 201 1029.5
-await 15 \[bot\] teleported to .*1029\.5.*1029\.5
-# The copper helmet cannot use even a fire-resistant tank in lava.
+# Equip before teleport, so even a pending tick sees the copper helmet.
 cmd item replace entity lava_diver armor.head with create:copper_diving_helmet
 cmd item replace entity lava_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":8,LavaAir:75}]
+cmd tp lava_diver 1029.5 201 1029.5
+await 15 \[bot\] teleported to .*1029\.5.*1029\.5
 cmd tick step 40
 wait 2.3
 await-cmd 8 ^Test passed$ && execute if data entity lava_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":8,LavaAir:75}
