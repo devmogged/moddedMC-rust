@@ -53,7 +53,9 @@ expect ^Test passed$
 client assert_hud_text {"pattern":"^0*1:29$","from_center":106,"from_bottom":39}
 client assert_hud_text {"pattern":"Backtank pressure low"}
 client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
 client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
 client wait_ticks {"ticks":65}
 client assert_hud_text {"pattern":"Backtank pressure low","present":false}
 cmd item replace entity TestClient armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":2,HUDSerial:628}]
@@ -61,6 +63,10 @@ tick 20
 cmd execute if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":1,HUDSerial:628}
 expect ^Test passed$
 client assert_hud_text {"pattern":"Backtank pressure depleted"}
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
 tick 20
 cmd execute if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":0,HUDSerial:628}
 expect ^Test passed$

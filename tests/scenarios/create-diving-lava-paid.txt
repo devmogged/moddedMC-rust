@@ -24,6 +24,16 @@ cmd tick freeze
 await 8 The game is frozen
 cmd tp lava_diver 1029.5 201 1029.5
 await 15 \[bot\] teleported to .*1029\.5.*1029\.5
+# The copper helmet cannot use even a fire-resistant tank in lava.
+cmd item replace entity lava_diver armor.head with create:copper_diving_helmet
+cmd item replace entity lava_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":8,LavaAir:75}]
+cmd tick step 40
+wait 2.3
+await-cmd 8 ^Test passed$ && execute if data entity lava_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":8,LavaAir:75}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=lava_diver,advancements={create:diving_suit_lava=false}]
+# With a Netherite helmet and only copper pressure, the attempt earns the goal but pays nothing.
+cmd item replace entity lava_diver armor.head with create:netherite_diving_helmet
+cmd item replace entity lava_diver armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":8,LavaAir:79}]
 cmd tick step 40
 wait 2.3
 await-cmd 8 ^Test passed$ && execute if data entity lava_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":8,LavaAir:79}

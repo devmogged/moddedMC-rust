@@ -16,7 +16,8 @@ abstract class CaptureHudMixin {
         if (CaptureState.hideHud) ci.cancel();
     }
 
-    @Inject(method = "extractRenderState", at = @At("TAIL"))
+    // Publish after normal tail injectors have submitted overlays as well.
+    @Inject(method = "extractRenderState", at = @At("TAIL"), order = 1100)
     private void testkit$publishHudText(CallbackInfo ci) {
         HudTextObservation.end();
     }
