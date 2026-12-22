@@ -196,7 +196,10 @@ fn output(raw: &Json) -> Option<(Vec<u8>, f64)> {
         return None;
     }
     let stack = crate::release_machine_recipes::result_template(id, raw.get("components"))?;
-    Some((moddedmc_processing_results::stack_bytes(stack, count)?, chance))
+    Some((
+        moddedmc_processing_results::stack_bytes(stack, count)?,
+        chance,
+    ))
 }
 
 impl Book {

@@ -63,7 +63,7 @@
       "rules": {
         "machine-rules.json": "b3289f4ad6f7e502a7b24850d9a30b7477137e988663905ca6d48bdd0c824552"
       },
-      "sha256": "0b20e5385e4467376810b6c206bd2a1a3f7a2051978dd58d8c23e7f307018a47"
+      "sha256": "1f69aad6c97b86cfd9bd7dd250d3c60804656b51275f3f714c6c6336e4a56b08"
     },
     "maps": {
       "path": "src/release_item_maps.rs",

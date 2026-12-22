@@ -71,7 +71,9 @@ pub(crate) fn recipe_input(
         tags,
         ingredient_items,
         |source, stacks| {
-            moddedmc_processing_results::predicate_stack(source, |bytes| Some(stacks.info(bytes)?.count))
+            moddedmc_processing_results::predicate_stack(source, |bytes| {
+                Some(stacks.info(bytes)?.count)
+            })
         },
         moddedmc_processing_results::predicate_component,
     )

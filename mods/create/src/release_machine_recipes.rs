@@ -150,7 +150,9 @@ pub(crate) fn recipe_input(
             Some(ids.into_iter().collect())
         },
         |source, stacks| {
-            moddedmc_processing_results::predicate_stack(source, |bytes| Some(stacks.info(bytes)?.count))
+            moddedmc_processing_results::predicate_stack(source, |bytes| {
+                Some(stacks.info(bytes)?.count)
+            })
         },
         moddedmc_processing_results::predicate_component,
     )
