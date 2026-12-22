@@ -92,10 +92,16 @@ bot hotbar 8
 bot use 1034 100 1028 north
 bot expect inventory-within 10 slot 0 minecraft:honeycomb_block 2
 await 12 expect inventory ok slot 0 honeycomb_block 2
-bot inventory-click 0 swap-5
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:honeycomb_block 2
+await 12 expect inventory ok cursor honeycomb_block 2
+bot inventory-click 86 left
 bot expect inventory-within 10 slot 1 minecraft:honeycomb 1
 await 12 expect inventory ok slot 1 honeycomb 1
-bot inventory-click 1 swap-6
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor minecraft:honeycomb 1
+await 12 expect inventory ok cursor honeycomb 1
+bot inventory-click 87 left
 await-cmd 10 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:2}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:honeycomb",count:1}] unless data block 1034 100 1028 Items[0] unless data entity Hauler Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
 bot inventory-close
 bot quit

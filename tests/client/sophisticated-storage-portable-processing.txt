@@ -112,11 +112,15 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_bl
 client assert_result {"pointer":"/slots/0/count","equals":2}
 client assert_result {"pointer":"/slots/3/properties/name","equals":"Not recipe stock"}
 client assert_result {"pointer":"/slots/3/count","equals":3}
-client-step 20 slot_click {"slot":0,"button":0,"mode":"swap"}
+client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
 client assert_result {"pointer":"/slots/1/count","equals":1}
-client-step 20 slot_click {"slot":1,"button":1,"mode":"swap"}
-client-step 20 slot_click {"slot":3,"button":6,"mode":"swap"}
+client-step 20 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":3,"button":0,"mode":"pickup"}
+client-step 20 slot_click {"slot":87,"button":0,"mode":"pickup"}
 client close_screen
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:honeycomb_block",count:2}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{TravelSample:914}}}] unless data block 0 149 0 Items[0] unless data block 4 149 0 Items[0]
 expect ^Test passed$
