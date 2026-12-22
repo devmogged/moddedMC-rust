@@ -33,6 +33,13 @@ botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2702.5,y=132.5,z=2721.5,distance=..8,nbt={Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{PoweredMove:1b}}}}]
 await-cmd 8 ^Test passed$ && execute if block 2704 132 2720 minecraft:dispenser[facing=south,triggered=false] unless data block 2704 132 2720 Items[{id:"minecraft:wooden_hoe"}]
+# The placed machine can accept a fresh real pulse at its own address;
+# the old pending pulse has not left it latched or duplicated the first tool.
+cmd item replace block 2704 132 2720 container.4 with minecraft:wooden_hoe[minecraft:custom_data={PoweredAtDestination:2b}]
+cmd setblock 2704 133 2720 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{PoweredAtDestination:2b}}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{PoweredMove:1b}}}}]
+await-cmd 8 ^Test passed$ && execute if block 2704 132 2720 minecraft:dispenser[facing=south,triggered=true] unless data block 2704 132 2720 Items[{id:"minecraft:wooden_hoe"}]
 bot quit
 stop
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
