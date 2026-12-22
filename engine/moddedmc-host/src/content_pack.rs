@@ -108,8 +108,8 @@ impl ShippedAsset {
 #[derive(Default)]
 struct AssetRoots {
     all: Vec<AssetRoot>,
-    /// Root LICENSE.md from each loaded package, keyed by the validated mod id.
-    notices: BTreeMap<String, ShippedAsset>,
+    /// Explicit distribution notices from each loaded package, keyed by its validated mod id.
+    notices: notices::PackageNotices,
     /// Each namespace's shipped files (`assets/<namespace>/...`) and the first root holding them.
     by_namespace: BTreeMap<String, HashMap<String, usize>>,
 }
