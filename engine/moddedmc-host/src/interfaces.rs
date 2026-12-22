@@ -1120,16 +1120,16 @@ unsafe extern "C" fn region_metadata(
     query_region(unsafe { dimension.str() }, x, z, ctx, completed, true)
 }
 
-fn terrain_byte(
-    slot: Option<Option<pumpkin_world::chunk::format::TerrainInfo>>,
+const fn terrain_byte(
+    slot: Result<Option<pumpkin_world::chunk::format::TerrainInfo>, ()>,
     metadata: bool,
 ) -> u8 {
     use pumpkin_data::chunk::ChunkStatus;
     use pumpkin_world::chunk::format::TerrainSource;
     let info = match slot {
-        None => return abi::REGION_STATUS_UNKNOWN,
-        Some(None) => return abi::REGION_STATUS_EMPTY,
-        Some(Some(info)) => info,
+        Err(()) => return abi::REGION_STATUS_UNKNOWN,
+        Ok(None) => return abi::REGION_STATUS_EMPTY,
+        Ok(Some(info)) => info,
     };
     let mut byte = match info.status {
         ChunkStatus::Full => abi::REGION_STATUS_FULL,
@@ -1194,7 +1194,8 @@ fn query_region(
     };
     server.spawn_task(async move {
         let slots = level.region_chunk_info(Vector2::new(x, z)).await;
-        completion.status = Some(slots.map(|slot| terrain_byte(slot, metadata)));
+        // An unreadable slot is an error. A readable slot can still be empty.
+        completion.status = Some(slots.map(|slot| terrain_byte(slot.ok_or(()), metadata)));
         drop(completion);
     });
     drop(gate);
@@ -2930,8 +2931,8 @@ mod region_tests {
     #[test]
     fn metadata_does_not_change_legacy_status_bytes() {
         for details in [false, true] {
-            assert_eq!(terrain_byte(None, details), abi::REGION_STATUS_UNKNOWN);
-            assert_eq!(terrain_byte(Some(None), details), abi::REGION_STATUS_EMPTY);
+            assert_eq!(terrain_byte(Err(()), details), abi::REGION_STATUS_UNKNOWN);
+            assert_eq!(terrain_byte(Ok(None), details), abi::REGION_STATUS_EMPTY);
         }
         for (source, flags) in [
             (TerrainSource::Memory, abi::REGION_IN_MEMORY),
@@ -2952,7 +2953,7 @@ mod region_tests {
             ),
         ] {
             let record = |status, current_version| {
-                Some(Some(TerrainInfo {
+                Ok(Some(TerrainInfo {
                     status,
                     current_version,
                     source,
