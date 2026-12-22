@@ -9,8 +9,15 @@ $LASTEXITCODE = 0
 function cargo {
     switch ($args[0]) {
         'build' { }
+        'rustc' { } # pack-mod uses cargo rustc for an isolated fixture manifest.
         'pkgid' { 'path+file:///fixture#0.1.0' }
-        'metadata' { @{ target_directory = $scratch } | ConvertTo-Json -Compress }
+        'metadata' {
+            $meta = @{ target_directory = $scratch }
+            if ($args -contains '--manifest-path') {
+                $meta.packages = @(@{ name = 'saints-dragons'; manifest_path = $args[-1] })
+            }
+            $meta | ConvertTo-Json -Compress
+        }
         default { throw "Unexpected Cargo invocation: $args" }
     }
 }
@@ -97,7 +104,14 @@ try {
     # Pinned, exact optional provider JSON; the stock package and original metadata stay independent.
     $dataPath = 'data/fixture/provider/fish/moop.json'
     $unselected = 'data/fixture/provider/fish/unrelated.json'
-    $occupied = 'data/starcatcher/tags/item/common_fishes.json'
+    $occupied = 'data/fixture/provider/occupied.json'
+    # Own the collision input: hosted Scripts intentionally checks out selected real assets only.
+    $fixtureCrate = Join-Path $scratch 'fixture-crate'
+    $fixtureManifest = Join-Path $fixtureCrate 'Cargo.toml'
+    $occupiedFile = Join-Path $fixtureCrate "resources/$occupied"
+    [void][IO.Directory]::CreateDirectory((Split-Path $occupiedFile -Parent))
+    [IO.File]::WriteAllText($occupiedFile, '{"fixture":"already packed"}')
+    [IO.File]::WriteAllText($fixtureManifest, "[package]`nname='saints-dragons'`nversion='0.1.0'")
     $bytes = [Text.Encoding]::UTF8.GetBytes('{"values":[{"id":"fixture:moop","required":false}]}')
     $pin = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
     $jar = Join-Path $scratch 'provider.jar'
@@ -112,9 +126,10 @@ try {
     foreach ($original in @($false, $true)) {
         $options = if ($original) { @{ DataJar = $jar; OriginalData = $selected } } else { @{} }
         $out = Join-Path $scratch "provider-$original"
-        & $packer -Crate 'saints-dragons' -OutDir $out @options
+        & $packer -Crate 'saints-dragons' -ManifestPath $fixtureManifest -OutDir $out @options
         $packed = [IO.Compression.ZipFile]::OpenRead((Join-Path $out 'saints-dragons.mmc'))
         try {
+            if (!$packed.GetEntry($occupied)) { throw 'Missing owned collision fixture in packed output' }
             $entry = $packed.GetEntry($dataPath)
             if ([bool]$entry -ne $original -or $packed.GetEntry($unselected)) { throw 'Unexpected provider data selection' }
             if ($entry) {
@@ -131,7 +146,7 @@ try {
         @{ files = @{ ($occupied) = $pin }; message = 'Invalid or duplicate original data path:' }
     )) {
         try {
-            & $packer -Crate 'saints-dragons' -OutDir (Join-Path $scratch 'provider-refused') -DataJar $jar -OriginalData $case.files
+            & $packer -Crate 'saints-dragons' -ManifestPath $fixtureManifest -OutDir (Join-Path $scratch 'provider-refused') -DataJar $jar -OriginalData $case.files
             throw 'Packer accepted unexpected provider data'
         } catch { if (!$_.Exception.Message.StartsWith($case.message)) { throw } }
     }
@@ -143,7 +158,7 @@ try {
     $last = @($pair.Keys)[1]
     $pair[$last] = '0' * 64
     try {
-        & $packer -Crate 'saints-dragons' -OutDir $out -DataJar $jar -OriginalData $pair
+        & $packer -Crate 'saints-dragons' -ManifestPath $fixtureManifest -OutDir $out -DataJar $jar -OriginalData $pair
         throw 'Packer accepted the second invalid provider data file'
     } catch { if ($_.Exception.Message -cne "Original data digest differs: $last") { throw } }
     if ((Get-FileHash -LiteralPath $good -Algorithm SHA256).Hash -cne $before -or
