@@ -123,7 +123,7 @@ pub fn build(options: &Options) -> Result<(), String> {
         .map(|_| read_abi_version(&repo))
         .transpose()?;
     let mut budget = catalog::MAX_HELD_BYTES;
-    let mods = pack
+    let mut mods = pack
         .mods
         .iter()
         .map(|(id, spec)| {
@@ -137,7 +137,7 @@ pub fn build(options: &Options) -> Result<(), String> {
                     Ok(Resolved {
                         id: id.clone(),
                         version: version.clone(),
-                        kind: Kind::VerifiedPublished {
+                        kind: Kind::HeldPackage {
                             bytes,
                             dependencies: release.dependencies().to_vec(),
                         },
@@ -151,6 +151,9 @@ pub fn build(options: &Options) -> Result<(), String> {
         })
         .collect::<Result<Vec<_>, _>>()?;
 
+    if let Some(abi) = public_abi {
+        hold_public_providers(&mut mods, &entries, &selected, abi, &mut budget)?;
+    }
     let host = host_triple(&repo)?;
     let lock = lock_text(&pack, &mods, &repo, &options.profile);
     // `.gitmodules` ignores changes inside the Pumpkin submodule, so ask it directly. Every mod
@@ -187,7 +190,7 @@ pub fn build(options: &Options) -> Result<(), String> {
             && mods.iter().all(|m| {
                 let path = out.join("mods").join(format!("{}.mmc", m.id));
                 match &m.kind {
-                    Kind::VerifiedPublished { bytes, .. } => catalog::cache_matches(&path, bytes),
+                    Kind::HeldPackage { bytes, .. } => catalog::cache_matches(&path, bytes),
                     _ => path.is_file(),
                 }
             })
@@ -235,7 +238,7 @@ pub fn build(options: &Options) -> Result<(), String> {
                         dependencies,
                     )?;
                 }
-                Kind::VerifiedPublished { bytes, .. } => {
+                Kind::HeldPackage { bytes, .. } => {
                     let path = mods_dir.join(format!("{}.mmc", m.id));
                     fs::write(&path, bytes)
                         .map_err(|e| format!("{}: can't write {}: {e}", m.id, path.display()))?;
@@ -281,6 +284,46 @@ pub fn build(options: &Options) -> Result<(), String> {
             started.elapsed().as_secs_f32(),
             mods.len()
         );
+    }
+    Ok(())
+}
+
+/// A manifest alias does not satisfy an upstream dependency unless the local
+/// archive actually provides that ID. Carry the verified bytes to the output.
+pub(crate) fn hold_public_providers(
+    mods: &mut [Resolved],
+    platforms: &[&str],
+    selected: &BTreeSet<&str>,
+    abi: u32,
+    budget: &mut u64,
+) -> Result<(), String> {
+    let mut needed = Vec::new();
+    for m in mods.iter() {
+        if let Kind::HeldPackage { dependencies, .. } = &m.kind {
+            needed.extend(dependencies.clone());
+        }
+    }
+    while let Some(id) = needed.pop() {
+        let provider = mods
+            .iter_mut()
+            .find(|m| m.id == id)
+            .ok_or_else(|| format!("missing provider {id}"))?;
+        if matches!(provider.kind, Kind::Prebuilt) {
+            let (bytes, dependencies) = catalog::hold_local_provider(
+                provider, platforms, selected, abi, budget,
+            )
+            .map_err(|p| {
+                format!(
+                    "{id}: invalid provider for public dependency: {}",
+                    p.message()
+                )
+            })?;
+            needed.extend(dependencies.iter().cloned());
+            provider.kind = Kind::HeldPackage {
+                bytes,
+                dependencies,
+            };
+        }
     }
     Ok(())
 }
@@ -359,8 +402,7 @@ fn lock_text(pack: &manifest::Pack, mods: &[Resolved], repo: &Path, profile: &st
         let _ = writeln!(text, "version = {:?}", m.version);
         let _ = writeln!(text, "kind = {:?}", "drop-in");
         let _ = writeln!(text, "sha256 = {:?}", m.hash);
-        if let Kind::DropIn { dependencies, .. } | Kind::VerifiedPublished { dependencies, .. } =
-            &m.kind
+        if let Kind::DropIn { dependencies, .. } | Kind::HeldPackage { dependencies, .. } = &m.kind
             && !dependencies.is_empty()
         {
             let _ = writeln!(text, "dependencies = {dependencies:?}");

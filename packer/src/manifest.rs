@@ -50,8 +50,8 @@ pub enum Kind {
     },
     /// A `.mmc` someone else built.
     Prebuilt,
-    /// Caller-pinned public catalog input. Bytes were held and verified before the build.
-    VerifiedPublished {
+    /// Verified public archive or its local provider; bytes are held through the build.
+    HeldPackage {
         bytes: Vec<u8>,
         dependencies: Vec<String>,
     },
@@ -158,8 +158,11 @@ pub fn resolve(
         ModSpec::Git { git, rev } => Err(format!(
             "{id}: git sources ({git} at {rev}) aren't supported yet; check it out and use {{ path = \"...\" }}"
         )),
+        ModSpec::Published { version, source } if source == "mods" => Err(format!(
+            "{id} {version}: stage the exact public release and supply --public-index-dir and --public-index-sha256"
+        )),
         ModSpec::Published { version, source } => Err(format!(
-            "{id} {version}: nothing is published in the {source:?} index yet; use {{ path = \"...\" }}"
+            "{id} {version}: unsupported source {source:?}; use {{ path = \"...\" }}"
         )),
     }
 }
@@ -472,6 +475,156 @@ mod public_index_tests {
                 selected_public(&catalog(&bytes), &bytes, &[WINDOWS, LINUX]),
                 Err(expected),
             );
+        }
+    }
+
+    #[test]
+    fn public_mod_ids_and_dependency_count_match_the_native_loader() {
+        let h = "0".repeat(64);
+        for id in ["A", "minecraft", "_mod", "com0.foo", &"x".repeat(65)] {
+            let listing = format!(
+                "[[mods]]\nid={id:?}\nversion=\"1\"\nkind=\"drop-in\"\ndownload=\"https://github.com/devmogged/mods/releases/download/{id}-v1/{id}-1.mmc\"\nsize=1\nsha256={h:?}\n"
+            );
+            let index = crate::catalog::Catalog::pinned(
+                listing.as_bytes(),
+                &hex(&Sha256::digest(listing.as_bytes())),
+            )
+            .unwrap();
+            assert!(
+                matches!(index.select("mods", id, "1"), Err(Problem::Origin)),
+                "{id}"
+            );
+        }
+        let ids: Vec<String> = (0..33).map(|i| format!("helper-{i}")).collect();
+        for (dependencies, expected) in [
+            (
+                ids[..32].iter().map(String::as_str).collect::<Vec<_>>(),
+                true,
+            ),
+            (ids.iter().map(String::as_str).collect(), false),
+            (vec!["UpperCase"], false),
+            (vec!["a_b.c-1"], true),
+        ] {
+            let bytes = archive_with_dependencies(ID, VERSION, ABI, &dependencies, &[WINDOWS]);
+            let index = format!("{}dependencies = {dependencies:?}\n", catalog(&bytes));
+            let cat = crate::catalog::Catalog::pinned(
+                index.as_bytes(),
+                &hex(&Sha256::digest(index.as_bytes())),
+            )
+            .unwrap();
+            let selected = std::iter::once(ID)
+                .chain(dependencies.iter().copied())
+                .collect();
+            let result =
+                cat.select("mods", ID, VERSION)
+                    .unwrap()
+                    .verify(&bytes, &[WINDOWS], &selected, ABI);
+            assert_eq!(result.is_ok(), expected, "{dependencies:?}");
+            if !expected {
+                assert_eq!(result, Err(Problem::Dependencies));
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn local_archive_alias_is_not_a_provider_for_a_published_dependency() {
+        use std::{
+            fs,
+            time::{SystemTime, UNIX_EPOCH},
+        };
+        let root = std::env::temp_dir().join(format!(
+            "mmc-public-provider-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _cleanup = FixtureDirectory(root.clone());
+        for name in ["engine", "api/src", "scripts", "staged"] {
+            fs::create_dir_all(root.join(name)).unwrap();
+        }
+        fs::write(root.join("engine/Cargo.toml"), "").unwrap();
+        fs::write(
+            root.join("api/src/abi.rs"),
+            "pub const ABI_VERSION: u32 = 1;",
+        )
+        .unwrap();
+        fs::write(root.join("scripts/mod-dependencies.json"), "{}").unwrap();
+        fs::write(root.join("pack.toml"), "[pack]\nid='sample'\nname='sample'\nversion='1'\n[mods]\nfixture-mod={source='mods',version='1.2.3'}\nhelper={mmc='helper.mmc'}\n[targets]\ntest='x86_64-unknown-linux-gnu'\n").unwrap();
+        let dependent = archive_with_dependencies(ID, VERSION, ABI, &["helper"], &[LINUX]);
+        let index = format!("{}dependencies=[\"helper\"]\n", catalog(&dependent));
+        fs::write(root.join("staged/index.toml"), &index).unwrap();
+        fs::write(root.join("staged/fixture-mod-1.2.3.mmc"), &dependent).unwrap();
+        fs::write(
+            root.join("helper.mmc"),
+            archive("some-other-id", VERSION, &[LINUX]),
+        )
+        .unwrap();
+        let err = crate::build::build(&crate::build::Options {
+            pack_file: root.join("pack.toml"),
+            profile: "pack".into(),
+            targets: Vec::new(),
+            force: false,
+            public_index: Some(crate::build::PublicIndex {
+                directory: root.join("staged"),
+                trusted_sha256: hex(&Sha256::digest(index)),
+            }),
+        })
+        .unwrap_err();
+        assert!(err.contains("helper") && err.contains("mod.json"), "{err}");
+        assert!(!root.join("target/packs").exists());
+
+        // A correctly named local provider is held across the build, not just
+        // checked by name and reopened later.
+        let expected = archive("helper", VERSION, &[LINUX]);
+        fs::write(root.join("helper.mmc"), &expected).unwrap();
+        let local = super::resolve(
+            &root,
+            "helper",
+            &ModSpec::File {
+                mmc: "helper.mmc".into(),
+            },
+            &ModDependencies::new(),
+        )
+        .unwrap();
+        let mut mods = vec![
+            Resolved {
+                id: ID.into(),
+                version: VERSION.into(),
+                kind: Kind::HeldPackage {
+                    bytes: dependent,
+                    dependencies: vec!["helper".into()],
+                },
+                path: root.join("staged/fixture-mod-1.2.3.mmc"),
+                hash: String::new(),
+            },
+            local,
+        ];
+        let mut budget = 4 << 20;
+        crate::build::hold_public_providers(
+            &mut mods,
+            &[LINUX],
+            &std::collections::BTreeSet::from([ID, "helper"]),
+            ABI,
+            &mut budget,
+        )
+        .unwrap();
+        fs::write(root.join("helper.mmc"), b"later local replacement").unwrap();
+        let Kind::HeldPackage { bytes, .. } = &mods[1].kind else {
+            panic!("provider was not held")
+        };
+        assert_eq!(bytes, &expected);
+        assert_eq!(budget, (4 << 20) - expected.len() as u64);
+    }
+
+    #[cfg(target_os = "linux")]
+    struct FixtureDirectory(std::path::PathBuf);
+    #[cfg(target_os = "linux")]
+    impl Drop for FixtureDirectory {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 

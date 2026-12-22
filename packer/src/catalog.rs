@@ -99,6 +99,17 @@ struct PackageManifest {
     dependencies: Vec<String>,
 }
 
+// Match the host's native registration ID, not just a portable filename.
+fn native_id(id: &str) -> bool {
+    let stem = id.split('.').next().unwrap_or_default();
+    id.len() <= 64
+        && id != "minecraft"
+        && safe_output_key(id)
+        && id.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && !id.bytes().any(|b| b.is_ascii_uppercase())
+        && !matches!(stem, "com0" | "lpt0")
+}
+
 fn digest_format(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -182,7 +193,7 @@ impl Catalog {
         if choices.next().is_some() {
             return Err(Problem::Duplicate);
         }
-        if !safe_output_key(id)
+        if !native_id(id)
             || version.is_empty()
             || !version.as_bytes()[0].is_ascii_digit()
             || !version
@@ -251,68 +262,117 @@ impl Release {
         {
             return Err(Problem::Digest);
         }
-        let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Problem::Archive)?;
-        if zip.len() > MAX_ENTRIES {
-            return Err(Problem::Archive);
-        }
-        let mut names = BTreeSet::new();
-        for index in 0..zip.len() {
-            let entry = zip.by_index_raw(index).map_err(|_| Problem::Archive)?;
-            let name = entry.name().map_err(|_| Problem::Archive)?;
-            let path = name.trim_end_matches('/');
-            if entry.is_symlink()
-                || entry.enclosed_name().is_none()
-                || name.ends_with("//")
-                || name.contains(['\\', ':', '\0'])
-                || path.split('/').any(|part| matches!(part, "" | "." | ".."))
-                || !names.insert(path.to_owned())
-            {
-                return Err(Problem::Archive);
-            }
-        }
-        let mut manifest = Vec::new();
-        {
-            let entry = zip.by_name("mod.json").map_err(|_| Problem::Archive)?;
-            if !entry.is_file() || entry.size() > MAX_MANIFEST {
-                return Err(Problem::Archive);
-            }
-            entry
-                .take(MAX_MANIFEST + 1)
-                .read_to_end(&mut manifest)
-                .map_err(|_| Problem::Archive)?;
-        }
-        if manifest.len() as u64 > MAX_MANIFEST {
-            return Err(Problem::Archive);
-        }
-        let parsed: PackageManifest =
-            serde_json::from_slice(&manifest).map_err(|_| Problem::Archive)?;
-        if parsed.id != self.id || parsed.version != self.version {
-            return Err(Problem::Identity);
-        }
-        if parsed.abi != host_abi {
-            return Err(Problem::Abi);
-        }
-        let expected: BTreeSet<_> = self.dependencies.iter().map(String::as_str).collect();
-        let actual: BTreeSet<_> = parsed.dependencies.iter().map(String::as_str).collect();
-        if expected.len() != self.dependencies.len()
-            || actual.len() != parsed.dependencies.len()
-            || actual != expected
-            || expected.iter().any(|dep| {
-                !safe_output_key(dep) || *dep == self.id.as_str() || !selected_mods.contains(dep)
-            })
-        {
+        let dependencies = inspect(
+            bytes,
+            &self.id,
+            &self.version,
+            platforms,
+            selected_mods,
+            host_abi,
+        )?;
+        let same = self.dependencies.len() == dependencies.len()
+            && self.dependencies.iter().collect::<BTreeSet<_>>() == dependencies.iter().collect();
+        if !same {
             return Err(Problem::Dependencies);
-        }
-        if platforms.is_empty()
-            || platforms.iter().any(|name| {
-                !zip.by_name(name)
-                    .is_ok_and(|entry| entry.is_file() && entry.size() > 0)
-            })
-        {
-            return Err(Problem::Platform);
         }
         Ok(digest)
     }
+}
+
+/// Verify the archive metadata that the native loader will consume.
+fn inspect(
+    bytes: &[u8],
+    id: &str,
+    version: &str,
+    platforms: &[&str],
+    selected_mods: &BTreeSet<&str>,
+    host_abi: u32,
+) -> Result<Vec<String>, Problem> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| Problem::Archive)?;
+    if zip.len() > MAX_ENTRIES {
+        return Err(Problem::Archive);
+    }
+    let mut names = BTreeSet::new();
+    for index in 0..zip.len() {
+        let entry = zip.by_index_raw(index).map_err(|_| Problem::Archive)?;
+        let name = entry.name().map_err(|_| Problem::Archive)?;
+        let path = name.trim_end_matches('/');
+        if entry.is_symlink()
+            || entry.enclosed_name().is_none()
+            || name.ends_with("//")
+            || name.contains(['\\', ':', '\0'])
+            || path.split('/').any(|part| matches!(part, "" | "." | ".."))
+            || !names.insert(path.to_owned())
+        {
+            return Err(Problem::Archive);
+        }
+    }
+    let mut manifest = Vec::new();
+    {
+        let entry = zip.by_name("mod.json").map_err(|_| Problem::Archive)?;
+        if !entry.is_file() || entry.size() > MAX_MANIFEST {
+            return Err(Problem::Archive);
+        }
+        entry
+            .take(MAX_MANIFEST + 1)
+            .read_to_end(&mut manifest)
+            .map_err(|_| Problem::Archive)?;
+    }
+    if manifest.len() as u64 > MAX_MANIFEST {
+        return Err(Problem::Archive);
+    }
+    let parsed: PackageManifest =
+        serde_json::from_slice(&manifest).map_err(|_| Problem::Archive)?;
+    if parsed.id != id || parsed.version != version || !native_id(id) {
+        return Err(Problem::Identity);
+    }
+    if parsed.abi != host_abi {
+        return Err(Problem::Abi);
+    }
+    let actual: BTreeSet<_> = parsed.dependencies.iter().map(String::as_str).collect();
+    if parsed.dependencies.len() > 32
+        || actual.len() != parsed.dependencies.len()
+        || actual
+            .iter()
+            .any(|dep| !native_id(dep) || *dep == id || !selected_mods.contains(dep))
+    {
+        return Err(Problem::Dependencies);
+    }
+    if platforms.is_empty()
+        || platforms.iter().any(|name| {
+            !zip.by_name(name)
+                .is_ok_and(|entry| entry.is_file() && entry.size() > 0)
+        })
+    {
+        return Err(Problem::Platform);
+    }
+
+    Ok(parsed.dependencies)
+}
+
+/// Snapshot an already-selected local provider before any outputs are modified.
+/// The local file is not in the public index: its receipt is its resolved digest.
+pub fn hold_local_provider(
+    m: &crate::manifest::Resolved,
+    platforms: &[&str],
+    selected_mods: &BTreeSet<&str>,
+    host_abi: u32,
+    remaining: &mut u64,
+) -> Result<(Vec<u8>, Vec<String>), Problem> {
+    let bytes = checked_file(&m.path, MAX_PACKAGE.min(*remaining))?;
+    if !digest_matches(&bytes, &m.hash) {
+        return Err(Problem::Digest);
+    }
+    let deps = inspect(
+        &bytes,
+        &m.id,
+        &m.version,
+        platforms,
+        selected_mods,
+        host_abi,
+    )?;
+    *remaining -= bytes.len() as u64;
+    Ok((bytes, deps))
 }
 
 /// A reused output must still equal the exact held package, not just exist.
