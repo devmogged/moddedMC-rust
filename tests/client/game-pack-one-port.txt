@@ -26,6 +26,7 @@ client disconnect
 # Pumpkin #1940 may retain the old player until its keepalive expires.
 client wait_ticks {"ticks":800,"timeout_ms":65000}
 expect TestClient left the game
+freeze
 client reconnect {"timeout_ms":150000}
 client wait_resource_pack {"required":true,"timeout_ms":150000}
 client wait_chunks
