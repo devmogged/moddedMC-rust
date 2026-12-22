@@ -35,11 +35,15 @@ final class GamePackFetch {
     PackCache.Prefetch window(long deadline, long objectTimeout) {
         return new PackCache.Prefetch() {
             public void prepare(List<PackCache.Missing> missing) throws IOException {
+                if (missing.isEmpty()) return;
                 if (deadline - System.nanoTime() <= 0) throw new IOException("Game resource pack deadline elapsed");
                 for (var asset : missing) request(asset.key(), asset.size());
             }
             public InputStream open(String key) throws IOException {
-                return fetch(key, Math.min(objectTimeout, deadline - System.nanoTime()));
+                return openVerified(key, -1);
+            }
+            public InputStream openVerified(String key, int expectedSize) throws IOException {
+                return fetch(key, Math.min(objectTimeout, deadline - System.nanoTime()), expectedSize);
             }
             public void endWindow() { discardWindow(); }
         };
@@ -76,8 +80,12 @@ final class GamePackFetch {
     }
 
     InputStream fetch(String key, long timeoutNanos) throws IOException {
+        return fetch(key, timeoutNanos, -1);
+    }
+
+    private InputStream fetch(String key, long timeoutNanos, int expectedSize) throws IOException {
         if (timeoutNanos <= 0) throw new IOException("Game resource pack deadline elapsed");
-        var current = request(key, -1);
+        var current = request(key, expectedSize);
         try {
             return new ByteArrayInputStream(current.result().get(timeoutNanos, TimeUnit.NANOSECONDS));
         } catch (InterruptedException error) {

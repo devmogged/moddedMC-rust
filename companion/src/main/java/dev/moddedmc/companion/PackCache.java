@@ -42,6 +42,10 @@ public final class PackCache {
     @FunctionalInterface
     public interface Fetch {
         InputStream open(String key) throws IOException;
+
+        default InputStream openVerified(String key, int expectedSize) throws IOException {
+            return open(key);
+        }
     }
 
     static final int WINDOW_OBJECTS = 16;
@@ -367,7 +371,7 @@ public final class PackCache {
             return cached;
         }
         byte[] data;
-        try (var in = fetch.open(key)) {
+        try (var in = fetch.openVerified(key, size)) {
             data = in.readNBytes(max + 1);
         }
         if (!matches(data, hash, max, size)) throw new IOException("SHA-256 or size mismatch for " + key);

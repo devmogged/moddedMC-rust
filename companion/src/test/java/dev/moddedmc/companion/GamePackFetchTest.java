@@ -210,4 +210,27 @@ final class GamePackFetchTest {
         assertEquals("Pack frame differs from advertised asset size", failure.getMessage());
         game.endWindow();
     }
+
+    @Test
+    void corruptedCacheRecoveryRetainsTheManifestSizeBound() throws Exception {
+        var original = new byte[]{1};
+        String hash = digest(original);
+        byte[] manifest = ("{\"pack_version\":\"" + hash + "\",\"assets\":[{\"path\":\"pack.mcmeta\",\"sha256\":\""
+                + hash + "\",\"size\":1}]}").getBytes(StandardCharsets.UTF_8);
+        String mhash = digest(manifest);
+        java.nio.file.Files.createDirectories(dir.resolve("assets"));
+        java.nio.file.Files.write(dir.resolve("assets").resolve(hash), new byte[]{2});
+        var link = new AtomicReference<GamePackFetch>();
+        link.set(new GamePackFetch(new Object(), wire -> {
+            var request = ByteBuffer.wrap(wire);
+            int id = request.getInt();
+            if (request.get() == 0) link.get().receive(frame(id, manifest.length, 0, manifest));
+            else link.get().receive(frame(id, 8 * 1024 * 1024, 0, new byte[]{1}));
+        }));
+        var transport = link.get().window(System.nanoTime() + TimeUnit.SECONDS.toNanos(10),
+                TimeUnit.SECONDS.toNanos(2));
+        var failure = assertThrows(IOException.class, () -> PackCache.materialize(dir, mhash, transport));
+        assertEquals("Pack frame differs from advertised asset size", failure.getMessage());
+        assertArrayEquals(new byte[]{2}, java.nio.file.Files.readAllBytes(dir.resolve("assets").resolve(hash)));
+    }
 }
