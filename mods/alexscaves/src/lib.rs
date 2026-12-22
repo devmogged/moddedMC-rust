@@ -141,6 +141,7 @@ mod vesper;
 mod vessels;
 mod volcanic_core;
 mod watcher;
+mod weapon_enchantments;
 mod wood_fixtures;
 mod workstations;
 mod worldgen;
