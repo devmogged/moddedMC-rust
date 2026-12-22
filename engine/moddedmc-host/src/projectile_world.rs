@@ -28,20 +28,31 @@ pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
     spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
 };
 
-pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 = abi::ProjectileWorldV2 {
-    base: abi::ProjectileWorldV1 {
-        size: size_of::<abi::ProjectileWorldV2>(),
-        register_dispense: crate::content::register_dispense,
-        prime_tnt,
-        spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
-    },
-    spawn_controlled_arrow: crate::entities::spawn_controlled_arrow,
-    arrow_stacks,
-    arrow_post_hurt,
-    block_impact,
-    firework_payload,
-    clear_piercing,
+pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 =
+    projectile_context(size_of::<abi::ProjectileWorldV2>());
+
+pub static NATIVE_ARROWS: abi::ProjectileWorldV3 = abi::ProjectileWorldV3 {
+    base: projectile_context(size_of::<abi::ProjectileWorldV3>()),
+    arrow_ammo_kind: crate::entities::native_arrow_ammo_kind,
+    spawn_native_arrow: crate::entities::spawn_native_arrow,
 };
+
+const fn projectile_context(size: usize) -> abi::ProjectileWorldV2 {
+    abi::ProjectileWorldV2 {
+        base: abi::ProjectileWorldV1 {
+            size,
+            register_dispense: crate::content::register_dispense,
+            prime_tnt,
+            spawn_ownerless_controlled: crate::entities::spawn_ownerless_controlled,
+        },
+        spawn_controlled_arrow: crate::entities::spawn_controlled_arrow,
+        arrow_stacks,
+        arrow_post_hurt,
+        block_impact,
+        firework_payload,
+        clear_piercing,
+    }
+}
 
 pub static ACTOR_CONTACT: abi::ActorProjectileContactV1 = abi::ActorProjectileContactV1 {
     size: size_of::<abi::ActorProjectileContactV1>(),
