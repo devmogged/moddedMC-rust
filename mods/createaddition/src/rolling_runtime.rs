@@ -286,47 +286,34 @@ impl Book {
         bytes: &[u8],
         tags: &mut dyn FnMut(&str) -> Vec<String>,
         _valid: &dyn Fn(&[u8]) -> bool,
-    ) {
-        let Ok(raw) = serde_json::from_slice::<Json>(bytes) else {
-            return;
-        };
-        if raw.get("type").and_then(Json::as_str) != Some(rolling::RECIPE_TYPE) {
-            return;
+    ) -> Option<()> {
+        let raw: Json = serde_json::from_slice(bytes).ok()?;
+        if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE {
+            return None;
         }
-        let Some(ingredients) = raw.get("ingredients").and_then(Json::as_array) else {
-            return;
+        let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
+            return None;
         };
-        let Some(results) = raw.get("results").and_then(Json::as_array) else {
-            return;
+        let [result] = raw.get("results")?.as_array()?.as_slice() else {
+            return None;
         };
-        if ingredients.len() != 1 || results.len() != 1 {
-            return;
-        }
-        let result = &results[0];
-        let Some(id) = result.get("id").and_then(Json::as_str) else {
-            return;
-        };
+        let id = result.get("id")?.as_str()?;
         // The published 1.7.2 rolling outputs have only id/count. Do not silently
         // discard components or interpret custom conditions as unconditional.
-        if result.as_object().is_none_or(|fields| {
-            fields
-                .keys()
-                .any(|key| !matches!(key.as_str(), "id" | "count"))
-        }) {
-            return;
-        }
-        if !moddedmc_recipe_conditions::enabled(&raw) {
-            return;
+        if result
+            .as_object()?
+            .keys()
+            .any(|key| !matches!(key.as_str(), "id" | "count"))
+            || !moddedmc_recipe_conditions::enabled(&raw)
+        {
+            return None;
         }
         let amount = match result.get("count") {
-            Some(value) => value
-                .as_i64()
-                .and_then(|n| i32::try_from(n).ok())
-                .unwrap_or(0),
+            Some(value) => i32::try_from(value.as_i64()?).ok()?,
             None => 1,
         };
         if !(1..=64).contains(&amount) {
-            return;
+            return None;
         }
         let item = Value::Compound(HashMap::from([
             ("id".into(), Value::String(id.into())),
@@ -334,14 +321,15 @@ impl Book {
         ]));
         let limit = max_count(&item);
         if limit <= 0 {
-            return;
+            return None;
         }
-        for input in item_ids(&ingredients[0], tags) {
+        for input in item_ids(ingredient, tags) {
             self.by_item.entry(input).or_insert_with(|| Product {
                 item: item.clone(),
                 limit,
             });
         }
+        Some(())
     }
     fn find(&self, item: &Value) -> Option<&Product> {
         self.by_item.get(item_id(item)?)
