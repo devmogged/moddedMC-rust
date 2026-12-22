@@ -5334,6 +5334,9 @@ pub struct CraftingV1 {
     /// Register a native serializer that matches only when no regular recipe does.
     /// Hosts with this field also emit fixed crafting output IDs in the catalog.
     pub register_fallback_serializer: unsafe extern "C" fn(Reg, Str, Str, CraftingMatchFn) -> i32,
+    /// Return the current cooking experience for an exact active recipe ID.
+    /// False for absent, non-cooking, or unavailable recipes; leaves out untouched.
+    pub cooking_experience_by_id: unsafe extern "C" fn(WorldRef, Str, *mut f32) -> bool,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.
