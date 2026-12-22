@@ -1,4 +1,4 @@
-# One or two held Extendo Grips extend normal block placement range.
+# Held Extendo Grips extend normal block reach and pay for committed player actions.
 mods target\mods\create.mmc
 start
 cmd difficulty peaceful
@@ -21,10 +21,49 @@ await-cmd 10 ^The value of attribute Block Interaction Range for entity tester i
 await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={create:extendo_grip=true,create:extendo_grip_dual=false}]
 bot place 3000 99 3006
 await-cmd 10 ^Test passed && execute if block 3000 100 3006 minecraft:andesite
+await-cmd 8 data: 1$ && data get entity tester equipment.offhand.components."minecraft:damage"
+
+# The same real offhand placement spends the weakest worn tank instead of
+# wearing the grip. A spare tank in the carried inventory is not eligible.
+cmd item replace entity tester armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":91,ToolMark:22}]
+cmd item replace entity tester hotbar.2 with create:copper_backtank[minecraft:custom_data={"create:banktank_air":2,ToolMark:23}]
+bot place 3001 99 3006
+await-cmd 8 \bgrip_tool_air_paid$ && execute if block 3001 100 3006 minecraft:andesite if data entity tester equipment.chest.components."minecraft:custom_data"{"create:banktank_air":90,"create:backtank_warning":1,ToolMark:22} if data entity tester Inventory[{Slot:2b,id:"create:copper_backtank",components:{"minecraft:custom_data":{"create:banktank_air":2,ToolMark:23}}}] run say grip_tool_air_paid
+await-cmd 8 data: 1$ && data get entity tester equipment.offhand.components."minecraft:damage"
+
+cmd item replace entity tester armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":2,ToolMark:24}]
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe
+bot dig start 3001 100 3006 north
+bot dig abort
+await-cmd 8 \bgrip_aborted_no_cost$ && execute if block 3001 100 3006 minecraft:andesite if data entity tester equipment.chest.components."minecraft:custom_data"{"create:banktank_air":2,ToolMark:24} run say grip_aborted_no_cost
+bot dig start 3001 100 3006 north
+wait 0.7
+bot dig finish
+await-cmd 8 \bgrip_tool_air_reserved_unit$ && execute if block 3001 100 3006 minecraft:air if data entity tester equipment.chest.components."minecraft:custom_data"{"create:banktank_air":1,"create:backtank_warning":2,ToolMark:24} run say grip_tool_air_reserved_unit
+await-cmd 8 data: 1$ && data get entity tester equipment.offhand.components."minecraft:damage"
 
 cmd item replace entity tester hotbar.0 with create:extendo_grip
 await-cmd 10 ^The value of attribute Block Interaction Range for entity tester is 9\.5$ && attribute tester minecraft:block_interaction_range get
 await-cmd 10 ^Test passed && execute if entity @a[name=tester,advancements={create:extendo_grip=true,create:extendo_grip_dual=true}]
+cmd item replace entity tester armor.chest with minecraft:air
+cmd setblock 3000 100 3004 minecraft:torch
+bot dig start 3000 100 3004 north
+await-cmd 8 \bgrip_instant_main_only$ && execute if block 3000 100 3004 minecraft:air if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",components:{"minecraft:damage":1}}] if data entity tester equipment.offhand.components{"minecraft:damage":1} run say grip_instant_main_only
+bot dig finish
+cmd gamemode creative tester
+cmd setblock 3000 100 3004 minecraft:torch
+bot dig start 3000 100 3004 north
+await-cmd 8 \bgrip_creative_no_wear$ && execute if block 3000 100 3004 minecraft:air if data entity tester Inventory[{Slot:0b,id:"create:extendo_grip",components:{"minecraft:damage":1}}] if data entity tester equipment.offhand.components{"minecraft:damage":1} run say grip_creative_no_wear
+bot dig finish
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with minecraft:diamond_axe
+cmd setblock 3000 100 3004 minecraft:oak_door[facing=north,half=lower,hinge=left,open=false,powered=false]
+cmd setblock 3000 101 3004 minecraft:oak_door[facing=north,half=upper,hinge=left,open=false,powered=false]
+bot dig start 3000 100 3004 north
+wait 0.9
+bot dig finish
+await-cmd 8 \bgrip_paid_one_paired_break$ && execute if block 3000 100 3004 minecraft:air if block 3000 101 3004 minecraft:air if data entity tester equipment.offhand.components{"minecraft:damage":2} run say grip_paid_one_paired_break
+cmd item replace entity tester hotbar.0 with create:extendo_grip
 stop
 
 start

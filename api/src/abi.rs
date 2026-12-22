@@ -10460,6 +10460,24 @@ fn player_block_placements_v1_layout() {
     assert_eq!(size_of::<PlayerBlockPlacementsV1>(), 16);
 }
 
+pub const PLAYER_BLOCK_MINING: &str = "moddedmc:player_block_mining";
+
+pub type PlayerBlockMinedObserver = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, Str);
+
+/// Observe committed player block removal with the pre-break held item.
+#[repr(C)]
+pub struct PlayerBlockMiningV1 {
+    pub size: usize,
+    pub observe: unsafe extern "C" fn(Reg, PlayerBlockMinedObserver) -> i32,
+}
+
+#[test]
+fn player_block_mining_v1_layout() {
+    assert_eq!(std::mem::offset_of!(PlayerBlockMiningV1, size), 0);
+    assert_eq!(std::mem::offset_of!(PlayerBlockMiningV1, observe), 8);
+    assert_eq!(size_of::<PlayerBlockMiningV1>(), 16);
+}
+
 /// Borrowed player, world and incoming damage registry key. True vetoes the hit.
 pub type PlayerPreDamageFn = unsafe extern "C" fn(WorldRef, PlayerRef, Str) -> bool;
 

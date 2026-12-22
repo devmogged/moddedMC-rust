@@ -289,6 +289,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2, v3 | `finish_archive_cells` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
+| [moddedmc:player_block_mining](#committed-player-block-mining-moddedmcplayer_block_mining-v1) | v1 | `observe` |
 | [moddedmc:player_block_placements](#committed-player-block-placements-moddedmcplayer_block_placements-v1) | v1 | `observe` |
 | [moddedmc:player_break_split](#paid-player-secondary-split-moddedmcplayer_break_split-v1) | v1 | `split` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -2553,6 +2554,19 @@ that is true for the main hand. The hand stack has been settled when the
 observer runs. The callback may act on the world or player through the usual
 SDK interfaces. It runs once per successful placement action, using the
 primary position for multi-block items.
+
+### Committed player block mining (`moddedmc:player_block_mining` v1)
+
+`player_block_mining::require()?.observe(registry, callback)` registers one
+observer for the primary cell of a successful native player mining action. The callback
+receives the borrowed world and player, position, removed state, and saved
+main-hand stack from before the break (empty bytes if no item). It runs once
+the removal and its world-side output have committed and mutation locks have
+been released. The caller may still perform ordinary tool-wear bookkeeping.
+Instant and progressive mining use the same callback; aborted starts, vetoes,
+secondary cells (e.g. the other half of a door), ordinary replacement and
+non-player destruction do not invoke it. Observing
+does not cancel the break or substitute for its native drops.
 
 ### Automated block-item placement
 
