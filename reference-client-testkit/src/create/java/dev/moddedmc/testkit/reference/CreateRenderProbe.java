@@ -27,14 +27,12 @@ public final class CreateRenderProbe {
     private static long sequence;
     private static String lastUnavailable;
     private record Frame(long sequence, float seconds) {}
-    record Sample(String block, String model, String renderer, long frame, float seconds,
-                  float degreesPerSecond, Quaternionf rotation) {}
 
     public static void recordFrame(float seconds) {
         frame = new Frame(++sequence, seconds);
     }
 
-    static Sample sample(Minecraft client, BlockPos pos) {
+    static KineticSample sample(Minecraft client, BlockPos pos) {
         Frame observed = frame;
         if (client.level == null || !client.level.hasChunkAt(pos)) return unavailable("chunk not loaded");
         if (observed == null) return unavailable("frame uniform not observed; backend=" + BackendManager.currentBackend().getClass().getName());
@@ -67,12 +65,12 @@ public final class CreateRenderProbe {
         // Exact rotating.vert composition: kinetic rotation * base orientation.
         Quaternionf rotation = new Quaternionf().rotationAxis((float) Math.toRadians(degrees),
                 x/length, y/length, z/length).mul(instance.rotation).normalize();
-        return new Sample(BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).toString(),
+        return new KineticSample(BuiltInRegistries.BLOCK.getKey(client.level.getBlockState(pos).getBlock()).toString(),
                 partial.modelLocation().toString(), visual.getClass().getName(), observed.sequence(), observed.seconds(),
                 instance.rotationalSpeed, rotation);
     }
 
-    private static Sample unavailable(String reason) {
+    private static KineticSample unavailable(String reason) {
         if (!reason.equals(lastUnavailable)) {
             lastUnavailable = reason;
             LogUtils.getLogger().info("Create render probe waiting: {}", reason);

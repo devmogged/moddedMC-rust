@@ -139,6 +139,32 @@ shaft position failed. A real right-click opened `Brown Toolbox`, whose
 toolbox layout. The framebuffer was 1280x720 and the client shut down.
 These are reference-only observations, not a claim of differential parity.
 
+### Original Legendary Monsters client
+
+Use the same Java 21 and NeoForge 21.1.219 setup in a separate
+`cache/harness-oracle/legendary-neoforge-1.21.1/` directory in this worktree.
+Run the NeoForge installer with `--installServer` in that directory. Save the
+descriptor above as `oracle.json`, with your Java 21 JDK path. Install only
+`mods/legendary_monsters-2.2.4 MC 1.21.1.jar`. The release declares version
+`1.21.1` in its mod metadata. The launcher pins the release by SHA-256 and
+the test client verifies the mod ID and declared version before connecting.
+
+```powershell
+powershell -NoProfile -File scripts/legendary-reference.ps1 -RunDir cache/lm-preflight-01 -PrepareOnly
+engine/target/pack/moddedmc-harness.exe client tests/oracle/legendary-monsters-flame-drifter-model.txt `
+    --subject oracle:cache/harness-oracle/legendary-neoforge-1.21.1/oracle.json `
+    --client-launcher scripts/legendary-reference.ps1 --port 25654 `
+    --startup-timeout-ms 750000 --run-root cache/lm-reference-01 --json
+```
+
+Choose a free port and fresh directories. The launcher compiles only the
+selected release's client hooks. Create, Flywheel and the kinetic probes
+stay out of this run. The client loads the original assets locally and
+waits for resource loading to finish. Inspect the front, idle and side
+captures in the report. For a comparison, use the same camera poses, sky,
+lighting and tick intervals with the packaged mod on the 26.3 server.
+A successful reference capture alone establishes no visual match.
+
 ### Graphical Create differential
 
 Build the harness and native server from the current tree, and package

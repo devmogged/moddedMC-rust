@@ -41,6 +41,19 @@ public final class ReferenceTestkit {
         }
     }
 
+    private static String verifyRelease() {
+        var mods = ModList.get();
+        String version = mods.getModContainerById(ReferenceProfile.ID)
+                .orElseThrow().getModInfo().getVersion().toString();
+        if (!ReferenceProfile.VERSION.equals(version)) {
+            throw new IllegalStateException("Unexpected " + ReferenceProfile.NAME + " version: " + version);
+        }
+        if (ReferenceProfile.KINETICS == null && (mods.isLoaded("create") || mods.isLoaded("flywheel"))) {
+            throw new IllegalStateException("Create or Flywheel present in a standalone reference run");
+        }
+        return version;
+    }
+
     private void suppressToast(ToastAddEvent event) { event.setCanceled(true); }
 
     public static boolean enabled() {
@@ -58,6 +71,7 @@ public final class ReferenceTestkit {
         if (commands != null) { commands.onFrame(); return; }
         if (client.getOverlay() != null || !(client.screen instanceof TitleScreen)) return;
         try {
+            verifyRelease();
             Path dir = Path.of(System.getenv("MODDEDMC_TESTKIT_RUN_DIR")).toRealPath();
             if (!client.gameDirectory.toPath().toRealPath().equals(dir.resolve("game").toRealPath())) {
                 throw new IOException("Reference game directory mismatch");
@@ -95,7 +109,7 @@ public final class ReferenceTestkit {
     }
 
     // Temporary bootstrap probe: prove the pinned client renders a real frame,
-    // with Create and this dev mod loaded, before advertising wire capabilities.
+    // with the selected release and this dev mod loaded, before advertising wire capabilities.
     private void captureBootstrap(RenderFrameEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
         if (smokeCaptured) {
@@ -116,11 +130,7 @@ public final class ReferenceTestkit {
         }
         smokeCaptured = true;
         try {
-            String version = ModList.get().getModContainerById("create")
-                    .orElseThrow().getModInfo().getVersion().toString();
-            if (!"6.0.10".equals(version)) {
-                throw new IllegalStateException("Unexpected Create version: " + version);
-            }
+            String version = verifyRelease();
             if (focusObserved) {
                 throw new IllegalStateException("Reference client unexpectedly acquired desktop focus");
             }
@@ -131,8 +141,8 @@ public final class ReferenceTestkit {
                     throw new IllegalStateException("Unexpected framebuffer: " + frame.getWidth() + "x" + frame.getHeight());
                 }
                 frame.writeToFile(screenshots.resolve("bootstrap.png"));
-                LogUtils.getLogger().info("REFERENCE BOOTSTRAP PASS: Create {}, {}x{}, focusObserved={}",
-                        version, frame.getWidth(), frame.getHeight(), focusObserved);
+                LogUtils.getLogger().info("REFERENCE BOOTSTRAP PASS: {} {}, {}x{}, focusObserved={}",
+                        ReferenceProfile.NAME, version, frame.getWidth(), frame.getHeight(), focusObserved);
             }
         } catch (IOException | RuntimeException failure) {
             LogUtils.getLogger().error("REFERENCE BOOTSTRAP FAIL", failure);

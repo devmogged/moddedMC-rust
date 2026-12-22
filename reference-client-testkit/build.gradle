@@ -11,8 +11,15 @@ def username = providers.gradleProperty('referenceUsername').orElse('ReferenceTe
 def oracleJar = providers.gradleProperty('referenceOracleJar')
 def oracleLibs = providers.gradleProperty('referenceOracleLibs')
 
+def profile = providers.gradleProperty('referenceProfile').getOrElse('create')
+if (!(profile in ['create', 'legendary_monsters'])) {
+    throw new GradleException("Unknown reference profile: ${profile}")
+}
+sourceSets.main.resources.srcDir("src/${profile}/resources")
+
 // Share the Java 21-compatible transport and codec; do not compile Fabric APIs.
 sourceSets.main.java {
+    srcDir("src/${profile}/java")
     srcDir('../client-testkit/src/main/java')
     include 'dev/moddedmc/testkit/reference/**', 'dev/moddedmc/testkit/Transport.java', 'dev/moddedmc/testkit/Wire.java', 'dev/moddedmc/testkit/ResourcePacks.java'
 }
@@ -20,7 +27,7 @@ sourceSets.main.java {
 dependencies {
     // Compile against the exact pinned original mod and its bundled libraries.
     // The launcher installs only the original jar; NeoForge loads its jarjar deps.
-    if (oracleJar.isPresent() && oracleLibs.isPresent()) {
+    if (profile == 'create' && oracleJar.isPresent() && oracleLibs.isPresent()) {
         compileOnly files(oracleJar.get(), fileTree(oracleLibs.get()) { include '*.jar' })
     }
 }
