@@ -1,6 +1,6 @@
 //! A registered sided inventory supplies its complete, side-effect-free
 //! after-image. Do not mistake a virtual output slot for a vanilla slot.
-use super::{Entry, Live, Stack};
+use super::{Endpoint, Entry, Live, Stack};
 use moddedmc_api::{Pos, containers, content::EntitySnapshot, multi_entity_cas::Participant};
 type Compound = std::collections::HashMap<String, fastnbt::Value>;
 
@@ -36,21 +36,39 @@ pub(super) fn take(
     before: EntitySnapshot,
     count: u32,
 ) -> Option<(Edit, Stack)> {
-    let target = store.container(entry.endpoint)?;
+    take_slot(
+        store,
+        entry.endpoint,
+        entry.slot,
+        &entry.item,
+        before,
+        count,
+    )
+}
+
+pub(super) fn take_slot(
+    store: &Live<'_>,
+    endpoint: Endpoint,
+    slot: u32,
+    item: &Stack,
+    before: EntitySnapshot,
+    count: u32,
+) -> Option<(Edit, Stack)> {
+    let target = store.container(endpoint)?;
     let amount = u8::try_from(count.min(99)).ok()?;
     // Reject output-view entries which this actual face will not let us take.
-    let probe = Stack::parse(&target.extract(entry.slot, 1, true)?)?;
-    if probe.count != 1 || !probe.same_item(&entry.item) {
+    let probe = Stack::parse(&target.extract(slot, 1, true)?)?;
+    if probe.count != 1 || !probe.same_item(item) {
         return None;
     }
     let plan = containers::require_item_plans()
         .ok()?
-        .extract(&target, &before, entry.slot, amount)?;
+        .extract(&target, &before, slot, amount)?;
     let paid = Stack::parse(&plan.stack)?;
-    if !paid.same_item(&entry.item) || paid.count > u32::from(amount) {
+    if !paid.same_item(item) || paid.count > u32::from(amount) {
         return None;
     }
-    Some((Edit::new(entry.endpoint.target, before, plan.entity)?, paid))
+    Some((Edit::new(endpoint.target, before, plan.entity)?, paid))
 }
 
 pub(super) fn put(
