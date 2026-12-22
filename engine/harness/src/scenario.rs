@@ -748,11 +748,11 @@ fn uncomment(raw: &str) -> (&str, &str) {
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
     #[test]
-    fn dead_http_is_an_explicit_client_only_fixture() {
+    fn dead_http_is_an_explicit_client_only_fixture() -> Result<(), String> {
         let bare = "seed 1\narea 0 0 0 1 1 1\ngamerules deterministic\nstart\nexpect fixture\nstop";
         let with = bare.replace("gamerules", "one-tunnel-pack\ngamerules");
-        assert!(!super::parse_client(bare).unwrap().one_tunnel_pack);
-        assert!(super::parse_client(&with).unwrap().one_tunnel_pack);
+        assert!(!super::parse_client(bare)?.one_tunnel_pack);
+        assert!(super::parse_client(&with)?.one_tunnel_pack);
         assert!(super::parse(&with).is_err());
         assert!(
             super::parse_client(
@@ -760,5 +760,6 @@ mod one_tunnel_scenario_tests {
             )
             .is_err()
         );
+        Ok(())
     }
 }
