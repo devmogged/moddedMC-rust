@@ -316,3 +316,112 @@ pub(crate) fn neighbor_shape(args: &NeighborShape<'_>) -> Option<u32> {
     let next = state.replace(&format!("{key}={previous}"), &format!("{key}={next}"));
     content.state(&next)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wooden_post_collision_matches_release_union_for_every_axis_and_mask() {
+        // WoodPostBlock 4.1-489: a four-pixel center plus the end boxes on
+        // the post's own axis and the side boxes marked solid by its neighbors.
+        const CENTRE: ([i16; 3], [i16; 3]) = ([6, 6, 6], [10, 10, 10]);
+        const ENDS: [([i16; 3], [i16; 3]); 6] = [
+            ([6, 0, 6], [10, 10, 10]),
+            ([6, 6, 6], [10, 16, 10]),
+            ([6, 6, 0], [10, 10, 10]),
+            ([6, 6, 6], [10, 10, 16]),
+            ([0, 6, 6], [10, 10, 10]),
+            ([6, 6, 6], [16, 10, 10]),
+        ];
+        const AXIAL_MASKS: [u8; 3] = [0b00_00_11, 0b00_11_00, 0b11_00_00];
+        let contains = |min: [i16; 3], max: [i16; 3], p: [i16; 3]| {
+            (0..3).all(|i| min[i] <= p[i] && p[i] < max[i])
+        };
+        for (axis, axis_mask) in AXIAL_MASKS.into_iter().enumerate() {
+            for mask in 0u8..64 {
+                let actual = shape(axis, mask);
+                let active = mask | axis_mask;
+                for x in 0..16 {
+                    for y in 0..16 {
+                        for z in 0..16 {
+                            let p = [x, y, z];
+                            let expected = contains(CENTRE.0, CENTRE.1, p)
+                                || ENDS.iter().enumerate().any(|(side, &(min, max))| {
+                                    active & (1 << side) != 0 && contains(min, max, p)
+                                });
+                            assert_eq!(
+                                actual.iter().any(|b| contains(b.min, b.max, p)),
+                                expected,
+                                "wooden post axis {axis}, neighbor mask {mask}, voxel {p:?}",
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn wooden_post_connection_requires_matching_axis_or_the_correct_vertical_attachment() {
+        for (side, aligned) in ["y", "y", "z", "z", "x", "x"].into_iter().enumerate() {
+            for axis in ["x", "y", "z"] {
+                let chain = format!("minecraft:chain[axis={axis},waterlogged=false]");
+                let post = format!("quark:stripped_oak_post[axis={axis},connect_down=none]");
+                assert_eq!(
+                    connection(Some(&chain), side),
+                    if axis == aligned { "chain" } else { "none" }
+                );
+                assert_eq!(
+                    connection(Some(&post), side),
+                    if axis == aligned {
+                        "other_post"
+                    } else {
+                        "none"
+                    }
+                );
+            }
+            assert_eq!(
+                connection(Some("minecraft:soul_lantern[hanging=true]"), side),
+                if side == 0 { "chain" } else { "none" }
+            );
+            assert_eq!(
+                connection(Some("minecraft:lantern[hanging=false]"), side),
+                "none"
+            );
+            assert_eq!(
+                connection(Some("minecraft:oak_hanging_sign[attached=false]"), side),
+                if side == 0 { "chain" } else { "none" }
+            );
+            assert_eq!(
+                connection(Some("minecraft:oak_wall_hanging_sign[facing=north]"), side),
+                "none"
+            );
+            assert_eq!(
+                connection(Some("quark:oak_hedge[waterlogged=false]"), side),
+                if side == 1 { "other_post" } else { "none" }
+            );
+            assert_eq!(connection(Some("minecraft:oak_log[axis=y]"), side), "none");
+            assert_eq!(connection(None, side), "none");
+        }
+    }
+
+    #[test]
+    fn wooden_post_state_keeps_water_and_each_independent_connection() {
+        let sides = ["none", "chain", "other_post", "chain", "other_post", "none"];
+        let axes = ["y", "z", "x"];
+        for axis in axes {
+            for wet in [false, true] {
+                let state = format!("quark:oak_post[{}]", properties(axis, wet, sides));
+                assert_eq!(property(&state, "axis"), Some(axis));
+                assert_eq!(
+                    property(&state, "waterlogged"),
+                    Some(if wet { "true" } else { "false" })
+                );
+                for (key, wanted) in SIDES.into_iter().zip(sides) {
+                    assert_eq!(property(&state, key), Some(wanted), "wrong value for {key}");
+                }
+            }
+        }
+    }
+}
