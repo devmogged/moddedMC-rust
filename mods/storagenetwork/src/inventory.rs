@@ -167,6 +167,22 @@ pub(crate) fn deliver_entry(
     .unwrap_or_default()
 }
 
+/// Settle one ingredient from the registered provider's actual sided plan
+/// into the crafting archive. A virtual slot is never a native slot.
+pub(crate) fn take_registered_to_archive(
+    store: &Live<'_>,
+    entry: &Entry<'_>,
+    before: moddedmc_api::content::EntitySnapshot,
+    archive: moddedmc_api::block_output::ArchiveEdit<'_>,
+) -> bool {
+    let Some((edit, paid)) = registered::take(store, entry, before, 1) else {
+        return false;
+    };
+    paid.count == 1
+        && moddedmc_api::multi_entity_cas::require_archive()
+            .is_ok_and(|cas| cas.compare_archive(store.world, &[edit.at()], archive))
+}
+
 pub fn linked_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;
