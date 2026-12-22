@@ -38,6 +38,14 @@ bot expect inventory-within 10 cursor minecraft:air 0
 bot expect inventory-within 10 slot 1 minecraft:red_wool 1
 bot expect inventory-within 10 slot 2 minecraft:blue_wool 1
 bot expect inventory-within 10 slot 5 minecraft:paper 1
+# Quick-move is a separate output path: it must not put an upgrade straight into inventory.
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot expect inventory-within 10 cursor minecraft:air 0
+bot expect inventory-within 10 slot 1 minecraft:red_wool 1
+bot expect inventory-within 10 slot 2 minecraft:blue_wool 1
+bot expect inventory-within 10 slot 5 minecraft:paper 1
+await-cmd 10 ^Test passed$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}]
 # Supply only the missing unit. The exact same grid must now allow one plain upgrade.
 cmd item replace entity tester hotbar.4 with minecraft:white_wool
 bot expect inventory-within 10 slot 41 minecraft:white_wool 1
