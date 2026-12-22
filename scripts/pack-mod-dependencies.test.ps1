@@ -94,6 +94,63 @@ try {
             if (!$_.Exception.Message.StartsWith($case.message)) { throw }
         }
     }
+    # Pinned, exact optional provider JSON; the stock package and original metadata stay independent.
+    $dataPath = 'data/fixture/provider/fish/moop.json'
+    $unselected = 'data/fixture/provider/fish/unrelated.json'
+    $occupied = 'data/starcatcher/tags/item/common_fishes.json'
+    $bytes = [Text.Encoding]::UTF8.GetBytes('{"values":[{"id":"fixture:moop","required":false}]}')
+    $pin = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+    $jar = Join-Path $scratch 'provider.jar'
+    $archive = [IO.Compression.ZipFile]::Open($jar, 'Create')
+    try {
+        foreach ($path in @($dataPath, $unselected, $occupied)) {
+            $stream = $archive.CreateEntry($path).Open()
+            try { $stream.Write($bytes) } finally { $stream.Dispose() }
+        }
+    } finally { $archive.Dispose() }
+    $selected = @{ ($dataPath) = $pin }
+    foreach ($original in @($false, $true)) {
+        $options = if ($original) { @{ DataJar = $jar; OriginalData = $selected } } else { @{} }
+        $out = Join-Path $scratch "provider-$original"
+        & $packer -Crate 'saints-dragons' -OutDir $out @options
+        $packed = [IO.Compression.ZipFile]::OpenRead((Join-Path $out 'saints-dragons.mmc'))
+        try {
+            $entry = $packed.GetEntry($dataPath)
+            if ([bool]$entry -ne $original -or $packed.GetEntry($unselected)) { throw 'Unexpected provider data selection' }
+            if ($entry) {
+                $stream = $entry.Open()
+                try { if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() -cne $pin) { throw 'Provider data changed' } }
+                finally { $stream.Dispose() }
+            }
+        } finally { $packed.Dispose() }
+    }
+    foreach ($case in @(
+        @{ files = @{ ($dataPath) = ('0' * 64) }; message = 'Original data digest differs:' },
+        @{ files = @{ 'data/fixture/provider/missing.json' = $pin }; message = 'Missing, ambiguous, or oversized' },
+        @{ files = @{ 'data/fixture/../escape.json' = $pin }; message = 'Invalid or duplicate original data path:' },
+        @{ files = @{ ($occupied) = $pin }; message = 'Invalid or duplicate original data path:' }
+    )) {
+        try {
+            & $packer -Crate 'saints-dragons' -OutDir (Join-Path $scratch 'provider-refused') -DataJar $jar -OriginalData $case.files
+            throw 'Packer accepted unexpected provider data'
+        } catch { if (!$_.Exception.Message.StartsWith($case.message)) { throw } }
+    }
+    # If a later source file is wrong, a previously valid published archive must survive byte-for-byte.
+    $out = Join-Path $scratch 'provider-True'
+    $good = Join-Path $out 'saints-dragons.mmc'
+    $before = (Get-FileHash -LiteralPath $good -Algorithm SHA256).Hash
+    $pair = @{ ($dataPath) = $pin; ($unselected) = $pin }
+    $last = @($pair.Keys)[1]
+    $pair[$last] = '0' * 64
+    try {
+        & $packer -Crate 'saints-dragons' -OutDir $out -DataJar $jar -OriginalData $pair
+        throw 'Packer accepted the second invalid provider data file'
+    } catch { if ($_.Exception.Message -cne "Original data digest differs: $last") { throw } }
+    if ((Get-FileHash -LiteralPath $good -Algorithm SHA256).Hash -cne $before -or
+            @(Get-ChildItem -LiteralPath $out -Filter 'saints-dragons.mmc.*.tmp').Count) {
+        throw 'Failed original data validation replaced a known-good package or left a partial archive'
+    }
+    Write-Host 'Pack-Mod pinned optional data checks passed.'
     Write-Host 'Pack-Mod dependency and GUI override checks passed.'
 } finally {
     $env:PATH = $previousPath
