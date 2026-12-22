@@ -51,9 +51,13 @@ impl Oracle {
     pub fn mount(&self, dir: &Path) -> Result<(), String> {
         for (name, source) in &self.directories {
             let target = dir.join(name);
-            link_dir(source, &target).map_err(|error| {
+            let staged = link_dir(source, &target);
+            #[cfg(windows)]
+            let staged =
+                staged.or_else(|error| copy_oracle_if_unprivileged(source, &target, error));
+            staged.map_err(|error| {
                 format!(
-                    "linking {} at {}: {error}",
+                    "staging {} at {}: {error}",
                     source.display(),
                     target.display()
                 )
@@ -89,6 +93,50 @@ use std::os::unix::fs::{symlink as link_dir, symlink as link_file};
 
 #[cfg(windows)]
 const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+
+// The Java launcher needs relative paths such as libraries/.../win_args.txt.
+// On Windows without symlink privileges give it a private copy. Do not
+// traverse junctions or copy back into the source through a nested run root.
+#[cfg(windows)]
+fn copy_oracle_if_unprivileged(source: &Path, target: &Path, error: io::Error) -> io::Result<()> {
+    if error.raw_os_error() != Some(ERROR_PRIVILEGE_NOT_HELD) {
+        return Err(error);
+    }
+    let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    if parent.canonicalize()?.starts_with(source.canonicalize()?) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "oracle would contain its copy",
+        ));
+    }
+    copy_oracle_tree(source, target)
+}
+
+#[cfg(windows)]
+fn copy_oracle_tree(source: &Path, target: &Path) -> io::Result<()> {
+    use std::os::windows::fs::MetadataExt;
+
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    let metadata = fs::symlink_metadata(source)?;
+    if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "oracle contains a reparse point",
+        ));
+    }
+    if metadata.is_file() {
+        io::copy(&mut File::open(source)?, &mut File::create_new(target)?)?;
+    } else if metadata.is_dir() {
+        fs::create_dir(target)?;
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            copy_oracle_tree(&entry.path(), &target.join(entry.file_name()))?;
+        }
+    } else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(())
+}
 
 #[cfg(windows)]
 fn copy_subject_mod_if_unprivileged(
@@ -166,4 +214,46 @@ pub fn rewrite(text: &str, ids: &BTreeMap<String, String>, to_reference: bool) -
         out.push_str(delimiter);
     }
     out
+}
+
+#[cfg(all(windows, test))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn private_oracle_copy_preserves_layout_and_source() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let source = root.path().join("libraries");
+        let target = root.path().join("staged");
+        fs::create_dir_all(source.join("net/example"))?;
+        fs::create_dir(source.join("empty"))?;
+        let file = "net/example/win_args.txt";
+        fs::write(source.join(file), b"original")?;
+        let denied = || io::Error::from_raw_os_error(ERROR_PRIVILEGE_NOT_HELD);
+        copy_oracle_if_unprivileged(&source, &target, denied())?;
+        assert!(target.join("empty").is_dir());
+        assert_eq!(fs::read(target.join(file))?, b"original");
+        fs::write(target.join(file), b"private")?;
+        assert_eq!(fs::read(source.join(file))?, b"original");
+        assert!(copy_oracle_if_unprivileged(&source, &target, denied()).is_err());
+        assert_eq!(fs::read(target.join(file))?, b"private");
+        Ok(())
+    }
+
+    #[test]
+    fn unrelated_errors_and_recursive_mounts_do_not_create_targets() -> io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let source = root.path().join("mods");
+        fs::create_dir(&source)?;
+        let target = root.path().join("target");
+        let error = io::Error::from_raw_os_error(5);
+        let result = copy_oracle_if_unprivileged(&source, &target, error);
+        assert_eq!(result.err().and_then(|e| e.raw_os_error()), Some(5));
+        assert!(!target.exists());
+        let inside = source.join("run");
+        let denied = io::Error::from_raw_os_error(ERROR_PRIVILEGE_NOT_HELD);
+        assert!(copy_oracle_if_unprivileged(&source, &inside, denied).is_err());
+        assert!(!inside.exists());
+        Ok(())
+    }
 }

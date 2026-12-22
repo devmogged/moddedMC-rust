@@ -88,6 +88,11 @@ engine/target/pack/moddedmc-harness.exe run tests/harness-oracle/oak-boat.txt --
 
 Pass `--subject-mods <directory>` to link prebuilt `.mmc` packs into the subject's scratch `mods/` directory. Extraction and caches stay in that scratch directory. The oracle requires at least one console probe and rejects world, player and packet snapshots and bot steps. The two servers still freeze and verify exact tick deltas. Minecraft 1.20.1 lacks the required `/tick` controls, so the Saints Dragons reference needs a separately verified tick-control mechanism before it can run here. The runner uses the pre-1.21.11 gamerule names where applicable. [Minecraft 1.21.11 gamerule changes](https://www.minecraft.net/nl-nl/article/minecraft-java-edition-1-21-11)
 
+On Windows accounts without symbolic link privileges, the harness copies the
+oracle libraries and mods into each scratch run. Use ordinary files and
+directories in the installation. A junction or symlink in a copied tree
+stops staging, and the run root must stay outside both source trees.
+
 ### Reference client bootstrap (Create)
 
 The separate `reference-client-testkit/` Gradle project pins Minecraft 1.21.1,
