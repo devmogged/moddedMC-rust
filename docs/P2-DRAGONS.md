@@ -22,6 +22,16 @@ scripts\pack-saints-dragons.ps1 -Jar 'cache\saintsdragons-0.9.88+fabric-1.20.1.j
 
 Install `target/mods/saints-dragons.mmc` on the updated server. Minecraft downloads the server resource pack when the player accepts it. With the companion, Fabric API and GeckoLib 5.5.7 installed, the pack supplies Leon Saint's original adult geometry, animations and base textures. Ignivorus's animation JSON is compacted to fit the host's asset limit with every JSON token preserved.
 
+### Reproduce individual gameplay checks
+
+To test release world generation, use the asset-bearing package above: the stock package does not include the original structure templates. Use a fresh run directory and pass `-Seed 1796137205646843071` and `-ModsDirectory` pointing at the directory containing the baked `saints-dragons.mmc` to `scripts/scenario.ps1`.
+
+* `tests/scenarios/p2ai-saints-dragons-roosts.txt` locates the generated Ivy house and both dragon roosts, opens the generated chest in Survival, checks its three guaranteed drops and both roost residents, and restarts the world. Its sleep assertions check the clips selected by the server, not what the client renders.
+* `tests/scenarios/p2af-saints-dragons-nucleus-worldgen.txt` locates the natural End nucleus. It distinguishes an inactive nucleus near a Creative player from the first encounter wave triggered by switching to Survival.
+* The stock native package is enough for the [Volitans tap](../tests/scenarios/p2c-volitans-rider-roar.txt) and [charged orb](../tests/scenarios/p2c-volitans-rider-orb.txt), [Varasuchus tailguard](../tests/scenarios/p2-varasuchus-rider-tailguard.txt), [Nulljaw air/water riding](../tests/scenarios/saints-dragons-nulljaw-rider-water-transition.txt), and [Stegonaut ground gaits](../tests/scenarios/saints-dragons-stegonaut-rider-ground-gaits.txt) scenarios. They use player inputs and observable outcomes; they do not establish visual parity or complete a species. To check the release's speed ratios against a kept gait log, run `python mods/saints-dragons/tools/verify_stegonaut_gaits.py <scenario.log>`.
+
+For a recipe **data** audit, `scripts/port_recipe_archive_check.py` compares the official source JAR with the sealed native package. Pass both paths, namespace `saintsdragons`, their complete SHA-256 digests, and `--unchanged-type` for `saintsdragons:draconic_crucible` and `saintsdragons:draconic_crucible_smelting`. The 0.9.88 release contains 35 shaped, six cooking and 14 custom Crucible recipes. A matching definition does not prove the station consumes inputs or delivers the result. The two extra native potion definitions are listed separately.
+
 ## P2b: adult roster
 
 Use `/saintsdragons spawn <species> <x> <y> <z>` or a `saintsdragons:<species>_spawn_egg` on a block. All ten creatures have distinct saved types and their original adult rigs. The new types use the shared ground AI and autonomous flight where applicable. Moop uses the cod's swimming controller. Their movement selects clips from each species' animation file. Stock clients see the Cindervane fallback or a single display marker for the newer types. The port packages eight released entity loot tables and registers the six custom drops they use. Raw Mossback currently inherits the vanilla raw rabbit's food behavior.

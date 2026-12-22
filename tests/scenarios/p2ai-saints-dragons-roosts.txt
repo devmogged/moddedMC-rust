@@ -17,9 +17,21 @@ await 30 The nearest saintsdragons:varasuchus_roost is at \[352, ~, 384\]
 cmd tp tester -352 95 880
 await-cmd 45 has the following entity data: 1b$ && execute positioned -352 75 880 run data get entity @e[type=minecraft:villager,distance=..70,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] PersistenceRequired
 await-cmd 45 following block data: "saintsdragons:chests/ivy_house_chest" && data get block -355 75 874 LootTable
-cmd loot give tester loot saintsdragons:chests/ivy_house_chest
-wait 0.5
-await-cmd 45 Found 1 matching item && clear tester saintsdragons:draconic_codex 0
+# Open the generated chest in Survival. Its three guaranteed drops must come
+# from this first access, not from /loot give or a manually placed container.
+cmd tp tester -354.5 75 876.5 180 10
+await 20 Teleported tester
+cmd gamemode survival tester
+await 15 Set tester's game mode to Survival Mode
+bot use -355 75 874 south
+bot expect inventory-within 15 menu 63
+await 20 \[bot\] expect inventory ok menu 63
+await-cmd 12 Found no elements matching LootTable && data get block -355 75 874 LootTable
+await-cmd 12 ^Test passed && execute if data block -355 75 874 Items[{id:"saintsdragons:draconic_codex"}] if data block -355 75 874 Items[{id:"saintsdragons:dragon_brush"}] if data block -355 75 874 Items[{id:"saintsdragons:bleeding_bolt_music_disc"}]
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd gamemode creative tester
+await 15 Set tester's game mode to Creative Mode
 
 cmd tp tester -1840 110 -1344
 await-cmd 45 has the following entity data: 450f$ && execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] Health

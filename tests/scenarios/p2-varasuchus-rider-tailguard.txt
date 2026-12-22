@@ -1,0 +1,133 @@
+# VarasuchusTailguardAbility, Saint's Dragons 0.9.88, pinned 13aeb2eb2c.
+# A tamed phase-one mount, its controlling rider, and a second Survival client.
+# Java startup is 17 ticks; sample early startup and a confirmed held phase.
+# The held guard cancels the blow and sweeps nearby non-allies.
+# Reads synchronized clip IDs as state markers; not a visual playback test.
+mods target\mods\saints-dragons-roosts\saints-dragons.mmc
+start
+expect registered player action saintsdragons:ability_primary
+botstart tester
+await 30 \[bot\] joined as tester
+botstart sparrer
+await 30 \[bot\] joined as sparrer
+cmd gamemode survival sparrer
+botselect tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1001 1001 1041 1041
+await-cmd 60 ^Test passed && execute if loaded 1001 99 1001 if loaded 1001 99 1041 if loaded 1041 99 1001 if loaded 1041 99 1041
+cmd fill 1001 99 1001 1041 99 1041 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1001 100 1001 1041 112 1041 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Teleport only after the floor is ready; a non-flying Creative client
+# otherwise falls below it during first-time chunk generation.
+cmd tp sparrer 1022.5 100 1025.5 -90 0
+await 20 \[bot\] teleported to .*1022\.5.*100\.0.*1025\.5
+cmd tp tester 1025.5 100 1028.5 0 0
+await 20 \[bot\] teleported to .*1025\.5.*100\.0.*1028\.5
+wait 2.0
+cmd saintsdragons spawn varasuchus 1025 100 1025
+await-all 45 saintsdragons:varasuchus: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] add q_varasuchus
+await 10 Added tag
+cmd data merge entity @e[tag=q_varasuchus,limit=1] {NoAI:1b}
+cmd tp @e[tag=q_varasuchus,limit=1] 1025.5 100 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+cmd data merge entity @e[tag=q_varasuchus,limit=1] {NoAI:0b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=q_varasuchus,limit=1] unless entity @e[tag=q_varasuchus,nbt={NoAI:1b}]
+bot input none
+bot look 0 0
+cmd gamerule minecraft:natural_health_regeneration false
+cmd tp sparrer 1022.5 100 1025.5 -90 0
+cmd item replace entity sparrer weapon.mainhand with minecraft:iron_sword
+cmd summon minecraft:pig 1029.5 100 1025.5 {NoAI:1b,Silent:1b,Health:40.0f,attributes:[{id:"minecraft:max_health",base:40.0d}],Tags:["q_sweep"]}
+await 10 Summoned new Pig
+cmd summon minecraft:villager 1028.5 100 1025.5 {NoAI:1b,Silent:1b,Tags:["q_ally"]}
+await 10 Summoned new Villager
+cmd data get entity @e[tag=q_varasuchus,limit=1] Health
+await 5 Ravager has the following entity data: 200f$
+botselect tester
+bot action saintsdragons:ability_primary pressed
+bot action saintsdragons:ability_primary released
+await 8 \[bot\] did: action saintsdragons:ability_primary released
+botselect sparrer
+bot attack minecraft:ravager 1025.5 100 1025.5
+await-cmd 8 has the following entity data: 1[0-9]{2}(?:\.[0-9]+)?f$ && data get entity @e[tag=q_varasuchus,limit=1] Health
+cmd execute if entity @e[tag=q_sweep,nbt={Health:40.0f}] if entity @e[tag=q_ally,nbt={Health:20.0f}]
+await 5 ^Test passed
+cmd data merge entity @e[tag=q_varasuchus,limit=1] {Health:200f}
+cmd tp @e[tag=q_varasuchus,limit=1] 1025.5 100 1025.5 0 0
+cmd tp sparrer 1022.5 100 1025.5 -90 0
+wait 3.0
+botselect tester
+bot expect riding ravager
+await 10 \[bot\] expect riding ok ravager
+cmd tick freeze
+await 8 The game is frozen
+cmd time query gametime
+await 5 The game time is [0-9]+ tick
+bot action saintsdragons:ability_primary pressed
+await 8 \[bot\] did: action saintsdragons:ability_primary pressed
+cmd tick step 10
+wait 1.2
+cmd time query gametime
+await 5 The game time is [0-9]+ tick
+await-cmd 4 has the following entity data: "animation.varasuchus.tailguard" && execute positioned 1025 100 1025 as @e[type=minecraft:item_display,distance=..30] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd tick step 9
+await-cmd 8 has the following entity data: "animation.varasuchus.tailguard_hold" && execute positioned 1025 100 1025 as @e[type=minecraft:item_display,distance=..30] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+cmd time query gametime
+await 5 The game time is [0-9]+ tick
+cmd tick unfreeze
+await 8 The game is running normally
+botselect sparrer
+bot attack minecraft:ravager 1025.5 100 1025.5
+await-cmd 8 ^Test passed && execute if entity @e[tag=q_varasuchus,nbt={Health:200.0f}] if entity @e[tag=q_sweep,nbt={Health:30.0f}] if entity @e[tag=q_ally,nbt={Health:20.0f}]
+cmd data get entity sparrer Health
+await 5 has the following entity data: 10f$
+botselect tester
+bot action saintsdragons:ability_primary released
+# A successful parry has the long (300-tick) cooldown, not the ordinary
+# 40-tick cancelled-guard cooldown. Keep the same rider and attacker.
+wait 3.0
+cmd time query gametime
+await 5 The game time is [0-9]+ tick
+cmd tp @e[tag=q_sweep,limit=1] 1029.5 100 1025.5 0 0
+cmd data merge entity @e[tag=q_sweep,limit=1] {Health:40.0f}
+cmd tp sparrer 1022.5 100 1025.5 -90 0
+bot action saintsdragons:ability_primary pressed
+await 5 \[bot\] did: action saintsdragons:ability_primary pressed
+wait 1.2
+botselect sparrer
+bot attack minecraft:ravager 1025.5 100 1025.5
+await-cmd 8 has the following entity data: 1[0-9]{2}(?:\.[0-9]+)?f$ && data get entity @e[tag=q_varasuchus,limit=1] Health
+cmd execute if entity @e[tag=q_sweep,nbt={Health:40.0f}] if entity @e[tag=q_ally,nbt={Health:20.0f}] if entity @a[name=sparrer,nbt={Health:10.0f}]
+await 5 ^Test passed
+botselect tester
+bot action saintsdragons:ability_primary released
+# The same setup must work again when the longer cooldown has expired.
+wait 16.5
+cmd time query gametime
+await 5 The game time is [0-9]+ tick
+cmd effect give sparrer minecraft:instant_health 1 4 true
+cmd data merge entity @e[tag=q_varasuchus,limit=1] {Health:200f}
+cmd tp @e[tag=q_varasuchus,limit=1] 1025.5 100 1025.5 0 0
+cmd tp sparrer 1022.5 100 1025.5 -90 0
+await-cmd 5 ^Test passed && execute if entity @a[name=sparrer,nbt={Health:20.0f}]
+bot action saintsdragons:ability_primary pressed
+await-cmd 8 has the following entity data: "animation.varasuchus.tailguard_hold" && execute positioned 1025 100 1025 as @e[type=minecraft:item_display,distance=..30] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+botselect sparrer
+bot attack minecraft:ravager 1025.5 100 1025.5
+await-cmd 8 ^Test passed && execute if entity @e[tag=q_varasuchus,nbt={Health:200.0f}] if entity @e[tag=q_sweep,nbt={Health:30.0f}] if entity @e[tag=q_ally,nbt={Health:20.0f}] if entity @a[name=sparrer,nbt={Health:10.0f}]
+stop
