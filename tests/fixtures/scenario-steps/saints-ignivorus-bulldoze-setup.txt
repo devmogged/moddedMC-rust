@@ -1,0 +1,58 @@
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1001 1001 1041 1041
+await-cmd 60 ^Test passed && execute if loaded 1001 99 1001 if loaded 1001 99 1041 if loaded 1041 99 1001 if loaded 1041 99 1041
+cmd fill 1001 99 1001 1041 99 1041 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1001 100 1001 1041 112 1041 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Teleport only after the floor is ready; a non-flying Creative client
+# otherwise falls below it during first-time chunk generation.
+cmd tp tester 1025.5 100 1028.5 0 0
+await 20 \[bot\] teleported to .*1025\.5.*100\.0.*1028\.5
+wait 2.0
+cmd gamerule minecraft:mob_griefing false
+cmd saintsdragons spawn ignivorus 1025 100 1025
+await-all 45 saintsdragons:ignivorus: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] add q_ignivorus
+await 10 Added tag
+cmd data merge entity @e[tag=q_ignivorus,limit=1] {NoAI:1b}
+cmd tp @e[tag=q_ignivorus,limit=1] 1025.5 100 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+cmd data merge entity @e[tag=q_ignivorus,limit=1] {NoAI:0b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=q_ignivorus,limit=1] unless entity @e[tag=q_ignivorus,nbt={NoAI:1b}]
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+bot input none
+bot look 0 0
+# Solid marker shares the chest, obsidian and waterlogged marker's row.
+# The supporting stone and the level just above it are separately witnessed.
+cmd setblock 1025 100 1031 minecraft:stone
+cmd setblock 1025 101 1031 minecraft:stone
+cmd setblock 1026 101 1031 minecraft:obsidian
+cmd setblock 1024 101 1031 minecraft:chest
+cmd item replace block 1024 101 1031 container.0 with minecraft:diamond 3
+cmd setblock 1027 101 1031 minecraft:oak_fence[waterlogged=true]
+await-cmd 8 ^Test passed && execute if block 1025 101 1031 minecraft:stone if block 1026 101 1031 minecraft:obsidian if block 1027 101 1031 minecraft:oak_fence[waterlogged=true] if data block 1024 101 1031 Items[{id:"minecraft:diamond",count:3}]
+await-cmd 8 ^Test passed && execute as tester on vehicle if entity @s[tag=q_ignivorus]
+await-cmd 5 has the following entity data: 1b$ && data get entity @e[tag=q_ignivorus,limit=1] OnGround
+bot action moddedmc:double_tap/forward pressed
+await 8 \[bot\] did: action moddedmc:double_tap/forward pressed
+bot action moddedmc:double_tap/forward released
+await-cmd 10 has the following entity data: 1b$ && data get entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat".bulldoze
+# Run the active mode with mobGriefing disabled first, on this same mount and course.
+wait 1.2
+cmd execute if block 1025 101 1031 minecraft:stone if block 1025 100 1031 minecraft:stone
+await 5 ^Test passed
+cmd gamerule minecraft:mob_griefing true

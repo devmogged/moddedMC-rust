@@ -1683,8 +1683,42 @@ fn start_stomp(s: &mut State) {
     s.right = next_swipe_side(s);
 }
 
+pub(crate) fn display_clips(
+    world: World<'_>,
+    mob: Entity<'_>,
+) -> (Option<&'static str>, Option<&'static str>) {
+    let state = State::load(mob);
+    (
+        combat_clip(&state),
+        bulldoze_display_clip(world, mob, &state),
+    )
+}
+
+/// 0.9.88 IgnivorusAnimationHandler selects these loops from the controlling
+/// rider's input, not actual velocity (which can be zero against a wall).
+fn bulldoze_display_clip(world: World<'_>, mob: Entity<'_>, state: &State) -> Option<&'static str> {
+    if !state.bulldoze || now() < state.locked_until || collision_flight(mob).aerial {
+        return None;
+    }
+    let rider = state.rider?;
+    if MOBS.get()?.passengers(mob).first() != Some(&rider) {
+        return None;
+    }
+    ENTITIES.get()?.with_entity(world, rider, |rider| {
+        let [strafe, _, forward] = rider.body()?.input;
+        Some(if strafe.abs() > 0.01 || forward.abs() > 0.01 {
+            "bulldozing"
+        } else {
+            "bulldozer_idle"
+        })
+    })?
+}
+
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
-    let s = State::load(mob);
+    combat_clip(&State::load(mob))
+}
+
+fn combat_clip(s: &State) -> Option<&'static str> {
     if now() < s.leap.recovery_until || (s.attack == Some(Attack::Leap) && s.leap.impact) {
         return Some("leap_impact");
     }
@@ -1697,11 +1731,11 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
         return Some(if enter { "phase2_enter" } else { "phase2_exit" });
     }
     if s.attack == Some(Attack::Fireball) {
-        return fireball_animation(&s);
+        return fireball_animation(s);
     }
     s.attack.map(|a| match a {
         Attack::Breath if s.age < 9 => "fire_breath_start",
-        Attack::Skyfall => skyfall::animation(&s),
+        Attack::Skyfall => skyfall::animation(s),
         Attack::Wing if !s.wing_right => "wing_swipe_left",
         Attack::Stomp if !s.right => "stomp_left",
         _ => a.clip(),

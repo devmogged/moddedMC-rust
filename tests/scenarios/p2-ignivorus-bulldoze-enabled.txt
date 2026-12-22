@@ -1,0 +1,11 @@
+# 0.9.88 Ignivorus.clearBulldozeTunnel + DragonGriefingRules, source 13aeb2eb.
+# Real controlling rider sends moddedmc:double_tap/forward on a stock packaged server.
+mods target/mods/saints-dragons.mmc
+start
+steps saints-ignivorus-bulldoze-setup
+await-cmd 8 ^Test passed && execute if block 1025 101 1031 minecraft:air
+cmd execute if block 1025 99 1031 minecraft:stone if block 1025 100 1031 minecraft:stone if block 1026 101 1031 minecraft:obsidian if block 1027 101 1031 minecraft:oak_fence[waterlogged=true] if block 1024 101 1031 minecraft:chest
+await 5 ^Test passed
+await-cmd 5 has the following block data: 3$ && data get block 1024 101 1031 Items[0].count
+bot quit
+stop
