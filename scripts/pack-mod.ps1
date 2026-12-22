@@ -11,12 +11,16 @@ param(
     [string[]] $Dependencies = @(),
     [string] $AssetPack,
     [string] $BookJar,
+    # Opt-in original server JSON, retained at the same resource location. Keys are exact paths, values are SHA-256.
+    [string] $DataJar,
+    [hashtable] $OriginalData = @{},
     [switch] $IncludeStructureTemplates,
     [switch] $IncludeRegistryMappings,
     [hashtable] $ServerAssetCopies = @{},
     [string[]] $Features = @(),
     [string[]] $ReplaceSoundDefinitions = @(),
     [string[]] $ReplaceItemDefinitions = @(),
+    [string[]] $ReplaceGuiTextures = @(),
     # Fat-LTO build for distribution. The default pack profile skips LTO and stays incremental.
     [switch] $Release,
     # Build an isolated generated crate without enrolling it in mods/*.
@@ -100,6 +104,11 @@ foreach ($name in $ReplaceSoundDefinitions) {
 foreach ($name in $ReplaceItemDefinitions) {
     if (!$AssetPack -or $name -cnotmatch '^assets/[a-z0-9_.-]+/moddedmc/item_definitions/[a-z0-9_.-]+\.json$' -or !$assetOverrides.Add($name)) {
         throw "Invalid or duplicate item definition override: $name"
+    }
+}
+foreach ($name in $ReplaceGuiTextures) {
+    if (!$AssetPack -or $name -cnotmatch '^assets/[a-z0-9_.-]+/textures/gui/[a-z0-9_-]+\.png$' -or !$assetOverrides.Add($name)) {
+        throw "Invalid or duplicate GUI texture override: $name"
     }
 }
 $pendingOverrides = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -219,6 +228,31 @@ try {
                 } finally { $reader.Dispose() }
             }
         } finally { $assets.Dispose() }
+    }
+    if ($OriginalData.Count -or $DataJar) {
+        if (!$DataJar -or !$OriginalData.Count -or $OriginalData.Count -gt 32) { throw 'DataJar needs 1–32 pinned original data files' }
+        $source = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $DataJar).Path)
+        try {
+            foreach ($name in $OriginalData.Keys) {
+                if ($name -cnotmatch '^data/[a-z0-9_.-]+(/[a-z0-9_.-]+)+\.json\z' -or
+                    ($name -split '/') -contains '.' -or ($name -split '/') -contains '..' -or
+                    $OriginalData[$name] -cnotmatch '^[0-9a-f]{64}\z' -or !$names.Add($name)) {
+                    throw "Invalid or duplicate original data path: $name"
+                }
+                $matchesForPath = @($source.Entries | Where-Object { $_.FullName -ceq $name })
+                if ($matchesForPath.Count -ne 1 -or $matchesForPath[0].Length -gt 512KB) { throw "Missing, ambiguous, or oversized original data: $name" }
+                $reader = $matchesForPath[0].Open()
+                try {
+                    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($reader)).ToLowerInvariant()
+                    if ($hash -cne $OriginalData[$name]) { throw "Original data digest differs: $name" }
+                } finally { $reader.Dispose() }
+                $reader = $matchesForPath[0].Open()
+                try {
+                    $writer = $zip.CreateEntry($name).Open()
+                    try { $reader.CopyTo($writer) } finally { $writer.Dispose() }
+                } finally { $reader.Dispose() }
+            }
+        } finally { $source.Dispose() }
     }
     foreach ($name in $localLanguages.Keys) {
         if (!$names.Add($name)) { throw "Duplicate resource path: $name" }

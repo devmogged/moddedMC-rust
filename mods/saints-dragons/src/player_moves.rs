@@ -51,6 +51,14 @@ struct Movement {
 }
 
 impl Movement {
+    fn clear_disabled_dodge(&mut self, enabled: bool) {
+        if !enabled {
+            self.taps = [None; 4];
+            self.dodge_until = 0;
+            self.immune_until = 0;
+        }
+    }
+
     fn record_jump(&mut self, y: f64) {
         self.used_midair_jump = true;
         self.peak = Some(y);
@@ -198,7 +206,10 @@ fn try_dodge(
     direction: usize,
     now: u64,
 ) {
-    if double_tap(&mut state.taps[direction], now)
+    let enabled = crate::config::blood_tempest_dodge_enabled();
+    state.clear_disabled_dodge(enabled);
+    if enabled
+        && double_tap(&mut state.taps[direction], now)
         && now >= state.dodge_until
         && motion(player, dodge_velocity(view.yaw, direction, view.motion[1]))
     {
@@ -260,6 +271,7 @@ pub fn tick(world: World<'_>, now: u64) {
                 stop_flight(player, s);
                 s.reset_jump();
             }
+            s.clear_disabled_dodge(crate::config::blood_tempest_dodge_enabled());
             if !tempest {
                 s.taps = [None; 4];
                 s.immune_until = 0;
@@ -634,6 +646,9 @@ fn chain(world: World<'_>, player: Entity<'_>, first: Entity<'_>) {
 }
 
 pub fn dodge_blocks(player: Entity<'_>, damage_type: &str) -> bool {
+    if !crate::config::blood_tempest_dodge_enabled() {
+        return false;
+    }
     let bypasses = crate::TAGS.get().is_some_and(|t| {
         t.contains(
             "damage_type",
@@ -713,5 +728,38 @@ fn shockwave(world: World<'_>, player: Entity<'_>, at: [f64; 3]) {
     crate::effect_actors::fissure(world, player, at);
     if let Some(effects) = crate::EFFECTS.get() {
         effects.camera_impulse(world, player.id(), at, 36.0, 2.25, 16);
+    }
+}
+
+#[cfg(test)]
+mod dodge_settings_tests {
+    use super::Movement;
+    #[test]
+    fn disabling_dodge_clears_only_its_own_taps_and_timers() {
+        let mut state = Movement {
+            taps: [Some(12); 4],
+            dodge_until: 44,
+            immune_until: 20,
+            keys: 7,
+            boost_until: 30,
+            flight: true,
+            ..Movement::default()
+        };
+        state.clear_disabled_dodge(true);
+        assert_eq!(
+            (state.taps, state.dodge_until, state.immune_until),
+            ([Some(12); 4], 44, 20)
+        );
+        state.clear_disabled_dodge(false);
+        assert_eq!(
+            (state.taps, state.dodge_until, state.immune_until),
+            ([None; 4], 0, 0)
+        );
+        assert_eq!((state.keys, state.boost_until, state.flight), (7, 30, true));
+        state.clear_disabled_dodge(true);
+        assert_eq!(
+            (state.taps, state.dodge_until, state.immune_until),
+            ([None; 4], 0, 0)
+        );
     }
 }

@@ -1,0 +1,139 @@
+# Manual review: Fabric 1.20.1, Saint's Dragons 0.9.88 (13aeb2eb2c).
+# python3 scripts/port_reviewed_items.py <jar> tests/fixtures/saints-dragons-reviewed-items.toml
+# Append --verify-items <trusted-package-dir> --bin-dir <host-dir> --port-number <unused-port>
+# for the native pass. Static mode only reconciles calls, not their constructor arguments.
+sha256 = "1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532"
+namespace = "saintsdragons"
+package = "saints-dragons"
+
+[wrapper]
+owner = "com/leon/saintsdragons/platform/RegistryHelper$RegistryWrapper"
+method = "register"
+opcode = "INVOKEINTERFACE"
+item_type = "net/minecraft/class_1792"
+
+# Each table gives the reviewed effective stack size for every declared item.
+[catalogs."com/leon/saintsdragons/common/registry/ModItems"]
+1 = [
+    "worldroot_sword", "blood_tempest_katana", "dragonlord_sword",
+    "worldroot_pickaxe", "worldroot_axe", "worldroot_shovel",
+    "worldroot_hoe", "ivy_octopus_plushie", "draconic_codex",
+    "dragon_brush", "creative_dragon_gender_wand", "creative_dragon_tame_meal",
+    "creative_dragon_variant_brush", "golden_dragon_brush", "scale_plucker",
+    "bucket_of_moop", "stegonaut_binder", "atroxiia_binder",
+    "raevyx_binder", "cindervane_binder", "varasuchus_binder",
+    "ignivorus_binder", "volitans_binder", "nulljaw_binder",
+    "draconian_controller", "bleeding_bolt_music_disc", "mossback_music_music_disc",
+]
+16 = [
+    "mossback", "hearty_dragon_meal",
+]
+64 = [
+    "raevyx_spawn_egg", "stegonaut_spawn_egg", "cindervane_spawn_egg",
+    "varasuchus_spawn_egg", "ignivorus_spawn_egg", "volitans_spawn_egg",
+    "nulljaw_spawn_egg", "atroxiia_spawn_egg", "moop_spawn_egg",
+    "mossback_spawn_egg", "latcher_spawn_egg", "winged_spawn_egg",
+    "whettled_spawn_egg", "draconian_swarm_spawn_egg", "draconian_flesh",
+    "dragon_seal_stone", "dragon_binder_core", "raw_worldroot",
+    "dragonheart_chunk", "dragonheart_alloy", "worldroot_ingot",
+    "ivy_the_merchant_spawn_egg", "draconian_pellucida", "draconian_nucleus",
+    "draconic_crucible", "dragonheart_ore", "dragonheart_alloy_block",
+    "dragonheart_block", "deepslate_worldroot_ore", "worldroot_block",
+    "raw_worldroot_block", "ignivorus_incubator_block", "raevyx_egg",
+    "ignivorus_egg", "cindervane_egg", "varasuchus_egg",
+    "stegonaut_egg", "volitans_egg", "atroxiia_egg",
+    "dragon_encounter_icon", "draconian_nucleus_particle_icon", "dragon_binder_icon",
+    "dragon_scale_icon", "water_splash_icon", "blood_tempest_armor_set_icon",
+    "dragonlord_armor_set_icon", "raw_moop", "cooked_moop",
+    "raw_mossback", "cooked_mossback", "raevyx_scale",
+    "raevyx_wing_hide", "raevyx_wingtalon", "cindervane_scale",
+    "searing_coal", "ancient_dragonite_fragment", "ignivorus_scale",
+    "ignivorus_wing_hide", "ignivorus_heart", "ignivorus_tooth",
+    "varasuchus_scale", "volitans_scale", "volitans_spine",
+    "arrow_of_venom", "stegonaut_scale", "atroxiia_scale",
+]
+
+[catalogs."com/leon/saintsdragons/common/registry/ModArmors"]
+1 = [
+    "draconian_helmet", "draconian_chestplate", "draconian_leggings",
+    "draconian_boots", "blood_tempest_helmet", "blood_tempest_chestplate",
+    "blood_tempest_leggings", "blood_tempest_boots", "dragonlord_helmet",
+    "dragonlord_chestplate", "dragonlord_leggings", "dragonlord_boots",
+]
+
+[catalogs."com/leon/saintsdragons/common/registry/ModPotionItems"]
+1 = [
+    "potion_of_tideguard", "potion_of_searing",
+]
+
+# Complete food list, including absence on all other entries. Vanilla saturation is
+# 2 * nutrition * saturationMod. The bucket is not food; its cod carrier now is.
+[food]
+cooked_moop = { nutrition = 5, saturation = 6.0 }
+cooked_mossback = { nutrition = 8, saturation = 8.0 }
+hearty_dragon_meal = { nutrition = 10, saturation = 24.0 }
+raw_moop = { nutrition = 2, saturation = 0.4 }
+raw_mossback = { nutrition = 4, saturation = 2.4 }
+
+# Selected durability: ModItems, WorldrootTier, DragonheartWeaponTier and
+# ModArmorMaterials (helmet/chest/legs/feet = 11/16/15/13 * material multiplier).
+[damage]
+blood_tempest_boots = 585
+blood_tempest_chestplate = 720
+blood_tempest_helmet = 495
+blood_tempest_katana = 2600
+blood_tempest_leggings = 675
+draconian_boots = 325
+draconian_chestplate = 400
+draconian_helmet = 275
+draconian_leggings = 375
+dragon_brush = 256
+dragonlord_boots = 715
+dragonlord_chestplate = 880
+dragonlord_helmet = 605
+dragonlord_leggings = 825
+dragonlord_sword = 3400
+golden_dragon_brush = 256
+scale_plucker = 64
+worldroot_axe = 1950
+worldroot_hoe = 1950
+worldroot_pickaxe = 1950
+worldroot_shovel = 1950
+worldroot_sword = 1950
+
+# Enchantment values from the same tool tiers and armor materials.
+[enchantability]
+blood_tempest_boots = 18
+blood_tempest_chestplate = 18
+blood_tempest_helmet = 18
+blood_tempest_katana = 18
+blood_tempest_leggings = 18
+draconian_boots = 18
+draconian_chestplate = 18
+draconian_helmet = 18
+draconian_leggings = 18
+dragonlord_boots = 20
+dragonlord_chestplate = 20
+dragonlord_helmet = 20
+dragonlord_leggings = 20
+dragonlord_sword = 20
+worldroot_axe = 14
+worldroot_hoe = 14
+worldroot_pickaxe = 14
+worldroot_shovel = 14
+worldroot_sword = 14
+
+# Explicit non-common rarities from ModItems and ModArmors.
+[rarity]
+bleeding_bolt_music_disc = "rare"
+blood_tempest_boots = "epic"
+blood_tempest_chestplate = "epic"
+blood_tempest_helmet = "epic"
+blood_tempest_katana = "rare"
+blood_tempest_leggings = "epic"
+dragonlord_boots = "epic"
+dragonlord_chestplate = "epic"
+dragonlord_helmet = "epic"
+dragonlord_leggings = "epic"
+dragonlord_sword = "epic"
+ivy_octopus_plushie = "rare"

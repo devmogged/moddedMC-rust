@@ -1079,21 +1079,17 @@ fn eligible(mob: Entity<'_>) -> bool {
         && MOBS.get().is_some_and(|m| m.passengers(mob).is_empty())
 }
 
+pub(crate) fn ability_active(mob: Entity<'_>) -> bool {
+    State::load(mob).attack.is_some()
+}
+
 pub(crate) fn can_bind(mob: Entity<'_>) -> bool {
     mob.flags() & moddedmc_api::entities::ENTITY_ALIVE != 0
         && !State::load(mob).binding_blocked(now())
 }
 
 fn bite_only_prey(world: World<'_>, mob: Entity<'_>, target: i32) -> bool {
-    MOB_AI
-        .get()
-        .and_then(|ai| ai.last_hurt_by(mob))
-        .is_none_or(|(attacker, _)| attacker != target)
-        && ENTITIES.get().and_then(|entities| {
-            entities.with_entity(world, target, |e| {
-                crate::hunt::prey_type("ignivorus", e.type_id())
-            })
-        }) == Some(true)
+    crate::hunt::bite_only(world, mob, target)
 }
 
 /// Taming stun interrupts flight and active abilities and clears phase two.
@@ -1687,8 +1683,62 @@ fn start_stomp(s: &mut State) {
     s.right = next_swipe_side(s);
 }
 
+pub(crate) fn display_clips(
+    world: World<'_>,
+    mob: Entity<'_>,
+    wet: bool,
+) -> (Option<&'static str>, Option<&'static str>) {
+    let state = State::load(mob);
+    (
+        combat_clip(&state),
+        mounted_ground_display_clip(world, mob, &state, wet),
+    )
+}
+
+/// 0.9.88 IgnivorusAnimationHandler selects mounted locomotion from rider input
+/// (even against an obstacle). Water supersedes phase two, but not bulldozing.
+fn mounted_ground_display_clip(
+    world: World<'_>,
+    mob: Entity<'_>,
+    state: &State,
+    wet: bool,
+) -> Option<&'static str> {
+    if (!state.bulldoze && (!state.phase_two || wet))
+        || now() < state.locked_until
+        || collision_flight(mob).aerial
+    {
+        return None;
+    }
+    let rider = state.rider?;
+    if MOBS.get()?.passengers(mob).first() != Some(&rider) {
+        return None;
+    }
+    ENTITIES.get()?.with_entity(world, rider, |rider| {
+        let [strafe, _, forward] = rider.body()?.input;
+        let moving = strafe.abs() > 0.01 || forward.abs() > 0.01;
+        Some(ground_loop(state, moving, state.accelerate))
+    })?
+}
+
+/// The collision track and the displayed rig must select the same ground loop.
+fn ground_loop(state: &State, moving: bool, running: bool) -> &'static str {
+    match (state.bulldoze, state.phase_two, moving, running) {
+        (true, _, true, _) => "bulldozing",
+        (true, _, false, _) => "bulldozer_idle",
+        (_, true, false, _) => "phase2_idle",
+        (_, true, true, false) => "phase2_walk",
+        (_, true, true, true) => "phase2_run",
+        (_, false, false, _) => "idle",
+        (_, false, true, false) => "walk",
+        (_, false, true, true) => "run",
+    }
+}
+
 pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
-    let s = State::load(mob);
+    combat_clip(&State::load(mob))
+}
+
+fn combat_clip(s: &State) -> Option<&'static str> {
     if now() < s.leap.recovery_until || (s.attack == Some(Attack::Leap) && s.leap.impact) {
         return Some("leap_impact");
     }
@@ -1701,11 +1751,11 @@ pub fn clip(mob: Entity<'_>) -> Option<&'static str> {
         return Some(if enter { "phase2_enter" } else { "phase2_exit" });
     }
     if s.attack == Some(Attack::Fireball) {
-        return fireball_animation(&s);
+        return fireball_animation(s);
     }
     s.attack.map(|a| match a {
         Attack::Breath if s.age < 9 => "fire_breath_start",
-        Attack::Skyfall => skyfall::animation(&s),
+        Attack::Skyfall => skyfall::animation(s),
         Attack::Wing if !s.wing_right => "wing_swipe_left",
         Attack::Stomp if !s.right => "stomp_left",
         _ => a.clip(),
@@ -1855,21 +1905,8 @@ pub(crate) fn collision_clips(
         }
     } else if wet {
         "swim"
-    } else if s.bulldoze {
-        if moving {
-            "bulldozing"
-        } else {
-            "bulldozer_idle"
-        }
     } else {
-        match (s.phase_two, moving, running) {
-            (true, true, true) => "phase2_run",
-            (true, true, false) => "phase2_walk",
-            (true, false, _) => "phase2_idle",
-            (false, true, true) => "run",
-            (false, true, false) => "walk",
-            _ => "idle",
-        }
+        ground_loop(&s, moving, running)
     };
     (
         base,
@@ -3824,4 +3861,56 @@ pub(crate) fn death(world: World<'_>, mob: Entity<'_>) {
     s.sync_follow_range(mob);
     s.save(mob);
     breath::clear(world, mob);
+}
+
+// Observe the same accepted, held ability state used by tick_rider/tick_attack.
+fn rider_charge(held: bool, ticks: i32) -> u8 {
+    if !held || ticks < 3 {
+        0
+    } else if ticks < 25 {
+        1
+    } else if ticks < 50 {
+        2
+    } else {
+        3
+    }
+}
+
+pub(crate) fn rig_meters(
+    mob: Entity<'_>,
+    owner: i32,
+) -> Option<crate::visuals::mounted_meters::Meters> {
+    use crate::visuals::mounted_meters::{Meters, Unit};
+    let s = State::load(mob);
+    if !(0.0..=BREATH_CAPACITY).contains(&s.breath_used) {
+        return None;
+    }
+    let controlled = s.rider == Some(owner);
+    let held = controlled && s.attack == Some(Attack::Fireball) && !s.releasing;
+    Some(Meters::Ignivorus {
+        charge: rider_charge(held, s.charge),
+        energy: Unit::checked(1.0 - s.breath_used / BREATH_CAPACITY)?,
+        // Source is active from ability section entry, not on every particle or on the startup animation.
+        active: controlled && s.attack == Some(Attack::Breath) && (9..249).contains(&s.age),
+    })
+}
+
+#[cfg(test)]
+mod hud_state_tests {
+    #[test]
+    fn fireball_tier_is_held_and_follows_the_released_charge_boundaries() {
+        for (ticks, want) in [
+            (0, 0),
+            (2, 0),
+            (3, 1),
+            (24, 1),
+            (25, 2),
+            (49, 2),
+            (50, 3),
+            (95, 3),
+        ] {
+            assert_eq!(super::rider_charge(true, ticks), want);
+            assert_eq!(super::rider_charge(false, ticks), 0);
+        }
+    }
 }

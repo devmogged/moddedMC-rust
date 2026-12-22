@@ -1,0 +1,50 @@
+# Actual Survival egg placement and release-defined lightning stimulus, not an admin-granted advancement or edited incubation.
+mods target/mods/saints-dragons.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd time set midnight
+cmd weather clear
+cmd forceload add 1024 1024 1080 1035
+await-cmd 30 ^Test passed && execute if loaded 1027 150 1027 if loaded 1072 150 1027
+cmd fill 1024 149 1024 1036 149 1036 minecraft:stone
+cmd fill 1024 150 1024 1036 154 1036 minecraft:air
+cmd setblock 1072 149 1027 minecraft:stone
+botstart keeper
+await 20 \[bot\] joined as keeper
+cmd gamemode survival keeper
+cmd tp keeper 1027.5 150 1026.5
+cmd item replace entity keeper hotbar.0 with saintsdragons:raevyx_egg
+bot hotbar 0
+wait 0.8
+bot use 1027 149 1028 up
+await-cmd 8 ^Test passed && execute if block 1027 150 1028 saintsdragons:raevyx_egg unless data entity keeper Inventory[{id:"saintsdragons:raevyx_egg"}]
+await-cmd 6 \[I; && data get block 1027 150 1028 HatchAdvancementOwnerUUID
+# The egg was genuinely placed but its player signs out before hatching. No owner NBT is modified.
+bot quit
+await 20 keeper left the game
+cmd fill 1057 149 1027 1063 149 1031 minecraft:stone
+cmd fill 1057 150 1027 1063 155 1031 minecraft:air
+botstart inside
+await 25 \[bot\] joined as inside
+cmd gamemode survival inside
+cmd tp inside 1058.4 150 1028.5
+botstart outside
+await 25 \[bot\] joined as outside
+cmd gamemode survival outside
+cmd tp outside 1059.8 150 1028.5
+await-cmd 8 ^Test passed && execute positioned 1027.5 150.5 1028.5 if entity @a[name=inside,distance=30..31.5] if entity @a[name=outside,distance=32.1..33] unless entity @a[advancements={saintsdragons:hatch_raevyx=true}]
+cmd summon minecraft:lightning_bolt 1029.5 150 1028.5
+await-cmd 12 ^Test passed && execute unless block 1027 150 1028 saintsdragons:raevyx_egg if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},x=1027,y=150,z=1028,distance=..8]
+await-cmd 12 ^Test passed && execute if entity @a[name=inside,advancements={saintsdragons:raevyx_lightning_hatch=true,saintsdragons:hatch_raevyx=true}] if entity @a[name=outside,advancements={saintsdragons:raevyx_lightning_hatch=false,saintsdragons:hatch_raevyx=false}]
+await-cmd 5 following entity data: 100$ && data get entity inside XpTotal
+await-cmd 5 following entity data: 0$ && data get entity outside XpTotal
+botstart keeper
+await 25 \[bot\] joined as keeper
+await-cmd 5 ^Test passed && execute if entity @a[name=keeper,advancements={saintsdragons:raevyx_lightning_hatch=false,saintsdragons:hatch_raevyx=false}]
+bot quit
+botselect inside
+bot quit
+botselect outside
+bot quit
+stop

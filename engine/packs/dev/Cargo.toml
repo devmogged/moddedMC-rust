@@ -17,3 +17,7 @@ moddedmc-host.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+pumpkin-core.workspace = true
+tracing.workspace = true

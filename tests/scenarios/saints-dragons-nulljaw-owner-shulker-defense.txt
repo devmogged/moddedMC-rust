@@ -1,0 +1,89 @@
+# Genuine vanilla shulker shot against a grounded Survival participant, before and after a real tamed adult joins.
+# Stock uses the vanilla eat cue; a package baked with the original sounds sends nulljaw_eat.
+mods target/mods/saints-dragons.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty normal
+cmd forceload add 1024 1024 1055 1055
+await-cmd 40 ^Test passed && execute if loaded 1028 190 1028 if loaded 1042 190 1028
+cmd fill 1024 189 1024 1047 189 1038 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1024 190 1024 1047 201 1038 minecraft:air
+await 20 Successfully filled|No blocks were filled
+botstart guardqa
+await 30 \[bot\] joined as guardqa
+cmd gamemode survival guardqa
+cmd tp guardqa 1028.5 190 1028.5 -90 0
+await 15 Teleported guardqa
+cmd summon minecraft:shulker 1042.5 190 1028.5 {Tags:["guard_source"],Invulnerable:1b}
+await 15 Summoned
+await-cmd 12 ^Test passed && execute as @e[type=minecraft:shulker,limit=1] on target if entity @s[name=guardqa]
+await 35 \[bot\] sound: (?:minecraft:)?entity.shulker.shoot
+cmd tick freeze
+await 8 The game is now frozen|Game frozen|frozen
+cmd tag @e[type=minecraft:shulker_bullet] add baseline_shot
+await 8 Added tag 'baseline_shot'
+cmd scoreboard objectives add base_count dummy
+cmd scoreboard players set #shots base_count 0
+cmd execute as @e[tag=baseline_shot] run scoreboard players add #shots base_count 1
+await-cmd 6 ^Test passed && execute if score #shots base_count matches 1
+cmd data get entity @e[tag=baseline_shot,limit=1] UUID
+await 6 following entity data: \[I;
+# The same live shooter stays in-world but cannot fire a second shot.
+cmd data merge entity @e[tag=guard_source,limit=1] {NoAI:1b}
+await 8 Modified entity data
+cmd tick unfreeze
+await-cmd 25 ^Test passed && execute if data entity guardqa active_effects[{id:"minecraft:levitation"}]
+await-cmd 9 ^Test passed && execute unless entity @e[tag=baseline_shot] if entity @e[tag=guard_source]
+cmd gamemode creative guardqa
+await 15 Set guardqa's game mode to Creative Mode
+cmd kill @e[tag=guard_source]
+cmd kill @e[type=minecraft:shulker_bullet]
+cmd effect clear guardqa
+cmd effect give guardqa minecraft:instant_health 1 4 true
+await-cmd 10 following entity data: 20f$ && data get entity guardqa Health
+cmd tp guardqa 1028.5 190 1028.5 0 0
+await 15 Teleported guardqa
+cmd saintsdragons spawn nulljaw 1028 190 1030
+await 15 saintsdragons:nulljaw: spawned
+cmd tag @e[type=saintsdragons:nulljaw,sort=nearest,limit=1] add guard_null
+cmd data merge entity @e[tag=guard_null,limit=1] {NoAI:1b}
+cmd item replace entity guardqa weapon.offhand with saintsdragons:creative_dragon_tame_meal
+bot expect inventory-within 15 slot 45 saintsdragons:creative_dragon_tame_meal 1
+await 20 inventory ok slot 45
+wait 0.5
+bot use-entity spider 1028.5 190 1030.5 off
+await 15 Dragon tamed
+cmd data merge entity @e[tag=guard_null,limit=1] {NoAI:0b}
+await 8 Modified entity data
+cmd item replace entity guardqa weapon.offhand with minecraft:air
+cmd gamemode survival guardqa
+await 15 Set guardqa's game mode to Survival Mode
+cmd summon minecraft:shulker 1042.5 190 1028.5 {Tags:["guard_shooter"],Invulnerable:1b}
+await 15 Summoned
+await-cmd 12 ^Test passed && execute as @e[type=minecraft:shulker,limit=1] on target if entity @s[name=guardqa]
+await 35 \[bot\] sound: (?:minecraft:)?entity.shulker.shoot
+cmd tick freeze
+await 8 The game is now frozen|Game frozen|frozen
+cmd tag @e[type=minecraft:shulker_bullet] add marked_owned_shot
+await 8 Added tag 'marked_owned_shot'
+cmd scoreboard objectives add guard_count dummy
+cmd scoreboard players set #shots guard_count 0
+cmd execute as @e[tag=marked_owned_shot] run scoreboard players add #shots guard_count 1
+await-cmd 6 ^Test passed && execute if score #shots guard_count matches 1
+cmd data get entity @e[tag=marked_owned_shot,limit=1] UUID
+await 6 following entity data: \[I;
+# The same live shooter stays in-world but cannot fire a second shot.
+cmd data merge entity @e[tag=guard_shooter,limit=1] {NoAI:1b}
+await 8 Modified entity data
+cmd tick unfreeze
+await 30 \[bot\] (?:entity )?sound: (?:saintsdragons:nulljaw_eat|(?:minecraft:)?entity\.generic\.eat)\b
+await-cmd 10 ^Test passed && execute unless entity @e[tag=marked_owned_shot] unless entity @e[type=minecraft:shulker_bullet] if entity @e[tag=guard_shooter] if entity @e[tag=guard_null]
+await-cmd 10 ^Test passed && execute unless data entity guardqa active_effects[{id:"minecraft:levitation"}]
+await-cmd 10 following entity data: 20f$ && data get entity guardqa Health
+cmd data get entity guardqa active_effects
+wait 0.5
+cmd data get entity guardqa Health
+wait 0.5
+bot quit
+stop

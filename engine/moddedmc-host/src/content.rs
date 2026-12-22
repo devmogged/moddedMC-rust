@@ -151,15 +151,18 @@ pub static ITEMS: abi::ItemsV1 = abi::ItemsV1 {
     item_gauge,
     item_wear_gauge,
 };
-pub static ITEM_DEFAULTS: abi::ItemDefaultsV1Removals = abi::ItemDefaultsV1Removals {
-    base: abi::ItemDefaultsV1Block {
-        base: abi::ItemDefaultsV1 {
-            size: size_of::<abi::ItemDefaultsV1Removals>(),
-            add_item: add_item_defaults,
+pub static ITEM_DEFAULTS: abi::ItemDefaultsV1FixedPotion = abi::ItemDefaultsV1FixedPotion {
+    base: abi::ItemDefaultsV1Removals {
+        base: abi::ItemDefaultsV1Block {
+            base: abi::ItemDefaultsV1 {
+                size: size_of::<abi::ItemDefaultsV1FixedPotion>(),
+                add_item: add_item_defaults,
+            },
+            set_block: set_block_item_defaults,
         },
-        set_block: set_block_item_defaults,
+        add_item_with_removals: add_item_defaults_with_removals,
     },
-    add_item_with_removals: add_item_defaults_with_removals,
+    fixed_potion: register_fixed_potion_finish,
 };
 
 pub static STUCK_MOVEMENT: abi::StuckMovementV1 = abi::StuckMovementV1 {
@@ -322,6 +325,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     ring_bell,
     entity_ticking,
     state_light_emission,
+    in_seeded_biome,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1609,6 +1613,18 @@ unsafe extern "C" fn in_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
     i32::from(crate::mobs::in_biomes(biomes, world.get_biome(&pos)))
 }
 
+unsafe extern "C" fn in_seeded_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
+    // SAFETY: the world handle is borrowed for the duration of this callback.
+    let Some(world) = (unsafe { world(raw) }) else {
+        return -1;
+    };
+    // SAFETY: the caller supplies a valid borrowed UTF-8 selector for this call; it is not retained.
+    let biomes = unsafe { biomes.str() };
+    world
+        .get_biome_if_loaded(&block_pos(pos))
+        .map_or(-1, |biome| i32::from(crate::mobs::in_biomes(biomes, biome)))
+}
+
 unsafe extern "C" fn surface_height(raw: WorldRef, x: i32, z: i32, heightmap: u8) -> i32 {
     use pumpkin_world::chunk::ChunkHeightmapType;
     let kind = match heightmap {
@@ -2150,6 +2166,7 @@ pub struct ItemRegistration {
     item_tick: Option<(f64, abi::GroundItemTickFn)>,
     carried_item_tick: Option<abi::CarriedItemTickFn>,
     mining_overflow: Option<u8>,
+    fixed_potion_finish: bool,
     gauge: Option<content_pack::ItemGauge>,
 }
 
@@ -2729,6 +2746,7 @@ struct Runtime {
     dispenser_actions: HashMap<u16, DispenserAction>,
     item_ticks: HashMap<u16, crate::stacks::ItemTick>,
     carried_item_ticks: HashMap<u16, abi::CarriedItemTickFn>,
+    fixed_potion_finish: HashSet<u16>,
     fluid_reactions: ResidentFluidReactions,
 }
 
@@ -5416,6 +5434,7 @@ unsafe extern "C" fn add_item(reg: Reg, def: *const abi::ContentItemDefinition) 
         item_tick: None,
         carried_item_tick: None,
         mining_overflow: None,
+        fixed_potion_finish: false,
         gauge: None,
     });
     code::OK
@@ -5425,6 +5444,43 @@ pub static MINING_OVERFLOW: abi::MiningOverflowV1 = abi::MiningOverflowV1 {
     size: size_of::<abi::MiningOverflowV1>(),
     register: register_mining_overflow,
 };
+
+unsafe extern "C" fn register_fixed_potion_finish(reg: Reg, item: Str) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the registration and ID are borrowed for this call; only owned, staged items are visible.
+    let (staging, id) = unsafe { (native::staging(reg), item.str()) };
+    let Some(entry) = staging
+        .content_item_index
+        .get(id)
+        .and_then(|&index| staging.content_items.get_mut(index))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if entry.fixed_potion_finish {
+        return code::DUPLICATE_ID;
+    }
+    if !entry
+        .components
+        .iter()
+        .any(|(kind, _)| *kind == DataComponent::PotionContents)
+        || !entry
+            .components
+            .iter()
+            .any(|(kind, _)| *kind == DataComponent::Consumable)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    entry.fixed_potion_finish = true;
+    code::OK
+}
+
+pub fn fixed_potion_at_hand_finish(id: u16) -> bool {
+    RUNTIME
+        .get()
+        .is_some_and(|runtime| runtime.fixed_potion_finish.contains(&id))
+}
 
 unsafe extern "C" fn register_mining_overflow(reg: Reg, item: Str, slots: u8) -> i32 {
     if !(1..=54).contains(&slots) || RUNTIME.get().is_some() {
@@ -8830,6 +8886,12 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
                 .map(|hook| (block.id.clone(), hook))
         }))
         .collect();
+    // Names are resolved only after custom item registration allocates final runtime IDs.
+    let fixed_potions: Vec<_> = items
+        .iter()
+        .filter(|(_, item)| item.fixed_potion_finish)
+        .map(|(_, item)| item.id.clone())
+        .collect();
     let mining_overflow: Vec<_> = items
         .iter_mut()
         .filter_map(|(_, item)| {
@@ -8941,6 +9003,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         dispenser_actions: HashMap::new(),
         item_ticks: HashMap::new(),
         carried_item_ticks: HashMap::new(),
+        fixed_potion_finish: HashSet::new(),
         fluid_reactions: ResidentFluidReactions::default(),
     };
     let mut assets = Vec::with_capacity(blocks.len());
@@ -9032,6 +9095,12 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             item_id,
             crate::stacks::ItemTick::new(item_id, key, max_y_exclusive, callback),
         );
+    }
+    for key in fixed_potions {
+        let item = Item::from_registry_key(&key).ok_or_else(|| {
+            io::Error::other("registered fixed potion missing after item registration")
+        })?;
+        runtime.fixed_potion_finish.insert(item.id);
     }
     for (key, callback) in carried_item_ticks {
         let item = Item::from_registry_key(&key)

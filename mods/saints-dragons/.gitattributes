@@ -1,0 +1,3 @@
+# Bundle the notices byte-for-byte on Windows as well as Unix.
+LICENSE.md text eol=lf
+CREDIT.md text eol=lf

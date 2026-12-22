@@ -2,72 +2,57 @@
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start
 botstart tester
-wait 3
+await 30 \[bot\] joined as tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
 cmd time set midnight
+cmd gamerule minecraft:advance_time false
 cmd execute positioned 0 120 0 run locate structure saintsdragons:ivy_house
-wait 0.5
-expect The nearest saintsdragons:ivy_house is at \[-352, ~, 880\]
+await 30 The nearest saintsdragons:ivy_house is at \[-352, ~, 880\]
 cmd execute positioned 0 120 0 run locate structure saintsdragons:ignivorus_roost
-wait 0.5
-expect The nearest saintsdragons:ignivorus_roost is at \[-1840, ~, -1344\]
+await 30 The nearest saintsdragons:ignivorus_roost is at \[-1840, ~, -1344\]
 cmd execute positioned 0 120 0 run locate structure saintsdragons:varasuchus_roost
-wait 0.5
-expect The nearest saintsdragons:varasuchus_roost is at \[352, ~, 384\]
+await 30 The nearest saintsdragons:varasuchus_roost is at \[352, ~, 384\]
 
 cmd tp tester -352 95 880
-wait 8
-cmd execute positioned -352 75 880 run data get entity @e[type=minecraft:villager,distance=..70,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] PersistenceRequired
-wait 0.5
-expect has the following entity data: 1b$
-cmd data get block -355 75 874 LootTable
-wait 0.5
-expect following block data: "saintsdragons:chests/ivy_house_chest"
-cmd loot give tester loot saintsdragons:chests/ivy_house_chest
-wait 0.5
-cmd clear tester saintsdragons:draconic_codex 0
-wait 0.5
-expect Found 1 matching item
+await-cmd 45 has the following entity data: 1b$ && execute positioned -352 75 880 run data get entity @e[type=minecraft:villager,distance=..70,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},limit=1] PersistenceRequired
+await-cmd 45 following block data: "saintsdragons:chests/ivy_house_chest" && data get block -355 75 874 LootTable
+# Open the generated chest in Survival. Its three guaranteed drops must come
+# from this first access, not from /loot give or a manually placed container.
+cmd tp tester -354.5 75 876.5 180 10
+await 20 Teleported tester
+cmd gamemode survival tester
+await 15 Set tester's game mode to Survival Mode
+bot use -355 75 874 south
+bot expect inventory-within 15 menu 63
+await 20 \[bot\] expect inventory ok menu 63
+await-cmd 12 Found no elements matching LootTable && data get block -355 75 874 LootTable
+await-cmd 12 ^Test passed && execute if data block -355 75 874 Items[{id:"saintsdragons:draconic_codex"}] if data block -355 75 874 Items[{id:"saintsdragons:dragon_brush"}] if data block -355 75 874 Items[{id:"saintsdragons:bleeding_bolt_music_disc"}]
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+cmd gamemode creative tester
+await 15 Set tester's game mode to Creative Mode
 
 cmd tp tester -1840 110 -1344
-wait 8
-cmd execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] Health
-wait 0.5
-expect has the following entity data: 450f$
-cmd execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
-wait 0.5
-expect has the following entity data: (?=.*female: 1b)(?=.*variant: 0b)
+await-cmd 45 has the following entity data: 450f$ && execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] Health
+await-cmd 45 has the following entity data: (?=.*female: 1b)(?=.*variant: 0b) && execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:appearance"
 
-cmd execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:roost"
-wait 0.5
-expect has the following entity data: (?=.*home: \[)(?=.*anchor: \[)
+await-cmd 45 has the following entity data: (?=.*home: \[)(?=.*anchor: \[) && execute positioned -1840 80 -1344 run data get entity @e[type=minecraft:ravager,distance=..90,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] data."saintsdragons:roost"
 # The roost settling and fall-asleep transitions take game ticks, not wall time.
-await-cmd 30 has the following entity data: "animation.ignivorus.sleep" && execute positioned -1840 80 -1344 as @e[type=minecraft:item_display,distance=..90] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+await-cmd 60 has the following entity data: "animation.ignivorus.sleep" && execute positioned -1840 80 -1344 as @e[type=minecraft:item_display,distance=..90] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
 
 cmd tp tester 352 100 384
-wait 8
-cmd execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] Health
-wait 0.5
-expect has the following entity data: 200f$
-cmd execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:appearance"
-wait 0.5
-expect has the following entity data: (?=.*female: 0b)(?=.*variant: 0b)
+await-cmd 45 has the following entity data: 200f$ && execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] Health
+await-cmd 45 has the following entity data: (?=.*female: 0b)(?=.*variant: 0b) && execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:appearance"
 
-cmd execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:roost"
-wait 0.5
-expect has the following entity data: (?=.*home: \[)(?=.*anchor: \[)
-await-cmd 30 has the following entity data: "animation.varasuchus.sleep" && execute positioned 352 75 384 as @e[type=minecraft:item_display,distance=..65] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
-cmd tick query
-wait 0.5
+await-cmd 45 has the following entity data: (?=.*home: \[)(?=.*anchor: \[) && execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] data."saintsdragons:roost"
+await-cmd 60 has the following entity data: "animation.varasuchus.sleep" && execute positioned 352 75 384 as @e[type=minecraft:item_display,distance=..65] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
 bot quit
 stop
 
 start
 botstart tester
-wait 4
-cmd execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] PersistenceRequired
-wait 0.5
-expect has the following entity data: 1b$
+await 30 \[bot\] joined as tester
+await-cmd 45 has the following entity data: 1b$ && execute positioned 352 75 384 run data get entity @e[type=minecraft:ravager,distance=..65,nbt={data:{moddedmc:{mob:"saintsdragons:varasuchus"}}},limit=1] PersistenceRequired
 bot quit
 stop

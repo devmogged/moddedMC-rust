@@ -1,4 +1,6 @@
 {
+  "gui.saintsdragons.draconic_crucible.button": "Crucible control",
+  "key.saintsdragons.toggle_dragon_ui": "Toggle Dragon HUD",
   "key.category.moddedmc.actions.saintsdragons": "Saint's Dragons",
   "key.saintsdragons.ascend": "Ascend",
   "key.saintsdragons.descend": "Descend",

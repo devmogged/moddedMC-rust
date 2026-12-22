@@ -1,5 +1,9 @@
 //! Dragon animation state and stock-client model attached to the living carrier.
 
+mod cindervane_layers;
+mod hunt_clips;
+pub(crate) mod mounted_meters;
+
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, OnceLock, PoisonError},
@@ -66,6 +70,8 @@ struct Rig {
     dive_hold: Option<u8>,
     bank: Option<[f32; 2]>,
     beaming: bool,
+    beam_energy: Option<crate::combat_raevyx::RiderBeamEnergy>,
+    meters: Option<mounted_meters::Meters>,
 }
 
 struct Pose {
@@ -123,6 +129,10 @@ impl Pose {
             return clip;
         }
         self.transition = None;
+        Self::locomotion(view, autonomous_landing)
+    }
+
+    fn locomotion(view: EntityView, autonomous_landing: Option<bool>) -> &'static str {
         let speed = view.motion[0].hypot(view.motion[2]);
         let vertical = view.motion[1];
         if view.on_ground {
@@ -212,16 +222,27 @@ pub(crate) fn interaction_eat(world: World<'_>, mob: Entity<'_>, species: &str) 
         .insert(mob.id(), display_tick(world) + ticks);
 }
 
+// 0.9.88 animation.<species>.eat, in 20 Hz ticks rounded up to the
+// end of the clip. A later successful bite restarts this controller.
 fn interaction_eat_ticks(species: &str) -> Option<u64> {
     match species {
         "stegonaut" => Some(21),
         "nulljaw" => Some(51),
-        _ => None,
+        _ => hunt_clips::ticks(species),
     }
 }
 
-fn eat_clip(until: Option<u64>, now: u64) -> Option<&'static str> {
-    until.filter(|&until| now < until).map(|_| "eat")
+fn interaction_clip(id: i32, species: &str, now: u64) -> Option<&'static str> {
+    if let Some(hurt) = hurt_clip(id, now) {
+        return Some(hurt);
+    }
+    interaction_eat_ticks(species.strip_prefix("baby_").unwrap_or(species))?;
+    INTERACTION_EAT
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&id)
+        .filter(|until| now < **until)
+        .map(|_| "eat")
 }
 
 static STACKS: LazyLock<[Vec<u8>; PARTS]> = LazyLock::new(|| {
@@ -253,6 +274,8 @@ struct RigLink {
     dive_hold: Option<u8>,
     bank: Option<[f32; 2]>,
     beaming: bool,
+    beam_energy: Option<crate::combat_raevyx::RiderBeamEnergy>,
+    meters: Option<mounted_meters::Meters>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -359,6 +382,28 @@ fn body_stack(
             "moddedmc:rig_beaming".to_owned(),
             Value::Byte(i8::from(link.beaming)),
         );
+        if species == "raevyx"
+            && !link.dying
+            && link.mount == link.owner
+            && link.mount >= 0
+            && let Some(energy) = link.beam_energy
+        {
+            custom.insert(
+                "saintsdragons:beam_energy".to_owned(),
+                Value::Float(energy.unit()),
+            );
+            custom.insert(
+                "saintsdragons:melee_secondary".to_owned(),
+                Value::Byte(i8::from(energy.secondary())),
+            );
+        }
+    }
+    if !link.dying
+        && link.mount >= 0
+        && link.mount == link.owner
+        && let Some(meters) = link.meters
+    {
+        meters.write(species, &mut custom);
     }
     if let Some(texture) = appearance.texture(species) {
         custom.insert("moddedmc:rig_texture".to_owned(), Value::String(texture));
@@ -570,7 +615,30 @@ pub fn tick(world: World<'_>, mob: Entity<'_>) {
                     }
                 }
             });
-        layered_interaction("cindervane", clip, None, hurt_clip(mob.id(), now))
+        // Baby Cindervanes have a separate rig and leave ai::tick before this path.
+        // Only the matched original-assets pack declares the additional controllers.
+        let layers = if cfg!(feature = "original-assets")
+            && !view.on_ground
+            && mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER == 0
+        {
+            cindervane_layers::active(clip, || {
+                let in_flight = crate::combat::cindervane_combat_air(mob)
+                    || crate::flight::released_active(mob.id())
+                    || crate::rider_flight::airborne(mob.id(), tick_count());
+                in_flight.then(|| {
+                    crate::rider_flight::visual_clip(mob.id(), tick_count())
+                        .unwrap_or_else(|| Pose::locomotion(view, landing))
+                })
+            })
+        } else {
+            None
+        };
+        layered_interaction(
+            "cindervane",
+            clip,
+            layers,
+            interaction_clip(mob.id(), "cindervane", now),
+        )
     });
 }
 
@@ -664,20 +732,12 @@ pub(crate) fn tick_species_layered(
     };
     draw(world, mob, species, view, &[description], |_| {
         let now = display_tick(world);
-        let eat =
-            if interaction_eat_ticks(species.strip_prefix("baby_").unwrap_or(species)).is_some() {
-                eat_clip(
-                    INTERACTION_EAT
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .get(&mob.id())
-                        .copied(),
-                    now,
-                )
-            } else {
-                None
-            };
-        layered_interaction(species, clip, layers, hurt_clip(mob.id(), now).or(eat))
+        layered_interaction(
+            species,
+            clip,
+            layers,
+            interaction_clip(mob.id(), species, now),
+        )
     });
 }
 
@@ -743,14 +803,42 @@ fn draw(
             } else {
                 crate::rider_flight::airborne(mob.id(), tick_count())
             });
+    let (pitch_key, beaming, beam_energy) = if species == "raevyx" {
+        let (pitch, active, energy) = crate::combat_raevyx::rig_inputs(mob);
+        (Some(pitch), active, energy)
+    } else {
+        (None, false, None)
+    };
     let link = RigLink {
         owner: mob.id(),
         mount: mount_id,
         sneak_descends,
         dying: false,
-        pitch_key: (species == "raevyx").then(|| crate::combat_raevyx::rider_key_pitch(mob)),
+        pitch_key,
         bank: (species == "raevyx").then(|| crate::combat::raevyx_bank_sample(mob)),
-        beaming: species == "raevyx" && crate::combat_raevyx::beaming(mob),
+        beaming,
+        beam_energy,
+        meters: if matches!(species, "ignivorus" | "volitans") {
+            crate::MOBS
+                .get()
+                .and_then(|mobs| mobs.passengers(mob).first().copied())
+                .and_then(|id| {
+                    // No attack input is required for a valid mount to show the full, idle gauge.
+                    let owns = entities.with_entity(world, id, |p| {
+                        p.vehicle() == Some(mob.id()) && crate::taming::is_owner(mob, p)
+                    }) == Some(true);
+                    if !owns {
+                        return None;
+                    }
+                    match species {
+                        "ignivorus" => crate::combat_ignivorus::rig_meters(mob, id),
+                        "volitans" => crate::combat_volitans::rig_meters(mob, id),
+                        _ => None,
+                    }
+                })
+        } else {
+            None
+        },
         dive_hold: (species == "raevyx")
             .then(|| crate::rider_flight::dive_hold(mob.id(), tick_count())),
     };
@@ -794,6 +882,8 @@ fn draw(
                 || rig.dive_hold != link.dive_hold
                 || rig.bank != link.bank
                 || rig.beaming != link.beaming
+                || rig.beam_energy != link.beam_energy
+                || rig.meters != link.meters
                 || rig.hidden != hidden)
                 && displays.set_item(
                     world,
@@ -812,6 +902,8 @@ fn draw(
                 rig.dive_hold = link.dive_hold;
                 rig.bank = link.bank;
                 rig.beaming = link.beaming;
+                rig.beam_energy = link.beam_energy;
+                rig.meters = link.meters;
             }
             if species_changed {
                 // A juvenile Cindervane has one display; its adult has five.
@@ -861,6 +953,8 @@ fn draw(
                                 rig.dive_hold = link.dive_hold;
                                 rig.bank = link.bank;
                                 rig.beaming = link.beaming;
+                                rig.beam_energy = link.beam_energy;
+                                rig.meters = link.meters;
                             }
                         }
                         rig.frames[i] = description;
@@ -913,6 +1007,8 @@ fn draw(
                 dive_hold: link.dive_hold,
                 bank: link.bank,
                 beaming: link.beaming,
+                beam_energy: link.beam_energy,
+                meters: link.meters,
             });
             true
         }
@@ -1066,6 +1162,8 @@ pub fn death(world: World<'_>, mob: Entity<'_>) {
         dive_hold: None,
         bank: None,
         beaming: false,
+        beam_energy: None,
+        meters: None,
     };
     let appearance = rig
         .appearance
@@ -1180,4 +1278,141 @@ pub fn is_display(id: i32) -> bool {
                 .unwrap_or_else(PoisonError::into_inner)
                 .values()
                 .any(|dying| dying.rig.ids.contains(&id)))
+}
+
+#[cfg(test)]
+mod mounted_beam_wire {
+    use super::*;
+    use crate::combat_raevyx::RiderBeamEnergy;
+
+    fn fields(species: &str, link: RigLink) -> HashMap<String, Value> {
+        let bytes = body_stack(
+            species,
+            "idle".into(),
+            &Appearance::default(),
+            link,
+            false,
+            0,
+        );
+        let mut stack: HashMap<String, Value> = fastnbt::from_bytes(&bytes).unwrap();
+        let Some(Value::Compound(mut components)) = stack.remove("components") else {
+            panic!("missing components")
+        };
+        let Some(Value::Compound(data)) = components.remove("minecraft:custom_data") else {
+            panic!("missing custom_data")
+        };
+        data
+    }
+
+    #[test]
+    fn species_charge_and_shared_breath_wire_are_typed_and_removed_for_nonmatching_bodies() {
+        use mounted_meters::{Meters, Unit};
+        let gauge = Unit::checked(0.25).unwrap();
+        for bad in [f32::NAN, f32::INFINITY, -0.01, 1.001] {
+            assert!(Unit::checked(bad).is_none());
+        }
+        let link = RigLink {
+            owner: 7,
+            mount: 7,
+            sneak_descends: false,
+            dying: false,
+            pitch_key: None,
+            dive_hold: None,
+            bank: None,
+            beaming: false,
+            beam_energy: None,
+            meters: Some(Meters::Ignivorus {
+                charge: 2,
+                energy: gauge,
+                active: false,
+            }),
+        };
+        let fire = fields("ignivorus", link);
+        assert_eq!(fire["saintsdragons:fireball_charge"], Value::Int(2));
+        assert_eq!(fire["saintsdragons:fire_energy"], Value::Float(0.25));
+        assert_eq!(fire["saintsdragons:fire_active"], Value::Byte(0));
+        assert!(!fire.contains_key("saintsdragons:beam_energy"));
+        for (species, x) in [
+            (
+                "ignivorus",
+                RigLink {
+                    dying: true,
+                    ..link
+                },
+            ),
+            ("ignivorus", RigLink { mount: -1, ..link }),
+            (
+                "ignivorus",
+                RigLink {
+                    meters: None,
+                    ..link
+                },
+            ),
+            ("baby_ignivorus", link),
+            ("volitans", link),
+            ("cindervane", link),
+        ] {
+            assert!(!fields(species, x).contains_key("saintsdragons:fire_energy"));
+        }
+        for mode in [false, true] {
+            let x = RigLink {
+                meters: Some(Meters::Volitans {
+                    energy: gauge,
+                    poison: mode,
+                    active: true,
+                }),
+                ..link
+            };
+            let pool = fields("volitans", x);
+            assert_eq!(pool["saintsdragons:breath_energy"], Value::Float(0.25));
+            assert_eq!(pool["saintsdragons:breath_active"], Value::Byte(1));
+            assert_eq!(
+                pool["saintsdragons:breath_poison"],
+                Value::Byte(i8::from(mode))
+            );
+            assert!(!fields("ignivorus", x).contains_key("saintsdragons:breath_energy"));
+        }
+    }
+
+    #[test]
+    fn only_living_linked_adult_raevyx_forwards_native_float_and_keeps_old_flag() {
+        let link = RigLink {
+            owner: 7,
+            mount: 7,
+            sneak_descends: false,
+            dying: false,
+            pitch_key: None,
+            dive_hold: None,
+            bank: None,
+            beaming: true,
+            meters: None,
+            beam_energy: RiderBeamEnergy::observed(Some(44), Some(44), 0.375),
+        };
+        let actual = fields("raevyx", link);
+        assert_eq!(actual["saintsdragons:beam_energy"], Value::Float(0.375));
+        assert_eq!(actual["saintsdragons:melee_secondary"], Value::Byte(0));
+        assert_eq!(actual["moddedmc:rig_beaming"], Value::Byte(1));
+        for (species, link) in [
+            (
+                "raevyx",
+                RigLink {
+                    beam_energy: None,
+                    ..link
+                },
+            ),
+            ("raevyx", RigLink { mount: -1, ..link }),
+            ("raevyx", RigLink { mount: 19, ..link }),
+            (
+                "raevyx",
+                RigLink {
+                    dying: true,
+                    ..link
+                },
+            ),
+            ("baby_raevyx", link),
+            ("cindervane", link),
+        ] {
+            assert!(!fields(species, link).contains_key("saintsdragons:beam_energy"));
+        }
+    }
 }

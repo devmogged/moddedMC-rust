@@ -41,7 +41,9 @@ pub fn register(items: Items, registry: &mut Registry<'_>) -> Result<(), Registr
             registry,
             &Item {
                 id,
-                model: if id == ARC {
+                // The atlas exists only in the original-assets pack. Native-only
+                // builds use the same carrier as the other transient displays.
+                model: if id == ARC && cfg!(feature = "original-assets") {
                     "saintsdragons:item/vfx_textures"
                 } else {
                     "minecraft:item/paper"

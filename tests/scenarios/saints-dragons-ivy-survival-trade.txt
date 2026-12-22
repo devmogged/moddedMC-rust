@@ -1,0 +1,95 @@
+# Pinned 0.9.88 ivy_trades/default.json (SHA-256 40cf8580698f4a4ff9d8bc596783e811097ba807a8ca9911139ac8af56533d6d):
+# default offer: 4 eggs + 4 salmon -> 6 hearty dragon meals. The operator supplies the input items;
+# the Survival player takes the result through Ivy's merchant screen, never through /give.
+# Withhold one salmon first: the result must stay empty and neither input may be consumed.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 80 \[bot\] joined as tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1038 1038
+await-cmd 85 ^Test passed && execute if loaded 1025 223 1025 if loaded 1038 232 1038
+cmd fill 1024 223 1024 1038 223 1038 minecraft:stone
+await 25 Successfully filled|No blocks were filled
+cmd fill 1024 224 1024 1038 232 1038 minecraft:air
+await 25 Successfully filled|No blocks were filled
+cmd tp tester 1026.5 224 1027.5 0 0
+await 30 \[bot\] teleported to .*1026\.5.*224.*1027\.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with saintsdragons:ivy_the_merchant_spawn_egg
+await-cmd 25 Found 1 matching item && clear tester saintsdragons:ivy_the_merchant_spawn_egg 0
+bot use 1027 223 1026 up
+await-cmd 25 ^Test passed && execute if entity @e[type=saintsdragons:ivy_oleander,limit=1]
+cmd data merge entity @e[type=saintsdragons:ivy_oleander,limit=1] {NoAI:1b,Tags:["ivy_probe"]}
+cmd item replace entity tester hotbar.0 with minecraft:air
+cmd item replace entity tester hotbar.1 with minecraft:egg 4
+cmd item replace entity tester hotbar.2 with minecraft:salmon 3
+cmd item replace entity tester hotbar.3 with minecraft:salmon 1
+bot expect entity-within 25 minecraft:villager near 1027.5 224 1026.5 within 2 count 1
+await 25 \[bot\] expect entity ok minecraft:villager
+bot use-entity villager 1027.5 224 1026.5 main
+await 30 \[bot\] dialog: .*Ivy the Merchant
+bot click saintsdragons:ivy/1/2
+await 25 \[bot\] dialog: .*Ivy the Merchant
+bot click saintsdragons:ivy/2/1
+await 25 \[bot\] dialog: .*Ivy the Merchant
+bot click saintsdragons:ivy/3/0
+wait 1
+bot expect inventory-within 15 menu 39
+await 20 expect inventory ok menu 39
+bot expect inventory-within 15 slot 31 minecraft:egg 4
+await 15 expect inventory ok slot 31 egg 4
+bot inventory-click 31 left
+bot expect inventory-within 15 cursor minecraft:egg 4
+await 20 expect inventory ok cursor egg 4
+bot inventory-click 0 left
+bot expect inventory-within 15 slot 0 minecraft:egg 4
+await 15 expect inventory ok slot 0 egg 4
+bot expect inventory-within 15 slot 2 minecraft:air 0
+await 15 expect inventory ok slot 2 air 0
+bot inventory-click 2 left
+bot expect inventory-within 15 cursor minecraft:air 0
+await 15 expect inventory ok cursor air 0
+bot expect inventory-within 15 slot 32 minecraft:salmon 3
+await 15 expect inventory ok slot 32 salmon 3
+bot inventory-click 32 left
+bot expect inventory-within 15 cursor minecraft:salmon 3
+await 20 expect inventory ok cursor salmon 3
+bot inventory-click 1 left
+bot expect inventory-within 15 slot 1 minecraft:salmon 3
+await 20 expect inventory ok slot 1 salmon 3
+bot expect inventory-within 15 slot 2 minecraft:air 0
+await 20 expect inventory ok slot 2 air 0
+bot inventory-click 2 left
+bot expect inventory-within 15 cursor minecraft:air 0
+await 20 expect inventory ok cursor air 0
+bot expect inventory-within 15 slot 0 minecraft:egg 4
+await 20 expect inventory ok slot 0 egg 4
+bot expect inventory-within 15 slot 33 minecraft:salmon 1
+await 20 expect inventory ok slot 33 salmon 1
+bot inventory-click 33 left
+bot expect inventory-within 15 cursor minecraft:salmon 1
+await 20 expect inventory ok cursor salmon 1
+bot inventory-click 1 left
+bot expect inventory-within 15 slot 2 saintsdragons:hearty_dragon_meal 6
+await 20 expect inventory ok slot 2 saintsdragons:hearty_dragon_meal 6
+bot inventory-click 2 left
+bot expect inventory-within 15 cursor saintsdragons:hearty_dragon_meal 6
+await 20 expect inventory ok cursor saintsdragons:hearty_dragon_meal 6
+bot inventory-click 31 left
+bot expect inventory-within 15 slot 31 saintsdragons:hearty_dragon_meal 6
+await 20 expect inventory ok slot 31 saintsdragons:hearty_dragon_meal 6
+bot inventory-close
+await-cmd 20 Found 6 matching item && clear tester saintsdragons:hearty_dragon_meal 0
+await-cmd 20 No items were found && clear tester minecraft:egg 0
+await-cmd 20 No items were found && clear tester minecraft:salmon 0
+bot quit
+stop
+start
+botstart tester
+await 80 \[bot\] joined as tester
+await-cmd 20 Found 6 matching item && clear tester saintsdragons:hearty_dragon_meal 0
+await-cmd 20 No items were found && clear tester minecraft:egg 0
+await-cmd 20 No items were found && clear tester minecraft:salmon 0
+bot quit
+stop

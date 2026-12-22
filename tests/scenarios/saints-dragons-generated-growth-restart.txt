@@ -1,0 +1,142 @@
+# Native family spawn callback creates each child; one saved pending birth is seeded per mother.
+# Only the subject’s remaining timer is shortened (600 ticks). The untreated juvenile from
+# a different mother is never aged, fed, or stunted. No random-spawn odds or full wait claim.
+# -Seed 7526
+# Uses the existing family_witness datapack. Timing is in active server ticks, not wall time.
+mods target/mods/saints-dragons.mmc
+datapack tests/fixtures/saints-family-variant family_variant
+start
+botstart growthproof
+await 90 \[bot\] joined as growthproof
+cmd gamemode creative growthproof
+cmd gamerule minecraft:spawn_mobs false
+cmd tp growthproof 1051.5 130 1051.5
+await 15 Teleported growthproof
+cmd forceload add 1040 1040 1055 1055
+await-cmd 90 ^Test passed && execute if loaded 1042 125 1042 if loaded 1054 134 1054
+cmd fill 1041 125 1041 1054 138 1054 minecraft:glass hollow
+await 15 Successfully filled|No blocks were filled
+cmd fill 1042 125 1042 1053 125 1053 minecraft:stone
+await 15 Successfully filled|No blocks were filled
+cmd tick freeze
+await 15 frozen|froze
+cmd saintsdragons spawn cindervane 1046 126 1046
+await 15 saintsdragons:cindervane: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1046,y=126,z=1046,distance=..4,sort=nearest,limit=1] add mother1
+await 15 Added tag
+cmd data merge entity @e[tag=mother1,limit=1] {PersistenceRequired:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b},"saintsdragons:family_spawn":{count:1}}}
+await 15 Modified entity data
+cmd tick unfreeze
+await 15 normal|unfrozen
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother1,limit=1] unless data entity @e[tag=mother1,limit=1] data."saintsdragons:family_spawn"
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother1,limit=1] add subject
+await 15 Added tag
+await-cmd 15 ^Test passed && execute if data entity @e[tag=subject,limit=1] data."saintsdragons:parent".uuid if data entity @e[tag=subject,limit=1] data."saintsdragons:growth".remaining
+cmd tick freeze
+await 15 frozen|froze
+cmd saintsdragons spawn cindervane 1050 126 1046
+await 15 saintsdragons:cindervane: spawned
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother1,tag=!subject,x=1050,y=126,z=1046,distance=..4,sort=nearest,limit=1] add mother2
+await 15 Added tag
+cmd data merge entity @e[tag=mother2,limit=1] {PersistenceRequired:1b,data:{"saintsdragons:appearance":{female:1b,variant:0b},"saintsdragons:family_spawn":{count:1}}}
+await 15 Modified entity data
+cmd tick unfreeze
+await 15 normal|unfrozen
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother1,tag=!subject,tag=!mother2,limit=1] unless data entity @e[tag=mother2,limit=1] data."saintsdragons:family_spawn"
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},tag=!mother1,tag=!subject,tag=!mother2,limit=1] add control
+await 15 Added tag
+await-cmd 15 ^Test passed && execute if data entity @e[tag=control,limit=1] data."saintsdragons:parent".uuid if data entity @e[tag=control,limit=1] data."saintsdragons:growth".remaining
+cmd setvariant @e[tag=subject,limit=1] family_witness
+await 15 Updated Cindervane
+cmd tick freeze
+await 15 frozen|froze
+# A normal Ravager is not a Cindervane: its vanilla attribute set must stay untouched.
+cmd summon minecraft:ravager 1044 126 1051 {Tags:["vanillacarrier"],PersistenceRequired:1b,NoAI:1b}
+await-cmd 15 ^Test passed && execute if entity @e[type=minecraft:ravager,tag=vanillacarrier,limit=1]
+# The second adult has an operator-set nondefault base and a permanent modifier.
+# Re-registering default species values on every tick would erase this control.
+cmd attribute @e[tag=mother2,limit=1] minecraft:flying_speed base set 0.75
+cmd attribute @e[tag=mother2,limit=1] minecraft:flying_speed modifier add qa:growth_witness 0.125 add_value
+cmd setblock 1043 125 1043 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:paper",count:1,components:{"minecraft:custom_data":{growth_check:1b}}}]}
+await 15 Changed the block|Set the block|Successfully set
+cmd data modify block 1043 125 1043 Items[0].components."minecraft:custom_data".mother1 set from entity @e[tag=mother1,limit=1] UUID
+await 15 Modified block data
+cmd data modify block 1043 125 1043 Items[0].components."minecraft:custom_data".subject set from entity @e[tag=subject,limit=1] UUID
+await 15 Modified block data
+cmd data modify block 1043 125 1043 Items[0].components."minecraft:custom_data".mother2 set from entity @e[tag=mother2,limit=1] UUID
+await 15 Modified block data
+cmd data modify block 1043 125 1043 Items[0].components."minecraft:custom_data".control set from entity @e[tag=control,limit=1] UUID
+await 15 Modified block data
+steps saints-generated-growth-identities
+await-cmd 15 ^Test passed && execute if entity @e[tag=subject,nbt={data:{"saintsdragons:appearance":{custom_variant:"qa:family_witness"}}}]
+await-cmd 15 following entity data: 2[0-9]{4}$ && data get entity @e[tag=control,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 (?:^| )40(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )0\.50*$ && attribute @e[tag=control,limit=1] minecraft:scale base get
+await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:flying_speed base get
+await-cmd 15 (?:^| )40(?:\.0+)?$ && attribute @e[tag=subject,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )0\.50*$ && attribute @e[tag=subject,limit=1] minecraft:scale base get
+await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=subject,limit=1] minecraft:flying_speed base get
+steps saints-generated-growth-controls
+cmd data modify entity @e[tag=subject,limit=1] data."saintsdragons:growth".remaining set value 600
+await 15 Modified entity data
+await-cmd 15 following entity data: 600$ && data get entity @e[tag=subject,limit=1] data."saintsdragons:growth".remaining
+bot quit
+stop
+start
+botstart growthproof
+await 90 \[bot\] joined as growthproof
+cmd gamemode creative growthproof
+cmd gamerule minecraft:spawn_mobs false
+cmd tp growthproof 1051.5 130 1051.5
+await 15 Teleported growthproof
+cmd forceload add 1040 1040 1055 1055
+await-cmd 90 ^Test passed && execute if loaded 1042 125 1042 if loaded 1054 134 1054
+cmd tick freeze
+await 15 frozen|froze
+steps saints-generated-growth-identities
+await-cmd 15 ^Test passed && execute if entity @e[tag=subject,nbt={data:{"saintsdragons:appearance":{custom_variant:"qa:family_witness"}}}]
+await-cmd 15 following entity data: 2[0-9]{4}$ && data get entity @e[tag=control,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 (?:^| )40(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )0\.50*$ && attribute @e[tag=control,limit=1] minecraft:scale base get
+await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:flying_speed base get
+await-cmd 15 following entity data: (?:[1-9][0-9]?|[1-5][0-9]{2}|600)$ && data get entity @e[tag=subject,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 (?:^| )40(?:\.0+)?$ && attribute @e[tag=subject,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )0\.50*$ && attribute @e[tag=subject,limit=1] minecraft:scale base get
+cmd tick unfreeze
+await 15 normal|unfrozen
+await-cmd 65 ^Test passed && execute if entity @e[tag=subject,limit=1] unless data entity @e[tag=subject,limit=1] data."saintsdragons:growth"
+await-cmd 15 (?:^| )80(?:\.0+)?$ && attribute @e[tag=subject,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )1(?:\.0+)?$ && attribute @e[tag=subject,limit=1] minecraft:scale base get
+await-cmd 15 (?:^| )0\.60*$ && attribute @e[tag=subject,limit=1] minecraft:flying_speed base get
+await-cmd 15 ^Test passed && execute if entity @e[tag=subject,nbt={data:{"saintsdragons:appearance":{custom_variant:"qa:family_witness"}}}]
+await-cmd 15 following entity data: 2[0-9]{4}$ && data get entity @e[tag=control,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 (?:^| )40(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )0\.50*$ && attribute @e[tag=control,limit=1] minecraft:scale base get
+await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:flying_speed base get
+steps saints-generated-growth-identities
+steps saints-generated-growth-controls
+bot quit
+stop
+start
+botstart growthproof
+await 90 \[bot\] joined as growthproof
+cmd gamemode creative growthproof
+cmd gamerule minecraft:spawn_mobs false
+cmd tp growthproof 1051.5 130 1051.5
+await 15 Teleported growthproof
+cmd forceload add 1040 1040 1055 1055
+await-cmd 90 ^Test passed && execute if loaded 1042 125 1042 if loaded 1054 134 1054
+await-cmd 65 ^Test passed && execute if entity @e[tag=subject,limit=1] unless data entity @e[tag=subject,limit=1] data."saintsdragons:growth"
+await-cmd 15 (?:^| )80(?:\.0+)?$ && attribute @e[tag=subject,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )1(?:\.0+)?$ && attribute @e[tag=subject,limit=1] minecraft:scale base get
+await-cmd 15 (?:^| )0\.60*$ && attribute @e[tag=subject,limit=1] minecraft:flying_speed base get
+await-cmd 15 following entity data: 2[0-9]{4}$ && data get entity @e[tag=control,limit=1] data."saintsdragons:growth".remaining
+await-cmd 15 (?:^| )40(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:max_health base get
+await-cmd 15 (?:^| )0\.50*$ && attribute @e[tag=control,limit=1] minecraft:scale base get
+await-cmd 15 (?:^| )0(?:\.0+)?$ && attribute @e[tag=control,limit=1] minecraft:flying_speed base get
+await-cmd 15 ^Test passed && execute if entity @e[tag=subject,nbt={data:{"saintsdragons:appearance":{custom_variant:"qa:family_witness"}}}]
+steps saints-generated-growth-identities
+steps saints-generated-growth-controls
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error

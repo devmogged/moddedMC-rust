@@ -1,0 +1,49 @@
+# Saint's Dragons 0.9.88 (4LGtJIwV, Fabric). The release serializes
+# FeedingCooldownTicks on each of these classes. Use the InteractionHandler
+# constants rather than mapping animation lengths onto gameplay timers.
+name = "saints-dragons-feeding-restart"
+mod = "saints-dragons"
+carrier = "minecraft:ravager"
+tame = "saintsdragons:creative_dragon_tame_meal"
+ack = "Dragon tamed"
+
+# IgnivorusInteractionHandler.handleFeeding sets 23 for a tame adult.
+[[case]]
+kind = "saintsdragons:ignivorus"
+input = "minecraft:beef"
+counter = "saintsdragons:ignivorus_feeding"
+ticks = 23
+refusal = "Ignivorus is still chewing"
+state = "saintsdragons:hunger"
+field = "Hunger"
+before = 40
+after = 50
+
+# Atroxiia.EAT_ANIMATION_TICKS is 40, despite the longer art clip.
+[[case]]
+kind = "saintsdragons:atroxiia"
+# Main-hand use on an unsaddled adult is intercepted by the saddle helper.
+hand = "off"
+input = "minecraft:salmon"
+counter = "saintsdragons:atroxiia_feeding"
+ticks = 40
+refusal = "Atroxiia is still eating"
+state = "saintsdragons:hunger"
+field = "Hunger"
+before = 40
+after = 50
+
+# StegonautInteractionHandler.tryHandleGrowthStuntingFood passes 44.
+# A repeat hits the permanent stunting guard first. Verify the saved timer
+# independently; ordinary Stegonaut feeding does not share this lockout.
+[[case]]
+kind = "saintsdragons:stegonaut"
+input = "saintsdragons:raw_moop"
+counter = "saintsdragons:stegonaut_feeding"
+ticks = 44
+refusal = "Stegonaut is not growing anymore"
+state = "saintsdragons:growth"
+field = "stunted"
+before = false
+after = true
+seed = { field = "remaining", value = 20000 }

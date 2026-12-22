@@ -162,7 +162,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:block_selection_shape](#block-selection-boxes-moddedmcblock_selection_shape-v1) | v1 | `read` |
 | [moddedmc:block_state_properties](#block-state-properties-moddedmcblock_state_properties-v1) | v1 | `read` |
 | [moddedmc:block_ticks](#scheduled-native-block-ticks-moddedmcblock_ticks-v1) | v1 | `register`, `schedule`, `register_neighbor`, `schedule_with_priority` |
-| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell`, `entity_ticking`, `state_light_emission` |
+| `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell`, `entity_ticking`, `state_light_emission`, `in_seeded_biome` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1, v2 | `vanilla_result` |
 | [moddedmc:carried_item_ticks](#carried-item-ticks-moddedmccarried_item_ticks-v1) | v1 | `register` |
@@ -2116,6 +2116,16 @@ removals on the Java wire stack. Explicit per-stack changes still take
 precedence. Item model removal is rejected. Use
 `items::require_defaults_with_removals()` to require this extension;
 the original add-item and block-default entries retain their behavior.
+
+Use the optional, size-gated `items::require_fixed_potion_finish()` to mark
+a staged consumable with registered potion contents. At the end of a
+completed in-hand drink, the host applies the registered non-food effects,
+including the item's potion contents, instead of per-stack effect overrides.
+Hunger and inventory handling still use the actual stack. Releasing early,
+replacing the drinking stack, or breaking a block does not count as a drink.
+A successful finish counts once. Unmarked items keep their existing behavior.
+On older hosts the extension is unavailable; mods that treat it as optional
+retain the host's ordinary per-stack effects and use-statistic behavior.
 
 Registered custom status effects can be declared in the native
 `minecraft:consumable` component's `on_consume_effects` list. An `apply_effects`
@@ -9586,13 +9596,16 @@ an empty large ID. Call `Tracks::require_bogey_sizes` before use.
 Request `interaction::require_mob_containers()` during initialization.
 
 - `capture` uses the physical hand from a live mob interaction. The encoder
-  receives the checkpointed root without passengers. It must only inspect
-  those bytes and return one filled item or decline. A single container
+  receives the checkpointed root without passengers. The SDK accepts a
+  synchronous closure so it can preserve the clicked item's own components.
+  Only transform these inputs into one filled item or decline; never call
+  the host from inside the encoder. A single container
   becomes the filled item in place. A stack loses one container and the
   player receives the filled item in inventory or as an overflow drop.
   Creative players also spend one container. The mob removal and all outputs
   share a journal entry.
-- `release` uses the physical hand from a block interaction. Supply a mob
+- `release` uses the physical hand from a block interaction or ordinary
+  item use (SDK: `release_in_air`). Supply a mob
   identifier, the saved root, a loaded destination and one serialized empty
   container. Empty root bytes request a fresh vanilla mob. Survival returns
   the empty container in place. Creative keeps the filled container and
@@ -9600,6 +9613,14 @@ Request `interaction::require_mob_containers()` during initialization.
   collisions, passengers and duplicate identities before publication.
   The SDK returns the physical hand for follow-up effects on success.
   The ABI result is 1 for main hand, 0 for offhand and -1 on failure.
+- The optional `release_single_use` tail is for identity-bearing items such
+  as bound pets. Request `interaction::require_single_use_mob_containers()`
+  to select it for both `release` and `release_in_air`. A nonempty saved root
+  with its original, valid UUID is required. The host journals the restored
+  actor and the supplied empty container together in every game mode,
+  including Creative. A failed restore leaves the hand unchanged. Old hosts
+  lack this tail (byte 24 on 64-bit); detection fails before any item is edited.
+  The ordinary `require_mob_containers()` keeps the original behavior.
 
 Both operations require player saves. On success return `UseResult::Consume`
 and leave the hand alone. On failure neither participant changes. The mod
@@ -10178,3 +10199,7 @@ rolls, tool capture hooks, XP-bearing blocks and unsupported edits refuse
 without publishing loot or charging the dig. On success the normal player
 mining path still owns tool wear and statistics. This does not put player
 statistics or post-break tool wear in the structural receipt.
+
+### Loaded biome queries
+
+`BlockWorldV1.in_biome` reads the raw quart palette. Use it when preserving or rewriting stored biome cells. The optional append-only `in_seeded_biome` reads the biome vanilla selects for a block; it never generates or loads neighboring chunks and returns -1 if either the origin or chosen sample is unavailable. The SDK's `World::in_seeded_biome_or_raw` retains raw sampling on old hosts only, not on unloaded samples of a new host. Both operations accept the same identifiers, tags and selector alternatives.

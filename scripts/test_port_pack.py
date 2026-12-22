@@ -1,8 +1,10 @@
 """Joint native trials with independent release archives."""
 
+import hashlib
 import json
 import tempfile
 import unittest
+import warnings
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -193,6 +195,39 @@ class PackTest(unittest.TestCase):
             port_catalog.entries({self.root / port / path: b"[]" for port in ("one", "two")}, {})
         with self.assertRaisesRegex(ValueError, "4096"):
             port_catalog.entries({self.root / path: json.dumps(list(range(4097))).encode()}, {})
+
+    def test_headless_catalog_matches_both_registry_and_player_stack(self):
+        package = self.root / "two-items.mmc"
+        member = "assets/demo/moddedmc/creative.json"
+
+        def pack(value, duplicate_member=False):
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr(member, json.dumps(value))
+                if duplicate_member:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", UserWarning)
+                        archive.writestr(member, "[]")
+            return hashlib.sha256(package.read_bytes()).hexdigest()
+
+        digest = pack(["b", "group/a.b"])
+        body = port_catalog.registration_scenario(package, digest, "demo").decode()
+        self.assertEqual(body.count("bot expect inventory-within 15 slot 36"), 2)
+        self.assertLess(body.index("with demo:b"), body.index("with demo:group/a.b"))
+        self.assertIn("clear tabqa demo:group/a.b 0", body)
+        self.assertIn(r"expect inventory ok slot 36 demo:group/a\.b 1", body)
+        self.assertIn("mods target/mods/two-items.mmc", body)
+        for sha, ns, why in [("0" * 64, "demo", "differs"), ("00", "demo", "complete"),
+                             (digest, "missing", "one bounded"), (digest, "minecraft", "namespace")]:
+            with self.subTest(why=why), self.assertRaisesRegex(ValueError, why):
+                port_catalog.registration_scenario(package, sha, ns)
+        for value, why in [([], "4096"), (["a"] * 4097, "4096"), (["a", "a"], "duplicate Creative"),
+                           ([{"item": "a", "components": {}}], "separate fixture"),
+                           (["a/../b"], "plain item"), (["a b"], "plain item")]:
+            with self.subTest(value=str(value)[:12]), self.assertRaisesRegex(ValueError, why):
+                port_catalog.registration_scenario(package, pack(value), "demo")
+        for value, duplicate in [(["a"], True), (["a" * (512 * 1024)], False)]:
+            with self.assertRaisesRegex(ValueError, "one bounded"):
+                port_catalog.registration_scenario(package, pack(value, duplicate), "demo")
 
     def test_use_the_final_server_pack_to_select_client_blocks(self):
         cache = self.root / "cache/moddedmc"

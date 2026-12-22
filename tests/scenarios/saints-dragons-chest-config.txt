@@ -1,0 +1,117 @@
+# 0.9.88 same-ID dragon_chest_loot datapack precedence; item evidence comes only from player-opened vanilla chests.
+# Fixed seed 1 yields fragments in the unmodified native table; do not infer Java RNG parity.
+mods target/mods/saints-dragons.mmc
+start
+await 45 moddedmc: loaded saints-dragons
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1025 198 1025
+botstart finder
+await 35 \[bot\] joined as finder
+cmd gamemode survival finder
+cmd fill 1024 198 1024 1039 198 1032 minecraft:stone
+cmd fill 1024 199 1024 1039 203 1032 minecraft:air
+cmd tp finder 1025.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1025\.5d$ && data get entity finder Pos[0]
+cmd setblock 1025 199 1025 minecraft:chest{LootTable:"minecraft:chests/bastion_treasure",LootTableSeed:1L}
+await-cmd 12 "minecraft:chests/bastion_treasure"$ && data get block 1025 199 1025 LootTable
+bot use 1025 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 12 ^Test passed$ && execute unless data block 1025 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1025 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1025 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}] unless data block 1025 199 1025 Items[{id:"saintsdragons:dragon_seal_stone"}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+stop
+datapack tests/scenarios/saints-dragons-fixtures/chest-progression chest_progression
+start
+await 45 moddedmc: loaded saints-dragons
+botstart finder
+await 30 \[bot\] joined as finder
+cmd tp finder 1029.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1029\.5d$ && data get entity finder Pos[0]
+cmd setblock 1029 199 1025 minecraft:chest{LootTable:"minecraft:chests/bastion_treasure",LootTableSeed:1L}
+await-cmd 12 "minecraft:chests/bastion_treasure"$ && data get block 1029 199 1025 LootTable
+bot use 1029 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 12 ^Test passed$ && execute unless data block 1029 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1029 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1029 199 1025 Items[{id:"saintsdragons:dragon_seal_stone"}] unless data block 1029 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp finder 1025.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1025\.5d$ && data get entity finder Pos[0]
+bot use 1025 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 12 ^Test passed$ && execute unless data block 1025 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1025 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1025 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}] unless data block 1025 199 1025 Items[{id:"saintsdragons:dragon_seal_stone"}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd datapack disable "file/chest_progression"
+await 20 Disabling data pack \[file/chest_progression\]
+cmd tp finder 1033.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1033\.5d$ && data get entity finder Pos[0]
+cmd setblock 1033 199 1025 minecraft:chest{LootTable:"minecraft:chests/bastion_treasure",LootTableSeed:1L}
+await-cmd 12 "minecraft:chests/bastion_treasure"$ && data get block 1033 199 1025 LootTable
+bot use 1033 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 12 ^Test passed$ && execute unless data block 1033 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1033 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1033 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}] unless data block 1033 199 1025 Items[{id:"saintsdragons:dragon_seal_stone"}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp finder 1029.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1029\.5d$ && data get entity finder Pos[0]
+bot use 1029 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 12 ^Test passed$ && execute unless data block 1029 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1029 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1029 199 1025 Items[{id:"saintsdragons:dragon_seal_stone"}] unless data block 1029 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# A clean reboot preserves both the disabled selection and already materialized loot.
+bot quit
+stop
+start
+await 45 moddedmc: loaded saints-dragons
+botstart finder
+await 35 \[bot\] joined as finder
+cmd tp finder 1035.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1035\.5d$ && data get entity finder Pos[0]
+cmd setblock 1035 199 1025 minecraft:chest{LootTable:"minecraft:chests/bastion_treasure",LootTableSeed:1L}
+await-cmd 12 "minecraft:chests/bastion_treasure"$ && data get block 1035 199 1025 LootTable
+bot use 1035 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 12 ^Test passed$ && execute unless data block 1035 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1035 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1035 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}] unless data block 1035 199 1025 Items[{id:"saintsdragons:dragon_seal_stone"}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd tp finder 1029.5 199 1027.5 180 0
+await-cmd 15 following entity data: 1029\.5d$ && data get entity finder Pos[0]
+bot use 1029 199 1025 south
+bot expect inventory-within 12 menu 63
+await 18 \[bot\] expect inventory ok menu 63
+await-cmd 12 ^Test passed$ && execute unless data block 1029 199 1025 LootTable
+await-cmd 12 block data: \[.*id: "minecraft: && data get block 1029 199 1025 Items
+await-cmd 12 ^Test passed$ && execute if data block 1029 199 1025 Items[{id:"saintsdragons:dragon_seal_stone"}] unless data block 1029 199 1025 Items[{id:"saintsdragons:ancient_dragonite_fragment"}]
+# Inspect the exact landed three-count replacement pool before removing it via normal GUI clicks.
+await-cmd 12 ^Test passed$ && execute if data block 1029 199 1025 Items[{Slot:4b,id:"saintsdragons:dragon_seal_stone",count:2}] if data block 1029 199 1025 Items[{Slot:6b,id:"saintsdragons:dragon_seal_stone",count:1}]
+bot inventory-click 4 shift-left
+bot inventory-click 6 shift-left
+await-cmd 12 Found 3 matching item && clear finder saintsdragons:dragon_seal_stone 0
+await-cmd 12 ^Test passed$ && execute unless data block 1029 199 1025 Items[{id:"saintsdragons:dragon_seal_stone"}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

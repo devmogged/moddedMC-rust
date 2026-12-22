@@ -2387,13 +2387,14 @@ pub fn restore_from_container(
     kind: &str,
     saved: &[u8],
     at: [f64; 3],
+    copy_in_creative: bool,
 ) -> bool {
     let (Ok(_lock), Some(carrier)) = (TRANSFER.try_lock(), snapshot_carrier(kind)) else {
         return false;
     };
     let world = player.world();
     let mode = RestoreMode::Container {
-        creative: player.is_creative(),
+        creative: copy_in_creative,
     };
     let Some((mob, _)) = prepare_mob_restore(&world, kind, carrier, saved, at, mode) else {
         return false;
@@ -3476,6 +3477,24 @@ fn apply_geometry(entity: &pumpkin_core::entity::Entity, geometry: &Geometry) {
             .map(|block| block.id.as_u16()),
     );
     entity.set_native_dimensions(geometry.dimensions);
+}
+
+/// Restore only slots declared by this exact logical type. Never overwrite an
+/// existing instance: vanilla hydration owns the saved base and modifiers.
+pub fn prepare_attributes(living: &pumpkin_core::entity::living::LivingEntity, kind: &str) {
+    let types = types();
+    let Some(registration) = types.get(kind) else {
+        return;
+    };
+    if registration.attributes.is_empty() || living.entity.entity_type != registration.carrier {
+        return;
+    }
+    let mut attributes = living.attributes.write_ignore_poison();
+    for (attribute, base) in &registration.attributes {
+        attributes
+            .entry(attribute.id)
+            .or_insert_with(|| pumpkin_core::entity::attributes::AttributeInstance::new(*base));
+    }
 }
 
 pub fn restore_geometry(entity: &pumpkin_core::entity::Entity, kind: &str) {

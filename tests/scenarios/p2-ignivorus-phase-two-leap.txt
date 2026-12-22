@@ -1,0 +1,49 @@
+# Saint's Dragons 0.9.88 Ignivorus: the same mounted forward binds bulldoze in phase one and leap in phase two.
+# Actual client actions, world-space rise/travel/landing and attributed impact; no graphical or key-mapping claim.
+mods target/mods/saints-dragons.mmc
+start
+steps saints-ignivorus-bulldoze-setup
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1008 1032 1040 1088
+await-cmd 60 ^Test passed && execute if loaded 1008 99 1088 if loaded 1040 99 1088 if loaded 1040 99 1056
+cmd fill 1013 99 1042 1037 99 1086 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1014 100 1028 1036 122 1079 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tick sprint 32t
+await 60 commands.tick.sprint.report
+# A genuinely mounted, grounded dragon cannot enter phase two while bulldozing.
+bot action moddedmc:double_tap/back pressed
+bot action moddedmc:double_tap/back released
+await 8 \[bot\] did: action moddedmc:double_tap/back released
+await-cmd 8 ^Test passed && execute if data entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat"{phase_two:0b,bulldoze:1b}
+bot action moddedmc:double_tap/forward pressed
+bot action moddedmc:double_tap/forward released
+await-cmd 10 has the following entity data: 0b$ && data get entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat".bulldoze
+cmd tick sprint 32t
+await 60 commands.tick.sprint.report
+bot action moddedmc:double_tap/back pressed
+bot action moddedmc:double_tap/back released
+await-cmd 12 ^Test passed && execute if data entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat"{phase_two:1b,bulldoze:0b}
+cmd tick sprint 20t
+await 60 commands.tick.sprint.report
+bot input none
+bot look 0 0
+cmd summon minecraft:pig 1025.5 100 1066.5 {NoAI:1b,Silent:1b,Health:100.0f,attributes:[{id:"minecraft:max_health",base:100.0d}],Tags:["leap_landing"]}
+await 10 Summoned new Pig
+cmd summon minecraft:pig 1033.5 100 1016.5 {NoAI:1b,Silent:1b,Health:100.0f,attributes:[{id:"minecraft:max_health",base:100.0d}],Tags:["leap_launch_control"]}
+await 10 Summoned new Pig
+cmd summon minecraft:villager 1020.5 100 1066.5 {NoAI:1b,Silent:1b,Tags:["leap_ally"]}
+await 10 Summoned new Villager
+await-cmd 10 ^Test passed && execute as tester on vehicle if entity @s[tag=q_ignivorus] if entity @e[tag=leap_landing,nbt={Health:100.0f}] if entity @e[tag=leap_ally,nbt={Health:20.0f}] if entity @e[tag=leap_launch_control,nbt={Health:100.0f}]
+bot action moddedmc:double_tap/forward pressed
+bot action moddedmc:double_tap/forward released
+await-cmd 5 has the following entity data: "Leap" && data get entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat".attack
+# More height than the grounded 6.2-block body can reach, after real forward travel.
+await-cmd 12 ^Test passed && execute if entity @e[tag=q_ignivorus,x=1016,y=109,z=1036,dx=19,dy=14,dz=44] if entity @e[tag=leap_landing,nbt={Health:100.0f}]
+await-cmd 20 ^Test passed && execute if entity @e[tag=leap_landing,nbt={Health:50.0f}] if entity @e[tag=leap_launch_control,nbt={Health:100.0f}] if entity @e[tag=leap_ally,nbt={Health:20.0f}]
+cmd execute as @e[tag=leap_landing,limit=1] on attacker if entity @s[tag=q_ignivorus]
+await 8 ^Test passed
+await-cmd 12 ^Test passed && execute as tester on vehicle if entity @s[tag=q_ignivorus,x=1014,y=99,z=1056,dx=24,dy=3,dz=24,nbt={OnGround:1b}] if data entity @s data."saintsdragons:ignivorus_combat"{phase_two:1b,bulldoze:0b}
+bot quit
+stop

@@ -346,7 +346,7 @@
       {"x": 118, "y": 61, "u": 245, "v": 92, "width": 5, "height": 40, "fill": "bar", "visibleWhen": "processing"}
     ],
     "buttons": [
-      {"slot": 15, "x": 145, "y": 99, "u": 232, "v": 0, "hoverV": 14, "pressedV": 28, "width": 24, "height": 14, "enabledWhen": "can_start", "label": "Crucible control"}
+      {"slot": 15, "x": 145, "y": 99, "u": 232, "v": 0, "hoverV": 14, "pressedV": 28, "width": 24, "height": 14, "enabledWhen": "can_start", "cursorWhen": "cursor_start", "label": "Crucible control", "labelKey": "gui.saintsdragons.draconic_crucible.button"}
     ],
     "labels": []
   },

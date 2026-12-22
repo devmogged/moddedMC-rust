@@ -1,8 +1,8 @@
 # Tamed Varasuchus can mount without a saddle and dash using the companion
 # action protocol. Physical key detection still needs a real client.
-# Additional checks to run manually:
-# R hold (17 ticks) then nearby mob attack: zero damage, parry sweep;
-# early R release: no parry. H shifts phase; R barrage; G claw or tail;
+# p2-varasuchus-rider-tailguard.txt uses two real clients for phase-one
+# guard, early release, the mounted parry sweep and cooldown.
+# Additional manual checks: H shifts phase; R barrage; G claw or tail;
 # X switches bite/horn; attack key requires companion attack dispatch.
 mods target\mods\saints-dragons-roosts\saints-dragons.mmc
 start

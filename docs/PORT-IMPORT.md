@@ -1182,6 +1182,18 @@ Review the first output before adoption. The lock covers the Rust registrations,
 
 Call `release_triggers::register` during registration. The stat ID doubles as its local trigger ID. The port still decides when to call `fire_criterion_trigger` or increment and fire a stat. [Blaze progression](../mods/create-enchantment-industry/src/blaze_progress.rs) credits the placer after the machine commits. Test the boundary [before completion and after restart](../tests/scenarios/cei-blaze-owner.txt) and distinguish [failed work](../tests/scenarios/cei-machine-lightning-failure.txt) from success.
 
+### Check the final package's advancement definitions
+
+Compare a pinned original JAR with the actual packed `.mmc`, not just its source directory:
+
+```sh
+python scripts/port_advancement_archive_check.py \
+  --source original.jar --source-sha256 "$ORIGINAL_SHA256" \
+  --package port.mmc --package-sha256 "$PACKAGE_SHA256" --namespace example
+```
+
+Use independently recorded SHA-256 digests. The command reports missing, extra and changed definitions and exits nonzero on any difference. It accepts the legacy/modern icon key and a redundant equal recipe alias; it does not ignore changed criteria, rewards or requirements. Matching definitions do not prove the server awards them on the correct player action. Use a real trigger and negative control for that.
+
 ## Keep a verified project across releases
 
 ```sh

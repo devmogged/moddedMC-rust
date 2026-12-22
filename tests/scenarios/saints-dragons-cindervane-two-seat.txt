@@ -1,0 +1,91 @@
+# Two actual protocol players; the ordinary guest seat may ride, never supply the owner's flight input.
+mods target/mods/saints-dragons.mmc
+start
+botstart pilot
+await 90 \[bot\] joined as pilot
+cmd gamerule minecraft:spawn_mobs false
+cmd time set midnight
+cmd forceload add 0 0 15 15
+await-cmd 35 ^Test passed && execute if loaded 8 149 8
+cmd fill 0 149 0 15 149 15 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 0 150 0 15 170 15 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd gamemode creative pilot
+cmd tp pilot 8.5 150 10 180 0
+await 20 \[bot\] teleported to .*8\.5
+cmd saintsdragons spawn cindervane 8 150 8
+await-all 35 saintsdragons:cindervane: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=saintsdragons:cindervane,limit=1] add seats_probe
+await 12 Added tag
+cmd data merge entity @e[tag=seats_probe,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp @e[tag=seats_probe,limit=1] 8.5 150 8.5
+cmd item replace entity pilot weapon.offhand with saintsdragons:creative_dragon_tame_meal
+bot expect inventory-within 15 slot 45 saintsdragons:creative_dragon_tame_meal 1
+await 20 expect inventory ok slot 45
+bot use-entity ravager 8.5 150 8.5 off
+await 20 Dragon tamed
+cmd item replace entity pilot weapon.offhand with minecraft:air
+cmd gamemode survival pilot
+cmd item replace entity pilot weapon.mainhand with minecraft:saddle
+bot expect inventory-within 15 slot 36 minecraft:saddle 1
+await 20 expect inventory ok slot 36
+bot use-entity ravager 8.5 150 8.5 main
+await-cmd 20 \[B; 1b, 0b, 1b, && data get entity @e[tag=seats_probe,limit=1] data.moddedmc.state
+bot expect inventory-within 15 slot 36 minecraft:air 0
+await 20 expect inventory ok slot 36
+botstart guest
+await 50 \[bot\] joined as guest
+cmd tp guest 8.5 150 9.9 180 0
+await-all 25 \[bot\] teleported to .*8\.5 && \[bot\] entity dimensions ravager
+bot use-entity ravager 8.5 150 8.5 main
+await 20 owner needs to mount
+botselect pilot
+bot use-entity ravager 8.5 150 8.5 main
+await-cmd 20 ^Test passed && execute as pilot on vehicle if entity @s[tag=seats_probe]
+botselect guest
+bot use-entity ravager 8.5 150 8.5 main
+await-cmd 20 ^Test passed && execute as guest on vehicle if entity @s[tag=seats_probe]
+await-cmd 20 ^Test passed && execute as pilot on vehicle if entity @s[tag=seats_probe]
+# Set a player-only slot witness to distinguish the ordinary inventory from a mount container.
+cmd scoreboard objectives add seatsBarrier trigger
+cmd scoreboard players enable guest seatsBarrier
+cmd item replace entity guest hotbar.0 with minecraft:emerald 3
+bot expect inventory-within 15 slot 36 minecraft:emerald 3
+await 20 inventory ok slot 36 emerald 3
+bot action saintsdragons:open_inventory pressed
+bot cmd trigger seatsBarrier set 7
+await-cmd 20 ^Test passed && execute if score guest seatsBarrier matches 7
+bot expect slot 36 minecraft:emerald 3
+await 20 inventory ok slot 36 emerald 3
+await-cmd 10 ^Test passed && execute as guest on vehicle if entity @s[tag=seats_probe]
+botselect pilot
+bot action saintsdragons:open_inventory pressed
+bot expect inventory-within 15 slot 0 minecraft:saddle 1
+await 20 inventory ok slot 0 saddle 1
+bot inventory-close
+await 20 did: inventory-close
+await-cmd 10 ^Test passed && execute as pilot on vehicle if entity @s[tag=seats_probe]
+botselect guest
+cmd data merge entity @e[tag=seats_probe,limit=1] {NoAI:0b}
+bot action saintsdragons:ascend pressed
+bot input jump
+wait 2
+bot input none
+bot action saintsdragons:ascend released
+await-cmd 10 following entity data: 150(?:\.0+)?d$ && data get entity @e[tag=seats_probe,limit=1] Pos[1]
+await-cmd 10 ^Test passed && execute as guest on vehicle if entity @s[tag=seats_probe]
+botselect pilot
+bot action saintsdragons:ascend pressed
+bot input jump
+await-cmd 15 ^Test passed && execute if entity @e[tag=seats_probe,x=0,y=154,z=0,dx=16,dy=30,dz=16]
+bot input none
+bot action saintsdragons:ascend released
+await-cmd 15 ^Test passed && execute as guest on vehicle if entity @s[tag=seats_probe]
+await-cmd 15 ^Test passed && execute as pilot on vehicle if entity @s[tag=seats_probe]
+reject-log (?i)panicked|failed to register|\[bot\] error
+botselect guest
+bot quit
+botselect pilot
+bot quit
+stop

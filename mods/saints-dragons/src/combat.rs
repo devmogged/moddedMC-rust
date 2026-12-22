@@ -775,6 +775,57 @@ pub fn targeting(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     false
 }
 
+/// CindervaneBrain runs escape in CORE alongside FIGHT. Our escape and
+/// combat goals both claim movement: yield only for the committed bite or
+/// when a visible target is in reach and the bite can actually start.
+/// A distant target or a cooldown must not trap this dragon underwater.
+pub(crate) fn water_bite_claims_movement(
+    world: World<'_>,
+    mob: Entity<'_>,
+    position: [f64; 3],
+) -> bool {
+    if active_attack(mob) == Some(Attack::Bite) {
+        return true;
+    }
+    let Some(target) = MOB_AI.get().and_then(|ai| ai.target(mob)) else {
+        return false;
+    };
+    let Some((at, width)) = locate(world, target) else {
+        return false;
+    };
+    let gap = (distance(at, position) - (WIDTH + width) * 0.5).max(0.0);
+    if !with_combat(mob, |c| {
+        c.abilities
+            .ready_ground_bite(moddedmc_api::tick_count(), gap)
+            .is_some()
+    }) {
+        return false;
+    }
+    let Some(center) = ENTITIES
+        .get()
+        .and_then(|entities| entities.with_entity(world, target, |e| e.body()))
+        .flatten()
+        .map(|b| std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5))
+    else {
+        return false;
+    };
+    clear_attack_line(world, mob, position, center)
+}
+
+fn clear_attack_line(
+    world: World<'_>,
+    mob: Entity<'_>,
+    position: [f64; 3],
+    center: [f64; 3],
+) -> bool {
+    let origin = mob.body().map_or(position, |b| {
+        std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5)
+    });
+    world
+        .raycast(origin, center, Some(mob.id()))
+        .is_some_and(|(block, _)| block.is_none())
+}
+
 pub fn ground_combat(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(ai) = MOB_AI.get() else { return false };
     let target = ai.target(mob).and_then(|id| Some((id, locate(world, id)?)));
@@ -822,7 +873,10 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         with_combat(mob, |c| c.abilities = attacks);
         return;
     }
-    let wet = mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 || air::water(world, position);
+    let wet = mob.water_contact().map_or_else(
+        || mob.flags() & moddedmc_api::abi::ENTITY_IN_WATER != 0 || air::water(world, position),
+        |(in_water, _, _)| in_water,
+    );
     if wet || target.is_none() {
         attacks.end_ai_fire();
     }
@@ -868,12 +922,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     else {
         return;
     };
-    let origin = mob.body().map_or(position, |b| {
-        std::array::from_fn(|i| (b.min[i] + b.max[i]) * 0.5)
-    });
-    let visible = world
-        .raycast(origin, center, Some(mob.id()))
-        .is_some_and(|(block, _)| block.is_none());
+    let visible = clear_attack_line(world, mob, position, center);
     if let Some(view) = mob.view() {
         let mut course = with_combat(mob, |c| std::mem::take(&mut c.air));
         let mut abilities = with_combat(mob, |c| std::mem::take(&mut c.abilities));
@@ -920,6 +969,7 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
             false
         }
     });
+    let bite_only = wet || crate::hunt::bite_only(world, mob, target);
     if gap <= TURN_RANGE && dx * dx + dz * dz > 1.0e-6 {
         let toward = dz.atan2(dx).to_degrees() as f32 - 90.0;
         let turned = yaw + (wrap(toward - yaw)).clamp(-TURN_DEGREES, TURN_DEGREES);
@@ -933,7 +983,12 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
     // `SetWalkTargetToAttackTargetBehaviour`: walk until within the stop range.
     let (anchor, anchor_width) = crate::swim_route::ground_anchor(world, target, at, width);
     let movement_gap = (distance(anchor, position) - (WIDTH + anchor_width) * 0.5).max(0.0);
-    if movement_gap > MELEE_STOP_RANGE || !visible {
+    let stop_range = if bite_only {
+        abilities::GROUND_BITE_RANGE
+    } else {
+        MELEE_STOP_RANGE
+    };
+    if movement_gap > stop_range || !visible {
         let repath = with_combat(mob, |c| {
             c.repath -= 1;
             if c.repath > 0 {
@@ -947,6 +1002,24 @@ fn tick(world: World<'_>, mob: Entity<'_>, position: [f64; 3], yaw: f32, target:
         }
     } else {
         ai.stop(mob);
+    }
+    // Release order matters: a passive hunt or a water fight cannot
+    // open with Fire Body or fall through to the normal attack scorer.
+    if bite_only {
+        let now = moddedmc_api::tick_count();
+        let started = with_combat(mob, |c| {
+            c.abilities.update_ai_fire(now, gap, visible, wet, false);
+            if c.decision > 0 {
+                c.decision -= 1;
+                return false;
+            }
+            visible && c.abilities.ground_bite(now, target, gap)
+        });
+        if started {
+            crate::audio::attack(world, mob, Attack::Bite);
+            ai.stop(mob);
+        }
+        return;
     }
     let nearby_enemies = mob.body().map_or(1, |body| {
         let min = std::array::from_fn(|i| body.min[i] - if i == 1 { 4.0 } else { 6.5 });

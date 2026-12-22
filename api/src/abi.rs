@@ -1429,6 +1429,21 @@ pub struct ItemDefaultsV1Removals {
     pub add_item_with_removals: unsafe extern "C" fn(Reg, *const ContentItemDefinition, Str) -> i32,
 }
 
+/// Append-only registration policy. Earlier prefixes retain their layouts.
+#[repr(C)]
+pub struct ItemDefaultsV1FixedPotion {
+    pub base: ItemDefaultsV1Removals,
+    /// Require registered potion contents and count a use only at this item's native in-hand finish.
+    pub fixed_potion: unsafe extern "C" fn(Reg, Str) -> i32,
+}
+const _: () = {
+    assert!(std::mem::offset_of!(ItemDefaultsV1FixedPotion, base) == 0);
+    assert!(
+        std::mem::offset_of!(ItemDefaultsV1FixedPotion, fixed_potion)
+            == std::mem::size_of::<ItemDefaultsV1Removals>()
+    );
+};
+
 pub const PLAYER_FOOD: &str = "moddedmc:player_food";
 #[repr(C)]
 pub struct PlayerFoodV1 {
@@ -2506,6 +2521,9 @@ pub struct BlockWorldV1 {
     /// Light emitted by the registered logical block state, before any propagation.
     /// Returns 0..=15, or -1 for an invalid or unavailable state id.
     pub state_light_emission: unsafe extern "C" fn(u32) -> i32,
+    /// Seeded vanilla block-biome membership, without generating/loading chunks.
+    /// Returns 1/0, or -1 if the origin or selected sample isn't loaded.
+    pub in_seeded_biome: unsafe extern "C" fn(WorldRef, Pos, Str) -> i32,
 }
 
 #[test]
@@ -9387,6 +9405,16 @@ pub const MOB_HAND_TRANSACTION: &str = "moddedmc:mob_hand_transaction";
 
 pub const MOB_CONTAINERS: &str = "moddedmc:mob_containers";
 
+/// Active held-slot mob release. Returns 1 for main hand, 0 for offhand and -1 on failure.
+pub type MobContainerReleaseFn = unsafe extern "C" fn(
+    player: EntityRef,
+    hand: StackRef,
+    kind: Str,
+    saved: Str,
+    at: Vec3,
+    empty_container: Str,
+) -> i32;
+
 /// Capture a mob into one held container or release it and return the empty container.
 #[repr(C)]
 pub struct MobContainersV1 {
@@ -9409,6 +9437,14 @@ pub struct MobContainersV1 {
     ) -> i32,
 }
 
+/// Optional v1 tail: transform a unique filled item and restore its original saved actor,
+/// even in Creative. The original v1 release retains its renewable Creative semantics.
+#[repr(C)]
+pub struct MobContainersV1SingleUse {
+    pub base: MobContainersV1,
+    pub release_single_use: MobContainerReleaseFn,
+}
+
 #[test]
 fn mob_containers_v1_layout() {
     use std::mem::offset_of;
@@ -9416,6 +9452,15 @@ fn mob_containers_v1_layout() {
     assert_eq!(offset_of!(MobContainersV1, capture), 8);
     assert_eq!(offset_of!(MobContainersV1, release), 16);
     assert_eq!(size_of::<MobContainersV1>(), 24);
+    assert_eq!(offset_of!(MobContainersV1SingleUse, base), 0);
+    assert_eq!(
+        offset_of!(MobContainersV1SingleUse, release_single_use),
+        size_of::<MobContainersV1>()
+    );
+    assert_eq!(
+        size_of::<MobContainersV1SingleUse>(),
+        size_of::<MobContainersV1>() + size_of::<MobContainerReleaseFn>()
+    );
 }
 
 pub const MOB_REPLACEMENT: &str = "moddedmc:mob_replacement";

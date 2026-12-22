@@ -16,5 +16,6 @@ abstract class MountedControlHudMixin {
     private void moddedmc$mountTips(GuiGraphicsExtractor graphics, DeltaTracker delta, CallbackInfo ci) {
         PlayerActions.drawMountTips(graphics);
         TrainCabHud.draw(graphics, delta.getGameTimeDeltaPartialTick(false));
+        dev.moddedmc.companion.rig.MountedAbilityHud.draw(graphics, delta.getGameTimeDeltaPartialTick(false));
     }
 }

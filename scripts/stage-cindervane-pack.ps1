@@ -7,10 +7,59 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-Add-Type -AssemblyName System.Drawing
 . "$PSScriptRoot/ivy-house-legacy.ps1"
 . "$PSScriptRoot/nucleus-rig.ps1"
 . "$PSScriptRoot/crucible-rig.ps1"
+. "$PSScriptRoot/saints-asset-notices.ps1"
+
+# PowerShell can resolve Drawing enum constants at compile time, even on an
+# untaken branch. Keep this path in a function compiled only on Windows.
+function Write-IgnivorusFramesWindows($pack, $inputJar, $textureFrames) {
+    foreach ($path in $textureFrames.Keys) {
+        $entry = $inputJar.GetEntry($path)
+        if (!$entry) { throw "Missing release flipbook $path" }
+        $reader = $entry.Open()
+        try {
+            $bitmap = [Drawing.Bitmap]::new($reader)
+            try {
+                if ($bitmap.Height % 2 -ne 0) { throw "Odd flipbook height: $path" }
+                $height = [int]($bitmap.Height / 2)
+                foreach ($frame in 0..1) {
+                    $rect = [Drawing.Rectangle]::new(0, $height * $frame, $bitmap.Width, $height)
+                    $image = $bitmap.Clone($rect, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+                    try {
+                        $writer = $pack.CreateEntry("$($textureFrames[$path])_frame$frame.png").Open()
+                        try {
+                            $buffer = [IO.MemoryStream]::new()
+                            try {
+                                $image.Save($buffer, [Drawing.Imaging.ImageFormat]::Png)
+                                $buffer.Position = 0
+                                $buffer.CopyTo($writer)
+                            } finally { $buffer.Dispose() }
+                        } finally { $writer.Dispose() }
+                    } finally { $image.Dispose() }
+                }
+            } finally { $bitmap.Dispose() }
+        } finally { $reader.Dispose() }
+    }
+}
+
+function Write-IgnivorusFramesJava($pack, $source, $textureFrames) {
+    # One headless JDK invocation for all three flipbooks, top frame first.
+    $paths = @($textureFrames.Keys)
+    $frames = @(& java '-Djava.awt.headless=true' "$PSScriptRoot/SplitIgnivorusFrames.java" $source @paths)
+    if ($LASTEXITCODE -ne 0 -or $frames.Count -ne 2 * $paths.Count) {
+        throw 'Failed to split the Ignivorus flipbooks. Use a JDK with java on PATH.'
+    }
+    $nextFrame = 0
+    foreach ($path in $paths) {
+        foreach ($frame in 0..1) {
+            $bytes = [Convert]::FromBase64String($frames[$nextFrame++])
+            $writer = $pack.CreateEntry("$($textureFrames[$path])_frame$frame.png").Open()
+            try { $writer.Write($bytes, 0, $bytes.Length) } finally { $writer.Dispose() }
+        }
+    }
+}
 
 $source = (Resolve-Path -LiteralPath $Jar).Path
 $releaseHash = '1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532'
@@ -265,6 +314,7 @@ if ($AllDragons) {
     $copies["$assets/textures/gui/draconiccodex/draconic_codex.png"] = "$assets/textures/gui/draconiccodex/draconic_codex.png"
     $species += @('atroxiia','ignivorus','moop','mossback','nulljaw','raevyx','stegonaut','varasuchus','volitans')
 }
+. "$PSScriptRoot/saints-mounted-ability-hud.ps1"
 foreach ($name in $species) {
     $entity = "entity/$name/$name"
     $copies["$assets/geo/$entity.geo.json"] = "$assets/geckolib/models/$entity.geo.json"
@@ -278,8 +328,18 @@ foreach ($name in $species) {
         yaw_offset = 180
         author = 'Leon Saint'
     }
+    Add-SaintsMountedAbilityHud $rig $copies $assets $name
     if ($name -eq 'nulljaw') { $rig.transition_ticks = 2 }
-    if ($name -in @('cindervane','atroxiia','ignivorus','nulljaw','raevyx','stegonaut')) {
+    if ($name -eq 'cindervane') {
+        # 0.9.88 registers flight before the triggered action. Both clips contribute their own bones.
+        $rig.controllers = @(
+            @{ name = 'movement'; transition_ticks = 3 }
+            @{ name = 'flight'; transition_ticks = 1 }
+            @{ name = 'cindervaneAction'; transition_ticks = 5 }
+            @{ name = 'interaction'; transition_ticks = 1 }
+        )
+    }
+    if ($name -in @('atroxiia','ignivorus','nulljaw','raevyx','stegonaut')) {
         $baseTransition = if ($name -eq 'nulljaw') { 2 } else { 3 }
         $rig.controllers = @(
             @{ name = 'movement'; transition_ticks = $baseTransition }
@@ -613,6 +673,7 @@ try {
     try {
         $pack = [IO.Compression.ZipFile]::Open($scratch, [IO.Compression.ZipArchiveMode]::Create)
         try {
+            Add-SaintsAssetNotices $pack (Join-Path (Split-Path $PSScriptRoot -Parent) 'mods/saints-dragons')
             if ($AllDragons) {
                 foreach ($template in @(
                     'draconian_nucleus', 'igni_roost_bottom_left', 'igni_roost_bottom_right',
@@ -622,7 +683,11 @@ try {
                 }
                 foreach ($entry in $inputJar.Entries) {
                     $path = $entry.FullName
-                    if ($path -eq "$assets/sounds.json" -or
+                    # Seven advancement-only items have their own model paths,
+                    # including two irregular plural textures and six animations.
+                    if ($path -cmatch '^assets/saintsdragons/models/item/[a-z0-9_]+_icon\.json$' -or
+                        $path -cmatch '^assets/saintsdragons/textures/item/advancements/[a-z0-9_]+\.png(?:\.mcmeta)?$' -or
+                        $path -eq "$assets/sounds.json" -or
                         $path -cmatch '^assets/saintsdragons/sounds/[a-z0-9_./-]+\.ogg$') {
                         $copies[$path] = $path
                     }
@@ -682,32 +747,13 @@ try {
                 $writer = [IO.StreamWriter]::new($pack.CreateEntry($path).Open(), [Text.UTF8Encoding]::new($false))
                 try { $writer.Write($files[$path]) } finally { $writer.Dispose() }
             }
-            foreach ($path in $textureFrames.Keys) {
-                $entry = $inputJar.GetEntry($path)
-                if (!$entry) { throw "Missing release flipbook $path" }
-                $reader = $entry.Open()
-                try {
-                    $bitmap = [Drawing.Bitmap]::new($reader)
-                    try {
-                        if ($bitmap.Height % 2 -ne 0) { throw "Odd flipbook height: $path" }
-                        $height = [int]($bitmap.Height / 2)
-                        foreach ($frame in 0..1) {
-                            $rect = [Drawing.Rectangle]::new(0, $height * $frame, $bitmap.Width, $height)
-                            $image = $bitmap.Clone($rect, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
-                            try {
-                                $writer = $pack.CreateEntry("$($textureFrames[$path])_frame$frame.png").Open()
-                                try {
-                                    $buffer = [IO.MemoryStream]::new()
-                                    try {
-                                        $image.Save($buffer, [Drawing.Imaging.ImageFormat]::Png)
-                                        $buffer.Position = 0
-                                        $buffer.CopyTo($writer)
-                                    } finally { $buffer.Dispose() }
-                                } finally { $writer.Dispose() }
-                            } finally { $image.Dispose() }
-                        }
-                    } finally { $bitmap.Dispose() }
-                } finally { $reader.Dispose() }
+            if ($textureFrames.Count -gt 0) {
+                if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+                    Add-Type -AssemblyName System.Drawing
+                    Write-IgnivorusFramesWindows $pack $inputJar $textureFrames
+                } else {
+                    Write-IgnivorusFramesJava $pack $source $textureFrames
+                }
             }
         } finally { $pack.Dispose() }
     } finally { $inputJar.Dispose() }

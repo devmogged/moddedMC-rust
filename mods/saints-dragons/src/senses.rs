@@ -258,6 +258,17 @@ struct GroundTarget {
     committed_until: u64,
 }
 
+// DragonPursuitSafety.LOST_TARGET_LIMIT_TICKS, not a positional observation.
+// A defense event can precede the first clear DragonVision sample.
+const LOST_TARGET_LIMIT_TICKS: u64 = 20 * 12;
+
+#[derive(Clone, Copy)]
+struct UnseenDefense {
+    source: [u8; 16],
+    priority: u8,
+    expires: u64,
+}
+
 #[derive(Default)]
 struct Memory {
     cursor: u64,
@@ -276,6 +287,7 @@ struct Memory {
     owner_hurt: Option<([u8; 16], i64, i32)>,
     owner_attack: Option<([u8; 16], i64, i32)>,
     ground_target: Option<GroundTarget>,
+    unseen_defense: Option<UnseenDefense>,
     rescue: Option<[u8; 16]>,
     intercept: Option<([f64; 3], u64)>,
     familiarity: HashMap<[u8; 16], (u64, u8, u64)>,
@@ -314,9 +326,22 @@ impl Memory {
         self.disturbance >= 40.0
     }
 
+    fn pending_defense(&mut self, now: u64, fresh: Option<UnseenDefense>) -> Option<UnseenDefense> {
+        self.unseen_defense = self.unseen_defense.filter(|old| now < old.expires);
+        if let Some(new) = fresh
+            && self
+                .unseen_defense
+                .is_none_or(|old| new.priority <= old.priority)
+        {
+            self.unseen_defense = Some(new);
+        }
+        self.unseen_defense
+    }
+
     fn clear_combat(&mut self) {
         self.mounted_target = None;
         self.ground_target = None;
+        self.unseen_defense = None;
         self.last_sight = None;
         self.target_track = None;
         self.heard_target = None;
@@ -1636,6 +1661,55 @@ pub fn owner_attack(world: World<'_>, mob: Entity<'_>, valid: impl Fn(i32) -> bo
     owner_target(world, mob, false, valid)
 }
 
+pub(crate) fn clear_unseen_defense(id: i32) {
+    memory(id, |m| m.unseen_defense = None);
+}
+
+/// A Java ATTACK_TARGET can exist without a LAST_SEEN_TARGET. The native
+/// binding also drives movement, so keep only the UUID until first sight.
+/// Never create a search destination or update a route from an unseen attacker.
+pub(crate) fn defend_on_sight(
+    world: World<'_>,
+    mob: Entity<'_>,
+    fresh: Option<(i32, u8)>,
+    in_range: impl Fn(i32, u8) -> bool,
+    busy: bool,
+) -> bool {
+    let (Some(ai), Some(mobs), Some(entities)) = (MOB_AI.get(), MOBS.get(), ENTITIES.get()) else {
+        return false;
+    };
+    if ai.target(mob).is_some() {
+        clear_unseen_defense(mob.id());
+        return fresh.is_some_and(|(id, priority)| {
+            choose_ground_target(world, mob, id, priority, true, busy)
+        });
+    }
+    let now = tick_count();
+    let fresh = fresh.and_then(|(id, priority)| {
+        let source = entities.with_entity(world, id, |e| mobs.uuid(e))??;
+        Some(UnseenDefense {
+            source,
+            priority,
+            expires: now + LOST_TARGET_LIMIT_TICKS,
+        })
+    });
+    let Some(threat) = memory(mob.id(), |m| m.pending_defense(now, fresh)) else {
+        return false;
+    };
+    let Some(id) = mobs
+        .by_uuid(world, &threat.source)
+        .filter(|id| in_range(*id, threat.priority))
+    else {
+        clear_unseen_defense(mob.id());
+        return false;
+    };
+    if entities.with_entity(world, id, |target| visible(world, mob, target)) != Some(true) {
+        return true;
+    }
+    clear_unseen_defense(mob.id());
+    choose_ground_target(world, mob, id, threat.priority, true, busy)
+}
+
 /// The source priority belongs to the retained target, not to the most recent event.
 pub(crate) fn ground_target_priority(mob: Entity<'_>) -> u8 {
     let current = MOB_AI.get().and_then(|ai| ai.target(mob));
@@ -2380,7 +2454,7 @@ pub fn tick(world: World<'_>, mob: Entity<'_>, name: &str) {
                 .with_entity(world, id, |e| {
                     let v = e.view()?;
                     let player = v.kind & ENTITY_PLAYER != 0;
-                    let prey = hungry && hunt::prey_type(name, e.type_id());
+                    let prey = hungry && hunt::tagged_prey(name, e);
                     let [dx, _, dz] = flight::offset(v.position, view.position);
                     let d = distance(view.position, v.position);
                     (dx.hypot(dz) <= horizontal
@@ -2969,4 +3043,36 @@ fn catch_intersects(
     margin: [f64; 3],
 ) -> bool {
     (0..3).all(|i| min[i] - margin[i] < rider_max[i] && max[i] + margin[i] > rider_min[i])
+}
+
+#[cfg(test)]
+mod defense_tests {
+    use super::*;
+
+    #[test]
+    fn hidden_defense_expires_without_poll_refresh_and_preserves_owner_priority() {
+        let threat = |priority, stamp| UnseenDefense {
+            source: [priority; 16],
+            priority,
+            expires: stamp + LOST_TARGET_LIMIT_TICKS,
+        };
+        let mut m = Memory::default();
+        assert_eq!(
+            m.pending_defense(0, Some(threat(2, 0))).unwrap().source,
+            [2; 16]
+        );
+        assert_eq!(
+            m.pending_defense(1, Some(threat(0, 1))).unwrap().source,
+            [0; 16]
+        );
+        assert_eq!(
+            m.pending_defense(2, Some(threat(1, 2))).unwrap().source,
+            [0; 16]
+        );
+        assert!(m.pending_defense(240, None).is_some());
+        assert!(m.pending_defense(241, None).is_none());
+        m.pending_defense(242, Some(threat(2, 242)));
+        m.clear_combat();
+        assert!(m.pending_defense(243, None).is_none());
+    }
 }

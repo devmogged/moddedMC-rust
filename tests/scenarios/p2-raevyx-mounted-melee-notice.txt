@@ -1,0 +1,67 @@
+# Actual native rider mode for the opt-in original notice. Does not claim client pixels.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1001 1001 1041 1041
+await-cmd 60 ^Test passed && execute if loaded 1001 99 1001 if loaded 1001 99 1041 if loaded 1041 99 1001 if loaded 1041 99 1041
+cmd fill 1001 99 1001 1041 99 1041 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1001 100 1001 1041 112 1041 minecraft:air
+await 30 Successfully filled|No blocks were filled
+# Teleport only after the floor is ready; a non-flying Creative client
+# otherwise falls below it during first-time chunk generation.
+cmd tp tester 1025.5 100 1028.5 0 0
+await 20 \[bot\] teleported to .*1025\.5.*100\.0.*1028\.5
+wait 2.0
+cmd gamerule minecraft:mob_griefing false
+cmd saintsdragons spawn raevyx 1025 100 1025
+await-all 45 saintsdragons:raevyx: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:raevyx"}}},limit=1] add q_raevyx
+await 10 Added tag
+cmd data merge entity @e[tag=q_raevyx,limit=1] {NoAI:1b}
+cmd tp @e[tag=q_raevyx,limit=1] 1025.5 100 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+cmd data merge entity @e[tag=q_raevyx,limit=1] {NoAI:0b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=q_raevyx,limit=1] unless entity @e[tag=q_raevyx,nbt={NoAI:1b}]
+await-cmd 15 ^Test passed && execute at @e[tag=q_raevyx,limit=1] as @e[type=minecraft:item_display,distance=..8] if data entity @s item.components."minecraft:custom_data"."moddedmc:rig_beaming" unless data entity @s item.components."minecraft:custom_data"."saintsdragons:beam_energy"
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+await-cmd 10 ^Test passed && execute at @e[tag=q_raevyx,limit=1] as @e[type=minecraft:item_display,distance=..8] if data entity @s item.components."minecraft:custom_data"."moddedmc:rig_beaming" if data entity @s item.components."minecraft:custom_data"{"saintsdragons:beam_energy":1.0f}
+cmd execute at @e[tag=q_raevyx,limit=1] as @e[type=minecraft:item_display,distance=..8] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:melee_secondary":0b} run tag @s add mode_body
+await 15 Added tag
+bot action saintsdragons:toggle_melee pressed
+await 8 \[bot\] did: action saintsdragons:toggle_melee pressed
+await-cmd 10 ^Test passed && execute as @e[tag=mode_body,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:melee_secondary":1b}
+bot action saintsdragons:toggle_melee released
+await 8 \[bot\] did: action saintsdragons:toggle_melee released
+bot action saintsdragons:toggle_melee pressed
+await 8 \[bot\] did: action saintsdragons:toggle_melee pressed
+await-cmd 10 ^Test passed && execute as @e[tag=mode_body,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:melee_secondary":0b}
+bot action saintsdragons:toggle_melee released
+await 8 \[bot\] did: action saintsdragons:toggle_melee released
+cmd tick rate 5
+bot action saintsdragons:ability_tertiary pressed
+await 8 \[bot\] did: action saintsdragons:ability_tertiary pressed
+await-cmd 8 ^Test passed && execute as @e[tag=q_raevyx,limit=1] if data entity @s data."saintsdragons:raevyx_combat".active
+bot action saintsdragons:toggle_melee pressed
+await 8 \[bot\] did: action saintsdragons:toggle_melee pressed
+wait 0.65
+await-cmd 5 ^Test passed && execute as @e[tag=q_raevyx,limit=1] if data entity @s data."saintsdragons:raevyx_combat".active as @e[tag=mode_body,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:melee_secondary":0b}
+bot action saintsdragons:ability_tertiary released
+cmd tick rate 20
+cmd ride tester dismount
+await-cmd 10 ^Test passed && execute as @e[tag=mode_body,limit=1] unless data entity @s item.components."minecraft:custom_data"."saintsdragons:melee_secondary"
+bot quit
+stop

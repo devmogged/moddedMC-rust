@@ -1,0 +1,65 @@
+# Real, named owned Stego, actual selected quart of a neighboring chunk from Mojang's 1.20.1 BiomeManager.
+# Start loaded+known, independently prove origin loaded AND selected neighbor unloaded, then reacquire.
+mods target/mods/saints-dragons.mmc
+start
+botstart sampleqa
+await 90 \[bot\] joined as sampleqa
+cmd gamemode creative sampleqa
+cmd gamerule minecraft:spawn_mobs false
+cmd tp sampleqa 1048.5 202 1033.5
+await 20 Teleported sampleqa
+cmd forceload add 1040 1024
+await-cmd 90 ^Test passed && execute if loaded 1048 200 1030 if loaded 1051 200 1028
+cmd fill 1044 199 1028 1051 199 1033 minecraft:stone
+await 20 Successfully filled|No blocks were filled
+cmd fill 1044 200 1028 1051 203 1033 minecraft:air
+await 20 Successfully filled|No blocks were filled
+cmd fillbiome 1040 196 1024 1055 207 1039 minecraft:lush_caves
+await 20 biome entry/entries set|biomes set|biome entries set
+cmd saintsdragons spawn stegonaut 1048 200 1030
+await 15 saintsdragons:stegonaut: spawned
+cmd data merge entity @e[type=minecraft:ravager,x=1048,y=200,z=1030,distance=..3,limit=1] {NoAI:1b,NoGravity:1b,CustomName:"EdgeProof",Tags:["retained_edge"]}
+await-cmd 25 ^Test passed && execute if entity @e[tag=retained_edge,x=1048,y=200,z=1030,distance=..2]
+cmd tp sampleqa 1049.5 200 1032.5
+cmd item replace entity sampleqa hotbar.0 with saintsdragons:creative_dragon_tame_meal
+bot expect entity-within 25 minecraft:ravager near 1048.5 200 1030.5 within 3 count 1
+await 30 \[bot\] expect entity ok minecraft:ravager
+bot use-entity ravager 1048.5 200 1030.5 main
+await 25 Dragon tamed
+cmd item replace entity sampleqa weapon.offhand with saintsdragons:draconic_codex
+wait 0.5
+bot use-item off
+await 25 \[bot\] dialog: (?=.*Draconic Codex)(?=.*EdgeProof)
+bot click-match saintsdragons:codex/ /select/0
+await 25 \[bot\] dialog: (?=.*Physiology)(?=.*EdgeProof)(?!.*Last Known Biome)(?=.*Biome: minecraft:lush_caves)
+cmd tp sampleqa 84.5 110 84.5
+await 20 Teleported sampleqa
+bot quit
+stop
+# Cold world, player's own ticket is far away, forced chunk 65 is one east of the subject.
+start
+botstart sampleqa
+await 90 \[bot\] joined as sampleqa
+await-cmd 50 ^Test passed && execute if loaded 1024 200 1030 unless loaded 1020 200 1028 if entity @e[tag=retained_edge,x=1048,y=200,z=1030,distance=..2]
+cmd tick freeze
+await 15 frozen|froze
+cmd tp @e[tag=retained_edge,limit=1] 1024.5 200 1030.5
+await 20 Teleported
+await-cmd 20 ^Test passed && execute if loaded 1024 200 1030 unless loaded 1020 200 1028 if entity @e[tag=retained_edge,x=1024,y=200,z=1030,distance=..2]
+bot use-item off
+await 25 \[bot\] dialog: (?=.*Draconic Codex)(?=.*EdgeProof)
+bot click-match saintsdragons:codex/ /select/0
+await 25 \[bot\] dialog: (?=.*Physiology)(?=.*EdgeProof)(?=.*minecraft:overworld \(1024, 200, 1030\))(?=.*Last Known Biome: minecraft:lush_caves)
+await-cmd 15 ^Test passed && execute if loaded 1024 200 1030 unless loaded 1020 200 1028
+cmd forceload add 1024 1024
+cmd forceload add 1008 1024
+cmd tick unfreeze
+await-cmd 90 ^Test passed && execute if loaded 1024 200 1030 if loaded 1020 200 1028
+cmd fillbiome 1020 200 1028 1023 203 1031 minecraft:desert
+await 20 biome entry/entries set|biomes set|biome entries set
+bot use-item off
+await 25 \[bot\] dialog: (?=.*Draconic Codex)(?=.*EdgeProof)
+bot click-match saintsdragons:codex/ /select/0
+await 25 \[bot\] dialog: (?=.*Physiology)(?=.*EdgeProof)(?!.*Last Known Biome)(?=.*minecraft:overworld \(1024, 200, 1030\))(?=.*Biome: minecraft:desert)
+bot quit
+stop

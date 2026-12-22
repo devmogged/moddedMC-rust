@@ -18,6 +18,23 @@ use crate::{
 pub const AMBIENT: u64 = 9;
 const SPAWN_TAG: u64 = 100;
 
+/// Match the effective entity id in the active pack, including custom mobs.
+pub(crate) fn has_entity_tag(target: Entity<'_>, tag: &str) -> bool {
+    let Some(tags) = crate::TAGS.get() else {
+        return false;
+    };
+    // Content mobs must not be mistaken for their vanilla network carrier.
+    let kind = MOBS
+        .get()
+        .and_then(|m| m.kind(target))
+        .unwrap_or_else(|| target.type_id());
+    if kind.contains(':') {
+        tags.contains("entity_type", tag, kind)
+    } else {
+        tags.contains("entity_type", tag, &format!("minecraft:{kind}"))
+    }
+}
+
 fn ordinary_idle_goals(name: &str, is_swarm: bool) -> impl Iterator<Item = (u64, u32, u32)> {
     // NulljawBrain uses only air movement. Its idle look must yield to the
     // float wander and pack follow goals, which also own LOOK.
@@ -107,7 +124,7 @@ const SPECIES: [Species; 13] = [
         speed: 0.30,
         walk: "walk",
         flight: Some(("flap", "glide")),
-        swim: None,
+        swim: Some("swim"),
         aquatic: false,
     },
     Species {
@@ -1140,6 +1157,7 @@ pub fn finalize_spawn(world: World<'_>, mob: Entity<'_>) {
         crate::cindervane_wild::forget(mob.id());
         crate::cindervane_wild::clear_ineligible_link(mob);
     }
+    crate::binders::finish_air_release(mob);
     if kind
         .and_then(|kind| kind.strip_prefix("saintsdragons:"))
         .and_then(swarm::damage)
@@ -1248,9 +1266,7 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     }
     if crate::hunger::DRAGONS.contains(&name) {
         crate::dragon_config::apply(mob, name, &species.attributes());
-        if name == "raevyx" {
-            crate::baby::tick_raevyx_feeding(mob);
-        }
+        crate::baby::tick_roster_feeding(mob, kind);
         if crate::breed::breeds(name) {
             crate::breed::tick_age(mob);
         }
@@ -1320,6 +1336,11 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
         crate::combat_varasuchus::wet(world, mob, view.position)
     } else if name == "stegonaut" {
         crate::combat_stegonaut::wet(world, mob)
+    } else if name == "ignivorus"
+        && let Some((body, submerged, _)) = mob.water_contact()
+    {
+        // The released visual selector checks water or a bubble column, not lava.
+        body || submerged
     } else {
         species.swim.is_some()
             && matches!(
@@ -1404,12 +1425,14 @@ pub fn ambient(phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     let clip = if name == "ignivorus" {
         crate::tree_destruction::tick(world, mob, view.motion);
         crate::combat_ignivorus::ambient(world, mob);
-        crate::combat_ignivorus::clip(mob)
+        let (action, mounted_ground) = crate::combat_ignivorus::display_clips(world, mob, wet);
+        action
             .or_else(|| crate::baby::eating_clip(mob.id()))
             .or_else(|| crate::stun::ignivorus_stunned(mob).then_some("stunned"))
             .or_else(|| crate::cindervane_wild::drinking(mob.id()).then_some("drinking"))
             .or(clip)
             .or_else(|| crate::combat_ignivorus::sit_clip(mob))
+            .or(mounted_ground)
     } else {
         clip
     };

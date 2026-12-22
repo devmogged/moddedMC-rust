@@ -1,0 +1,72 @@
+# Survival ore alternatives. 1.20.1 match_tool checks must recognize the
+# specific enchantment, not any enchantment, and not bypass the tier gate.
+mods target/mods/saints-dragons.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2162.5 301 2152.5
+await-cmd 45 ^Test passed && execute if loaded 2156 299 2148 if loaded 2168 304 2159
+cmd fill 2156 299 2148 2168 299 2159 minecraft:stone
+cmd fill 2156 300 2148 2168 304 2159 minecraft:air
+cmd tp tester 2162.5 300 2152.5
+cmd gamemode survival tester
+cmd effect give tester minecraft:haste 180 99 true
+cmd item replace entity tester hotbar.0 with minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+bot hotbar 0
+
+# A correctly tiered Silk Touch pick should recover the Worldroot ore, not its raw item.
+cmd setblock 2162 300 2151 saintsdragons:deepslate_worldroot_ore
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+await-cmd 5 ^Found 1 matching item && clear tester saintsdragons:deepslate_worldroot_ore 0
+await-cmd 5 No items were found && clear tester saintsdragons:raw_worldroot 0
+
+# The very same pick is one tier short of harvesting Dragonheart.
+cmd tp tester 2162.5 300 2152.5
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_ore
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+wait 1.5
+await-cmd 5 No items were found && clear tester saintsdragons:dragonheart_ore 0
+await-cmd 5 No items were found && clear tester saintsdragons:dragonheart_chunk 0
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+
+# Tier 4 and Silk Touch preserve the ore.
+cmd tp tester 2162.5 300 2152.5
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_ore
+cmd item replace entity tester hotbar.0 with minecraft:netherite_pickaxe[minecraft:enchantments={"minecraft:silk_touch":1}]
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+await-cmd 5 ^Found 1 matching item && clear tester saintsdragons:dragonheart_ore 0
+await-cmd 5 No items were found && clear tester saintsdragons:dragonheart_chunk 0
+
+# Same tier, same enchantment level, wrong enchantment: the normal fallback wins.
+cmd tp tester 2162.5 300 2152.5
+cmd setblock 2162 300 2151 saintsdragons:dragonheart_ore
+cmd item replace entity tester hotbar.0 with minecraft:netherite_pickaxe[minecraft:enchantments={"minecraft:efficiency":1}]
+wait 0.5
+bot dig start 2162 300 2151 south
+wait 2
+bot dig finish
+await-cmd 15 ^Test passed && execute if block 2162 300 2151 minecraft:air
+cmd tp tester 2162.5 300 2151.5
+await-cmd 5 ^Found 1 matching item && clear tester saintsdragons:dragonheart_chunk 0
+await-cmd 5 ^Found 1 matching item && clear tester saintsdragons:dragonheart_ore 0
+await-cmd 5 ^Test passed && execute at tester unless entity @e[type=minecraft:item,distance=..4]
+reject (?i)panicked|trapped|failed to register|dependencies missing|\[bot\] error
+bot quit
+stop

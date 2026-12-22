@@ -62,8 +62,26 @@ impl SavedFeeding {
     }
 }
 
-pub(crate) fn tick_raevyx_feeding(mob: moddedmc_api::entities::Entity<'_>) {
-    tick_saved_feeding(mob, RAEVYX_FEEDING);
+// 0.9.88 saves FeedingCooldownTicks independently of taming and stun
+// state. Use the existing per-entity counter; runtime IDs and wall-clock
+// deadlines cannot represent the remaining loaded ticks across a restart.
+// Volitans and Varasuchus keep this field in their own saved combat data.
+// Nulljaw has no corresponding save field in this release.
+fn saved_feeding_key(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        crate::CINDERVANE => CINDERVANE_FEEDING,
+        "saintsdragons:raevyx" => RAEVYX_FEEDING,
+        "saintsdragons:ignivorus" => "saintsdragons:ignivorus_feeding",
+        "saintsdragons:atroxiia" => "saintsdragons:atroxiia_feeding",
+        "saintsdragons:stegonaut" => "saintsdragons:stegonaut_feeding",
+        _ => return None,
+    })
+}
+
+pub(crate) fn tick_roster_feeding(mob: moddedmc_api::entities::Entity<'_>, kind: &str) {
+    if let Some(key) = saved_feeding_key(kind) {
+        tick_saved_feeding(mob, key);
+    }
 }
 
 pub(crate) fn tick_cindervane_feeding(mob: moddedmc_api::entities::Entity<'_>) {
@@ -120,12 +138,8 @@ fn wild_chance(kind: &str, item: &str) -> Option<(f64, u64)> {
 /// A zero duration only checks whether the dragon can feed.
 pub(crate) fn start_eating(mob: moddedmc_api::entities::Entity<'_>, cooldown: u64) -> bool {
     let mut fed = FED.lock().unwrap_or_else(PoisonError::into_inner);
-    let saved_key = match MOBS.get().and_then(|mobs| mobs.kind(mob)) {
-        Some("saintsdragons:raevyx") => Some(RAEVYX_FEEDING),
-        Some(crate::CINDERVANE) => Some(CINDERVANE_FEEDING),
-        _ => None,
-    };
-    if let Some(key) = saved_key {
+    let kind = MOBS.get().and_then(|mobs| mobs.kind(mob));
+    if let Some(key) = kind.and_then(saved_feeding_key) {
         let mut feeding = SavedFeeding::load(mob, key);
         if !feeding.start(cooldown) {
             return false;
@@ -139,10 +153,10 @@ pub(crate) fn start_eating(mob: moddedmc_api::entities::Entity<'_>, cooldown: u6
         }
         return true;
     }
-    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some("saintsdragons:volitans") {
+    if kind == Some("saintsdragons:volitans") {
         return crate::combat_volitans::start_eating(mob, cooldown);
     }
-    if MOBS.get().and_then(|mobs| mobs.kind(mob)) == Some(crate::wild::VARASUCHUS) {
+    if kind == Some(crate::wild::VARASUCHUS) {
         if !crate::combat_varasuchus::start_eating(mob, cooldown) {
             return false;
         }
@@ -375,5 +389,40 @@ fn growth_particles(species: &str, growth: Option<bool>) -> (bool, bool) {
 pub fn forget(id: i32) {
     if let Some(fed) = FED.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
         fed.remove(&id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_meal_remains_busy_until_the_last_loaded_tick() {
+        for (species, duration) in [("ignivorus", 23), ("atroxiia", 40), ("stegonaut", 44)] {
+            let kind = format!("saintsdragons:{species}");
+            assert_eq!(
+                saved_feeding_key(&kind),
+                Some(format!("{kind}_feeding").as_str())
+            );
+            let mut meal = SavedFeeding::default();
+            assert!(meal.start(duration));
+            for _ in 0..10 {
+                assert!(meal.tick());
+            }
+            let nbt = fastnbt::to_bytes(&meal).unwrap();
+            let mut restored: SavedFeeding = fastnbt::from_bytes(&nbt).unwrap();
+            for expected in (1..=duration - 10).rev() {
+                assert!(!restored.start(0));
+                assert!(!restored.start(duration));
+                assert_eq!(restored.remaining, expected as i32);
+                assert!(restored.tick());
+            }
+            assert!(!restored.tick());
+            assert!(restored.start(0));
+            assert!(restored.start(duration));
+        }
+        for separate in ["nulljaw", "volitans", "varasuchus"] {
+            assert!(saved_feeding_key(&format!("saintsdragons:{separate}")).is_none());
+        }
     }
 }

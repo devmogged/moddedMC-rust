@@ -1,0 +1,109 @@
+mods target/mods/saints-dragons.mmc
+# Released 0.9.88 Folded Horizon names seven craft criteria. Atroxiia is
+# deliberately NOT in that list. Exercise the actual table, not /give or /grant.
+start
+await-all 30 moddedmc: loaded saints-dragons\s
+cmd difficulty peaceful
+botstart crafter
+await 60 \[bot\] joined as crafter
+bot physics manual
+cmd tp crafter 4.5 152 2.5 0 0
+await 30 \[bot\] teleported to .*4\.5.*152\.0.*2\.5
+await-cmd 45 ^Test passed$ && execute if loaded 4 152 3
+cmd fill 3 151 1 5 151 4 minecraft:stone
+cmd fill 3 152 1 5 154 4 minecraft:air
+cmd setblock 4 152 3 minecraft:crafting_table
+cmd gamemode survival crafter
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:folded_horizon=false}]
+
+# saintsdragons/recipe/atroxiia_binder.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with minecraft:gold_ingot
+cmd item replace entity crafter inventory.1 with minecraft:gold_ingot
+cmd item replace entity crafter inventory.2 with minecraft:gold_ingot
+cmd item replace entity crafter inventory.3 with saintsdragons:atroxiia_scale
+cmd item replace entity crafter inventory.4 with saintsdragons:dragon_binder_core
+cmd item replace entity crafter inventory.5 with saintsdragons:atroxiia_scale
+cmd item replace entity crafter inventory.6 with minecraft:gold_ingot
+cmd item replace entity crafter inventory.7 with saintsdragons:atroxiia_scale
+cmd item replace entity crafter inventory.8 with minecraft:gold_ingot
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 12 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+bot inventory-click 4 left
+bot inventory-click 14 left
+bot inventory-click 5 left
+bot inventory-click 15 left
+bot inventory-click 6 left
+bot inventory-click 16 left
+bot inventory-click 7 left
+bot inventory-click 17 left
+bot inventory-click 8 left
+bot inventory-click 18 left
+bot inventory-click 9 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"saintsdragons:atroxiia_binder"}]}]
+await-cmd 10 ^Found 1 matching item && clear crafter saintsdragons:atroxiia_binder 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:folded_horizon=false}]
+
+# saintsdragons/recipe/cindervane_binder.json
+cmd clear crafter
+cmd item replace entity crafter hotbar.8 with minecraft:barrier
+cmd item replace entity crafter inventory.0 with saintsdragons:cindervane_scale
+cmd item replace entity crafter inventory.1 with saintsdragons:cindervane_scale
+cmd item replace entity crafter inventory.2 with saintsdragons:cindervane_scale
+cmd item replace entity crafter inventory.3 with saintsdragons:cindervane_scale
+cmd item replace entity crafter inventory.4 with saintsdragons:dragon_binder_core
+cmd item replace entity crafter inventory.5 with saintsdragons:cindervane_scale
+cmd item replace entity crafter inventory.6 with saintsdragons:cindervane_scale
+cmd item replace entity crafter inventory.7 with saintsdragons:cindervane_scale
+cmd item replace entity crafter inventory.8 with saintsdragons:cindervane_scale
+bot use 4 152 3 north
+bot expect inventory-within 10 slot 45 minecraft:barrier 1
+bot inventory-click 10 left
+bot inventory-click 1 left
+bot inventory-click 11 left
+bot inventory-click 2 left
+bot inventory-click 12 left
+bot inventory-click 3 left
+bot inventory-click 13 left
+bot inventory-click 4 left
+bot inventory-click 14 left
+bot inventory-click 5 left
+bot inventory-click 15 left
+bot inventory-click 6 left
+bot inventory-click 16 left
+bot inventory-click 7 left
+bot inventory-click 17 left
+bot inventory-click 8 left
+bot inventory-click 18 left
+bot inventory-click 9 left
+bot inventory-click 0 left
+bot inventory-click 19 left
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,nbt={Inventory:[{Slot:18b,id:"saintsdragons:cindervane_binder"}]}]
+await-cmd 10 ^Found 1 matching item && clear crafter saintsdragons:cindervane_binder 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:folded_horizon=true}]
+
+# The earned advancement and actual crafted stack must both survive a clean restart.
+bot quit
+stop
+start
+botstart crafter
+await 60 \[bot\] joined as crafter
+await-cmd 10 ^Test passed && execute if entity @a[name=crafter,advancements={saintsdragons:folded_horizon=true}]
+await-cmd 10 ^Found 1 matching item && clear crafter saintsdragons:cindervane_binder 0
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

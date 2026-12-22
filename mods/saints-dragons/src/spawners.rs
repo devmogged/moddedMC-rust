@@ -156,7 +156,7 @@ fn run(world: World<'_>, index: usize) {
         .filter(|player| player.alive)
         .map(|player| block(player.position))
         .filter(|&pos| {
-            world.in_biome(pos, spawner.biomes) == Some(true)
+            world.in_seeded_biome_or_raw(pos, spawner.biomes) == Some(true)
                 && match index {
                     0 => world.can_see_sky(pos),
                     1 => !world.can_see_sky(pos),
@@ -313,7 +313,7 @@ fn find(world: World<'_>, index: usize, center: Pos, players: &[Player]) -> Opti
             let y = world.surface_height(x, z, heightmap::MOTION_BLOCKING_NO_LEAVES)?;
             let pos = Pos { x, y, z };
             // `Raevyx.canSpawnHere` for a natural spawn: the thunder check passed already.
-            (world.in_biome(pos, RAEVYX.biomes) == Some(true)
+            (world.in_seeded_biome_or_raw(pos, RAEVYX.biomes) == Some(true)
                 && world.can_see_sky(pos)
                 && raevyx_spawn_space(world, pos, true)
                 && density(world, RAEVYX.kind, pos)
@@ -327,7 +327,7 @@ fn find(world: World<'_>, index: usize, center: Pos, players: &[Player]) -> Opti
             (0..24).find_map(|_| {
                 let (x, z) = (center.x + offset(48), center.z + offset(48));
                 (bottom..=top).rev().map(|y| Pos { x, y, z }).find(|&pos| {
-                    world.in_biome(pos, STEGONAUT.biomes) == Some(true)
+                    world.in_seeded_biome_or_raw(pos, STEGONAUT.biomes) == Some(true)
                         && !world.can_see_sky(pos)
                         && player_clear(pos, players)
                         && stegonaut_spawn_space(world, pos)
@@ -361,7 +361,7 @@ fn underwater(world: World<'_>, x: i32, z: i32, min_y: i32, max_y: i32) -> Optio
     let end = min_y.clamp(min, max);
     let bottom = highest_fluid_column(end, start, wet)?;
     let pos = Pos { x, y: bottom, z };
-    (world.in_biome(pos, VOLITANS.biomes) == Some(true)
+    (world.in_seeded_biome_or_raw(pos, VOLITANS.biomes) == Some(true)
         && (0..3).all(|dy| {
             let above = Pos {
                 y: bottom + dy,
@@ -415,7 +415,7 @@ fn near(world: World<'_>, index: usize, origin: Pos, players: &[Player]) -> Opti
                 .rev()
                 .map(|y| Pos { x, y, z })
                 .find(|&pos| {
-                    world.in_biome(pos, STEGONAUT.biomes) == Some(true)
+                    world.in_seeded_biome_or_raw(pos, STEGONAUT.biomes) == Some(true)
                         && player_clear(pos, players)
                         && stegonaut_spawn_space(world, pos)
                         && fits(world, &STEGONAUT, pos)

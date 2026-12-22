@@ -1,0 +1,11 @@
+# Isolate identical geometry before changing the middle six columns.
+botstart navowner
+await 90 \[bot\] joined as navowner
+cmd gamemode creative navowner
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1036 1042 1076 1053
+await-cmd 120 ^Test passed && execute if loaded 1036 199 1042 if loaded 1076 209 1053
+cmd fill 1036 196 1043 1076 211 1051 air
+await 20 Successfully filled|No blocks were filled
+cmd fill 1036 199 1044 1076 199 1050 stone
+await 20 Successfully filled|No blocks were filled

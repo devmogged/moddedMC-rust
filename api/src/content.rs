@@ -3424,6 +3424,27 @@ impl World<'_> {
         }
     }
 
+    /// Match the seeded biome that vanilla selects for a block position.
+    /// Older hosts without this entry use their raw loaded quart, retaining prior behavior.
+    /// A host that supports this entry but lacks its selected neighboring sample returns
+    /// `None` rather than silently substituting the origin quart.
+    pub fn in_seeded_biome_or_raw(self, pos: Pos, biomes: &str) -> Option<bool> {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, in_seeded_biome))
+        else {
+            return self.in_biome(pos, biomes);
+        };
+        // SAFETY: the optional field is size-checked and the world and input are borrowed.
+        match unsafe {
+            ((&raw const (*api).in_seeded_biome).read())(self.raw, pos, crate::s(biomes))
+        } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Replace the containing loaded section's 4×4×4 quart-biome palette.
     /// IDs are ordered x, then z, then y (x varies fastest).
     pub fn set_biome_section(self, pos: Pos, ids: &[&str; 64]) -> bool {
@@ -3615,5 +3636,47 @@ impl World<'_> {
 
     pub fn id(self) -> usize {
         self.raw as usize
+    }
+}
+
+#[cfg(test)]
+mod seeded_biome_tests {
+    use super::*;
+
+    #[test]
+    fn old_host_fallback_does_not_mask_unavailable_seeded_samples() {
+        use std::mem::{MaybeUninit, offset_of, size_of};
+        unsafe extern "C" fn raw(_: abi::WorldRef, _: Pos, _: abi::Str) -> i32 {
+            1
+        }
+        unsafe extern "C" fn seeded(_: abi::WorldRef, pos: Pos, _: abi::Str) -> i32 {
+            pos.x
+        }
+        let mut storage = MaybeUninit::<abi::BlockWorldV1>::uninit();
+        let ptr = storage.as_mut_ptr();
+        // SAFETY: only these two entries are read; no reference to the full mock table is made.
+        unsafe {
+            (&raw mut (*ptr).in_biome).write(raw);
+            (&raw mut (*ptr).in_seeded_biome).write(seeded);
+        }
+        let world = |size| World {
+            raw: std::ptr::null(),
+            api: InterfacePrefix { ptr, size },
+            scope: PhantomData,
+        };
+        let start = offset_of!(abi::BlockWorldV1, in_seeded_biome);
+        assert_eq!(
+            start,
+            offset_of!(abi::BlockWorldV1, state_light_emission) + size_of::<usize>()
+        );
+        let end = start + size_of::<usize>();
+        assert!(end <= size_of::<abi::BlockWorldV1>());
+        for (x, expected) in [(-1, None), (0, Some(false)), (1, Some(true))] {
+            let pos = Pos { x, y: 0, z: 0 };
+            assert_eq!(world(start).in_seeded_biome_or_raw(pos, "#x"), Some(true));
+            assert_eq!(world(end - 1).in_seeded_biome_or_raw(pos, "#x"), Some(true));
+            assert_eq!(world(end).in_seeded_biome_or_raw(pos, "#x"), expected);
+            assert_eq!(world(end).in_biome(pos, "#x"), Some(true));
+        }
     }
 }

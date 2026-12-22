@@ -1,0 +1,19 @@
+# 0.9.88 IgnivorusAnimationHandler chooses two grounded bulldoze loops using rider input.
+# This checks server-synchronized original clip IDs, not graphical pose or key bindings.
+mods target/mods/saints-dragons.mmc
+start
+steps saints-ignivorus-bulldoze-setup
+await-cmd 15 has the following entity data: "animation.ignivorus.bulldozer_idle" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot input forward
+await-cmd 10 has the following entity data: "animation.ignivorus.bulldozing" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot input none
+await-cmd 10 has the following entity data: "animation.ignivorus.bulldozer_idle" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot input left
+await-cmd 10 has the following entity data: "animation.ignivorus.bulldozing" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot input none
+bot action moddedmc:double_tap/forward pressed
+bot action moddedmc:double_tap/forward released
+await-cmd 10 has the following entity data: 0b$ && data get entity @e[tag=q_ignivorus,limit=1] data."saintsdragons:ignivorus_combat".bulldoze
+await-cmd 10 has the following entity data: "animation.ignivorus.idle" && execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..35] run data get entity @s item.components."minecraft:custom_data"."moddedmc:rig_clip"
+bot quit
+stop

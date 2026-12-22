@@ -1,0 +1,22 @@
+# Reviewed route for the native 27-slot Crucible. No instructions come from the JAR.
+# python3 scripts/port_machine_grids.py <0.9.88.jar> tests/fixtures/saints-dragons-crucible.toml --out tests/scenarios [--write]
+name = "saints-dragons-crucible-grid"
+mod = "saints-dragons"
+sha256 = "1093be9e314248646162bf8362e30cee63f6c6ed57d1f6590ce784cc69aee532"
+station = "saintsdragons:draconic_crucible"
+shaped = "saintsdragons:draconic_crucible"
+single = "saintsdragons:draconic_crucible_smelting"
+thermal = "saintsdragons/draconic_crucible/thermal.json"
+rows = 3
+cells = [0, 1, 2, 9, 10, 11, 18, 19, 20]
+fuel = 4
+output = 6
+start = 15
+
+[tiers.level_2]
+tag = "saintsdragons:draconic_crucible/fuels/level_2"
+item = "minecraft:blaze_powder"
+
+[tiers.level_3]
+tag = "saintsdragons:draconic_crucible/fuels/level_3"
+item = "minecraft:dragon_breath"

@@ -68,10 +68,23 @@ pub(crate) struct Record {
     #[serde(default)]
     biome: Option<String>,
     #[serde(default)]
+    biome_last_known: bool,
+    #[serde(default)]
     brushing: Option<u16>,
     dimension: String,
     position: [i32; 3],
     bound: bool,
+}
+
+impl Record {
+    fn biome_line(&self, live_label: &str) -> String {
+        let label = if self.biome_last_known {
+            "Last Known Biome"
+        } else {
+            live_label
+        };
+        format!("{label}: {}", self.biome.as_deref().unwrap_or("Unknown"))
+    }
 }
 
 fn full_hunger() -> i32 {
@@ -176,10 +189,12 @@ pub(crate) fn snapshot(
             .ok()
             .and_then(|lookup| lookup.biomes(world))
             .and_then(|biomes| {
-                biomes
-                    .into_iter()
-                    .find(|id| world.in_biome(crate::flight::cell(view.position), id) == Some(true))
+                biomes.into_iter().find(|id| {
+                    world.in_seeded_biome_or_raw(crate::flight::cell(view.position), id)
+                        == Some(true)
+                })
             }),
+        biome_last_known: false,
         brushing: taming::brushing_progress(dragon),
         dimension: world.dimension_id()?.to_owned(),
         position: view.position.map(|v| v.floor() as i32),
@@ -208,11 +223,20 @@ fn store_record(world: World<'_>, record: Record, insert: bool) {
     }
 }
 
-fn upsert(records: &mut Vec<Record>, record: Record, insert: bool) -> bool {
+// Some fields can refresh while the seeded biome's neighboring chunk is not loaded.
+fn preserve_known_biome(current: &mut Record, previous: &Record) {
+    if current.biome.is_none() {
+        current.biome.clone_from(&previous.biome);
+        current.biome_last_known = current.biome.is_some();
+    }
+}
+
+fn upsert(records: &mut Vec<Record>, mut record: Record, insert: bool) -> bool {
     if let Some(old) = records
         .iter_mut()
         .find(|old| old.owner == record.owner && old.dragon == record.dragon)
     {
+        preserve_known_biome(&mut record, old);
         if *old == record {
             return false;
         }
@@ -468,7 +492,7 @@ fn pack_screen(
             "happiness": format!("{}/100", record.happiness),
             "variant": record.coating.replace('_', " "),
             "position": format!("Current Position: X: {x}, Y: {y}, Z: {z}"),
-            "biome": format!("Current Biome: {}", record.biome.as_deref().unwrap_or("Unknown")),
+            "biome": record.biome_line("Current Biome"),
             "brushing": record.brushing.map_or_else(String::new, |value| format!("{value}%")),
             "brushing_status": record.brushing.map_or("none", |value| if value >= 100 { "ready" } else { "waiting" }),
             "ecology": ecology_text(&record.species),
@@ -707,10 +731,11 @@ fn detail(world: World<'_>, viewer: Entity<'_>, owner: [u8; 16], dragon: [u8; 16
     };
     if !record.bound
         && let Some(entities) = ENTITIES.get()
-        && let Some(Some(current)) =
+        && let Some(Some(mut current)) =
             entities.with_entity_uuid(world, dragon, |level, mob| snapshot(level, mob, None))
         && current.owner == owner
     {
+        preserve_known_biome(&mut current, &record);
         store_record(world, current.clone(), false);
         record = current;
     }
@@ -728,7 +753,7 @@ fn detail(world: World<'_>, viewer: Entity<'_>, owner: [u8; 16], dragon: [u8; 16
             .brushing
             .map_or_else(String::new, |progress| format!("\nBrushing: {progress}%"));
         format!(
-            "{} ({})\nHealth {:.0}/{:.0}\nHunger {}/100\nHappiness {}/100\nGender: {gender}\nVariant: {}\n{} ({x}, {y}, {z})\nBiome: {}{brushing}",
+            "{} ({})\nHealth {:.0}/{:.0}\nHunger {}/100\nHappiness {}/100\nGender: {gender}\nVariant: {}\n{} ({x}, {y}, {z})\n{}{brushing}",
             record.name,
             record.species,
             record.health[0],
@@ -737,7 +762,7 @@ fn detail(world: World<'_>, viewer: Entity<'_>, owner: [u8; 16], dragon: [u8; 16
             record.happiness,
             record.coating.replace('_', " "),
             record.dimension,
-            record.biome.as_deref().unwrap_or("Unknown")
+            record.biome_line("Biome")
         )
     };
     player.show_menu(&Menu {
@@ -919,4 +944,61 @@ pub fn use_on_mob(click: &UseMob<'_>) -> UseResult {
         click.cooldown(ID, 2);
     }
     result
+}
+
+#[cfg(test)]
+mod biome_record_tests {
+    use super::*;
+
+    #[test]
+    fn unavailable_sample_preserves_last_known_biome_but_not_stale_stats() {
+        let record = Record {
+            owner: [1; 16],
+            dragon: [2; 16],
+            name: "Probe".into(),
+            species: "Stegonaut".into(),
+            health: [20., 30.],
+            armor: None,
+            hunger: 50,
+            happiness: 40,
+            coating: "default".into(),
+            young: false,
+            female: None,
+            biome: Some("minecraft:lush_caves".into()),
+            biome_last_known: false,
+            brushing: None,
+            dimension: "minecraft:overworld".into(),
+            position: [1028, 80, 1028],
+            bound: false,
+        };
+        let mut entries = vec![record.clone()];
+        let mut refresh = record.clone();
+        refresh.biome = None;
+        assert!(upsert(&mut entries, refresh.clone(), false));
+        assert!(!upsert(&mut entries, refresh.clone(), false));
+        refresh.position[0] += 64;
+        refresh.dimension = "minecraft:the_nether".into();
+        refresh.hunger = 49;
+        assert!(upsert(&mut entries, refresh.clone(), false));
+        assert_eq!(entries[0].hunger, 49);
+        assert_eq!(entries[0].biome, record.biome);
+        assert_eq!(entries[0].position, refresh.position);
+        assert_eq!(entries[0].dimension, refresh.dimension);
+        assert_eq!(
+            entries[0].biome_line("Current Biome"),
+            "Last Known Biome: minecraft:lush_caves"
+        );
+        refresh.biome = Some("minecraft:plains".into());
+        assert!(upsert(&mut entries, refresh.clone(), false));
+        assert_eq!(entries[0].biome, refresh.biome);
+        assert_eq!(
+            entries[0].biome_line("Current Biome"),
+            "Current Biome: minecraft:plains"
+        );
+        refresh.biome = None;
+        refresh.dragon = [3; 16];
+        assert!(upsert(&mut entries, refresh, true));
+        assert_eq!(entries[1].biome, None);
+        assert_eq!(entries[1].biome_line("Biome"), "Biome: Unknown");
+    }
 }

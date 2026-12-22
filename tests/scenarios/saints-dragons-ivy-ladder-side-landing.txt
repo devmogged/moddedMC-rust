@@ -1,0 +1,46 @@
+# Recruited Ivy can follow her owner onto a side landing only after the missing middle ladder rung is restored.
+# Offline username tester and state UUID must match. Seed 12220988: fixed fixture held in an otherwise empty elevated arena.
+mods target/mods/saints-dragons.mmc
+start
+await 65 moddedmc: loaded saints-dragons
+botstart tester
+await 35 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 32 32 63 63
+await-cmd 60 ^Test passed && execute if loaded 36 225 40 if loaded 52 225 56
+cmd fill 36 226 40 52 237 56 minecraft:air
+cmd fill 36 225 40 52 225 56 minecraft:stone
+cmd fill 41 226 44 47 230 48 minecraft:stone
+cmd fill 44 226 49 44 230 49 minecraft:ladder[facing=south]
+cmd setblock 44 228 49 minecraft:air
+cmd fill 45 229 49 48 229 51 minecraft:stone
+cmd tp tester 47.5 230 50.5 0 0
+await-cmd 15 following entity data: 230(?:\.0)?d && data get entity tester Pos[1]
+cmd saintsdragons spawn ivy_oleander 44 226 50
+await 30 saintsdragons:ivy_oleander: spawned
+cmd tag @e[type=minecraft:villager,nbt={data:{moddedmc:{mob:"saintsdragons:ivy_oleander"}}},x=44,y=226,z=50,distance=..5,limit=1] add ivyqa
+await 12 Added tag
+cmd data merge entity @e[tag=ivyqa,limit=1] {NoAI:1b}
+cmd tp @e[tag=ivyqa,limit=1] 44.5 226 50.5 0 0
+cmd data modify entity @e[tag=ivyqa,limit=1] data.moddedmc.state set value [B;1b,0b,0b,-35b,-126b,58b,12b,-71b,74b,54b,-97b,-84b,-42b,-35b,-46b,-121b,-29b,24b,14b]
+await-cmd 15 following entity data: \[B; 1b, 0b, 0b, && data get entity @e[tag=ivyqa,limit=1] data.moddedmc.state
+await-cmd 15 ^Test passed && execute if block 44 228 49 minecraft:air if block 45 229 49 minecraft:stone if block 44 227 49 minecraft:ladder[facing=south] if block 44 229 49 minecraft:ladder[facing=south]
+cmd data merge entity @e[tag=ivyqa,limit=1] {NoAI:0b}
+wait 10
+await-cmd 10 following entity data: 226(?:\.0)?d$ && data get entity @e[tag=ivyqa,limit=1] Pos[1]
+await-cmd 10 following entity data: (?:229\.9|230(?:\.0)?)d$ && data get entity tester Pos[1]
+cmd data merge entity @e[tag=ivyqa,limit=1] {NoAI:1b}
+cmd tp @e[tag=ivyqa,limit=1] 44.5 226 50.5 0 0
+cmd setblock 44 228 49 minecraft:ladder[facing=south]
+await-cmd 12 ^Test passed && execute if block 44 228 49 minecraft:ladder[facing=south]
+cmd data merge entity @e[tag=ivyqa,limit=1] {NoAI:0b}
+await-cmd 45 following entity data: \[45\.5d, 230(?:\.0)?d, 49\.5d\] && data get entity @e[tag=ivyqa,limit=1] Pos
+wait 3
+await-cmd 45 following entity data: \[45\.5d, 230(?:\.0)?d, 49\.5d\] && data get entity @e[tag=ivyqa,limit=1] Pos
+await-cmd 12 following entity data: \[47\.5d, (?:229\.9|230(?:\.0)?)d, 50\.5d\] && data get entity tester Pos
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error
