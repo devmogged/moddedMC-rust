@@ -24,8 +24,9 @@ client assert_chat {"text":"Cold witness: One Port A"}
 client assert_no_render_errors
 live 90000
 client disconnect
-# Pumpkin #1940 may retain the old player until its keepalive expires.
-client wait_ticks {"ticks":800,"timeout_ms":65000}
+# Pumpkin #1940 may retain the player. With the default 15 s interval a
+# strictly greater than 30 s timeout can first fire at the 45 s check.
+client wait_ticks {"ticks":1000,"timeout_ms":65000}
 expect TestClient left the game
 freeze
 client reconnect {"timeout_ms":150000}
