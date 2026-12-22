@@ -1367,6 +1367,13 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A worn Backpack renders its selected Item Display sample on the player’s backpack layer.
 - [ ] Client parity
 
+- [x] A carried Backpack runs its paid Compacting Upgrade when quick-stashing from either cursor orientation, directly or through an Ender-linked alias.
+  The [native Survival case](../tests/scenarios/sophisticated-backpacks-stateful-quick-stash.txt) stashes five loose flint into a Basic wrapper and nineteen copper ingots into the linked Advanced wrapper. Three boots preserve two shells, two copper blocks, both exact one-item remainders, and the separate marked copper sample without a second payout. The [stock Java case](../tests/client/sophisticated-backpacks-stateful-quick-stash.txt) checks the same two outputs, loose remainders and exact marked sample after restart, then finds the canonical view empty after withdrawal.
+- [x] The placed primary's open Backpack screen updates when another player quick-stashes through its carried Ender-linked alias.
+  The [stock Java viewer](../tests/client/sophisticated-backpacks-peer-quick-stash.txt) keeps the exact placed primary open while another player buys and pays through a carried alias. The visible copper block arrives without reopening, is recovered once by the viewer, and never returns to the paying player's inventory. The [native viewer](../tests/scenarios/sophisticated-backpacks-stateful-quick-stash.txt) also sees the open view update.
+- [ ] A stock client can place an already-linked held Backpack on the targeted floor after closing its carried inventory.
+  Native Survival places the physical primary. A stock Java run retained it in hand instead, despite visibly crouching and targeting the intended floor; the stock placement step is not qualified.
+
 ## Sophisticated Storage
 - [ ] The shared item-enabled setting controls the availability of cross-mod storage/backpack upgrade recipes independently of whether the other package is installed.
   The shared `config/sophisticatedcore-local.toml` reads the released `enabledItems = ["namespace:item|false"]` settings at launch. [Stock Survival](../tests/client/sophisticated-core-item-enabled.txt) cannot craft a disabled destination, returns the marked ingredients, and still lets an existing disabled Storage upgrade pay a different enabled Backpack recipe. The [paired](../tests/scenarios/sophisticated-core-item-enabled.txt) and [Storage-only](../tests/scenarios/sophisticated-storage-item-enabled-solo.txt) cases keep the item condition separate from package presence. Changing the setting without a server restart is not covered.
