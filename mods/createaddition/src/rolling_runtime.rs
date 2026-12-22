@@ -23,11 +23,14 @@ use moddedmc_api::{
     services,
     services::create_kinetics::{Drive, Kinetics},
     stacks::{self, ItemStacks},
-    tags::{self, Tags},
+    tags,
 };
 use serde_json::Value as Json;
 
-use crate::rolling_mill::{MISSING_RECIPE_RETRY, OUTPUT_SLOTS, RollingMill};
+use crate::{
+    release_machine_recipes::rolling,
+    rolling_mill::{MISSING_RECIPE_RETRY, OUTPUT_SLOTS, RollingMill},
+};
 
 pub const ID: &str = "createaddition:rolling_mill";
 const FACES: [&str; 4] = ["north", "south", "west", "east"];
@@ -42,7 +45,6 @@ static PARTICLE_RANDOM: OnceLock<RandomState> = OnceLock::new();
 static INTERACTION: OnceLock<Interaction> = OnceLock::new();
 static INPUT: OnceLock<ItemInput> = OnceLock::new();
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
-static TAGS: OnceLock<Tags> = OnceLock::new();
 // Create's direct transport service accepts a pure NBT proposal. Its caller
 // commits the destination snapshot before debiting the transported stack.
 type DirectOffer = unsafe extern "C" fn(abi::Str, abi::Str, u8, abi::Sink) -> u32;
@@ -64,7 +66,6 @@ struct LoadedMill {
 type Loaded = HashMap<Pos, LoadedMill>;
 static LOADED: Mutex<Option<HashMap<usize, Loaded>>> = Mutex::new(None);
 static HAS_LOADED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static RECIPES: Mutex<Option<(u64, Arc<Book>)>> = Mutex::new(None);
 
 pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_replaced()?;
@@ -84,7 +85,7 @@ pub fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     input.require_output()?;
     let _ = INPUT.set(input);
     let _ = RESOURCES.set(resources::require()?);
-    let _ = TAGS.set(tags::require()?);
+    tags::require()?;
     crate::rolling_visual::require()?;
     // SAFETY: the name and version identify Create's immutable C table.
     let _ = DIRECT_INPUT.set(unsafe { services::require("create:direct_item_input", 1)? });
@@ -254,11 +255,14 @@ struct Product {
     limit: i32,
 }
 #[derive(Default)]
-struct Book {
+pub(crate) struct Book {
     by_item: HashMap<String, Product>,
 }
 
-fn item_ids(ingredient: &Json, tag: &mut impl FnMut(&str) -> Vec<String>) -> Vec<String> {
+fn item_ids(
+    ingredient: &Json,
+    tag: &mut (impl FnMut(&str) -> Vec<String> + ?Sized),
+) -> Vec<String> {
     match ingredient {
         Json::String(id) => id.strip_prefix('#').map_or_else(|| vec![id.clone()], tag),
         Json::Array(list) => list.iter().flat_map(|entry| item_ids(entry, tag)).collect(),
@@ -276,64 +280,56 @@ fn item_ids(ingredient: &Json, tag: &mut impl FnMut(&str) -> Vec<String>) -> Vec
 }
 
 impl Book {
-    fn add(
+    pub(crate) fn add(
         &mut self,
-        raw: &Json,
-        tags: &mut impl FnMut(&str) -> Vec<String>,
-        max: impl Fn(&Value) -> i32,
-    ) {
-        if raw.get("type").and_then(Json::as_str) != Some("createaddition:rolling") {
-            return;
+        _id: String,
+        bytes: &[u8],
+        tags: &mut dyn FnMut(&str) -> Vec<String>,
+        _valid: &dyn Fn(&[u8]) -> bool,
+    ) -> Option<()> {
+        let raw: Json = serde_json::from_slice(bytes).ok()?;
+        if raw.get("type")?.as_str()? != rolling::RECIPE_TYPE {
+            return None;
         }
-        let Some(ingredients) = raw.get("ingredients").and_then(Json::as_array) else {
-            return;
+        let [ingredient] = raw.get("ingredients")?.as_array()?.as_slice() else {
+            return None;
         };
-        let Some(results) = raw.get("results").and_then(Json::as_array) else {
-            return;
+        let [result] = raw.get("results")?.as_array()?.as_slice() else {
+            return None;
         };
-        if ingredients.len() != 1 || results.len() != 1 {
-            return;
-        }
-        let result = &results[0];
-        let Some(id) = result.get("id").and_then(Json::as_str) else {
-            return;
-        };
+        let id = result.get("id")?.as_str()?;
         // The published 1.7.2 rolling outputs have only id/count. Do not silently
         // discard components or interpret custom conditions as unconditional.
-        if result.as_object().is_none_or(|fields| {
-            fields
-                .keys()
-                .any(|key| !matches!(key.as_str(), "id" | "count"))
-        }) {
-            return;
-        }
-        if !moddedmc_recipe_conditions::enabled(raw) {
-            return;
+        if result
+            .as_object()?
+            .keys()
+            .any(|key| !matches!(key.as_str(), "id" | "count"))
+            || !moddedmc_recipe_conditions::enabled(&raw)
+        {
+            return None;
         }
         let amount = match result.get("count") {
-            Some(value) => value
-                .as_i64()
-                .and_then(|n| i32::try_from(n).ok())
-                .unwrap_or(0),
+            Some(value) => i32::try_from(value.as_i64()?).ok()?,
             None => 1,
         };
         if !(1..=64).contains(&amount) {
-            return;
+            return None;
         }
         let item = Value::Compound(HashMap::from([
             ("id".into(), Value::String(id.into())),
             ("count".into(), Value::Int(amount)),
         ]));
-        let limit = max(&item);
+        let limit = max_count(&item);
         if limit <= 0 {
-            return;
+            return None;
         }
-        for input in item_ids(&ingredients[0], tags) {
+        for input in item_ids(ingredient, tags) {
             self.by_item.entry(input).or_insert_with(|| Product {
                 item: item.clone(),
                 limit,
             });
         }
+        Some(())
     }
     fn find(&self, item: &Value) -> Option<&Product> {
         self.by_item.get(item_id(item)?)
@@ -341,41 +337,7 @@ impl Book {
 }
 
 fn current() -> Option<Arc<Book>> {
-    let resources = *RESOURCES.get()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut cache = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((g, book)) = &*cache
-        && *g == generation
-    {
-        return Some(Arc::clone(book));
-    }
-    let mut book = Book::default();
-    let mut tag_cache = HashMap::<String, Vec<String>>::new();
-    let tags = *TAGS.get()?;
-    for path in resources.list("recipe")? {
-        let Some(bytes) = resources.read(&path) else {
-            continue;
-        };
-        let Ok(raw) = serde_json::from_slice::<Json>(&bytes) else {
-            continue;
-        };
-        book.add(
-            &raw,
-            &mut |tag| {
-                tag_cache
-                    .entry(tag.to_owned())
-                    .or_insert_with(|| tags.values("item", tag).unwrap_or_default())
-                    .clone()
-            },
-            max_count,
-        );
-    }
-    let book = Arc::new(book);
-    *cache = Some((generation, Arc::clone(&book)));
-    Some(book)
+    rolling::current(*RESOURCES.get()?)
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

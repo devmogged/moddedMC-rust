@@ -1,5 +1,5 @@
 //! Cable transfers always plan against the inventory's own dimension.
-use super::{Endpoint, Live, SlotCheckpoint, Stack, cradle};
+use super::{Endpoint, Live, SlotCheckpoint, Stack, cradle, registered};
 use moddedmc_api::{
     containers::LinkedItemEnd::{self, Content, Native},
     content::{UNLOADED_STATE, World},
@@ -87,6 +87,70 @@ impl Live<'_> {
         }
         let remaining = Stack::parse(&left)?;
         (remaining.same_item(item) && remaining.count < count).then(|| count - remaining.count)
+    }
+
+    /// Only the shared serial world can supply both registered provider plans.
+    /// A mixed native/registered move still compares the exact physical slot;
+    /// two registered plans compare both cells as one settled change.
+    pub(super) fn transfer_registered(
+        &self,
+        (source, slot): (Endpoint, u32),
+        item: &Stack,
+        (target, target_slot): (Endpoint, u32),
+        count: u32,
+    ) -> Option<u32> {
+        let source_before = self.world.entity_snapshot(source.target);
+        let target_before = self.world.entity_snapshot(target.target);
+        let source_plan =
+            |count| registered::take_slot(self, source, slot, item, source_before.clone()?, count);
+        let planned_source = if source_before.is_some() {
+            Some(source_plan(count)?)
+        } else {
+            None
+        };
+        let offered = planned_source
+            .as_ref()
+            .map_or(count, |(_, paid)| paid.count);
+        let mut credit = None;
+        let amount = if let Some(before) = target_before {
+            let (edit, accepted) = registered::put(
+                &self.container(target)?,
+                target.target,
+                before,
+                item,
+                offered,
+            )?;
+            credit = Some(edit);
+            accepted
+        } else {
+            // No registered side should reach this path without its loaded,
+            // observed incarnation. Do not fall back to another inventory.
+            source_before.as_ref()?;
+            self.accepted(target, target_slot, item, offered)?
+        };
+        let debit = match planned_source {
+            Some((quote, paid)) if paid.count == amount => Some(quote),
+            Some(_) => Some(
+                source_plan(amount)
+                    .filter(|(_, paid)| paid.count == amount)?
+                    .0,
+            ),
+            None => None,
+        };
+        let from = match &debit {
+            Some(edit) => Content(edit.at()),
+            None => self.native(source, slot, &item.raw)?,
+        };
+        let native_before;
+        let to = match &credit {
+            Some(edit) => Content(edit.at()),
+            None => {
+                native_before = self.stack(target, target_slot).unwrap_or_default();
+                self.native(target, target_slot, &native_before)?
+            }
+        };
+        self.commit(from, self.world, to, &item.with_count(amount)?)
+            .then_some(amount)
     }
 
     pub(super) fn transfer(

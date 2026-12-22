@@ -162,6 +162,7 @@ struct Request {
     gesture: Gesture,
     column: Vec<(Pos, u64)>,
     linked_targets: Vec<TierTarget>,
+    prior_tier_refusals: Vec<String>,
     uuid: [u8; 16],
     position: Pos,
     state: u32,
@@ -1472,7 +1473,7 @@ fn enqueue(
     } else {
         Vec::new()
     };
-    queue(event, snapshot, gesture, raw, targets)
+    queue(event, snapshot, gesture, raw, (targets, Vec::new()))
 }
 
 pub(crate) fn queue_controller(
@@ -1480,8 +1481,15 @@ pub(crate) fn queue_controller(
     clicked: &EntitySnapshot,
     raw: Vec<u8>,
     linked_targets: Vec<TierTarget>,
+    refusals: Vec<String>,
 ) -> Option<()> {
-    queue(event, clicked, Gesture::ControllerTier, raw, linked_targets)
+    queue(
+        event,
+        clicked,
+        Gesture::ControllerTier,
+        raw,
+        (linked_targets, refusals),
+    )
 }
 
 fn queue(
@@ -1489,7 +1497,7 @@ fn queue(
     snapshot: &EntitySnapshot,
     gesture: Gesture,
     raw: Vec<u8>,
-    linked_targets: Vec<TierTarget>,
+    tier: (Vec<TierTarget>, Vec<String>),
 ) -> Option<()> {
     queue_at(
         (event.world, event.player?, event.main_hand),
@@ -1497,7 +1505,7 @@ fn queue(
         snapshot,
         gesture,
         raw,
-        linked_targets,
+        tier,
     )
 }
 
@@ -1507,7 +1515,7 @@ fn queue_at(
     snapshot: &EntitySnapshot,
     gesture: Gesture,
     raw: Vec<u8>,
-    linked_targets: Vec<TierTarget>,
+    (linked_targets, prior_tier_refusals): (Vec<TierTarget>, Vec<String>),
 ) -> Option<()> {
     if !actor.may_build() || !in_reach(actor, position) {
         return None;
@@ -1532,6 +1540,7 @@ fn queue_at(
         gesture,
         column,
         linked_targets,
+        prior_tier_refusals,
         uuid: mobs::require().ok()?.uuid(actor)?,
         position,
         state: snapshot.state,
@@ -1623,9 +1632,8 @@ pub(crate) fn tick(world: World<'_>) {
                         "Could not link this storage. Check the type, contents and your inventory."
                     }
                     (Gesture::Tier, true) => "Linked storage tier upgraded.",
-                    (Gesture::Tier, false) => {
-                        "Use the matching tier upgrade on the linked primary."
-                    }
+                    // Specific refusals are delivered by the grow attempt.
+                    (Gesture::Tier, false) => continue,
                 };
                 player.action_bar(message);
             }
@@ -1694,6 +1702,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         gesture,
         column,
         linked_targets,
+        prior_tier_refusals,
         uuid,
         position,
         state,
@@ -1749,9 +1758,14 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             return None;
         }
         let reachable = crate::controller::network(world, position, &clicked.nbt);
+        let mut failures = prior_tier_refusals;
         for target in linked_targets {
             let pos = target.position;
-            if !reachable.contains(&pos) {
+            if !reachable.contains(&pos)
+                && !target
+                    .other
+                    .is_some_and(|(other, _)| reachable.contains(&other))
+            {
                 continue;
             }
             let Some(container) = Container::load(world, pos) else {
@@ -1759,7 +1773,6 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             };
             if TierTarget::from(&container).as_ref() != Some(&target)
                 || !container.shared_bank().is_some_and(SharedBank::is_primary)
-                || tiers::has_viewer(world, &container)
             {
                 continue;
             }
@@ -1769,17 +1782,23 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
             let Some(stack) = decode_stack(&raw) else {
                 break;
             };
-            grow(
-                world,
-                actor,
-                &container,
-                HeldTier {
-                    slot,
-                    selected,
-                    raw: &raw,
-                    stack,
-                },
+            tiers::record_refusal(
+                &mut failures,
+                grow(
+                    world,
+                    actor,
+                    &container,
+                    HeldTier {
+                        slot,
+                        selected,
+                        raw: &raw,
+                        stack,
+                    },
+                ),
             );
+        }
+        if !failures.is_empty() {
+            tiers::feedback_to(actor, &failures.join("; "));
         }
         return Some(());
     }
@@ -1825,7 +1844,7 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
         if linked_targets.first() != Some(&TierTarget::from(&container)?) {
             return None;
         }
-        return grow(
+        return match grow(
             world,
             actor,
             &container,
@@ -1835,7 +1854,14 @@ fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()
                 raw: &hand_now,
                 stack: original,
             },
-        );
+        ) {
+            tiers::Attempt::Applied => Some(()),
+            tiers::Attempt::Refused(reason) => {
+                tiers::feedback_to(actor, &reason);
+                None
+            }
+            tiers::Attempt::NotApplied => None,
+        };
     }
     let kind = linker(&original)?;
     let data = SAVED.get()?;
@@ -2006,33 +2032,66 @@ fn grow(
     actor: Entity<'_>,
     container: &Container,
     hand: HeldTier<'_>,
-) -> Option<()> {
+) -> tiers::Attempt {
+    use tiers::Attempt::{Applied, NotApplied, Refused};
+
+    let Some(current) = crate::storage(container.snapshot.state) else {
+        return NotApplied;
+    };
+    let Some(next) = tiers::target(current, &hand.stack) else {
+        return NotApplied;
+    };
+    let Some(bank) = container.shared_bank() else {
+        return NotApplied;
+    };
+    if !bank.is_primary() {
+        return Refused(tiers::LINKED_PRIMARY_ONLY.into());
+    }
+    if current.id != bank.profile().id
+        || next.slots <= current.slots && next.multiplier <= current.multiplier
+    {
+        return NotApplied;
+    }
+    let Some(mode @ (0 | 1)) = mobs::require().ok().and_then(|api| api.game_mode(actor)) else {
+        return NotApplied;
+    };
+    if tiers::has_viewer(world, container) {
+        return Refused(tiers::OPEN_STORAGE.into());
+    }
+    let cost = if container.other.is_some() { 2 } else { 1 };
+    let Some(next_hand) = tiers::paid_hand(hand.raw, hand.stack.clone(), cost, mode == 1) else {
+        return tiers::insufficient(&hand.stack, cost);
+    };
+    let Some(plan) = grown_bank(world, container, (current, next)) else {
+        return Refused(tiers::DOES_NOT_FIT.into());
+    };
+    if settle_growth(world, actor, container, hand, &next_hand, plan).is_some() {
+        Applied
+    } else {
+        NotApplied
+    }
+}
+
+struct GrownBank {
+    current: &'static Storage,
+    next: &'static Storage,
+    archive: Vec<u8>,
+}
+
+fn grown_bank(
+    world: World<'_>,
+    container: &Container,
+    (current, next): (&'static Storage, &'static Storage),
+) -> Option<GrownBank> {
     let bank = container.shared_bank()?;
-    let cell = &container.snapshot;
     let position = container.position;
-    let current = crate::storage(cell.state)?;
-    if !bank.is_primary() || current.id != bank.profile().id {
-        return None;
-    }
-    let next = tiers::target(current, &hand.stack)?;
-    if next.slots <= current.slots && next.multiplier <= current.multiplier {
-        return None;
-    }
-    let mode = mobs::require().ok()?.game_mode(actor)?;
-    if !matches!(mode, 0 | 1) {
-        return None;
-    }
-    let paired = container.other.is_some();
-    if paired != crate::double_chests::is_double(cell.state)
+    let cells = 1 + usize::from(container.other.is_some());
+    if (cells == 2) != crate::double_chests::is_double(container.snapshot.state)
         || bank.bank().endpoints.get(&bank.member)?
             != &Endpoint::at(world, position)?.paired(container.other.as_ref().map(|(pos, _)| *pos))
-        || tiers::has_viewer(world, container)
     {
         return None;
     }
-    let cells = 1 + usize::from(paired);
-    let next_hand = tiers::paid_hand(hand.raw, hand.stack, cells as i32, mode == 1)?;
-    let destination = tiers::upgrade_state(cell.state, current, next)?;
 
     // The shared inventory grows separately from the empty physical shell.
     // Both receive the new profile, but only the bank ever owns the cargo.
@@ -2066,8 +2125,29 @@ fn grow(
     stored.profile = next;
     canonical.set_location(next.id, position);
     stored.data = canonical.encode_bank(next)?;
-    let replacement = archive.encode()?;
+    Some(GrownBank {
+        current,
+        next,
+        archive: archive.encode()?,
+    })
+}
 
+fn settle_growth(
+    world: World<'_>,
+    actor: Entity<'_>,
+    container: &Container,
+    hand: HeldTier<'_>,
+    next_hand: &[u8],
+    GrownBank {
+        current,
+        next,
+        archive: replacement,
+    }: GrownBank,
+) -> Option<()> {
+    let bank = container.shared_bank()?;
+    let cell = &container.snapshot;
+    let position = container.position;
+    let destination = tiers::upgrade_state(cell.state, current, next)?;
     let shell = |position, snapshot: &EntitySnapshot| -> Option<Vec<u8>> {
         let mut physical = Inventory::read_storage(&snapshot.nbt, current)?;
         if physical.occupied().next().is_some()
@@ -2082,7 +2162,7 @@ fn grow(
     let slots = [SlotEdit {
         slot: u32::from(hand.slot),
         expected: hand.raw,
-        replacement: &next_hand,
+        replacement: next_hand,
     }];
     let key = *KEY.get()?;
     if let Some((other, side)) = &container.other {

@@ -1,6 +1,6 @@
-//! A physical catalogue queries registered neighbors from this mod's serial
-//! world tick. Borrow no packet pointers and recheck the same player and view.
-use crate::{Runtime, apply_action, craft, drawer, search, show_catalogue, within_reach};
+//! Catalogue actions query registered providers on the owner's serial world
+//! tick. The held item, player, and exact view still belong to their live world.
+use crate::{Runtime, apply_action, craft, drawer, remote, search, show_catalogue, within_reach};
 use moddedmc_api::{
     Player, Pos,
     abi::MAX_STACK_BYTES,
@@ -18,6 +18,8 @@ struct Request {
     player: i32,
     account: [u8; 16],
     dimension: String,
+    viewer: String,
+    from_remote: bool,
     site: Pos,
     incarnation: u64,
     state: u32,
@@ -27,6 +29,11 @@ struct Request {
 
 enum Intent {
     Open,
+    Remote(remote::Remote),
+    Search {
+        inventory: u64,
+        query: String,
+    },
     Drawer(drawer::Deferred),
     Action {
         inventory: u64,
@@ -51,7 +58,42 @@ static QUEUE: Mutex<Vec<Request>> = Mutex::new(Vec::new());
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn open(player: &Player<'_>, world: World<'_>, site: Pos) -> Option<()> {
-    enqueue(player, world, site, Intent::Open)
+    enqueue(player, world, site, None, Intent::Open)
+}
+
+pub(crate) fn open_remote(
+    player: &Player<'_>,
+    world: World<'_>,
+    item: remote::Remote,
+) -> Option<()> {
+    let target = item.target.clone();
+    enqueue(
+        player,
+        world,
+        target.pos,
+        Some(&target.dimension),
+        Intent::Remote(item),
+    )
+}
+
+pub(crate) fn search(
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    item: Option<&remote::Remote>,
+    inventory: u64,
+    query: &str,
+) -> Option<()> {
+    enqueue(
+        player,
+        world,
+        site,
+        item.map(|item| item.target.dimension.as_str()),
+        Intent::Search {
+            inventory,
+            query: query.to_owned(),
+        },
+    )
 }
 
 pub(crate) fn drawer(
@@ -60,10 +102,15 @@ pub(crate) fn drawer(
     site: Pos,
     request: drawer::Deferred,
 ) -> Option<()> {
-    enqueue(player, world, site, Intent::Drawer(request))
+    enqueue(player, world, site, None, Intent::Drawer(request))
 }
 
-pub(crate) fn action(ctx: &Action<'_>, site: Pos, click: Option<&GhostClick<'_>>) -> Option<()> {
+pub(crate) fn action(
+    ctx: &Action<'_>,
+    site: Pos,
+    item: Option<&remote::Remote>,
+    click: Option<&GhostClick<'_>>,
+) -> Option<()> {
     let click = match click {
         None => None,
         Some(click) => {
@@ -86,6 +133,7 @@ pub(crate) fn action(ctx: &Action<'_>, site: Pos, click: Option<&GhostClick<'_>>
         &ctx.player,
         ctx.world,
         site,
+        item.map(|item| item.target.dimension.as_str()),
         Intent::Action {
             inventory: ctx.inventory,
             tag: ctx.tag,
@@ -95,14 +143,21 @@ pub(crate) fn action(ctx: &Action<'_>, site: Pos, click: Option<&GhostClick<'_>>
     )
 }
 
-fn enqueue(player: &Player<'_>, world: World<'_>, site: Pos, intent: Intent) -> Option<()> {
-    let observed = world.entity_snapshot(site)?;
+fn enqueue(
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    source: Option<&str>,
+    intent: Intent,
+) -> Option<()> {
+    let viewer = world.dimension_id()?;
+    let observed =
+        crate::topology::with_storage(world, source, |source| source.entity_snapshot(site))??;
     let (id, account) = player.with_entity_context(|_, entity| {
         Some((entity.id(), mobs::require().ok()?.uuid(entity)?))
     })??;
-    let dimension = world.dimension_id()?;
     let mut queue = QUEUE.try_lock().ok()?;
-    if matches!(intent, Intent::Open) {
+    if matches!(intent, Intent::Open | Intent::Remote(_)) {
         queue.retain(|queued| queued.player != id || queued.account != account);
     }
     if queue.len() >= LIMIT {
@@ -111,7 +166,9 @@ fn enqueue(player: &Player<'_>, world: World<'_>, site: Pos, intent: Intent) -> 
     queue.push(Request {
         player: id,
         account,
-        dimension: dimension.to_owned(),
+        dimension: source.unwrap_or(viewer).to_owned(),
+        viewer: viewer.to_owned(),
+        from_remote: source.is_some(),
         site,
         incarnation: observed.incarnation,
         state: observed.state,
@@ -143,15 +200,17 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
         ready
     };
     for request in requests {
-        let _ = entities.with_entity(world, request.player, |actor| {
+        let source = world;
+        let _ = entities.with_entity_uuid(source, request.account, |world, actor| {
             let player = actor.as_player()?;
-            if mobs.uuid(actor) != Some(request.account)
+            if actor.id() != request.player
+                || world.dimension_id() != Some(request.viewer.as_str())
                 || !matches!(mobs.game_mode(actor), Some(0..=2))
-                || !within_reach(&player, dimension, request.site)
+                || (!request.from_remote && !within_reach(&player, &request.viewer, request.site))
             {
                 return None;
             }
-            let before = world.entity_snapshot(request.site)?;
+            let before = source.entity_snapshot(request.site)?;
             if before.incarnation != request.incarnation || before.state != request.state {
                 return None;
             }
@@ -163,7 +222,10 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                 Intent::Open if id == "storagenetwork:inventory" => {
                     if !show_catalogue(
                         &player,
-                        world,
+                        crate::CatalogueWorlds {
+                            viewer: world,
+                            source,
+                        },
                         request.site,
                         search::Page::default(),
                         None,
@@ -173,12 +235,36 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                         player.action_bar("Connect a root and at least one link cable to a chest");
                     }
                 }
+                Intent::Remote(remote) if id == "storagenetwork:master" => {
+                    if remote.present(&player)
+                        && !show_catalogue(
+                            &player,
+                            crate::CatalogueWorlds {
+                                viewer: world,
+                                source,
+                            },
+                            request.site,
+                            search::Page::default(),
+                            Some(remote.clone()),
+                            Some((request.incarnation, request.state)),
+                            None,
+                        )
+                    {
+                        player.action_bar("Storage network not found");
+                    }
+                }
+                Intent::Search { inventory, query } if valid_target(id, request.from_remote) => {
+                    let (managed, kind) = craft::managed()?;
+                    if managed.is_open(world, kind, *inventory) {
+                        search::settle_catalogue(world, source, &player, *inventory, query);
+                    }
+                }
                 Intent::Action {
                     inventory,
                     tag,
                     quick_move,
                     click,
-                } if id == "storagenetwork:inventory" => {
+                } if valid_target(id, request.from_remote) => {
                     let (managed, kind) = craft::managed()?;
                     if !managed.is_open(world, kind, *inventory) {
                         return None;
@@ -203,11 +289,19 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                         stack: saved.stack.as_deref(),
                         cursor: saved.cursor.as_deref(),
                     });
-                    apply_action(action, click, true);
+                    apply_action(action, click, Some(source));
                 }
                 _ => return None,
             }
             Some(())
         });
+    }
+}
+
+fn valid_target(id: &str, remote: bool) -> bool {
+    id == if remote {
+        "storagenetwork:master"
+    } else {
+        "storagenetwork:inventory"
     }
 }

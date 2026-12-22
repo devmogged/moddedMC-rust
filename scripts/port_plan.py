@@ -131,6 +131,13 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 expected = port_recipes.machine_recipe_module(chosen)
                 resources = port_recipes.machine_fluid_resources(release, chosen)
                 row.update(families=chosen["types"])
+                if "profiles" in chosen or "registration" in chosen:
+                    row["books"] = [
+                        dict(name=key, types=book["types"], loader=book["loader"],
+                             source="registered serializer" if "registration" in book else "packaged data",
+                             **book.get("evidence", {}))
+                        for key, book in [("primary", chosen), *chosen.get("profiles", {}).items()]
+                    ]
                 if resources:
                     row["fluid_recipes"] = len(resources)
                 if codec := chosen.get("codec"):

@@ -17,5 +17,16 @@
       "create:mixing",
       "createaddition:liquid_burning"
     ]
+  },
+  "profiles": {
+    "rolling": {
+      "rust_module": "rolling_runtime",
+      "book": "Book",
+      "loader": "typed_items",
+      "return_generation": false,
+      "types": [
+        "createaddition:rolling"
+      ]
+    }
   }
 }

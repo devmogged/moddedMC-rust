@@ -44,7 +44,7 @@ await-cmd 10 \bSS_BANK_SECOND_WATER$ && execute if data entity plumber Inventory
 cmd item replace entity plumber hotbar.4 with sophisticatedstorage:basic_to_copper_tier_upgrade[minecraft:custom_data={CampKit:42}] 2
 bot hotbar 4
 bot use 1030 100 1028 north
-wait 0.5
+await 10 Only Main linked storage can have its tier upgraded
 await-cmd 10 \bSS_BANK_REMOTE_DENIED$ && execute if block 1030 100 1028 sophisticatedstorage:tank if data entity plumber Inventory[{Slot:4b,count:2,components:{"minecraft:custom_data":{CampKit:42}}}] run say SS_BANK_REMOTE_DENIED
 cmd gamemode adventure plumber
 await 10 Set plumber.s game mode to Adventure Mode
@@ -54,7 +54,7 @@ await-cmd 10 \bSS_BANK_TIER_DENIED$ && execute if block 1028 100 1028 sophistica
 cmd gamemode survival plumber
 await 10 Set plumber.s game mode to Survival Mode
 bot use 1028 100 1028 north
-wait 0.5
+await 10 The new tier cannot hold this storage's contents and upgrades
 await-cmd 10 \bSS_BANK_AQUA_FIT_DENIED$ && execute if block 1028 100 1028 sophisticatedstorage:tank if data entity plumber Inventory[{Slot:4b,count:2,components:{"minecraft:custom_data":{CampKit:42}}}] run say SS_BANK_AQUA_FIT_DENIED
 bot hotbar 6
 bot use 1030 100 1028 north
@@ -67,7 +67,7 @@ cmd item replace entity plumber hotbar.5 with sophisticatedstorage:copper_to_iro
 bot hotbar 5
 # Configured Iron has no upgrade slot: never truncate the installed, paid Void Upgrade.
 bot use 1027 100 1028 north
-wait 0.5
+await 10 The new tier cannot hold this storage's contents and upgrades
 await-cmd 10 \bSS_BANK_FILTER_FIT_DENIED$ && execute if block 1028 100 1028 sophisticatedstorage:copper_tank if data entity plumber Inventory[{Slot:5b,count:2,components:{"minecraft:custom_data":{CampKit:43}}}] run say SS_BANK_FILTER_FIT_DENIED
 bot hotbar 8
 bot use 1030 100 1028 north

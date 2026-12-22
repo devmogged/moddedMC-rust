@@ -739,7 +739,15 @@ fn move_slots(
         return 0;
     }
     let mut moved = 0u32;
-    for target_slot in 0..if target.is_cradle() { 1 } else { slots } {
+    let registered_target =
+        !target.is_cradle() && destination.world.entity_snapshot(target.target).is_some();
+    let same_world_plans = !source.is_cradle()
+        && !target.is_cradle()
+        && store.world.dimension_id() == destination.world.dimension_id()
+        && (registered_target || store.world.entity_snapshot(source.target).is_some());
+    // A registered provider chooses its destination slot from its full plan.
+    let combined_target = target.is_cradle() || (same_world_plans && registered_target);
+    for target_slot in 0..if combined_target { 1 } else { slots } {
         let remaining = requested - moved;
         if remaining == 0 {
             break;
@@ -757,15 +765,23 @@ fn move_slots(
         if amount == 0 {
             break;
         }
-        let count = store
-            .transfer(
+        let count = if same_world_plans {
+            store.transfer_registered(
+                (source, source_slot),
+                &original,
+                (target, target_slot),
+                amount,
+            )
+        } else {
+            store.transfer(
                 (source, source_slot),
                 &original,
                 destination,
                 (target, target_slot),
                 amount,
             )
-            .unwrap_or(0);
+        }
+        .unwrap_or(0);
         if count > amount {
             moddedmc_api::error("storagenetwork: invalid host transfer count");
             break;

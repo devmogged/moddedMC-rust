@@ -86,6 +86,21 @@ Adopting a named profile requires the target crate to depend on the two small sh
 processing crates and to pass the live item to its recipe book. Regeneration owns the
 bindings and lock entries; it does not edit a handwritten machine's payment logic.
 
+A port can generate multiple independent machine books in one module with `profiles`. The release
+verifies each exact recipe family separately. Charging and Rolling Mill share the same generated
+generation and tag-resolution machinery without sharing recipe matching or settlement. The
+`legacy_json` loader keeps singular-over-plural recipe precedence and deterministic recipe ID
+order for the Enchantment Industry printer and grindstone; both use the same generated reader.
+
+A release need not ship a sample recipe to declare its family. A reviewed registration binds a
+literal resource ID to its exact serializer allocation and constructor callback. The importer
+follows the Forge registrar or Fabric recipe-info wrapper without running the Java mod. It stops
+when the name, factory, registry or constructor argument cannot be traced. For the Nuclear
+Furnace it emits the SimpleCooking serializer's default duration (100 ticks before the furnace's
+speed multiplier), not extra recipes. Caves and Enchantment Industry continue to read actual
+datapack values at runtime. A single generation is published only when the complete load is
+stable; individual parser refusal, output bounds and payment remain native port logic.
+
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key
 and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the

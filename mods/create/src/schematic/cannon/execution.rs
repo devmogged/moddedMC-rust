@@ -492,6 +492,9 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
         machine.data.finished = true;
         saved.set(feed);
         if machine.with_feed(world, pos, &saved)? {
+            if machine.data.replace == plan::Replace::IncludeAir {
+                plan.wake_boundary_water(world);
+            }
             super::watch_checklist(world, pos, 0);
             super::visual::draw(world, pos, now, &saved.feed());
             sound(world, pos, "minecraft:block.note_block.bell", 1.0, 0.7);

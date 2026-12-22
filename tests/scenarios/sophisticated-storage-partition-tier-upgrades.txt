@@ -56,17 +56,23 @@ await-cmd 10 ^Test passed$ && execute if data block 1026 100 1030 "sophisticated
 cmd item replace entity Porter hotbar.2 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={PairKit:1}]
 bot hotbar 2
 bot use 1026 100 1030 north
-await 10 \[bot\] did: use 1026 100 1030 north
+await 10 Only Main linked storage can have its tier upgraded
 cmd tp Porter 1029.5 100 1028.5
 await 10 \[bot\] teleported to .*1029\.5
 bot use 1029 100 1030 north
-await 10 \[bot\] did: use 1029 100 1030 north
-wait 1
+await 10 Upgrading requires 2 Copper to Iron Tier Upgrades
 await-cmd 8 ^Test passed$ && execute if block 1026 100 1030 sophisticatedstorage:copper_chest[type=single] if block 1029 100 1030 sophisticatedstorage:copper_chest[type=left] if block 1030 100 1030 sophisticatedstorage:copper_chest[type=right] if data entity Porter Inventory[{Slot:2b,id:"sophisticatedstorage:copper_to_iron_tier_upgrade",count:1}]
 cmd item replace entity Porter hotbar.2 with sophisticatedstorage:copper_to_iron_tier_upgrade[minecraft:custom_data={PairKit:1}] 2
 bot use 1029 100 1030 north
 await-cmd 10 ^Test passed$ && execute if block 1029 100 1030 sophisticatedstorage:iron_chest[type=left] if block 1030 100 1030 sophisticatedstorage:iron_chest[type=right] if block 1026 100 1030 sophisticatedstorage:copper_chest[type=single] unless data entity Porter Inventory[{Slot:2b}]
 cmd setblock 1031 100 1030 sophisticatedstorage:controller[opaque=true]
+cmd setblock 1032 100 1030 sophisticatedstorage:iron_barrel[facing=north]
+# The independent barrel spends one of two marked kits. The linked pair still
+# requires two from the CURRENT hand on the content tick, even through a Controller.
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={PairKit:2}] 2
+bot use 1031 100 1030 north
+await 10 Upgrading requires 2 Iron to Gold Tier Upgrades
+await-cmd 10 ^Test passed$ && execute if block 1032 100 1030 sophisticatedstorage:gold_barrel if block 1029 100 1030 sophisticatedstorage:iron_chest[type=left] if block 1030 100 1030 sophisticatedstorage:iron_chest[type=right] if data entity Porter Inventory[{Slot:2b,id:"sophisticatedstorage:iron_to_gold_tier_upgrade",count:1,components:{"minecraft:custom_data":{PairKit:2}}}] unless data block 1032 100 1030 Items[0]
 cmd item replace entity Porter hotbar.2 with sophisticatedstorage:iron_to_gold_tier_upgrade[minecraft:custom_data={PairKit:2}] 2
 bot use 1031 100 1030 north
 await-cmd 10 ^Test passed$ && execute if block 1029 100 1030 sophisticatedstorage:gold_chest[type=left] if block 1030 100 1030 sophisticatedstorage:gold_chest[type=right] if block 1026 100 1030 sophisticatedstorage:copper_chest[type=single] unless data entity Porter Inventory[{Slot:2b}] unless data block 1030 100 1030 Items[0] unless data block 1029 100 1030 Items[0]
