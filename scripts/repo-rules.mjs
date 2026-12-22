@@ -10,6 +10,7 @@ const ABI_DOC = 'docs/MOD-ABI.md';
 // Crates that reach the server only through the ABI; engine/ has Pumpkin's own lints.
 const DROP_IN = /^(api|mods\/[^/]+|recompiler\/fabric-host|host|agent|packer)\/Cargo\.toml$/;
 const ROOT_RUST = /^(api|mods|recompiler|host|agent|packer)\/.*\.rs$/;
+const PROGRESS_INPUTS = ['docs/BACKLOG.md', 'docs/MECHANICS.md', 'docs/private-coverage.json'];
 const TYPES = 'feat|fix|perf|refactor|test|docs|build|ci|chore|revert|style';
 
 // Field lists of every `pub struct` in abi.rs, with the doc comment state of each field.
@@ -116,6 +117,23 @@ export function checkUnsafe(path, newText, addedLines) {
   });
 }
 
+// Only metadata inputs changed by this PR are checked. An unrelated PR must
+// not fail on bytes already present in its base.
+export function checkProgressUtf8(changed, readBytes) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const errors = [];
+  for (const path of PROGRESS_INPUTS) {
+    if (!changed.includes(path)) continue;
+    const bytes = readBytes(path);
+    try {
+      decoder.decode(bytes);
+    } catch {
+      errors.push(`${path}: progress chart input is not valid UTF-8`);
+    }
+  }
+  return errors;
+}
+
 export function checkTitle(title) {
   if (!title) return [];
   return new RegExp(`^(${TYPES})\\([a-z0-9][a-z0-9._/,-]*\\)!?: \\S`).test(title)
@@ -162,7 +180,8 @@ function main(args) {
   const head = opt('--head') ?? 'HEAD';
   if (!base) throw new Error('Usage: node scripts/repo-rules.mjs --base <rev> [--head <rev>]');
   const root = fileURLToPath(new URL('..', import.meta.url));
-  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] });
+  const gitOptions = { cwd: root, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] };
+  const git = (...a) => execFileSync('git', a, { ...gitOptions, encoding: 'utf8' });
   const show = (rev, path) => {
     try { return git('show', `${rev}:${path}`); } catch { return null; }
   };
@@ -177,6 +196,10 @@ function main(args) {
     if (ROOT_RUST.test(path)) errors.push(...checkUnsafe(path, show(head, path) ?? '', lines));
     if (/^api\/src\/.*\.rs$/.test(path)) errors.push(...checkFnAddrEq(path, show(head, path) ?? '', lines));
   }
+  const chartChanges = git('diff', '--no-renames', '--diff-filter=AM', '--name-only', '-z', base, head,
+    '--', ...PROGRESS_INPUTS).split('\0').filter(Boolean);
+  errors.push(...checkProgressUtf8(chartChanges,
+    path => execFileSync('git', ['show', `${head}:${path}`], gitOptions)));
   errors.push(...checkTitle(process.env.PR_TITLE));
   errors.push(...checkAttribution('PR title', process.env.PR_TITLE));
   errors.push(...checkAttribution('PR description', process.env.PR_BODY));

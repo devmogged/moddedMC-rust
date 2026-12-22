@@ -474,6 +474,43 @@ mod recipe_cache_tests {
         assert_eq!(*next, "complete");
         assert_eq!(*first, "first");
     }
+
+    #[test]
+    fn boolean_presence_is_cached_only_for_its_resource_generation() {
+        let cache = RecipeCache::new();
+        let generation = Cell::new(1);
+        let (epoch, absent) = cache.resolve(|| generation.get(), || Some(false)).unwrap();
+        assert_eq!(epoch, 1);
+        assert!(!*absent);
+        let (_, still_absent) = cache
+            .resolve(
+                || generation.get(),
+                || panic!("negative lookup already cached"),
+            )
+            .unwrap();
+        assert!(!*still_absent);
+
+        generation.set(2);
+        let (epoch, present) = cache.resolve(|| generation.get(), || Some(true)).unwrap();
+        assert_eq!(epoch, 2);
+        assert!(*present);
+
+        generation.set(3);
+        assert!(
+            cache
+                .resolve(
+                    || generation.get(),
+                    || {
+                        generation.set(4);
+                        Some(true)
+                    },
+                )
+                .is_none()
+        );
+        let (epoch, absent) = cache.resolve(|| generation.get(), || Some(false)).unwrap();
+        assert_eq!(epoch, 4);
+        assert!(!*absent);
+    }
 }
 
 /// Use a legacy singular input only when the plural declaration is empty.
