@@ -1030,6 +1030,7 @@ public final class PlayerActions {
 
     private static void send(Minecraft client, Definition action, int phase) {
         if ((action.phases & phase) == 0) return;
+        if (phase == PRESSED && dev.moddedmc.companion.rig.MountedAbilityHud.toggle(client, action.id)) return;
         byte[] id = action.id.getBytes(StandardCharsets.UTF_8);
         if (action.targeted) {
             if (!(client.hitResult instanceof EntityHitResult hit)) return;

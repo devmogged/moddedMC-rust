@@ -4697,3 +4697,30 @@ pub(crate) fn ambient(world: World<'_>, mob: Entity<'_>) -> VisualAnimation {
     });
     animation
 }
+
+pub(crate) fn rig_meters(
+    mob: Entity<'_>,
+    owner: i32,
+) -> Option<crate::visuals::mounted_meters::Meters> {
+    use crate::visuals::mounted_meters::{Meters, Unit};
+    let s = saved(mob);
+    let now = tick_count();
+    // Observing the HUD does not create, alter or extend an ability or its runtime.
+    let active = RUNTIME
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .and_then(|all| all.get(&mob.id()))
+        .filter(|rt| rt.rider.id == Some(owner))
+        .and_then(|rt| rt.rider.action.as_ref())
+        .is_some_and(|a| {
+            a.kind == Attack::Breath
+                && a.rider
+                && (BREATH_STARTUP..a.duration).contains(&now.saturating_sub(a.start))
+        });
+    Some(Meters::Volitans {
+        energy: Unit::checked(s.energy)?,
+        poison: s.breath_poison,
+        active,
+    })
+}

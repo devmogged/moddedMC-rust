@@ -3307,8 +3307,19 @@ pub(crate) fn rider_key_pitch(mob: Entity<'_>) -> bool {
     State::load(mob).key_pitch
 }
 
-pub(crate) fn beaming(mob: Entity<'_>) -> bool {
-    State::load(mob).beaming()
+mod rider_beam_energy;
+pub(crate) use rider_beam_energy::RiderBeamEnergy;
+
+pub(crate) fn rig_inputs(mob: Entity<'_>) -> (bool, bool, Option<RiderBeamEnergy>) {
+    let state = State::load(mob);
+    let seated = MOBS
+        .get()
+        .and_then(|mobs| mobs.passengers(mob).first().copied());
+    (
+        state.key_pitch,
+        state.beaming(),
+        RiderBeamEnergy::observed(state.rider, seated, state.energy),
+    )
 }
 
 pub(crate) fn ambient_blocks(mob: Entity<'_>) -> (bool, bool) {

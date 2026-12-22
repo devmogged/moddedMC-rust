@@ -114,6 +114,7 @@ public final class Companion implements ClientModInitializer {
         PotatoCannonPresentation.register();
         BoatAcceleration.register();
         dev.moddedmc.companion.rig.MountedView.register();
+        dev.moddedmc.companion.rig.MountedAbilityHud.register();
         LocalFov.register();
         MountHint.register();
         MountChoices.register();

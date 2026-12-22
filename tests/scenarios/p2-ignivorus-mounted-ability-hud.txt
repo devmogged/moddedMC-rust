@@ -1,0 +1,62 @@
+# Stock server/bot metadata checks on an actual owned mount. Not a Fabric pixel/render test.
+mods target/mods/saints-dragons.mmc
+start
+botstart tester
+await 30 \[bot\] joined as tester
+cmd op tester
+cmd gamemode creative tester
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1001 1001 1041 1041
+await-cmd 60 ^Test passed && execute if loaded 1001 99 1001 if loaded 1001 99 1041 if loaded 1041 99 1001 if loaded 1041 99 1041
+cmd fill 1001 99 1001 1041 99 1041 minecraft:stone
+await 30 Successfully filled|No blocks were filled
+cmd fill 1001 100 1001 1041 112 1041 minecraft:air
+await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 100 1028.5 0 0
+await 20 \[bot\] teleported to .*1025\.5.*100\.0.*1028\.5
+wait 2.0
+cmd gamerule minecraft:mob_griefing false
+cmd saintsdragons spawn ignivorus 1025 100 1025
+await-all 45 saintsdragons:ignivorus: spawned && \[bot\] entity dimensions ravager
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:ignivorus"}}},limit=1] add q_ignivorus
+await 10 Added tag
+cmd data merge entity @e[tag=q_ignivorus,limit=1] {NoAI:1b}
+cmd tp @e[tag=q_ignivorus,limit=1] 1025.5 100 1025.5 0 0
+cmd item replace entity tester weapon.offhand with saintsdragons:creative_dragon_tame_meal
+wait 0.5
+bot use-entity ravager 1025.5 100 1025.5 off
+await 15 Dragon tamed\.
+cmd item replace entity tester weapon.offhand with minecraft:air
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.5
+cmd data merge entity @e[tag=q_ignivorus,limit=1] {NoAI:0b}
+await-cmd 5 ^Test passed && execute if entity @e[tag=q_ignivorus,limit=1] unless entity @e[tag=q_ignivorus,nbt={NoAI:1b}]
+bot use-entity ravager 1025.5 100 1025.5 main
+wait 0.75
+bot expect riding ravager
+await 15 \[bot\] expect riding ok ravager
+cmd execute at @e[tag=q_ignivorus,limit=1] as @e[type=minecraft:item_display,distance=..8] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:fire_energy":1.0f} run tag @s add hud_sample
+await 15 Added tag
+bot input none
+bot look 0 0
+cmd tick rate 10
+await-cmd 15 ^Test passed && execute as @e[tag=hud_sample,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:fireball_charge":0,"saintsdragons:fire_active":0b}
+bot action saintsdragons:ability_primary pressed
+wait 0.6
+bot action saintsdragons:ability_primary held
+await-cmd 15 ^Test passed && execute as @e[tag=hud_sample,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:fireball_charge":1}
+await-cmd 15 ^Test passed && execute as @e[tag=hud_sample,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:fireball_charge":2}
+await-cmd 15 ^Test passed && execute as @e[tag=hud_sample,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:fireball_charge":3}
+bot action saintsdragons:ability_primary released
+await-cmd 15 ^Test passed && execute as @e[tag=hud_sample,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:fireball_charge":0}
+wait 2.0
+bot action saintsdragons:ability_tertiary pressed
+await-cmd 15 ^Test passed && execute as @e[tag=hud_sample,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:fire_active":1b}
+await-cmd 15 ^Test passed && execute as @e[tag=hud_sample,limit=1] if data entity @s item.components."minecraft:custom_data"."saintsdragons:fire_energy" unless data entity @s item.components."minecraft:custom_data"{"saintsdragons:fire_energy":1.0f}
+bot action saintsdragons:ability_tertiary released
+await-cmd 15 ^Test passed && execute as @e[tag=hud_sample,limit=1] if data entity @s item.components."minecraft:custom_data"{"saintsdragons:fire_active":0b}
+cmd tick rate 20
+cmd ride tester dismount
+await-cmd 15 ^Test passed && execute as @e[tag=hud_sample,limit=1] unless data entity @s item.components."minecraft:custom_data"."saintsdragons:fire_energy"
+bot quit
+stop

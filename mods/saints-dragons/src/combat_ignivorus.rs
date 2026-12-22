@@ -3862,3 +3862,55 @@ pub(crate) fn death(world: World<'_>, mob: Entity<'_>) {
     s.save(mob);
     breath::clear(world, mob);
 }
+
+// Observe the same accepted, held ability state used by tick_rider/tick_attack.
+fn rider_charge(held: bool, ticks: i32) -> u8 {
+    if !held || ticks < 3 {
+        0
+    } else if ticks < 25 {
+        1
+    } else if ticks < 50 {
+        2
+    } else {
+        3
+    }
+}
+
+pub(crate) fn rig_meters(
+    mob: Entity<'_>,
+    owner: i32,
+) -> Option<crate::visuals::mounted_meters::Meters> {
+    use crate::visuals::mounted_meters::{Meters, Unit};
+    let s = State::load(mob);
+    if !(0.0..=BREATH_CAPACITY).contains(&s.breath_used) {
+        return None;
+    }
+    let controlled = s.rider == Some(owner);
+    let held = controlled && s.attack == Some(Attack::Fireball) && !s.releasing;
+    Some(Meters::Ignivorus {
+        charge: rider_charge(held, s.charge),
+        energy: Unit::checked(1.0 - s.breath_used / BREATH_CAPACITY)?,
+        // Source is active from ability section entry, not on every particle or on the startup animation.
+        active: controlled && s.attack == Some(Attack::Breath) && (9..249).contains(&s.age),
+    })
+}
+
+#[cfg(test)]
+mod hud_state_tests {
+    #[test]
+    fn fireball_tier_is_held_and_follows_the_released_charge_boundaries() {
+        for (ticks, want) in [
+            (0, 0),
+            (2, 0),
+            (3, 1),
+            (24, 1),
+            (25, 2),
+            (49, 2),
+            (50, 3),
+            (95, 3),
+        ] {
+            assert_eq!(super::rider_charge(true, ticks), want);
+            assert_eq!(super::rider_charge(false, ticks), 0);
+        }
+    }
+}

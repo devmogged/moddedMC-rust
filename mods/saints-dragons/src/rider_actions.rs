@@ -129,6 +129,7 @@ const KEYS: &[(&str, &str, u8)] = &[
     ("ability_primary", "key.keyboard.r", ALL),
     ("ability_secondary", "key.keyboard.h", ALL),
     ("toggle_melee", "key.keyboard.x", ACTION_PRESSED),
+    ("toggle_dragon_ui", "key.keyboard.f4", ACTION_PRESSED),
     ("flex", "ctrl+key.keyboard.4", ACTION_PRESSED),
     ("open_inventory", "key.keyboard.i", ACTION_PRESSED),
     // Vanilla movement input already follows the player's Space/WASD bindings.
@@ -183,6 +184,9 @@ pub fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
 }
 
 fn rider_action(world: World<'_>, player: Entity<'_>, action: &str, phase: u8) {
+    if action == "saintsdragons:toggle_dragon_ui" {
+        return;
+    } // client-local display; old clients safely no-op.
     let Some(vehicle) = player.vehicle() else {
         if phase == ACTION_PRESSED {
             crate::player_moves::action(world, player, action);

@@ -97,6 +97,8 @@ mod tests {
                 dive_hold: None,
                 bank: None,
                 beaming: false,
+                beam_energy: None,
+                meters: None,
             };
             let bytes = body_stack(
                 "cindervane",

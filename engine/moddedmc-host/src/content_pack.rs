@@ -2772,6 +2772,30 @@ mod rig_equipment_tests {
     }
 
     #[test]
+    fn optional_rider_hud_missing_sprite_does_not_hide_a_valid_rig() {
+        for good in [false, true] {
+            let (mut pack, base) = rig_fixture(&json!([]));
+            let mut definition: Value = serde_json::from_slice(&base).unwrap();
+            let pixels = "assets/qa_dragon/textures/gui/mount.png";
+            let hud = if good {
+                json!({"sprites":{"base":"qa_dragon:textures/gui/mount.png"}})
+            } else {
+                json!({"sprites":{"base":"qa_dragon:textures/gui/mount.png","overlay":"invalid"}})
+            };
+            definition["ability_hud"] = hud;
+            pack.prefetched
+                .insert(pixels.to_string(), b"source pixels".to_vec());
+            pack.rig_bytes(DESCRIPTOR.into(), serde_json::to_vec(&definition).unwrap());
+            assert_eq!(pack.missing, !good);
+            assert!(pack.files.contains_key(DESCRIPTOR));
+            assert!(
+                pack.files
+                    .contains_key("assets/qa_dragon/textures/entity/base.png")
+            );
+            assert_eq!(pack.files.contains_key(pixels), good);
+        }
+    }
+    #[test]
     fn repeated_equipment_and_stock_textures_do_not_require_extra_asset_reads() {
         let (mut pack, bytes) = rig_fixture(&json!([
             "qa_dragon:textures/entity/base.png",
@@ -5061,8 +5085,45 @@ impl Pack {
                 assets.insert(key, data);
             }
         }
+        if let Some(hud) = definition.get("ability_hud") {
+            if let Some(extra) = self.rig_hud_sprites(hud, &assets) {
+                assets.extend(extra);
+            } else {
+                self.missing = true;
+            }
+        }
         self.files.extend(assets);
         self.files.insert(descriptor, bytes);
+    }
+
+    // A newer pack may declare optional HUD textures. Never discard a valid dragon
+    // body or equipment when that optional declaration is malformed or incomplete.
+    fn rig_hud_sprites(
+        &mut self,
+        hud: &Value,
+        rig: &BTreeMap<String, Vec<u8>>,
+    ) -> Option<BTreeMap<String, Vec<u8>>> {
+        let sprites = hud.get("sprites")?.as_object()?;
+        if sprites.is_empty() || sprites.len() > 10 {
+            return None;
+        }
+        let mut out = BTreeMap::new();
+        for reference in sprites.values() {
+            let (ns, path) = reference.as_str()?.split_once(':')?;
+            if !valid_texture_path(ns, path) {
+                return None;
+            }
+            if ns == "minecraft" {
+                continue;
+            }
+            let key = format!("assets/{ns}/{path}");
+            if !self.files.contains_key(&key) && !rig.contains_key(&key) && !out.contains_key(&key)
+            {
+                let bytes = self.read_asset(ns, &key)?;
+                out.insert(key, bytes);
+            }
+        }
+        Some(out)
     }
 
     fn fluid_assets(

@@ -314,6 +314,7 @@ if ($AllDragons) {
     $copies["$assets/textures/gui/draconiccodex/draconic_codex.png"] = "$assets/textures/gui/draconiccodex/draconic_codex.png"
     $species += @('atroxiia','ignivorus','moop','mossback','nulljaw','raevyx','stegonaut','varasuchus','volitans')
 }
+. "$PSScriptRoot/saints-mounted-ability-hud.ps1"
 foreach ($name in $species) {
     $entity = "entity/$name/$name"
     $copies["$assets/geo/$entity.geo.json"] = "$assets/geckolib/models/$entity.geo.json"
@@ -327,6 +328,7 @@ foreach ($name in $species) {
         yaw_offset = 180
         author = 'Leon Saint'
     }
+    Add-SaintsMountedAbilityHud $rig $copies $assets $name
     if ($name -eq 'nulljaw') { $rig.transition_ticks = 2 }
     if ($name -eq 'cindervane') {
         # 0.9.88 registers flight before the triggered action. Both clips contribute their own bones.
