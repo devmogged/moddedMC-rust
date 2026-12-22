@@ -374,6 +374,16 @@ class ArtTest(unittest.TestCase):
         self.assertEqual(checked["ready"], [key])
         self.assertEqual(files, {})
 
+        # The flattened ID list still matches, but the client may hide this leaf.
+        layer = entries[variants[1]]["model"]["models"]
+        leaf = layer[1]
+        layer[1] = {"type": "minecraft:condition", "property": "minecraft:using_item",
+                    "on_true": leaf, "on_false": {"type": "minecraft:empty"}}
+        report = capture()
+        with self.assertRaisesRegex(ValueError, "substituted pane parts for mask 1"):
+            port_art.stage(self.port, [self.jar], registered=report, select=[key], served=True, packaged=package)
+        entries[variants[1]] = variant(1)
+
         # Every file still points to a real model for the same block. Ordinary path
         # and completeness checks cannot tell that north and east were swapped.
         entries[variants[1]], entries[variants[2]] = entries[variants[2]], entries[variants[1]]

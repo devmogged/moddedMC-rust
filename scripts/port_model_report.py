@@ -208,7 +208,11 @@ def projected(kind, key, read, model_ids):
                 # select only parts visible for this exact N/E/S/W mask.
                 expected = [f"{ns}:{prefix}/part_{i}" for i, flags in enumerate(conditions)
                             if all(bool(mask & (1 << bit)) == connected for bit, connected in flags)]
-                if parts != expected:
+                # A nested selector may flatten to the same list while hiding a
+                # part at render time. The host emits direct model leaves.
+                direct = all(child["type"] in {"minecraft:model", "model"}
+                             for child in model["models"])
+                if not direct or parts != expected:
                     raise ValueError(f"substituted pane parts for mask {mask} in {name}")
         elif kind == "multipart":
             if not parts or parts != [f"{ns}:{prefix}/{i}" for i in range(len(model["models"]))]:
