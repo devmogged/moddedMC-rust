@@ -124,4 +124,90 @@ final class GamePackFetchTest {
         assertThrows(IOException.class, () ->
                 link.get().fetch("assets/" + "ab".repeat(32), TimeUnit.SECONDS.toNanos(2)));
     }
+
+    @Test
+    void thousandsOfMissingObjectsAreRequestedInBoundedWindowsNotOneRoundTripEach() throws Exception {
+        int count = 3233;
+        var objects = new HashMap<String, byte[]>();
+        var entries = new java.util.ArrayList<String>();
+        for (int i = 0; i < count; i++) {
+            byte[] body = ("synthetic-" + i).getBytes(StandardCharsets.UTF_8);
+            String hash = digest(body);
+            objects.put(hash, body);
+            String path = i == 0 ? "pack.mcmeta" : "assets/demo/fixture/" + i + ".txt";
+            entries.add("{\"path\":\"" + path + "\",\"sha256\":\"" + hash + "\",\"size\":" + body.length + "}");
+        }
+        byte[] manifest = ("{\"pack_version\":\"" + "ab".repeat(32) + "\",\"assets\":[" +
+                String.join(",", entries) + "]}").getBytes(StandardCharsets.UTF_8);
+        String manifestHash = digest(manifest);
+        var link = new AtomicReference<GamePackFetch>();
+        var queued = new java.util.ArrayList<byte[]>();
+        var trips = new int[]{0};
+        var sent = new int[]{0};
+        link.set(new GamePackFetch(new Object(), wire -> {
+            var r = ByteBuffer.wrap(wire);
+            int id = r.getInt();
+            byte kind = r.get();
+            byte[] key = new byte[32];
+            r.get(key);
+            String hash = HexFormat.of().formatHex(key);
+            sent[0]++;
+            if (kind == 0) {
+                assertEquals(manifestHash, hash);
+                trips[0]++;
+                for (int pos = 0; pos < manifest.length; pos += PackFrames.CHUNK_BYTES) {
+                    int end = Math.min(pos + PackFrames.CHUNK_BYTES, manifest.length);
+                    link.get().receive(frame(id, manifest.length, pos, Arrays.copyOfRange(manifest, pos, end)));
+                }
+            } else {
+                byte[] body = objects.get(hash);
+                assertNotNull(body);
+                queued.add(frame(id, body.length, 0, body));
+            }
+        }));
+        var production = link.get().window(System.nanoTime() + TimeUnit.SECONDS.toNanos(120),
+                TimeUnit.SECONDS.toNanos(5));
+        var delayed = new PackCache.Prefetch() {
+            public void prepare(List<PackCache.Missing> missing) throws IOException {
+                assertTrue(missing.size() <= 16);
+                assertTrue(missing.stream().mapToLong(PackCache.Missing::size).sum() <= 8L * 1024 * 1024);
+                production.prepare(missing);
+                assertEquals(missing.size(), queued.size());
+                // No response is delivered until the entire lookahead has crossed the link. Return
+                // them in reverse order so this also verifies correlation rather than queue order.
+                if (!queued.isEmpty()) trips[0]++;
+                for (int i = queued.size() - 1; i >= 0; i--) link.get().receive(queued.get(i));
+                queued.clear();
+            }
+            public java.io.InputStream open(String key) throws IOException { return production.open(key); }
+            public void endWindow() { production.endWindow(); }
+        };
+        var zip = PackCache.materialize(dir, manifestHash, delayed);
+        try (var z = new java.util.zip.ZipFile(zip.toFile())) {
+            assertEquals(count, z.size());
+            String path = "assets/demo/fixture/3232.txt";
+            try (var entry = z.getInputStream(z.getEntry(path))) {
+                assertArrayEquals("synthetic-3232".getBytes(StandardCharsets.UTF_8), entry.readAllBytes());
+            }
+        }
+        assertEquals(count + 1, sent[0]);
+        assertEquals(1 + (count + 15) / 16, trips[0]);
+        PackCache.materialize(dir, manifestHash, delayed);
+        assertEquals(count + 1, sent[0]); // warm reconnect never contacted the peer
+    }
+    @Test
+    void prefetchRejectsUnadvertisedLengthsBeforeReceivingTheBody() throws IOException {
+        var link = new AtomicReference<GamePackFetch>();
+        link.set(new GamePackFetch(new Object(), wire -> {
+            int id = ByteBuffer.wrap(wire).getInt();
+            link.get().receive(frame(id, 8 * 1024 * 1024, 0, new byte[]{1}));
+        }));
+        var game = link.get().window(System.nanoTime() + TimeUnit.SECONDS.toNanos(3),
+                TimeUnit.SECONDS.toNanos(1));
+        var key = "assets/" + "ac".repeat(32);
+        game.prepare(List.of(new PackCache.Missing(key, 1)));
+        var failure = assertThrows(IOException.class, () -> game.open(key));
+        assertEquals("Pack frame differs from advertised asset size", failure.getMessage());
+        game.endWindow();
+    }
 }

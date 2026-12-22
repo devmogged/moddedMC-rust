@@ -44,6 +44,15 @@ public final class PackCache {
         InputStream open(String key) throws IOException;
     }
 
+    static final int WINDOW_OBJECTS = 16;
+    private static final long WINDOW_BYTES = MAX_ASSET;
+    record Missing(String key, int size) {}
+    /** Game transport only. HTTP and existing fetch providers retain serial semantics. */
+    interface Prefetch extends Fetch {
+        void prepare(List<Missing> missing) throws IOException;
+        void endWindow();
+    }
+
     public static Path materialize(Path cache, String id, Fetch fetch) throws IOException {
         return materialize(cache, cache, id, fetch, MAX_CACHE);
     }
@@ -220,12 +229,39 @@ public final class PackCache {
         Path temporary = Files.createTempFile(zip.getParent(), "pack-", ".tmp");
         try {
             try (var out = new ZipOutputStream(Files.newOutputStream(temporary))) {
-                for (Asset asset : manifest.assets()) {
-                    String blob = "assets/" + asset.sha256();
-                    byte[] data = verified(cache.resolve(blob), blob, asset.sha256(), asset.size(), asset.size(), fetch);
-                    out.putNextEntry(new ZipEntry(asset.path()));
-                    out.write(data);
-                    out.closeEntry();
+                var assets = manifest.assets();
+                var game = fetch instanceof Prefetch window ? window : null;
+                for (int index = 0; index < assets.size();) {
+                    int end = index;
+                    long bytes = 0;
+                    do {
+                        bytes += assets.get(end++).size();
+                    } while (end < assets.size() && end - index < WINDOW_OBJECTS
+                            && bytes + assets.get(end).size() <= WINDOW_BYTES);
+                    try {
+                        if (game != null) {
+                            var missing = new ArrayList<Missing>();
+                            var seen = new HashSet<String>();
+                            for (int n = index; n < end; n++) {
+                                Asset asset = assets.get(n);
+                                String key = "assets/" + asset.sha256();
+                                // This is a prefetch hint, not trust: verified() still checks cached bytes.
+                                if (seen.add(key) && !Files.isRegularFile(cache.resolve(key)))
+                                    missing.add(new Missing(key, asset.size()));
+                            }
+                            game.prepare(missing);
+                        }
+                        for (; index < end; index++) {
+                            Asset asset = assets.get(index);
+                            String blob = "assets/" + asset.sha256();
+                            byte[] data = verified(cache.resolve(blob), blob, asset.sha256(), asset.size(), asset.size(), fetch);
+                            out.putNextEntry(new ZipEntry(asset.path()));
+                            out.write(data);
+                            out.closeEntry();
+                        }
+                    } finally {
+                        if (game != null) game.endWindow();
+                    }
                 }
             }
             Files.move(temporary, zip, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

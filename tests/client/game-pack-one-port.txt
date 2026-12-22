@@ -21,7 +21,11 @@ cmd tellraw TestClient {"text":"Cold witness: ","extra":[{"translate":"jukebox_s
 client wait_ticks {"ticks":10}
 client assert_chat {"text":"Cold witness: One Port A"}
 client assert_no_render_errors
+live 90000
 client disconnect
+# Pumpkin #1940 may retain the old player until its keepalive expires.
+client wait_ticks {"ticks":800,"timeout_ms":65000}
+expect TestClient left the game
 client reconnect {"timeout_ms":150000}
 client wait_resource_pack {"required":true,"timeout_ms":150000}
 client wait_chunks

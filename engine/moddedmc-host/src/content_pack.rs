@@ -42,6 +42,8 @@ mod download;
 mod jukebox;
 mod legacy_signs;
 mod obj_mesh;
+#[cfg(test)]
+mod pack_frames;
 mod ponder;
 mod snapshot;
 

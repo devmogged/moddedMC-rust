@@ -432,8 +432,8 @@ public final class Companion implements ClientModInitializer {
         // Vanilla creates this download job only after accepting the resource-pack offer.
         if (current.gamePack != null) {
             long deadline = System.nanoTime() + GAME_DOWNLOAD_NANOS;
-            Path local = PackCache.materialize(cache, downloads, current.offer.manifest(), key ->
-                    current.gamePack.fetch(key, Math.min(GAME_OBJECT_NANOS, deadline - System.nanoTime())));
+            Path local = PackCache.materialize(cache, downloads, current.offer.manifest(),
+                    current.gamePack.window(deadline, GAME_OBJECT_NANOS));
             loadCatalogs(current, local);
             LOGGER.info("Loaded verified moddedMC assets over the game connection {}", current.offer.manifest());
             return local;
