@@ -378,18 +378,25 @@ impl Server {
                     )
                 })?;
         }
-        let pack_socket =
-            if requested_port.is_some() && matches!(program, ServerProgram::Pumpkin(_)) {
-                Some(
-                    TcpListener::bind((
-                        "127.0.0.1",
-                        port.checked_add(1).ok_or("no resource-pack port")?,
-                    ))
-                    .map_err(|error| format!("reserving isolated resource-pack port: {error}"))?,
-                )
-            } else {
-                None
-            };
+        let pack_fixture = if scenario.one_tunnel_pack {
+            PackFixture::RefusedLoopback
+        } else {
+            PackFixture::Standard
+        };
+        let pack_socket = if pack_fixture == PackFixture::Standard
+            && requested_port.is_some()
+            && matches!(program, ServerProgram::Pumpkin(_))
+        {
+            Some(
+                TcpListener::bind((
+                    "127.0.0.1",
+                    port.checked_add(1).ok_or("no resource-pack port")?,
+                ))
+                .map_err(|error| format!("reserving isolated resource-pack port: {error}"))?,
+            )
+        } else {
+            None
+        };
         drop(socket);
         drop(pack_socket);
         let boot_timeout = if subject_mods.is_some() {
@@ -403,11 +410,7 @@ impl Server {
             port,
             requested_port.is_some(),
             boot_timeout,
-            if scenario.one_tunnel_pack {
-                PackFixture::RefusedLoopback
-            } else {
-                PackFixture::Standard
-            },
+            pack_fixture,
         )
     }
 

@@ -212,6 +212,50 @@ final class GamePackFetchTest {
     }
 
     @Test
+    void readyPrefetchDoesNotCountDiskTimeAgainstLaterCacheRepair() throws Exception {
+        var nanos = new java.util.concurrent.atomic.AtomicLong();
+        var link = new AtomicReference<GamePackFetch>();
+        var first = "assets/" + "a1".repeat(32);
+        var repair = "assets/" + "b2".repeat(32);
+        var late = "assets/" + "c3".repeat(32);
+        var count = new int[]{0};
+        link.set(new GamePackFetch(new Object(), wire -> {
+            int id = ByteBuffer.wrap(wire).getInt();
+            link.get().receive(frame(id, 1, 0, new byte[]{(byte) ++count[0]}));
+        }, nanos::get));
+        long hard = TimeUnit.MINUTES.toNanos(20);
+        var window = link.get().window(hard, TimeUnit.SECONDS.toNanos(20));
+        window.prepare(List.of(new PackCache.Missing(first, 1)));
+        nanos.set(TimeUnit.SECONDS.toNanos(65)); // disk verified a long cached prefix first
+        assertArrayEquals(new byte[]{2}, window.openVerified(repair, 1).readAllBytes());
+        assertArrayEquals(new byte[]{1}, window.openVerified(first, 1).readAllBytes());
+        nanos.set(hard + 1);
+        assertThrows(IOException.class, () -> window.openVerified(late, 1));
+        assertEquals(2, count[0]);
+    }
+
+    @Test
+    void oneReadySiblingCannotPauseTheTimerOnAnUnfinishedResponse() throws Exception {
+        var nanos = new java.util.concurrent.atomic.AtomicLong();
+        var link = new AtomicReference<GamePackFetch>();
+        var one = "assets/" + "a1".repeat(32);
+        var two = "assets/" + "b2".repeat(32);
+        var other = "assets/" + "c3".repeat(32);
+        var waiting = new java.util.ArrayList<Integer>();
+        link.set(new GamePackFetch(new Object(), wire -> {
+            waiting.add(ByteBuffer.wrap(wire).getInt());
+        }, nanos::get));
+        var window = link.get().window(TimeUnit.MINUTES.toNanos(20), TimeUnit.SECONDS.toNanos(20));
+        window.prepare(List.of(new PackCache.Missing(one, 1), new PackCache.Missing(two, 1)));
+        link.get().receive(frame(waiting.get(0), 1, 0, new byte[]{1}));
+        nanos.set(TimeUnit.SECONDS.toNanos(21));
+        assertThrows(IOException.class, () -> window.openVerified(other, 1));
+        assertEquals(2, waiting.size());
+        assertArrayEquals(new byte[]{1}, window.openVerified(one, 1).readAllBytes());
+        window.endWindow();
+    }
+
+    @Test
     void corruptedCacheRecoveryRetainsTheManifestSizeBound() throws Exception {
         var original = new byte[]{1};
         String hash = digest(original);

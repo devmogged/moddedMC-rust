@@ -12,12 +12,14 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 /** One connection; several bounded missing assets may be on the wire before the first reply. */
 final class GamePackFetch {
     private final Object owner;
     private final Consumer<byte[]> send;
-    private final RequestBudget budget = new RequestBudget(System.nanoTime());
+    private final LongSupplier clock;
+    private final RequestBudget budget;
     private int nextId;
 
     // Keep tiny cache misses from monopolizing a fast connection. The initial
@@ -81,8 +83,14 @@ final class GamePackFetch {
                            CompletableFuture<byte[]> result, int expectedSize, TransferBudget budget) {}
 
     GamePackFetch(Object owner, Consumer<byte[]> send) {
+        this(owner, send, System::nanoTime);
+    }
+
+    GamePackFetch(Object owner, Consumer<byte[]> send, LongSupplier clock) {
         this.owner = owner;
         this.send = send;
+        this.clock = clock;
+        this.budget = new RequestBudget(clock.getAsLong());
     }
 
     boolean owns(Object connection) { return owner == connection; }
@@ -92,7 +100,7 @@ final class GamePackFetch {
         return new PackCache.Prefetch() {
             public void prepare(List<PackCache.Missing> missing) throws IOException {
                 if (missing.isEmpty()) return;
-                if (deadline - System.nanoTime() <= 0) throw new IOException("Game resource pack deadline elapsed");
+                if (deadline - clock.getAsLong() <= 0) throw new IOException("Game resource pack deadline elapsed");
                 for (var asset : missing) request(asset.key(), asset.size(), transfer);
             }
             public InputStream open(String key) throws IOException {
@@ -125,7 +133,7 @@ final class GamePackFetch {
                 if (existing != null) return existing;
                 if (byId.size() >= PackCache.WINDOW_OBJECTS || nextId == Integer.MAX_VALUE)
                     throw new IOException("Game resource pack request window exceeded");
-                long now = System.nanoTime();
+                long now = clock.getAsLong();
                 long remaining = transfer.remaining(now);
                 if (remaining <= 0) throw new IOException("Game resource pack deadline elapsed");
                 long delay = budget.claimOrWait(now);
@@ -140,7 +148,7 @@ final class GamePackFetch {
                 }
             }
             var request = PackFrames.request(++nextId, key);
-            transfer.start(System.nanoTime());
+            transfer.start(clock.getAsLong());
             item = new Pending(request, new PackFrames.Assembly(request), new CompletableFuture<>(), expectedSize, transfer);
             byId.put(request.id(), item);
             byKey.put(key, item);
@@ -156,7 +164,7 @@ final class GamePackFetch {
 
     InputStream fetch(String key, long timeoutNanos) throws IOException {
         if (timeoutNanos <= 0) throw new IOException("Game resource pack deadline elapsed");
-        return fetch(key, new TransferBudget(System.nanoTime() + timeoutNanos, timeoutNanos), -1);
+        return fetch(key, new TransferBudget(clock.getAsLong() + timeoutNanos, timeoutNanos), -1);
     }
 
     private InputStream fetch(String key, TransferBudget transfer, int expectedSize) throws IOException {
@@ -165,7 +173,7 @@ final class GamePackFetch {
             while (true) {
                 long remaining;
                 synchronized (this) {
-                    long now = System.nanoTime();
+                    long now = clock.getAsLong();
                     remaining = current.budget().resultRemaining(now, current.result().isDone());
                 }
                 if (remaining <= 0) throw new IOException("Required game resource transfer timed out");
@@ -185,16 +193,28 @@ final class GamePackFetch {
             synchronized (this) {
                 byKey.remove(key, current);
                 byId.remove(current.request().id(), current);
-                if (byId.isEmpty()) current.budget().pause();
+                pauseIfNetworkDone(current.budget());
             }
         }
+    }
+
+    // Completed lookahead bodies remain addressable until ZIP assembly consumes them;
+    // retaining one in a window is not an outstanding network request.
+    private void pauseIfNetworkDone(TransferBudget transfer) {
+        for (var item : byId.values()) {
+            if (item.budget() == transfer && !item.result().isDone()) return;
+        }
+        transfer.pause();
     }
 
     synchronized void receive(byte[] bytes) {
         if (closed) return;
         if (bytes.length < Integer.BYTES) {
             var error = new IOException("Truncated game resource response");
-            for (var item : byId.values()) item.result().completeExceptionally(error);
+            for (var item : byId.values()) {
+                item.result().completeExceptionally(error);
+                item.budget().pause();
+            }
             return;
         }
         var frame = ByteBuffer.wrap(bytes);
@@ -206,13 +226,17 @@ final class GamePackFetch {
             // Reject a mismatched announcement before allocating aggregate in-flight bodies.
             if (total >= 0 && current.expectedSize() >= 0 && total != current.expectedSize())
                 throw new IOException("Pack frame differs from advertised asset size");
-            long now = System.nanoTime();
+            long now = clock.getAsLong();
             if (current.budget().remaining(now) <= 0) throw new IOException("Required game resource transfer timed out");
             byte[] body = current.assembly().append(bytes);
             current.budget().content(bytes.length - PackFrames.HEADER_BYTES, now);
-            if (body != null) current.result().complete(body);
+            if (body != null) {
+                current.result().complete(body);
+                pauseIfNetworkDone(current.budget());
+            }
         } catch (IOException error) {
             current.result().completeExceptionally(error);
+            pauseIfNetworkDone(current.budget());
         }
     }
 
