@@ -870,6 +870,33 @@ impl Crafting {
             .then_some(recipe)
     }
 
+    pub fn require_cooking_experience_by_id(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, cooking_experience_by_id))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.cooking_experience_by_id",
+                version: 1,
+            })
+    }
+
+    /// Look up current experience by registry ID, without re-matching an input.
+    pub fn cooking_experience_by_id(self, world: World<'_>, id: &str) -> Option<f32> {
+        let table = self
+            .0
+            .upto(offset_of!(abi::CraftingV1, cooking_experience_by_id))?;
+        let mut amount = f32::NAN;
+        // SAFETY: checked appended field; the world, ID and output are synchronous borrows.
+        let found = unsafe {
+            ((&raw const (*table).cooking_experience_by_id).read())(
+                world.raw(),
+                abi::Str::from(id),
+                &raw mut amount,
+            )
+        };
+        (found && amount.is_finite() && amount >= 0.0).then_some(amount)
+    }
+
     pub fn cooking_fuel(self, kind: CookingKind, input: &[u8]) -> Option<(u32, Vec<u8>)> {
         let table = self.0.upto(offset_of!(abi::CraftingV1, cooking_fuel))?;
         let mut remainder = Vec::new();

@@ -1,5 +1,8 @@
 //! The five furnace slots and the released paid production cycle.
 
+mod automation;
+mod experience;
+
 use std::collections::BTreeMap;
 
 use fastnbt::Value;
@@ -131,6 +134,8 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         crafting::require()?.require_cooking()?;
     }
     block_ticks::require()?;
+    automation::require()?;
+    crafting::require()?.require_cooking_experience_by_id()?;
     content.require_content_block_loot()
 }
 
@@ -142,6 +147,7 @@ pub(super) fn register(
     block_ticks::require()
         .map_err(missing)?
         .register::<Cooking>(registry, CORE)?;
+    automation::register(registry)?;
     content.on_content_block_loot(registry, drops)
 }
 
@@ -305,18 +311,41 @@ pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
             }
         }
         let previous_input = machine.slots[INPUT].take();
+        // Both cooked output and the waste drum use the released ResultSlot.
+        let previous_results =
+            [OUTPUT, WASTE].map(|slot| machine.slots[slot].as_ref().map_or(0, count));
         for (slot, next) in machine.slots.iter_mut().zip(after) {
             *slot = read_slot(next)?;
         }
         if recipe_input(previous_input.as_ref()) != recipe_input(machine.slots[INPUT].as_ref()) {
             SavedFields::set_cook_time(&mut machine.nbt, 0);
         }
+        let paid = [OUTPUT, WASTE]
+            .into_iter()
+            .zip(previous_results)
+            .any(|(slot, before)| before > machine.slots[slot].as_ref().map_or(0, count));
+        let experience = if paid {
+            let claims = experience::take(&mut machine.nbt);
+            if let Some(claims) = claims {
+                Some((
+                    experience::position(world, event.change.player_uuid)?,
+                    claims,
+                ))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let bytes = machine.bytes()?;
         event
             .commit_block_entity(pos, &snapshot, &bytes)
-            .then_some((world, pos))
+            .then_some((world, pos, experience))
     })();
-    if let Some((world, pos)) = result {
+    if let Some((world, pos, earned)) = result {
+        if let Some((player, claims)) = earned {
+            experience::award(world, player, claims);
+        }
         schedule(world, pos);
     }
 }
@@ -443,6 +472,7 @@ fn tick(world: World<'_>, pos: Pos) -> Option<bool> {
             } else {
                 consume(&mut machine.slots[INPUT]);
                 machine.slots[OUTPUT] = Some(output);
+                experience::completed(&mut machine.nbt, &recipe.id);
                 cook = 0;
             }
         } else {

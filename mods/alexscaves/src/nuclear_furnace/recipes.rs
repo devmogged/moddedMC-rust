@@ -1,5 +1,9 @@
 //! Resolve exactly one released Nuclear Furnace recipe family per server.
-use std::{borrow::Cow, sync::LazyLock};
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    sync::{Arc, LazyLock},
+};
 
 use fastnbt::Value as Nbt;
 use moddedmc_api::{
@@ -71,14 +75,8 @@ impl Mode {
             Self::Blasting => CookingKind::Blasting,
             Self::Smelting => CookingKind::Smelting,
             Self::Custom => {
-                let resources = resources::require().ok()?;
-                let (_, book) = CUSTOM.current(resources, |active| {
-                    active.item_recipe_book(|book: &mut Book, resource, bytes, tags, valid| {
-                        let _ = book.add(resource, bytes, tags, valid);
-                    })
-                })?;
-                return book
-                    .0
+                return book()?
+                    .recipes
                     .matching(id, || Some(Cow::Borrowed(input)))
                     .next()
                     .cloned();
@@ -88,8 +86,39 @@ impl Mode {
     }
 }
 
+fn book() -> Option<Arc<Book>> {
+    let resources = resources::require().ok()?;
+    let (_, book) = CUSTOM.current(resources, |active| {
+        active.item_recipe_book(|book: &mut Book, resource, bytes, tags, valid| {
+            let _ = book.add(resource, bytes, tags, valid);
+        })
+    })?;
+    Some(book)
+}
+
+pub(super) fn experience(world: World<'_>, id: &str) -> Option<f32> {
+    // The active custom serializer is owned by this mod, not the vanilla manager.
+    // Look up saved IDs across both, even if the operator changed its startup mode.
+    crafting::require()
+        .ok()?
+        .cooking_experience_by_id(world, id)
+        .or_else(|| book()?.experience.get(id).copied())
+}
+
+fn recipe_id(resource: &str) -> Option<String> {
+    let (namespace, path) = resource.split_once(':')?;
+    let path = path
+        .strip_prefix("recipe/")
+        .or_else(|| path.strip_prefix("recipes/"))?
+        .strip_suffix(".json")?;
+    (!namespace.is_empty() && !path.is_empty()).then(|| format!("{namespace}:{path}"))
+}
+
 #[derive(Default)]
-struct Book(Candidates<CookingRecipe>);
+struct Book {
+    recipes: Candidates<CookingRecipe>,
+    experience: BTreeMap<String, f32>,
+}
 
 impl Book {
     fn add(
@@ -111,7 +140,7 @@ impl Book {
             predicate_component,
         )?;
         let result = encode_result(raw.get("result")?)?;
-        if input.is_empty() || !valid(&result) {
+        if !valid(&result) {
             return None;
         }
         let ticks = match raw.get("cookingtime") {
@@ -125,7 +154,14 @@ impl Book {
         if !experience.is_finite() {
             return None;
         }
-        self.0.insert(
+        let id = recipe_id(&id)?;
+        self.experience.insert(id.clone(), experience);
+        // An otherwise active recipe with an empty item tag can still pay an
+        // earlier completion. It must not be considered as a match today.
+        if input.is_empty() {
+            return Some(());
+        }
+        self.recipes.insert(
             input,
             CookingRecipe {
                 result,
@@ -228,18 +264,20 @@ mod tests {
         )
         .unwrap();
         assert!(
-            book.0
+            book.recipes
                 .matching("minecraft:raw_gold", || None)
                 .next()
                 .is_none()
         );
         let recipe = book
-            .0
+            .recipes
             .matching("minecraft:raw_iron", || None)
             .next()
             .unwrap();
         assert_eq!(recipe.ticks, 100);
         assert_eq!(recipe.experience, 0.5);
+        assert_eq!(recipe.id, "demo:gold");
+        assert_eq!(book.experience.get("demo:gold"), Some(&0.5));
         assert_eq!(
             fastnbt::from_bytes::<Nbt>(&recipe.result).unwrap(),
             fastnbt::nbt!({"id":"minecraft:gold_ingot","count":1})
