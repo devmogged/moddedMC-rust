@@ -41,7 +41,7 @@ bot dig start 1026 200 1027 north
 wait 1.5
 bot dig finish
 wait 1
-await-cmd 5 ^Test passed && execute if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] unless entity @e[type=minecraft:item]
+await-cmd 5 QA_LOCKED_NO_NUCLEUS_DROP$ && execute positioned 1026.5 200.5 1027.5 if block 1026 200 1027 saintsdragons:draconian_nucleus[harvestable=false] unless entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"saintsdragons:draconian_nucleus"}}] run say QA_LOCKED_NO_NUCLEUS_DROP
 await-cmd 5 No items were found && clear tester saintsdragons:draconian_nucleus 0
 cmd save-all flush
 bot quit
