@@ -8,7 +8,10 @@ use pumpkin_core::entity::{EntityBase, player::Player};
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_inventory::{
     container_click::MouseClick,
-    screen_handler::{InventoryPlayer, MenuAction, StackInteraction, install_stack_interaction},
+    screen_handler::{
+        InventoryPlayer, MenuAction, StackInteraction, install_player_stack_interaction,
+        install_stack_interaction,
+    },
 };
 
 use crate::{
@@ -18,14 +21,21 @@ use crate::{
     valid_resource_id,
 };
 
+#[derive(Clone, Copy)]
+enum Proposal {
+    Legacy(abi::StackInteractionFn),
+    World(abi::WorldStackInteractionFn),
+}
+
 #[derive(Clone)]
 pub struct Rule {
     item: String,
-    click: abi::StackInteractionFn,
+    click: Proposal,
     committed: abi::StackInteractionEventFn,
 }
 
 static RULES: HookList<Rule> = HookList::new();
+static WORLD_RULES: HookList<Rule> = HookList::new();
 
 pub static TABLE: abi::StackInteractionsV1 = abi::StackInteractionsV1 {
     size: size_of::<abi::StackInteractionsV1>(),
@@ -38,11 +48,35 @@ unsafe extern "C" fn register(
     click: abi::StackInteractionFn,
     committed: abi::StackInteractionEventFn,
 ) -> i32 {
-    // SAFETY: item and the exclusive registrar are borrowed during registration.
-    let (item, rules) = unsafe { (item.str(), &mut staging(reg).pre_actions.stack_interactions) };
+    // SAFETY: the caller lends both the exclusive registrar and item identifier.
+    let (staging, item) = unsafe { (staging(reg), item.str()) };
+    add(staging, item, Proposal::Legacy(click), committed)
+}
+
+unsafe extern "C" fn register_world(
+    reg: Reg,
+    item: Str,
+    click: abi::WorldStackInteractionFn,
+    committed: abi::StackInteractionEventFn,
+) -> i32 {
+    // SAFETY: the caller lends both the exclusive registrar and item identifier.
+    let (staging, item) = unsafe { (staging(reg), item.str()) };
+    if !crate::content::staged_owns_item(staging, item) {
+        return code::INVALID_DEFINITION;
+    }
+    add(staging, item, Proposal::World(click), committed)
+}
+
+fn add(
+    staging: &mut crate::Staging<'_>,
+    item: &str,
+    click: Proposal,
+    committed: abi::StackInteractionEventFn,
+) -> i32 {
     if !valid_resource_id(item) || item == "minecraft:air" {
         return code::INVALID_DEFINITION;
     }
+    let rules = &mut staging.pre_actions.stack_interactions;
     if rules.iter().any(|rule| rule.item == item) {
         return code::DUPLICATE_ID;
     }
@@ -56,8 +90,14 @@ unsafe extern "C" fn register(
 
 pub fn commit(rules: &[Rule]) {
     for rule in rules {
-        if RULES.push(rule.clone()) {
-            install_stack_interaction(dispatch);
+        match rule.click {
+            Proposal::Legacy(_) if RULES.push(rule.clone()) => {
+                install_stack_interaction(dispatch);
+            }
+            Proposal::World(_) if WORLD_RULES.push(rule.clone()) => {
+                install_player_stack_interaction(dispatch_world);
+            }
+            _ => {}
         }
     }
 }
@@ -107,6 +147,26 @@ fn feedback(callback: abi::StackInteractionEventFn, event: u32) -> MenuAction {
 
 fn dispatch(cursor: &ItemStack, slot: &ItemStack, button: &MouseClick) -> Option<StackInteraction> {
     let rules = RULES.snapshot()?;
+    dispatch_rules(&rules, None, cursor, slot, button)
+}
+
+fn dispatch_world(
+    player: &dyn InventoryPlayer,
+    cursor: &ItemStack,
+    slot: &ItemStack,
+    button: &MouseClick,
+) -> Option<StackInteraction> {
+    let rules = WORLD_RULES.snapshot()?;
+    dispatch_rules(&rules, Some(player), cursor, slot, button)
+}
+
+fn dispatch_rules(
+    rules: &[Rule],
+    player: Option<&dyn InventoryPlayer>,
+    cursor: &ItemStack,
+    slot: &ItemStack,
+    button: &MouseClick,
+) -> Option<StackInteraction> {
     for (stack, other, on_cursor) in [(cursor, slot, true), (slot, cursor, false)] {
         if stack.is_empty() {
             continue;
@@ -122,8 +182,25 @@ fn dispatch(cursor: &ItemStack, slot: &ItemStack, button: &MouseClick) -> Option
             let ctx = (&raw mut result).cast();
             let secondary = *button == MouseClick::Right;
             let (a, b) = (Str::new(&saved), Str::new(&other));
-            // SAFETY: both images and the output slot outlive the callback.
-            unsafe { (rule.click)(a, b, on_cursor, secondary, ctx, emit) };
+            // SAFETY: both stack images, the optional actor's world and the
+            // result slot are borrowed through this synchronous proposal.
+            unsafe {
+                match rule.click {
+                    Proposal::Legacy(click) => click(a, b, on_cursor, secondary, ctx, emit),
+                    Proposal::World(click) => {
+                        let world = player?.as_any().downcast_ref::<Player>()?.world();
+                        click(
+                            Arc::as_ptr(&world).cast(),
+                            a,
+                            b,
+                            on_cursor,
+                            secondary,
+                            ctx,
+                            emit,
+                        );
+                    }
+                }
+            }
             if let Some(Pair {
                 stack,
                 other,

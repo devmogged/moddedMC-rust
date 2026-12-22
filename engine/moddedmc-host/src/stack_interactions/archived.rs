@@ -31,6 +31,7 @@ enum Match {
 #[derive(Clone, Copy)]
 enum Proposal {
     Archive(abi::InventoryArchiveClickFn),
+    WorldArchive(abi::WorldInventoryArchiveClickFn),
     Split(abi::InventoryArchiveSplitClickFn),
 }
 
@@ -72,10 +73,19 @@ pub static BINDING_TABLE: abi::StackInteractionsV4 =
     table_v4(size_of::<abi::StackInteractionsV4>());
 pub static OBSERVER_TABLE: abi::StackInteractionsV5 =
     table_v5(size_of::<abi::StackInteractionsV5>());
-pub static SPLIT_TABLE: abi::StackInteractionsV6 = abi::StackInteractionsV6 {
-    v5: table_v5(size_of::<abi::StackInteractionsV6>()),
-    register_archive_split: stage_split,
+pub static SPLIT_TABLE: abi::StackInteractionsV6 = table_v6(size_of::<abi::StackInteractionsV6>());
+pub static WORLD_TABLE: abi::StackInteractionsV7 = abi::StackInteractionsV7 {
+    v6: table_v6(size_of::<abi::StackInteractionsV7>()),
+    register_world: super::register_world,
+    register_world_archive: stage_world_archive,
 };
+
+const fn table_v6(size: usize) -> abi::StackInteractionsV6 {
+    abi::StackInteractionsV6 {
+        v5: table_v5(size),
+        register_archive_split: stage_split,
+    }
+}
 
 const fn table_v5(size: usize) -> abi::StackInteractionsV5 {
     abi::StackInteractionsV5 {
@@ -115,6 +125,23 @@ unsafe extern "C" fn stage(
         Match::Single,
         key,
         Proposal::Archive(callback),
+    )
+}
+
+unsafe extern "C" fn stage_world_archive(
+    reg: Reg,
+    item: Str,
+    key: u64,
+    callback: abi::WorldInventoryArchiveClickFn,
+) -> i32 {
+    // SAFETY: this exact same-scope registrar and item are lent through registration.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    add(
+        staging,
+        item,
+        Match::Single,
+        key,
+        Proposal::WorldArchive(callback),
     )
 }
 
@@ -516,6 +543,7 @@ fn valid_binding(
 
 #[derive(Clone, Copy)]
 struct ProposalInput<'a> {
+    world: abi::WorldRef,
     actor: &'a [u8],
     physical_slot: u32,
     cursor: &'a [u8],
@@ -535,6 +563,18 @@ fn propose(callback: Proposal, input: ProposalInput<'_>) -> (u8, Option<Change>)
     let status = unsafe {
         match callback {
             Proposal::Archive(call) => call(
+                actor,
+                input.physical_slot,
+                cursor,
+                slot,
+                input.on_cursor,
+                input.archive.is_some(),
+                archive,
+                target,
+                emit,
+            ),
+            Proposal::WorldArchive(call) => call(
+                input.world,
                 actor,
                 input.physical_slot,
                 cursor,
@@ -643,6 +683,7 @@ fn settle(
         let (decision, result) = propose(
             rule.callback,
             ProposalInput {
+                world: Arc::as_ptr(&world).cast(),
                 actor: player.gameprofile.id.as_bytes(),
                 physical_slot,
                 cursor: &cursor,
