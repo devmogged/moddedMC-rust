@@ -63,8 +63,11 @@ These options do nothing if the pack has no public-index entries. They do not
 download anything. Before changing outputs this route checks the
 pinned index, canonical public release URL, each package's size and SHA-256,
 manifest identity and ABI, and library membership for all requested targets.
-List each dependency in the same pack. The builder does not fetch dependencies
-or infer an exact version from a range.
+List all dependencies in the same pack, including those required by a local
+provider of a public mod. This dependency chain must be acyclic. For a local
+Rust provider, use the Cargo package name (the SDK’s default exported mod ID),
+not a pack-specific alias. Native export validation still happens at load time.
+The builder does not fetch missing dependencies or infer a version from a range.
 
 1. Builds each local Rust mod and packages it as a `.mmc`, or copies the requested prebuilt file.
 2. Builds the stock server for the target and profile. Use `pack` for local testing and `release` for deploys.

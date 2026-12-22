@@ -100,7 +100,7 @@ struct PackageManifest {
 }
 
 // Match the host's native registration ID, not just a portable filename.
-fn native_id(id: &str) -> bool {
+pub(crate) fn native_id(id: &str) -> bool {
     let stem = id.split('.').next().unwrap_or_default();
     id.len() <= 64
         && id != "minecraft"

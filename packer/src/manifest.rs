@@ -617,6 +617,139 @@ mod public_index_tests {
         };
         assert_eq!(bytes, &expected);
         assert_eq!(budget, (4 << 20) - expected.len() as u64);
+
+        // A path provider must not insulate a transitive prebuilt archive from
+        // checking. Re-resolve here so the incorrect archive's own digest is
+        // current: it is its internal identity, not a stale hash, that fails.
+        fs::write(
+            root.join("helper.mmc"),
+            archive("different", VERSION, &[LINUX]),
+        )
+        .unwrap();
+        let local = super::resolve(
+            &root,
+            "helper",
+            &ModSpec::File {
+                mmc: "helper.mmc".into(),
+            },
+            &ModDependencies::new(),
+        )
+        .unwrap();
+        let mut chain = [
+            held_node(ID, &["bridge"]),
+            path_node("bridge", "bridge", &["helper"]),
+            local,
+        ];
+        let err = provider_result(&mut chain).unwrap_err();
+        assert!(err.contains("helper") && err.contains("mod.json"), "{err}");
+
+        // A local crate's pack key must not rename its default SDK export.
+        fs::create_dir_all(root.join("wayshrine/src")).unwrap();
+        fs::write(
+            root.join("wayshrine/Cargo.toml"),
+            "[package]\nname='wayshrine'\nversion='1.0.0'\n[lib]\ncrate-type=['cdylib']\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("wayshrine/src/lib.rs"),
+            "moddedmc_api::export_mod!(Wayshrine);",
+        )
+        .unwrap();
+        let pack = root.join("pack.toml");
+        let text = fs::read_to_string(&pack)
+            .unwrap()
+            .replace("mmc='helper.mmc'", "path='wayshrine'");
+        fs::write(&pack, text).unwrap();
+        let error = crate::build::build(&crate::build::Options {
+            pack_file: pack,
+            targets: Vec::new(),
+            profile: "pack".into(),
+            force: false,
+            public_index: Some(crate::build::PublicIndex {
+                directory: root.join("staged"),
+                trusted_sha256: hex(&Sha256::digest(
+                    fs::read(root.join("staged/index.toml")).unwrap(),
+                )),
+            }),
+        })
+        .unwrap_err();
+        assert!(
+            error.contains("helper") && error.contains("wayshrine"),
+            "{error}"
+        );
+        assert!(!root.join("target/packs").exists());
+    }
+
+    fn held_node(id: &str, deps: &[&str]) -> Resolved {
+        Resolved {
+            id: id.into(),
+            version: VERSION.into(),
+            kind: Kind::HeldPackage {
+                bytes: Vec::new(),
+                dependencies: deps.iter().map(|d| (*d).to_owned()).collect(),
+            },
+            path: format!("{id}.mmc").into(),
+            hash: String::new(),
+        }
+    }
+
+    fn path_node(id: &str, package: &str, deps: &[&str]) -> Resolved {
+        let mut m = held_node(id, &[]);
+        m.kind = Kind::DropIn {
+            package: package.into(),
+            lib: package.replace('-', "_"),
+            dependencies: deps.iter().map(|d| (*d).to_owned()).collect(),
+        };
+        m
+    }
+
+    fn provider_result(mods: &mut [Resolved]) -> Result<(), String> {
+        let ids: Vec<_> = mods.iter().map(|m| m.id.clone()).collect();
+        let selected = ids.iter().map(String::as_str).collect();
+        crate::build::hold_public_providers(mods, &[LINUX], &selected, ABI, &mut (4 << 20))
+    }
+
+    #[test]
+    fn public_path_providers_require_their_source_id_and_transitive_dependencies() {
+        let mut missing = [
+            held_node("public", &["kitchen"]),
+            path_node("kitchen", "kitchen", &["create"]),
+        ];
+        assert!(
+            provider_result(&mut missing)
+                .unwrap_err()
+                .contains("create")
+        );
+        let mut alias = [
+            held_node("public", &["helper"]),
+            path_node("helper", "wayshrine", &[]),
+        ];
+        let error = provider_result(&mut alias).unwrap_err();
+        assert!(
+            error.contains("helper") && error.contains("wayshrine"),
+            "{error}"
+        );
+        // Even a local-only cycle or alias in an unrelated component is not a public provider.
+        let mut valid = [
+            held_node("public", &["left", "right"]),
+            path_node("left", "left", &["shared"]),
+            path_node("right", "right", &["shared"]),
+            path_node("shared", "shared", &[]),
+            path_node("unrelated", "legacy-alias", &["unrelated"]),
+        ];
+        provider_result(&mut valid).unwrap();
+    }
+
+    #[test]
+    fn cycles_among_public_or_mixed_providers_are_rejected_before_build() {
+        let mut public = [held_node("a", &["b"]), held_node("b", &["a"])];
+        assert!(provider_result(&mut public).unwrap_err().contains("cycle"));
+        let mut mixed = [
+            held_node("root", &["a"]),
+            path_node("a", "a", &["b"]),
+            path_node("b", "b", &["a"]),
+        ];
+        assert!(provider_result(&mut mixed).unwrap_err().contains("cycle"));
     }
 
     #[cfg(target_os = "linux")]

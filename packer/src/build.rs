@@ -1,7 +1,7 @@
 //! Building a pack for its targets: the stock server, `.mmc` files and a `pack.lock`.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
     fs,
     io::Write as _,
@@ -297,17 +297,41 @@ pub(crate) fn hold_public_providers(
     abi: u32,
     budget: &mut u64,
 ) -> Result<(), String> {
-    let mut needed = Vec::new();
-    for m in mods.iter() {
-        if let Kind::HeldPackage { dependencies, .. } = &m.kind {
-            needed.extend(dependencies.clone());
+    // Only roots held on entry came from the public catalog. Follow *their*
+    // dependencies, including paths and files, without changing legacy-only
+    // components. Enter/leave frames avoid recursive stack growth.
+    let by_id: BTreeMap<_, _> = mods
+        .iter()
+        .enumerate()
+        .map(|(i, m)| (m.id.clone(), i))
+        .collect();
+    let mut stack: Vec<_> = mods
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| matches!(m.kind, Kind::HeldPackage { .. }))
+        .map(|(i, _)| (i, false))
+        .collect();
+    let (mut active, mut done) = (BTreeSet::new(), BTreeSet::new());
+    while let Some((i, leaving)) = stack.pop() {
+        if leaving {
+            active.remove(&i);
+            done.insert(i);
+            continue;
         }
-    }
-    while let Some(id) = needed.pop() {
-        let provider = mods
-            .iter_mut()
-            .find(|m| m.id == id)
-            .ok_or_else(|| format!("missing provider {id}"))?;
+        if done.contains(&i) {
+            continue;
+        }
+        let provider = &mut mods[i];
+        let id = &provider.id;
+        if !active.insert(i) {
+            return Err(format!(
+                "dependency cycle at {id} in the public provider graph"
+            ));
+        }
+        stack.push((i, true));
+        if !catalog::native_id(id) {
+            return Err(format!("invalid public dependency provider id: {id}"));
+        }
         if matches!(provider.kind, Kind::Prebuilt) {
             let (bytes, dependencies) = catalog::hold_local_provider(
                 provider, platforms, selected, abi, budget,
@@ -318,11 +342,34 @@ pub(crate) fn hold_public_providers(
                     p.message()
                 )
             })?;
-            needed.extend(dependencies.iter().cloned());
             provider.kind = Kind::HeldPackage {
                 bytes,
                 dependencies,
             };
+        }
+        let dependencies = match &provider.kind {
+            Kind::HeldPackage { dependencies, .. } => dependencies,
+            Kind::DropIn {
+                package,
+                dependencies,
+                ..
+            } => {
+                // The SDK exports Cargo's package name by default. Do not
+                // rebrand a source crate with the pack manifest's alias.
+                if package != id {
+                    return Err(format!(
+                        "public dependency {id} names a different source package: {package}"
+                    ));
+                }
+                dependencies
+            }
+            Kind::Prebuilt => unreachable!("the archive was captured above"),
+        };
+        for dependency in dependencies.iter().rev() {
+            let next = by_id
+                .get(dependency)
+                .ok_or_else(|| format!("{id}: missing provider {dependency}"))?;
+            stack.push((*next, false));
         }
     }
     Ok(())
