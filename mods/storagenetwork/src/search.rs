@@ -177,8 +177,10 @@ pub(super) fn settle_catalogue(
     }
     show_catalogue(
         player,
-        world,
-        source,
+        crate::CatalogueWorlds {
+            viewer: world,
+            source,
+        },
         session.site,
         Page {
             index: 0,

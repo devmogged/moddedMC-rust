@@ -222,8 +222,10 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                 Intent::Open if id == "storagenetwork:inventory" => {
                     if !show_catalogue(
                         &player,
-                        world,
-                        source,
+                        crate::CatalogueWorlds {
+                            viewer: world,
+                            source,
+                        },
                         request.site,
                         search::Page::default(),
                         None,
@@ -237,8 +239,10 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                     if remote.present(&player)
                         && !show_catalogue(
                             &player,
-                            world,
-                            source,
+                            crate::CatalogueWorlds {
+                                viewer: world,
+                                source,
+                            },
                             request.site,
                             search::Page::default(),
                             Some(remote.clone()),

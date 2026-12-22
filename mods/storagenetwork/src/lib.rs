@@ -569,10 +569,18 @@ fn max_stack(api: Runtime, item: &stack::Stack) -> u32 {
         .map_or(64, |info| info.max_count.max(1))
 }
 
+/// The active menu belongs to the viewer even when its root belongs elsewhere.
+struct CatalogueWorlds<'viewer, 'source> {
+    viewer: World<'viewer>,
+    source: World<'source>,
+}
+
 fn show_catalogue(
     player: &Player<'_>,
-    world: World<'_>,
-    source: World<'_>,
+    CatalogueWorlds {
+        viewer: world,
+        source,
+    }: CatalogueWorlds<'_, '_>,
     site: Pos,
     mut page: search::Page,
     remote: Option<remote::Remote>,
@@ -653,8 +661,10 @@ fn show_catalogue(
             };
             return show_catalogue(
                 player,
-                world,
-                source,
+                CatalogueWorlds {
+                    viewer: world,
+                    source,
+                },
                 site,
                 fallback,
                 remote,
@@ -2155,8 +2165,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, source: Option<W
         };
         let _ = show_catalogue(
             &ctx.player,
-            ctx.world,
-            source,
+            CatalogueWorlds {
+                viewer: ctx.world,
+                source,
+            },
             session.site,
             session.page,
             session.remote,
@@ -2177,8 +2189,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, source: Option<W
         session.page.index = 0;
         let _ = show_catalogue(
             &ctx.player,
-            ctx.world,
-            source,
+            CatalogueWorlds {
+                viewer: ctx.world,
+                source,
+            },
             session.site,
             session.page,
             session.remote,
@@ -2210,8 +2224,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, source: Option<W
     );
     let _ = show_catalogue(
         &ctx.player,
-        ctx.world,
-        source,
+        CatalogueWorlds {
+            viewer: ctx.world,
+            source,
+        },
         session.site,
         session.page,
         session.remote,
