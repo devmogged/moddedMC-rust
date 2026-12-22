@@ -311,14 +311,19 @@ pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
             }
         }
         let previous_input = machine.slots[INPUT].take();
-        let previous_output = machine.slots[OUTPUT].as_ref().map_or(0, count);
+        // Both cooked output and the waste drum use the released ResultSlot.
+        let previous_results =
+            [OUTPUT, WASTE].map(|slot| machine.slots[slot].as_ref().map_or(0, count));
         for (slot, next) in machine.slots.iter_mut().zip(after) {
             *slot = read_slot(next)?;
         }
         if recipe_input(previous_input.as_ref()) != recipe_input(machine.slots[INPUT].as_ref()) {
             SavedFields::set_cook_time(&mut machine.nbt, 0);
         }
-        let paid = previous_output > machine.slots[OUTPUT].as_ref().map_or(0, count);
+        let paid = [OUTPUT, WASTE]
+            .into_iter()
+            .zip(previous_results)
+            .any(|(slot, before)| before > machine.slots[slot].as_ref().map_or(0, count));
         let experience = if paid {
             let claims = experience::take(&mut machine.nbt);
             if let Some(claims) = claims {
