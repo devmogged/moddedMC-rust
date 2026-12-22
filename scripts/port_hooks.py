@@ -624,6 +624,14 @@ def ground_custom_items(tables, item, drop, gate, allocator, registered):
     return selected
 
 
+def reviewed_gameplay_archive(jar, source):
+    if (not isinstance(source, dict) or source.keys() != {"file", "sha256"}
+            or not isinstance(source["file"], str) or not re.fullmatch(r"[a-zA-Z0-9_+.-]{1,126}\.jar", source["file"])
+            or not isinstance(source["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", source["sha256"])):
+        raise ValueError("invalid separate gameplay archive")
+    return safe_path(Path(jar).with_name(source["file"])), source["sha256"]
+
+
 def ground_routes(jar, policy, *, expected=None):
     import zipfile
     from port_factory_receivers import ClassIndex, OWNER
@@ -635,12 +643,7 @@ def ground_routes(jar, policy, *, expected=None):
         raise ValueError("expected a namespace and reviewed ground-item groups")
     ns = policy["namespace"]
     if "archive" in policy:
-        source = policy["archive"]
-        if (not isinstance(source, dict) or source.keys() != {"file", "sha256"}
-                or not isinstance(source["file"], str) or not re.fullmatch(r"[a-zA-Z0-9_+.-]{1,126}\.jar", source["file"])
-                or not isinstance(source["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", source["sha256"])):
-            raise ValueError("invalid separate gameplay archive")
-        jar, expected = safe_path(Path(jar).with_name(source["file"])), source["sha256"]
+        jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
     release = Release(jar, normalize=False)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during ground-item analysis")
@@ -723,6 +726,206 @@ def ground_module(routes):
         ])
     lines[1:2] = ["use moddedmc_api::{", "    RegistrationError, Registry,",
                   "    stacks::{GroundEntities, GroundItemTick},", "};"]
+    return ("\n".join(lines) + "\n").encode()
+
+
+OFFER_MODULE = "src/release_admission.rs"
+ITEM_STACK = "net/minecraft/world/item/ItemStack"
+STACK_TYPE = f"L{ITEM_STACK};"
+HANDLER_HELPER = "net/neoforged/neoforge/items/ItemHandlerHelper"
+INSERT_STACKED = ("INVOKESTATIC", HANDLER_HELPER, "insertItemStacked",
+                  f"(Lnet/neoforged/neoforge/items/IItemHandler;{STACK_TYPE}Z){STACK_TYPE}")
+STACK_COUNT = ("INVOKEVIRTUAL", ITEM_STACK, "getCount", "()I")
+STACK_EMPTY = ("INVOKEVIRTUAL", ITEM_STACK, "isEmpty", "()Z")
+TRANSACTION = "net/neoforged/neoforge/transfer/transaction/Transaction"
+TX_TYPE = f"L{TRANSACTION}Context;"
+ITEM_RESOURCE = "net/neoforged/neoforge/transfer/item/ItemResource"
+RESOURCE_TYPE = f"L{ITEM_RESOURCE};"
+RESOURCE = "Lnet/neoforged/neoforge/transfer/resource/Resource;"
+
+
+def direct_remainder(code, desc):
+    """A legacy handler returns the complete caller-selected stack remainder."""
+    return (desc == f"({STACK_TYPE}Z){STACK_TYPE}" and 6 <= len(code) <= 128
+            and code[0] == ("INSTANCE",) and code.count(INSERT_STACKED) == 1
+            and all(i > 0 and code[i - 1] == ("LOAD", "1") for i, op in enumerate(code[:-1])
+                    if op == ("ARETURN",))
+            and code[-5][0] == "LOAD"
+            and code[-4:] == [("LOAD", "1"), ("LOAD", "2"), INSERT_STACKED, ("ARETURN",)])
+
+
+def routed_remainder(code, owner, desc):
+    """Separate positive progress from empty and forward the refused stack."""
+    argument = re.fullmatch(r"\((L[\w/$]+;)\)V", desc)
+    if not argument or len(code) > 384 or code[:1] != [("INSTANCE",)]:
+        return False
+    calls = [idx for idx, op in enumerate(code)
+             if op[:3] == ("INVOKESTATIC", "org/violetmoon/zeta/util/MiscUtil", "putIntoInv")
+             and len(op) == 4 and op[3].startswith("(" + STACK_TYPE) and op[3].endswith(")" + STACK_TYPE)]
+    if not calls:
+        return False
+    for idx in calls:
+        body = code[idx:idx + 17]
+        if len(body) != 17:
+            return False
+        put, save, _, _, _, field, _, _, _, flag, *_, effect = body
+        target = str(idx + 16)  # Table jump operands exclude the INSTANCE marker.
+        loaded = ("LOAD", save[1]) if len(save) == 2 and save[0] == "STORE" else ()
+        if (not loaded or code[idx - 2:idx] != [("INT", "0"), ("INT", "0")]
+                or flag[0] != "STORE" or field[:2] != ("GETFIELD", argument[1][1:-1])
+                or len(field) != 4 or field[3] != STACK_TYPE
+                or effect[:2] != ("INVOKEVIRTUAL", owner) or len(effect) != 4
+                or effect[3] != f"({argument[1]}{STACK_TYPE})V"
+                or body != [
+                    put, save, loaded, STACK_COUNT, ("LOAD", "1"), field, STACK_COUNT,
+                    ("IF_ICMPEQ", target), ("INT", "1"), flag,
+                    loaded, STACK_EMPTY, ("IFNE", target), ("LOAD", "0"), ("LOAD", "1"), loaded, effect,
+                ]):
+            return False
+    return True
+
+
+def counted_credit(code):
+    """Use the real accepted count for source debit and reporting in the same transaction."""
+    if len(code) > 96 or code[:1] != [("INSTANCE",)]:
+        return False
+    offers = [n for n, op in enumerate(code) if len(op) == 4
+              and op[0] in {"INVOKEVIRTUAL", "INVOKEINTERFACE"} and op[2:] == (
+                  "insert", f"({RESOURCE_TYPE}I{TX_TYPE})I")]
+    debits = [n for n, op in enumerate(code) if len(op) == 4
+              and op[0] in {"INVOKEVIRTUAL", "INVOKEINTERFACE"} and op[2:] == (
+                  "extract", f"(I{RESOURCE}I{TX_TYPE})I")]
+    if len(offers) != 1 or len(debits) != 1:
+        return False
+    at, = offers
+    debit, = debits
+    stored = code[at + 1:at + 2]
+    if at < 5 or not stored or len(stored[0]) != 2 or stored[0][0] != "STORE" or debit <= at + 6:
+        return False
+    item, amount, unbox, tx = code[at - 4:at]
+    accepted = ("LOAD", stored[0][1])
+    protected = {("STORE", op[1]) for op in (item, tx, accepted) if len(op) == 2}
+    return (all(load[0] == "LOAD" for load in (item, amount, tx)) and len({item, amount, tx, accepted}) == 4
+            and unbox == ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I")
+            and code[at + 2:at + 4] == [accepted, ("IFLE", str(len(code) - 2))]
+            and code[debit - 3:debit] == [item, accepted, tx]
+            and not any(op in protected for op in code[at + 2:])
+            and code[debit + 3:debit + 6] == [item, accepted, (
+                "INVOKEVIRTUAL", ITEM_RESOURCE, "toStack", f"(I){STACK_TYPE}")]
+            and code[-1] == ("RETURN",))
+
+
+def whole_quoted_offer(code):
+    """A short source or a nonempty simulated remainder refuses the real debit."""
+    calls = [i for i, op in enumerate(code) if op == INSERT_STACKED]
+    if len(calls) != 2:
+        return False
+    simulate, settle = calls
+    if simulate < 20 or settle != simulate + 18 or len(code) <= settle + 1:
+        return False
+    start = simulate - 4
+    target, offered, copy, flag = code[start:simulate]
+    if (target[0] != "LOAD" or offered[0] != "LOAD"
+            or copy != ("INVOKEVIRTUAL", ITEM_STACK, "copy", f"(){STACK_TYPE}") or flag != ("INT", "1")):
+        return False
+    save = code[simulate + 1]
+    debit = settle - 10
+    if (len(save) != 2 or save[0] != "STORE"
+            or code[simulate + 2:simulate + 5] != [
+                ("LOAD", save[1]), STACK_EMPTY, ("IFNE", str(debit - 1))]
+            or code[simulate + 5] != ("INT", "0") or code[simulate + 6][0] != "STORE"
+            or code[simulate + 7][0] != "GOTO"):
+        return False
+    network, match, sample, count, execute, request, paid, destination, reopened, write = code[debit:settle]
+    quote = start - 10
+    if (any(load[0] != "LOAD" for load in (network, match, sample, offered)) or count != STACK_COUNT
+            or execute != ("INT", "0") or write != ("INT", "0")
+            or len(request) != 4 or request[0] != "INVOKEINTERFACE"
+            or not request[3].endswith(f"IZ){STACK_TYPE}")
+            or len(paid) != 2 or paid[0] != "STORE" or reopened != ("LOAD", paid[1])
+            or destination != target or code[settle + 1] != ("POP",)):
+        return False
+    return (code[quote - 5:quote + 6] == [
+                network, match, sample, STACK_COUNT, ("INT", "1"), request,
+                ("STORE", offered[1]), offered, STACK_COUNT, sample, STACK_COUNT]
+            and code[quote + 6:quote + 10] == [
+                ("IF_ICMPGE", str(start - 1)), ("INT", "0"),
+                code[simulate + 6], code[simulate + 7]])
+
+
+def release_admission(jar, policy, *, expected=None):
+    """Generate shared SDK offer modes only for unambiguous active release paths."""
+    import zipfile
+    from port_factory_receivers import ClassIndex, OWNER
+    if (not isinstance(policy, dict) or not {"offers"} <= policy.keys() <= {"offers", "archive"}
+            or not isinstance(policy["offers"], dict) or not 1 <= len(policy["offers"]) <= 24):
+        raise ValueError("expected reviewed offer policies")
+    if "archive" in policy:
+        jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
+    release = Release(jar, normalize=False)
+    if expected and release.sha256 != expected:
+        raise ValueError("release changed during offer analysis")
+    found = {}
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+        methods = index.tables["--tables"]
+        traced = {}
+        for key, spec in sorted(policy["offers"].items()):
+            if (not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", key)
+                    or not isinstance(spec, dict) or spec.keys() != {"owner", "method", "form"}
+                    or not all(isinstance(v, str) and v for v in spec.values())
+                    or not OWNER.fullmatch(spec["owner"])):
+                raise ValueError("invalid offer policy")
+            owner, member = spec["owner"], spec["method"]
+            index.add([owner])
+            overloads = [(desc, code) for (cls, name, desc), code in methods.items()
+                         if (cls, name) == (owner, member)]
+            if len(overloads) != 1:
+                raise ValueError(f"{owner}.{member}: missing or ambiguous offer method")
+            desc, code = overloads[0]
+            mode = "Prefix"
+            match spec["form"]:
+                case "whole_before_debit":
+                    valid = whole_quoted_offer(code)
+                    mode = "Whole"
+                case "remainder":
+                    valid = direct_remainder(code, desc)
+                case "routed_remainder":
+                    valid = routed_remainder(code, owner, desc)
+                case "counted_credit":
+                    if owner not in traced:
+                        data = archive.read(owner + ".class")  # ClassIndex bounded and hash-checked this class.
+                        if hashlib.sha256(data).hexdigest() != release.hashes["class", owner + ".class"]:
+                            raise ValueError(f"{owner}: release changed during offer callback analysis")
+                        line, = read_classes("ReadPortHooks", bytearray(struct.pack(">I", len(data)) + data), "trace")
+                        frame = json.loads(line)
+                        if frame.get("owner") != owner:
+                            raise ValueError(f"{owner}: active entry could not be read")
+                        traced[owner] = frame.get("links", {})
+                    links = traced[owner].get(member + desc, [])
+                    linked = [(o, n, d) for (o, n, d), body in methods.items() if o == owner
+                              and f"{o}.{n}{d}" in links and counted_credit(body)]
+                    root = f"{TRANSACTION}.openRoot()L{TRANSACTION};"
+                    commit = f"{TRANSACTION}.commit()V"
+                    iterate = next((ref for ref in links if ref.endswith(
+                        ".iterate(Lnet/neoforged/neoforge/transfer/ResourceHandler;"
+                        "Lorg/apache/commons/lang3/function/TriConsumer;)V")), None)
+                    valid = (len(linked) == 1 and root in links and commit in links and iterate
+                             and links.index(root) < links.index(".".join(linked[0][:2]) + linked[0][2])
+                             < links.index(iterate) < links.index(commit))
+                case _:
+                    raise ValueError(f"{key}: unsupported offer analysis")
+            if not valid:
+                raise ValueError(f"{owner}.{member}: review changed destination admission")
+            found[key] = mode
+    return found
+
+
+def offer_module(modes):
+    lines = ["// Generated by scripts/port_hooks.py from released item delivery methods.",
+             "use moddedmc_api::containers::OfferAdmission;", ""]
+    lines.extend(f"pub(crate) const {name.upper()}: OfferAdmission = OfferAdmission::{mode};"
+                 for name, mode in sorted(modes.items()))
     return ("\n".join(lines) + "\n").encode()
 
 
