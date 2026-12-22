@@ -147,6 +147,17 @@ item="minecraft:blaze_rod"
             grids.generate(self.jar, self.spec, self.root, True)
         self.assertTrue(path.read_bytes().endswith(b"# manual\n"))
 
+    def test_only_world_preparation_suppresses_incidental_drops(self):
+        body = grids.render(self.profile, self.release).decode()
+        prep, live = body.split("cmd gamemode survival maker", 1)
+        self.assertLess(prep.index("minecraft:block_drops false"), prep.index("cmd fill"))
+        self.assertLess(prep.index("cmd kill @e[type=minecraft:item"), prep.index("minecraft:block_drops true"))
+        self.assertLess(prep.index("unless entity @e[type=minecraft:item"), prep.index("minecraft:block_drops true"))
+        self.assertLess(prep.index("minecraft:block_drops true"), prep.index("cmd tp maker"))
+        self.assertNotIn("cmd kill @e[type=minecraft:item", live)
+        self.assertNotIn("minecraft:block_drops", live)
+        self.assertIn("unless data entity maker Inventory[1]", live)
+
     def test_checked_in_saints_scenario_is_pinned_and_covers_all_14_jobs(self):
         fixture = TESTS / "fixtures/saints-dragons-crucible.toml"
         profile = tomllib.loads(fixture.read_text(encoding="utf-8"))

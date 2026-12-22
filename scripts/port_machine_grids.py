@@ -219,11 +219,17 @@ def render(profile, release):
     join = ["start", "botstart maker", r"await 30 \[bot\] joined as maker"]
     lines = [f"# Source SHA-256: {release.sha256}", f"mods target/mods/{profile['mod']}.mmc",
              *join, "cmd op maker", "cmd gamemode creative maker", "cmd gamerule minecraft:spawn_mobs false",
-             "cmd tp maker 1025.5 120 1025.5 0 0", "cmd forceload add 1024 1024 1039 1039",
+             "cmd forceload add 1024 1024 1039 1039",
              check("if loaded 1024 119 1024 if loaded 1039 119 1039", 60),
+             # Terrain cleared to build the arena may shed leaf litter or other fixtures into the test inventory.
+             "cmd gamerule minecraft:block_drops false",
              "cmd fill 1024 119 1024 1039 119 1039 minecraft:stone",
              "await 30 Successfully filled|No blocks were filled", "cmd fill 1024 120 1024 1039 129 1039 minecraft:air",
-             "await 30 Successfully filled|No blocks were filled", "cmd gamemode survival maker"]
+             "await 30 Successfully filled|No blocks were filled",
+             "cmd kill @e[type=minecraft:item,x=1024,y=118,z=1024,dx=15,dy=16,dz=15]",
+             check("unless entity @e[type=minecraft:item,x=1024,y=118,z=1024,dx=15,dy=16,dz=15]"),
+             "cmd gamerule minecraft:block_drops true",
+             "cmd tp maker 1025.5 120 1025.5 0 0", "cmd gamemode survival maker"]
     after = []
     final = []
     for index, case in enumerate(batch):
