@@ -443,6 +443,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     diving_helmet::tick(world);
     submarine_assembly::on_changes(world, events);
     licowitch::crucible::tick(world, events);
+    licowitch::prune_bodies(world);
     quarry::track_sites(world, events);
 }
 

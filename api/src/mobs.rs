@@ -263,6 +263,30 @@ impl MobPush {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct WitchCarrier(&'static abi::MobLifecycleV1WitchCarrier);
+
+pub fn require_witch_carrier() -> Result<WitchCarrier, InterfaceUnavailable> {
+    // SAFETY: require_interface negotiates the full appended table by size.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(WitchCarrier)
+}
+
+impl WitchCarrier {
+    /// Keep rendering as a Witch but leave the staged logical kind's hand to its authored
+    /// actions instead of native Witch self-drinking. Ordinary Witches and other native
+    /// behavior are unchanged. The kind must already be staged with the Witch carrier.
+    pub fn suppress_self_drink(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registry and logical kind are borrowed for the registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.suppress_witch_self_drink)(reg.reg, s(kind))
+        })
+    }
+}
+
 unsafe extern "C" fn lifecycle_tick(world: abi::WorldRef, mob: abi::EntityRef) {
     guard("mob lifecycle tick", (), || {
         if let (Some(callback), Some(world), Some(mob)) = (

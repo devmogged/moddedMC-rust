@@ -3221,6 +3221,15 @@ members. Unknown or unstaged kinds fail registration, as does a duplicate pair
 in either order. Other neighbors, attack knockback and collision with blocks
 keep their usual behavior. Older hosts fail the extension size check.
 
+The optional `MobLifecycleV1WitchCarrier` extension appends
+`suppress_witch_self_drink(reg, kind)` at byte 176 (184 bytes on 64-bit
+hosts). Use `mobs::require_witch_carrier()?.suppress_self_drink(reg, kind)`
+only after staging your logical kind with the Witch carrier. This leaves
+the Witch rendering and other native behaviors intact, but prevents the
+carrier's own potion-drinking tick from taking over the authored hand.
+It applies again on load. Native Witches and other logical kinds keep their
+existing behavior. Older hosts fail the extension size check.
+
 Callbacks and returned data use borrowed handles for the current call only.
 
 ## Mob presentation (`moddedmc:mob_presentation` v1)

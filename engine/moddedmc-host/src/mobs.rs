@@ -2517,44 +2517,51 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1Push = abi::MobLifecycleV1Push {
-    base: abi::MobLifecycleV1Environment {
-        base: abi::MobLifecycleV1Policies {
-            base: abi::MobLifecycleV1Control {
-                base: abi::MobLifecycleV1MonsterCategory {
-                    base: abi::MobLifecycleV1Classification {
-                        base: abi::MobLifecycleV1Physics {
-                            base: abi::MobLifecycleV1 {
-                                size: size_of::<abi::MobLifecycleV1Push>(),
-                                configure: configure_lifecycle,
-                                age: native_age,
-                                name: native_name,
-                                attribute_base: native_attribute_base,
-                            },
-                            configure_physics,
-                            set_pose: set_mob_pose,
-                            set_no_physics: set_mob_no_physics,
-                            move_relative: move_mob_relative,
-                            block_slipperiness,
-                            travel_state: mob_travel_state,
-                        },
-                        no_ai: native_no_ai,
-                        monster_class: native_monster_class,
-                    },
-                    monster_category: native_monster_category,
-                },
-                configure_move_control,
-                set_experience_reward,
-            },
-            set_daylight_burning,
-            set_base_experience_reward,
-        },
-        add_standing_fluid,
-        set_pushed_by_fluids,
-        set_fire_immune,
-    },
-    exclude_push_pair,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1WitchCarrier = abi::MobLifecycleV1WitchCarrier {
+    base: mob_lifecycle_prefix(size_of::<abi::MobLifecycleV1WitchCarrier>()),
+    suppress_witch_self_drink,
 };
+
+const fn mob_lifecycle_prefix(size: usize) -> abi::MobLifecycleV1Push {
+    abi::MobLifecycleV1Push {
+        base: abi::MobLifecycleV1Environment {
+            base: abi::MobLifecycleV1Policies {
+                base: abi::MobLifecycleV1Control {
+                    base: abi::MobLifecycleV1MonsterCategory {
+                        base: abi::MobLifecycleV1Classification {
+                            base: abi::MobLifecycleV1Physics {
+                                base: abi::MobLifecycleV1 {
+                                    size,
+                                    configure: configure_lifecycle,
+                                    age: native_age,
+                                    name: native_name,
+                                    attribute_base: native_attribute_base,
+                                },
+                                configure_physics,
+                                set_pose: set_mob_pose,
+                                set_no_physics: set_mob_no_physics,
+                                move_relative: move_mob_relative,
+                                block_slipperiness,
+                                travel_state: mob_travel_state,
+                            },
+                            no_ai: native_no_ai,
+                            monster_class: native_monster_class,
+                        },
+                        monster_category: native_monster_category,
+                    },
+                    configure_move_control,
+                    set_experience_reward,
+                },
+                set_daylight_burning,
+                set_base_experience_reward,
+            },
+            add_standing_fluid,
+            set_pushed_by_fluids,
+            set_fire_immune,
+        },
+        exclude_push_pair,
+    }
+}
 
 unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for the call.
@@ -2578,6 +2585,7 @@ struct Lifecycle {
     standing_resolved: Option<&'static [&'static pumpkin_data::fluid::Fluid]>,
     pushed_by_fluids: Option<bool>,
     fire_immune: bool,
+    witch_self_drink_disabled: bool,
 }
 
 unsafe extern "C" fn configure_lifecycle(
@@ -2818,6 +2826,24 @@ unsafe extern "C" fn set_fire_immune(reg: Reg, kind: Str) -> i32 {
     code::OK
 }
 
+unsafe extern "C" fn suppress_witch_self_drink(reg: Reg, kind: Str) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind && mob.carrier == &EntityType::WITCH)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if lifecycle.witch_self_drink_disabled {
+        return code::DUPLICATE_ID;
+    }
+    lifecycle.witch_self_drink_disabled = true;
+    code::OK
+}
+
 unsafe extern "C" fn exclude_push_pair(reg: Reg, first: Str, second: Str) -> i32 {
     // SAFETY: both identifiers and the staging area are borrowed for this registration.
     let (staging, first, second) = unsafe { (native::staging(reg), first.str(), second.str()) };
@@ -2923,6 +2949,10 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     let mut flags = 0;
     for (enabled, native) in [
         (filter_push, native_flags::PUSH_FILTER),
+        (
+            config.witch_self_drink_disabled,
+            native_flags::WITCH_SELF_DRINK,
+        ),
         (
             config.suppress & abi::carrier_behavior::EGG_LAYING != 0,
             native_flags::EGG_LAYING,

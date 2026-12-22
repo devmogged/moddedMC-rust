@@ -1,0 +1,44 @@
+# The stock client actually injures an idle witch; the native body action shows
+# its candy cane, preserves the windup, and recovers exactly five health.
+seed 12345
+area 1218 116 1218 1231 128 1230
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd fill 1218 119 1218 1229 119 1228 minecraft:bedrock
+cmd fill 1218 120 1218 1229 128 1228 minecraft:air
+cmd summon alexscaves:licowitch 1223.5 120 1224.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_candy_recovery"]}
+cmd summon alexscaves:licowitch 1227.5 120 1224.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_healthy_control"]}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1223.5,120,1226.8],"yaw":180,"pitch":7}
+client wait_chunks
+cmd tp TestClient 1223.5 120 1226.8 180 7
+client wait_position {"pos":[1223.5,120,1226.8],"tolerance":0.2}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_sword
+client hotbar_select {"slot":0}
+tick 30
+client look_at {"pos":[1223.5,121.35,1224.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 2 attack {"ticks":1}
+cmd execute if entity @e[tag=stock_candy_recovery,nbt={Health:34f}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+tick 23
+cmd execute if entity @e[tag=stock_candy_recovery,nbt={Health:34f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}] if entity @e[tag=stock_healthy_control,nbt={Health:40f}]
+expect ^Test passed. Count: 1$
+tick 35
+cmd execute if entity @e[tag=stock_candy_recovery,nbt={Health:34f,equipment:{mainhand:{id:"alexscaves:candy_cane"}}}]
+expect ^Test passed. Count: 1$
+client screenshot {"name":"licowitch-real-candy-cane-recovery"}
+tick 58
+cmd execute if entity @e[tag=stock_candy_recovery,nbt={Health:39f}] if entity @e[tag=stock_healthy_control,nbt={Health:40f}] unless data entity @e[tag=stock_candy_recovery,limit=1] equipment.mainhand
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
