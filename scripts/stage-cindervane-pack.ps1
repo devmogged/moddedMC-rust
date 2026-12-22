@@ -10,6 +10,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 . "$PSScriptRoot/ivy-house-legacy.ps1"
 . "$PSScriptRoot/nucleus-rig.ps1"
 . "$PSScriptRoot/crucible-rig.ps1"
+. "$PSScriptRoot/saints-asset-notices.ps1"
 
 # PowerShell can resolve Drawing enum constants at compile time, even on an
 # untaken branch. Keep this path in a function compiled only on Windows.
@@ -661,6 +662,7 @@ try {
     try {
         $pack = [IO.Compression.ZipFile]::Open($scratch, [IO.Compression.ZipArchiveMode]::Create)
         try {
+            Add-SaintsAssetNotices $pack (Join-Path (Split-Path $PSScriptRoot -Parent) 'mods/saints-dragons')
             if ($AllDragons) {
                 foreach ($template in @(
                     'draconian_nucleus', 'igni_roost_bottom_left', 'igni_roost_bottom_right',
