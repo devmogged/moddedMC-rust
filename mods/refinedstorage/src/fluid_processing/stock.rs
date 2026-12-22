@@ -88,7 +88,7 @@ fn registered_slots(
 }
 
 mod registered;
-pub(crate) use registered::{observe_requested, pending as pending_quote, warm};
+pub(crate) use registered::{bucket_quote, observe_requested, pending as pending_quote, warm};
 
 /// Slot visibility alone is not extraction: simulate that face, including
 /// furnace output rules and each External Storage's own filter.
