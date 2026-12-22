@@ -25,6 +25,17 @@ def rows(s, h):
             "classes":{reviewed[S][0]:s, reviewed[H][0]:h}}
 
 class ExactSourceModel(unittest.TestCase):
+    def test_binding_metadata_does_not_hide_a_custom_target_or_enable_a_plan(self):
+        bound = target(4) | {
+            "review": "needs custom Rust goal",
+            "binding": {"controls": ["TARGET"], "sha256": "a" * 64},
+        }
+        report = rows([bound, bound | {"priority": 5, "sdk": {"stateful": "crate::Goal"}}], [])
+        picked = review_target_selectors(report, reviewed)
+        self.assertEqual(picked[S]["sites"], [{"constructor": CLASS, "priority": 4}])
+        self.assertNotIn("binding", picked[S])
+        self.assertNotIn("sdk", picked[S])
+
     def test_exact_alex_selector_priority_rows_as_review_only(self):
         report = rows([target(1, AI+"target/HurtByTargetGoal"),target(2),target(3)],
                       [target(1, AI+"target/HurtByTargetGoal"),target(2),target(2),target(2),target(3)])
@@ -88,14 +99,18 @@ class RealCustomTargetScan(JavaFixture):
         ai = goals.AI
         entity = goals.ENTITY
         code[entity + "Mob"] = code[entity + "Mob"].replace("class Mob {", f"class Mob {{ public {ai.replace('/', '.')}GoalSelector targetSelector;")
-        for part in ("Goal", "GoalSelector"):
-            code[ai+part] = GOAL_SOURCES[ai+part]
+        code[ai+"GoalSelector"] = GOAL_SOURCES[ai+"GoalSelector"]
+        code[ai+"Goal"] = """public class Goal {
+            public enum Flag { TARGET }
+            public void setFlags(java.util.EnumSet<Flag> flags) {}
+        }"""
         code[entity+"player/Player"] = GOAL_SOURCES[entity+"player/Player"]
         code[entity+"animal/Dolphin"] = "public class Dolphin {}"
         code[ai+goals.NEAREST] = """public class NearestAttackableTargetGoal extends net.minecraft.world.entity.ai.goal.Goal {
             public NearestAttackableTargetGoal(net.minecraft.world.entity.Mob m, Class<?> type, boolean see) {}
         }"""
         code["demo/CustomTarget"] = """public class CustomTarget extends net.minecraft.world.entity.ai.goal.Goal {
+            public CustomTarget(Finch finch) { setFlags(java.util.EnumSet.of(Flag.TARGET)); }
             public CustomTarget(net.minecraft.world.entity.Mob m, Class<?> type, boolean see) {}
         }"""
         code["demo/Release"] = code["demo/Release"].replace(
@@ -103,6 +118,7 @@ class RealCustomTargetScan(JavaFixture):
             """Finch(EntityType type, Level level) {}
             protected void registerGoals() {
                 targetSelector.addGoal(1, new CustomTarget(this, net.minecraft.world.entity.player.Player.class, true));
+                targetSelector.addGoal(2, new CustomTarget(this));
                 targetSelector.addGoal(3, new CustomTarget(this, net.minecraft.world.entity.animal.Dolphin.class, true));
                 targetSelector.addGoal(3, new net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal(this,
                     net.minecraft.world.entity.player.Player.class, true));
@@ -125,10 +141,11 @@ class RealCustomTargetScan(JavaFixture):
         }), scan)
         row, = observed
         self.assertEqual(row["entities"]["supported"]["demo:songbird"]["class"], "demo/Finch")
-        self.assertEqual([g["priority"] for g in row["classes"]["demo/Finch"]], [1, 3, 3])
+        self.assertEqual([g["priority"] for g in row["classes"]["demo/Finch"]], [1, 2, 3, 3])
+        self.assertIn("binding", row["classes"]["demo/Finch"][1])
         self.assertEqual(row["classes"]["demo/Finch"][-1]["sdk"]["nearest"], "minecraft:player")
         info = picked["species"]["demo:songbird"]
-        self.assertEqual([x["priority"] for x in info["sites"]], [1, 3])
+        self.assertEqual([x["priority"] for x in info["sites"]], [1, 2, 3])
         self.assertEqual(info["tied_priorities"], [3])
         self.assertEqual(picked["not_observed"], ["demo:rare"])
         self.assertNotIn("draft", info)

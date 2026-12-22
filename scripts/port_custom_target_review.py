@@ -42,7 +42,7 @@ def review_target_selectors(report, reviewed):
         rows = report["classes"].get(owner, [])
         targets = [g for g in rows if g.get("selector") == "targets"]
         hits = [g for g in targets if g.get("constructor") == constructor
-                and g.get("review") == "custom or unsupported goal"
+                and g.get("review") in ("custom or unsupported goal", "needs custom Rust goal")
                 and "sdk" not in g and type(g.get("priority")) is int
                 and 0 <= g["priority"] <= 255]
         if not hits:
