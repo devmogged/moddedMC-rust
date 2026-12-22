@@ -1,6 +1,11 @@
 //! Create 6.0.10's ordinary SchematicPrinter traversal and default requirements.
 use fastnbt::Value;
-use moddedmc_api::{Pos, content::Content, tags::Tags};
+use moddedmc_api::{
+    Pos,
+    content::{Content, World},
+    fluid_world,
+    tags::Tags,
+};
 use serde::{Deserialize, Serialize};
 
 use super::super::{
@@ -113,6 +118,24 @@ impl Plan {
 
     pub(super) fn index(&self, at: [i32; 3]) -> Option<usize> {
         self.placement.index(at)
+    }
+
+    pub(super) fn wake_boundary_water(&self, world: World<'_>) {
+        let (Some(shell), Ok(fluids)) = (self.placement.outer_shell(), fluid_world::require())
+        else {
+            return;
+        };
+        // SchematicPrinter.sendBlockUpdates only schedules the native Water
+        // source fluid around the outline. Do not wake lava, flowing water,
+        // unloaded cells, or the interior of the placed plan.
+        for position in shell {
+            if fluids
+                .inspect(world, position)
+                .is_some_and(|cell| cell.source && cell.fluid.as_deref() == Some("minecraft:water"))
+            {
+                fluids.schedule_default_tick(world, position, "minecraft:water");
+            }
+        }
     }
 
     pub(super) fn has_finishing_blocks(&self, tags: Tags) -> bool {

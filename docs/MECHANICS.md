@@ -733,7 +733,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - Proof: [stock Survival](../tests/client/create-schematicannon-supported-finishing.txt) and [two native boots](../tests/scenarios/create-schematicannon-supported-finishing.txt). The missing torch waits while the supports finish, with exact paid stock and one returned blueprint.
 - [ ] The Schematicannon uses a plantable item's released eligibility and planting hooks for special crops and foliage.
 - [ ] In an ultrawarm dimension, affected Schematicannon placements use the released liquid evaporation or replacement and its feedback.
-- [ ] When a schematic completes, the Cannon applies the original deferred water and neighbor updates in and around the printed bounds.
+- [x] When a schematic completes, the Cannon applies the original deferred water and neighbor updates in and around the printed bounds.
+  For Replace with Air, Create 6.0.10 resumes native source-water processing only on the loaded one-block shell outside the finished print. The [native Survival job](../tests/scenarios/create-schematicannon-wet-finishing.txt) keeps both outlets dormant while waiting for the last paid brick, wakes only the diagonal shell source on completion, and leaves the same source dormant during a block-only job. The [stock cold client](../tests/client/create-schematicannon-wet-finishing.txt) supplies the last marked stack through the Barrel, sees the finished water flow, and takes exactly one blank Schematic.
 - [ ] The Schematicannon's released replacement and skip settings decide which covered blocks are left alone and which unfinished cells are skipped.
 - [ ] A Schematicannon produces the original material checklist for a deployed plan.
 - [x] For an ordinary deployed plan, a paid Book becomes a readable Material Checklist showing shortages before already-covered requirements.

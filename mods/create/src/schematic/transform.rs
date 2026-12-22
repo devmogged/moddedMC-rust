@@ -140,6 +140,38 @@ impl Placement {
         ))
     }
 
+    /// Each position in the one-block shell, in the release's X/Y/Z
+    /// traversal order. Skip the volume inside rather than scanning it.
+    pub fn outer_shell(self) -> Option<impl Iterator<Item = Pos>> {
+        let extent = |anchor: i32, axis: usize| -> Option<(i32, i32)> {
+            let first = anchor.checked_add(self.min[axis])?;
+            Some((
+                first.checked_sub(1)?,
+                first.checked_add(i32::try_from(self.size[axis]).ok()?)?,
+            ))
+        };
+        let (left, right) = extent(self.anchor.x, 0)?;
+        let (bottom, top) = extent(self.anchor.y, 1)?;
+        let (north, south) = extent(self.anchor.z, 2)?;
+        Some((north..=south).flat_map(move |z| {
+            (bottom..=top).flat_map(move |y| {
+                let exposed_row = z == north || z == south || y == bottom || y == top;
+                let count = if exposed_row { right - left + 1 } else { 2 };
+                (0..count).map(move |i| Pos {
+                    x: if exposed_row {
+                        left + i
+                    } else if i == 0 {
+                        left
+                    } else {
+                        right
+                    },
+                    y,
+                    z,
+                })
+            })
+        }))
+    }
+
     pub fn index(self, at: [i32; 3]) -> Option<usize> {
         let offset = self.transform.forward(at);
         let [x, y, z] = std::array::from_fn::<_, 3, _>(|i| {
@@ -167,6 +199,30 @@ mod tests {
         assert_eq!(p.index([0, 0, 0]), Some(7));
         assert_eq!(p.index([3, 0, 1]), Some(0));
         assert_eq!(p.index([4, 0, 1]), None);
+    }
+
+    #[test]
+    fn rotated_rectangular_shell_has_each_face_edge_and_corner_once() {
+        let anchor = Pos { x: -8, y: 91, z: 6 };
+        let p = Placement::new(anchor, Transform::new(2, 1).unwrap(), [4, 2, 2]).unwrap();
+        let shell = p.outer_shell().unwrap().collect::<Vec<_>>();
+        assert_eq!(shell.len(), 80);
+        assert_eq!(
+            shell.iter().collect::<std::collections::HashSet<_>>().len(),
+            80
+        );
+        assert_eq!(
+            shell.first(),
+            Some(&Pos {
+                x: -10,
+                y: 90,
+                z: 2
+            })
+        );
+        assert_eq!(shell.last(), Some(&Pos { x: -7, y: 93, z: 7 }));
+        for (pos, _) in (0..p.len()).filter_map(|index| p.cell(index)) {
+            assert!(!shell.contains(&pos));
+        }
     }
 
     #[test]
