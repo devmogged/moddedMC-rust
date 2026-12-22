@@ -235,6 +235,31 @@ final class GamePackFetchTest {
     }
 
     @Test
+    void slowHomeTransferContinuesOnlyWhileActualBytesAdvanceBeforeTheHardLimit() {
+        long second = TimeUnit.SECONDS.toNanos(1);
+        var transfer = new GamePackFetch.TransferBudget(GamePackFetch.SESSION_NANOS, GamePackFetch.NO_PROGRESS_NANOS);
+        var silent = new GamePackFetch.TransferBudget(GamePackFetch.SESSION_NANOS, GamePackFetch.NO_PROGRESS_NANOS);
+        transfer.start(0L); silent.start(0L);
+        for (int i = 1; i <= 1200; i++) {
+            long now = i * second;
+            transfer.content(64 * 1024, now);
+            silent.start(now); silent.content(0, now);
+            if (i == 180) {
+                assertTrue(transfer.remaining(now) > 0, "progressing 5 Mbit/s cold pack exceeds two minutes");
+                assertTrue(silent.remaining(now) <= 0);
+                silent.content(1, now);
+                assertTrue(silent.remaining(now) <= 0, "late bytes cannot revive a timeout");
+                assertTrue(silent.resultRemaining(now, true) > 0, "already validated sibling is disk-only");
+                assertTrue(silent.resultRemaining(now, false) <= 0, "unreceived sibling is still stalled");
+            }
+        }
+        assertTrue(transfer.remaining(GamePackFetch.SESSION_NANOS) <= 0);
+        assertTrue(transfer.resultRemaining(GamePackFetch.SESSION_NANOS, true) <= 0);
+        transfer.pause(); transfer.start(GamePackFetch.SESSION_NANOS);
+        assertTrue(transfer.remaining(GamePackFetch.SESSION_NANOS) <= 0);
+    }
+
+    @Test
     void fastLocalPeerGetsOnlyAShortBurstAndSlowLinksKeepTheirFullWindow() {
         long second = TimeUnit.SECONDS.toNanos(1);
         var budget = new GamePackFetch.RequestBudget(0);

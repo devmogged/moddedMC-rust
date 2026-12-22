@@ -49,8 +49,6 @@ public final class Companion implements ClientModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("moddedmc-companion");
     // Keep most of configuration's 30-second timeout available to download and reload the ZIP.
     private static final long INCREMENTAL_DOWNLOAD_NANOS = TimeUnit.SECONDS.toNanos(8);
-    private static final long GAME_DOWNLOAD_NANOS = TimeUnit.SECONDS.toNanos(120);
-    private static final long GAME_OBJECT_NANOS = TimeUnit.SECONDS.toNanos(20);
     private static volatile Session session;
     private static volatile boolean negotiated;
     private static volatile int capabilities;
@@ -431,9 +429,9 @@ public final class Companion implements ClientModInitializer {
         Path cache = FabricLoader.getInstance().getGameDir().resolve("moddedmc");
         // Vanilla creates this download job only after accepting the resource-pack offer.
         if (current.gamePack != null) {
-            long deadline = System.nanoTime() + GAME_DOWNLOAD_NANOS;
+            long deadline = System.nanoTime() + GamePackFetch.SESSION_NANOS;
             Path local = PackCache.materialize(cache, downloads, current.offer.manifest(),
-                    current.gamePack.window(deadline, GAME_OBJECT_NANOS));
+                    current.gamePack.window(deadline, GamePackFetch.NO_PROGRESS_NANOS));
             loadCatalogs(current, local);
             LOGGER.info("Loaded verified moddedMC assets over the game connection {}", current.offer.manifest());
             return local;
