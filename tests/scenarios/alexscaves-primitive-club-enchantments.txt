@@ -1,0 +1,99 @@
+# Charged Survival blows prove the original main-hand speed bonus and the
+# victim-centred Sweep box (not a radius-only cleave). No Stun is injected.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 -8 31 8
+await-cmd 40 ^Test passed$ && execute if loaded 15 150 0
+cmd fill 3 149 -5 28 149 5 minecraft:smooth_stone
+cmd fill 3 150 -5 28 158 5 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 150 0.5
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+cmd item replace entity keeper weapon.mainhand with alexscaves:primitive_club
+await-cmd 4 is 0\.25$ && attribute keeper minecraft:attack_speed get
+await-cmd 4 is 9(?:\.0+)?$ && attribute keeper minecraft:attack_damage get
+cmd item replace entity keeper weapon.offhand with alexscaves:primitive_club[minecraft:enchantments={"alexscaves:swiftwood":3}]
+await-cmd 4 is 0\.25$ && attribute keeper minecraft:attack_speed get
+cmd item replace entity keeper weapon.mainhand with alexscaves:primitive_club[minecraft:enchantments={"alexscaves:swiftwood":1}]
+await-cmd 4 is 0\.39[0-9]+$|is 0\.4[0-9]*$ && attribute keeper minecraft:attack_speed get
+cmd item replace entity keeper weapon.mainhand with alexscaves:primitive_club[minecraft:enchantments={"alexscaves:swiftwood":2}]
+await-cmd 4 is 0\.54[0-9]+$|is 0\.55[0-9]*$ && attribute keeper minecraft:attack_speed get
+cmd item replace entity keeper weapon.mainhand with alexscaves:primitive_club[minecraft:enchantments={"alexscaves:swiftwood":9}]
+await-cmd 4 is 0\.69[0-9]+$|is 0\.7[0-9]*$ && attribute keeper minecraft:attack_speed get
+await-cmd 4 is 9(?:\.0+)?$ && attribute keeper minecraft:attack_damage get
+cmd item replace entity keeper weapon.mainhand with minecraft:air
+await-cmd 4 is 4(?:\.0+)?$ && attribute keeper minecraft:attack_speed get
+# Primary and four stationary nearby controls. A cow at 1.75 blocks has a
+# bounding box touched only by level II; 2.25 is inside the Euclidean gate
+# but outside the level II query box, so it remains wholly untouched.
+cmd summon minecraft:iron_golem 15.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["club_primary"]}
+cmd summon minecraft:cow 15.5 150 -0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["club_close"]}
+cmd summon minecraft:cow 15.5 150 2.25 {NoAI:1b,PersistenceRequired:1b,Tags:["club_wide"]}
+cmd summon minecraft:cow 15.5 150 -1.75 {NoAI:1b,PersistenceRequired:1b,Tags:["club_outside"]}
+cmd summon minecraft:cow 16.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["club_friend"]}
+cmd team add club_herd
+cmd team join club_herd keeper
+cmd team join club_herd @e[tag=club_friend]
+cmd attribute @e[tag=club_primary,limit=1] minecraft:knockback_resistance base set 1
+cmd attribute @e[tag=club_primary,limit=1] minecraft:max_health base set 400
+cmd data merge entity @e[tag=club_primary,limit=1] {Health:400f}
+cmd item replace entity keeper weapon.mainhand with alexscaves:primitive_club[minecraft:enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":1}]
+await-cmd 4 is 0\.69[0-9]+$|is 0\.7[0-9]*$ && attribute keeper minecraft:attack_speed get
+wait 1.85
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+await-cmd 5 ^Test passed\. Count: 1$ && execute unless entity @e[tag=club_close,nbt={Health:10f}] if entity @e[tag=club_wide,nbt={Health:10f}] if entity @e[tag=club_outside,nbt={Health:10f}] if entity @e[tag=club_friend,nbt={Health:10f}]
+await-cmd 5 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":6}}]
+# Release: a stronger existing primary Stun refuses the shorter original
+# instance; even Dazing II must not touch the independent neighbours.
+cmd effect give @e[tag=club_primary,limit=1] alexscaves:stunned 30 1 true
+cmd item replace entity keeper weapon.mainhand with alexscaves:primitive_club[minecraft:enchantments={"alexscaves:swiftwood":3,"alexscaves:dazing_sweep":2}]
+wait 1.85
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+await-cmd 4 stronger-primary-refused-sweep$ && execute if entity @e[tag=club_wide,nbt={Health:10f}] if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":4}}] run say stronger-primary-refused-sweep
+cmd effect clear @e[tag=club_primary,limit=1] alexscaves:stunned
+wait 1.85
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+wait 1.8
+bot attack minecraft:iron_golem 15.5 150 0.5
+await-cmd 6 ^Test passed\. Count: 1$ && execute unless entity @e[tag=club_wide,nbt={Health:10f}] if entity @e[tag=club_outside,nbt={Health:10f}] if entity @e[tag=club_friend,nbt={Health:10f}]
+await-cmd 4 ^Test passed$ && execute if data entity @e[tag=club_wide,limit=1] active_effects[{id:"alexscaves:stunned"}]
+await-cmd 4 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":10}}]
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
+start
+botstart keeper
+await 30 \[bot\] joined as keeper
+await-cmd 5 is 0\.69[0-9]+$|is 0\.7[0-9]*$ && attribute keeper minecraft:attack_speed get
+await-cmd 4 ^Test passed$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":10}}]
+bot quit
+stop

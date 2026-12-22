@@ -17,9 +17,9 @@ use serde::Deserialize;
 
 pub(crate) const ID: &str = "alexscaves:tremorsaurus";
 pub(crate) const STUNNED: &str = "alexscaves:stunned";
+pub(crate) const CLUB: &str = "alexscaves:primitive_club";
 const SALAD: &str = "alexscaves:serene_salad";
 const ATTEMPTS: &str = "alexscaves:tremorsaurus_tame_attempts";
-const CLUB: &str = "alexscaves:primitive_club";
 const CLUB_MISS: &str = "alexscaves:primitive_club_miss";
 const CLUB_HIT: &str = "alexscaves:primitive_club_hit";
 
@@ -31,11 +31,14 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities.require_extension(EntitiesExtension::CombatEffects)?;
     entities.require_extension(EntitiesExtension::CombatRandom)?;
     entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
+    entities.require_extension(EntitiesExtension::Players)?;
     entities.require_opaque_data()?;
     effects::require()?.require_custom_effects()?;
     let equipment = equipment::require()?;
     equipment.require_living_hands()?;
     equipment.require_successful_weapon_hit()?;
+    mobs::require_attribute_modifiers()?;
     mob_ai::require()?;
     mobs::require()?.require_native_pet_state()
 }
@@ -147,7 +150,10 @@ fn successful_hit(world: World<'_>, item: &str, attacker: Entity<'_>, quarry: En
     let stunned = quarry.combat_random_float().is_some_and(|roll| roll < 0.8)
         && quarry
             .combat_random_int(150)
-            .is_some_and(|ticks| quarry.add_effect(STUNNED, 150 + ticks, 0, false, false));
+            .is_some_and(|ticks| try_primary_stun(quarry, 150 + ticks));
+    if stunned {
+        crate::primitive_club::sweep(world, attacker, quarry);
+    }
     if let (Ok(fx), Some(at)) = (effects::require(), attacker.view()) {
         fx.play_sound(
             world,
@@ -158,6 +164,28 @@ fn successful_hit(world: World<'_>, item: &str, attacker: Entity<'_>, quarry: En
             1.,
         );
     }
+}
+
+fn try_primary_stun(quarry: Entity<'_>, ticks: i32) -> bool {
+    let Ok(effects) = effects::require() else {
+        return false;
+    };
+    let before = effects.effect_instance(quarry, STUNNED);
+    if !quarry.add_effect(STUNNED, ticks, 0, false, false) {
+        return false;
+    }
+    // The host reports submission, not whether the live effect changed.
+    effects
+        .effect_instance(quarry, STUNNED)
+        .is_some_and(|after| {
+            before.is_none_or(|before| {
+                after.duration > before.duration
+                    || after.amplifier > before.amplifier
+                    || after.ambient != before.ambient
+                    || after.show_particles != before.show_particles
+                    || after.show_icon != before.show_icon
+            })
+        })
 }
 
 #[derive(Deserialize)]

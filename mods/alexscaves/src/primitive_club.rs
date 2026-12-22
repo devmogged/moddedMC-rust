@@ -1,0 +1,133 @@
+//! The Primitive Club's Swiftwood and Dazing Sweep from Alex's Caves 2.0.2.
+
+use moddedmc_api::{
+    abi::{ENTITY_ALIVE, ENTITY_NON_LIVING, ENTITY_PUSH_IGNORED},
+    content::World,
+    entities::{self, Entity},
+    equipment,
+    mobs::{self, AttributeOperation},
+};
+use serde::Deserialize;
+
+use crate::tremorsaurus_taming::{CLUB, STUNNED};
+
+const SWIFTWOOD: &str = "alexscaves:swiftwood";
+const ATTACK_SPEED: &str = "minecraft:attack_speed";
+
+#[derive(Default, Deserialize)]
+struct ClubEnchantments {
+    #[serde(rename = "alexscaves:swiftwood", default)]
+    swiftwood: i32,
+    #[serde(rename = "alexscaves:dazing_sweep", default)]
+    dazing: i32,
+}
+
+#[derive(Deserialize)]
+struct ClubComponents {
+    #[serde(rename = "minecraft:enchantments", default)]
+    enchantments: ClubEnchantments,
+}
+
+#[derive(Deserialize)]
+struct ClubStack {
+    id: String,
+    components: Option<ClubComponents>,
+}
+
+fn held_enchantments(equipment: equipment::Equipment, entity: Entity<'_>) -> ClubEnchantments {
+    if equipment.living_held_item(entity, true).as_deref() != Some(CLUB) {
+        return ClubEnchantments::default();
+    }
+    equipment
+        .living_held_stack(entity, true)
+        .and_then(|stack| fastnbt::from_bytes::<ClubStack>(&stack).ok())
+        .filter(|stack| stack.id == CLUB)
+        .and_then(|stack| stack.components)
+        .map(|components| components.enchantments)
+        .unwrap_or_default()
+}
+
+fn swiftwood_bonus(level: i32) -> f64 {
+    // The original precomputes these in float, then widens the modifier.
+    f64::from((-3.75 + 0.15 * level.clamp(0, 3) as f32).min(0.0)) + 3.75
+}
+
+pub(crate) fn tick(world: World<'_>) {
+    let (Ok(entities), Ok(equipment), Ok(modifiers)) = (
+        entities::require(),
+        equipment::require(),
+        mobs::require_attribute_modifiers(),
+    ) else {
+        return;
+    };
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            let bonus = swiftwood_bonus(held_enchantments(equipment, player).swiftwood);
+            if bonus > 0.0 {
+                modifiers.set(
+                    player,
+                    ATTACK_SPEED,
+                    SWIFTWOOD,
+                    bonus,
+                    AttributeOperation::AddValue,
+                    false,
+                );
+            } else {
+                modifiers.remove(player, ATTACK_SPEED, SWIFTWOOD);
+            }
+        });
+    }
+}
+
+pub(crate) fn sweep(world: World<'_>, attacker: Entity<'_>, primary: Entity<'_>) {
+    let (Ok(entities), Ok(equipment), Ok(mobs), Some(centre)) = (
+        entities::require(),
+        equipment::require(),
+        mobs::require(),
+        primary.view().map(|view| view.position),
+    ) else {
+        return;
+    };
+    let level = held_enchantments(equipment, attacker).dazing;
+    if level <= 0 {
+        return;
+    }
+    let reach = level as f32 + 1.2;
+    // AABB.ofSize takes full lengths; eligibility also checks the distance
+    // from the primary after that native bounding box query.
+    let half = f64::from(reach) * 0.5;
+    let candidates = entities.entities_matching(
+        world,
+        centre.map(|component| component - half),
+        centre.map(|component| component + half),
+        attacker.id(),
+        ENTITY_NON_LIVING | ENTITY_PUSH_IGNORED,
+    );
+    for id in candidates.into_iter().filter(|&id| id != primary.id()) {
+        entities.with_entity(world, id, |candidate| {
+            let Some(view) = candidate.view() else {
+                return;
+            };
+            if candidate.flags() & ENTITY_ALIVE == 0
+                || mobs.game_mode(candidate) == Some(3)
+                || mobs.allied(candidate, attacker)
+                || distance(view.position, centre) > reach
+            {
+                return;
+            }
+            if let Some(roll) = primary.combat_random_int(80) {
+                candidate.hurt_by(attacker.id(), "minecraft:mob_attack", 1.0);
+                // The original still tries the effect when damage is refused.
+                candidate.add_effect(STUNNED, 80 + roll, 0, false, false);
+            }
+        });
+    }
+}
+
+fn distance(a: [f64; 3], b: [f64; 3]) -> f32 {
+    a.into_iter()
+        .zip(b)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>()
+        .sqrt() as f32
+}
