@@ -1,0 +1,40 @@
+# Subject: exact game-pack-capable host and Companion, Java edition 26.3.
+# Pack the counter mod, then stage its two project-authored proof entries:
+#   python scripts/stage-game-pack-witness.py target/mods/counter.mmc RUN/mods/counter.mmc
+# Supply that staged counter as the only mod to the client harness. An ordinary counter
+# uses a vanilla stand-in and does not make the host generate a resource pack.
+# The explicit one-tunnel-pack directive checks the fixed loopback URL is unavailable.
+# The client observes that exact offer after each reload; ordinary harness runs stay isolated.
+# Use variant A and en_us in a fresh isolated client. Keep its cache across reconnect.
+# Resolve the fixture-only translation on the real client on both joins.
+# The server's per-connection counters, not this client fixture, prove zero new objects.
+seed 4123
+one-tunnel-pack
+area -4 148 -4 4 154 4
+properties gamemode=survival
+gamerules deterministic
+start
+# A real accepted pack and its translated witness below provide the content check.
+client join {"timeout_ms":150000}
+client wait_resource_pack {"required":true,"fixture_dead_http_offer":true,"timeout_ms":150000}
+client wait_chunks
+cmd tellraw TestClient {"text":"Cold witness: ","extra":[{"translate":"jukebox_song.demo.one_port_witness"}]}
+client wait_ticks {"ticks":10}
+client assert_chat {"text":"Cold witness: One Port A"}
+client assert_no_render_errors
+live 90000
+client disconnect
+# Pumpkin #1940 may retain the player. The 15 s keepalive checks require
+# more than 30 s of inactivity, so allow the third check at 45 s. At 15
+# client ticks/s this wait takes 67 s, within the 90 s live window.
+client wait_ticks {"ticks":1000,"timeout_ms":75000}
+expect TestClient left the game
+freeze
+client reconnect {"timeout_ms":150000}
+client wait_resource_pack {"required":true,"fixture_dead_http_offer":true,"timeout_ms":150000}
+client wait_chunks
+cmd tellraw TestClient {"text":"Warm witness: ","extra":[{"translate":"jukebox_song.demo.one_port_witness"}]}
+client wait_ticks {"ticks":10}
+client assert_chat {"text":"Warm witness: One Port A"}
+client assert_no_render_errors
+stop

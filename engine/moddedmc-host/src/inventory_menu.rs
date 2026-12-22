@@ -107,6 +107,7 @@ struct CatalogueDispatch {
     player: Uuid,
     screen: *const Mutex<dyn ScreenHandler>,
     used: bool,
+    bucket_quick: Option<bool>,
 }
 
 thread_local! {
@@ -145,6 +146,7 @@ impl BucketResultGuard {
                     player: player.gameprofile.id,
                     screen: Arc::as_ptr(&current),
                     used: false,
+                    bucket_quick: None,
                 },
                 quick,
             )));
@@ -199,6 +201,7 @@ impl CatalogueDispatchGuard {
         registered_owner: usize,
         player: &Player,
         screen: &ScreenView,
+        bucket_quick: Option<bool>,
     ) -> Option<Self> {
         if CATALOGUE_DISPATCH.get().is_some() {
             return None;
@@ -209,6 +212,7 @@ impl CatalogueDispatchGuard {
             player: player.gameprofile.id,
             screen: Arc::as_ptr(screen),
             used: false,
+            bucket_quick,
         }));
         Some(Self)
     }
@@ -1183,7 +1187,26 @@ pub fn catalogue_result_view(player: &Player, menu: (u64, u64)) -> Option<Screen
 /// Additional cell results can require exact participant ownership before consuming the same single-use token.
 pub fn catalogue_result_view_if(
     player: &Player,
+    menu: (u64, u64),
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    consume_catalogue_result(player, menu, None, owns)
+}
+
+/// Linked carried bucket results are only available for the actual sample pickup or quick move.
+pub fn linked_bucket_result_view(
+    player: &Player,
+    menu: (u64, u64),
+    quick: bool,
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    consume_catalogue_result(player, menu, Some(quick), owns)
+}
+
+fn consume_catalogue_result(
+    player: &Player,
     (kind, inventory): (u64, u64),
+    bucket_quick: Option<bool>,
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
     if IN_CALLBACK.get() {
@@ -1191,7 +1214,11 @@ pub fn catalogue_result_view_if(
     }
     let mut scope = CATALOGUE_DISPATCH.get()?;
     let id = (player.world().uuid, kind, inventory);
-    if scope.used || scope.id != id || scope.player != player.gameprofile.id {
+    if scope.used
+        || scope.id != id
+        || scope.player != player.gameprofile.id
+        || bucket_quick.is_some_and(|quick| scope.bucket_quick != Some(quick))
+    {
         return None;
     }
     let registered = KINDS
@@ -1322,7 +1349,16 @@ unsafe extern "C" fn allow_managed_catalogue(
             callback(actor, click);
             return;
         }
-        let Some(_scope) = CatalogueDispatchGuard::enter(id, registered_owner, player, &screen)
+        let bucket_quick =
+            (click.slot.is_some() && click.player_slot.is_none() && matches!(click.button, 0 | 1))
+                .then_some(match click.kind {
+                    GhostClickKind::Pickup => Some(false),
+                    GhostClickKind::QuickMove => Some(true),
+                    _ => None,
+                })
+                .flatten();
+        let Some(_scope) =
+            CatalogueDispatchGuard::enter(id, registered_owner, player, &screen, bucket_quick)
         else {
             return;
         };

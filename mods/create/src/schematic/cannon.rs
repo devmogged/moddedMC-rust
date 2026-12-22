@@ -1,6 +1,7 @@
 //! Material-fed printing from an ordinary deployed Survival Schematic.
 mod checklist;
 mod execution;
+mod flight;
 mod menu;
 mod placement;
 mod plan;
@@ -25,7 +26,14 @@ pub(crate) const ID: &str = "create:schematicannon";
 const FUEL: &str = "minecraft:gunpowder";
 const BLANK: &str = "create:empty_schematic";
 
-static WATCHED: LazyLock<Mutex<HashMap<usize, HashMap<Pos, i64>>>> = LazyLock::new(Mutex::default);
+#[derive(Clone, Copy, Default)]
+struct Watched {
+    checklist: i64,
+    flying: bool,
+}
+
+static WATCHED: LazyLock<Mutex<HashMap<usize, HashMap<Pos, Watched>>>> =
+    LazyLock::new(Mutex::default);
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -57,7 +65,19 @@ pub(super) fn watch_checklist(world: World<'_>, position: Pos, deadline: i64) {
     let mut all = WATCHED.lock().unwrap_or_else(PoisonError::into_inner);
     all.entry(world.id())
         .or_default()
-        .insert(position, deadline);
+        .entry(position)
+        .or_default()
+        .checklist = deadline;
+    ACTIVE.store(true, Ordering::Relaxed);
+}
+
+pub(super) fn watch_flight(world: World<'_>, position: Pos, flying: bool) {
+    let mut all = WATCHED.lock().unwrap_or_else(PoisonError::into_inner);
+    all.entry(world.id())
+        .or_default()
+        .entry(position)
+        .or_default()
+        .flying = flying;
     ACTIVE.store(true, Ordering::Relaxed);
 }
 
@@ -70,35 +90,46 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let updates = events
         .iter()
         .map(|event| {
-            let paper = (event.reason != content::UNLOADED && is_cannon(event.state))
-                .then(|| Machine::read(world, event.position).map_or(0, |m| m.data.checklist_due));
-            (event.position, paper)
+            let watched = if event.reason == content::UNLOADED || !is_cannon(event.state) {
+                None
+            } else {
+                let checklist =
+                    Machine::read(world, event.position).map_or(0, |m| m.data.checklist_due);
+                let flying = SavedFeed::read(world, event.position)
+                    .is_some_and(|feed| !feed.feed().flights.is_empty());
+                Some(Watched { checklist, flying })
+            };
+            (event.position, watched)
         })
         .collect::<Vec<_>>();
-    let due = {
+    let (due, hidden) = {
         let mut all = WATCHED.lock().unwrap_or_else(PoisonError::into_inner);
         let live = all.entry(world.id()).or_default();
-        for (position, paper) in updates {
-            if let Some(deadline) = paper {
-                live.insert(position, deadline);
-            } else {
-                live.remove(&position);
+        let mut hidden = Vec::new();
+        for (position, watched) in updates {
+            if let Some(watched) = watched {
+                live.insert(position, watched);
+            } else if live.remove(&position).is_some_and(|watched| watched.flying) {
+                hidden.push(position);
             }
         }
         let ready = live
             .iter()
-            .filter_map(|(&pos, &deadline)| {
-                let paper = deadline > 0 && deadline <= now;
-                (printer_step || paper).then_some((pos, paper))
+            .filter_map(|(&pos, &watched)| {
+                let paper = watched.checklist > 0 && watched.checklist <= now;
+                (printer_step || paper || watched.flying).then_some((pos, paper, watched.flying))
             })
             .collect::<Vec<_>>();
         if live.is_empty() {
             all.remove(&world.id());
         }
         ACTIVE.store(!all.is_empty(), Ordering::Relaxed);
-        ready
+        (ready, hidden)
     };
-    for (position, paper) in due {
+    for position in hidden {
+        flight::draw(world, position, now, &[]);
+    }
+    for (position, paper, flying) in due {
         if world.entity_ticking(position) != Some(true) {
             continue;
         }
@@ -110,8 +141,11 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             };
             watch_checklist(world, position, next);
         }
+        if flying && execution::tick_flights(world, position, now) == Some(false) {
+            watch_flight(world, position, false);
+        }
         if printer_step {
-            execution::tick(world, position);
+            execution::tick(world, position, now);
         }
     }
 }
@@ -128,6 +162,9 @@ fn remove(
     if contents {
         drops.extend(machine.data.contents()?);
         drops.extend(save.parts());
+        for shot in save.feed().flights {
+            drops.extend(shot.stacks());
+        }
     }
     save.erase();
     let bytes = save.bytes()?;

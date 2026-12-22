@@ -20,6 +20,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.chunk.RenderSectionRegion;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -48,7 +49,7 @@ public final class LogicalBlockShapes {
 
     record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision,
                  VoxelShape playerCollision, Block miningMaterial) {}
-    record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> hiddenCarriers,
+    record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> terrainOverrides,
                    Set<Integer> fixedTripwire, Set<BlockState> miningCarriers) {
         static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of(), Set.of());
     }
@@ -76,7 +77,7 @@ public final class LogicalBlockShapes {
             var after = apply(before, update);
             if (after == null) SECTIONS.remove(update.section);
             else SECTIONS.put(update.section, after);
-            var hidden = Companion.hiddenCarriers();
+            var hidden = Companion.terrainOverrides();
             boolean dirty = update.replace
                     ? hiddenChanged(before, after, hidden) || LogicalBlockModels.sectionChanged(before, after)
                     : hiddenDeltaChanged(before, update.states, hidden)
@@ -172,7 +173,14 @@ public final class LogicalBlockShapes {
     public static boolean hideBaked(BlockAndTintGetter world, BlockPos pos, BlockState carrier) {
         if (!(carrier.getBlock() instanceof WallBlock)) return false;
         var id = stateId(world, pos);
-        return id != null && Companion.hiddenCarriers().get(id) == carrier;
+        return id != null && Companion.terrainOverrides().get(id) == carrier;
+    }
+
+    /** A partial logical block leaves part of the supporting face visible. */
+    public static boolean exposesSupport(BlockAndTintGetter world, BlockPos pos, BlockState neighbor) {
+        if (!neighbor.is(Blocks.DAYLIGHT_DETECTOR)) return false;
+        var id = stateId(world, pos);
+        return id != null && Companion.terrainOverrides().get(id) == neighbor;
     }
 
     static Integer stateId(BlockAndTintGetter world, BlockPos pos) {
@@ -323,6 +331,14 @@ public final class LogicalBlockShapes {
                     hidden.put(id, carrier);
                 }
             }
+            // Include support visibility in the same section invalidation as hidden walls.
+            // A genuine daylight detector has no logical ID and keeps its vanilla culling.
+            result.forEach((id, shape) -> {
+                if (shape.carrier.is(Blocks.DAYLIGHT_DETECTOR)
+                        && !Block.isFaceFull(shape.outline, Direction.DOWN)) {
+                    hidden.put(id, shape.carrier);
+                }
+            });
             var fixed = new HashSet<Integer>();
             if (catalog.has("fixed_tripwire")) {
                 var declared = catalog.getAsJsonArray("fixed_tripwire");

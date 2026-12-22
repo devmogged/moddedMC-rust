@@ -265,8 +265,17 @@ fn io_filter(stack: &Compound) -> bool {
     )
 }
 
+fn ground_upgrade(stack: &Compound) -> bool {
+    crate::filters::item_id(stack).is_some_and(|id| {
+        crate::magnets::label(id).is_some() || crate::magnets::pickup_label(id).is_some()
+    })
+}
+
 pub(crate) fn accepts_beside_partition(stack: &Compound) -> bool {
-    stack_upgrades::factor(stack).is_some() || io_filter(stack)
+    stack_upgrades::factor(stack).is_some()
+        || io_filter(stack)
+        || ground_upgrade(stack)
+        || crate::hopper_upgrades::is_upgrade(stack)
 }
 
 fn compatible_upgrade(stack: &Compound) -> bool {
@@ -482,7 +491,11 @@ pub(crate) fn install(
     }
     let hand = event.stack.read()?;
     let mut upgrade = decode_stack(&hand)?;
-    if !(is_upgrade(&upgrade) || io_filter(&upgrade) && blocks_fallback(&snapshot.nbt)) {
+    let ground = ground_upgrade(&upgrade);
+    let hopper = crate::hopper_upgrades::is_upgrade(&upgrade);
+    if !(is_upgrade(&upgrade)
+        || (io_filter(&upgrade) || ground || hopper) && blocks_fallback(&snapshot.nbt))
+    {
         return None;
     }
     let install = || {
@@ -515,6 +528,12 @@ pub(crate) fn install(
         Some(event.compare_hand_block(&hand, &remainder, snapshot, &inventory.encode()?))
     };
     Some(if install().unwrap_or(false) {
+        if ground {
+            crate::magnets::changed(event.world, event.position);
+        }
+        if hopper {
+            crate::hopper_upgrades::changed(event.world, event.position);
+        }
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
@@ -523,13 +542,19 @@ pub(crate) fn install(
 
 /// Apply an ordinary-slot edit without treating a compressed quote as stock.
 /// Supported compatible upgrades and cargo remain one paid edit.
+pub(crate) struct MenuChange {
+    pub(crate) view: bool,
+    pub(crate) ground: bool,
+    pub(crate) hopper: bool,
+}
+
 pub(crate) fn change(
     event: &mut moddedmc_api::inventory_menu::ManagedChange<'_>,
     container: &crate::double_chests::Container,
     page: crate::pages::Page,
     view: crate::View,
     mut inventory: Inventory,
-) -> Option<bool> {
+) -> Option<MenuChange> {
     if !admits_view(container, &inventory) || event.change.slots().len() != page.menu_slots() {
         return None;
     }
@@ -575,14 +600,23 @@ pub(crate) fn change(
         compatible_upgrade,
     )?;
     let world = event.change.world;
-    let mut changed_view = false;
+    let changed = |kind: fn(&Compound) -> bool| {
+        saved.iter().zip(&after).any(|(old, new)| {
+            old != new && (old.as_ref().is_some_and(kind) || new.as_ref().is_some_and(kind))
+        })
+    };
+    let mut change = MenuChange {
+        view: false,
+        ground: changed(ground_upgrade),
+        hopper: changed(crate::hopper_upgrades::is_upgrade),
+    };
     if after != saved {
         let old = layout(inventory.entity_data())?;
         let limit = stack_upgrades::proposed_limit(container.storage, &after);
         // Resize only the partitions already installed using their own physical items.
         resize(world, &mut inventory, view.base_limit, limit)?;
         prepare(world, container.storage, &mut inventory, &saved, &after)?;
-        changed_view = view.base_limit != limit
+        change.view = view.base_limit != limit
             || old.0.iter().any(|p| saved[p.owner] != after[p.owner])
             || after
                 .iter()
@@ -595,7 +629,7 @@ pub(crate) fn change(
     }
     event
         .commit_external(|| container.commit(world, inventory))
-        .then_some(changed_view)
+        .then_some(change)
 }
 
 /// The released partition updates its physical denomination counts on a base
@@ -1141,11 +1175,21 @@ pub(crate) fn quote_controller_offer(
     base_limit: u32,
     incoming: &[u8],
 ) -> Option<(usize, Vec<u8>)> {
-    let (slot, paid) = quote_input(world, inventory, base_limit, incoming, false)?;
+    let (slot, paid) = quote_transfer_offer(world, inventory, base_limit, incoming)?;
     let (_, original) = plain(incoming)?;
     let (_, stored) = plain(&paid)?;
     let remaining = i32::try_from(original.checked_sub(stored)?).ok()?;
     Some((slot, crate::limited::remainder(incoming, remaining)?))
+}
+
+/// Draft a bounded native move and return exactly the denomination stack paid.
+pub(crate) fn quote_transfer_offer(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    incoming: &[u8],
+) -> Option<(usize, Vec<u8>)> {
+    quote_input(world, inventory, base_limit, incoming, false)
 }
 
 pub(crate) fn has_projected_stock(
@@ -1220,6 +1264,27 @@ pub(crate) fn quote_take(
     slot: usize,
     expected: &[u8],
 ) -> Option<Vec<u8>> {
+    quote_output(world, inventory, base_limit, slot, expected, true)
+}
+
+pub(crate) fn quote_transfer_take(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    slot: usize,
+    expected: &[u8],
+) -> Option<Vec<u8>> {
+    quote_output(world, inventory, base_limit, slot, expected, false)
+}
+
+fn quote_output(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    slot: usize,
+    expected: &[u8],
+    single: bool,
+) -> Option<Vec<u8>> {
     let part = live_layout(inventory)?
         .0
         .into_iter()
@@ -1232,7 +1297,7 @@ pub(crate) fn quote_take(
         Some(slot - part.start),
         expected,
         Direction::Extract,
-        true,
+        single,
     )
     .map(|(_, paid)| paid)
 }

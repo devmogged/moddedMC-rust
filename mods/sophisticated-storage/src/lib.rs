@@ -845,10 +845,14 @@ fn change_inventory(mut event: ManagedChange<'_>) {
         return;
     };
     if view.compression {
-        if let Some(changed_view) =
-            compression::change(&mut event, &container, page, view, inventory)
-        {
-            if changed_view {
+        if let Some(change) = compression::change(&mut event, &container, page, view, inventory) {
+            if change.ground {
+                magnets::changed(world, container.position);
+            }
+            if change.hopper {
+                hopper_upgrades::changed(world, container.position);
+            }
+            if change.view {
                 pages::schedule_view_mode(world, event.change.player_uuid, view);
             }
             upgrade_visual::refresh(world, container.position);

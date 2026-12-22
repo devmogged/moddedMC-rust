@@ -1,0 +1,95 @@
+# Released paid Hopper Upgrade processes Compression quotes; native source and receiver settle once.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/three.json sophisticated-storage/compression.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1055 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1044 100 1028
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1055 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1055 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1044 100 1028 sophisticatedstorage:iron_barrel[facing=north]
+botstart porter
+await 25 \[bot\] joined as porter
+cmd gamemode survival porter
+cmd tp porter 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={HopperQuote:871}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",count:1,components:{"minecraft:custom_data":{HopperQuote:871}}}] unless data entity porter Inventory[{id:"sophisticatedstorage:compression_upgrade"}]
+cmd item replace entity porter hotbar.0 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={HopperQuote:872,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[4b],input_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1},"1":{id:"minecraft:gold_ingot",count:1}}},output_filter:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:iron_ingot",count:1}}}}}]
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 81 sophisticatedstorage:advanced_hopper_upgrade 1
+await 12 expect inventory ok slot 81 sophisticatedstorage:advanced_hopper_upgrade 1
+bot inventory-click 81 shift-left
+await-cmd 15 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",count:1,components:{"minecraft:custom_data":{HopperQuote:872}}}] unless data entity porter Inventory[{id:"sophisticatedstorage:advanced_hopper_upgrade"}]
+# Real block-source pull folds eighteen plain ingots; marked gold remains physical stock, copper is refused.
+cmd setblock 1029 100 1028 minecraft:chest[facing=north]
+cmd item replace block 1029 100 1028 container.0 with minecraft:iron_ingot 18
+cmd item replace block 1029 100 1028 container.1 with minecraft:gold_ingot[minecraft:custom_data={HopperQuote:873}] 4
+cmd item replace block 1029 100 1028 container.2 with minecraft:copper_ingot[minecraft:custom_data={HopperQuote:874}] 5
+await-cmd 20 \bHOPPER_QUOTE_BLOCK_PULL$ && execute if data block 1028 100 1028 Items[{id:"minecraft:iron_block",count:2}] if data block 1028 100 1028 Items[{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{HopperQuote:873}}}] if data block 1029 100 1028 Items[{Slot:2b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{HopperQuote:874}}}] unless data block 1029 100 1028 Items[{Slot:0b}] unless data block 1029 100 1028 Items[{Slot:1b}] run say HOPPER_QUOTE_BLOCK_PULL
+# The selected exported denomination is only represented in the bank. Receiver room is exactly three.
+cmd setblock 1027 100 1028 minecraft:dropper[facing=west]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:61},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64},{Slot:5b,id:"minecraft:stone",count:64},{Slot:6b,id:"minecraft:stone",count:64},{Slot:7b,id:"minecraft:stone",count:64},{Slot:8b,id:"minecraft:stone",count:64}]}
+await-cmd 20 \bHOPPER_QUOTE_BLOCK_PUSH$ && execute if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] if data block 1028 100 1028 Items[{id:"minecraft:iron_block",count:1}] if data block 1028 100 1028 Items[{id:"minecraft:iron_ingot",count:6}] if data block 1028 100 1028 Items[{id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{HopperQuote:873}}}] run say HOPPER_QUOTE_BLOCK_PUSH
+bot inventory-close
+await 8 did: inventory-close
+cmd item replace entity porter hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={HopperQuote:875}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 1028 100 1028 Items[0]
+cmd tp porter 1044.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1044\.5.*1025\.5
+bot use 1044 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1044 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} unless data entity porter Inventory[{id:"sophisticatedcore:ender_linker"}]
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 12 slot 0 minecraft:iron_block 1
+await 14 expect inventory ok slot 0 iron_block 1
+# The empty-by-filter block still wins over a colocated cart. The secondary must never tick this upgrade.
+cmd summon minecraft:chest_minecart 1029.5 100.0625 1028.5 {Tags:["quoted_source"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:iron_ingot",count:12}]}
+cmd summon minecraft:chest_minecart 1045.5 100.0625 1028.5 {Tags:["quoted_alias"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:iron_ingot",count:7}]}
+wait 2
+await-cmd 12 \bHOPPER_QUOTE_BLOCK_PRIORITY$ && execute if data entity @e[tag=quoted_source,limit=1] Items[{Slot:0b,id:"minecraft:iron_ingot",count:12}] if data entity @e[tag=quoted_alias,limit=1] Items[{Slot:0b,id:"minecraft:iron_ingot",count:7}] if data block 1029 100 1028 Items[{id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{HopperQuote:874}}}] run say HOPPER_QUOTE_BLOCK_PRIORITY
+cmd setblock 1029 100 1028 minecraft:air
+await-cmd 20 \bHOPPER_QUOTE_CART_PULL$ && execute unless data entity @e[tag=quoted_source,limit=1] Items[0] if data entity @e[tag=quoted_alias,limit=1] Items[{Slot:0b,id:"minecraft:iron_ingot",count:7}] unless data block 1028 100 1028 Items[0] unless data block 1044 100 1028 Items[0] run say HOPPER_QUOTE_CART_PULL
+bot expect inventory-within 12 slot 0 minecraft:iron_block 3
+await 14 expect inventory ok slot 0 iron_block 3
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 26 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1044 100 1028 if data block 1027 100 1028 Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] unless data entity @e[tag=quoted_source,limit=1] Items[0] if data entity @e[tag=quoted_alias,limit=1] Items[{Slot:0b,id:"minecraft:iron_ingot",count:7}]
+botstart porter
+await 25 \[bot\] joined as porter
+cmd tp porter 1044.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1044\.5.*1025\.5
+bot hotbar 8
+bot use 1044 100 1028 north
+bot expect inventory-within 12 slot 0 minecraft:iron_block 3
+await 14 expect inventory ok slot 0 iron_block 3
+# Cold resume: a real Hopper Minecart has room for exactly five virtual ingots.
+cmd setblock 1027 100 1028 minecraft:air
+cmd summon minecraft:hopper_minecart 1027.5 100.0625 1028.5 {Tags:["quoted_receiver"],NoGravity:1b,Enabled:0b,Items:[{Slot:0b,id:"minecraft:iron_ingot",count:59},{Slot:1b,id:"minecraft:stone",count:64},{Slot:2b,id:"minecraft:stone",count:64},{Slot:3b,id:"minecraft:stone",count:64},{Slot:4b,id:"minecraft:stone",count:64}]}
+await-cmd 20 \bHOPPER_QUOTE_CART_PUSH$ && execute if data entity @e[tag=quoted_receiver,limit=1] Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] if data entity @e[tag=quoted_alias,limit=1] Items[{Slot:0b,id:"minecraft:iron_ingot",count:7}] unless data block 1028 100 1028 Items[0] unless data block 1044 100 1028 Items[0] run say HOPPER_QUOTE_CART_PUSH
+bot expect inventory-within 12 slot 0 minecraft:iron_block 2
+await 14 expect inventory ok slot 0 iron_block 2
+bot expect inventory-within 12 slot 1 minecraft:iron_ingot 22
+await 14 expect inventory ok slot 1 iron_ingot 22
+bot inventory-click 1 left
+bot expect inventory-within 12 cursor minecraft:iron_ingot 22
+await 14 expect inventory ok cursor iron_ingot 22
+bot inventory-click 86 left
+await-cmd 15 \bHOPPER_QUOTE_COLD_PAID$ && execute if data entity porter Inventory[{id:"minecraft:iron_ingot",count:22}] if data entity @e[tag=quoted_receiver,limit=1] Items[{Slot:0b,id:"minecraft:iron_ingot",count:64}] unless data block 1028 100 1028 Items[0] unless data block 1044 100 1028 Items[0] run say HOPPER_QUOTE_COLD_PAID
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 14 expect inventory ok slot 0 air 0
+bot inventory-click 3 swap-7
+await-cmd 15 ^Test passed$ && execute if data entity porter Inventory[{Slot:7b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{HopperQuote:873}}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
+bot quit
+stop

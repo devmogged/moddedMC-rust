@@ -24,6 +24,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -438,6 +439,75 @@ class ReadRegistrations {
         }
     }
 
+    static boolean localConfigBuilder(String descriptor) {
+        return descriptor.equals("(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;)V")
+                || descriptor.equals("(Lnet/minecraftforge/common/ForgeConfigSpec$Builder;)V");
+    }
+
+    static boolean localConfigField(String descriptor) {
+        for (String spec : List.of("Lnet/neoforged/neoforge/common/ModConfigSpec",
+                                   "Lnet/minecraftforge/common/ForgeConfigSpec")) {
+            if (Set.of(spec + ";", spec + "$BooleanValue;", spec + "$IntValue;",
+                       spec + "$DoubleValue;", spec + "$ConfigValue;", spec + "$EnumValue;").contains(descriptor))
+                return true;
+        }
+        return false;
+    }
+
+    static boolean localConfigConsumer(String descriptor) {
+        return (descriptor.startsWith("(Lnet/neoforged/neoforge/common/ModConfigSpec$Builder;")
+                || descriptor.startsWith("(Lnet/minecraftforge/common/ForgeConfigSpec$Builder;"))
+                && descriptor.contains(")L") && descriptor.endsWith(";");
+    }
+
+    static void localConfigBuilders(java.lang.classfile.ClassModel model, String owner) throws IOException {
+        var fields = new StringBuilder(owner).append("\t<local-config-fields>\t-");
+        boolean root = false;
+        for (var field : model.fields()) {
+            String descriptor = field.fieldType().stringValue();
+            if (!field.flags().has(java.lang.reflect.AccessFlag.STATIC) || !localConfigField(descriptor)) continue;
+            boolean isFinal = field.flags().has(java.lang.reflect.AccessFlag.FINAL);
+            root |= isFinal && descriptor.indexOf('$') == -1;
+            fields.append(isFinal ? "\tSTATIC " : "\tMUTABLE_STATIC ")
+                    .append(symbol(field.fieldName().stringValue())).append(' ').append(symbol(descriptor));
+            if (fields.length() > 4 * 1024 * 1024) throw new IOException("Oversized local config field table");
+        }
+        if (fields.indexOf("STATIC ") != -1) emitGoal(fields);
+        var sites = new StringBuilder(owner).append("\t<local-config-calls>\t-");
+        int header = sites.length();
+        for (var method : model.methods()) {
+            String descriptor = method.methodType().stringValue();
+            String name = symbol(method.methodName().stringValue());
+            var flags = method.flags();
+            if ((root && name.equals("<clinit>")) || (flags.has(java.lang.reflect.AccessFlag.STATIC)
+                    && ((flags.has(java.lang.reflect.AccessFlag.PRIVATE) && localConfigBuilder(descriptor))
+                        || localConfigConsumer(descriptor)))) {
+                tableMethod(owner, method, name, symbol(descriptor), true);
+            }
+            if (method.code().isEmpty()) continue;
+            for (var element : method.code().get()) {
+                if (element instanceof InvokeInstruction call && localConfigBuilder(call.type().stringValue())) {
+                    sites.append("\tCALL ").append(symbol(call.owner().asInternalName())).append(' ')
+                            .append(symbol(call.name().stringValue())).append(' ')
+                            .append(symbol(call.type().stringValue()));
+                }
+                if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized local config call table");
+            }
+        }
+        for (var entry : model.constantPool()) {
+            if (entry instanceof java.lang.classfile.constantpool.MethodHandleEntry handle) {
+                var ref = handle.reference();
+                if (localConfigBuilder(ref.type().stringValue())) {
+                    sites.append("\tHANDLE ").append(symbol(ref.owner().asInternalName())).append(' ')
+                            .append(symbol(ref.name().stringValue())).append(' ')
+                            .append(symbol(ref.type().stringValue()));
+                }
+            }
+            if (sites.length() > 4 * 1024 * 1024) throw new IOException("Oversized local config call table");
+        }
+        if (sites.length() != header) emitGoal(sites);
+    }
+
     static void read(byte[] bytes, String mode, boolean privateMembers, MessageDigest sourceDigests) throws IOException {
         var model = ClassFile.of().parse(bytes);
         String owner = symbol(model.thisClass().asInternalName());
@@ -449,6 +519,10 @@ class ReadRegistrations {
         if (sourceDigests != null) {
             emitGoal(new StringBuilder(owner).append("\t<source-frame>\t-\tSHA256 ")
                     .append(HexFormat.of().formatHex(sourceDigests.digest(bytes))));
+        }
+        if (mode.equals("--config-local-builders")) {
+            localConfigBuilders(model, owner);
+            return;
         }
         if (mode.equals("--config-static-spec")) {
             if (model.fields().stream().noneMatch(f -> f.flags().has(java.lang.reflect.AccessFlag.STATIC)

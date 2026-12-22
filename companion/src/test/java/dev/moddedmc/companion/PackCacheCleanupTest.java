@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,8 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -46,6 +49,37 @@ final class PackCacheCleanupTest {
         } finally {
             PackCache.releaseDownload(zip);
         }
+    }
+
+    @Test
+    void bufferedAssemblyAvoidsTinyWritesWithoutChangingZipBytes() throws IOException {
+        class CountingSink extends ByteArrayOutputStream {
+            int writes;
+            @Override public void write(int value) {
+                writes++;
+                super.write(value);
+            }
+            @Override public void write(byte[] data, int offset, int length) {
+                if (length > 0) writes++;
+                super.write(data, offset, length);
+            }
+        }
+        CountingSink baseline = new CountingSink();
+        CountingSink buffered = new CountingSink();
+        for (ZipOutputStream zip : List.of(new ZipOutputStream(baseline), PackCache.zipWriter(buffered))) {
+            try (zip) {
+                for (int i = 0; i < 2048; i++) {
+                    ZipEntry entry = new ZipEntry("assets/example/item_" + i + ".json");
+                    entry.setTime(946684800000L);
+                    zip.putNextEntry(entry);
+                    zip.write(DATA);
+                    zip.closeEntry();
+                }
+            }
+        }
+        assertArrayEquals(baseline.toByteArray(), buffered.toByteArray());
+        assertTrue(baseline.writes > 2048);
+        assertTrue(buffered.writes < 16, () -> "unexpected underlying writes: " + buffered.writes);
     }
 
     @Test

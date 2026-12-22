@@ -1,5 +1,6 @@
 """A matching resource path alone does not prove which registered block the item consumes."""
 
+import json
 import unittest
 
 import port_neo_block_items as neo
@@ -51,6 +52,65 @@ class NeoForgeBlockItems(unittest.TestCase):
         pair, = neo.links(rows, methods, hashes)
         self.assertEqual("new", pair["property_input"])
         self.assertNotIn("property_factory", pair)
+
+    def test_literal_property_updates_keep_the_existing_block_operand(self):
+        rows, methods, hashes, holders = fixture()
+        item = rows[1]["factory"]
+        props = f"L{neo.PROPS};"
+        size = ("INVOKEVIRTUAL", neo.PROPS, "stacksTo", f"(I){props}")
+        fire = ("INVOKEVIRTUAL", neo.PROPS, "fireResistant", f"(){props}")
+        base = methods[item][6:7]
+        updates = [("INT", "16"), size, fire]
+
+        for prefix in (base, neo.constructor(neo.PROPS)):
+            with self.subTest(prefix=prefix):
+                candidate = {**methods, item: [*methods[item][:6], *prefix, *updates, *methods[item][-2:]]}
+                pair, = neo.links(rows, candidate, hashes)
+                self.assertEqual(holders["block"], pair["holder"])
+                self.assertEqual(updates, pair["property_calls"])
+                self.assertEqual("demo:crate", pair["block"])
+                if prefix == base:
+                    self.assertEqual(base[0][1:], pair["property_factory"])
+                else:
+                    self.assertEqual("new", pair["property_input"])
+                self.assertNotIn("block_properties", pair)
+
+    def test_repeated_property_setters_remain_ordered_evidence_only(self):
+        rows, methods, hashes, _ = fixture()
+        item = rows[1]["factory"]
+        props = f"L{neo.PROPS};"
+        size = ("INVOKEVIRTUAL", neo.PROPS, "stacksTo", f"(I){props}")
+        fire = ("INVOKEVIRTUAL", neo.PROPS, "fireResistant", f"(){props}")
+        updates = [("INT", "16"), size, fire, ("INT", "32"), size]
+        for base in (methods[item][6:7], neo.constructor(neo.PROPS)):
+            prefix = [*methods[item][:6], *base]
+            suffix = methods[item][-2:]
+            unchanged, = neo.links(rows, {**methods, item: [*prefix, *suffix]}, hashes)
+            changed, = neo.links(rows, {**methods, item: [*prefix, *updates, *suffix]}, hashes)
+            with self.subTest(base=base):
+                self.assertNotIn("property_calls", unchanged)
+                self.assertEqual(updates, changed.pop("property_calls"))
+                # The rest of the exact link keeps the same serialized values and key order.
+                self.assertEqual(json.dumps(unchanged, separators=(",", ":")),
+                                 json.dumps(changed, separators=(",", ":")))
+
+    def test_opaque_or_invalid_property_update_does_not_link_a_block_item(self):
+        rows, methods, hashes, _ = fixture()
+        item = rows[1]["factory"]
+        props = f"L{neo.PROPS};"
+        size = ("INVOKEVIRTUAL", neo.PROPS, "stacksTo", f"(I){props}")
+        for updates in (
+            [("LOAD", "1"), size],
+            [("INT", "0"), size],
+            [("INT", "100"), size],
+            [("INT", "16"), ("INVOKEVIRTUAL", "demo/Other", "stacksTo", f"(I){props}")],
+            [("INT", "16"), ("INVOKEVIRTUAL", neo.PROPS, "stacksTo", "(I)V")],
+            [("INVOKEVIRTUAL", neo.PROPS, "unknownSetting", f"(){props}")],
+            [("POP",), *neo.constructor(neo.PROPS)],
+        ):
+            with self.subTest(updates=updates):
+                candidate = {**methods, item: [*methods[item][:7], *updates, *methods[item][-2:]]}
+                self.assertFalse(neo.links(rows, candidate, hashes))
 
     def test_refuse_wrong_holder_registry_descriptor_effect_and_unsealed_initializers(self):
         rows, methods, hashes, holders = fixture()

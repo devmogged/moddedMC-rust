@@ -341,6 +341,62 @@ class ArtTest(unittest.TestCase):
             with self.subTest(parts=parts), self.assertRaisesRegex(ValueError, reason):
                 port_art.stage(self.port, [self.jar], registered=path, select=[block], served=True)
 
+    def test_quark_framed_pane_rejects_swapped_connection_masks(self):
+        key = "quark:framed_glass_pane"
+        prefix = "moddedmc/pane/framed_glass_pane"
+        body = {"parent": "minecraft:block/cube_all"}
+        package = self.port / "quark.mmc"
+        conditions = ({}, {"north": "true"}, {"east": True, "south": "false"}, {"west": False})
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("assets/quark/blockstates/framed_glass_pane.json", json.dumps({"multipart": [
+                {"when": when, "apply": {"model": f"quark:block/part_{index}"}}
+                for index, when in enumerate(conditions)]}))
+        entries = {"assets/quark/models/block/framed_glass_pane.json": body}
+        for index in range(len(conditions)):
+            entries[f"assets/quark/models/{prefix}/part_{index}.json"] = body
+
+        def variant(mask):
+            north, east, south, west = (bool(mask & (1 << i)) for i in range(4))
+            parts = [0] + ([1] if north else []) + ([2] if east and not south else []) + ([] if west else [3])
+            return {"model": {"type": "minecraft:composite", "models": [
+                {"type": "minecraft:model", "model": f"quark:{prefix}/part_{part}"} for part in parts]}}
+
+        variants = [f"assets/quark/items/{prefix}/{mask}.json" for mask in range(16)]
+        entries.update({name: variant(mask) for mask, name in enumerate(variants)})
+
+        def capture():
+            self.release(entries)
+            return self.registered(blocks={key: ["quark:block/framed_glass_pane"]}, special={key: "pane"})
+
+        report = capture()
+        checked, files = port_art.stage(self.port, [self.jar], registered=report, select=[key],
+                                        served=True, packaged=package, available=True)
+        self.assertEqual(checked["ready"], [key])
+        self.assertEqual(files, {})
+
+        # The flattened ID list still matches, but the client may hide this leaf.
+        layer = entries[variants[1]]["model"]["models"]
+        leaf = layer[1]
+        layer[1] = {"type": "minecraft:condition", "property": "minecraft:using_item",
+                    "on_true": leaf, "on_false": {"type": "minecraft:empty"}}
+        report = capture()
+        with self.assertRaisesRegex(ValueError, "substituted pane parts for mask 1"):
+            port_art.stage(self.port, [self.jar], registered=report, select=[key], served=True, packaged=package)
+        entries[variants[1]] = variant(1)
+
+        # Every file still points to a real model for the same block. Ordinary path
+        # and completeness checks cannot tell that north and east were swapped.
+        entries[variants[1]], entries[variants[2]] = entries[variants[2]], entries[variants[1]]
+        report = capture()
+        with self.assertRaisesRegex(ValueError, "substituted pane parts for mask 1"):
+            port_art.stage(self.port, [self.jar], registered=report, select=[key], served=True, packaged=package)
+
+        # No trusted source blockstate means no new projection claim. The legacy
+        # shape-only audit stays available for mods whose variants are JAR-only.
+        unchecked, _ = port_art.stage(self.port, [self.jar], registered=report, select=[key],
+                                      served=True, available=True)
+        self.assertEqual(unchecked["ready"], [key])
+
     def test_native_item_does_not_accept_a_substitute_even_for_stock_models(self):
         for model in ("minecraft:item/stone", "moddedmc:block/placeholder"):
             self.release({"assets/demo/items/test.json": {"model": {"type": "minecraft:model", "model": model}}})
