@@ -1,140 +1,170 @@
 # Adult Cindervane, using the stock client's entity click and rider packets.
-mods target\mods\saints-dragons.mmc
+mods target/mods/saints-dragons.mmc
 start
-expect registered mob saintsdragons:cindervane
+await 20 registered mob saintsdragons:cindervane
 botstart tester
-wait 3
-expect \[bot\] joined as tester
+await 50 \[bot\] joined as tester
 cmd op tester
 cmd gamemode creative tester
 cmd gamerule minecraft:spawn_mobs false
-cmd tp tester 1025.5 101 1027.5
 cmd forceload add 1017 1017 1033 1033
-wait 12
-cmd fill 1017 99 1017 1033 99 1033 minecraft:stone
+await-cmd 45 ^Test passed && execute if loaded 1025 199 1025
+cmd fill 1017 199 1017 1033 199 1033 minecraft:stone
 await 30 Successfully filled|No blocks were filled
-cmd fill 1017 100 1017 1033 120 1033 minecraft:air
+cmd fill 1017 200 1017 1033 257 1033 minecraft:air
 await 30 Successfully filled|No blocks were filled
+cmd tp tester 1025.5 200 1027.5
+await 25 Teleported tester to 1025.5, 200, 1027.5
 cmd time set midnight
 wait 1
-cmd cindervane spawn 1025 100 1025
+cmd cindervane spawn 1025 200 1025
 await 10 cindervane: spawned \d+, state set true
-cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=100,z=1025,distance=..3,sort=nearest,limit=1] add riding_probe
+cmd tag @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025,y=200,z=1025,distance=..3,sort=nearest,limit=1] add riding_probe
 await 10 Added tag
 cmd item replace entity tester weapon.offhand with saintsdragons:hearty_dragon_meal
 wait 1
 # Each meal rolls 50 percent. Wait past the 44-tick feeding cooldown before trying again.
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-bot use-entity ravager 1025.5 100 1025.5 off
+bot use-entity ravager 1025.5 200 1025.5 off
 wait 2.45
-cmd cindervane find 1025 100 1025
+cmd cindervane find 1025 200 1025
 wait 1
-expect state=tamed ai=on health=80\.0 .* target=none
+await 20 state=tamed ai=on health=80\.0 .* target=none
 
 # Only the owner can equip the saddle. Use survival so equipping it must consume the item.
 cmd item replace entity tester hotbar.0 with minecraft:saddle
 cmd gamemode survival tester
 wait 0.5
-bot use-entity ravager 1025.5 100 1025.5 main
+bot use-entity ravager 1025.5 200 1025.5 main
 wait 0.5
 bot expect slot 36 minecraft:air 0
 wait 0.5
-expect \[bot\] expect inventory ok slot 36
-cmd cindervane find 1025 100 1025
+await 20 \[bot\] expect inventory ok slot 36
+cmd cindervane find 1025 200 1025
 wait 1
-expect state=tamed\+saddled ai=on
+await 20 state=tamed\+saddled ai=on
 # Let the final meal's 200-tick regeneration expire before measuring damage.
 cmd tick sprint 240t
 await 30 \[bot\] chat: (?=.*commands\.tick\.sprint\.report)(?=.*with [0-9.]+ [0-9.]+)
 cmd damage @e[tag=riding_probe,limit=1] 10 minecraft:magic
 wait 1
-cmd cindervane find 1025 100 1025
+cmd cindervane find 1025 200 1025
 wait 1
-expect state=tamed\+saddled ai=on health=70\.0
+await 20 state=tamed\+saddled ai=on health=70\.0
 
 bot quit
 stop
 start
 botstart tester
-wait 4
-expect \[bot\] joined as tester
-cmd tp tester 1025.5 101 1027.5
+await 90 \[bot\] joined as tester
+cmd tp tester 1025.5 201 1027.5
 wait 2
-cmd cindervane find 1025 100 1025
+cmd cindervane find 1025 200 1025
 wait 1
-expect state=tamed\+saddled ai=on health=70\.0
-bot use-entity ravager 1025.5 100 1025.5 main
+await 20 state=tamed\+saddled ai=on health=70\.0
+bot use-entity ravager 1025.5 200 1025.5 main
 wait 0.75
 bot expect riding ravager
 wait 0.5
-expect \[bot\] expect riding ok ravager
-cmd execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1020,y=104,z=1020,dx=11,dy=30,dz=11]
+await 20 \[bot\] expect riding ok ravager
+cmd execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1020,y=204,z=1020,dx=11,dy=30,dz=11]
 wait 0.5
-expect Test failed
+await 20 Test failed
 # Clear a dry takeoff obstruction while ascend is held. The next press should launch.
-cmd fill 1023 103 1023 1027 103 1027 minecraft:stone
+cmd fill 1023 203 1023 1027 203 1027 minecraft:stone
 await 10 Successfully filled 25 block
 bot input jump
 wait 0.75
-cmd fill 1023 103 1023 1027 103 1027 minecraft:air
+cmd fill 1023 203 1023 1027 203 1027 minecraft:air
 await 10 Successfully filled 25 block
 wait 1.25
-await-cmd 5 following entity data: 100(?:\.0+)?d$ && data get entity @e[tag=riding_probe,limit=1] Pos[1]
+await-cmd 5 following entity data: 200(?:\.0+)?d$ && data get entity @e[tag=riding_probe,limit=1] Pos[1]
 bot input none
 wait 0.25
 bot input jump
 wait 1.25
-await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:ravager,tag=riding_probe,x=1020,y=104,z=1020,dx=11,dy=30,dz=11]
+await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:ravager,tag=riding_probe,x=1020,y=204,z=1020,dx=11,dy=30,dz=11]
 await-cmd 5 ^Test passed && execute if entity @e[type=minecraft:item_display,nbt={item:{components:{"minecraft:custom_data":{"moddedmc:rig_sneak_action":"saintsdragons:descend"}}}}]
 bot input none
-wait 12
-cmd execute if entity @e[type=minecraft:ravager,nbt={data:{moddedmc:{mob:"saintsdragons:cindervane"}}},x=1025.5,y=100,z=1025.5,distance=..3]
-wait 0.5
-expect Test passed
+# Ordinary aerial controls damp neutral input, they do not command landing.
+# Stay mounted and airborne after the launch boost, then deliberately descend.
+wait 4
+await-cmd 8 ^Test passed && execute if entity @e[tag=riding_probe,x=1017,y=204,z=1017,dx=16,dy=53,dz=16]
+await-cmd 8 ^Test passed && execute as tester on vehicle if entity @s[tag=riding_probe]
+# Real Companion refreshes a held action every few ticks; a lone press expires.
+bot action saintsdragons:descend pressed
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+wait 0.2
+bot action saintsdragons:descend held
+await-cmd 25 following entity data: 200(?:\.0+)?d$ && data get entity @e[tag=riding_probe,limit=1] Pos[1]
+bot action saintsdragons:descend released
+await-cmd 8 ^Test passed && execute as tester on vehicle if entity @s[tag=riding_probe]
 bot input sneak
 wait 1
 bot expect riding none
 wait 0.5
-expect \[bot\] expect riding ok none
-cmd tp tester 1033.5 101 1025.5
+await 20 \[bot\] expect riding ok none
+cmd tp tester 1033.5 201 1025.5
 wait 1
 cmd damage @e[tag=riding_probe,limit=1] 1000 minecraft:generic
 wait 3
-cmd cindervane find 1025 100 1025
+cmd cindervane find 1025 200 1025
 wait 1
-expect cindervane: found 0: ; around: item
+await 20 cindervane: found 0: ; around: item
 cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:saddle"}},limit=1] Item.id
 wait 0.5
-expect minecraft:saddle
-reject (?i)panic|panicked|\[bot\] error
+await 20 minecraft:saddle
+reject-log (?i)panic|panicked|\[bot\] error
 bot quit
 stop
+
