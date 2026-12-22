@@ -16,6 +16,8 @@ use moddedmc_api::{
     mob_ai, mobs,
 };
 
+use super::relocation::{self, Jump};
+
 const EAT_DURATION: i32 = 100;
 const HEAL_FRAME: i32 = 90;
 const EAT_COOLDOWN: i32 = 200;
@@ -94,6 +96,7 @@ impl Recovery {
 struct Body {
     recovery: Recovery,
     casting_until: Option<i64>,
+    bowl_jump: Option<Jump>,
     last_seen: i64,
     hand: Option<Hand>,
     replaced: Option<Vec<u8>>,
@@ -205,12 +208,49 @@ pub(super) fn recovering(world: World<'_>, actor: Entity<'_>) -> (bool, bool) {
         })
 }
 
+pub(super) fn start_bowl_jump(world: World<'_>, actor: Entity<'_>, destination: [f64; 3]) -> bool {
+    let (Some((key, now)), Some(jump), Ok(ai)) = (
+        key(world, actor),
+        Jump::new(actor, destination),
+        mob_ai::require(),
+    ) else {
+        return false;
+    };
+    if !relocation::landing_clear(world, actor, destination) {
+        return false;
+    }
+    let mut bodies = STATES.lock().unwrap_or_else(PoisonError::into_inner);
+    let body = bodies.entry(key).or_default();
+    if body.bowl_jump.is_some() {
+        return false;
+    }
+    body.bowl_jump = Some(jump);
+    body.last_seen = now;
+    HAS_BODIES.store(true, Ordering::Relaxed);
+    drop(bodies);
+    ai.stop(actor);
+    ai.strafe(actor, 0., 0.);
+    true
+}
+
+pub(super) fn bowl_jump_pending(world: World<'_>, actor: Entity<'_>) -> bool {
+    HAS_BODIES.load(Ordering::Relaxed)
+        && key(world, actor).is_some_and(|(key, _)| {
+            STATES
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&key)
+                .is_some_and(|body| body.bowl_jump.is_some())
+        })
+}
+
 pub(super) fn tick(world: World<'_>, actor: Entity<'_>) {
-    if !ENABLED.load(Ordering::Relaxed) {
+    let recovery_enabled = ENABLED.load(Ordering::Relaxed);
+    if !recovery_enabled && !HAS_BODIES.load(Ordering::Relaxed) {
         return;
     }
     let Some(age) = actor.age() else { return };
-    let is_candidate = age.rem_euclid(20) == 8;
+    let is_candidate = recovery_enabled && age.rem_euclid(20) == 8;
     if age > 2 && !is_candidate && !HAS_BODIES.load(Ordering::Relaxed) {
         return;
     }
@@ -221,7 +261,8 @@ pub(super) fn tick(world: World<'_>, actor: Entity<'_>) {
     if !bodies.contains_key(&key) && !is_candidate {
         // A stock display stack can remain on the native carrier across cold
         // load. It is not an item the Licowitch earned or a saved action.
-        if age <= 2
+        if recovery_enabled
+            && age <= 2
             && let Ok(api) = equipment::require()
             && api
                 .living_held_stack(actor, true)
@@ -244,7 +285,8 @@ pub(super) fn tick(world: World<'_>, actor: Entity<'_>) {
     body.last_seen = now;
     HAS_BODIES.store(true, Ordering::Relaxed);
     let casting = body.casting_until.is_some_and(|until| now <= until);
-    let heal = body.recovery.step(age, injured, casting);
+    let jump = body.bowl_jump;
+    let heal = body.recovery.step(age, injured, casting || jump.is_some());
     let desired = if body
         .recovery
         .frame(age)
@@ -258,10 +300,23 @@ pub(super) fn tick(world: World<'_>, actor: Entity<'_>) {
     };
     show(body, actor, desired);
     let hold_movement = body.recovery.movement_locked(age);
-    if !casting && body.recovery.frame(age).is_none() && age >= body.recovery.next {
+    if jump.is_none() && !casting && body.recovery.frame(age).is_none() && age >= body.recovery.next
+    {
         bodies.remove(&key);
     }
     drop(bodies);
+    // The queued destination belongs to the body, not the cooking goal:
+    // acquiring a target or losing the bowl cannot restart the forty frames.
+    if let Some(jump) = jump
+        && let Ok(ai) = mob_ai::require()
+        && jump.step(world, actor, ai)
+        && let Some(body) = STATES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&key)
+    {
+        body.bowl_jump = None;
+    }
     if hold_movement && let Ok(ai) = mob_ai::require() {
         ai.stop(actor);
     }

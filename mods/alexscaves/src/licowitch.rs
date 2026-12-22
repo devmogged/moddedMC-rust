@@ -367,7 +367,8 @@ impl StatefulGoal for Attack {
             })
         });
         if let Ok(ai) = mob_ai::require()
-            && self.relocation.tick_jump(world, witch, ai)
+            && (body::bowl_jump_pending(world, witch)
+                || self.relocation.tick_jump(world, witch, ai))
         {
             self.clock.advance_without_release(animation_step);
             self.publish_cast_pose(world, witch);
