@@ -1,0 +1,115 @@
+# A paid Nether Crafting Remote uses the bound Overworld provider's real sided plan.
+seed 47
+area -7 145 -7 7 157 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -5 -5 6 6
+cmd execute in minecraft:the_nether run forceload add -5 -5 6 6
+tick 40
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd execute in minecraft:the_nether run fill -6 149 -6 6 149 6 minecraft:stone
+cmd execute in minecraft:the_nether run fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 1 150 0 storagenetwork:master
+cmd setblock 2 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 3 150 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 3 150 0 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}]}
+cmd execute in minecraft:the_nether run setblock 3 150 0 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 3 150 0 {Items:[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongWorld:19}}}]}
+cmd setworldspawn 1 150 -3
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1.5 150 -2.5 0 22
+client wait_position {"pos":[1.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with storagenetwork:crafting_remote
+client hotbar_select {"slot":1}
+client look_at {"pos":[1.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"
+expect moddedmc:data
+cmd item replace entity TestClient hotbar.2 with minecraft:oak_log[minecraft:custom_data={RefillRelease:57}]
+cmd execute in minecraft:the_nether run tp TestClient 0.5 150 -2.5 0 -55
+client wait_position {"pos":[0.5,150,-2.5],"tolerance":0.35}
+client-step 100 wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/title","equals":"Crafting Remote"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+# Actual right and left catalogue clicks take and return the real marked cursor.
+client-step 12 screen_click {"dx":-72,"dy":-110,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+cmd execute in minecraft:overworld if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{RefillRelease:57}}}]
+expect ^Test passed$
+client-step 12 screen_click {"dx":-72,"dy":-110}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute in minecraft:overworld if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}]
+expect ^Test passed$
+client-step 12 screen_click {"dx":44,"dy":8}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":28,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/41/item","equals":"minecraft:oak_planks"}
+client-step 10 slot_click {"slot":41,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/28/count","equals":1}
+cmd execute in minecraft:overworld if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{RefillRelease:57}}}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}]
+expect ^Test passed$
+# Refused Clear keeps the paid cell when the only provider is cut.
+cmd execute in minecraft:overworld run setblock 2 150 0 minecraft:air
+tick 12
+client-step 12 screen_click {"dx":-23,"dy":-16}
+client read_screen
+client assert_result {"pointer":"/slots/28/count","equals":1}
+cmd execute in minecraft:overworld if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{RefillRelease:57}}}]
+expect ^Test passed$
+cmd execute in minecraft:overworld run setblock 2 150 0 storagenetwork:storage_kabel[east=inventory]
+tick 20
+client-step 12 screen_click {"dx":-23,"dy":-16}
+client read_screen
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client assert_result {"pointer":"/slots/41/count","equals":0}
+cmd execute in minecraft:overworld if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongWorld:19}}}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+cmd forceload add -5 -5 6 6
+cmd execute in minecraft:the_nether run forceload add -5 -5 6 6
+tick 40
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+client ping
+client assert_result {"pointer":"/dimension","equals":"minecraft:the_nether"}
+cmd execute in minecraft:the_nether if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongWorld:19}}}]
+expect ^Test passed$
+cmd execute in minecraft:overworld if data block 3 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,156,-3.5]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting Remote"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/0/count","equals":6}
+client assert_result {"pointer":"/slots/28/count","equals":0}
+client assert_no_render_errors
+client disconnect
+stop
