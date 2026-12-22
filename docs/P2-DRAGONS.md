@@ -43,6 +43,22 @@ Two of these behaviors were also checked on a dedicated Fabric 1.20.1 server run
 
 For a recipe **data** audit, `scripts/port_recipe_archive_check.py` compares the official source JAR with the sealed native package. Pass both paths, namespace `saintsdragons`, their complete SHA-256 digests, and `--unchanged-type` for `saintsdragons:draconic_crucible` and `saintsdragons:draconic_crucible_smelting`. The 0.9.88 release contains 35 shaped, six cooking and 14 custom Crucible recipes. A matching definition does not prove the station consumes inputs or delivers the result. The two extra native potion definitions are listed separately.
 
+### Check the 101 Creative-tab item identities
+
+The original 0.9.88 tab declares 101 entries. Its registered item IDs match the sealed Saints catalog in order. The stock-client `/saintsdragons items` helper offers a command for each of those 101 items and one extra, `saintsdragons:mossback` (the captured creature). The helper is not the Creative tab and does not grant anything. This is separate from unlocking, using or rendering the items. To check each registered item **on the wire**, run this in PowerShell after building the package:
+
+```powershell
+$mods = "target/saints-registry-only"
+New-Item -ItemType Directory -Path $mods
+Copy-Item "target/mods/saints-dragons.mmc" $mods
+$pkg = Join-Path $mods "saints-dragons.mmc"
+$hash = (Get-FileHash $pkg -Algorithm SHA256).Hash
+python scripts/port_catalog.py --mmc $pkg --sha256 $hash --namespace saintsdragons --output tests/scenarios/local-saints-registry.txt
+pwsh -File scripts/scenario.ps1 -Scenario tests/scenarios/local-saints-registry.txt -RunDir run/saints-registry -ModsDirectory $mods -RequiredMmcCount 1 -Keep
+```
+
+Use a directory containing only the Saints package as `-ModsDirectory`, a fresh run directory and a new output filename. The bot receives one item at a time and checks the client model ID as well as the server's registered ID. This does not open the graphical Creative tab. The same opt-in generator works with other native packages whose catalog uses plain identifiers; component variants require a separate fixture.
+
 ### Grounded Atroxiia and raised powder snow
 
 Run `saints-dragons-atroxiia-follow-stone`, `saints-dragons-atroxiia-follow-one-high`, and `saints-dragons-atroxiia-follow-two-high` as separate fresh-world scenarios. Each tames an adult, places its owner 30 blocks away, releases normal AI, and checks the dragon's position after 400 and 800 ticks. In the original 0.9.88 reference and the native port, it follows on dry stone but stops at both raised powder banks. The native adult currently stops about 2.39 blocks earlier; these tests do not claim identical path selection, freezing behavior or handling of every snow layout.

@@ -1,9 +1,12 @@
 """Build and exercise the companion's Creative tab for generated native packages."""
 
+import argparse
 import hashlib
 import json
+import re
 import zipfile
 from collections import defaultdict
+from pathlib import Path
 
 from port_jar import identifier, write_files
 
@@ -156,3 +159,58 @@ client assert_no_render_errors
 client disconnect
 stop
 """.encode()
+
+
+def registration_scenario(archive, digest, namespace):
+    """Make an operator registration and client wire-model test, not a Creative UI test."""
+    package = archive.stem
+    if archive.suffix != ".mmc" or not re.fullmatch(r"[a-z][a-z0-9_-]{0,62}", package):
+        raise ValueError("expected a native package named <crate>.mmc")
+    if not identifier(namespace) or namespace == "minecraft":
+        raise ValueError("expected a non-vanilla namespace")
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+        raise ValueError("expected a complete package SHA-256")
+    member = f"assets/{namespace}/moddedmc/creative.json"
+    with archive.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != digest.lower():
+            raise ValueError("native package SHA-256 differs")
+        source.seek(0)
+        with zipfile.ZipFile(source) as pack:
+            matches = [i for i in pack.infolist() if i.filename == member]
+            if len(matches) != 1 or matches[0].file_size > 512 * 1024:
+                raise ValueError(f"expected one bounded {member}")
+            paths = json.loads(pack.read(matches[0]))
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 4096:
+        raise ValueError("expected between 1 and 4096 Creative entries")
+    seen = set()
+    lines = ["# Operator registration/readback only, not obtaining or using the items in Survival.",
+             f"mods target/mods/{package}.mmc", "start", "botstart tabqa",
+             r"await 100 \[bot\] joined as tabqa", "cmd gamemode creative tabqa"]
+    for path in paths:
+        if not isinstance(path, str) or not all(identifier(p) for p in path.split("/")):
+            raise ValueError("expected plain item paths; component variants require a separate fixture")
+        if path in seen:
+            raise ValueError(f"duplicate Creative item: {path}")
+        seen.add(path)
+        item = f"{namespace}:{path}"
+        lines.extend([f"cmd item replace entity tabqa hotbar.0 with {item}",
+                      f"await-cmd 15 Found 1 matching item && clear tabqa {item} 0",
+                      f"bot expect inventory-within 15 slot 36 {item} 1",
+                      f"await 20 expect inventory ok slot 36 {re.escape(item)} 1"])
+    return ("\n".join([*lines, "bot quit", "stop",
+                      r"reject-log (?i)panicked|failed to register|\[bot\] error"]) + "\n").encode()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Generate a headless registration check from a sealed native package")
+    parser.add_argument("--mmc", type=Path, required=True)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--namespace", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        if args.output.exists():
+            raise ValueError("choose a new output file")
+        write_files({args.output: registration_scenario(args.mmc, args.sha256, args.namespace)})
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        parser.exit(1, f"{error}\n")
