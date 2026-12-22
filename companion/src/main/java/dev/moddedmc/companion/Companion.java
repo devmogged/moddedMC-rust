@@ -66,7 +66,7 @@ public final class Companion implements ClientModInitializer {
         private volatile BlockSoundProfiles blockSounds = BlockSoundProfiles.EMPTY;
         private volatile DisplayVisibility displayVisibility = DisplayVisibility.EMPTY;
         private volatile Map<Integer, LogicalBlockShapes.Shape> logicalShapes = Map.of();
-        private volatile Map<Integer, BlockState> hiddenCarriers = Map.of();
+        private volatile Map<Integer, BlockState> terrainOverrides = Map.of();
         private volatile Set<Integer> fixedTripwire = Set.of();
         private volatile Set<BlockState> miningCarriers = Set.of();
         private volatile Map<Integer, MultiblockChestResources<SpriteId>> chestMaterials = Map.of();
@@ -301,9 +301,9 @@ public final class Companion implements ClientModInitializer {
         return current != null && current.fixedTripwire.contains(id);
     }
 
-    static Map<Integer, BlockState> hiddenCarriers() {
+    static Map<Integer, BlockState> terrainOverrides() {
         var current = session;
-        return current == null ? Map.of() : current.hiddenCarriers;
+        return current == null ? Map.of() : current.terrainOverrides;
     }
 
     public static SpriteId chestMaterial(ClientLevel level, BlockPos pos, ChestType type) {
@@ -469,7 +469,7 @@ public final class Companion implements ClientModInitializer {
         current.displayVisibility = DisplayVisibility.load(local);
         var logical = LogicalBlockShapes.load(local);
         current.logicalShapes = logical.shapes();
-        current.hiddenCarriers = logical.hiddenCarriers();
+        current.terrainOverrides = logical.terrainOverrides();
         current.fixedTripwire = logical.fixedTripwire();
         current.miningCarriers = logical.miningCarriers();
         current.chestMaterials = ChestMaterials.load(local);
