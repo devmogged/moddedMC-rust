@@ -1,0 +1,91 @@
+# Inventory and Expanded Remotes must address registered providers by their bound Root world.
+mods target/mods/storagenetwork.mmc target/mods/sophisticated-storage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:8,components:{"minecraft:custom_data":{InventoryProvider:28}}}]}
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 The game time is && execute in minecraft:the_nether if loaded 1026 150 1027 run time query gametime
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 storagenetwork:master
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:35,components:{"minecraft:custom_data":{WrongProvider:29}}}]}
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1025.5
+await 10 \[bot\] teleported to
+cmd clear tester
+cmd item replace entity tester hotbar.0 with storagenetwork:inventory_remote
+await-cmd 8 following entity data: "storagenetwork:inventory_remote"$ && data get entity tester Inventory[{Slot:0b}].id
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Storage remote bound to network root
+cmd item replace entity tester hotbar.1 with storagenetwork:expanded_remote
+await-cmd 8 following entity data: "storagenetwork:expanded_remote"$ && data get entity tester Inventory[{Slot:1b}].id
+bot hotbar 1
+bot use 1026 150 1027 north
+await 8 Storage remote bound to network root
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:oak_log 8
+await 10 expect inventory ok slot 0 oak_log 8
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor minecraft:oak_log 4
+await 10 expect inventory ok cursor oak_log 4
+await-cmd 8 ^Test passed$ && execute in minecraft:overworld if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:4,components:{"minecraft:custom_data":{InventoryProvider:28}}}]
+bot inventory-click 83 left
+await-cmd 8 ^Test passed$ && execute in minecraft:the_nether if data entity tester Inventory[{Slot:2b,id:"minecraft:oak_log",count:4,components:{"minecraft:custom_data":{InventoryProvider:28}}}]
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 0 minecraft:oak_log 8
+await 10 expect inventory ok slot 0 oak_log 8
+await-cmd 8 ^Test passed$ && execute in minecraft:overworld if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:8,components:{"minecraft:custom_data":{InventoryProvider:28}}}]
+bot inventory-close
+# The expanded remote shares the correct owner; a stale view cannot pay a replaced Root.
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:oak_log 8
+await 10 expect inventory ok slot 0 oak_log 8
+bot inventory-close
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:oak_log 8
+await 10 expect inventory ok slot 0 oak_log 8
+cmd execute in minecraft:overworld run setblock 1026 150 1027 minecraft:air
+cmd execute in minecraft:overworld run setblock 1026 150 1027 storagenetwork:master
+await-cmd 8 ^Test passed$ && execute in minecraft:overworld if block 1026 150 1027 storagenetwork:master
+bot inventory-click 0 shift-left
+wait 0.6
+await-cmd 8 ^Test passed$ && execute in minecraft:the_nether unless data entity tester Inventory[{id:"minecraft:oak_log"}] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:35,components:{"minecraft:custom_data":{WrongProvider:29}}}]
+await-cmd 8 ^Test passed$ && execute in minecraft:overworld if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:8,components:{"minecraft:custom_data":{InventoryProvider:28}}}]
+bot inventory-close
+bot quit
+stop
+
+start
+cmd execute in minecraft:overworld run forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute in minecraft:overworld if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:8,components:{"minecraft:custom_data":{InventoryProvider:28}}}]
+botstart tester
+await 30 \[bot\] joined as tester
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:oak_log 8
+await 10 expect inventory ok slot 0 oak_log 8
+bot inventory-click 0 shift-left
+await-cmd 8 ^Test passed$ && execute in minecraft:the_nether if data entity tester Inventory[{id:"minecraft:oak_log",count:8,components:{"minecraft:custom_data":{InventoryProvider:28}}}] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:35,components:{"minecraft:custom_data":{WrongProvider:29}}}]
+await-cmd 8 ^Test passed$ && execute in minecraft:overworld unless data block 1028 150 1027 Items[{Slot:7b}]
+bot inventory-close
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

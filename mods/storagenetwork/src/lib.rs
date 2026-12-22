@@ -569,9 +569,18 @@ fn max_stack(api: Runtime, item: &stack::Stack) -> u32 {
         .map_or(64, |info| info.max_count.max(1))
 }
 
+/// The active menu belongs to the viewer even when its root belongs elsewhere.
+struct CatalogueWorlds<'viewer, 'source> {
+    viewer: World<'viewer>,
+    source: World<'source>,
+}
+
 fn show_catalogue(
     player: &Player<'_>,
-    world: World<'_>,
+    CatalogueWorlds {
+        viewer: world,
+        source,
+    }: CatalogueWorlds<'_, '_>,
     site: Pos,
     mut page: search::Page,
     remote: Option<remote::Remote>,
@@ -588,7 +597,7 @@ fn show_catalogue(
         return false;
     }
     let Some((net, (incarnation, block_state))) =
-        remote::network(api, world, site, remote.as_ref(), expected)
+        remote::network(api, source, site, remote.as_ref(), expected)
     else {
         return false;
     };
@@ -599,7 +608,7 @@ fn show_catalogue(
     if refresh.is_none() {
         page.shape = panel::Shape::Large.enabled(player);
     }
-    let Some((visible, pages)) = page.load(api, world, &net, sorting, VISIBLE) else {
+    let Some((visible, pages)) = page.load(api, source, &net, sorting, VISIBLE) else {
         return false;
     };
     let mut slots = vec![None; MENU_SLOTS];
@@ -652,7 +661,10 @@ fn show_catalogue(
             };
             return show_catalogue(
                 player,
-                world,
+                CatalogueWorlds {
+                    viewer: world,
+                    source,
+                },
                 site,
                 fallback,
                 remote,
@@ -695,9 +707,9 @@ fn show_catalogue(
             "Storage Network {}{} {}/{}",
             sorting.mode.label(),
             if sorting.descending {
-                "â†“"
+                "Ã¢â€ â€œ"
             } else {
-                "â†‘"
+                "Ã¢â€ â€˜"
             },
             page.index + 1,
             pages
@@ -1284,15 +1296,7 @@ fn open_remote(
     let opened = if expanded || item.id == "storagenetwork:crafting_remote" {
         craft::open(player, world, root, Some(remote), expanded)
     } else {
-        show_catalogue(
-            player,
-            world,
-            root,
-            search::Page::default(),
-            Some(remote),
-            None,
-            None,
-        )
+        terminal_open::open_remote(player, world, remote).is_some()
     };
     if opened {
         true
@@ -1630,7 +1634,7 @@ fn catalogue_click(ctx: GhostClick<'_>) {
                 quick_move: ctx.kind == GhostClickKind::QuickMove,
             },
             Some(ctx),
-            false,
+            None,
         );
         return;
     }
@@ -1671,15 +1675,15 @@ fn catalogue_click(ctx: GhostClick<'_>) {
             quick_move: ctx.kind == GhostClickKind::QuickMove,
         },
         Some(ctx),
-        false,
+        None,
     );
 }
 
 fn action(ctx: Action<'_>) {
-    apply_action(ctx, None, false);
+    apply_action(ctx, None, None);
 }
 
-fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
+fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, source: Option<World<'_>>) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
@@ -1702,15 +1706,16 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     {
         return;
     }
-    if !serial
+    if source.is_none()
         && session.filter_id.is_none()
-        && session.remote.is_none()
-        && blocks::kind(api.content, session.block_state)
-            .is_some_and(|(def, _)| def.id == "storagenetwork:inventory")
+        && (session.remote.is_some()
+            || blocks::kind(api.content, session.block_state)
+                .is_some_and(|(def, _)| def.id == "storagenetwork:inventory"))
     {
-        let _ = terminal_open::action(&ctx, session.site, click.as_ref());
+        let _ = terminal_open::action(&ctx, session.site, session.remote.as_ref(), click.as_ref());
         return;
     }
+    let source = source.unwrap_or(ctx.world);
     if let Some(block) = session.filter_id {
         // Lock before reading the incarnation and policy snapshot. Otherwise a
         // simultaneous menu action could change the cable after validation but
@@ -2160,7 +2165,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
         };
         let _ = show_catalogue(
             &ctx.player,
-            ctx.world,
+            CatalogueWorlds {
+                viewer: ctx.world,
+                source,
+            },
             session.site,
             session.page,
             session.remote,
@@ -2181,7 +2189,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
         session.page.index = 0;
         let _ = show_catalogue(
             &ctx.player,
-            ctx.world,
+            CatalogueWorlds {
+                viewer: ctx.world,
+                source,
+            },
             session.site,
             session.page,
             session.remote,
@@ -2193,7 +2204,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     let Some(click) = click else { return };
     let Some((net, _)) = remote::network(
         api,
-        ctx.world,
+        source,
         session.site,
         session.remote.as_ref(),
         Some(identity),
@@ -2205,7 +2216,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     };
     transfer_catalogue(
         api,
-        ctx.world,
+        source,
         &net,
         kind,
         &click,
@@ -2213,7 +2224,10 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, serial: bool) {
     );
     let _ = show_catalogue(
         &ctx.player,
-        ctx.world,
+        CatalogueWorlds {
+            viewer: ctx.world,
+            source,
+        },
         session.site,
         session.page,
         session.remote,

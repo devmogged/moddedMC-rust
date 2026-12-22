@@ -138,9 +138,49 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, query: &str) {
     if session.filter_id.is_some() {
         return crate::filter_panel::edit(world, player, id, &session, query);
     }
-    show_catalogue(
+    let _ = crate::terminal_open::search(
         player,
         world,
+        session.site,
+        session.remote.as_ref(),
+        id,
+        query,
+    );
+}
+
+pub(super) fn settle_catalogue(
+    world: World<'_>,
+    source: World<'_>,
+    player: &Player<'_>,
+    id: u64,
+    query: &str,
+) {
+    let Ok(_guard) = OPERATIONS.lock() else {
+        return;
+    };
+    let Some(session) = SESSIONS
+        .lock()
+        .ok()
+        .and_then(|sessions| sessions.get(&id).cloned())
+    else {
+        return;
+    };
+    if session.filter_id.is_some()
+        || session.owner != player.name()
+        || world.dimension_id() != Some(session.dimension.as_str())
+        || session
+            .remote
+            .as_ref()
+            .is_some_and(|item| !item.present(player))
+    {
+        return;
+    }
+    show_catalogue(
+        player,
+        crate::CatalogueWorlds {
+            viewer: world,
+            source,
+        },
         session.site,
         Page {
             index: 0,
