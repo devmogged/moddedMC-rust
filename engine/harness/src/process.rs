@@ -289,8 +289,15 @@ fn hide_window(command: &mut Command) {
     command.creation_flags(0x0800_0000);
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PackFixture {
+    Standard,
+    RefusedLoopback,
+}
+
 pub struct Server {
     boot_timeout: Duration,
+    pack_fixture: PackFixture,
     process: Process,
     vanilla: bool,
     legacy_commands: bool,
@@ -371,18 +378,25 @@ impl Server {
                     )
                 })?;
         }
-        let pack_socket =
-            if requested_port.is_some() && matches!(program, ServerProgram::Pumpkin(_)) {
-                Some(
-                    TcpListener::bind((
-                        "127.0.0.1",
-                        port.checked_add(1).ok_or("no resource-pack port")?,
-                    ))
-                    .map_err(|error| format!("reserving isolated resource-pack port: {error}"))?,
-                )
-            } else {
-                None
-            };
+        let pack_fixture = if scenario.one_tunnel_pack {
+            PackFixture::RefusedLoopback
+        } else {
+            PackFixture::Standard
+        };
+        let pack_socket = if pack_fixture == PackFixture::Standard
+            && requested_port.is_some()
+            && matches!(program, ServerProgram::Pumpkin(_))
+        {
+            Some(
+                TcpListener::bind((
+                    "127.0.0.1",
+                    port.checked_add(1).ok_or("no resource-pack port")?,
+                ))
+                .map_err(|error| format!("reserving isolated resource-pack port: {error}"))?,
+            )
+        } else {
+            None
+        };
         drop(socket);
         drop(pack_socket);
         let boot_timeout = if subject_mods.is_some() {
@@ -390,7 +404,14 @@ impl Server {
         } else {
             BOOT_TIMEOUT
         };
-        Self::boot(program, dir, port, requested_port.is_some(), boot_timeout)
+        Self::boot(
+            program,
+            dir,
+            port,
+            requested_port.is_some(),
+            boot_timeout,
+            pack_fixture,
+        )
     }
 
     pub fn restart_client(mut self, program: &ServerProgram, index: usize) -> Result<Self, String> {
@@ -399,13 +420,14 @@ impl Server {
         let dir = self.dir.clone();
         let port = self.port;
         let boot_timeout = self.boot_timeout;
+        let pack_fixture = self.pack_fixture;
         drop(self);
         fs::rename(
             dir.join("console.log"),
             dir.join(format!("console-{index}.log")),
         )
         .map_err(|error| error.to_string())?;
-        Self::boot(program, dir, port, true, boot_timeout)
+        Self::boot(program, dir, port, true, boot_timeout, pack_fixture)
     }
 
     fn boot(
@@ -414,6 +436,7 @@ impl Server {
         port: u16,
         isolated_client: bool,
         boot_timeout: Duration,
+        pack_fixture: PackFixture,
     ) -> Result<Self, String> {
         let advertised_java = match program {
             ServerProgram::Vanilla(_) => Some("26.4.1"),
@@ -434,9 +457,31 @@ impl Server {
                 .env_remove("MODDEDMC_PACK_URL")
                 .env_remove("MODDEDMC_PACK_BIND");
         }
+        if pack_fixture == PackFixture::RefusedLoopback {
+            if !isolated_client || !matches!(program, ServerProgram::Pumpkin(_)) {
+                return Err("one-tunnel-pack requires an isolated native client scenario".into());
+            }
+            // Never inherit an arbitrary external URL and never pretend a reachable
+            // endpoint is down. The client also observes this exact offer after reload.
+            let refused = std::net::SocketAddr::from(([127, 0, 0, 1], 1));
+            if std::net::TcpStream::connect_timeout(&refused, Duration::from_secs(3)).is_ok() {
+                return Err("The fixed local one-tunnel HTTP witness is reachable".into());
+            }
+            command
+                // The fixture's cold/warm proof reads debug-level per-connection counters.
+                // An inherited RUST_LOG can override pumpkin.toml even in an isolated run.
+                .env("RUST_LOG", "debug")
+                .env("MODDEDMC_PACK_TRANSPORT", "game")
+                .env(
+                    "MODDEDMC_PACK_URL",
+                    "http://127.0.0.1:1/unreachable-pack.zip",
+                )
+                .env("MODDEDMC_PACK_BIND", "127.0.0.1:0");
+        }
         let process = Process::spawn(command, &dir, "console")?;
         let mut server = Self {
             boot_timeout,
+            pack_fixture,
             process,
             vanilla: advertised_java.is_some(),
             legacy_console: advertised_java.is_some_and(uses_legacy_console),

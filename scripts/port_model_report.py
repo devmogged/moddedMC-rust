@@ -156,6 +156,29 @@ def multipart(kind, key, read):
     return sorted(models)
 
 
+def pane_conditions(key, read):
+    """Read the ordered PanePart conditions from the trusted native package or port."""
+    namespace, path = key.split(":")
+    name = f"assets/{namespace}/blockstates/{path}.json"
+    raw = read(name, optional=True, definition=True)
+    if raw is None:
+        return None
+    data = decode(raw, name)[0]
+    parts = data.get("multipart") if isinstance(data, dict) else None
+    if not isinstance(parts, list) or not 1 <= len(parts) <= 64:
+        raise ValueError(f"missing pane conditions in {name}")
+    sides = ("north", "east", "south", "west")
+    conditions = []
+    for part in parts:
+        when = part.get("when", {}) if isinstance(part, dict) else None
+        if (not isinstance(when, dict) or when.keys() - set(sides)
+                or any(type(value) is not bool and value not in ("true", "false") for value in when.values())):
+            raise ValueError(f"unsupported pane condition in {name}")
+        conditions.append([(sides.index(side), value is True or value == "true")
+                           for side, value in when.items()])
+    return conditions
+
+
 def projected(kind, key, read, model_ids):
     """Check the generated display definitions, or the actual stock carrier for a pane."""
     ns, path = key.split(":")
@@ -167,8 +190,9 @@ def projected(kind, key, read, model_ids):
         kind = "bars"
     prefix = f"moddedmc/{kind}/{path}"
     variants = [f"{prefix}/{i}" for i in range(16)] if kind in {"bars", "pane"} else [prefix]
+    conditions = pane_conditions(key, read) if kind in {"bars", "pane"} else None
     models = set()
-    for variant in variants:
+    for mask, variant in enumerate(variants):
         name = f"assets/{ns}/items/{variant}.json"
         data = decode(read(name), name)[0]
         model = data.get("model") if isinstance(data, dict) else None
@@ -179,6 +203,17 @@ def projected(kind, key, read, model_ids):
             pattern = re.escape(f"{ns}:{prefix}/part_") + r"[0-9]+"
             if not parts or not all(re.fullmatch(pattern, part) for part in parts):
                 raise ValueError(f"invalid pane geometry in {name}")
+            if conditions is not None:
+                # Native display composites preserve the source part order and
+                # select only parts visible for this exact N/E/S/W mask.
+                expected = [f"{ns}:{prefix}/part_{i}" for i, flags in enumerate(conditions)
+                            if all(bool(mask & (1 << bit)) == connected for bit, connected in flags)]
+                # A nested selector may flatten to the same list while hiding a
+                # part at render time. The host emits direct model leaves.
+                direct = all(child["type"] in {"minecraft:model", "model"}
+                             for child in model["models"])
+                if not direct or parts != expected:
+                    raise ValueError(f"substituted pane parts for mask {mask} in {name}")
         elif kind == "multipart":
             if not parts or parts != [f"{ns}:{prefix}/{i}" for i in range(len(model["models"]))]:
                 raise ValueError(f"invalid multipart geometry in {name}")

@@ -201,15 +201,21 @@ public final class Testkit implements FabricClientGameTest {
         requireConnected();
         JsonObject a = r.args();
         boolean required = bool(a, "required", true);
+        boolean deadHttp = bool(a, "fixture_dead_http_offer", false);
         UUID id = a.has("id") ? UUID.fromString(Wire.string(a, "id")) : null;
         while (true) {
             checkActive(r);
             JsonObject result;
-            try { result = ctx.computeOnClient(mc -> ResourcePacks.observe(mc, id, required)); }
+            try { result = ctx.computeOnClient(mc -> ResourcePacks.observe(mc, id, required, deadHttp)); }
             catch (ReflectiveOperationException e) {
                 throw blocked("UNSUPPORTED", "Pinned pack-manager observation unavailable");
             }
-            if (result.get("satisfied").getAsBoolean()) { result.remove("satisfied"); return result; }
+            if (result.get("satisfied").getAsBoolean()) {
+                if (deadHttp && !result.get("fixture_dead_http_offer").getAsBoolean())
+                    throw fail("ASSERTION", "Active pack did not advertise the deliberately refused HTTP fixture");
+                result.remove("satisfied");
+                return result;
+            }
             if (System.nanoTime() >= r.deadline()) throw fail("ASSERTION", "Resource pack or loading overlay still pending");
             tick();
         }

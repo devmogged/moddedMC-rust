@@ -1,0 +1,13 @@
+{
+  "sha256": "16bc5bcc19db9029c24f951346ec71098e6f5b0afef96e61894a2e9407aad37c",
+  "species": {
+    "alexsmobs:hammerhead_shark": {
+      "owner": "com/github/alexthe666/alexsmobs/entity/EntityHammerheadShark",
+      "constructor": "com/github/alexthe666/alexsmobs/entity/ai/EntityAINearestTarget3D"
+    },
+    "alexsmobs:skelewag": {
+      "owner": "com/github/alexthe666/alexsmobs/entity/EntitySkelewag",
+      "constructor": "com/github/alexthe666/alexsmobs/entity/ai/EntityAINearestTarget3D"
+    }
+  }
+}

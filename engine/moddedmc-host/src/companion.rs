@@ -1,7 +1,10 @@
-use pumpkin_core::{net::java::pending::JavaConfigurationExtension, server::Server};
+use pumpkin_core::{
+    net::java::pending::{JavaConfigurationExtension, JavaConfigurationPackTransfer},
+    server::Server,
+};
 use serde_json::json;
 
-use crate::content_pack::{CATALOG, Catalog, hex};
+use crate::content_pack::{CATALOG, Catalog, game_pack, hex};
 
 const CHANNEL: &str = "moddedmc:negotiate";
 const VERSION: u16 = 1;
@@ -22,6 +25,10 @@ const LOGICAL_BLOCK_MODELS: u32 = 0x2000;
 pub const MOB_IDENTITY: u32 = 0x4000;
 pub const DISTANT_TERRAIN_LOD: u32 = 0x8000;
 const COMPACT_CHUNKS_V5: u32 = 0x0001_0000;
+const GAME_PACK_ASSETS: u32 = 0x0002_0000;
+const GAME_PACK_CHANNEL: &str = "moddedmc:game_pack";
+const LEGACY_PACK_FAILURE: &str = "Required resource pack could not be downloaded. Update the ModdedMC companion or ask the host for a reachable resource-pack URL.";
+
 const LEGACY_ENTITY_REFRESH_TICKS: u64 = 45;
 const EXTENDED_ENTITY_REFRESH_TICKS: u64 = 450;
 
@@ -39,6 +46,16 @@ pub fn attach(server: &Server, has_mods: bool) {
             REQUIRED
         },
     );
+    if game_pack::available() {
+        let _ = server
+            .java_configuration_pack_transfer
+            .set(JavaConfigurationPackTransfer {
+                channel: GAME_PACK_CHANNEL,
+                capability: GAME_PACK_ASSETS,
+                respond: game_pack::respond,
+                legacy_failure: LEGACY_PACK_FAILURE,
+            });
+    }
     let _ = server
         .java_configuration_extension
         .set(JavaConfigurationExtension {
@@ -98,6 +115,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         }
         if requested & ASSETS != 0 && catalog.manifest.is_some() {
             supported |= ASSETS;
+            if game_pack::available() {
+                supported |= requested & GAME_PACK_ASSETS;
+            }
         } else if requested & ZIP_ASSETS != 0 {
             supported |= ZIP_ASSETS;
         }

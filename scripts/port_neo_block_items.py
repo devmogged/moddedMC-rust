@@ -3,7 +3,7 @@
 from collections import Counter
 
 from port_arch_factories import BLOCK, ITEM_TYPES, PROPS, STRING, SUPPLIER, final_fields, join_declarations
-from port_classfile import constructor
+from port_classfile import builder_call, constructor
 from port_items import NEO
 from port_jar import identifier
 
@@ -70,24 +70,42 @@ def declarations(rows, methods):
             yield row, entry
 
 
+def property_source(code):
+    """Describe a properties argument without interpreting a helper or generating settings."""
+    if code[:3] == constructor(PROPS):
+        details, pending = dict(property_input="new"), code[3:]
+    elif code and code[0][0] == "INVOKESTATIC" and code[0][3] == f"()L{PROPS};":
+        # The helper takes no arguments, so it cannot replace the block operand below it.
+        details, pending = dict(property_factory=code[0][1:]), code[1:]
+    else:
+        return
+    updates = pending
+    while pending:
+        if builder_call(pending[0], PROPS, {"fireResistant"}):
+            pending = pending[1:]
+        elif (len(pending) >= 2 and pending[0][0] == "INT" and 1 <= int(pending[0][1]) <= 99
+                and builder_call(pending[1], PROPS, {"stacksTo"}, "I")):
+            pending = pending[2:]
+        else:
+            return
+    if updates:
+        details["property_calls"] = updates
+    return details
+
+
 def item_input(row, methods):
     item = row["constructor"]
     if item not in ITEM_TYPES:
         return
     _, holder = types("block")
     code = methods.get(row["factory"], ())
-    if (len(code) not in (9, 11) or code[:3] != [("STATIC",), ("NEW", item), ("DUP",)]
+    if (not 9 <= len(code) <= 19 or code[:3] != [("STATIC",), ("NEW", item), ("DUP",)]
             or code[3][0] != "GETSTATIC" or code[3][3] != f"L{holder};"
             or code[4:6] != [("INVOKEVIRTUAL", holder, "get", "()Ljava/lang/Object;"), ("CHECKCAST", BLOCK)]
             or code[-2:] != [("INVOKESPECIAL", item, "<init>", f"(L{BLOCK};L{PROPS};)V"), ("ARETURN",)]):
         return
-    props = code[6:-2]
-    if props == constructor(PROPS):
-        return code[3][1:], dict(property_input="new")
-    if len(props) == 1 and props[0][0] == "INVOKESTATIC" and props[0][3] == f"()L{PROPS};":
-        # The helper takes no stack arguments; it cannot replace the block operand beneath its result.
-        # Its contents and runtime effects are unknown, especially when the helper is in a dependency.
-        return code[3][1:], dict(property_factory=props[0][1:])
+    if details := property_source(code[6:-2]):
+        return code[3][1:], details
 
 
 def links(rows, methods, hashes):

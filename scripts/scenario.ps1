@@ -585,6 +585,9 @@ allowed_permissions = ["fs.read.data", "fs.write.data"]
 }
 $script:bot = $null
 $bots = @{}
+# Keep quit processes available for output draining and final expectation checks.
+# The same bot name can refer to a new process after a restart.
+$quitBots = [Collections.Generic.HashSet[Diagnostics.Process]]::new()
 $timers = @{}
 
 # Cleanup and the log also run when a step throws, so a failed run leaves no processes behind.
@@ -654,7 +657,10 @@ try {
                 if ($bots.ContainsKey($arg) -and -not $bots[$arg].HasExited) {
                     throw "bot $arg is already running"
                 }
-                if ($bots.ContainsKey($arg)) { $bots[$arg].WaitForExit() }
+                if ($bots.ContainsKey($arg)) {
+                    $bots[$arg].WaitForExit()
+                    $null = $quitBots.Remove($bots[$arg])
+                }
                 $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-RepoPath $BotExe), "127.0.0.1:${Port} $arg")
                 $psi.UseShellExecute = $false
                 $psi.RedirectStandardInput = $true
@@ -677,6 +683,7 @@ try {
             }
             'bot' {
                 $script:bot.StandardInput.WriteLine($arg)
+                if ($arg -ceq 'quit') { $null = $quitBots.Add($script:bot) }
                 if ($arg -cmatch '^expect(?:\s|$)') { $botExpects.Add($arg) }
             }
             'timer-start' {
@@ -784,7 +791,9 @@ try {
                         if ($ready) { break }
                         $script:p.Refresh()
                         if ($script:p.HasExited) { break }
-                        if ($Benchmark -and ($bots.Values | Where-Object HasExited)) { throw 'A bot exited before the expected acknowledgement' }
+                        if ($Benchmark -and ($bots.Values | Where-Object {
+                            $_.HasExited -and ($_.ExitCode -ne 0 -or -not $quitBots.Contains($_))
+                        })) { throw 'A bot exited before the expected acknowledgement' }
                         Start-Sleep -Milliseconds 25
                     } while ($deadline.Elapsed.TotalSeconds -lt [double]$seconds)
                 } else {
@@ -840,6 +849,7 @@ try {
                     $bot.WaitForExit() # drain asynchronous output before dropping the bot
                 }
                 $bots.Clear()
+                $quitBots.Clear()
                 $script:bot = $null
                 Get-NewLines | Out-Null
             }

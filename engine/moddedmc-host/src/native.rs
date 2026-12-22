@@ -113,7 +113,7 @@ fn register_resources(id: &str, resources: crate::mmc_archive::PackageResources)
                 }
             }
             if archive.has_data() || archive.has_assets() {
-                crate::content_pack::add_asset_archive(archive);
+                crate::content_pack::add_asset_archive(id, archive);
             }
         }
     }
