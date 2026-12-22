@@ -5476,7 +5476,7 @@ unsafe extern "C" fn register_fixed_potion_finish(reg: Reg, item: Str) -> i32 {
     code::OK
 }
 
-pub(crate) fn fixed_potion_at_hand_finish(id: u16) -> bool {
+pub fn fixed_potion_at_hand_finish(id: u16) -> bool {
     RUNTIME
         .get()
         .is_some_and(|runtime| runtime.fixed_potion_finish.contains(&id))
