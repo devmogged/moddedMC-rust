@@ -380,24 +380,11 @@ pub(crate) fn lava_air_source(
 fn equipped_air_sources(
     player: moddedmc_api::entities::Entity<'_>,
 ) -> impl Iterator<Item = AirSource> {
-    let tags = crate::TAGS.get();
     (36..=39).filter_map(move |slot| {
-        let tags = tags?;
         let before = player.player_inventory_stack(slot)?;
         let stack = fastnbt::from_bytes::<Compound>(&before).ok()?;
-        let Value::String(id) = stack.get("id")? else {
-            return None;
-        };
-        if !tags.contains("item", "create:pressurized_air_sources", id) {
-            return None;
-        }
-        let parts = compound(stack.get("components"))?;
-        let custom = compound(parts.get(CUSTOM_DATA))?;
-        let capacity = compound(parts.get("minecraft:enchantments"))
-            .map_or(0, |levels| integer(levels.get("create:capacity")));
-        let maximum = capacity_air(capacity);
-        let air = integer(custom.get(AIR_COMPONENT)).min(maximum);
-        (air > 0).then_some(AirSource {
+        let (air, maximum) = pressure(&stack)?;
+        Some(AirSource {
             slot,
             air,
             maximum,
@@ -405,6 +392,31 @@ fn equipped_air_sources(
             stack,
         })
     })
+}
+
+/// Actual positive pressure in a registered source, independent of which actor wears it.
+fn pressure(stack: &Compound) -> Option<(i32, i32)> {
+    let tags = crate::TAGS.get()?;
+    let Value::String(id) = stack.get("id")? else {
+        return None;
+    };
+    if !tags.contains("item", "create:pressurized_air_sources", id) {
+        return None;
+    }
+    let parts = compound(stack.get("components"))?;
+    let custom = compound(parts.get(CUSTOM_DATA))?;
+    let capacity = compound(parts.get("minecraft:enchantments"))
+        .map_or(0, |levels| integer(levels.get("create:capacity")));
+    let maximum = capacity_air(capacity);
+    let air = integer(custom.get(AIR_COMPONENT)).min(maximum);
+    (air > 0).then_some((air, maximum))
+}
+
+pub(crate) fn charged_fire_resistant_source(bytes: &[u8]) -> bool {
+    crate::release_armor::fire_resistant(bytes)
+        && fastnbt::from_bytes::<Compound>(bytes)
+            .ok()
+            .is_some_and(|stack| pressure(&stack).is_some())
 }
 
 /// Prepare a tool's air debit for the same transaction as its gameplay action.

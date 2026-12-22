@@ -143,6 +143,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
 | [moddedmc:archived_cell_transition](#archived-cell-transitions-moddedmcarchived_cell_transition-v1-and-v2) | v1, v2 | `compare_states` |
+| [moddedmc:armor_set_fire_immunity](#armor-set-fire-immunity-moddedmcarmor_set_fire_immunity-v1) | v1 | `qualify` |
 | [moddedmc:armor_stands](#armor-stand-defaults-moddedmcarmor_stands-v1) | v1 | `enable_arms` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |
 | [moddedmc:arrow_recovery](#controlled-arrow-recovery-moddedmcarrow_recovery-v1) | v1 | `step_recoverable_arrow` |
@@ -359,6 +360,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:worldgen_structure_replacements` | v1 | `register` |
 | [moddedmc:worldgen_structure_terrain](#structure-terrain-moddedmcworldgen_structure_terrain-v1) | v1 | `sample`, `ocean_floor`, `floor`, `align_floor` |
 | `moddedmc:worldgen_structures` | v1 | `structures`, `placements`, `spread_candidate`, `ring_chunks`, `structure_start` |
+| [moddedmc:worn_fluid_motion](#worn-fluid-motion-moddedmcworn_fluid_motion-v1) | v1 | `adjust` |
 <!-- interface-index:end -->
 
 The Rust SDK checks the host's size before reading `get_interface` and checks the returned table's size before using its functions. Require interfaces in `Mod::start` to refuse startup with a log line naming the missing interface.
@@ -2568,6 +2570,28 @@ that is true for the main hand. The hand stack has been settled when the
 observer runs. The callback may act on the world or player through the usual
 SDK interfaces. It runs once per successful placement action, using the
 primary position for multi-block items.
+
+### Armor-set fire immunity (`moddedmc:armor_set_fire_immunity` v1)
+
+`worn_armor::require_fire_immunity()?.qualify(registry, head, rule)` registers a
+pure rule scoped to one worn head item. A complete set's current head,
+chest, legs and feet are lent as canonical stack NBT after the native
+equipment lock has been released. No persistent grant is stored: losing
+or emptying a required item immediately restores ordinary fire behavior.
+An admitted rule extends native fire immunity, including ordinary fire and
+lava contact, ignition, and the burning visual. Non-fire damage still follows
+ordinary native damage rules.
+
+### Worn fluid motion (`moddedmc:worn_fluid_motion` v1)
+
+`worn_armor::require_fluid_motion()?.adjust(registry, rule)` receives the real
+worn footwear ID and an immediate fluid frame. Water rules run before travel;
+lava rules run after the native move but before drag. The read-only context
+includes inputs, collisions, pose, flight, eye depth and the previous lava
+floor contact. An accepting rule may alter finite velocity and the pre-water
+ground bit. Other writes are ignored; dry travel and entities without worn
+footwear are not dispatched. Clients that predict custom movement should
+apply the same rule to their local actor.
 
 ### Committed player block mining (`moddedmc:player_block_mining` v1)
 

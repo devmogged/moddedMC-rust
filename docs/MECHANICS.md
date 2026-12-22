@@ -378,9 +378,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Air-powered tool use plays the released Backtank low-pressure and depleted warning cues when its paid durability substitution crosses either threshold.
 - [x] A held Extendo Grip pays for an accepted player block placement or primary mining action with worn pressure or one unit of actual tool wear, preferring the main hand when both hold a Grip and not charging aborted attempts or secondary cells.
 - [ ] The Extendo Grip extends entity targeting and interactions and applies the released extra knockback to eligible player attacks.
-- [ ] A charged Netherite Backtank with Netherite Diving Helmet, qualifying Netherite leggings and boots grants the released immunity until any piece or the usable pressure is gone.
+- [x] A charged Netherite Backtank with Netherite Diving Helmet, qualifying Netherite leggings and boots grants the released immunity until any piece or the usable pressure is gone.
+  The [native case](../tests/scenarios/create-diving-netherite-suit.txt) spends live pressure, restores ordinary damage after loss of qualification or the last pressure, and repeats from cold-saved gear. [Stock Survival](../tests/client/create-diving-suit-travel.txt) verifies real lava protection, HUD and wrong-leggings refusal.
 - [ ] Worn Copper and Netherite Diving Boots reproduce the released sinking, grounded jump and horizontal movement while in water without changing swimming or flying.
-- [ ] The released Netherite diving movement multipliers preserve the lava floor, sprint and jump transitions and distinguish eye-submerged from surface movement.
+- [ ] Worn diving boots prevent a new underwater swim start on the client without imposing heavy movement on an existing swimming pose or flying actor.
+- [x] The released Netherite diving movement multipliers preserve the lava floor, sprint and jump transitions and distinguish eye-submerged from surface movement.
+  [Stock Survival](../tests/client/create-diving-suit-travel.txt) compares the grounded deep and surface jumps, and sprint and walk from the same submerged start.
 - [x] The Cardboard and train-track acquisition advancements use the released material and live tracks tag on the changed item stack, not a later unrelated pickup.
 - [x] Survival crafting consumes the Honey or Chocolate Bucket's contents and leaves one empty iron bucket in that ingredient slot.
   The [stock crafting table](../tests/client/released-fluid-bucket-crafting.txt) returns each bucket in its own slot and preserves the collected buckets across restart. A [vanilla Crafter](../tests/scenarios/released-fluid-bucket-crafting.txt) sends the same paid remainders to its output chest.

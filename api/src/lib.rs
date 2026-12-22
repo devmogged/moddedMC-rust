@@ -113,6 +113,7 @@ pub mod worldgen_piece_chests;
 pub mod worldgen_procedural_structures;
 pub mod worldgen_sampling;
 pub mod worldgen_structure_replacements;
+pub mod worn_armor;
 
 use std::{
     collections::HashMap,

@@ -1,0 +1,96 @@
+# Four released Netherite suit pieces prevent natural lava ignition while
+# the worn chest source still pays air, not just when a potion is active.
+mods target/mods/create.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 28 ^Test passed$ && execute if loaded 1029 201 1029
+cmd fill 1025 200 1025 1036 200 1036 minecraft:glass
+cmd fill 1025 201 1025 1036 205 1036 minecraft:air
+cmd fill 1026 200 1026 1032 205 1032 minecraft:glass hollow
+cmd fill 1027 201 1027 1031 203 1031 minecraft:lava
+botstart suite_diver
+await 20 joined as suite_diver
+bot physics manual
+cmd gamemode survival suite_diver
+cmd tp suite_diver 1034.5 201 1030.5
+await 15 \[bot\] teleported to .*1034\.5.*1030\.5
+cmd item replace entity suite_diver armor.head with create:netherite_diving_helmet
+cmd item replace entity suite_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":8,SuitMark:81}]
+cmd item replace entity suite_diver armor.legs with minecraft:netherite_leggings
+cmd item replace entity suite_diver armor.feet with create:netherite_diving_boots
+await-cmd 8 \bsuit_fully_worn$ && execute if data entity suite_diver equipment.head{id:"create:netherite_diving_helmet"} if data entity suite_diver equipment.chest{id:"create:netherite_backtank"} if data entity suite_diver equipment.legs{id:"minecraft:netherite_leggings"} if data entity suite_diver equipment.feet{id:"create:netherite_diving_boots"} run say suit_fully_worn
+cmd tick freeze
+await 8 The game is frozen
+cmd tp suite_diver 1029.5 201 1029.5
+await 15 \[bot\] teleported to .*1029\.5.*1029\.5
+cmd tick step 40
+wait 2.3
+await-cmd 8 \bsuit_real_lava_debit$ && execute if data entity suite_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":6,SuitMark:81} run say suit_real_lava_debit
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity suite_diver Health
+await-cmd 8 data: (?:0|-\d+)s$ && data get entity suite_diver Fire
+
+# Broken gear must not be masked by remaining pressure in the worn chest.
+# Fire is physically admitted again, while the source still pays.
+cmd item replace entity suite_diver armor.legs with minecraft:diamond_leggings
+cmd tick step 20
+wait 1.3
+await-cmd 8 \bsuit_wrong_gear_burns$ && execute if entity @a[name=suite_diver] unless entity @a[name=suite_diver,nbt={Health:20.0f}] if data entity suite_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":5,SuitMark:81} run say suit_wrong_gear_burns
+await-cmd 8 data: [1-9][0-9]+s$ && data get entity suite_diver Fire
+
+# Heal away from lava before admitting a new burn with all four valid types.
+cmd setblock 1034 201 1030 minecraft:water
+cmd tp suite_diver 1034.5 201 1030.5
+await 15 \[bot\] teleported to .*1034\.5.*1030\.5
+cmd effect give suite_diver minecraft:instant_health 1 5 true
+cmd tick step 20
+wait 1.3
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity suite_diver Health
+# Spend the final real unit: the now-complete suit must stop protecting.
+cmd item replace entity suite_diver armor.legs with minecraft:netherite_leggings
+cmd item replace entity suite_diver armor.feet with minecraft:netherite_boots
+cmd item replace entity suite_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":1,SuitMark:82}]
+cmd tp suite_diver 1029.5 201 1029.5
+await 15 \[bot\] teleported to .*1029\.5.*1029\.5
+cmd tick step 40
+wait 2.3
+await-cmd 8 \bsuit_empty_tank_burns$ && execute if entity @a[name=suite_diver] unless entity @a[name=suite_diver,nbt={Health:20.0f}] if data entity suite_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":0,SuitMark:82} run say suit_empty_tank_burns
+await-cmd 8 data: [1-9][0-9]+s$ && data get entity suite_diver Fire
+
+# Fresh full health and charged complete armor do not veto non-fire harm.
+cmd tp suite_diver 1034.5 201 1030.5
+await 15 \[bot\] teleported to .*1034\.5.*1030\.5
+cmd effect give suite_diver minecraft:instant_health 1 5 true
+cmd item replace entity suite_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":8,SuitMark:83}]
+cmd tick step 20
+wait 1.3
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity suite_diver Health
+cmd damage suite_diver 4 minecraft:generic
+await-cmd 8 \bsuit_non_fire_hurt$ && execute if entity @a[name=suite_diver] unless entity @a[name=suite_diver,nbt={Health:20.0f}] run say suit_non_fire_hurt
+
+# Saving ordinary worn equipment, not a sticky grant, is sufficient.
+cmd effect give suite_diver minecraft:instant_health 1 5 true
+cmd tick step 20
+wait 1.3
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity suite_diver Health
+cmd item replace entity suite_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":8,SuitMark:84}]
+bot quit
+stop
+
+start
+botstart suite_diver
+await 20 joined as suite_diver
+bot physics manual
+cmd tick freeze
+await 8 The game is frozen
+cmd tp suite_diver 1029.5 201 1029.5
+await 15 \[bot\] teleported to .*1029\.5.*1029\.5
+cmd tick step 40
+wait 2.3
+await-cmd 8 \bsuit_cold_pressure_paid$ && execute if data entity suite_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":6,SuitMark:84} run say suit_cold_pressure_paid
+await-cmd 8 data: 20(?:\.0)?f$ && data get entity suite_diver Health
+await-cmd 8 data: (?:0|-\d+)s$ && data get entity suite_diver Fire
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

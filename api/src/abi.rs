@@ -10595,6 +10595,63 @@ pub struct PlayerDamageV1 {
     pub on_pre_damage_with_source: unsafe extern "C" fn(Reg, PlayerPreDamageWithSourceFn) -> i32,
 }
 
+pub const WORN_FLUID_MOTION: &str = "moddedmc:worn_fluid_motion";
+
+pub const WORN_FLUID_WATER_BEFORE_TRAVEL: u32 = 0;
+pub const WORN_FLUID_LAVA_AFTER_MOVE: u32 = 1;
+pub const WORN_FLUID_GROUND: u32 = 1 << 0;
+pub const WORN_FLUID_VERTICAL_COLLISION: u32 = 1 << 1;
+pub const WORN_FLUID_JUMP: u32 = 1 << 2;
+pub const WORN_FLUID_CROUCH: u32 = 1 << 3;
+pub const WORN_FLUID_SPRINT: u32 = 1 << 4;
+pub const WORN_FLUID_SWIMMING: u32 = 1 << 5;
+pub const WORN_FLUID_FLYING: u32 = 1 << 6;
+pub const WORN_FLUID_EYES_IN_LAVA: u32 = 1 << 7;
+pub const WORN_FLUID_PREVIOUS_LAVA_FLOOR: u32 = 1 << 8;
+
+/// Real feet equipment travel snapshot; only velocity and the pre-water ground bit are writable.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WornFluidFrame {
+    pub phase: u32,
+    pub flags: u32,
+    pub velocity: [f64; 3],
+    pub strafe: f64,
+    pub forward: f64,
+}
+
+pub type WornFluidMotionFn = unsafe extern "C" fn(Str, *mut WornFluidFrame) -> bool;
+
+/// Optional phase-specific movement correction for currently worn footwear.
+#[repr(C)]
+pub struct WornFluidMotionV1 {
+    pub size: usize,
+    /// Borrow the worn footwear identifier and native frame; false leaves it untouched.
+    pub adjust: unsafe extern "C" fn(Reg, WornFluidMotionFn) -> i32,
+}
+
+pub const ARMOR_SET_FIRE_IMMUNITY: &str = "moddedmc:armor_set_fire_immunity";
+
+/// Canonical, read-only stack NBT for the four actually worn armor slots.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WornArmorSet {
+    pub head: Str,
+    pub chest: Str,
+    pub legs: Str,
+    pub feet: Str,
+}
+
+pub type ArmorSetFireImmunityFn = unsafe extern "C" fn(WornArmorSet) -> bool;
+
+/// A complete armor set can opt in to native fire immunity while its parts qualify.
+#[repr(C)]
+pub struct ArmorSetFireImmunityV1 {
+    pub size: usize,
+    /// Scope this read-only offer to the given worn head item's registry ID.
+    pub qualify: unsafe extern "C" fn(Reg, Str, ArmorSetFireImmunityFn) -> i32,
+}
+
 pub const LIVING_KNOCKBACK: &str = "moddedmc:living_knockback";
 
 /// Borrowed world, living victim, optional credited attacker, original and current strength.
