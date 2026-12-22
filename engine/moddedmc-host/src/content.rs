@@ -1611,10 +1611,11 @@ unsafe extern "C" fn in_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
 }
 
 unsafe extern "C" fn in_seeded_biome(raw: WorldRef, pos: Pos, biomes: Str) -> i32 {
-    // SAFETY: the world and selector are borrowed for this call.
+    // SAFETY: the world handle is borrowed for the duration of this callback.
     let Some(world) = (unsafe { world(raw) }) else {
         return -1;
     };
+    // SAFETY: the caller supplies a valid borrowed UTF-8 selector for this call; it is not retained.
     let biomes = unsafe { biomes.str() };
     world
         .get_biome_if_loaded(&block_pos(pos))
