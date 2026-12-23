@@ -1639,11 +1639,7 @@ public final class Testkit implements FabricClientGameTest {
         return ctx.computeOnClient(mc -> {
             ItemStack stack;
             if (menu) {
-                if (!(mc.screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen)
-                        || menuSlot >= screen.getMenu().slots.size()) {
-                    throw fail("ASSERTION", "Expected an active menu with slot " + menuSlot);
-                }
-                stack = screen.getMenu().getSlot(menuSlot).getItem();
+                stack = slot(container(mc), menuSlot).getItem();
             } else {
                 stack = switch (slot) {
                     case "hand" -> mc.player.getMainHandItem();
