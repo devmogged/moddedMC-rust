@@ -123,18 +123,19 @@ pub fn roar(world: World<'_>, boss: Entity<'_>) {
     roof.x += dx - 10;
     roof.z += dz - 10;
     roof.y += 2;
-    let mut below = None;
+    // The original also emits below the vertical limit when the chosen
+    // column has no ceiling. An unavailable column never becomes a spawn.
     for _ in 0..98 {
-        match world.block_solid(roof) {
-            Some(true) => {
-                below = Some([roof.x, roof.y - 1, roof.z]);
-                break;
-            }
-            Some(false) => roof.y += 1,
-            None => break,
+        if world.block_solid(roof) != Some(false) {
+            break;
         }
+        roof.y += 1;
     }
-    let Some(below) = below else { return };
+    roof.y -= 1;
+    if world.block_state(roof).is_none() {
+        return;
+    }
+    let below = [roof.x, roof.y, roof.z];
     let (Some(x), Some(z), Some(speed), Some(variation), Some(scale)) = (
         world.random_float(),
         world.random_float(),
