@@ -14,6 +14,7 @@ const PORTABLE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, place_portable
 const FURNACE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, refill_furnace);
 const CART_CLICK_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, move_coupled_cart);
 const CART_PAIR_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mounted_pair);
+const PORTABLE_FAMILY_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, register_portable_family);
 
 /// A real player clicked a native cart with one of the owner's tools.
 pub struct CartClick<'a> {
@@ -349,6 +350,40 @@ impl Minecarts {
         PORTABLE
             .set(planner)
             .map_err(|_| RegistrationError::DuplicateId)
+    }
+
+    /// Register one shape planner for a portable body regardless of its native chassis.
+    /// Returns false on older hosts; in that case callers can register a rideable item.
+    pub fn register_portable_family(
+        self,
+        registry: &mut Registry<'_>,
+        wrench: &str,
+        rideable: &str,
+        chest: &str,
+        furnace: &str,
+        planner: PortablePlanner,
+    ) -> Result<bool, RegistrationError> {
+        let Some(api) = self.0.upto(PORTABLE_FAMILY_OFFSET) else {
+            return Ok(false);
+        };
+        if PORTABLE.get().is_some() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: this checked suffix exists; all IDs are borrowed for registration only.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_portable_family).read())(
+                registry.reg,
+                wrench.into(),
+                rideable.into(),
+                chest.into(),
+                furnace.into(),
+                dispatch_portable,
+            )
+        })?;
+        PORTABLE
+            .set(planner)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        Ok(true)
     }
 
     /// Request placement from the portable item's active ordinary on-block callback. The

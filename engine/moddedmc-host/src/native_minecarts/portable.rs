@@ -1,4 +1,4 @@
-//! Pack a marked, ordinary empty rideable carrier; never accept native entity NBT from an item.
+//! Pack a marked native carrier; never accept native entity NBT from an item.
 use super::{ASCENDING_RAIL_HEIGHT, FLAT_RAIL_HEIGHT, cargo};
 use crate::{
     content, lock,
@@ -38,9 +38,31 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub(super) struct Registration {
     wrench: String,
-    item: String,
+    items: [Option<String>; 3],
     planner: abi::NativeCartPortableFn,
 }
+
+const CHASSIS: [MinecartType; 3] = [
+    MinecartType::Rideable,
+    MinecartType::Chest,
+    MinecartType::Furnace,
+];
+
+impl Registration {
+    fn item(&self, chassis: MinecartType) -> Option<&str> {
+        let index = CHASSIS.iter().position(|kind| *kind == chassis)?;
+        self.items[index].as_deref()
+    }
+
+    fn chassis(&self, item: &str) -> Option<MinecartType> {
+        let index = self
+            .items
+            .iter()
+            .position(|id| id.as_deref() == Some(item))?;
+        Some(CHASSIS[index])
+    }
+}
+
 pub(super) unsafe extern "C" fn stage(
     reg: abi::Reg,
     wrench: Str,
@@ -49,13 +71,46 @@ pub(super) unsafe extern "C" fn stage(
 ) -> i32 {
     // SAFETY: all arguments are borrowed during module registration.
     let (s, wrench, item) = unsafe { (native::staging(reg), wrench.str(), item.str()) };
+    stage_items(s, wrench, [Some(item), None, None], planner)
+}
+
+pub(super) unsafe extern "C" fn stage_family(
+    reg: abi::Reg,
+    wrench: Str,
+    rideable: Str,
+    chest: Str,
+    furnace: Str,
+    planner: abi::NativeCartPortableFn,
+) -> i32 {
+    // SAFETY: all arguments are borrowed during module registration.
+    let (s, wrench, items) = unsafe {
+        (
+            native::staging(reg),
+            wrench.str(),
+            [rideable, chest, furnace].map(|id| Some(id.str())),
+        )
+    };
+    stage_items(s, wrench, items, planner)
+}
+
+fn stage_items(
+    s: &mut crate::Staging<'_>,
+    wrench: &str,
+    items: [Option<&str>; 3],
+    planner: abi::NativeCartPortableFn,
+) -> i32 {
     let Some(owner) = &mut s.native_cart_cargo else {
         return code::INVALID_DEFINITION;
     };
-    if [wrench, item].iter().any(|id| {
-        id.split_once(':').is_none_or(|(ns, _)| ns != owner.name)
-            || !s.content_item_index.contains_key(*id)
-    }) || wrench == item
+    if std::iter::once(wrench)
+        .chain(items.into_iter().flatten())
+        .any(|id| {
+            id.split_once(':').is_none_or(|(ns, _)| ns != owner.name)
+                || !s.content_item_index.contains_key(id)
+        })
+        || items.iter().enumerate().any(|(index, &item)| {
+            item.is_some_and(|id| id == wrench || items[..index].contains(&item))
+        })
     {
         return code::INVALID_DEFINITION;
     }
@@ -64,7 +119,7 @@ pub(super) unsafe extern "C" fn stage(
     }
     owner.portable = Some(Registration {
         wrench: wrench.to_owned(),
-        item: item.to_owned(),
+        items: items.map(|item| item.map(str::to_owned)),
         planner,
     });
     code::OK
@@ -190,8 +245,11 @@ pub(super) fn pickup(player: &Arc<Player>, cart: &AbstractMinecart, hand: Hand) 
         return false;
     };
     let world = player.world();
+    let chassis = cart.minecart_type();
+    let Some(item_id) = reg.item(chassis) else {
+        return true;
+    };
     if found.next().is_some()
-        || cart.minecart_type() != MinecartType::Rideable
         || !data
             .get_compound(&owner.marker)
             .is_some_and(|m| cargo::marker_valid(m, actor, &world))
@@ -224,7 +282,7 @@ pub(super) fn pickup(player: &Arc<Player>, cart: &AbstractMinecart, hand: Hand) 
             actor.block_pos.load(),
             None,
         )?;
-        let mut item = ItemStack::new(1, Item::from_registry_key(&reg.item)?);
+        let mut item = ItemStack::new(1, Item::from_registry_key(item_id)?);
         let mut custom = NbtCompound::new();
         custom.put(
             "moddedmc:data",
@@ -254,10 +312,11 @@ fn restore(player: &Player) -> Option<()> {
     let slot = hands.held_slot();
     let held = player.inventory().get_stack(slot);
     let owners = cargo::OWNERS.snapshot()?;
-    let owner = owners.iter().find(|o| {
-        o.portable
-            .as_ref()
-            .is_some_and(|r| r.item == held.item.registry_key)
+    let (owner, chassis) = owners.iter().find_map(|owner| {
+        Some((
+            owner,
+            owner.portable.as_ref()?.chassis(held.item.registry_key)?,
+        ))
     })?;
     let payload = held
         .get_data_component::<CustomDataImpl>()?
@@ -295,7 +354,7 @@ fn restore(player: &Player) -> Option<()> {
             f64::from(position.0.y) + offset,
             f64::from(position.0.z) + 0.5,
         ),
-        MinecartType::Rideable,
+        chassis,
         ItemStack::EMPTY,
         None,
     );

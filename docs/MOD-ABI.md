@@ -283,7 +283,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7 | `deposit_linked_carried_catalogue_bucket` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
@@ -4474,6 +4474,15 @@ the stored load and the actual player's cardinal facing. Ordinary Survival
 placement spends one and Creative placement retains the stack. A valid
 already-occupied rail is not by itself a refusal. This is not an arbitrary
 entity transport or a Java contraption-NBT import format.
+
+`register_portable_family` extends the same planner to distinct rideable, chest,
+and furnace items. On an older Host the SDK returns `Ok(false)` so a module may
+fall back to its rideable registration. The carrier type comes from the actual
+native cart at pickup and the registered item ID at placement, not from the
+module's portable bytes. A plain Chest Minecart's own contents are emitted at
+its old position in the same transfer; it places an empty new native chest.
+A Furnace Minecart places a fresh unlit chassis. Mounted storage inside the
+planner's body remains separate from those native chassis states.
 
 ## Native actor identity (`moddedmc:native_actor_identity` v1)
 

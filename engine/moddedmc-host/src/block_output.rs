@@ -428,7 +428,7 @@ pub fn native_block_drops(
     plan_ground_items(world, count, items)
 }
 
-fn plan_ground_items(
+pub fn plan_ground_items(
     world: &World,
     count: usize,
     items: impl Iterator<Item = Option<(Vector3<f64>, ItemStack)>>,

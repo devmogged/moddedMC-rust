@@ -1,4 +1,4 @@
-//! Create's ordinary Minecart Contraption item. Only the Host spends the
+//! Create's three Minecart Contraption items. Only the Host spends the
 //! real Wrench interaction or the held stack; this planner transforms the
 //! already-funded body between its two mutually exclusive representations.
 use std::sync::LazyLock;
@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{Blocks, Load, MAX_ASSEMBLY_DATA_BYTES, Mode, MountedArchive, SAVE};
 
-pub(crate) const ITEM: &str = "create:minecart_contraption";
+const RIDEABLE: &str = "create:minecart_contraption";
+const CHEST: &str = "create:chest_minecart_contraption";
+const FURNACE: &str = "create:furnace_minecart_contraption";
 const BODY_TYPE: &str = "create:mounted";
 const HEADINGS: [&str; 4] = ["NORTH", "WEST", "SOUTH", "EAST"];
 
@@ -58,10 +60,15 @@ pub(crate) fn register(
 ) -> Result<(), moddedmc_api::RegistrationError> {
     if let Some((_, rails, _)) = SAVE.get()
         && rails.require_portable().is_ok()
+        && !rails.register_portable_family(reg, crate::WRENCH, RIDEABLE, CHEST, FURNACE, plan)?
     {
-        rails.register_portable(reg, crate::WRENCH, ITEM, plan)?;
+        rails.register_portable(reg, crate::WRENCH, RIDEABLE, plan)?;
     }
     Ok(())
+}
+
+pub(crate) fn is_portable(item: &str) -> bool {
+    matches!(item, RIDEABLE | CHEST | FURNACE)
 }
 
 fn plan(ctx: PortableCart<'_>) -> Option<PortablePlan> {
