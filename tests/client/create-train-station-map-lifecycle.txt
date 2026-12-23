@@ -136,7 +136,7 @@ cmd station 5 151 1
 expect Connected .* Assembling$
 client-step 8 use {"ticks":1}
 client read_screen
-client assert_result {"pointer":"/title","equals":"Door Control"}
+client assert_result {"pointer":"/title","equals":"Train Assembly"}
 client-step 8 screen_click {"label":"Leave assembly mode"}
 cmd execute if block 5 151 2 minecraft:air if data entity TestClient Inventory[{Slot:2b,id:"create:andesite_casing",count:3,components:{"minecraft:custom_data":{StationMaterial:8}}}]
 expect ^Test passed$
