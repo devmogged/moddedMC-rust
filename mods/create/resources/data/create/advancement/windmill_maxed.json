@@ -9,7 +9,7 @@
     "description": {
       "color": "#DBA213",
       "translate": "advancement.create.windmill_maxed.desc",
-      "fallback": "Assemble a windmill with at least 128 sail blocks."
+      "fallback": "Assemble a windmill of maximum strength"
     },
     "frame": "goal",
     "icon": {

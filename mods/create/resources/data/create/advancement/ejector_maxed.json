@@ -9,7 +9,7 @@
     "description": {
       "color": "#DBA213",
       "translate": "advancement.create.ejector_maxed.desc",
-      "fallback": "Travel more than 30 blocks in one Weighted Ejector launch."
+      "fallback": "Get launched more than 30 blocks by a Weighted Ejector"
     },
     "frame": "goal",
     "icon": {

@@ -9,7 +9,7 @@
     "description": {
       "color": "#DBA213",
       "translate": "advancement.create.cart_pickup.desc",
-      "fallback": "Wrench up a minecart contraption of more than 200 blocks."
+      "fallback": "Pick up a Minecart Contraption with at least 200 attached blocks"
     },
     "frame": "goal",
     "icon": {
