@@ -31,9 +31,27 @@ cmd gamerule minecraft:spawn_mobs true
 await-cmd 35 Test passed && execute if entity @e[type=alexscaves:lanternfish]
 await-cmd 35 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:sea_pig,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63]
 await-cmd 35 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:tripodfish,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63]
+# A released population can fill before one rare Gossamer roll. After seeing
+# the common species, allow another real turnover only within this same pool.
+# The other vanilla-category fish remain intact, and no test changes weights.
+cmd execute unless entity @e[type=alexscaves:gossamer_worm] run kill @e[type=alexscaves:sea_pig,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63]
+wait 3
+cmd execute unless entity @e[type=alexscaves:gossamer_worm] run kill @e[type=alexscaves:sea_pig,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63]
+wait 3
+cmd execute unless entity @e[type=alexscaves:gossamer_worm] run kill @e[type=alexscaves:sea_pig,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63]
+wait 3
+cmd execute unless entity @e[type=alexscaves:gossamer_worm] run kill @e[type=alexscaves:sea_pig,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63]
 await-cmd 35 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:gossamer_worm,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63]
+cmd tag @e[type=alexscaves:gossamer_worm,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add wild_gossamer
 cmd gamerule minecraft:spawn_mobs false
 cmd tick rate 20
 reject-log (?i)panicked|\[bot\] error
 bot quit
+stop
+
+# The old naturally spawned actor, not a new birth, is loaded from disk.
+start
+await-cmd 45 ^Test passed$ && execute if loaded 3424 -36 2400
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gossamer_worm,tag=wild_gossamer]
+reject-log (?i)panicked|failed to register
 stop

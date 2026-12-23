@@ -30,8 +30,8 @@ use pumpkin_core::{
     world::{
         World, install_structure_entity_loader,
         natural_spawner::{
-            EmbedderSpawn, EmbedderSpawns, FIRST_EMBEDDER_SPAWN_CATEGORY, MAX_SPAWN_CATEGORIES,
-            install_embedder_spawn_categories, install_embedder_spawns,
+            EmbedderSpawn, EmbedderSpawnPackLimits, EmbedderSpawns, FIRST_EMBEDDER_SPAWN_CATEGORY,
+            MAX_SPAWN_CATEGORIES, install_embedder_spawn_categories, install_embedder_spawns,
             install_embedder_structure_spawns, pool,
         },
     },
@@ -3685,6 +3685,7 @@ struct NaturalSpawn {
     structure: bool,
     category: &'static MobCategory,
     pending_category: Option<PendingSpawnCategory>,
+    pack_limits: Option<abi::NamedSpawnPackLimits>,
     weight: i32,
     min_count: i32,
     max_count: i32,
@@ -4245,10 +4246,11 @@ unsafe extern "C" fn add_named_spawn(
     reg: Reg,
     def: *const abi::SpawnDefinition,
     policy: abi::NamedSpawnCategoryPolicy,
+    pack_limits: abi::NamedSpawnPackLimits,
     check: abi::SpawnCheckFn,
 ) -> i32 {
     // SAFETY: this call borrows the registration and spawn definition.
-    unsafe { stage_spawn(reg, def, check, false, Some(policy)) }
+    unsafe { stage_spawn(reg, def, check, false, Some((policy, pack_limits))) }
 }
 
 fn pending_population(
@@ -4306,7 +4308,7 @@ unsafe fn stage_spawn(
     def: *const abi::SpawnDefinition,
     check: abi::SpawnCheckFn,
     structure: bool,
-    named: Option<abi::NamedSpawnCategoryPolicy>,
+    named: Option<(abi::NamedSpawnCategoryPolicy, abi::NamedSpawnPackLimits)>,
 ) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
     let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
@@ -4314,16 +4316,19 @@ unsafe fn stage_spawn(
     };
     // SAFETY: the strings belong to the live definition.
     let (kind, scope, category) = unsafe { (def.kind.str(), def.biomes.str(), def.category.str()) };
-    let (category, pending_category) = if let Some(policy) = named {
+    let (category, pending_category, pack_limits) = if let Some((policy, pack_limits)) = named {
+        if !(1..=64).contains(&pack_limits.max_cluster_size) {
+            return code::INVALID_DEFINITION;
+        }
         let Some(pending) = pending_population(staging, kind, category, policy) else {
             return code::INVALID_DEFINITION;
         };
-        (&MobCategory::MISC, Some(pending))
+        (&MobCategory::MISC, Some(pending), Some(pack_limits))
     } else {
         let Some(category) = spawn_category(category) else {
             return code::INVALID_DEFINITION;
         };
-        (category, None)
+        (category, None, None)
     };
     let location = match def.location {
         abi::spawn_location::UNRESTRICTED => SpawnLocation::Unrestricted,
@@ -4341,10 +4346,9 @@ unsafe fn stage_spawn(
         || def.min_count < 1
         || def.max_count < def.min_count
         || !valid_biomes(scope)
-        || mob
-            .spawns
-            .iter()
-            .any(|prior| prior.pending_category != pending_category)
+        || mob.spawns.iter().any(|prior| {
+            prior.pending_category != pending_category || prior.pack_limits != pack_limits
+        })
     {
         return code::INVALID_DEFINITION;
     }
@@ -4353,6 +4357,7 @@ unsafe fn stage_spawn(
         structure,
         category,
         pending_category,
+        pack_limits,
         weight: def.weight,
         min_count: def.min_count,
         max_count: def.max_count,
@@ -4797,6 +4802,10 @@ fn spawn_pool_entries(pool: SpawnPool, category: &'static MobCategory) -> Arc<[E
                 max_count,
                 carrier_rules: spawn.carrier_rules,
                 default_ground_placement: spawn.default_ground_placement,
+                pack_limits: spawn.pack_limits.map(|limits| EmbedderSpawnPackLimits {
+                    max_cluster_size: limits.max_cluster_size,
+                    use_carrier_group_stop: limits.use_carrier_group_stop,
+                }),
             })
         })
         .collect::<Vec<_>>();

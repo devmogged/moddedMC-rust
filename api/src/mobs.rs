@@ -2221,6 +2221,8 @@ pub struct Spawn<'a, Category = SpawnCategory> {
     pub carrier_rules: bool,
 }
 
+pub use abi::NamedSpawnPackLimits;
+
 /// An owned namespace's distinct native spawn population, with no carrier cap substitution.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct NamedSpawnCategory<'a> {
@@ -2253,6 +2255,7 @@ impl NamedNaturalSpawns {
         self,
         reg: &mut Registry<'_>,
         spawn: &Spawn<'_, NamedSpawnCategory<'_>>,
+        pack: NamedSpawnPackLimits,
         rule: SpawnRule,
     ) -> Result<(), RegistrationError> {
         let _ = SPAWN_RULE.set(rule);
@@ -2266,7 +2269,13 @@ impl NamedNaturalSpawns {
         };
         // SAFETY: all fields are size checked and the registration and strings are borrowed.
         RegistrationError::from_code(unsafe {
-            ((&raw const (*self.0.ptr).add).read())(reg.reg, &raw const def, policy, spawn_rule)
+            ((&raw const (*self.0.ptr).add).read())(
+                reg.reg,
+                &raw const def,
+                policy,
+                pack,
+                spawn_rule,
+            )
         })
     }
 }

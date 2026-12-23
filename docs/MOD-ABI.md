@@ -1585,15 +1585,19 @@ the effective value when a recipe needs it.
 Use `mobs::require_named_natural_spawns()` for a released mod category such as
 `alexscaves:deep_sea_creature`. The `moddedmc:named_natural_spawns` V1 table adds a
 biome entry and an associated startup category policy together. The C ABI
-`add(reg, definition, policy, check)` takes the same `SpawnDefinition` spawn
+`add(reg, definition, policy, pack_limits, check)` takes the same `SpawnDefinition` spawn
 placement, weight and group count as the vanilla-category form, but its
 `category` string is an owned namespaced identifier. `NamedSpawnCategoryPolicy`
 gives an independent cap before eligible chunk scaling, the despawn distance,
-and native friendly/persistent scheduler flags. The SDK takes
+and native friendly/persistent scheduler flags. `NamedSpawnPackLimits` sets the
+logical class's positive cluster cap (at most 64) and whether to apply the
+carrier's additional native school stop. It is independent of the biome's
+randomized group count and remains fixed when a local spawn config changes
+the weight or group-size range. The SDK takes
 `Spawn<'_, NamedSpawnCategory<'_>>`; ordinary `Spawn<'_>` callers do not change.
 
 All entries of one mob using a named category must use the same named category
-and policy; the same name across different mobs shares a single cap. Conflicting
+policy and pack limits; the same name across different mobs shares a single cap. Conflicting
 settings, another namespace, unknown mob types or exhausted category ids are
 rejected during staging. The Host admits up to 56 additional categories
 (positive cap at most 10,000, distance 1–1,024). A failed mod registration

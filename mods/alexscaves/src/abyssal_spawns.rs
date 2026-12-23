@@ -8,7 +8,8 @@ use moddedmc_api::{
     entities::Entity,
     equipment::SpawnRandom,
     mobs::{
-        self, MobsExtension, NamedSpawnCategory, Spawn, SpawnCategory, SpawnCheck, SpawnLocation,
+        self, MobsExtension, NamedSpawnCategory, NamedSpawnPackLimits, Spawn, SpawnCategory,
+        SpawnCheck, SpawnLocation,
     },
     tags,
 };
@@ -98,7 +99,13 @@ pub(crate) fn register(
     let pool =
         mobs::require_named_natural_spawns().map_err(|_| RegistrationError::InvalidDefinition)?;
     for entry in &MARINE_POOL {
-        pool.add(reg, entry, rule)?;
+        // The release classes independently declare 2/4/1 as the cluster cap
+        // and never stop a selected group using the carrier's school heuristic.
+        let limits = NamedSpawnPackLimits {
+            max_cluster_size: entry.max_count,
+            use_carrier_group_stop: false,
+        };
+        pool.add(reg, entry, limits, rule)?;
     }
     mobs.on_spawn_context(reg, TRIPODFISH, seafloor_birth)?;
     mobs.on_spawn_context(reg, SEA_PIG, seafloor_birth)?;

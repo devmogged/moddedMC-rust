@@ -10614,6 +10614,14 @@ pub struct NamedSpawnCategoryPolicy {
     pub persistent: bool,
 }
 
+/// Stopping rules from the logical mob class, not the biome's random group-size range.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct NamedSpawnPackLimits {
+    pub max_cluster_size: i32,
+    pub use_carrier_group_stop: bool,
+}
+
 #[repr(C)]
 pub struct NamedNaturalSpawnsV1 {
     pub size: usize,
@@ -10622,6 +10630,7 @@ pub struct NamedNaturalSpawnsV1 {
         Reg,
         *const SpawnDefinition,
         NamedSpawnCategoryPolicy,
+        NamedSpawnPackLimits,
         SpawnCheckFn,
     ) -> i32,
 }
