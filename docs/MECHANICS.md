@@ -1114,7 +1114,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - The existing landing scenario samples rebound for a pig and an item. The separate Java rebound override still needs checks for sneaking and exact velocity.
 - [ ] Thatch 4.1-490 landing and overlap parity
   - The [release override](../tests/fixtures/port-import/quark-landings.json) reads the Thatch module's damage multiplier. Earlier native fixtures cover [default](../tests/scenarios/quark-thatch-landing.txt), [zero](../tests/scenarios/quark-thatch-landing-0.txt), [one](../tests/scenarios/quark-thatch-landing-1.txt), [disabled](../tests/scenarios/quark-thatch-disabled.txt) and [overlap](../tests/scenarios/quark-thatch-overlap.txt). They do not cover new 4.1-490 gameplay.
-- [ ] Scaffolding replacement and returned item
+- [x] Scaffolding replacement and returned item
   - The [release field](../tests/fixtures/port-import/quark-scaffold-settings/settings-rules.json) defaults to one bounce. The right-click handler reaches it through two private endpoint helpers. Native replacement still needs permission checks, an atomic held-item debit and displaced-scaffold return, plus sneak, tag and bounded-search controls.
 - [ ] Quark's optional Lock Rotation key also adjusts the native state selected when a block replaces a scaffold.
 - [ ] Remaining default modules (#2092)
