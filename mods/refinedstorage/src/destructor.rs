@@ -2,18 +2,20 @@
 //! strategies. It breaks the block it faces into the network with a diamond pickaxe
 //! enchanted by its upgrade, and with item pickup on, inserts the item entities there.
 
-use super::{Runtime, network_accepts, network_insert};
+use super::{Runtime, waiting_tasks};
 use crate::{
     fluid_storage::{self, BUCKET, Record, Resource},
+    item_exchange::ExternalSlots,
     network::{self, Network},
     settings::{self, Compound, Settings},
     stack::Stack,
-    storage_policy::Redstone,
+    storage_policy::{self, Redstone},
+    transfer::{self, Endpoint, Provider},
 };
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
-    content::World,
+    content::{UNLOADED_STATE, World},
     entities::{ENTITY_ALIVE, ENTITY_ITEM},
     multi_entity_cas::Participant,
 };
@@ -463,6 +465,141 @@ fn drain_source(
     true
 }
 
+/// Current Root Storage output routes. Simulating a single harvested stack
+/// and settling each drop use the same sided restrictions and priority.
+struct DropDestinations<'a> {
+    api: Runtime,
+    world: World<'a>,
+    net: &'a Network,
+    digital: Vec<storage_policy::Target>,
+    external: Vec<(Endpoint, transfer::External)>,
+}
+
+impl<'a> DropDestinations<'a> {
+    fn new(api: Runtime, world: World<'a>, net: &'a Network) -> Option<Self> {
+        Some(Self {
+            api,
+            world,
+            net,
+            digital: storage_policy::targets(api, world, net, true)?,
+            external: transfer::external_connections(world, net),
+        })
+    }
+
+    fn accepts(&self, items: &[Stack]) -> bool {
+        if let [item] = items {
+            return self.offer(item, item.count, true).0 == item.count;
+        }
+        // The existing digital simulator composes all drops against each
+        // other's capacities. Don't independently simulate several offers
+        // against the same native slot and promise space for them all.
+        let mut left: Vec<_> = items.iter().map(|item| item.count).collect();
+        for target in &self.digital {
+            if let Some(accepted) = target.simulate_insert(self.world, items, &left) {
+                for (left, moved) in left.iter_mut().zip(accepted) {
+                    *left -= moved;
+                }
+            }
+        }
+        left.iter().all(|&left| left == 0)
+    }
+
+    fn offer(&self, item: &Stack, amount: u32, simulate: bool) -> (u32, u32) {
+        let mut remaining = amount;
+        let mut stored = 0;
+        let mut used = std::collections::HashSet::new();
+        for provider in transfer::providers(&self.external, &self.digital, true) {
+            if remaining == 0 {
+                break;
+            }
+            let (paid, retained) = match provider {
+                Provider::Physical(at, policy) if policy.can_insert && policy.allows(item) => {
+                    if used.contains(&at.pos) {
+                        continue;
+                    }
+                    let moved =
+                        native_drop_offer(self.api, self.world, at, item, remaining, simulate)
+                            .unwrap_or(0);
+                    if moved > 0 {
+                        used.insert(at.pos);
+                    }
+                    (moved, moved)
+                }
+                Provider::Digital(target) => {
+                    let move_ = if simulate {
+                        target
+                            .prepare_move(self.world, item, remaining, true)
+                            .map(|(_, _, moved)| moved)
+                            .unwrap_or_default()
+                    } else {
+                        target.move_items(self.world, item, remaining, true)
+                    };
+                    (move_.accepted, move_.stored)
+                }
+                _ => continue,
+            };
+            remaining -= paid;
+            stored += retained;
+        }
+        (amount - remaining, stored)
+    }
+
+    fn insert(&self, item: &Stack) -> u32 {
+        let mut waiting = waiting_tasks(self.world, self.net);
+        let key = crate::autocrafting::Resource::Item(item.clone());
+        let claimed = waiting.as_mut().map_or(0, |waiting| {
+            waiting.notify(&key, u64::from(item.count), |task, item, left| {
+                task.before_insert(item, left)
+            })
+        });
+        let claimed = u32::try_from(claimed).unwrap_or(item.count);
+        let (accepted, stored) = self.offer(item, item.count - claimed, false);
+        if let Some(mut waiting) = waiting {
+            if stored > 0 {
+                waiting.notify(&key, u64::from(stored), |task, item, left| {
+                    task.after_insert(item, left)
+                });
+            }
+            waiting.save(self.world);
+        }
+        claimed + accepted
+    }
+}
+
+/// A loaded, ordinary single native inventory retains its reported insert.
+/// Opaque owner callbacks, sealed loot and compound Chest aliases need their
+/// own complete quotes before they can fund this world-breaking operation.
+fn native_drop_offer(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+    item: &Stack,
+    amount: u32,
+    simulate: bool,
+) -> Option<u32> {
+    let mut state = [UNLOADED_STATE];
+    if !world.read(&[endpoint.pos], &mut state) {
+        return None;
+    }
+    let state = api.content.describe_state(state[0])?;
+    if !state.starts_with("minecraft:")
+        || state.contains("type=left")
+        || state.contains("type=right")
+        || world.entity_snapshot(endpoint.pos).is_some()
+    {
+        return None;
+    }
+    ExternalSlots::readable(api, world, endpoint)?;
+    let container = api.containers.at(world, endpoint.pos, endpoint.face)?;
+    let offered = crate::mixed_export::native_stack(item, amount)?;
+    let rest = container.insert_stacked(&offered, simulate)?;
+    if rest.is_empty() {
+        return Some(amount);
+    }
+    let rest = Stack::parse(&rest)?;
+    (rest.same_item(item) && rest.count <= amount).then_some(amount - rest.count)
+}
+
 /// `BlockBreakDestructorStrategy.apply`.
 fn break_block(
     api: Runtime,
@@ -494,11 +631,14 @@ fn break_block(
         return false;
     };
     let drops: Vec<Stack> = drops.iter().filter_map(|raw| Stack::parse(raw)).collect();
-    if !network_accepts(api, world, net, &drops) || !world.destroy(target, false) {
+    let Some(destinations) = DropDestinations::new(api, world, net) else {
+        return false;
+    };
+    if !destinations.accepts(&drops) || !world.destroy(target, false) {
         return false;
     }
     for drop in &drops {
-        let stored = network_insert(api, world, net, drop);
+        let stored = destinations.insert(drop);
         // The broken block may have been the network's own storage.
         if stored < drop.count
             && let Some(rest) = drop.with_count(drop.count - stored)
@@ -521,6 +661,7 @@ fn pick_up(api: Runtime, world: World<'_>, target: Pos, net: &Network, destructo
         f64::from(target.z),
     ];
     let max = [min[0] + 1.0, min[1] + 1.0, min[2] + 1.0];
+    let mut destinations = None;
     for id in api.entities.entities_in(world, min, max, 0) {
         let Some(Some(raw)) = api.entities.with_entity(world, id, |entity| {
             let alive = entity.flags() & ENTITY_ALIVE != 0;
@@ -539,7 +680,13 @@ fn pick_up(api: Runtime, world: World<'_>, target: Pos, net: &Network, destructo
         if !destructor.allows(&stack) {
             continue;
         }
-        let stored = network_insert(api, world, net, &stack);
+        if destinations.is_none() {
+            destinations = DropDestinations::new(api, world, net);
+        }
+        let Some(destinations) = &destinations else {
+            return;
+        };
+        let stored = destinations.insert(&stack);
         if stored == 0 {
             continue;
         }
