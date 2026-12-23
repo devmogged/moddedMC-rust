@@ -10681,3 +10681,20 @@ The caller authorizes and accounts for one exact vanilla Firework Rocket. A stat
 ### Mounted native dispenser outputs (`moddedmc:mounted_native_dispensing` v1)
 
 The matching host can settle exactly one Splash Potion, Lingering Potion, Fire Charge, or TNT from an existing archive in its owner's tick. The caller supplies the actual activation cell, transformed unit face, local carrier motion and native count-one stack; it still decides whether the addressed container can accept the original item. The Host stages only the corresponding ownerless native class and publishes it with the archive debit before emitting the released cue. This neither launches arbitrary entities nor consumes a stack when the guarded archive or outlet is unavailable.
+
+### Reloadable package recipes (`moddedmc:pack_recipe_reload` v1)
+
+A registered module can withdraw or restore its own packaged recipes at the next
+built-in datapack load. It declares the exact local recipe IDs it may filter;
+registration never changes another module's namespace, the item registry, tags,
+or stored stacks. Callbacks read an isolated configuration snapshot. Multiple
+adopters of one shared configuration must declare the same namespaced memo key
+and read the same configuration document; a single load captures it once before
+datapack parsing. The last valid filtered view survives invalid input. If no
+valid view exists yet, only the declared recipes are withheld. Static disabled
+resources still apply, and extracted legacy mods use startup-only filtering.
+
+Snapshot and disabled-ID outputs are synchronous. The host borrows their bytes
+only for the call, validates bounded length, valid local recipe IDs and exact
+subset membership, and retains owned immutable views so an older datapack
+generation can continue using its own resources during the next reload.
