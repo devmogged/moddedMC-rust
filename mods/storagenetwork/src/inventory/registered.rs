@@ -4,7 +4,7 @@ use super::{Endpoint, Entry, Live, Stack};
 use moddedmc_api::{Pos, containers, content::EntitySnapshot, multi_entity_cas::Participant};
 type Compound = std::collections::HashMap<String, fastnbt::Value>;
 
-pub(super) struct Edit {
+pub(crate) struct Edit {
     position: Pos,
     before: EntitySnapshot,
     replacement: Vec<u8>,
@@ -21,7 +21,7 @@ impl Edit {
         })
     }
 
-    pub(super) fn at(&self) -> Participant<'_> {
+    pub(crate) fn at(&self) -> Participant<'_> {
         Participant {
             position: self.position,
             expected: &self.before,
@@ -46,7 +46,7 @@ pub(super) fn take(
     )
 }
 
-pub(super) fn take_slot(
+pub(crate) fn take_slot(
     store: &Live<'_>,
     endpoint: Endpoint,
     slot: u32,
@@ -71,7 +71,7 @@ pub(super) fn take_slot(
     Some((Edit::new(endpoint.target, before, plan.entity)?, paid))
 }
 
-pub(super) fn put(
+pub(crate) fn put(
     target: &containers::Container<'_>,
     position: Pos,
     before: EntitySnapshot,

@@ -19,7 +19,7 @@ use moddedmc_api::{
 };
 
 mod machines;
-mod registered;
+pub(crate) mod registered;
 
 pub const MAX_SLOTS: usize = 65_536;
 
@@ -28,10 +28,14 @@ pub struct SlotCheckpoint<'a> {
     pub expected_filter: &'a Filter,
     pub replacement_filter: &'a Filter,
     pub endpoint: Endpoint,
-    pub slot: u32,
-    pub expected: &'a [u8],
+    pub slot: CheckpointSlot<'a>,
     pub moved: &'a [u8],
     pub insert: bool,
+}
+
+pub enum CheckpointSlot<'a> {
+    Exact { index: u32, expected: &'a [u8] },
+    Registered(Participant<'a>),
 }
 
 pub struct Live<'a> {
@@ -53,8 +57,14 @@ impl Live<'_> {
         }
     }
 
-    fn container(&self, endpoint: Endpoint) -> Option<Container<'_>> {
+    pub(crate) fn container(&self, endpoint: Endpoint) -> Option<Container<'_>> {
         self.api.at(self.world, endpoint.target, endpoint.face)
+    }
+
+    pub(crate) fn registered_snapshot(&self, endpoint: Endpoint) -> Option<EntitySnapshot> {
+        (!endpoint.is_cradle())
+            .then(|| self.world.entity_snapshot(endpoint.target))
+            .flatten()
     }
 
     fn portable(&self, endpoint: Endpoint) -> Option<cradle::View> {
@@ -75,7 +85,12 @@ impl Live<'_> {
         }
         self.container(endpoint)?.stack(slot)
     }
-    fn insert(&self, endpoint: Endpoint, stack: &[u8], simulate: bool) -> Option<Vec<u8>> {
+    pub(crate) fn insert(
+        &self,
+        endpoint: Endpoint,
+        stack: &[u8],
+        simulate: bool,
+    ) -> Option<Vec<u8>> {
         if endpoint.is_cradle() {
             let item = Stack::parse(stack)?;
             let Some(edit) = cradle::plan(self.world, endpoint.target, &item, item.count, true)
