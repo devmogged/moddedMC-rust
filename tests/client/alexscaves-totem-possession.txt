@@ -101,13 +101,17 @@ client wait_chunks
 client hotbar_select {"slot":3}
 cmd execute if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{BoundEntityUUID:[I;0,0,0,815]}}}]
 expect ^Test passed$
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+expect following entity data: (?:[1-9]|[1-9][0-9]+)$
+cmd data modify storage alexscaves:totem_test cold_wear set from entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+expect Modified storage alexscaves:totem_test
 cmd kill @e[tag=totem_subject,limit=1]
 tick 20
-client look_at {"pos":[1033.5,153.8,1032.5]}
+client look_at {"pos":[1033.5,158.0,1034.7]}
 client-step 8 use {"phase":"tap"}
 cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:totem_of_possession"}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID
 expect ^Test passed$
-cmd data modify storage alexscaves:totem_test wear set from entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+cmd data modify storage alexscaves:totem_test cold_wear set from entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
 expect Nothing changed
 client assert_no_render_errors {}
 stop

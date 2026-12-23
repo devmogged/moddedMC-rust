@@ -67,11 +67,14 @@ bot physics manual
 bot hotbar 0
 await-cmd 8 ^Test passed$ && execute if data entity pilot Inventory[{id:"alexscaves:totem_of_possession",components:{"minecraft:custom_data":{PaidTotem:81,BoundEntityUUID:[I;0,0,0,815]}}}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=totem_subject,nbt={UUID:[I;0,0,0,815]}]
+await-cmd 8 following entity data: (?:[1-9]|[1-9][0-9]+)$ && data get entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+cmd data modify storage alexscaves:totem_test cold_wear set from entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+await 6 Modified storage alexscaves:totem_test
 cmd kill @e[tag=totem_subject,limit=1]
 wait 1
 bot use-item main
 await-cmd 10 ^Test passed$ && execute if data entity pilot Inventory[{id:"alexscaves:totem_of_possession",components:{"minecraft:custom_data":{PaidTotem:81}}}] unless data entity pilot Inventory[{Slot:0b}].components."minecraft:custom_data".BoundEntityUUID
-cmd data modify storage alexscaves:totem_test wear set from entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
+cmd data modify storage alexscaves:totem_test cold_wear set from entity pilot Inventory[{Slot:0b}].components."minecraft:damage"
 await 6 Nothing changed
 bot quit
 stop
