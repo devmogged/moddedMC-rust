@@ -439,7 +439,7 @@ fn inventory_identity(content: Content, world: World<'_>, target: Pos) -> Pos {
 }
 
 fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, topology::Error> {
-    receiver::graph(api, world, origin)
+    receiver::graph(api, world, origin, false)
 }
 
 /// Resolve a bound remote at its master, even when the player and storage
@@ -461,7 +461,7 @@ fn with_remote<R>(
         })?
 }
 
-fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
+fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment, terminal_far: bool) {
     // The cable connection state owns the selected inventory direction.
     // A missing/unloaded selected inventory must not silently reroute
     // operations to another face. Neighbor/load events refresh that state.
@@ -511,6 +511,10 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment) {
             // output faces, which may differ from the physical attachment side.
             api.containers.at(world, target, process_faces.0).is_some()
                 || api.containers.at(world, target, process_faces.1).is_some()
+        } else if terminal_far && node.role == Role::Link {
+            // A far registered provider intentionally has no live Container handle here.
+            // Keep its physical link; the terminal still needs an opted-in pure quote.
+            api.containers.has_handler(world, target, face ^ 1)
         } else {
             api.containers.at(world, target, face ^ 1).is_some()
         };
@@ -599,7 +603,7 @@ fn show_catalogue(
         return false;
     }
     let Some((net, (incarnation, block_state))) =
-        remote::network(api, source, site, remote.as_ref(), expected)
+        remote::network(api, source, site, remote.as_ref(), expected, true)
     else {
         return false;
     };
@@ -610,7 +614,7 @@ fn show_catalogue(
     if refresh.is_none() {
         page.shape = panel::Shape::Large.enabled(player);
     }
-    let Some((visible, pages)) = page.load(api, source, &net, sorting, VISIBLE) else {
+    let Some((visible, pages)) = page.load(api, source, &net, sorting, VISIBLE, true) else {
         return false;
     };
     let mut slots = vec![None; MENU_SLOTS];
@@ -2210,6 +2214,7 @@ fn apply_action(ctx: Action<'_>, click: Option<GhostClick<'_>>, source: Option<W
         session.site,
         session.remote.as_ref(),
         Some(identity),
+        true,
     ) else {
         return;
     };
@@ -2269,7 +2274,7 @@ fn transfer_catalogue(
         } else {
             item.count
         };
-        inventory::deposit(&store, net, &item, limit, |world, credit, _, before| {
+        inventory::terminal_deposit(&store, net, &item, limit, |world, credit, _, before| {
             let Some(source) = item.with_count(before) else {
                 return false;
             };

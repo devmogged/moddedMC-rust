@@ -62,6 +62,16 @@ owner; it does not implement a config, or make an unknown OR/NOT safe to simplif
 Use `--against <old-release.jar>` to update an existing switch: the complete previous Rust
 output must reproduce even if the new release removed or renamed a recipe.
 
+When the result of that codec becomes a live item, use the shared
+`moddedmc_processing_results::enchantment_levels` reader to distinguish actual applied
+and stored components. `Retained` is only for reconstructing older stack archives:
+it accepts the original levels wrapper and integral NBT tags without mixing
+source fields into the flat result. `Native` reads canonical flat Ints. The
+Forger, classic enchanter and grindstone validate the whole native component
+before calculating a cost. The Potato Cannon and Caves weapons read only the
+requested entry; an absent or explicitly removed component never activates it.
+Machine and combat thresholds stay with their original consumer.
+
 ## Prepare releases from Modrinth
 
 ```sh

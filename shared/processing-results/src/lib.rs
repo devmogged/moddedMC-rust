@@ -5,6 +5,7 @@ use serde_json::Value as Json;
 use std::collections::HashMap;
 
 pub mod banks;
+pub mod enchantment_levels;
 
 pub type ItemTemplate = HashMap<String, Nbt>;
 
@@ -323,7 +324,9 @@ fn component_patch(patch: &Json) -> Option<HashMap<String, Nbt>> {
             let mut out = HashMap::new();
             for (ench, level) in levels {
                 let n = i32::try_from(level.as_i64()?).ok()?;
-                if !(1..=255).contains(&n) || out.insert(identifier(ench)?, Nbt::Int(n)).is_some() {
+                if !(1..=enchantment_levels::MAX_NATIVE_LEVEL).contains(&n)
+                    || out.insert(identifier(ench)?, Nbt::Int(n)).is_some()
+                {
                     return None;
                 }
             }

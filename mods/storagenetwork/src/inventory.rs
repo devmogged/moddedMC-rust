@@ -245,11 +245,29 @@ pub(crate) fn take_registered_to_archive(
 }
 
 pub fn linked_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
+    linked_entries(store, net, false)
+}
+
+pub fn terminal_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
+    linked_entries(store, net, true)
+}
+
+fn linked_entries<'a>(
+    store: &Live<'_>,
+    net: &'a Network,
+    terminal: bool,
+) -> Option<Vec<Entry<'a>>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;
     for link in net.links(store.world) {
         with_storage(store.world, link.dimension, |world| {
-            list_link(&store.in_world(world), link, &mut visited, &mut entries)
+            list_link(
+                &store.in_world(world),
+                link,
+                &mut visited,
+                &mut entries,
+                terminal,
+            )
         })??;
     }
     Some(entries)
@@ -264,6 +282,7 @@ fn list_link<'a>(
     }: Link<'a>,
     visited: &mut usize,
     entries: &mut Vec<Entry<'a>>,
+    terminal: bool,
 ) -> Option<()> {
     if endpoint.is_cradle() {
         let Some(view) = store.portable(endpoint) else {
@@ -285,6 +304,28 @@ fn list_link<'a>(
                     available,
                 }),
         );
+        return Some(());
+    }
+    if terminal
+        && dimension.is_some()
+        && let Some(view) = registered::view_snapshot(store.world, endpoint)
+    {
+        *visited = visited.checked_add(view.slots as usize)?;
+        if *visited > MAX_SLOTS {
+            return None;
+        }
+        for (slot, raw) in view.occupied {
+            let item = Stack::parse(&raw)?;
+            if filter.is_none_or(|filter| filter.allows(&item)) {
+                entries.push(Entry {
+                    dimension,
+                    endpoint,
+                    slot,
+                    available: u64::from(item.count),
+                    item,
+                });
+            }
+        }
         return Some(());
     }
     let Some(count) = store.slots(endpoint) else {
@@ -441,6 +482,27 @@ pub fn deposit(
     net: &Network,
     item: &Stack,
     limit: u32,
+    commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
+) -> u32 {
+    deposit_inventories(store, net, item, limit, false, commit)
+}
+
+pub fn terminal_deposit(
+    store: &Live<'_>,
+    net: &Network,
+    item: &Stack,
+    limit: u32,
+    commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
+) -> u32 {
+    deposit_inventories(store, net, item, limit, true, commit)
+}
+
+fn deposit_inventories(
+    store: &Live<'_>,
+    net: &Network,
+    item: &Stack,
+    limit: u32,
+    terminal: bool,
     mut commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
 ) -> u32 {
     let mut moved = 0;
@@ -477,12 +539,15 @@ pub fn deposit(
                 }
                 return Some(());
             }
-            let Some(target) = store.container(endpoint) else {
-                return Some(());
-            };
             if let Some(before) = store.world.entity_snapshot(endpoint.target) {
-                if let Some((edit, count)) =
-                    registered::put(&target, endpoint.target, before, item, limit - moved)
+                let quote = if terminal && link.dimension.is_some() {
+                    registered::put_snapshot(world, endpoint, before, item, limit - moved)
+                } else {
+                    store.container(endpoint).and_then(|target| {
+                        registered::put(&target, endpoint.target, before, item, limit - moved)
+                    })
+                };
+                if let Some((edit, count)) = quote
                     && let Some(part) = item.with_count(count)
                     && commit(
                         world,
@@ -498,6 +563,9 @@ pub fn deposit(
                 }
                 return Some(());
             }
+            let Some(target) = store.container(endpoint) else {
+                return Some(());
+            };
             let Some(count) = target.slots() else {
                 return Some(());
             };
@@ -590,7 +658,7 @@ pub fn withdraw(
     stack_limit: u32,
     delivery: Delivery<'_>,
 ) -> u32 {
-    let Some(mut entries) = linked_list(store, net) else {
+    let Some(mut entries) = terminal_list(store, net) else {
         return 0;
     };
     entries.retain(|entry| entry.item.same_item(expected));
@@ -651,8 +719,11 @@ pub fn withdraw(
                     .then_some(edit.moved);
             }
             if let Some(before) = world.entity_snapshot(entry.endpoint.target) {
-                let (edit, paid) =
-                    registered::take(&store.in_world(world), &entry, before, u32::from(count))?;
+                let (edit, paid) = if entry.dimension.is_some() {
+                    registered::take_snapshot(world, &entry, before, count)
+                } else {
+                    registered::take(&store.in_world(world), &entry, before, u32::from(count))
+                }?;
                 return delivery
                     .transfer
                     .content

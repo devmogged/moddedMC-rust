@@ -1,0 +1,45 @@
+# A stock Survival player pays for a three-shot volley and recovers one marked berry after reconnect.
+# The explicit high-level component guarantees the released chance without a flaky random check.
+seed 20261223
+area 0 147 0 16 158 20
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 150 1 15 158 20 minecraft:air
+cmd fill 1 149 1 15 149 20 minecraft:smooth_stone
+cmd fill 1 150 16 15 157 16 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with create:potato_cannon[minecraft:enchantments={"create:potato_recovery":7}]
+cmd item replace entity TestClient hotbar.1 with minecraft:sweet_berries[minecraft:custom_data={Recovery:97}] 2
+client camera {"pos":[8.5,150,4.5],"yaw":0,"pitch":0}
+client hotbar_select {"slot":0}
+client-step 2 use {"ticks":1}
+tick 3
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect data: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:damage"
+expect data: 1$
+cmd execute if entity @e[type=minecraft:interaction]
+expect ^Test passed\. Count: 3$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+tick 28
+cmd execute unless entity @e[type=minecraft:interaction]
+expect ^Test passed$
+cmd execute positioned 8.5 152 16 if entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:sweet_berries",count:1,components:{"minecraft:custom_data":{Recovery:97}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute positioned 8.5 152 16 at @e[type=minecraft:item,distance=..6,limit=1] run tp TestClient ~ ~ ~
+tick 25
+cmd data get entity TestClient Inventory[{Slot:1b}].count
+expect data: 2$
+cmd execute positioned 8.5 152 16 unless entity @e[type=minecraft:item,distance=..6,nbt={Item:{id:"minecraft:sweet_berries",components:{"minecraft:custom_data":{Recovery:97}}}}]
+expect ^Test passed$
+client disconnect
+stop
