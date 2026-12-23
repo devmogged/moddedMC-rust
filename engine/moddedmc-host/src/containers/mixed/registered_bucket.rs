@@ -28,7 +28,7 @@ pub struct RegisteredPayer {
 }
 
 impl RegisteredPayer {
-    fn prepare(provider: &abi::ItemCapacityWitness, slot: u32) -> Option<Self> {
+    pub(super) fn prepare(provider: &abi::ItemCapacityWitness, slot: u32) -> Option<Self> {
         let cell = decode_participant(&abi::ContentEntityEdit {
             position: provider.position,
             state: provider.state,
@@ -49,7 +49,7 @@ impl RegisteredPayer {
 
     /// Called only after the actual result gesture and the player/route gates
     /// are admitted. The next fenced content commit compares this same image.
-    fn plan(mut self) -> Option<ContentEntitySettlement> {
+    pub(super) fn plan(mut self) -> Option<ContentEntitySettlement> {
         let before = self.cell.expected.entity.as_ref()?;
         let saved = Nbt::from(before.clone()).write_canonical();
         let expected = Str::new(&saved);
