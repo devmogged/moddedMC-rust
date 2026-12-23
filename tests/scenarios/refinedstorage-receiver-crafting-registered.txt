@@ -8,7 +8,7 @@ cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
 await-cmd 40 \bRFR_LOADED$ && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021 run say RFR_LOADED
 cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
 cmd fill 1021 100 1021 1030 105 1030 minecraft:air
-cmd execute in minecraft:the_nether run fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
 cmd execute in minecraft:the_nether run fill 1021 100 1021 1030 105 1030 minecraft:air
 cmd setblock 1025 100 1025 refinedstorage:controller
 cmd data merge block 1025 100 1025 {stored:90000L}

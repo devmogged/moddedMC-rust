@@ -4,7 +4,7 @@ use crate::{
     ViewMode,
     craft::Pattern,
     grid_search,
-    item_exchange::Route,
+    item_exchange::{self, Change, Route},
     manager, matching_recipes, matrix, matrix_menu, pattern_layout, patterns,
     player_storage::HeldDebit,
     processing,
@@ -23,6 +23,30 @@ use moddedmc_api::{
     multi_entity_cas::Participant,
 };
 use std::{cmp::Reverse, collections::HashMap};
+
+/// Normal Crafting buttons run synchronously unless their actual distant
+/// provider needs the established owner-tick snapshot scope used by a Grid.
+pub(super) fn linked_sided_action(api: Runtime, world: World<'_>, session: &Session) -> bool {
+    let Some(link) = session.wired_grid else {
+        return false;
+    };
+    containers::require_snapshot_item_plans().is_ok()
+        && crate::bridge::with_wired_grid(api, world, session.site, Some(link), |source, net, _| {
+            Some(!linked_external(world, source, net).is_empty())
+        }) == Some(true)
+}
+
+fn linked_external(
+    local: World<'_>,
+    source: World<'_>,
+    net: &Network,
+) -> Vec<(transfer::Endpoint, transfer::External)> {
+    if local.dimension_id() == source.dimension_id() {
+        Vec::new()
+    } else {
+        transfer::external_connections(source, net)
+    }
+}
 
 pub(super) fn submit(world: World<'_>, player: &Player<'_>, id: u64, recipe: Recipe<'_>) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
@@ -136,6 +160,12 @@ impl Transfer<'_, '_, '_> {
                     add(&mut counts, &record.sample, record.count);
                 }
             }
+            for (endpoint, policy) in linked_external(self.world, self.source, self.net) {
+                item_exchange::foreign_stock(self.api, self.source, endpoint, &policy, |item| {
+                    add(&mut counts, item, u64::from(item.count));
+                    Some(())
+                })?;
+            }
         } else {
             stored(self.api, self.source, self.net, |item, amount| {
                 add(&mut counts, item, amount);
@@ -235,8 +265,8 @@ impl Transfer<'_, '_, '_> {
     }
 
     fn external(&self) -> Vec<(transfer::Endpoint, transfer::External)> {
-        // The linked matrix currently pays only owned digital cells.
-        // Do not invoke a remote legacy slot handler to fill or clear it.
+        // The linked matrix uses its own pure sided path.
+        // Never invoke a remote legacy handler to fill or clear it.
         if self.wired.is_some() {
             Vec::new()
         } else {
@@ -394,33 +424,27 @@ impl Transfer<'_, '_, '_> {
                 }
                 let main = storage_policy::targets(self.api, source, net, insert)?;
                 let adjacent = link.receiver_targets(self.api)?;
-                let mut providers = main
-                    .iter()
-                    .map(|target| (source, target, true))
+                let external = linked_external(self.world, source, net);
+                let mut providers = transfer::providers(&external, &main, insert)
+                    .into_iter()
+                    .map(|provider| (source, provider, true))
                     .chain(
                         adjacent
                             .iter()
-                            .map(|remote| (self.world, &remote.target, false)),
+                            .map(|remote| (self.world, Provider::Digital(&remote.target), false)),
                     )
-                    .filter(|(_, target, _)| !target.is_interface())
+                    .filter(|(_, provider, _)| {
+                        !matches!(provider, Provider::Digital(target) if target.is_interface())
+                    })
                     .collect::<Vec<_>>();
-                providers.sort_by_key(|(_, target, _)| Provider::Digital(target).order(insert));
-                let mut remaining = item.count;
-                for (owner, target, remote) in providers {
-                    let Some((before, after, paid)) = target.prepare_move_as(
-                        owner,
-                        item,
-                        remaining,
-                        insert,
-                        Some(self.player.name()),
-                    ) else {
-                        continue;
-                    };
-                    if paid.accepted > remaining || paid.accepted != paid.stored {
-                        // A refused or voiding target cannot remove a held item.
-                        continue;
-                    }
-                    let left = remaining - paid.accepted;
+                providers.sort_by_key(|(_, provider, _)| provider.order(insert));
+
+                let mut settle = |owner: World<'_>,
+                                  remote: bool,
+                                  change: Change<'_>,
+                                  count,
+                                  left|
+                 -> Option<()> {
                     let mut matrix = grid.matrix.clone();
                     matrix.items[index] = if insert {
                         if left == 0 {
@@ -429,49 +453,46 @@ impl Transfer<'_, '_, '_> {
                             Some(Stack::parse(&item.with_count(left)?)?)
                         }
                     } else {
-                        Some(Stack::parse(&item.with_count(paid.accepted)?)?)
+                        Some(Stack::parse(&item.with_count(count)?)?)
                     };
                     let replacement = matrix::with_pattern(&grid.before, &matrix, &grid.pattern)?;
-                    let moved = item.with_count(paid.accepted)?;
-                    let settle = || {
+                    let moved = crate::mixed_export::native_stack(item, count)?;
+                    let compare = || {
                         let local = Participant {
                             position: self.site,
                             expected: &grid.before,
                             replacement: &replacement,
                         };
-                        let disk = Participant {
-                            position: target.site,
-                            expected: &before,
-                            replacement: &after,
-                        };
                         if !remote {
-                            self.api
-                                .multi_entity_cas
-                                .compare(self.world, &[local, disk])
+                            change.commit(self.api, self.world, local)
                         } else if insert {
                             transfer.compare(
                                 self.world,
                                 LinkedItemEnd::Content(local),
                                 owner,
-                                LinkedItemEnd::Content(disk),
+                                change.storage(),
                                 &moved,
                             )
                         } else {
                             transfer.compare(
                                 owner,
-                                LinkedItemEnd::Content(disk),
+                                change.storage(),
                                 self.world,
                                 LinkedItemEnd::Content(local),
                                 &moved,
                             )
                         }
                     };
-                    if !settle() {
-                        // A recently paid result can momentarily contend for
-                        // either entity fence. Retry only these same live
-                        // images and only while the original link still works.
-                        if !same_image(self.world, self.site, &grid.before)
-                            || !same_image(owner, target.site, &before)
+                    if !compare() {
+                        // Retry at most once with the same complete plans and the
+                        // same live link. The exact native slot compare remains
+                        // responsible for its own current sided preimage.
+                        let target_current = match &change {
+                            Change::Entity { site, before, .. } => same_image(owner, *site, before),
+                            Change::Slot { .. } => true,
+                        };
+                        if !target_current
+                            || !same_image(self.world, self.site, &grid.before)
                             || crate::bridge::with_wired_grid(
                                 self.api,
                                 self.world,
@@ -480,15 +501,68 @@ impl Transfer<'_, '_, '_> {
                                 |_, _, _| Some(()),
                             )
                             .is_none()
-                            || !settle()
+                            || !compare()
                         {
                             return None;
                         }
                     }
                     grid.before.nbt = replacement;
                     grid.matrix = matrix;
-                    remaining = left;
-                    if remaining == 0 || !insert {
+                    Some(())
+                };
+
+                let mut remaining = item.count;
+                for (owner, provider, remote) in providers {
+                    match provider {
+                        Provider::Digital(target) => {
+                            let Some((before, replacement, paid)) = target.prepare_move_as(
+                                owner,
+                                item,
+                                remaining,
+                                insert,
+                                Some(self.player.name()),
+                            ) else {
+                                continue;
+                            };
+                            if paid.accepted > remaining || paid.accepted != paid.stored {
+                                // Never void a matrix remainder.
+                                continue;
+                            }
+                            let left = remaining - paid.accepted;
+                            settle(
+                                owner,
+                                remote,
+                                Change::Entity {
+                                    site: target.site,
+                                    before,
+                                    replacement,
+                                },
+                                paid.accepted,
+                                left,
+                            )?;
+                            remaining = left;
+                        }
+                        Provider::Physical(..) => {
+                            Route {
+                                api: self.api,
+                                world: owner,
+                                actor: self.player.name(),
+                                skip: None,
+                                providers: &[provider],
+                                insert,
+                            }
+                            .apply_foreign(
+                                item,
+                                remaining,
+                                |change, paid, left| {
+                                    settle(owner, remote, change, paid.accepted, left)?;
+                                    remaining = left;
+                                    Some(())
+                                },
+                            )?;
+                        }
+                    }
+                    if remaining == 0 || (!insert && remaining < item.count) {
                         break;
                     }
                 }
