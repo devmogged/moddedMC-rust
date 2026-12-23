@@ -1656,13 +1656,18 @@ fn guest_tank_exchange(ctx: Context, tag: u64) -> bool {
     guest_resources(ctx) && tank::index(ctx.page).is_some() && tag == tank::EXCHANGE
 }
 
-fn guest_medical_root(ctx: Context) -> bool {
-    ctx.guest_holder.is_some() && ctx.placed.is_none() && ctx.parent.is_none() && ctx.link.is_none()
+fn guest_medicine(ctx: Context) -> bool {
+    // Linked and ordinary child screens edit the admitted wrapper, not the
+    // wearer's private settings. Its existing physical owner check still runs
+    // for every write. Only the real linked primary ticks installed medicine.
+    ctx.guest_holder.is_some()
+        && ctx.placed.is_none()
+        && (ctx.parent.is_none() || ctx.link.is_none())
 }
 
 fn guest_filter_page(ctx: Context, page: u8) -> bool {
     (FILTER_PAGE..FILTER_PAGE + MAX_UPGRADES).contains(&page)
-        || guest_medical_root(ctx) && alchemy::extra_filter_slot(page).is_some()
+        || guest_medicine(ctx) && alchemy::extra_filter_slot(page).is_some()
 }
 
 /// AnotherPlayer::onUpgradeChanged and BackpackContainer::openSettings use the
@@ -1700,7 +1705,7 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
         Destination::Page(page) if guest_filter_page(ctx, page) => {
             (ctx.page == UPGRADES && alchemy::extra_filter_slot(page).is_none())
                 || ctx.page == page
-                || (guest_medical_root(ctx)
+                || (guest_medicine(ctx)
                     && guest_filter_page(ctx, ctx.page)
                     && ctx.filter_slot().is_some_and(|slot| {
                         [alchemy::PREVIOUS, alchemy::NEXT]
@@ -1775,7 +1780,7 @@ fn guest_cooking_edit(ctx: Context, tag: u64) -> bool {
 fn guest_filter_edit(ctx: Context, tag: u64) -> bool {
     guest_filter_page(ctx, ctx.page)
         && ((GHOST..FILTER_TARGET + PAGE_SIZE as u64).contains(&tag)
-            || guest_medical_root(ctx) && alchemy::worn_rule_control(ctx.page, tag))
+            || guest_medicine(ctx) && alchemy::worn_rule_control(ctx.page, tag))
 }
 
 fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destination> {
@@ -1783,7 +1788,7 @@ fn guest_navigation(ctx: Context, tag: u64, quick_move: bool) -> Option<Destinat
         destination
     } else if let Some(destination) = resource_navigation(ctx, tag) {
         destination
-    } else if guest_medical_root(ctx)
+    } else if guest_medicine(ctx)
         && guest_filter_page(ctx, ctx.page)
         && let Some(page) = ctx
             .filter_slot()
