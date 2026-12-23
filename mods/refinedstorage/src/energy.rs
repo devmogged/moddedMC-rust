@@ -311,6 +311,10 @@ fn usage() -> &'static Usage {
     USAGE.get_or_init(Usage::default)
 }
 
+pub(crate) fn transmitter_base_usage() -> i64 {
+    usage().costs[37]
+}
+
 pub(crate) fn device_usage(api: Runtime, world: World<'_>, pos: Pos, role: Role) -> Option<i64> {
     usage().node(api, world, pos, role)
 }
