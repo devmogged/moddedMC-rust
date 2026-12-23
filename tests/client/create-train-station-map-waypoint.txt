@@ -68,6 +68,7 @@ expect Auto Schedule ready$
 client camera {"pos":[-6.5,151,8.5],"yaw":0,"pitch":65}
 client-step 12 wait_ticks {"ticks":12}
 client screenshot {"name":"native-map-station-marker"}
+client assert_screenshot_pixels {"names":["native-map-station-marker"],"x":553,"y":347,"width":199,"height":23,"rgb":"ffffff","min":300,"max":2600}
 client hotbar_select {"slot":1}
 client-step 30 wait_ticks {"ticks":24}
 client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5,"present":false}
@@ -76,8 +77,8 @@ cmd kick TestClient Reopen the cartographer's map
 client disconnect
 client reconnect
 client wait_resource_pack
-client hotbar_select {"slot":0}
-cmd execute if data entity TestClient SelectedItem{id:"minecraft:filled_map",components:{"minecraft:map_id":0}}
+client-step 12 hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:filled_map",components:{"minecraft:map_id":0}}]
 expect ^Test passed$
 client-step 35 wait_ticks {"ticks":30}
 client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
@@ -88,13 +89,14 @@ client reconnect
 client wait_resource_pack
 client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":15}
 client wait_chunks
-client hotbar_select {"slot":0}
-cmd execute if data entity TestClient SelectedItem{id:"minecraft:filled_map",components:{"minecraft:map_id":0}}
+client-step 12 hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:filled_map",components:{"minecraft:map_id":0}}]
 expect ^Test passed$
 client camera {"pos":[-6.5,151,8.5],"yaw":0,"pitch":65}
 client-step 35 wait_ticks {"ticks":30}
 client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
 client screenshot {"name":"native-map-station-marker-after-restart"}
+client assert_screenshot_pixels {"names":["native-map-station-marker-after-restart"],"x":553,"y":347,"width":199,"height":23,"rgb":"ffffff","min":300,"max":2600}
 client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":35}
 client look_at {"pos":[5.5,151.42,1.5]}
 client-step 8 use {"ticks":1}
