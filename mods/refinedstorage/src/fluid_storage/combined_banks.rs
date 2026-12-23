@@ -50,6 +50,9 @@ impl<'receiver, 'controller> Banks<'receiver, 'controller> {
         route: bridge::WiredGrid,
         insert: bool,
     ) -> Option<Self> {
+        if route.wireless() {
+            return None;
+        }
         let banks = Self::owned(api, receiver, controller, net, route, insert)?;
         (!banks.local.is_empty() && !banks.remote.is_empty()).then_some(banks)
     }
@@ -62,7 +65,7 @@ impl<'receiver, 'controller> Banks<'receiver, 'controller> {
         route: bridge::WiredGrid,
         insert: bool,
     ) -> Option<Self> {
-        if route.wireless() || !net.external.is_empty() {
+        if !net.external.is_empty() {
             return None;
         }
         let local = fluid_owners(receiver, route.owned_receiver_banks(api, receiver)?)?;
@@ -95,6 +98,11 @@ impl<'receiver, 'controller> Banks<'receiver, 'controller> {
 
     pub(super) fn quote(&self, fluid: &Resource, insert: bool, actor: &str) -> Quote {
         self.prepare(fluid, insert, actor, 4, true)
+    }
+
+    pub(super) fn charged_quote(&self, fluid: &Resource, insert: bool, actor: &str) -> Quote {
+        // Keep an ordered local-only quote distinct from the old far-only path.
+        self.prepare(fluid, insert, actor, 4, false)
     }
 
     pub(crate) fn pay_machine(
@@ -213,7 +221,7 @@ pub(crate) enum MachinePayment {
     Paid,
 }
 
-fn participants(cells: &[BucketCell]) -> Vec<Participant<'_>> {
+pub(super) fn participants(cells: &[BucketCell]) -> Vec<Participant<'_>> {
     cells
         .iter()
         .map(|cell| Participant {
