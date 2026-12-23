@@ -97,6 +97,10 @@ impl LastThrow {
     }
 }
 
+pub(crate) fn searching_trident(knight: Entity<'_>) -> bool {
+    crate::mob_catalog::logical_entity_id(knight) == ID && LastThrow::read(knight).is_some()
+}
+
 fn spread(difficulty: Difficulty) -> f64 {
     let id = match difficulty {
         Difficulty::Peaceful => 0,
