@@ -242,8 +242,8 @@ public final class MachineRecipeGuide extends Screen {
         for (int i = 0; i < rows.size(); i++) {
             var button = rows.get(i);
             int index = page * rowsPerPage + i;
-            button.visible = index < matches.size();
-            if (button.visible) {
+            button.setVisible(index < matches.size());
+            if (button.isVisible()) {
                 var recipe = matches.get(index);
                 button.setMessage(Component.literal(recipe.label()));
                 button.setTooltip(Tooltip.create(recipe.detail()));
@@ -254,13 +254,13 @@ public final class MachineRecipeGuide extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         graphics.fillGradient(0, 0, width, height, 0xff101419, 0xff1a2029);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
-        super.extractRenderState(graphics, mouseX, mouseY, partial);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
         graphics.text(font, title, (width - font.width(title)) / 2, 12, 0xfff2f2f2, false);
         if (matches.isEmpty()) {
             String message = !received ? "Loading recipes…" : failed ? "Guide unavailable. Reopen to retry."
@@ -300,8 +300,8 @@ public final class MachineRecipeGuide extends Screen {
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partial) {
-            super.extractRenderState(graphics, mouseX, mouseY, partial);
+        public void extractRenderState(GuiGraphicsExtractor graphics) {
+            super.extractRenderState(graphics);
             graphics.text(font, title, (width - font.width(title)) / 2, 12, 0xfff2f2f2, false);
             for (int i = 0; i < capacity() && offset + i < lines.size(); i++) {
                 graphics.text(font, lines.get(offset + i), 18, 31 + 12 * i, 0xffdde4ed, false);
