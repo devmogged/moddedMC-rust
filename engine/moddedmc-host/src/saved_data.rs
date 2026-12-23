@@ -433,9 +433,9 @@ impl Transaction {
             };
             if !archive.expected_present
                 || archive.expected.len == 0
-                || !key
+                || key
                     .split_once(':')
-                    .is_some_and(|(owner, _)| owner == transaction.owner)
+                    .is_none_or(|(owner, _)| owner != transaction.owner)
             {
                 return false;
             }
