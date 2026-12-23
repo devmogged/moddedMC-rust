@@ -3,6 +3,7 @@
 mod catalog;
 mod paid;
 pub use paid::{PaidRegistration, register_paid_recipes};
+pub mod machine_recipe_view;
 mod recipe_keys;
 mod selection;
 pub mod transfer;

@@ -76,6 +76,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::gum_worm::actor_event(&event) {
             return false;
         }
+        if crate::candy_cane_hook::actor_event(&event) {
+            return false;
+        }
         if crate::sugar_staff::actor_event(&event) {
             return false;
         }
@@ -189,6 +192,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         }
         if definition.id == crate::gum_worm::SEGMENT {
             physical.register_physical::<crate::gum_worm::SegmentFactory>(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
+            continue;
+        }
+        if definition.id == crate::candy_cane_hook::ID {
+            types.register::<crate::candy_cane_hook::Factory>(
                 registry,
                 &definition.id,
                 definition.width,
