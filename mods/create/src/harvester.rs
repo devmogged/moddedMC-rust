@@ -303,7 +303,12 @@ pub fn event(world: World<'_>, event: &content::ContentEvent) {
     }
 }
 
-pub fn newly_visited(local: [i32; 3], face: u8, previous: Frame, next: Frame) -> Option<Pos> {
+pub(crate) fn newly_visited(
+    local: [i32; 3],
+    face: u8,
+    previous: Frame,
+    next: Frame,
+) -> Option<(Pos, crate::contraption::ActorMotion)> {
     let step = FACES[usize::from(face)].map(f64::from);
     let point = std::array::from_fn(|i| f64::from(local[i]) + 0.5 + ACTIVE_AREA_OFFSET * step[i]);
     let before = previous.to_world(point);
@@ -315,9 +320,15 @@ pub fn newly_visited(local: [i32; 3], face: u8, previous: Frame, next: Frame) ->
     {
         return None;
     }
-    let before = before.map(|n| n.floor() as i32);
-    let [x, y, z] = next.to_world(point).map(|n| n.floor() as i32);
-    (before != [x, y, z]).then_some(Pos { x, y, z })
+    let after = next.to_world(point);
+    let [x, y, z] = after.map(|n| n.floor() as i32);
+    (before.map(|n| n.floor() as i32) != [x, y, z]).then_some((
+        Pos { x, y, z },
+        crate::contraption::ActorMotion {
+            at: after,
+            delta: std::array::from_fn(|i| after[i] - before[i]),
+        },
+    ))
 }
 
 pub fn visit_new_position(world: World<'_>, pos: Pos) -> Option<Vec<Vec<u8>>> {
