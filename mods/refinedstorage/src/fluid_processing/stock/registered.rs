@@ -4,6 +4,7 @@ use super::{Resource, Runtime, network, registered_slots, transfer};
 use crate::{Stack, blocks, task::List};
 use moddedmc_api::{
     Pos,
+    containers::{self, ItemSnapshotCell},
     content::{self, ContentEvent, EntitySnapshot, World},
 };
 use std::{
@@ -25,11 +26,51 @@ struct Quote {
     source: EntitySnapshot,
     stock: Vec<Stack>,
     bucket: Option<Vec<u8>>,
+    linked_bucket: Option<Option<u32>>,
 }
 
 pub(crate) struct BucketDebit {
     pub before: EntitySnapshot,
     pub replacement: Vec<u8>,
+}
+
+/// A fresh exact empty view may fall through to lower-priority stock.
+pub(crate) enum LinkedBucketQuote {
+    Empty,
+    Slot { before: EntitySnapshot, slot: u32 },
+}
+
+pub(crate) fn linked_bucket_quote(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: transfer::Endpoint,
+) -> Option<LinkedBucketQuote> {
+    let (key, before) = source(api, world, endpoint)?;
+    let slot = request(key, &before, |quote| quote.linked_bucket)??;
+    Some(match slot {
+        Some(slot) => LinkedBucketQuote::Slot { before, slot },
+        None => LinkedBucketQuote::Empty,
+    })
+}
+
+// Only the real serial callback borrows this explicit pure snapshot. A
+// matching occupied slot whose extraction refuses is not an empty source.
+fn exact_linked_bucket(cell: ItemSnapshotCell<'_>, plain: &Stack) -> Option<Option<u32>> {
+    let plans = containers::require_snapshot_item_plans().ok()?;
+    let mut present = false;
+    for (slot, bytes) in plans.view(cell)?.occupied {
+        if !Stack::parse(&bytes)?.same_item(plain) {
+            continue;
+        }
+        present = true;
+        if plans.extract(cell, slot, 1).is_some_and(|plan| {
+            Stack::parse(&plan.stack).is_some_and(|paid| paid.count == 1 && paid.same_item(plain))
+                && crate::item_exchange::changed_image(&cell.before.nbt, &plan.entity)
+        }) {
+            return Some(Some(slot));
+        }
+    }
+    (!present).then_some(None)
 }
 
 fn same_source(a: &EntitySnapshot, b: &EntitySnapshot) -> bool {
@@ -145,6 +186,19 @@ fn capture(api: Runtime, world: World<'_>, key: Key) -> Option<Quote> {
     // bridge filter is applied at each read and again before committing.
     let open = transfer::External::default();
     let plain = Stack::of("minecraft:bucket")?;
+    let linked_bucket = containers::require_linked_registered_bucket()
+        .ok()
+        .and_then(|_| {
+            exact_linked_bucket(
+                ItemSnapshotCell {
+                    world,
+                    position: endpoint.pos,
+                    face: endpoint.face,
+                    before: &before,
+                },
+                &plain,
+            )
+        });
     let mut bucket = None;
     let mut stock = Vec::new();
     let slots = registered_slots(api, world, endpoint)?;
@@ -175,6 +229,7 @@ fn capture(api: Runtime, world: World<'_>, key: Key) -> Option<Quote> {
         source: before,
         stock,
         bucket,
+        linked_bucket,
     })
 }
 

@@ -7281,6 +7281,45 @@ const _: () = {
     );
 };
 
+/// One exact registered singleton payer and a bounded linked fluid-bank route.
+#[repr(C)]
+pub struct LinkedRegisteredBucketEdit {
+    pub local_guards: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub remote_cells: *const ContentEntityEdit,
+    pub remote_count: usize,
+    pub provider: ItemCapacityWitness,
+    pub slot: u32,
+    pub fluid: Str,
+    pub quick_move: bool,
+}
+
+/// Version 14 adds an opted-in registered plain bucket as the linked network payer.
+#[repr(C)]
+pub struct NativeInventoryTransferV14 {
+    pub base: NativeInventoryTransferV13,
+    pub fill_linked_registered_bucket: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedRegisteredBucketEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV14, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV14, fill_linked_registered_bucket)
+            == size_of::<NativeInventoryTransferV13>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV14>()
+            == size_of::<NativeInventoryTransferV13>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
