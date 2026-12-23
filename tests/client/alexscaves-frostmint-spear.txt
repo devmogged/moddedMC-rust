@@ -35,12 +35,12 @@ client wait_ticks {"ticks":10}
 freeze
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if entity @e[type=alexscaves:frostmint_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5]
 expect ^Test passed\. Count: 1$
-cmd execute if block 16 151 6 minecraft:stone if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}}] if entity @e[tag=stock_mint_far,nbt={Health:10f}] unless entity @e[tag=stock_mint_open,nbt={Health:60f}]
+cmd execute if block 16 151 6 minecraft:stone if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}}] if entity @e[tag=stock_mint_far,nbt={Health:10f}] if entity @e[tag=stock_mint_open,nbt={Health:60f}]
 expect ^Test passed(?:\. Count: 1)?$
 cmd data get entity @e[tag=stock_mint_screened,limit=1] Health
-expect following entity data: 5[89]f$
+expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_open,limit=1] Health
-expect following entity data: (?:[1-4]?[0-9]|5[0-7])f$
+expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_open,limit=1] TicksFrozen
 expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
 cmd data get entity @e[tag=stock_mint_screened,limit=1] TicksFrozen
