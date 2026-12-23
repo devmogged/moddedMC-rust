@@ -373,8 +373,65 @@ pub struct PaidCraftingResult {
 
 pub type OnPaidCrafting = fn(&PaidCrafting<'_>) -> Option<PaidCraftingResult>;
 static ON_PAID_CRAFTING: OnceLock<OnPaidCrafting> = OnceLock::new();
+static ON_MATCHED_PAID_CRAFTING: OnceLock<OnPaidCrafting> = OnceLock::new();
 
-unsafe extern "C" fn plan_paid_crafting(
+pub enum MatchedPaidPreview {
+    Ordinary,
+    Rejected,
+    Paid(Finished),
+}
+
+pub type OnMatchedPaidPreview = fn(&Finish<'_>) -> MatchedPaidPreview;
+static ON_MATCHED_PAID_PREVIEW: OnceLock<OnMatchedPaidPreview> = OnceLock::new();
+
+unsafe extern "C" fn preview_matched_paid_crafting(
+    recipe: abi::Str,
+    grid: *const abi::Str,
+    count: usize,
+    result: abi::Str,
+    out: abi::Sink,
+) -> i32 {
+    guard(
+        "matched paid craft preview",
+        abi::MATCHED_CRAFT_REJECTED,
+        || {
+            let Some(preview) = ON_MATCHED_PAID_PREVIEW.get() else {
+                return abi::MATCHED_CRAFT_REJECTED;
+            };
+            if !(1..=usize::from(abi::MAX_CRAFTING_SIDE).pow(2)).contains(&count) || grid.is_null()
+            {
+                return abi::MATCHED_CRAFT_REJECTED;
+            }
+            // SAFETY: the host lends the exact matched recipe, bounded grid and ordinary result.
+            let finish = unsafe {
+                Finish {
+                    recipe: recipe.str(),
+                    grid: std::slice::from_raw_parts(grid, count)
+                        .iter()
+                        .map(|slot| slot.bytes())
+                        .collect(),
+                    result: result.bytes(),
+                }
+            };
+            match preview(&finish) {
+                MatchedPaidPreview::Ordinary => abi::MATCHED_CRAFT_ORDINARY,
+                MatchedPaidPreview::Paid(finished) if emit_finished(&finished, count, out) => {
+                    abi::MATCHED_CRAFT_PAID
+                }
+                _ => abi::MATCHED_CRAFT_REJECTED,
+            }
+        },
+    )
+}
+
+pub struct MatchedPaidCraftingRoute<'a> {
+    pub recipe: &'a str,
+    pub anchor: &'a str,
+    pub result: &'a str,
+    pub archive: crate::saved_data::Key,
+}
+
+unsafe extern "C" fn plan_paid_crafting<const MATCHED: bool>(
     raw: *const abi::PaidCraftingRequest,
     out: abi::Sink,
 ) -> bool {
@@ -413,7 +470,12 @@ unsafe extern "C" fn plan_paid_crafting(
                 archive: (request.archive.len != 0).then(|| request.archive.bytes()),
             }
         };
-        let Some(result) = ON_PAID_CRAFTING.get().and_then(|plan| plan(&input)) else {
+        let planner = if MATCHED {
+            &ON_MATCHED_PAID_CRAFTING
+        } else {
+            &ON_PAID_CRAFTING
+        };
+        let Some(result) = planner.get().and_then(|plan| plan(&input)) else {
             return false;
         };
         if !(1..=abi::MAX_SAVED_DATA_BYTES).contains(&result.archive.len())
@@ -1206,7 +1268,59 @@ impl Crafting {
                     anchor.into(),
                     archive.0,
                     dispatch_match::<PAID_PREVIEW>,
-                    plan_paid_crafting,
+                    plan_paid_crafting::<false>,
+                )
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Negotiate the native ordinary shaped paid recipe extension.
+    pub fn require_matched_paid_recipe(self) -> Result<(), InterfaceUnavailable> {
+        self.matched_paid_recipe_table().map(|_| ())
+    }
+
+    fn matched_paid_recipe_table(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, register_matched_paid_recipe))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.register_matched_paid_recipe",
+                version: 1,
+            })
+    }
+
+    /// Opt into a paid result after an exact packaged shaped recipe matches.
+    ///
+    /// Neither the provisional result nor an automated grid can publish the
+    /// archive. Ordinary unlinked inputs can keep the existing native finisher.
+    pub fn register_matched_paid_recipes(
+        self,
+        registry: &mut Registry<'_>,
+        routes: &[MatchedPaidCraftingRoute<'_>],
+        preview: OnMatchedPaidPreview,
+        plan: OnPaidCrafting,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .matched_paid_recipe_table()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ON_MATCHED_PAID_PREVIEW
+            .set(preview)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        ON_MATCHED_PAID_CRAFTING
+            .set(plan)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: prefix negotiation covers the field and each route is lent until return.
+        let register = unsafe { (&raw const (*table).register_matched_paid_recipe).read() };
+        for route in routes {
+            RegistrationError::from_code(unsafe {
+                register(
+                    registry.reg,
+                    route.recipe.into(),
+                    route.anchor.into(),
+                    route.result.into(),
+                    route.archive.0,
+                    preview_matched_paid_crafting,
+                    plan_paid_crafting::<true>,
                 )
             })?;
         }

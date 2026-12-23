@@ -1739,6 +1739,7 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     register_fallback_serializer,
     cooking_experience_by_id,
     register_paid_recipe: paid::register,
+    register_matched_paid_recipe: paid::register_matched,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]

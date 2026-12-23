@@ -1454,7 +1454,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let _ = KEY.set(key);
     item::register(registry, key)?;
     let fluid = fluid::register(registry)?;
-    item::register_crafting(registry, key, fluid)
+    item::register_crafting(registry, key, fluid)?;
+    fluid::crafting::register_tiers(registry, fluid)
 }
 
 fn linker(stack: &Compound) -> Option<Linker> {
