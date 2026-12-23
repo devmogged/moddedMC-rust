@@ -8169,11 +8169,14 @@ pub struct NativeArrowShot {
     pub pickup: u8,
 }
 
+/// Additive ProjectileWorld suffix for exact native arrow ammunition and flight.
 #[repr(C)]
 pub struct ProjectileWorldV3 {
+    /// Unchanged controlled-arrow table at offset zero.
     pub base: ProjectileWorldV2,
     /// -1 for invalid ammo, 0 for a plain uncolored arrow, 1 for a distinct arrow.
     pub arrow_ammo_kind: unsafe extern "C" fn(Str) -> i32,
+    /// Stage a native arrow that the engine owns until collision or pickup.
     pub spawn_native_arrow:
         unsafe extern "C" fn(WorldRef, EntityRef, *const NativeArrowShot) -> i32,
 }
