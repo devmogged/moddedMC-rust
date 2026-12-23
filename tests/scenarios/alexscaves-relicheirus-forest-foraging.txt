@@ -1,0 +1,54 @@
+# Released MoveToBlock orbit selects the clockwise +Z candidate for an equal
+# ring/height tie. The older rectangular scan incorrectly takes north first.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 3056 3056 3103 3103
+await-cmd 30 ^Test passed$ && execute if loaded 3077 201 3079
+cmd fill 3067 200 3067 3091 200 3091 minecraft:stone
+cmd fill 3067 201 3067 3091 211 3091 minecraft:air
+cmd setblock 3077 204 3074 minecraft:oak_leaves[persistent=true]
+cmd setblock 3077 204 3084 minecraft:azalea_leaves[persistent=true]
+cmd setblock 3079 203 3079 minecraft:oak_leaves[persistent=true]
+botstart ranger
+await 22 \[bot\] joined as ranger
+bot physics manual
+cmd gamemode spectator ranger
+cmd tp ranger 3077.5 208 3087.5
+await 15 \[bot\] teleported to .*3077\.5.*3087\.5
+cmd tick rate 40
+cmd summon alexscaves:relicheirus 3077.5 201 3079.5 {Tags:["leaf_nibbler"],PersistenceRequired:1b}
+await 22 \[bot\] sound: (?:minecraft:)?block\.(?:azalea_leaves|grass)\.break
+# Inspect the whole run; mere eventual discovery of the correct second leaf
+# would hide a wrong first selection.
+reject-log \[bot\] sound: (?:minecraft:)?block\.grass\.break
+await 5 \[bot\] sound: (?:minecraft:)?block\.azalea_leaves\.break
+await-cmd 8 ^Test passed$ && execute if block 3077 204 3074 minecraft:oak_leaves[persistent=true] if block 3077 204 3084 minecraft:azalea_leaves[persistent=true] if block 3079 203 3079 minecraft:oak_leaves[persistent=true] unless entity @e[type=minecraft:item,x=3067,y=200,z=3067,dx=24,dy=12,dz=24]
+# Atlatitan's adult offset starts at +6, not at its feet. Both heights are
+# proper food; the higher candidate is reached and chewed first, not the oak.
+cmd forceload add 3136 3056 3183 3103
+await-cmd 24 ^Test passed$ && execute if loaded 3155 201 3079
+cmd fill 3141 200 3067 3170 200 3099 minecraft:stone
+cmd fill 3141 201 3067 3170 215 3099 minecraft:air
+cmd setblock 3155 204 3094 minecraft:oak_leaves[persistent=true]
+cmd setblock 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true]
+cmd tp ranger 3155.5 208 3096.5
+await 15 \[bot\] teleported to .*3155\.5.*3096\.5
+cmd summon alexscaves:atlatitan 3155.5 201 3079.5 {Tags:["high_nibbler"],PersistenceRequired:1b}
+await 22 \[bot\] sound: (?:minecraft:)?block\.azalea_leaves\.break
+reject-log \[bot\] sound: (?:minecraft:)?block\.grass\.break
+await-cmd 8 ^Test passed$ && execute if block 3155 204 3094 minecraft:oak_leaves[persistent=true] if block 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true] unless entity @e[type=minecraft:item,x=3141,y=200,z=3067,dx=29,dy=16,dz=32]
+cmd tick rate 20
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await-cmd 28 ^Test passed\. Count: 1$ && execute if block 3077 204 3084 minecraft:azalea_leaves[persistent=true] if entity @e[tag=leaf_nibbler]
+await-cmd 28 ^Test passed\. Count: 1$ && execute if block 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true] if entity @e[tag=high_nibbler]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=3067,y=200,z=3067,dx=24,dy=12,dz=24]
+reject-log (?i)panicked|\[bot\] error
+stop

@@ -1,0 +1,58 @@
+# The real Primordial forest actors chew the correct living foliage, never
+# harvest the selected leaf, and a client sees Lux's exact body-contact terrain.
+seed 12345
+area 2880 194 2880 2927 220 2927
+properties gamemode=spectator
+gamerules deterministic
+config-file ../fixtures/alexscaves-primordial-contact/drop-all.toml alexscaves-general.toml
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 3056 3056 3103 3103
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd fill 3067 200 3067 3091 200 3091 minecraft:stone
+cmd fill 3067 201 3067 3091 211 3091 minecraft:air
+cmd setblock 3077 204 3074 minecraft:oak_leaves[persistent=true]
+cmd setblock 3077 204 3084 minecraft:azalea_leaves[persistent=true]
+cmd setblock 3079 203 3079 minecraft:oak_leaves[persistent=true]
+client camera {"pos":[3082.5,205,3084.5],"yaw":90,"pitch":0}
+client wait_chunks
+cmd summon alexscaves:relicheirus 3077.5 201 3079.5 {Tags:["rel_stock_forest"],PersistenceRequired:1b}
+client-step 220 assert_sound {"id":"minecraft:block.azalea_leaves.break","timeout_ms":30000}
+cmd execute if block 3077 204 3074 minecraft:oak_leaves[persistent=true] if block 3077 204 3084 minecraft:azalea_leaves[persistent=true] if block 3079 203 3079 minecraft:oak_leaves[persistent=true] unless entity @e[type=minecraft:item,x=3067,y=200,z=3067,dx=24,dy=12,dz=24]
+expect ^Test passed$
+
+cmd forceload add 3136 3056 3183 3103
+client camera {"pos":[3159.5,207,3096.5],"yaw":128,"pitch":0}
+client wait_chunks
+cmd fill 3141 200 3067 3170 200 3099 minecraft:stone
+cmd fill 3141 201 3067 3170 215 3099 minecraft:air
+cmd setblock 3155 204 3094 minecraft:oak_leaves[persistent=true]
+cmd setblock 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true]
+cmd summon alexscaves:atlatitan 3155.5 201 3079.5 {Tags:["atl_stock_forest"],PersistenceRequired:1b}
+client-step 220 assert_sound {"id":"minecraft:block.azalea_leaves.break","timeout_ms":30000}
+cmd execute if block 3155 204 3094 minecraft:oak_leaves[persistent=true] if block 3155 206 3094 minecraft:flowering_azalea_leaves[persistent=true] unless entity @e[type=minecraft:item,x=3141,y=200,z=3067,dx=29,dy=16,dz=32]
+expect ^Test passed$
+
+cmd forceload add 2880 2880 2927 2927
+client camera {"pos":[2902.5,208,2908.5],"yaw":180,"pitch":25}
+client wait_chunks
+cmd gamerule minecraft:mob_griefing true
+cmd fill 2892 200 2892 2913 200 2913 minecraft:stone
+cmd fill 2892 201 2892 2913 213 2913 minecraft:air
+cmd summon alexscaves:luxtructosaurus 2902.5 201 2902.5 {Tags:["lux_stock_forest"],PersistenceRequired:1b}
+cmd attribute @e[tag=lux_stock_forest,limit=1] minecraft:movement_speed base set 0
+cmd setblock 2901 203 2900 minecraft:oak_log
+cmd setblock 2900 204 2901 minecraft:oak_leaves[persistent=true]
+cmd setblock 2904 202 2902 minecraft:bedrock
+cmd setblock 2911 203 2902 minecraft:oak_log
+cmd setblock 2902 201 2904 minecraft:water[level=0]
+client-step 45 assert_sound {"id":"minecraft:block.fire.extinguish","timeout_ms":15000}
+cmd execute unless block 2901 203 2900 minecraft:oak_log unless block 2900 204 2901 minecraft:oak_leaves[persistent=true] if block 2902 201 2904 minecraft:stone if block 2904 202 2902 minecraft:bedrock if block 2911 203 2902 minecraft:oak_log if entity @e[type=minecraft:item,x=2901,y=203,z=2900,distance=..6,nbt={Item:{id:"minecraft:oak_log"}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
