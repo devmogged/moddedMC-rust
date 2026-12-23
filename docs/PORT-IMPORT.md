@@ -525,8 +525,9 @@ constructor value, reproduced byte-for-byte from the pack's pinned
 `Quark-4.1-489.jar`. This narrowly owned binding does not relock the
 port's separate overall `module-lock.json` against a different release.
 
-
-The generated fixture is not a mod package. The reviewed hook has no linked native scenario.
+The extraction fixture is not itself a mod package. Live behavior is covered by the
+[paid native exchange](../tests/scenarios/quark-scaffolding-exchange.txt) and
+[zero-bounce](../tests/scenarios/quark-scaffolding-no-bounce.txt) scenarios.
 
 ## Review block landing overrides
 
