@@ -195,13 +195,13 @@ bot expect inventory-within 12 menu 90
 await 14 expect inventory ok menu 90
 bot expect inventory-within 12 slot 1 minecraft:honeycomb 9
 await 14 expect inventory ok slot 1 honeycomb 9
-await-cmd 12 \bCOLD_COOKED_OUTPUTS$ && execute if data entity Cook Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:2}] if data entity Cook Inventory[{Slot:0b,id:"minecraft:cooked_beef",count:6}] run say COLD_COOKED_OUTPUTS
+await-cmd 12 \bCOLD_COOKED_OUTPUTS$ && execute if data entity Cook Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:2}] if data entity Cook Inventory[{Slot:0b,id:"minecraft:cooked_beef",count:6}] if data entity Cook Inventory[{Slot:8b,id:"minecraft:gold_ingot",count:2}] run say COLD_COOKED_OUTPUTS
 bot expect inventory-within 12 slot 6 minecraft:diamond 7
 await 14 expect inventory ok slot 6 diamond 7
-bot expect inventory-within 12 slot 89 minecraft:air 0
-await 14 expect inventory ok slot 89 air 0
-bot inventory-click 6 swap-8
-await-cmd 12 \bCOLD_WORKSHOP_STOCK$ && execute if data entity Cook Inventory[{Slot:8b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Kitchen:95}}}] unless data block 1028 100 1028 Items[{Slot:6b}] run say COLD_WORKSHOP_STOCK
+bot expect inventory-within 12 slot 88 minecraft:air 0
+await 14 expect inventory ok slot 88 air 0
+bot inventory-click 6 swap-7
+await-cmd 12 \bCOLD_WORKSHOP_STOCK$ && execute if data entity Cook Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Kitchen:95}}}] unless data block 1028 100 1028 Items[{Slot:6b}] run say COLD_WORKSHOP_STOCK
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
 bot quit
 stop
