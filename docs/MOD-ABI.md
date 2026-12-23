@@ -295,6 +295,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen_slot_style](#managed-slot-style-moddedmcnative_screen_slot_style-v1) | v1 | `attach` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
+| [moddedmc:pack_recipe_reload](#reloadable-package-recipes-moddedmcpack_recipe_reload-v1) | v1 | `register` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2, v3 | `finish_archive_cells` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
@@ -1325,6 +1326,7 @@ the effective value when a recipe needs it.
 | | `block_explosion(world, position, power, fire, damage_type)` | Appended at offset 392, table size 400 on 64-bit hosts. Request a source-less native block explosion at a loaded center. Uses block explosion drop decay, exposure, damage, knockback and native cancellation. Requires finite power in (0,64] and a registered damage type. SDK: `Effects::require_block_explosion()`, `Effects::block_explosion()`. |
 | | `boat_acceleration(player, factor)` | Appended at offset 424, table size 432 on 64-bit hosts. Send a 16-client-tick version 1 acceleration lease to the live controller of a vanilla boat. Valid factors are 0.05 through 1. Registered mod actors, passengers, invalid factors and missing boats are rejected. Renew while a policy is active. The companion applies the factor in its local motion simulation. SDK: `Effects::require_boat_acceleration()` and `Effects::boat_acceleration()`. |
 | | `mounted_view(player, action, pose)` | Appended at offset 432, table size 440 on 64-bit hosts. Send a viewer-only version 1 camera lease for the player's current mount while a server-advertised action is held. Mount-local offsets and clipped view direction are presentation only. See [the wire contract](COMPANION.md#held-mounted-view-version-1). Older hosts return false through the SDK. |
+| `moddedmc:pack_recipe_reload` v1 | `register(reg, source_id, recipe_ids, count, snapshot, exclude)` | Restrict exclusions to these declared IDs in this package's own recipe files. On each actual datapack load, the Host captures one input of at most 256 KiB per exact source key before any package is parsed, then evaluates each participating package's exclusions against those same bytes. The selected archive view is immutable for that generation and covers both recipe evaluation and resource queries. Missing or malformed inputs retain the last intact filtered view; before any good input, only the declared recipe IDs are excluded. Legacy unpacked mod directories use the filter at boot. No item, tag, loot table or another package's resource is removed. |
 | `moddedmc:resources` v1 | `list(directory, out)` | Vanilla `ResourceManager.listResources`: every file under `data/<namespace>/<directory>/` across mod data, the world's datapacks and Pumpkin's bundled packs, as sorted `namespace:directory/...` ids. Directory packs only. Vanilla cooking and stonecutting recipes, which Pumpkin compiles in, are listed and read under `recipe` as their vanilla JSON when no pack overrides them. |
 | | `disable_structure_set(reg, id)` | Appended at byte 32, size 40. Register a startup exclusion from natural generation without changing structure registry IDs. Requires `Resources::require_structure_switch`. |
 | | `disable_pack_item(reg, id)` | Appended at byte 48, size 56 on 64-bit hosts, after the published resource-stack extension. Register a startup exclusion from this mod's own packaged datapack. Filters direct recipe references and item tag members, omits recipes using newly emptied tags in the excluded item's namespace, and replaces disabled item loot entries with empty entries of equal weight, quality and conditions. Uses a separate derived pack; original package resources and other packs remain untouched. Require `Resources::require_pack_item_filter`. Register during pre-world content registration. |
@@ -10679,3 +10681,20 @@ The caller authorizes and accounts for one exact vanilla Firework Rocket. A stat
 ### Mounted native dispenser outputs (`moddedmc:mounted_native_dispensing` v1)
 
 The matching host can settle exactly one Splash Potion, Lingering Potion, Fire Charge, or TNT from an existing archive in its owner's tick. The caller supplies the actual activation cell, transformed unit face, local carrier motion and native count-one stack; it still decides whether the addressed container can accept the original item. The Host stages only the corresponding ownerless native class and publishes it with the archive debit before emitting the released cue. This neither launches arbitrary entities nor consumes a stack when the guarded archive or outlet is unavailable.
+
+### Reloadable package recipes (`moddedmc:pack_recipe_reload` v1)
+
+A registered module can withdraw or restore its own packaged recipes at the next
+built-in datapack load. It declares the exact local recipe IDs it may filter;
+registration never changes another module's namespace, the item registry, tags,
+or stored stacks. Callbacks read an isolated configuration snapshot. Multiple
+adopters of one shared configuration must declare the same namespaced memo key
+and read the same configuration document; a single load captures it once before
+datapack parsing. The last valid filtered view survives invalid input. If no
+valid view exists yet, only the declared recipes are withheld. Static disabled
+resources still apply, and extracted legacy mods use startup-only filtering.
+
+Snapshot and disabled-ID outputs are synchronous. The host borrows their bytes
+only for the call, validates bounded length, valid local recipe IDs and exact
+subset membership, and retains owned immutable views so an older datapack
+generation can continue using its own resources during the next reload.

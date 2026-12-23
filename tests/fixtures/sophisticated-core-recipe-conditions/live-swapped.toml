@@ -1,0 +1,6 @@
+# Re-enable Storage's destination and Backpacks Pickup; withhold the reverse Filter.
+enabledItems = [
+    "sophisticatedstorage:filter_upgrade|true",
+    "sophisticatedbackpacks:pickup_upgrade|true",
+    "sophisticatedbackpacks:filter_upgrade|false",
+]

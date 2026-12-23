@@ -1,0 +1,3 @@
+# Deliberately incomplete TOML to retain the last applied generation.
+enabledItems = [
+    "sophisticatedstorage:filter_upgrade|false",

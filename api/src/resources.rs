@@ -19,6 +19,81 @@ pub struct ResourceEntry {
     pub bytes: Vec<u8>,
 }
 
+/// A named preparation input and a pure, package-local recipe filter.
+pub trait PackRecipeFilter {
+    const SOURCE: &'static str;
+
+    /// Return one bounded input; None preserves the last intact filter.
+    fn snapshot() -> Option<Vec<u8>>;
+
+    /// Return only declared recipe IDs excluded by the prepared input.
+    fn excluded(source: &[u8]) -> Option<Vec<String>>;
+}
+
+#[derive(Clone, Copy)]
+pub struct PackRecipeReload(&'static abi::PackRecipeReloadV1);
+
+pub fn require_pack_recipe_reload() -> Result<PackRecipeReload, InterfaceUnavailable> {
+    // SAFETY: request the complete registered table.
+    unsafe { crate::require_interface(abi::PACK_RECIPE_RELOAD, 1) }.map(PackRecipeReload)
+}
+
+impl PackRecipeReload {
+    /// Limit reload exclusions to this package's declared IDs. The host gives
+    /// every participant with the same source key exactly one input snapshot.
+    pub fn register<T: PackRecipeFilter>(
+        self,
+        registry: &mut Registry<'_>,
+        ids: &[String],
+    ) -> Result<(), RegistrationError> {
+        let names = ids
+            .iter()
+            .map(|id| abi::Str::from(id.as_str()))
+            .collect::<Vec<_>>();
+        // SAFETY: all identifiers are lent for registration; the static callbacks stay loaded.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(
+                registry.reg,
+                abi::Str::from(T::SOURCE),
+                names.as_ptr(),
+                names.len(),
+                snapshot_recipe_configuration::<T>,
+                exclude_pack_recipes::<T>,
+            )
+        })
+    }
+}
+
+unsafe extern "C" fn snapshot_recipe_configuration<T: PackRecipeFilter>(sink: abi::Sink) -> bool {
+    let Some(bytes) = T::snapshot().filter(|data| data.len() <= abi::MAX_PACK_RECIPE_RELOAD_BYTES)
+    else {
+        return false;
+    };
+    // SAFETY: the host copies the borrowed snapshot before returning.
+    unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn exclude_pack_recipes<T: PackRecipeFilter>(
+    input: abi::Str,
+    sink: abi::Sink,
+) -> bool {
+    if input.len > abi::MAX_PACK_RECIPE_RELOAD_BYTES || (input.len != 0 && input.ptr.is_null()) {
+        return false;
+    }
+    // SAFETY: the host lends its prepared bytes until this call returns.
+    let Some(ids) = T::excluded(unsafe { input.bytes() })
+        .filter(|ids| ids.len() <= abi::MAX_PACK_RECIPE_RELOAD_IDS)
+    else {
+        return false;
+    };
+    for id in &ids {
+        // SAFETY: the host copies each borrowed identifier before returning.
+        unsafe { (sink.put)(sink.ctx, 0, abi::Str::from(id.as_str())) };
+    }
+    true
+}
+
 #[derive(Clone, Copy)]
 pub struct Resources(InterfacePrefix<abi::ResourcesV1>);
 
