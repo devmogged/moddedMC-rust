@@ -84,7 +84,7 @@ cmd tick step 60
 wait 3.2
 await-cmd 8 ^Test passed$ && execute if block 27 220 0 alexscaves:purple_soda if block 27 224 0 alexscaves:purple_soda if block 26 224 0 minecraft:bedrock unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
 await-cmd 8 following entity data: 1[0-9][0-9]$ && data get entity witness TicksFrozen
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/frostmint_explosion=true}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/frostmint_explosion=true,alexscaves:alexscaves/walk_on_rock_candy=false}]
 # Stop with a separate slab actor already airborne, not a saved source block
 # that merely schedules a fresh fall when the world reopens.
 cmd tp witness 38.5 222 3.5
