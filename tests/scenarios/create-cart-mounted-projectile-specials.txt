@@ -17,6 +17,7 @@ cmd data get entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:splash_potio
 await-cmd 8 \bmounted_splash_exact_native_payload$ && execute if entity @e[type=minecraft:splash_potion,x=2706.6,y=101,z=2704,dx=23,dy=8,dz=12,nbt={Item:{id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{MountedSplash:63},"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}}] if data block 2704 103 2713 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] unless data block 2704 103 2713 Items[{id:"minecraft:splash_potion"}] run say mounted_splash_exact_native_payload
 cmd tick rate 20
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=mounted_potion_cart,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3]
+wait 2
 cmd damage @e[type=minecraft:minecart,tag=mounted_potion_cart,limit=1] 12 minecraft:player_attack by tester
 await-cmd 18 \bmounted_splash_paid_once$ && execute if block 2706 103 2721 minecraft:dispenser[facing=east] unless data block 2706 103 2721 Items[{id:"minecraft:splash_potion"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{MountedSplash:63}}}}] run say mounted_splash_paid_once
 
