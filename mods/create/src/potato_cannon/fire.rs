@@ -27,7 +27,6 @@ use super::{
 
 const OFFHAND: u32 = 40;
 const SWAP: &str = "create:shaper_swap";
-const BACKTANK_SHOTS: i32 = 200;
 const WIDTH: f32 = 0.25;
 const HEIGHT: f32 = 0.25;
 const MAX_PROJECTILES_PER_SHOT: i32 = 64;
@@ -231,6 +230,7 @@ fn launch(world: World<'_>, player: Entity<'_>, owner: [u8; 16], shot: Shot) -> 
     let data = projectile.encode()?;
     let settings = spawn_settings(uuid(), launch.origin, &data);
 
+    let mut air_warning = 0;
     let spawned = if shot.creative {
         if !actors.spawn(&world, kind, &settings) {
             return None;
@@ -243,11 +243,13 @@ fn launch(world: World<'_>, player: Entity<'_>, owner: [u8; 16], shot: Shot) -> 
         }
         true
     } else {
-        if let Some((slot, expected, replacement)) =
-            crate::backtank::spend_tool_air(player, BACKTANK_SHOTS)
-        {
-            equipped.changes.insert(slot, (expected, replacement));
-        } else if equipped.slot != ammunition.slot {
+        let uses = crate::server_settings::max_potato_cannon_shots();
+        if let Some(debit) = crate::backtank::spend_tool_air(player, uses) {
+            air_warning = debit.warnings();
+            equipped
+                .changes
+                .insert(debit.slot, (debit.expected, debit.replacement));
+        } else if uses > 0 && equipped.slot != ammunition.slot {
             let damage_input = equipped
                 .changes
                 .get(&equipped.slot)
@@ -269,6 +271,7 @@ fn launch(world: World<'_>, player: Entity<'_>, owner: [u8; 16], shot: Shot) -> 
     if !spawned {
         return None;
     }
+    crate::backtank::PaidAir::play(world, player, air_warning);
 
     let cooldown = ammo::reload_ticks(ty.reload_ticks, equipped.dual);
     if cooldown > 0 {

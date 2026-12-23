@@ -51,6 +51,28 @@ await-cmd 15 ^Test passed && execute positioned 11 151 8 if entity @e[type=minec
 cmd tick step 20
 await-cmd 8 ^Test passed && execute if block 11 150 12 minecraft:melon
 await-cmd 8 data: 3$ && data get entity Gunner Inventory[{Slot:0b}].components."minecraft:damage"
+
+# Ordinary paid shots use the same real projectile/admission path as the
+# specialized ammunition above. Both threshold cues accompany their debit.
+cmd tick step 85
+wait 4.5
+cmd tp Gunner 11.5 150 4.5 0 -15
+cmd item replace entity Gunner hotbar.1 with minecraft:potato 2
+cmd item replace entity Gunner armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":93,PressureMark:41}]
+wait 0.5
+bot use-item main
+wait 0.2
+cmd tick step 4
+await-cmd 12 \bpotato_paid_low_air$ && execute if data entity Gunner Inventory[{Slot:1b,id:"minecraft:potato",count:1}] if data entity Gunner equipment.chest.components."minecraft:custom_data"{"create:banktank_air":89,"create:backtank_warning":1,PressureMark:41} run say potato_paid_low_air
+await-cmd 8 data: 3$ && data get entity Gunner Inventory[{Slot:0b}].components."minecraft:damage"
+cmd tick step 22
+wait 1.4
+cmd item replace entity Gunner armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":4,PressureMark:42}]
+bot use-item main
+wait 0.2
+cmd tick step 4
+await-cmd 12 \bpotato_paid_depleted_air$ && execute unless data entity Gunner Inventory[{Slot:1b}] if data entity Gunner equipment.chest.components."minecraft:custom_data"{"create:banktank_air":0,"create:backtank_warning":2,PressureMark:42} run say potato_paid_depleted_air
+await-cmd 8 data: 3$ && data get entity Gunner Inventory[{Slot:0b}].components."minecraft:damage"
 bot quit
 stop
 start

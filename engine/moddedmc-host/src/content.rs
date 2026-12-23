@@ -2717,6 +2717,7 @@ struct Runtime {
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_placements: BTreeMap<usize, abi::PlayerBlockPlacedObserver>,
+    player_block_mining: BTreeMap<usize, abi::PlayerBlockMinedObserver>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -2767,6 +2768,7 @@ pub struct Hooks {
     pub player_placed: Option<abi::PlayerPlacedFn>,
     pub block_item_placed: Option<abi::BlockItemPlacedFn>,
     pub player_block_placements: Option<abi::PlayerBlockPlacedObserver>,
+    pub player_block_mining: Option<abi::PlayerBlockMinedObserver>,
     pub player_block_permission: Option<abi::PlayerBlockPermissionFn>,
     pub melee_damage: Option<abi::MeleeDamageFn>,
     pub use_block: Option<abi::UseBlockFn>,
@@ -2807,6 +2809,7 @@ struct Pending {
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_placements: BTreeMap<usize, abi::PlayerBlockPlacedObserver>,
+    player_block_mining: BTreeMap<usize, abi::PlayerBlockMinedObserver>,
     player_block_permission: BTreeMap<usize, abi::PlayerBlockPermissionFn>,
     melee_damage: BTreeMap<usize, abi::MeleeDamageFn>,
     use_block: BTreeMap<usize, abi::UseBlockFn>,
@@ -2863,6 +2866,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     player_placed: BTreeMap::new(),
     block_item_placed: BTreeMap::new(),
     player_block_placements: BTreeMap::new(),
+    player_block_mining: BTreeMap::new(),
     player_block_permission: BTreeMap::new(),
     melee_damage: BTreeMap::new(),
     use_block: BTreeMap::new(),
@@ -7364,6 +7368,9 @@ fn register_placement_hooks(pending: &mut Pending, owner: usize, hooks: &Hooks) 
     if let Some(callback) = hooks.player_block_placements {
         pending.player_block_placements.insert(owner, callback);
     }
+    if let Some(callback) = hooks.player_block_mining {
+        pending.player_block_mining.insert(owner, callback);
+    }
 }
 
 fn split_items(
@@ -8748,6 +8755,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         player_placed,
         block_item_placed,
         player_block_placements,
+        player_block_mining,
         player_block_permission,
         melee_damage,
         use_block,
@@ -8930,6 +8938,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         player_placed,
         block_item_placed,
         player_block_placements,
+        player_block_mining,
         player_block_permission,
         melee_damage,
         use_block,
@@ -14732,6 +14741,57 @@ pub fn player_block_placement_committed(
                 abi_pos(position),
                 state.as_u32(),
                 matches!(hand, Hand::Right),
+            );
+        }
+    }
+}
+
+pub static PLAYER_BLOCK_MINING: abi::PlayerBlockMiningV1 = abi::PlayerBlockMiningV1 {
+    size: size_of::<abi::PlayerBlockMiningV1>(),
+    observe: observe_player_block_mining,
+};
+
+unsafe extern "C" fn observe_player_block_mining(
+    reg: Reg,
+    observer: abi::PlayerBlockMinedObserver,
+) -> i32 {
+    if RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: the mod borrows the live registrar during this call.
+    let hooks = &mut unsafe { native::staging(reg) }.content_hooks;
+    if hooks.player_block_mining.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    hooks.player_block_mining = Some(observer);
+    code::OK
+}
+
+pub fn player_block_mining_committed(
+    world: &Arc<World>,
+    player: &Arc<Player>,
+    position: BlockPos,
+    state: BlockStateId,
+    tool: &ItemStack,
+) {
+    let Some(runtime) = RUNTIME.get() else { return };
+    if runtime.player_block_mining.is_empty() {
+        return;
+    }
+    let saved_tool = (!tool.is_empty())
+        .then(|| tool.to_nbt())
+        .flatten()
+        .map(|nbt| pumpkin_nbt::Nbt::from(nbt).write_canonical());
+    let entity: &dyn EntityBase = player.as_ref();
+    for observer in runtime.player_block_mining.values() {
+        // SAFETY: the actor, world and canonical tool image are borrowed synchronously.
+        unsafe {
+            observer(
+                ptr::from_ref(world.as_ref()).cast(),
+                ptr::from_ref(&entity).cast(),
+                abi_pos(position),
+                state.as_u32(),
+                Str::new(saved_tool.as_deref().unwrap_or_default()),
             );
         }
     }

@@ -74,6 +74,7 @@ pub mod native_minecarts;
 pub mod native_screen;
 pub mod placement_presentation;
 pub mod player_actions;
+pub mod player_block_mining;
 pub mod player_block_placements;
 pub mod player_damage;
 pub mod player_death;

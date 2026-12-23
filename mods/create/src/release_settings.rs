@@ -47,6 +47,18 @@ pub(crate) const HOSE_PULLEY_RANGE: StartupScalar<i32> = StartupScalar {
     default: 128,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const MAX_EXTENDO_GRIP_ACTIONS: StartupScalar<i32> = StartupScalar {
+    section: &["equipment"],
+    key: "maxExtendoGripActions",
+    default: 1000,
+    bounds: Some((0, 2147483647)),
+};
+pub(crate) const MAX_POTATO_CANNON_SHOTS: StartupScalar<i32> = StartupScalar {
+    section: &["equipment"],
+    key: "maxPotatoCannonShots",
+    default: 200,
+    bounds: Some((0, 2147483647)),
+};
 pub(crate) const MAX_SYMMETRY_WAND_RANGE: StartupScalar<i32> = StartupScalar {
     section: &["equipment"],
     key: "maxSymmetryWandRange",
@@ -77,6 +89,8 @@ pub(crate) struct StartupSettings {
     pub(crate) hose_pulley_block_threshold: i32,
     pub(crate) backtank_air: i32,
     pub(crate) enchanted_backtank_capacity: i32,
+    pub(crate) max_extendo_grip_actions: i32,
+    pub(crate) max_potato_cannon_shots: i32,
 }
 
 #[rustfmt::skip]
@@ -91,6 +105,8 @@ impl StartupSettings {
         hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.default,
         backtank_air: AIR_IN_BACKTANK.default,
         enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.default,
+        max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.default,
+        max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.default,
     };
 
     pub(crate) fn read(root: &toml::Table) -> Self {
@@ -104,6 +120,8 @@ impl StartupSettings {
             hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.or_default(root),
             backtank_air: AIR_IN_BACKTANK.or_default(root),
             enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.or_default(root),
+            max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.or_default(root),
+            max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.or_default(root),
         }
     }
 }

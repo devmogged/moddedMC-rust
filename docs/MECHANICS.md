@@ -366,6 +366,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Netherite Diving Helmet lava exposure consumes a valid pressure source only when a fire-resistant source is present and awards the released first-lava diving advancement.
   The [native lava case](../tests/scenarios/create-diving-lava-paid.txt) rejects a Copper helmet with a fire-resistant tank. A Netherite helmet with only Copper pressure earns Swimming with the Striders without charging the tank, while the fire-resistant source pays two units over forty ticks.
 - [ ] Air-powered tool use plays the released Backtank low-pressure and depleted warning cues when its paid durability substitution crosses either threshold.
+- [ ] A held Extendo Grip pays for an accepted player block placement or primary mining action with worn pressure or one unit of actual tool wear, preferring the main hand when both hold a Grip and not charging aborted attempts or secondary cells.
+- [ ] The Extendo Grip extends entity targeting and interactions and applies the released extra knockback to eligible player attacks.
 - [ ] A charged Netherite Backtank with Netherite Diving Helmet, qualifying Netherite leggings and boots grants the released immunity until any piece or the usable pressure is gone.
 - [ ] Worn Copper and Netherite Diving Boots reproduce the released sinking, grounded jump and horizontal movement while in water without changing swimming or flying.
 - [ ] The released Netherite diving movement multipliers preserve the lava floor, sprint and jump transitions and distinguish eye-submerged from surface movement.

@@ -5,8 +5,7 @@ use moddedmc_api::{
     carried_item_ticks::{self, CarriedItem, InventoryTick},
     effects,
     entities::{self, EntitiesExtension},
-    mobs,
-    player_transactions::{self, SlotEdit},
+    mobs, player_transactions,
 };
 
 const COPPER_HELMET: &str = "create:copper_diving_helmet";
@@ -94,47 +93,14 @@ impl CarriedItem for DivingHelmet {
         };
         let paid = time.rem_euclid(TICKS_PER_SECOND) == 0;
         if paid {
-            let warnings = source.warning_flags(1);
-            let (Some((slot, before, after)), Ok(transactions)) =
-                (source.spend(1, warnings), player_transactions::require())
+            let (Some(debit), Ok(transactions)) = (source.spend(1), player_transactions::require())
             else {
                 return;
             };
-            if !transactions.compare_equipped(
-                world,
-                player,
-                &[SlotEdit {
-                    slot,
-                    expected: &before,
-                    replacement: &after,
-                }],
-                None,
-            ) {
+            if !transactions.compare_equipped(world, player, &[debit.edit()], None) {
                 return;
             }
-            if warnings > 0
-                && let Some(view) = player.view()
-            {
-                let position = view.position.map(|coordinate| coordinate.floor() + 0.5);
-                for _ in 0..warnings.count_ones() {
-                    effects.play_sound(
-                        world,
-                        position,
-                        "minecraft:block.note_block.bass",
-                        effects::SOUND_PLAYERS,
-                        1.0,
-                        0.625,
-                    );
-                    effects.play_sound(
-                        world,
-                        position,
-                        "create:steam",
-                        effects::SOUND_NEUTRAL,
-                        0.5,
-                        0.5,
-                    );
-                }
-            }
+            crate::backtank::PaidAir::play(world, player, debit.warnings());
         }
         if lava {
             return;

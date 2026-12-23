@@ -10,8 +10,9 @@ use moddedmc_api::{
         ShapeBox, State, World,
     },
     crafting::{Finish, Finished},
-    effects::{SOUND_BLOCKS, SOUND_PLAYERS},
+    effects::{SOUND_BLOCKS, SOUND_NEUTRAL, SOUND_PLAYERS},
     enchantments::{self, Enchantments},
+    entities::Entity,
     interaction::{BlockItemPlaced, BlockUseResult, UseBlock},
     items,
     player_transactions::{self, BlockEntityEdit, SlotEdit},
@@ -280,17 +281,60 @@ pub(crate) struct AirSource {
     stack: Compound,
 }
 
+pub(crate) struct PaidAir {
+    pub slot: u32,
+    pub expected: Vec<u8>,
+    pub replacement: Vec<u8>,
+    warnings: u8,
+}
+
+impl PaidAir {
+    /// Emit the paired cues only after the actual equipment write succeeded.
+    pub(crate) fn play(world: World<'_>, player: Entity<'_>, warnings: u8) {
+        if warnings == 0 {
+            return;
+        }
+        if let (Some(effects), Some(view)) = (EFFECTS.get(), player.view()) {
+            let at = view.position.map(|coordinate| coordinate.floor() + 0.5);
+            for _ in 0..warnings.count_ones() {
+                effects.play_sound(
+                    world,
+                    at,
+                    "minecraft:block.note_block.bass",
+                    SOUND_PLAYERS,
+                    1.0,
+                    0.625,
+                );
+                effects.play_sound(world, at, "create:steam", SOUND_NEUTRAL, 0.5, 0.5);
+            }
+        }
+    }
+
+    pub(crate) const fn warnings(&self) -> u8 {
+        self.warnings
+    }
+
+    pub(crate) fn edit(&self) -> SlotEdit<'_> {
+        SlotEdit {
+            slot: self.slot,
+            expected: &self.expected,
+            replacement: &self.replacement,
+        }
+    }
+}
+
 impl AirSource {
     /// The released warning thresholds are crossed only by a paid decrease.
-    pub(crate) fn warning_flags(&self, cost: i32) -> u8 {
+    fn warning_flags(&self, cost: i32) -> u8 {
         let after = (self.air - cost).max(0);
         let crossed = |threshold: f32| self.air as f32 > threshold && after as f32 <= threshold;
         u8::from(crossed(self.maximum as f32 / 10.0)) | (u8::from(crossed(1.0)) << 1)
     }
 
-    /// Keep the presentation cue in the same exact paid item update.
-    /// Tool spending clears any older cue rather than playing it again.
-    pub(crate) fn spend(mut self, units: i32, warnings: u8) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+    /// Keep the presentation cue in the same exact paid item update, but
+    /// don't replay an older cue on a later debit.
+    pub(crate) fn spend(mut self, units: i32) -> Option<PaidAir> {
+        let warnings = self.warning_flags(units);
         let Value::Compound(parts) = self.stack.get_mut("components")? else {
             return None;
         };
@@ -303,7 +347,12 @@ impl AirSource {
         } else {
             custom.insert(AIR_WARNING.into(), Value::Int(i32::from(warnings)));
         }
-        Some((self.slot, self.before, fastnbt::to_bytes(&self.stack).ok()?))
+        Some(PaidAir {
+            slot: self.slot,
+            expected: self.before,
+            replacement: fastnbt::to_bytes(&self.stack).ok()?,
+            warnings,
+        })
     }
 }
 
@@ -362,9 +411,9 @@ fn equipped_air_sources(
 pub(crate) fn spend_tool_air(
     player: moddedmc_api::entities::Entity<'_>,
     uses: i32,
-) -> Option<(u32, Vec<u8>, Vec<u8>)> {
+) -> Option<PaidAir> {
     let cost = (crate::server_settings::backtank_air().checked_div(uses)?).max(1);
-    first_air_source(player)?.spend(cost, 0)
+    first_air_source(player)?.spend(cost)
 }
 
 fn comparator(data: &Compound) -> u8 {

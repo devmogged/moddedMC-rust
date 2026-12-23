@@ -64,12 +64,17 @@ public final class BacktankHud {
 
     static void tick(Minecraft client) {
         var player = client.player;
-        boolean diving = diving(player);
-        if (player != trackedPlayer || !diving) {
+        if (player == null || player.isCreative() || player.isSpectator()) {
+            if (trackedPlayer != null) Arrays.fill(previous, null);
+            trackedPlayer = null;
+            return;
+        }
+        if (player != trackedPlayer) {
             trackedPlayer = player;
             Arrays.fill(previous, null);
-            if (!diving) return;
         }
+        // Pressure warnings are sent by paid tool use on land as well as
+        // by diving. The *air counter* still belongs only to diving.
         boolean low = false;
         boolean depleted = false;
         for (int i = 0; i < ARMOR.length; ++i) {

@@ -817,6 +817,7 @@ impl Mod for Create {
         logistics_package_entity::register(registry)?;
         potato_cannon::register(registry)?;
         symmetry_wand::register(registry)?;
+        extendo_grip::register_mining(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;

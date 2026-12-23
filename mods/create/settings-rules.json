@@ -48,7 +48,9 @@
       "startup_scalars": {
         "maxSymmetryWandRange": {"path": ["equipment","maxSymmetryWandRange"], "rule": ["i32",10,2147483647]},
         "airInBacktank": {"path": ["equipment","airInBacktank"], "rule": ["i32",1,2147483647]},
-        "enchantedBacktankCapacity": {"path": ["equipment","enchantedBacktankCapacity"], "rule": ["i32",1,2147483647]}
+        "enchantedBacktankCapacity": {"path": ["equipment","enchantedBacktankCapacity"], "rule": ["i32",1,2147483647]},
+        "maxExtendoGripActions": {"path": ["equipment","maxExtendoGripActions"], "rule": ["i32",0,2147483647]},
+        "maxPotatoCannonShots": {"path": ["equipment","maxPotatoCannonShots"], "rule": ["i32",0,2147483647]}
       }
     }
   ],
@@ -61,6 +63,8 @@
     "hose_pulley_range": {"type": "u32", "source": "hosePulleyRange"},
     "hose_pulley_block_threshold": {"type": "i32", "source": "hosePulleyBlockThreshold"},
     "backtank_air": {"type": "i32", "source": "airInBacktank"},
-    "enchanted_backtank_capacity": {"type": "i32", "source": "enchantedBacktankCapacity"}
+    "enchanted_backtank_capacity": {"type": "i32", "source": "enchantedBacktankCapacity"},
+    "max_extendo_grip_actions": {"type": "i32", "source": "maxExtendoGripActions"},
+    "max_potato_cannon_shots": {"type": "i32", "source": "maxPotatoCannonShots"}
   }
 }

@@ -84,6 +84,14 @@ pub(crate) fn enchanted_backtank_capacity() -> i32 {
     startup_config().enchanted_backtank_capacity
 }
 
+pub(crate) fn max_extendo_grip_actions() -> i32 {
+    startup_config().max_extendo_grip_actions
+}
+
+pub(crate) fn max_potato_cannon_shots() -> i32 {
+    startup_config().max_potato_cannon_shots
+}
+
 fn startup_config() -> &'static crate::release_settings::StartupSettings {
     use crate::release_settings::StartupSettings;
     static CONFIG: LazyLock<StartupSettings> = LazyLock::new(|| StartupSettings::read(table()));
