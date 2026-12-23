@@ -24,3 +24,51 @@ pub(crate) const RESISTOR_SHIELD_ENCHANTABILITY: i32 = 1;
 pub(crate) const SEA_STAFF_ENCHANTABILITY: i32 = 1;
 pub(crate) const SUGAR_STAFF_ENCHANTABILITY: i32 = 1;
 pub(crate) const TOTEM_OF_POSSESSION_ENCHANTABILITY: i32 = 1;
+
+pub(crate) const DARKNESS_PROFILE: moddedmc_api::items::ArmorDefaults = moddedmc_api::items::ArmorDefaults {
+    defense: [4, 5, 1, 1],
+    durability: Some([195, 225, 240, 165]),
+    enchantability: 40,
+    toughness: 0.5,
+    knockback: 0.0,
+};
+
+pub(crate) const DIVING_SUIT_PROFILE: moddedmc_api::items::ArmorDefaults = moddedmc_api::items::ArmorDefaults {
+    defense: [2, 6, 5, 2],
+    durability: Some([260, 300, 320, 220]),
+    enchantability: 25,
+    toughness: 0.0,
+    knockback: 0.0,
+};
+
+pub(crate) const GINGERBREAD_PROFILE: moddedmc_api::items::ArmorDefaults = moddedmc_api::items::ArmorDefaults {
+    defense: [2, 4, 5, 2],
+    durability: Some([130, 150, 160, 110]),
+    enchantability: 25,
+    toughness: 0.0,
+    knockback: 0.0,
+};
+
+pub(crate) const HAZMAT_SUIT_PROFILE: moddedmc_api::items::ArmorDefaults = moddedmc_api::items::ArmorDefaults {
+    defense: [2, 4, 5, 2],
+    durability: Some([260, 300, 320, 220]),
+    enchantability: 25,
+    toughness: 0.5,
+    knockback: 0.0,
+};
+
+pub(crate) const PRIMORDIAL_PROFILE: moddedmc_api::items::ArmorDefaults = moddedmc_api::items::ArmorDefaults {
+    defense: [3, 4, 3, 2],
+    durability: Some([260, 300, 320, 220]),
+    enchantability: 25,
+    toughness: 0.0,
+    knockback: 0.0,
+};
+
+pub(crate) const RAINBOUNCE_PROFILE: moddedmc_api::items::ArmorDefaults = moddedmc_api::items::ArmorDefaults {
+    defense: [2, 2, 1, 2],
+    durability: Some([78, 90, 96, 66]),
+    enchantability: 40,
+    toughness: 0.0,
+    knockback: 0.0,
+};

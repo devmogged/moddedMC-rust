@@ -315,3 +315,12 @@ class ReleasedArmorArrays(unittest.TestCase):
             code[at] = bad
             with self.subTest(operand=bad), self.assertRaisesRegex(ValueError, "literal armor"):
                 profile.literal_armor_array(code)
+    def test_armor_color_is_a_literal_vanilla_operand_not_a_custom_factory(self):
+        dye = "net/minecraft/world/item/DyeColor"
+        color = "net/minecraft/world/level/material/MapColor"
+        literal = [("GETSTATIC", dye, "WHITE", f"L{dye};"),
+                   ("INVOKEVIRTUAL", dye, "getMapColor", f"()L{color};"),
+                   ("GETFIELD", color, "col", "I")]
+        self.assertTrue(profile.armor_color_operand(literal))
+        self.assertFalse(profile.armor_color_operand([(literal[0][0], "custom/Dye", *literal[0][2:]), *literal[1:]]))
+        self.assertFalse(profile.armor_color_operand([literal[0], literal[-1]]))

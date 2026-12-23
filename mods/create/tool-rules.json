@@ -7,16 +7,16 @@
     "sand_paper",
     "super_glue"
   ],
-  "enchantability": {
-    "materials": {
-      "cardboard_armor": {
-        "owner": "com/simibubi/create/content/equipment/armor/AllArmorMaterials",
-        "field": "CARDBOARD"
-      },
-      "copper_armor": {
-        "owner": "com/simibubi/create/content/equipment/armor/AllArmorMaterials",
-        "field": "COPPER"
-      }
+  "armor": {
+    "cardboard_armor": {
+      "owner": "com/simibubi/create/content/equipment/armor/AllArmorMaterials",
+      "field": "CARDBOARD",
+      "kind": "registered"
+    },
+    "copper_armor": {
+      "owner": "com/simibubi/create/content/equipment/armor/AllArmorMaterials",
+      "field": "COPPER",
+      "kind": "registered"
     }
   }
 }
