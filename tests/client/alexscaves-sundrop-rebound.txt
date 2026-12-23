@@ -2,11 +2,14 @@
 seed 20261210
 area 127 149 127 143 163 143
 gamerules deterministic
-properties gamemode=survival
+properties gamemode=creative
 start
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 128 128
+tick 30
+cmd execute if loaded 129 149 129 if loaded 142 149 142
+expect ^Test passed$
 cmd fill 129 149 129 142 149 142 minecraft:stone
 cmd fill 129 150 129 142 162 142 minecraft:air
 cmd setblock 132 150 131 alexscaves:sundrop[facing=up]
@@ -16,11 +19,17 @@ cmd setblock 135 150 135 alexscaves:sundrop[facing=north]
 cmd setblock 138 150 135 alexscaves:sundrop[facing=south]
 cmd setblock 132 150 139 alexscaves:sundrop[facing=west]
 cmd setblock 135 150 139 alexscaves:sundrop[facing=east]
+cmd execute if block 135 149 132 minecraft:stone if block 135 150 135 alexscaves:sundrop[facing=north]
+expect ^Test passed$
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 135 150 132
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
-client camera {"pos":[135.5,150,132.5],"yaw":90,"pitch":0}
-client look_at {"pos":[132.5,151.2,131.5]}
+# Enter safely over the staged floor; the actual crouch uses Survival and ordinary fall damage.
+cmd tp TestClient 135.5 150 132.5
+client wait_position {"pos":[135.5,150,132.5],"tolerance":0.2}
+cmd gamemode survival TestClient
 cmd summon minecraft:pig 132.5 159.5 131.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_up"]}
 cmd summon minecraft:pig 132.5 159.5 135.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_down"]}
 cmd summon minecraft:pig 135.5 159.5 135.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_north"]}
