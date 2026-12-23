@@ -1969,6 +1969,19 @@ unsafe extern "C" fn query(
     .unwrap_or(false)
 }
 
+fn live_linked_provider(
+    world: World<'_>,
+    pos: Pos,
+    saved: &EntitySnapshot,
+) -> Option<(crate::linked_storage::FluidView, Tank)> {
+    if !is_state(saved.state) || packing::is_packed_bytes(&saved.nbt) {
+        return None;
+    }
+    let view = crate::linked_storage::FluidView::load(world, pos, &saved.nbt)?;
+    let tank = Tank::read_bank(view.data())?;
+    (tank.amount <= tank.capacity(1)).then_some((view, tank))
+}
+
 unsafe extern "C" fn query_resources(
     raw: abi::WorldRef,
     pos: Pos,
@@ -1983,7 +1996,7 @@ unsafe extern "C" fn query_resources(
         // SAFETY: the world, visitor and each encoded patch are borrowed only for this visit.
         unsafe {
             services::with_borrowed_world(raw, |world| {
-                visit_provider_tanks(world, pos, |id, components, amount, capacity| {
+                let publish = |id: &str, components: Option<&Compound>, amount, capacity| {
                     let data = match components {
                         Some(patch) => fastnbt::to_bytes(patch).ok()?,
                         None => Vec::new(),
@@ -1996,7 +2009,20 @@ unsafe extern "C" fn query_resources(
                         capacity,
                     );
                     Some(())
-                })
+                };
+                let saved = world.entity_snapshot(pos)?;
+                if is_state(saved.state) && crate::linked_storage::is_fluid_endpoint(&saved.nbt) {
+                    let (view, tank) = live_linked_provider(world, pos, &saved)?;
+                    view.provider_guards(world, pos, &saved)?;
+                    publish(
+                        &tank.fluid,
+                        (!tank.components.is_empty()).then_some(&tank.components),
+                        tank.amount,
+                        tank.capacity(1),
+                    )
+                } else {
+                    visit_provider_tanks(world, pos, publish)
+                }
             })
         }
         .flatten()
@@ -2101,6 +2127,97 @@ fn plan_transfer_to_columns(
         }
     }
     (moved, changes)
+}
+
+struct TankProviderOffer<'a> {
+    position: Pos,
+    expected: &'a EntitySnapshot,
+    fluid: &'a str,
+    components: &'a [u8],
+    amount: u32,
+    insert: bool,
+    simulate: bool,
+}
+
+fn settle_live_tank(
+    world: World<'_>,
+    offer: TankProviderOffer<'_>,
+    submit: impl FnOnce(
+        u32,
+        &[multi_entity_cas::Participant<'_>],
+        Option<moddedmc_api::block_output::ArchiveEdit<'_>>,
+    ) -> bool,
+) -> Option<()> {
+    let TankProviderOffer {
+        position,
+        expected,
+        fluid,
+        components,
+        amount,
+        insert,
+        simulate,
+    } = offer;
+    if amount == 0 || !valid_fluid(fluid) || packing::is_packed_bytes(&expected.nbt) {
+        return None;
+    }
+    let components = if components.is_empty() {
+        Compound::new()
+    } else {
+        fastnbt::from_bytes(components).ok()?
+    };
+    if crate::linked_storage::is_fluid_endpoint(&expected.nbt) {
+        let (mut view, mut tank) = live_linked_provider(world, position, expected)?;
+        let guards = view.provider_guards(world, position, expected)?;
+        let moved = tank.exchange_resource(fluid, &components, amount, insert, tank.capacity(1));
+        if moved == 0 || (!simulate && moved != amount) {
+            return None;
+        }
+        let after = view.stage(tank.encode()?)?;
+        let cells: Vec<_> = guards
+            .iter()
+            .map(|(site, guard)| multi_entity_cas::Participant {
+                position: *site,
+                expected: guard,
+                replacement: &guard.nbt,
+            })
+            .collect();
+        if submit(moved, &cells, Some(view.edit(&after))) && !simulate {
+            view.refresh(world);
+        }
+        return Some(());
+    }
+
+    let column = columns::Column::load(world, position)?;
+    if !column.fully_loaded() {
+        return None;
+    }
+    let (moved, changes) = column.exchange_resource(fluid, &components, amount, insert)?;
+    if moved == 0
+        || (!simulate && moved != amount)
+        || !changes.iter().any(|(site, saved, _)| {
+            *site == position
+                && saved.state == expected.state
+                && saved.incarnation == expected.incarnation
+                && saved.nbt == expected.nbt
+        })
+    {
+        return None;
+    }
+    let cells: Vec<_> = changes
+        .iter()
+        .map(|(site, saved, after)| multi_entity_cas::Participant {
+            position: *site,
+            expected: saved,
+            replacement: after,
+        })
+        .collect();
+    if submit(moved, &cells, None) && !simulate {
+        for (site, _, _) in changes {
+            refresh_contents(world, site);
+            crate::pages::schedule_refresh(world, site);
+        }
+    }
+    Some(())
 }
 
 struct TankFluidPlan;

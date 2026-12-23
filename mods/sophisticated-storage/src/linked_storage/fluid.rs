@@ -1136,6 +1136,52 @@ impl FluidView {
             replacement: after,
         }
     }
+    /// Guard every cell belonging to this physical member. The fluid is saved
+    /// in the bank, never edited on a member shell.
+    pub(crate) fn provider_guards(
+        &self,
+        world: World<'_>,
+        position: Pos,
+        expected: &EntitySnapshot,
+    ) -> Option<Vec<(Pos, EntitySnapshot)>> {
+        let member = self
+            .archive
+            .banks
+            .get(&self.marker.group)?
+            .endpoints
+            .get(&self.marker.member)?;
+        let mut guards = Vec::with_capacity(usize::from(member.height));
+        let mut shells = Vec::with_capacity(usize::from(member.height));
+        for site in member.positions() {
+            let live = world.entity_snapshot(site)?;
+            if !tanks::is_state(live.state)
+                || (site == position
+                    && (live.state != expected.state
+                        || live.incarnation != expected.incarnation
+                        || live.nbt != expected.nbt))
+            {
+                return None;
+            }
+            let shell: Compound = fastnbt::from_bytes(&live.nbt).ok()?;
+            if mark(&shell) != Some(self.marker)
+                || filters::compound(&shell, FLUID)?.len() != 2
+                || !filters::item_id(&shell).is_some_and(tanks::is_id)
+            {
+                return None;
+            }
+            shells.push(shell);
+            guards.push((site, live));
+        }
+        if !guards.iter().any(|(site, _)| *site == position)
+            || guards.len() != usize::from(member.height)
+            || (guards.len() > 1
+                && !valid_column_shells(filters::item_id(shells.first()?)?, &shells))
+        {
+            return None;
+        }
+        Some(guards)
+    }
+
     pub(crate) fn compare_shell(
         &self,
         world: World<'_>,
