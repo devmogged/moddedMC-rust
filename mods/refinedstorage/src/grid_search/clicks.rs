@@ -225,10 +225,16 @@ impl Gesture {
         if session.opened.wireless() && charge.is_none() {
             return;
         }
-        let Some(targets) = storage_policy::targets(api, world, net, insert) else {
+        let paid_wireless = session.wired_grid.is_some_and(|wire| wire.wireless());
+        let Some(mut targets) = storage_policy::targets(api, world, net, insert) else {
             return;
         };
-        let external = transfer::external_connections(world, net);
+        let external = if paid_wireless {
+            targets.retain(|target| !target.is_interface());
+            Vec::new()
+        } else {
+            transfer::external_connections(world, net)
+        };
         let providers = transfer::providers(&external, &targets, insert);
         let Some(other_bank) = session.grid.as_ref().map_or_else(
             || Some(crate::bridge::OutboundStock::default()),
@@ -250,6 +256,7 @@ impl Gesture {
         let mut stored = 0;
         let mut voided = 0;
         let ready = !insert
+            || paid_wireless
             || claim_outputs(
                 world,
                 net,
