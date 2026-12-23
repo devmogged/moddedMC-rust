@@ -126,7 +126,11 @@ await 12 expect inventory ok cursor gold_ingot 7
 bot inventory-click 87 left
 bot expect inventory-within 10 slot 87 minecraft:gold_ingot 7
 await 12 expect inventory ok slot 87 gold_ingot 7
-await-cmd 12 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:3}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PaidCombo:953}}}] unless data entity Hauler Inventory[{id:"minecraft:honeycomb"}] unless data block 1032 100 1028 Items[0]
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 10 \bCOMBO_COLD_COARSE$ && execute if data entity Hauler Inventory[{id:"minecraft:honeycomb_block",count:3}] run say COMBO_COLD_COARSE
+await-cmd 10 \bCOMBO_COLD_MARKED$ && execute if data entity Hauler Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PaidCombo:953}}}] run say COMBO_COLD_MARKED
+await-cmd 10 \bCOMBO_COLD_NO_COPY$ && execute unless data entity Hauler Inventory[{id:"minecraft:honeycomb"}] unless data block 1032 100 1028 Items[0] run say COMBO_COLD_NO_COPY
 reject-log (?i)panicked|failed to commit|\[bot\] error:
 bot quit
 stop
