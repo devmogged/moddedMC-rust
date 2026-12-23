@@ -262,6 +262,7 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
     let mut saved = SavedFeed::read(world, pos)?;
     let mut feed = saved.feed();
     flight::draw(world, pos, now, &feed.flights);
+    super::visual::draw(world, pos, now, &feed);
     if feed.flights.is_empty() {
         return Some(false);
     }
@@ -414,7 +415,10 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
                 continue;
             }
             Choice::Wait => {
-                commit_progress(world, pos, &machine, &mut saved, feed)?;
+                feed.aim_at(shot?.at);
+                if commit_progress(world, pos, &machine, &mut saved, feed)? {
+                    super::visual::draw(world, pos, now, &saved.feed());
+                }
                 return None;
             }
             Choice::Shoot(before) => before,
@@ -436,7 +440,10 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
                         }
                         continue;
                     }
-                    commit_progress(world, pos, &machine, &mut saved, feed)?;
+                    feed.aim_at(shot.at);
+                    if commit_progress(world, pos, &machine, &mut saved, feed)? {
+                        super::visual::draw(world, pos, now, &saved.feed());
+                    }
                     return None;
                 };
                 // Re-read the native inventory after each actual withdrawal.
@@ -444,13 +451,19 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
                 let split = payment.len() > 1;
                 let part = payment.into_iter().next()?;
                 feed.reserve(&part.moved);
-                if !part.compare(world, pos, &machine, &mut saved, feed.clone())? || split {
+                feed.aim_at(shot.at);
+                if !part.compare(world, pos, &machine, &mut saved, feed.clone())? {
+                    return None;
+                }
+                if split {
+                    super::visual::draw(world, pos, now, &feed);
                     return None;
                 }
             }
         }
         let materials = std::mem::take(&mut feed.pending);
         let flight = Flight::new(pos, &shot, before, now, materials)?;
+        feed.aim_at(shot.at);
         feed.flights.push(flight);
         next_cell(&mut feed, index)?;
         feed.fuel = if creative {
@@ -460,6 +473,7 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
         };
         if commit_progress(world, pos, &machine, &mut saved, feed)? {
             super::watch_flight(world, pos, true);
+            super::visual::draw(world, pos, now, &saved.feed());
             sound(world, pos, "minecraft:entity.generic.explode", 0.1, 1.1);
         }
         return None;
@@ -479,6 +493,7 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
         saved.set(feed);
         if machine.with_feed(world, pos, &saved)? {
             super::watch_checklist(world, pos, 0);
+            super::visual::draw(world, pos, now, &saved.feed());
             sound(world, pos, "minecraft:block.note_block.bell", 1.0, 0.7);
         }
     }
