@@ -71,7 +71,12 @@ restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
-cmd execute if entity @e[type=minecraft:minecart,name="Rail Depot",x=8,y=151,z=1,dx=1,dy=1,dz=1] if entity @e[type=minecraft:block_display,x=8,y=152,z=1,dx=1,dy=2,dz=1]
+# The deterministic server is frozen on startup. Let the mounted module's
+# first ordinary tick hydrate the saved body after the native cart reloads.
+tick 20
+cmd execute if entity @e[type=minecraft:minecart,name="Rail Depot",x=8,y=151,z=1,dx=1,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:block_display,x=8,y=152,z=1,dx=1,dy=2,dz=1]
 expect ^Test passed\. Count: 2$
 cmd data merge entity @e[type=minecraft:minecart,name="Rail Depot",limit=1] {Motion:[0.4d,0d,0d]}
 tick 65
