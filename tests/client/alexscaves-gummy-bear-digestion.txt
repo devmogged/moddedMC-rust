@@ -74,41 +74,11 @@ cmd clear TestClient minecraft:glass_bottle 0
 expect Found 1 matching item
 cmd execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
 expect ^Test passed$
-# Native Survival runs the full released clock without editing it. The graphical
-# harness cannot sprint; shorten only the existing paid bear's remaining sleep
-# here, retaining its admitted potion and actual rolled count and scratch payout.
+# The independent native case lets the entire release clock run, observes
+# the real Licoroot payout, and eats an actual bean. The graphical case proves
+# the genuine stock payment, cue and cold paid sleep without staging a bean.
 cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2]
 expect following entity data: (?:-69|-70|25|24)b$
-cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[1] set value 12b
-cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2] set value 0b
-cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[3] set value 0b
-tick 20
-cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state
-expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b,
-cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
-expect ^Test passed$
-cmd fill 1039 101 1032 1039 104 1032 alexscaves:licoroot[axis=y]
-tick 220
-cmd execute positioned 1039.5 101 1032.5 if entity @e[tag=digesting_bear,distance=..3] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean",components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}}]
-expect ^Test passed\. Count: [1-4]$
-cmd tp @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] 1038.5 101 1032.5
-cmd tp TestClient 1038.5 101 1032.5
-tick 30
-cmd clear TestClient alexscaves:jelly_bean 0
-expect Found (?:3|4) matching item
-cmd data get entity TestClient foodLevel
-expect following entity data: 20$
-client hotbar_select {"slot":1}
-client look_at {"pos":[1041,103,1035]}
-client open_screen {"screen":"inventory"}
-client read_screen
-client assert_result {"pointer":"/slots/37/item","equals":"alexscaves:jelly_bean"}
-client close_screen
-client-step 25 use {"ticks":20}
-cmd data get entity TestClient active_effects
-expect minecraft:speed
-cmd clear TestClient alexscaves:jelly_bean 0
-expect Found (?:2|3) matching item
 client assert_no_render_errors
 client disconnect
 stop
