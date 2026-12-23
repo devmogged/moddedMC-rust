@@ -11,12 +11,16 @@ use moddedmc_api::{
     Player, Pos,
     content::{self, ContentEvent, EntitySnapshot, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock, UseItem, UseOnBlock, UseResult},
-    inventory_menu::{Action, Control},
+    inventory_menu::{Action, Control, MenuKind},
     multi_entity_cas::Participant,
+    native_screen::{self, Layout, Role as ScreenRole, Slot, State},
 };
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 pub const CARD: &str = "refinedstorage:network_card";
@@ -26,6 +30,8 @@ const LOCATION: &str = "refinedstorage_network_location";
 const KEY: &str = "refinedstorage_network_transmitter";
 const EJECT: u64 = 1850;
 const REDSTONE: u64 = 1851;
+const STATUS_SLOT: usize = 4;
+pub(crate) static HAS_VIEWS: AtomicBool = AtomicBool::new(false);
 
 pub(crate) use crate::release_models::State as Status;
 
@@ -985,12 +991,19 @@ fn status(api: Runtime, world: World<'_>, site: Pos, config: &Transmitter) -> St
 }
 
 pub fn refresh(api: Runtime, world: World<'_>, site: Pos, current: u32, id: &str) {
-    let status = settings::load::<Transmitter>(world, site)
-        .map_or(Status::Inactive, |config| status(api, world, site, &config));
+    let config = settings::load::<Transmitter>(world, site);
+    let status = config
+        .as_ref()
+        .map_or(Status::Inactive, |config| status(api, world, site, config));
     if let Some(next) = blocks::transmitter_state(api.content, id, status)
         && next != current
     {
         world.compare_state(site, current, next);
+    }
+    if HAS_VIEWS.load(Ordering::Acquire)
+        && let Some(config) = config
+    {
+        publish(api, world, site, &config, status);
     }
 }
 
@@ -1092,8 +1105,48 @@ pub fn render(
 ) -> Option<String> {
     let state = settings::load::<Transmitter>(world, site)?;
     let activeness = status(api, world, site, &state);
-    let mut title_prefix = "Network Transmitter - ";
-    let mut status = "Inactive".to_string();
+    let message = status_text(world, site, &state, activeness)?;
+    fill_slots(&state, activeness, &message, slots, controls)?;
+    Some(message)
+}
+
+fn status_text(world: World<'_>, site: Pos, state: &Transmitter, active: Status) -> Option<String> {
+    if active == Status::Inactive {
+        return Some("Inactive".into());
+    }
+    let Some(card) = &state.card else {
+        return Some("Missing Network Card".into());
+    };
+    if active == Status::Error {
+        return Some("Unreachable".into());
+    }
+    let location = Location::decode(card)?;
+    let pos = location.position;
+    if world.dimension_id() == Some(location.dimension.as_str()) {
+        // NetworkReceiverKey.getDistance truncates the Euclidean distance.
+        let distance = ((f64::from(pos.x) - f64::from(site.x)).powi(2)
+            + (f64::from(pos.y) - f64::from(site.y)).powi(2)
+            + (f64::from(pos.z) - f64::from(site.z)).powi(2))
+        .sqrt() as i32;
+        Some(format!("{distance} block(s)"))
+    } else {
+        let name = match location.dimension.as_str() {
+            "minecraft:overworld" => "Overworld".to_owned(),
+            "minecraft:the_nether" => "The Nether".to_owned(),
+            "minecraft:the_end" => "The End".to_owned(),
+            other => format!("dimension.{}", other.replace(':', ".")),
+        };
+        Some(name)
+    }
+}
+
+fn fill_slots(
+    state: &Transmitter,
+    active: Status,
+    message: &str,
+    slots: &mut [Option<Vec<u8>>],
+    controls: &mut Vec<Control>,
+) -> Option<()> {
     if let Some(card) = &state.card {
         let location = Location::decode(card)?;
         let pos = location.position;
@@ -1103,40 +1156,158 @@ pub fn render(
             slot: 0,
             tag: EJECT,
         });
-        if activeness != Status::Inactive {
-            status = "Receiver unreachable".into();
-            if activeness == Status::Active {
-                status = if world.dimension_id() == Some(location.dimension.as_str()) {
-                    format!(
-                        "Transmitting - {:.1} blocks",
-                        ((f64::from(pos.x) - f64::from(site.x)).powi(2)
-                            + (f64::from(pos.y) - f64::from(site.y)).powi(2)
-                            + (f64::from(pos.z) - f64::from(site.z)).powi(2))
-                        .sqrt()
-                    )
-                } else {
-                    let name = match location.dimension.as_str() {
-                        "minecraft:overworld" => "Overworld".to_owned(),
-                        "minecraft:the_nether" => "The Nether".to_owned(),
-                        "minecraft:the_end" => "The End".to_owned(),
-                        other => format!("dimension.{}", other.replace(':', ".")),
-                    };
-                    // The ordinary stock chest background is only 176 pixels wide.
-                    title_prefix = "Transmitting to ";
-                    name
-                };
-            }
-        }
-    } else if activeness != Status::Inactive {
-        status = "Missing Network Card".into();
     }
+    let icon = match active {
+        Status::Active => "minecraft:lime_stained_glass_pane",
+        Status::Error => "minecraft:red_stained_glass_pane",
+        Status::Inactive => "minecraft:gray_stained_glass_pane",
+    };
+    slots[STATUS_SLOT] =
+        Stack::of(icon).and_then(|icon| decorated(&icon, Some(message), &[], false));
     slots[49] = Stack::of(state.redstone.icon())
         .and_then(|icon| decorated(&icon, Some(state.redstone.name()), &[], false));
     controls.push(Control {
         slot: 49,
         tag: REDSTONE,
     });
-    Some(format!("{title_prefix}{status}"))
+    Some(())
+}
+
+pub(crate) fn present(
+    player: &Player<'_>,
+    kind: MenuKind,
+    id: u64,
+    message: &str,
+    controls: &[Control],
+) {
+    let Ok(screens) = native_screen::require() else {
+        return;
+    };
+    if !screens.available(player) {
+        return;
+    }
+    let slot = |index, x, y| Slot {
+        index,
+        role: if controls.iter().any(|control| control.slot == index) {
+            ScreenRole::Control
+        } else {
+            ScreenRole::Display
+        },
+        x,
+        y,
+    };
+    let slots = [
+        slot(0, 80, 53),
+        slot(STATUS_SLOT as u8, 102, 53),
+        slot(49, 8, 53),
+    ];
+    screens.show(
+        player,
+        kind,
+        id,
+        Layout {
+            width: 176,
+            height: 172,
+            inventory: [8, 90, 148],
+            slots: &slots,
+        },
+        State {
+            text: message,
+            ..State::default()
+        },
+    );
+}
+
+fn publish(api: Runtime, world: World<'_>, site: Pos, config: &Transmitter, active: Status) {
+    let (Some(dim), Some(message)) = (
+        world.dimension_id(),
+        status_text(world, site, config, active),
+    ) else {
+        return;
+    };
+    let views = {
+        let Ok(all) = crate::SESSIONS.lock() else {
+            return;
+        };
+        all.iter()
+            .filter(|(_, view)| {
+                view.site == site
+                    && view.dimension == dim
+                    && view
+                        .bridge_status
+                        .as_ref()
+                        .is_some_and(|old| old != &message)
+            })
+            .map(|(id, view)| (*id, view.clone()))
+            .collect::<Vec<_>>()
+    };
+    if views.is_empty() {
+        return;
+    }
+    let (Some(snapshot), mut slots) = (world.entity_snapshot(site), vec![None; crate::MENU_SLOTS])
+    else {
+        return;
+    };
+    if fill_slots(config, active, &message, &mut slots, &mut Vec::new()).is_none() {
+        return;
+    }
+    for (id, view) in views {
+        let Some(actor) = view.text_player else {
+            continue;
+        };
+        if snapshot.incarnation != view.incarnation
+            || !blocks::same_view_state(api.content, view.state, snapshot.state)
+            || !crate::same_view(view.block, &view.snapshot, &snapshot.nbt)
+        {
+            continue;
+        }
+        let sent = api.entities.with_entity(world, actor, |entity| {
+            let Some(player) = entity.as_player() else {
+                return false;
+            };
+            if !view.can_interact(api, world, &player)
+                || !crate::security_manager::can_open(api, world, site, view.block, &player)
+            {
+                return false;
+            }
+            if !api.managed.mutate(
+                world,
+                api.matrix_kind,
+                id,
+                &crate::monitor::access(),
+                &slots,
+                || {
+                    world.entity_snapshot(site).is_some_and(|live| {
+                        live.incarnation == snapshot.incarnation
+                            && live.state == snapshot.state
+                            && crate::same_view(view.block, &snapshot.nbt, &live.nbt)
+                    })
+                },
+            ) {
+                return false;
+            }
+            if let Ok(screens) = native_screen::require()
+                && let Some((panel, context)) = screens.context(&player, api.matrix_kind, id)
+                && context == id.to_le_bytes()
+            {
+                screens.update(
+                    &player,
+                    panel,
+                    State {
+                        text: &message,
+                        ..State::default()
+                    },
+                );
+            }
+            true
+        }) == Some(true);
+        if sent
+            && let Ok(mut all) = crate::SESSIONS.lock()
+            && let Some(current) = all.get_mut(&id)
+        {
+            current.bridge_status = Some(message.clone());
+        }
+    }
 }
 
 pub fn menu_action(api: Runtime, ctx: &Action<'_>, site: Pos) -> bool {

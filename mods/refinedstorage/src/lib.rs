@@ -300,6 +300,7 @@ struct Session {
     manager: Option<manager::Page>,
     manager_search: String,
     text_player: Option<i32>,
+    bridge_status: Option<String>,
     shown: Vec<Option<Vec<u8>>>,
 }
 
@@ -1609,6 +1610,7 @@ fn show_view_scoped(
     let mut interface_access = None;
     let mut page = page;
     let mut processing_input = None;
+    let mut bridge_status = None;
     let title = match role {
         Role::PatternGrid if station && opened == Opened::AtBlock => {
             let Some(access) = pattern_station::render(&snapshot.nbt, &mut slots, &mut controls)
@@ -1720,10 +1722,11 @@ fn show_view_scoped(
             title
         }
         Role::NetworkTransmitter => {
-            let Some(title) = bridge::render(api, world, site, &mut slots, &mut controls) else {
+            let Some(message) = bridge::render(api, world, site, &mut slots, &mut controls) else {
                 return false;
             };
-            title
+            bridge_status = Some(message);
+            "Network Transmitter".into()
         }
         Role::NetworkReceiver => return false,
         Role::Interface => {
@@ -2856,7 +2859,7 @@ fn show_view_scoped(
         .as_ref()
         .map(|(key, amount)| amount.input(key.item().is_none()))
         .or(processing_input);
-    let text_player = if is_manager || edit_amount.is_some() {
+    let text_player = if is_manager || edit_amount.is_some() || bridge_status.is_some() {
         player.with_entity_context(|_, entity| entity.id())
     } else {
         None
@@ -2905,6 +2908,7 @@ fn show_view_scoped(
         manager: shown_manager,
         manager_search: manager_search.into(),
         text_player,
+        bridge_status: bridge_status.clone(),
     };
     // Changing a sample must leave the carried stack available for the next
     // cell. Only the pattern editor with unchanged controls reuses the view.
@@ -2929,6 +2933,10 @@ fn show_view_scoped(
         sessions.values().any(|s| s.role == Role::Exporter),
         Ordering::Release,
     );
+    bridge::HAS_VIEWS.store(
+        sessions.values().any(|s| s.bridge_status.is_some()),
+        Ordering::Release,
+    );
     drop(sessions);
     // The released processing ghosts distinguish unmodified empty clicks
     // from Shift. Bind only their live controls, not the catalogue or a
@@ -2947,7 +2955,10 @@ fn show_view_scoped(
         || pattern_buttons != 0
         || is_monitor
         || is_manager
-        || matches!(role, Role::Interface | Role::Exporter)
+        || matches!(
+            role,
+            Role::Interface | Role::Exporter | Role::NetworkTransmitter
+        )
         || edit_amount.is_some()
     {
         let access = if is_matrix {
@@ -3009,6 +3020,10 @@ fn show_view_scoped(
                 sessions.values().any(|s| s.role == Role::Monitor),
                 Ordering::Release,
             );
+            bridge::HAS_VIEWS.store(
+                sessions.values().any(|s| s.bridge_status.is_some()),
+                Ordering::Release,
+            );
         }
         return false;
     }
@@ -3018,6 +3033,9 @@ fn show_view_scoped(
             api.recipe_transfers
                 .attach(player, api.matrix_kind, id, grid_transfer::submit);
         }
+    }
+    if let Some(message) = &bridge_status {
+        bridge::present(player, api.matrix_kind, id, message, &controls);
     }
     if let Some(initial) = edit_amount {
         request::present(
@@ -3798,6 +3816,10 @@ fn show_inactive_wireless(
         sessions.retain(|_, session| session.owner != player.name());
         HAS_MONITOR_SESSIONS.store(
             sessions.values().any(|s| s.role == Role::Monitor),
+            Ordering::Release,
+        );
+        bridge::HAS_VIEWS.store(
+            sessions.values().any(|s| s.bridge_status.is_some()),
             Ordering::Release,
         );
     }
