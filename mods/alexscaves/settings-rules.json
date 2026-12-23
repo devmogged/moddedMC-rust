@@ -6,6 +6,7 @@
   },
   "startup_scalars": {
     "abyssalTabletLootChance": {"path": ["vanilla-changes", "abyssal_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "amberMonolithMeanTime": {"path": ["block-behavior", "amber_monolith_mean_time"], "rule": ["i32", 1000, 2147483647]},
     "caveMapSearchAttempts": {"path": ["item-behavior", "cave_map_search_attempts"], "rule": ["i32", 64, 2147483647]},
     "caveMapSearchWidth": {"path": ["item-behavior", "cave_map_search_width"], "rule": ["i32", 4, 256]},
     "candyTabletLootChance": {"path": ["vanilla-changes", "candy_cavity_loot_chance"], "rule": ["f64", 0.0, 1.0]},

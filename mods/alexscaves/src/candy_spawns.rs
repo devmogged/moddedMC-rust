@@ -149,6 +149,14 @@ pub(crate) fn allows(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
 // Both finalizeSpawn methods hand an AgeableMobGroupData chance to vanilla.
 // The first successful birth is adult; only later births draw for a baby.
 fn cave_creature_birth(world: World<'_>, entity: Entity<'_>, _: u8, _: u64, claimed: bool) -> bool {
+    finalize_cave_creature_birth(world, entity, claimed)
+}
+
+pub(crate) fn finalize_cave_creature_birth(
+    world: World<'_>,
+    entity: Entity<'_>,
+    has_older_member: bool,
+) -> bool {
     let Ok(native) = mobs::require() else {
         return false;
     };
@@ -157,7 +165,7 @@ fn cave_creature_birth(world: World<'_>, entity: Entity<'_>, _: u8, _: u64, clai
         Some(GUMMY_BEAR) => 0.25,
         _ => return false,
     };
-    if claimed && world.random_float().is_some_and(|roll| roll <= chance) {
+    if has_older_member && world.random_float().is_some_and(|roll| roll <= chance) {
         native.set_age(entity, -24_000);
     }
     true
