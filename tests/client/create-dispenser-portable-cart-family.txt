@@ -53,7 +53,10 @@ client assert_result {"pointer":"/target/block_pos","equals":[7,151,1]}
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Dispenser"}
-client assert_result {"pointer":"/slots/37/item","equals":"create:minecart_contraption"}
+# A stock client sees the pack-mapped paper carrier. The server checks the
+# logical item and exact original above and again in the selected slot below.
+client assert_result {"pointer":"/slots/37/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/slots/37/count","equals":1}
 client-step 4 slot_click {"slot":37,"button":0}
 client-step 4 slot_click {"slot":0,"button":0}
 client close_screen
