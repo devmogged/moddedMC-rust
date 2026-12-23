@@ -4,7 +4,6 @@ use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos, containers,
     content::{self, Content, World},
-    entities::Entity,
     fluid_world,
     interaction::{BlockAttackStart, PreUseRay},
     player_transactions::{self, SlotEdit},
@@ -146,83 +145,32 @@ fn place(ctx: &PreUseRay<'_>, held: &Stack) -> Option<()> {
     {
         return None;
     }
-    let placement = Placement {
-        clicked,
-        clicked_state: clicked_state[0],
-        edit: (build_at, before.state, selected_state(api.content, held)?),
-    };
+    let placement = Placement((build_at, before.state, selected_state(api.content, held)?));
     let (dimension, root) = picker::binding(held)?;
     let player = ctx.player.as_player()?;
     let _guard = OPERATIONS.try_lock().ok()?;
     let found = crate::with_remote(api, &dimension, root, |master, net| {
-        // A registered local Link cannot run its live handler in the original
-        // block-use hook. Do not pay a lower-priority native Link before its
-        // registered predecessor has had a chance to quote in the real tick.
-        if ctx.world.dimension_id() == Some(dimension.as_str()) && net.local.missing_link {
-            let slot = ctx.player.player_selected_slot().filter(|slot| *slot < 9)?;
-            terminal_open::builder(
+        // The owner tick lends both local registered handlers and explicit
+        // foreign snapshots. Never spend a later native Link before it runs.
+        if terminal_open::tool_needs_tick(ctx.world, net) {
+            terminal_open::tool(
+                ctx,
                 &player,
-                ctx.world,
                 root,
-                Deferred {
-                    slot,
-                    held: held.clone(),
-                    placement,
-                },
+                held,
+                clicked_state[0],
+                terminal_open::Tool::Builder(placement),
             )?;
             return Some(true);
         }
-        placement.pay(api, ctx.world, master, net, &player)
+        placement.pay(api, ctx.world, master, net, &player, false)
     });
     feedback(&player, found);
     Some(())
 }
 
 #[derive(Clone, Copy)]
-struct Placement {
-    clicked: Pos,
-    clicked_state: u32,
-    edit: (Pos, u32, u32),
-}
-
-pub(crate) struct Deferred {
-    slot: u32,
-    held: Stack,
-    placement: Placement,
-}
-
-impl Deferred {
-    pub(crate) fn run(
-        &self,
-        api: Runtime,
-        world: World<'_>,
-        root: Pos,
-        actor: Entity<'_>,
-    ) -> Option<()> {
-        let _guard = OPERATIONS.try_lock().ok()?;
-        let player = actor.as_player()?;
-        let (dimension, bound) = picker::binding(&self.held)?;
-        let held = Stack::parse(&actor.player_inventory_stack(self.slot)?)?;
-        let mut clicked = [content::UNLOADED_STATE];
-        if actor.player_selected_slot() != Some(self.slot)
-            || held.count != self.held.count
-            || !held.same_item(&self.held)
-            || bound != root
-            || world.dimension_id() != Some(dimension.as_str())
-            || !world.read(&[self.placement.clicked], &mut clicked)
-            || clicked[0] != self.placement.clicked_state
-        {
-            return None;
-        }
-        let found = crate::graph(api, world, root).ok().and_then(|net| {
-            (net.root.pos == root)
-                .then(|| self.placement.pay(api, world, world, &net, &player))
-                .flatten()
-        });
-        feedback(&player, found);
-        Some(())
-    }
-}
+pub(crate) struct Placement((Pos, u32, u32));
 
 fn feedback(player: &Player<'_>, found: Option<bool>) {
     match found {
@@ -233,6 +181,16 @@ fn feedback(player: &Player<'_>, found: Option<bool>) {
 }
 
 impl Placement {
+    pub(crate) fn finish(
+        self,
+        api: Runtime,
+        world: World<'_>,
+        net: &topology::Network,
+        player: &Player<'_>,
+    ) {
+        feedback(player, self.pay(api, world, world, net, player, true));
+    }
+
     fn pay(
         self,
         api: Runtime,
@@ -240,15 +198,20 @@ impl Placement {
         master: World<'_>,
         net: &topology::Network,
         player: &Player<'_>,
+        serial: bool,
     ) -> Option<bool> {
-        let destination = self.edit;
+        let destination = self.0;
         let item = api.content.block_item(destination.2)?;
         let native = api
             .content
             .describe_state(destination.2)?
             .starts_with("minecraft:");
         let store = crate::live(api, master);
-        let entries = inventory::linked_list(&store, net)?;
+        let entries = if serial {
+            inventory::terminal_list(&store, net)?
+        } else {
+            inventory::linked_list(&store, net)?
+        };
         let mut available = false;
         for entry in entries.iter().filter(|entry| entry.item.id == item) {
             available = true;
@@ -278,6 +241,23 @@ impl Placement {
                     return Some(edit.settle(source, committed));
                 }
                 if !local {
+                    if serial && let Some(before) = source.entity_snapshot(entry.endpoint.target) {
+                        let (owner, paid) = inventory::registered::take_snapshot_slot(
+                            source,
+                            entry.endpoint,
+                            entry.slot,
+                            &entry.item,
+                            before,
+                            1,
+                        )?;
+                        return Some(api.remote_items.place(
+                            source,
+                            containers::LinkedItemEnd::Content(owner.at()),
+                            &paid.raw,
+                            player,
+                            destination,
+                        ));
+                    }
                     let slot = store.in_world(source).native(
                         entry.endpoint,
                         entry.slot,
