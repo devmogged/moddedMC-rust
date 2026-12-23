@@ -173,11 +173,16 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
 // Java's wrapper accessor always enumerates the main backpack before its children.
 // Inventory, fluid and energy handlers instead use the persisted inventory order.
 pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
+    children(store, root, false)
+}
+
+fn children(store: &Store, root: u64, linked_primary: bool) -> Vec<u64> {
     let Some(bag) = store.bags.get(&root) else {
         return Vec::new();
     };
     let mut ids = vec![root];
-    if !active(bag) || store.group_view(root, bag.tier).is_some() {
+    let link = store.group_view(root, bag.tier);
+    if !active(bag) || link.is_some_and(|link| !linked_primary || link.canonical != root) {
         return ids;
     }
     let placed = store.placed.contains_key(&root);
@@ -194,7 +199,7 @@ pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
                         bag: root,
                         tier: bag.tier,
                         slot,
-                        link: None,
+                        link,
                     },
                     placed,
                 )
@@ -256,7 +261,21 @@ pub(super) fn placed_routes(
 }
 
 pub(super) fn held_members(store: &Store, root: u64, snapshot: &InventorySnapshot) -> Vec<u64> {
-    members(store, root)
+    held_children(members(store, root), root, snapshot)
+}
+
+// Only callers that already admitted the actual held primary use this.
+pub(super) fn held_passive_members(
+    store: &Store,
+    root: u64,
+    snapshot: &InventorySnapshot,
+) -> Vec<u64> {
+    debug_assert_eq!(store.canonical(root), root);
+    held_children(children(store, root, true), root, snapshot)
+}
+
+fn held_children(members: Vec<u64>, root: u64, snapshot: &InventorySnapshot) -> Vec<u64> {
+    members
         .into_iter()
         .filter(|&id| {
             id == root
