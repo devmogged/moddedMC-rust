@@ -146,8 +146,10 @@ def recipe_materials(recipe):
     for slot in slots:
         if isinstance(slot, dict) and set(slot) == {"item"}:
             slot = slot["item"]
-        if isinstance(slot, str) and ":" in slot and all(map(identifier, slot.split(":"))):
-            inputs.add(slot)
+        if isinstance(slot, str):
+            namespace, colon, path = slot.partition(":")
+            if colon and identifier(namespace) and all(map(identifier, path.split("/"))):
+                inputs.add(slot)
     return inputs
 
 

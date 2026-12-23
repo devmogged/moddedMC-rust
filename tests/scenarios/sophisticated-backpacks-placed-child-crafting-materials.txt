@@ -88,13 +88,31 @@ bot inventory-click 0 right
 bot expect inventory-within 10 slot 0 alexscaves:pewen_sap 1
 await 10 expect inventory ok slot 0 alexscaves:pewen_sap 1
 bot inventory-click 1 right
+bot expect inventory-within 10 slot 1 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 1 alexscaves:pewen_sap 1
 bot inventory-click 2 right
+bot expect inventory-within 10 slot 2 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 2 alexscaves:pewen_sap 1
 bot inventory-click 9 right
+bot expect inventory-within 10 slot 9 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 9 alexscaves:pewen_sap 1
 bot inventory-click 10 right
+bot expect inventory-within 10 slot 10 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 10 alexscaves:pewen_sap 1
 bot inventory-click 11 right
+bot expect inventory-within 10 slot 11 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 11 alexscaves:pewen_sap 1
 bot inventory-click 18 right
+bot expect inventory-within 10 slot 18 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 18 alexscaves:pewen_sap 1
 bot inventory-click 19 right
+bot expect inventory-within 10 slot 19 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 19 alexscaves:pewen_sap 1
 bot inventory-click 20 right
+bot expect inventory-within 10 slot 20 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 20 alexscaves:pewen_sap 1
+bot expect inventory-within 10 cursor alexscaves:pewen_sap 1
+await 15 expect inventory ok cursor alexscaves:pewen_sap 1
 bot inventory-click 72 left
 bot expect inventory-within 10 slot 72 alexscaves:pewen_sap 1
 bot expect inventory-within 10 slot 13 alexscaves:amber 1
@@ -113,8 +131,16 @@ bot inventory-click 0 right
 bot expect inventory-within 10 slot 0 farmersdelight:straw 1
 await 10 expect inventory ok slot 0 farmersdelight:straw 1
 bot inventory-click 1 right
+bot expect inventory-within 10 slot 1 farmersdelight:straw 1
+await 15 expect inventory ok slot 1 farmersdelight:straw 1
 bot inventory-click 9 right
+bot expect inventory-within 10 slot 9 farmersdelight:straw 1
+await 15 expect inventory ok slot 9 farmersdelight:straw 1
 bot inventory-click 10 right
+bot expect inventory-within 10 slot 10 farmersdelight:straw 1
+await 15 expect inventory ok slot 10 farmersdelight:straw 1
+bot expect inventory-within 10 cursor farmersdelight:straw 1
+await 15 expect inventory ok cursor farmersdelight:straw 1
 bot inventory-click 73 left
 bot expect inventory-within 10 slot 73 farmersdelight:straw 1
 bot expect inventory-within 10 slot 13 farmersdelight:canvas 1
@@ -133,6 +159,10 @@ bot inventory-click 0 right
 bot expect inventory-within 10 slot 0 create:andesite_alloy 1
 await 10 expect inventory ok slot 0 create:andesite_alloy 1
 bot inventory-click 9 right
+bot expect inventory-within 10 slot 9 create:andesite_alloy 1
+await 15 expect inventory ok slot 9 create:andesite_alloy 1
+bot expect inventory-within 10 cursor create:andesite_alloy 1
+await 15 expect inventory ok cursor create:andesite_alloy 1
 bot inventory-click 74 left
 bot expect inventory-within 10 slot 74 create:andesite_alloy 1
 bot expect inventory-within 10 slot 13 create:shaft 8
