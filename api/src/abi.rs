@@ -7602,6 +7602,42 @@ const _: () = {
     );
 };
 
+/// One native item catalogue gesture after a direct two-leg same-save relay.
+#[repr(C)]
+pub struct RelayedCatalogueEdit {
+    pub local: [ContentEntityEdit; 5],
+    pub transit: [ContentEntityEdit; 2],
+    pub moved: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+}
+
+/// The ordinary opening device and payer share a world; the other world is read-only.
+#[repr(C)]
+pub struct NativeInventoryTransferV20 {
+    pub base: NativeInventoryTransferV19,
+    pub transfer_relayed_catalogue: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const RelayedCatalogueEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV20, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV20, transfer_relayed_catalogue)
+            == size_of::<NativeInventoryTransferV19>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV20>()
+            == size_of::<NativeInventoryTransferV19>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
