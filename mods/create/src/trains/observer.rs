@@ -9,10 +9,7 @@ use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockMaterial, Content, ContentEvent, State, World},
-    interaction::{
-        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, Stack, UseBlock, UseOnBlock,
-        UseResult,
-    },
+    interaction::{BlockUseResult, ItemUse, ItemUseResult, UseBlock, UseOnBlock, UseResult},
     saved_data::{Key, SavedData},
     stacks::ItemDisplay,
 };
@@ -26,7 +23,6 @@ use crate::{
 
 use super::{
     carriage::Train,
-    curve_target,
     graph::TrackEdge,
     graph::TrackNodeLocation,
     math::Vec3,
@@ -204,53 +200,15 @@ fn available(world: World<'_>, content: Content, target: &Selection) -> bool {
         && !claimed(world, content, target)
 }
 
-fn select_curve(
-    world: World<'_>,
-    content: Content,
-    target: &Selection,
-    stack: &mut Stack<'_>,
-    sneaking: bool,
-) -> bool {
-    targeting::select_curve(world, target, stack, sneaking, || {
-        available(world, content, target)
-    })
-}
-
 pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> ItemUseResult {
-    if context.phase != ItemUsePhase::Start || !context.main_hand {
-        return ItemUseResult::Pass;
-    }
-    let Some(player) = context.player else {
-        return ItemUseResult::Pass;
-    };
-    let Some(target) = curve_target::pick(context.world, player, context.creative) else {
-        return ItemUseResult::Pass;
-    };
-    select_curve(
-        context.world,
-        content,
-        &target,
-        &mut context.stack,
-        player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0,
-    );
-    ItemUseResult::Handled
+    targeting::use_curve_item(context, |world, target| available(world, content, target))
 }
 
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
-    if let Some(player) = context.player
-        && let Some(target) = curve_target::pick(context.world, player, context.creative)
+    if let Some(result) =
+        targeting::use_curve_on_block(context, |world, target| available(world, content, target))
     {
-        return if select_curve(
-            context.world,
-            content,
-            &target,
-            &mut context.stack,
-            context.sneaking,
-        ) {
-            UseResult::Success
-        } else {
-            UseResult::Fail
-        };
+        return result;
     }
     match targeting::use_target(context, content, |world, selection| {
         available(world, content, selection)
