@@ -1,0 +1,52 @@
+# Alex's Caves 2.0.2: real signed air and land drowning, aquatic relief,
+# and survival controls. Spell entry is independently exercised in stock Java.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 3584 3584 3599 3599
+await-cmd 35 ^Test passed$ && execute if loaded 3590 137 3590
+cmd fill 3587 136 3587 3598 136 3598 minecraft:stone
+cmd fill 3587 137 3587 3598 142 3598 minecraft:air
+cmd summon minecraft:cow 3591.5 137 3591.5 {NoAI:1b,Air:2s,PersistenceRequired:1b,Tags:["dry_subject"]}
+cmd summon minecraft:cow 3594.5 137 3591.5 {NoAI:1b,Air:2s,PersistenceRequired:1b,Tags:["dry_control"]}
+cmd summon minecraft:cow 3591.5 137 3594.5 {NoAI:1b,Air:2s,PersistenceRequired:1b,Tags:["water_breathing"]}
+cmd effect give @e[tag=water_breathing,limit=1] minecraft:water_breathing 20
+cmd effect give @e[tag=water_breathing,limit=1] alexscaves:bubbled 10
+cmd effect give @e[tag=dry_subject,limit=1] alexscaves:bubbled 10
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=dry_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[tag=dry_subject,nbt={Health:8f}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[tag=dry_control,nbt={Health:10f}] if entity @e[tag=water_breathing,nbt={Health:10f}]
+botstart diver
+await 25 \[bot\] joined as diver
+cmd gamemode survival diver
+cmd tp diver 3590.5 137 3589.5
+cmd effect give diver alexscaves:bubbled 10
+await-cmd 5 ^Test passed(?:\. Count: 1)?$ && execute if data entity diver active_effects[{id:"alexscaves:bubbled"}]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt={Health:18f}]
+await-cmd 5 following entity data: -[1-9][0-9]?s$ && data get entity diver Air
+cmd effect clear diver alexscaves:bubbled
+await-cmd 7 following entity data: 300s?$ && data get entity diver Air
+cmd gamemode creative diver
+cmd effect give diver minecraft:instant_health 1 2
+cmd effect give diver alexscaves:bubbled 3
+wait 2
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,nbt={Health:20f,Air:300s}]
+await-cmd 5 ^Test passed$ && execute unless data entity diver active_effects[{id:"alexscaves:bubbled"}]
+# A real aquatic animal gets full air, but sinks through a dry pen without gravity.
+cmd summon minecraft:dolphin 3596.5 140 3596.5 {NoAI:1b,NoGravity:1b,Air:3s,PersistenceRequired:1b,Tags:["aquatic_subject"]}
+cmd effect give @e[tag=aquatic_subject,limit=1] alexscaves:bubbled 6
+await-cmd 5 following entity data: 4800s$ && data get entity @e[tag=aquatic_subject,limit=1] Air
+wait 1
+cmd scoreboard objectives add bubbled dummy
+cmd execute store result score aquatic bubbled run data get entity @e[tag=aquatic_subject,limit=1] Pos[1] 100
+await-cmd 5 ^Test passed$ && execute if score aquatic bubbled matches ..13900
+# The released entity tag keeps a hovering Mage out of the aquatic sinking rule.
+cmd summon alexscaves:deep_one_mage 3596.5 137 3589.5 {NoAI:1b,PersistenceRequired:1b,Tags:["spell_mage"]}
+await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=spell_mage,limit=1] active_effects[{id:"alexscaves:bubbled"}]
+cmd fill 3595 137 3588 3597 139 3591 minecraft:water
+await-cmd 8 ^Test passed$ && execute unless data entity @e[tag=spell_mage,limit=1] active_effects[{id:"alexscaves:bubbled"}]
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

@@ -7,6 +7,41 @@ use crate::{
     entities::Entity, guard, s,
 };
 
+pub use abi::{BreathingState, EFFECT_IMMUNE_TO_ORDINARY_CURES, EFFECT_PREVENTS_AIR_RECOVERY};
+
+#[derive(Clone, Copy)]
+pub struct EffectBreathing(&'static abi::EffectBreathingV1);
+
+pub fn require_breathing() -> Result<EffectBreathing, InterfaceUnavailable> {
+    // SAFETY: v1 is the complete registered breathing capability.
+    unsafe { crate::require_interface(abi::EFFECT_BREATHING, 1) }.map(EffectBreathing)
+}
+
+impl EffectBreathing {
+    /// Configure a custom effect staged by this registry, before worlds start.
+    pub fn configure(
+        self,
+        registry: &mut Registry<'_>,
+        effect: &str,
+        flags: u8,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the registry and identifier are borrowed synchronously.
+        RegistrationError::from_code(unsafe { (self.0.configure)(registry.reg, s(effect), flags) })
+    }
+
+    pub fn state(self, entity: Entity<'_>) -> Option<BreathingState> {
+        let mut out = BreathingState::default();
+        // SAFETY: the entity and output are borrowed synchronously.
+        unsafe { (self.0.state)(entity.raw(), &mut out) }.then_some(out)
+    }
+
+    /// Set the native effect counter in [-20, maximum], including for a living player.
+    pub fn set_signed_air(self, entity: Entity<'_>, air: i32) -> bool {
+        // SAFETY: the entity is borrowed synchronously.
+        unsafe { (self.0.set_signed_air)(entity.raw(), air) }
+    }
+}
+
 /// Return false to refuse a pending effect on a mod mob.
 pub type EffectHandler = fn(World<'_>, Entity<'_>, &str, i32, u8) -> bool;
 static EFFECT_HANDLER: OnceLock<EffectHandler> = OnceLock::new();

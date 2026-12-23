@@ -4157,6 +4157,29 @@ pub type UseBlockFn = unsafe extern "C" fn(
 ) -> i32;
 
 pub const EFFECTS: &str = "moddedmc:effects";
+pub const EFFECT_BREATHING: &str = "moddedmc:effect_breathing";
+
+pub const EFFECT_PREVENTS_AIR_RECOVERY: u8 = 1;
+pub const EFFECT_IMMUNE_TO_ORDINARY_CURES: u8 = 2;
+
+/// The native signed air counter and the living entity's current breathing rules.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct BreathingState {
+    pub air: i32,
+    pub maximum: i32,
+    pub can_breathe_underwater: bool,
+    pub water_breathing_effect: bool,
+    pub invulnerable_player: bool,
+}
+
+#[repr(C)]
+pub struct EffectBreathingV1 {
+    pub size: usize,
+    pub configure: unsafe extern "C" fn(Reg, Str, u8) -> i32,
+    pub state: unsafe extern "C" fn(EntityRef, *mut BreathingState) -> bool,
+    pub set_signed_air: unsafe extern "C" fn(EntityRef, i32) -> bool,
+}
 pub const WORLD_EXPLOSION: &str = "moddedmc:world_explosion";
 pub const LIGHTNING: &str = "moddedmc:lightning";
 pub const PRIVATE_MESH: &str = "moddedmc:private_mesh";
