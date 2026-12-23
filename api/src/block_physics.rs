@@ -6,6 +6,65 @@ use crate::{
     block_output::ArchiveEdit, content::World, entities::Entity, guard, s,
 };
 
+/// A released single-neighbor placement/survival predicate. Down is 0 and
+/// opposite directions are paired (down/up, north/south, west/east).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SupportRule {
+    BelowNonAir,
+    BelowCenter,
+    BelowSturdy,
+    MountSturdy,
+    MountNotReplaceable,
+    MountCollision,
+}
+
+impl SupportRule {
+    /// Read only a loaded neighbor. The supplied state filter classifies air
+    /// or replaceability for the two value predicates; other modes use their
+    /// exact native geometry operation. Never use the carrier's own shape.
+    pub fn check(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        toward_support: u8,
+        disallowed: impl FnOnce(u32) -> bool,
+    ) -> Option<bool> {
+        let side = match self {
+            Self::BelowNonAir | Self::BelowCenter | Self::BelowSturdy => 0,
+            _ => toward_support,
+        };
+        let (x, y, z) = *[
+            (0, -1, 0),
+            (0, 1, 0),
+            (0, 0, -1),
+            (0, 0, 1),
+            (-1, 0, 0),
+            (1, 0, 0),
+        ]
+        .get(usize::from(side))?;
+        let support = pos.offset(x, y, z);
+        match self {
+            Self::BelowNonAir | Self::MountNotReplaceable => {
+                world.block_state(support).map(|state| !disallowed(state))
+            }
+            Self::BelowCenter => world.center_support(support, side ^ 1),
+            Self::BelowSturdy | Self::MountSturdy => {
+                world.block_state(support)?;
+                Some(world.face_sturdy(support, side ^ 1))
+            }
+            Self::MountCollision => world
+                .collision_shape(support)
+                .map(|shape| !shape.is_empty()),
+        }
+    }
+
+    /// Shape-based callers decline a value predicate unless they provide its
+    /// state classifier explicitly with `check`.
+    pub fn check_shape(self, world: World<'_>, pos: Pos, toward_support: u8) -> Option<bool> {
+        self.check(world, pos, toward_support, |_| true)
+    }
+}
+
 type Step = fn(World<'_>, Pos, u32, Entity<'_>, bool);
 static STEP: OnceLock<Step> = OnceLock::new();
 type Land = fn(World<'_>, Pos, u32, Entity<'_>, f64);

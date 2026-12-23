@@ -1,8 +1,10 @@
 """Exercise the shared bytecode reader on real branches and loader event method references."""
 
 import json
+import unittest
 import zipfile
 
+import port_blocks
 import port_goals
 import port_spawns
 from port_test_fixture import JavaFixture
@@ -72,6 +74,40 @@ FIXTURE = {
             }
         }""",
 }
+
+
+class BlockSupportTest(unittest.TestCase):
+    OWNER = "demo/Carpet"
+    POS = "net/minecraft/core/BlockPos"
+    READER = WORLD + "LevelReader"
+    STATE = WORLD + "block/state/BlockState"
+    SIGNATURE = (OWNER, "canSurvive", f"(L{STATE};L{READER};L{POS};)Z")
+
+    def resolve(self, ops):
+        return port_blocks.block_support_rule({self.SIGNATURE: ops}, self.SIGNATURE)
+
+    def test_non_air_below_requires_the_actual_negated_query(self):
+        ops = [("INSTANCE",), ("LOAD", "2"), ("LOAD", "3"),
+               ("INVOKEVIRTUAL", self.POS, "below", f"()L{self.POS};"),
+               ("INVOKEINTERFACE", self.READER, "isEmptyBlock", f"(L{self.POS};)Z"),
+               ("IFNE", "7"), ("INT", "1"), ("GOTO", "8"), ("INT", "0"), ("IRETURN",)]
+        self.assertEqual(self.resolve(ops), "BelowNonAir")
+        self.assertIsNone(self.resolve([*ops[:5], ("IFEQ", "7"), *ops[6:]]))
+        self.assertIsNone(self.resolve([*ops[:5], ("IFNE", "6"), *ops[6:]]))
+
+    def test_center_is_not_full_face_and_uses_the_same_cell(self):
+        s, r, p = self.STATE, self.READER, self.POS
+        d, t = "net/minecraft/core/Direction", WORLD + "block/SupportType"
+        ops = [("INSTANCE",), ("LOAD", "3"), ("INVOKEVIRTUAL", p, "m_7495_", f"()L{p};"), ("STORE", "7"),
+               ("LOAD", "2"), ("LOAD", "7"), ("INVOKEINTERFACE", r, "m_8055_", f"(L{p};)L{s};"),
+               ("STORE", "9"), ("LOAD", "9"), ("LOAD", "2"), ("LOAD", "7"),
+               ("GETSTATIC", d, "UP", f"L{d};"), ("GETSTATIC", t, "CENTER", f"L{t};"),
+               ("INVOKEVIRTUAL", s, "m_60659_", f"(L{WORLD}BlockGetter;L{p};L{d};L{t};)Z"),
+               ("IRETURN",)]
+        self.assertEqual(self.resolve(ops), "BelowCenter")
+        self.assertEqual(self.resolve([*ops[:12], ("GETSTATIC", t, "FULL", f"L{t};"), *ops[13:]]),
+                         "BelowSturdy")
+        self.assertIsNone(self.resolve([*ops[:10], ("LOAD", "3"), *ops[11:]]))
 
 
 class PlacementTest(JavaFixture):

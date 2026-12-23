@@ -7,7 +7,7 @@ use moddedmc_api::{
     abi::CollisionBox,
     block_fire,
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
-    content::{Block, BlockMaterial, Content, State, UNLOADED_STATE, World},
+    content::{Block, BlockMaterial, Content, State, World},
     items, resources,
 };
 
@@ -152,12 +152,7 @@ pub(crate) fn can_survive(world: World<'_>, pos: Pos, state: u32) -> bool {
     if !states.carpets.contains(&state) {
         return true;
     }
-    let mut below = [UNLOADED_STATE];
-    let pos = Pos {
-        y: pos.y - 1,
-        ..pos
-    };
-    world.read(&[pos], &mut below)
-        && below[0] != UNLOADED_STATE
-        && !states.air.contains(&Some(below[0]))
+    crate::release_support::LEAF_CARPET
+        .check(world, pos, 0, |below| states.air.contains(&Some(below)))
+        == Some(true)
 }

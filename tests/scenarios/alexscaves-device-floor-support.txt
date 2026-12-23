@@ -1,0 +1,51 @@
+# Released Beholder and Forsaken Idol need CENTER support below, not a solid side.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1025 150 1024 if loaded 1032 150 1024
+cmd fill 1024 148 1020 1033 148 1031 minecraft:stone
+cmd fill 1024 149 1020 1033 154 1031 minecraft:air
+cmd setblock 1025 150 1024 minecraft:stone
+cmd setblock 1030 150 1024 minecraft:stone
+cmd setblock 1027 149 1024 minecraft:oak_fence
+cmd setblock 1032 149 1024 minecraft:oak_fence
+botstart builder
+await 25 \[bot\] joined as builder
+cmd gamemode survival builder
+cmd tp builder 1025.5 149 1021.5
+await 10 \[bot\] teleported to .*1025\.5.*149\.0.*1021\.5
+bot hotbar 0
+cmd item replace entity builder hotbar.0 with alexscaves:beholder
+await-cmd 8 Found 1 matching item && clear builder alexscaves:beholder 0
+bot use 1025 150 1024 north
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 1025 150 1023 minecraft:air
+await-cmd 8 Found 1 matching item && clear builder alexscaves:beholder 0
+cmd tp builder 1027.5 149 1021.5
+await 10 \[bot\] teleported to .*1027\.5.*149\.0.*1021\.5
+bot use 1027 149 1024 up
+await-cmd 8 ^Test passed$ && execute if block 1027 150 1024 alexscaves:beholder
+await-cmd 8 No items were found && clear builder alexscaves:beholder 0
+cmd tp builder 1030.5 149 1021.5
+await 10 \[bot\] teleported to .*1030\.5.*149\.0.*1021\.5
+cmd item replace entity builder hotbar.0 with alexscaves:forsaken_idol
+await-cmd 8 Found 1 matching item && clear builder alexscaves:forsaken_idol 0
+bot use 1030 150 1024 north
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 1030 150 1023 minecraft:air
+await-cmd 8 Found 1 matching item && clear builder alexscaves:forsaken_idol 0
+cmd tp builder 1032.5 149 1021.5
+await 10 \[bot\] teleported to .*1032\.5.*149\.0.*1021\.5
+bot use 1032 149 1024 up
+await-cmd 8 ^Test passed$ && execute if block 1032 150 1024 alexscaves:forsaken_idol
+await-cmd 8 No items were found && clear builder alexscaves:forsaken_idol 0
+cmd save-all flush
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 22 ^Test passed$ && execute if loaded 1027 150 1024 if loaded 1032 150 1024
+await-cmd 12 ^Test passed$ && execute if block 1027 150 1024 alexscaves:beholder if block 1032 150 1024 alexscaves:forsaken_idol
+reject-log (?i)panicked|failed to register|\[bot\] error:
+stop

@@ -121,6 +121,7 @@ mod release_saved_fields;
 mod release_settings;
 mod release_sounds;
 mod release_spawns;
+mod release_support;
 mod release_tool_properties;
 mod release_triggers;
 mod relicheirus;

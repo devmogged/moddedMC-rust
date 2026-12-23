@@ -403,6 +403,21 @@ A reviewed `static_specs` settings policy selects final booleans and bounded int
 
 The `stress` module reads selected Registrate block builder chains from the exact local release. Create defaults come from `CStress`; block-specific overrides live under `[kinetics.stressValues.v2.impact]` and `[kinetics.stressValues.v2.capacity]` in the port’s `server.toml`. Create: New Age’s deferred registry binds literal coefficients instead; Crafts & Additions binds its own integer configuration, with the released float divisor only on the per-256-RPM paths. For a helper-backed block, list the release-local operator factories under `helpers` by class and method; the pass follows a single returned builder (including nested decorators), and rejects conditional, swapped or foreign builders. Runtime lookup uses the actual block registration, not its shared block entity type. See the [three-mod native production line](../tests/scenarios/released-kinetic-stress.txt) and [configured Belt controllers and variant loads](../tests/scenarios/configured-belt-helper-loads.txt). Use `--modules --adopt stress` with the port’s reviewed `stress-rules.json` and pinned archive. Computed registration chains or unrecognized suppliers are held rather than emitted as a zero or a global config default.
 
+### Generate single-neighbor block support
+
+Select released block classes in `support-rules.json`. A bounded data-flow
+reader follows `canSurvive`, including direct same-class helper forwarding,
+across named and Forge/SRG methods. The emitted `release_support.rs` keeps
+non-air, center support, sturdy face, collision and replaceability distinct
+and binds them to the same actual neighboring position.
+
+The native SDK runs these predicates at a port's existing placement or
+survival callback. A generated predicate does not prove neighbor-update
+timing, unloading behavior, drops, or waterlogged restoration. Ports
+retain those lifecycle decisions and must verify paying/support-loss cases
+in-game. Inspect `block_support` in the plan for the exact source method
+and selected rule; use `--modules --adopt support` on the first exact release.
+
 ### Generate released entity traits
 
 Use `entity_traits-rules.json` to select registered logical IDs and released

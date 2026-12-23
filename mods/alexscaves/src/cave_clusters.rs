@@ -10,7 +10,8 @@ use crate::{
     CONTENT,
     catalog::Food,
     galena::{Material, register_block, whole_block},
-    neodymium::{FACES, relative},
+    neodymium::FACES,
+    release_support,
 };
 
 #[derive(Clone, Copy)]
@@ -329,15 +330,20 @@ fn describe(state: u32) -> Option<(&'static Cluster, usize, u8, u8)> {
 }
 
 fn supported(world: World<'_>, pos: Pos, kind: Kind, face: usize) -> Option<bool> {
-    let face = if kind == Kind::CandyCane { 1 } else { face };
-    let backing = relative(pos, face ^ 1);
+    let rule = match kind {
+        Kind::Sulfur(_) => release_support::SULFUR_BUD,
+        Kind::BoneWorms => release_support::BONE_WORMS,
+        Kind::Mussel => release_support::MUSSEL,
+        Kind::MothBall => release_support::MOTH_BALL,
+        Kind::Sprinkles => release_support::SPRINKLES,
+        Kind::CandyCane => release_support::CANDY_CANE,
+    };
+    let result = rule.check_shape(world, pos, (face ^ 1) as u8);
     if kind.abyssal_mounted() {
-        let state = world.block_state(backing)?;
-        if state == UNLOADED_STATE {
-            return None;
-        }
+        result
+    } else {
+        Some(result.unwrap_or(false))
     }
-    Some(world.face_sturdy(backing, face as u8))
 }
 
 pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {

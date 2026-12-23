@@ -126,6 +126,13 @@
       },
       "sha256": "6eea797230bca4e951bbeb036a346756a266a35155404aa0ce742965ba54efcc"
     },
+    "support": {
+      "path": "src/release_support.rs",
+      "rules": {
+        "support-rules.json": "701fa368f4f6efe1496ccb4689191fd4c38f1c373249d2c753e91bbc39df0d98"
+      },
+      "sha256": "f38e72773a48aa3dbd8f69d4ba4ef9afe124078ce423b8ca6692d9f43749dbb8"
+    },
     "trigger": {
       "path": "src/release_triggers.rs",
       "resources": {
