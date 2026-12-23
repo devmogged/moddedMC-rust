@@ -2,13 +2,14 @@
 //! tasks with their progress, the current task's items, Cancel and Cancel all.
 
 use super::{
-    MENU_SLOTS, OPERATIONS, Role, Runtime, SESSION_TTL, SESSIONS, Stack, autocrafters,
+    MENU_SLOTS, OPERATIONS, Role, Runtime, SESSION_TTL, SESSIONS, Session, Stack, autocrafters,
     autocrafting, bridge, current_block, decorated, graph, indicator, network, task,
 };
 use moddedmc_api::{
     Player, Pos,
     content::World,
-    inventory_menu::{Access, Control},
+    inventory_menu::{Access, Action, Control},
+    multi_entity_cas::Participant,
     player_transactions::{BlockEntityEdit, SlotEdit},
 };
 use std::{
@@ -527,6 +528,61 @@ fn cancel_plan(
         changed.then_some(())
     })?;
     Some((before, after))
+}
+
+/// Build the charged, unprotected Receiver decision. Neither the task nor
+/// the physical hand edit can be published on its own.
+pub(super) fn plan_receiver_cancel<R>(
+    api: Runtime,
+    ctx: &Action<'_>,
+    session: &Session,
+    submit: impl FnOnce(World<'_>, [Participant<'_>; 2], [Participant<'_>; 3], SlotEdit<'_>) -> R,
+) -> Option<R> {
+    use crate::wireless_energy::Cost;
+    if ctx.quick_move || ctx.hotbar().is_some() {
+        return None;
+    }
+    let link = session.wired_grid?;
+    let (cost, selected) = match ctx.tag {
+        CANCEL => (Cost::Cancel, Some(session.monitor_selected?)),
+        CANCEL_ALL => (Cost::CancelAll, None),
+        _ => return None,
+    };
+    let charge = session
+        .opened
+        .charge(&ctx.player, &session.dimension, session.site, cost)?;
+    if charge.before == charge.after {
+        return None;
+    }
+    with_receiver(api, ctx.world, session.site, link, |source, _, provider| {
+        if selected.is_some_and(|(original, _)| original != provider) {
+            return None;
+        }
+        let local = bridge::route_witnesses(ctx.world, [session.site, link.receiver_guard()])?;
+        let remote = bridge::route_witnesses(source, link.source_guards())?;
+        let (before, after) = cancel_plan(source, provider, |id| {
+            selected.is_none_or(|(_, target)| id == target)
+        })?;
+        let [sender, controller] = bridge::route_participants(&remote);
+        Some(submit(
+            source,
+            bridge::route_participants(&local),
+            [
+                sender,
+                controller,
+                Participant {
+                    position: provider,
+                    expected: &before,
+                    replacement: &after,
+                },
+            ],
+            SlotEdit {
+                slot: charge.slot,
+                expected: &charge.before,
+                replacement: &charge.after,
+            },
+        ))
+    })
 }
 
 /// `cancel(TaskId)`, or every listed task for Cancel all. Returns whether any changed.
