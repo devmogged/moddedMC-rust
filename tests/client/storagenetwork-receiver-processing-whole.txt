@@ -1,0 +1,122 @@
+# The real 1.13.2 Processing menu orders two items from a native Barrel in
+# another dimension. A 6.0.10 Mixer produces and returns both actual outputs.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+tick 42
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd execute in minecraft:the_nether run fill -7 149 -7 7 157 7 minecraft:stone hollow
+cmd setworldspawn 0 150 -3
+cmd setblock -1 150 0 storagenetwork:master
+cmd setblock -3 150 0 minecraft:barrel{Items:[{Slot:0b,id:"create:wheat_flour",count:7,components:{"minecraft:custom_data":{CoordinateDecoy:45}}}]}
+cmd execute in minecraft:the_nether run setblock -3 150 0 minecraft:barrel{Items:[{Slot:0b,id:"create:wheat_flour",count:1}]}
+cmd setblock 0 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 0 150 1 create:basin
+cmd data merge block 0 150 1 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}],OutputItems:{Size:9,Items:[{Slot:0,id:"minecraft:flint",count:1}]}}
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[-0.5,150,-2.5],"yaw":0,"pitch":15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with storagenetwork:receiver
+client hotbar_select {"slot":0}
+client look_at {"pos":[-0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 12 use {"ticks":1}
+cmd execute in minecraft:the_nether run tp TestClient -0.5 150 -2.5 0 15
+client wait_position {"pos":[-0.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[-0.5,149.95,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"storagenetwork:receiver"}] in minecraft:the_nether if data block -1 150 0 boundMaster{Version:1,Dimension:"minecraft:overworld",X:-1,Y:150,Z:0}
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+cmd execute in minecraft:overworld run tp TestClient 0.5 150 -2.5 0 24
+client wait_position {"pos":[0.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+cmd item replace entity TestClient hotbar.0 with create:wheat_flour
+cmd item replace entity TestClient hotbar.1 with create:dough
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":39,"button":1,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:wheat_flour"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/39/properties/model","equals":"create:dough"}
+client assert_result {"pointer":"/slots/39/count","equals":2}
+client-step 12 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client close_screen
+tick 120
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:wheat_flour",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"create:dough",count:1}] unless data block 0 150 1 InputItems.Items[0] unless data block 0 150 0 storagenetwork_filter.process.escrow in minecraft:the_nether if data block -3 150 0 Items[{id:"create:wheat_flour",count:1}]
+expect ^Test passed$
+# Spend the real input sample into the remote Barrel. Only then can this
+# qualified order begin; the identically placed Overworld Barrel is untouched.
+cmd execute in minecraft:the_nether run tp TestClient -2.5 150 -2.5 0 24
+client wait_position {"pos":[-2.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[-2.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-3,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/54/properties/model","equals":"create:wheat_flour"}
+client-step 12 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+client close_screen
+tick 200
+cmd execute unless data entity TestClient Inventory[{id:"create:wheat_flour"}] if data block 0 150 1 InputItems.Items[{id:"create:wheat_flour",count:2}] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",pending:1} in minecraft:the_nether unless data block -3 150 0 Items[0]
+expect ^Test passed$
+cmd setblock 0 152 1 create:mechanical_mixer
+cmd setblock 1 151 1 create:creative_motor[facing=up]
+cmd setblock 1 152 1 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics 1 151 1 64
+tick 230
+cmd execute if data block 0 150 1 OutputItems.Items[{id:"create:dough",count:1}] if data block 0 150 1 InputItems.Items[{id:"create:wheat_flour",count:1}] unless data block 0 150 0 storagenetwork_filter.process.escrow in minecraft:the_nether unless data block -3 150 0 Items[0]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock -2 150 0 minecraft:air
+client disconnect
+restart
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+tick 45
+cmd data merge block 0 150 1 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]}
+tick 230
+cmd execute if data block 0 150 1 OutputItems.Items[{id:"create:dough",count:2}] if data block 0 150 1 OutputItems.Items[{id:"minecraft:flint",count:1}] unless data block 0 150 0 storagenetwork_filter.process.escrow in minecraft:the_nether unless data block -3 150 0 Items[0]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+tick 185
+cmd execute if data block 0 150 0 storagenetwork_filter.process{pending:0} unless data block 0 150 1 OutputItems.Items[{id:"create:dough"}] in minecraft:the_nether if data block -3 150 0 Items[{id:"create:dough",count:2}]
+expect ^Test passed$
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[-2.5,150,-2.5],"tolerance":0.5}
+client wait_chunks
+client look_at {"pos":[-2.5,150.5,0.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"create:dough"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd clear TestClient create:dough 0
+expect Found 3 matching item
+cmd execute if data block -3 150 0 Items[{id:"create:wheat_flour",count:7,components:{"minecraft:custom_data":{CoordinateDecoy:45}}}] in minecraft:the_nether unless data block -3 150 0 Items[0]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

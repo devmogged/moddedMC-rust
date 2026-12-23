@@ -336,20 +336,22 @@ fn escrow_input(
         ..cable
     };
     let remaining = requested.count.saturating_sub(policy.process.progress);
-    if requested.count > 1 && net.remote.is_empty() {
-        // A released local recipe sample requires the whole remaining count.
-        // Prove actual sided debit and complete machine space before staging
-        // any of this sample, even if it spans several linked inventories.
+    let whole = requested.count > 1;
+    if whole {
+        // A released sample requires the whole remaining count. Quote its
+        // exact sided sources and machine space before staging any part,
+        // including sources through a Receiver.
         let mut short = remaining;
         for entry in &entries {
             if short == 0 {
                 break;
             }
-            if entry.dimension.is_none()
-                && entry.endpoint.target != machine.target
-                && entry.item.same_item(requested)
+            if entry.item.same_item(requested)
+                && (entry.dimension.is_some() || entry.endpoint.target != machine.target)
             {
-                short -= store.quote_take(entry.endpoint, entry.slot, &entry.item, short);
+                short -= quote_link(store, entry.dimension, entry.endpoint, |from| {
+                    from.quote_take(entry.endpoint, entry.slot, &entry.item, short)
+                });
             }
         }
         if short != 0 || !accepts_amount(store, machine, requested, remaining) {
@@ -358,7 +360,7 @@ fn escrow_input(
     }
     let registered_machine = store.registered_snapshot(machine).is_some();
     for entry in entries {
-        if !policy.matches(&entry.item, requested) {
+        if !policy.matches(&entry.item, requested) || (whole && !entry.item.same_item(requested)) {
             continue;
         }
         let amount = remaining.min(entry.item.count);
@@ -398,7 +400,8 @@ fn escrow_output(
     };
     let slots = slots.min(256);
     let remaining = output.count.saturating_sub(policy.process.progress);
-    if output.count > 1 && net.remote.is_empty() {
+    let whole = output.count > 1;
+    if whole {
         let mut missing = remaining;
         for slot in 0..slots {
             if missing == 0 {
@@ -426,7 +429,7 @@ fn escrow_output(
         let Some(stack) = Stack::parse(&raw) else {
             continue;
         };
-        if !policy.matches(&stack, output) {
+        if !policy.matches(&stack, output) || (whole && !stack.same_item(output)) {
             continue;
         }
         let amount = remaining.min(stack.count);
@@ -437,15 +440,11 @@ fn escrow_output(
             continue;
         };
         if registered_machine
-            && !net.links(store.world).into_iter().any(|link| {
-                link.dimension.is_none()
-                    && link.endpoint.target != machine.target
-                    && link.filter.is_none_or(|filter| filter.allows(&escrow))
-                    && accepts(store, link.endpoint, &escrow)
-            })
+            && !whole
+            && !whole_return_fits(store, net, machine, &escrow, escrow.count)
         {
-            // A cut or full local link cannot pull the paid result away from
-            // the player. Registered output behind a Receiver stays out of scope.
+            // The provider keeps the actual output until an authorized Link
+            // can accept it, whether that Link is local or a native far side.
             continue;
         }
         let mut replacement = policy.clone();
@@ -475,10 +474,6 @@ fn accepts_amount(store: &Live<'_>, target: Endpoint, item: &Stack, count: u32) 
         .is_some()
 }
 
-fn accepts(store: &Live<'_>, target: Endpoint, item: &Stack) -> bool {
-    store.quote_put(target, item, item.count) == item.count
-}
-
 fn whole_return_fits(
     store: &Live<'_>,
     net: &Network,
@@ -490,14 +485,34 @@ fn whole_return_fits(
         if missing == 0 {
             break;
         }
-        if link.dimension.is_none()
-            && link.endpoint.target != machine.target
+        if (link.dimension.is_some() || link.endpoint.target != machine.target)
             && link.filter.is_none_or(|filter| filter.allows(item))
         {
-            missing -= store.quote_put(link.endpoint, item, missing);
+            missing -= quote_link(store, link.dimension, link.endpoint, |to| {
+                to.quote_put(link.endpoint, item, missing)
+            });
         }
     }
     missing == 0
+}
+
+/// Native sided slots and owned Cradles can be quoted through the paid link.
+/// An arbitrary registered endpoint may only run in its own world tick, just
+/// as `stage_item` and `deliver_to` require for the corresponding settlement.
+fn quote_link(
+    store: &Live<'_>,
+    dimension: Option<&str>,
+    target: Endpoint,
+    quote: impl FnOnce(&Live<'_>) -> u32,
+) -> u32 {
+    with_storage(store.world, dimension, |world| {
+        let side = store.in_world(world);
+        if dimension.is_some() && side.registered_snapshot(target).is_some() {
+            return 0;
+        }
+        quote(&side)
+    })
+    .unwrap_or(0)
 }
 
 fn deliver_escrow(
