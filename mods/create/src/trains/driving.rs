@@ -8,7 +8,7 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos,
     abi::{
         PLAYER_INPUT_BACKWARD, PLAYER_INPUT_FORWARD, PLAYER_INPUT_JUMP, PLAYER_INPUT_LEFT,
-        PLAYER_INPUT_RIGHT,
+        PLAYER_INPUT_RIGHT, PLAYER_INPUT_SPRINT,
     },
     content::{self, Content, ContentEvent, World},
     entities::Entity,
@@ -129,6 +129,8 @@ struct Horn {
     end: &'static str,
     pitch: f32,
     until: i64,
+    // Only the occupied player cab emits the released HonkPacket resonance.
+    pulse_at: Option<i64>,
 }
 
 const REMOTE_LEASE_TICKS: i64 = 6;
@@ -248,16 +250,35 @@ impl Driver {
         })
     }
 
-    fn update_horn(&mut self, world: World<'_>, train: &Train) {
-        let Some((low, semitones)) = self
-            .remote
-            .filter(|remote| remote.input.horn)
-            .and_then(|_| train.horn())
-        else {
+    fn update_horn(&mut self, world: World<'_>, train: &Train, keys: i32) {
+        let manual = self.remote.is_none() && keys & PLAYER_INPUT_SPRINT != 0;
+        if !manual && !self.remote.is_some_and(|remote| remote.input.horn) {
+            if self
+                .horn
+                .as_ref()
+                .is_some_and(|horn| horn.pulse_at.is_some())
+            {
+                self.honk_pulse(world, false);
+            }
             self.stop_horn(world);
             return;
-        };
+        }
         let (Some(effects), Some(time)) = (crate::EFFECTS.get(), world.game_time()) else {
+            return;
+        };
+        if let Some(horn) = self
+            .horn
+            .as_mut()
+            .filter(|horn| horn.actor == self.seat && time < horn.until)
+        {
+            if horn.pulse_at.is_some_and(|next| time >= next) {
+                horn.pulse_at = Some(time.saturating_add(5));
+                self.honk_pulse(world, false);
+            }
+            return;
+        }
+        let Some((low, semitones)) = train.horn() else {
+            self.stop_horn(world);
             return;
         };
         let (sound, end) = if low {
@@ -272,14 +293,6 @@ impl Driver {
             )
         };
         let pitch = 2.0_f32.powf(semitones as f32 / 12.0);
-        if self.horn.as_ref().is_some_and(|horn| {
-            horn.actor == self.seat
-                && horn.sound == sound
-                && horn.pitch == pitch
-                && time < horn.until
-        }) {
-            return;
-        }
         self.stop_horn(world);
         const DURATION: u32 = 12_000;
         if effects.start_entity_audio(
@@ -298,8 +311,45 @@ impl Driver {
                 end,
                 pitch,
                 until: time.saturating_add(i64::from(DURATION) - 1),
+                pulse_at: manual.then(|| time.saturating_add(5)),
             });
+            if manual {
+                // The release plays the punctuation sample softly when the
+                // held voice first starts, then at full gain on release.
+                effects.start_entity_audio(
+                    world,
+                    self.seat,
+                    end,
+                    moddedmc_api::effects::SOUND_NEUTRAL,
+                    0.5,
+                    pitch,
+                    20,
+                    false,
+                );
+                self.honk_pulse(world, true);
+            }
         }
+    }
+
+    fn honk_pulse(&self, world: World<'_>, award: bool) {
+        let (Some(actor), Some(entities), Some(input)) = (self.player, ENTITIES.get(), INPUT.get())
+        else {
+            return;
+        };
+        entities.with_entity(world, actor, |player| {
+            let Some(view) = player
+                .view()
+                .filter(|view| view.kind & moddedmc_api::entities::ENTITY_PLAYER != 0)
+            else {
+                return;
+            };
+            if player.vehicle() == Some(self.seat) {
+                world.emit_game_event("minecraft:resonate_15", view.position, Some(self.seat));
+                if award {
+                    input.award_advancement(player, "create:train_whistle", "0");
+                }
+            }
+        });
     }
 
     fn stop_horn(&mut self, world: World<'_>) {
@@ -1433,14 +1483,16 @@ impl TrainRuntime {
                     }
                     dirty.push(*id);
                 }
-                if keys.is_none() {
+                if let Some(keys) = keys {
+                    driver.update_horn(world, train, keys);
+                    if driver.remote.is_none()
+                        && let Some(instruments) = &mut driver.instruments
+                        && instruments.apply(train)
+                    {
+                        dirty.push(*id);
+                    }
+                } else {
                     driver.stop_driving(world);
-                } else if driver.remote.is_some() {
-                    driver.update_horn(world, train);
-                } else if let Some(instruments) = &mut driver.instruments
-                    && instruments.apply(train)
-                {
-                    dirty.push(*id);
                 }
                 let fuel_before = train.fuel_ticks;
                 let impact_step = if driver.speed != 0.0

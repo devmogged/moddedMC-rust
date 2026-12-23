@@ -1,5 +1,7 @@
 {
   "create.contraption.controls.approach_station": "Hold %1$s to approach %2$s",
   "create.train.arrived_at": "Arrived at %1$s",
-  "create.train.departing_from": "Departing from %1$s"
+  "create.train.departing_from": "Departing from %1$s",
+  "advancement.create.train_whistle": "Choo Choo!",
+  "advancement.create.train_whistle.desc": "Assemble a Steam Whistle to your Train and activate it while driving"
 }
