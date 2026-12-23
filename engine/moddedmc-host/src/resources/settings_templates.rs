@@ -268,7 +268,7 @@ pub(super) fn extend_ids(ids: &mut BTreeSet<String>) {
     if let Some(server) = SERVER.get() {
         let remaining = super::MAX_LISTED.saturating_sub(ids.len());
         let _ = catalogue(server, |state| {
-            ids.extend(state.exports.keys().take(remaining).cloned())
+            ids.extend(state.exports.keys().take(remaining).cloned());
         });
     }
 }
