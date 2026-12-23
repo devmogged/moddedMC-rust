@@ -612,6 +612,23 @@ pub enum KnownFluidStock {
     Loaded { bank: Pos, amount: u32 },
 }
 
+fn stock_request<'a>(
+    (position, face, state): (Pos, u8, u32),
+    expected: Option<&'a crate::content::EntitySnapshot>,
+    id: &'a str,
+    components: &'a [u8],
+) -> abi::FluidStockRequest {
+    abi::FluidStockRequest {
+        position,
+        face,
+        state,
+        incarnation: expected.map_or(0, |cell| cell.incarnation),
+        expected: abi::Str::new(expected.map_or(&[], |cell| cell.nbt.as_slice())),
+        fluid: abi::Str::from(id),
+        components: abi::Str::new(components),
+    }
+}
+
 impl FluidStockView {
     /// Read one exact resource in an opted-in reservoir in the caller's
     /// loaded save. The caller is in its real world tick; the provider is not
@@ -624,15 +641,12 @@ impl FluidStockView {
         expected: Option<&crate::content::EntitySnapshot>,
         resource: &crate::services::item_fluid::Fluid,
     ) -> KnownFluidStock {
-        let request = abi::FluidStockRequest {
-            position,
-            face,
-            state,
-            incarnation: expected.map_or(0, |cell| cell.incarnation),
-            expected: abi::Str::new(expected.map_or(&[], |cell| cell.nbt.as_slice())),
-            fluid: abi::Str::from(resource.id.as_str()),
-            components: abi::Str::new(&resource.components),
-        };
+        let request = stock_request(
+            (position, face, state),
+            expected,
+            &resource.id,
+            &resource.components,
+        );
         // SAFETY: the descriptors and loaded world handles are lent synchronously.
         let result = unsafe { (self.0.read)(caller.raw(), provider.raw(), &request) };
         match result.status {
@@ -642,6 +656,59 @@ impl FluidStockView {
                 amount: result.amount,
             },
             _ => KnownFluidStock::Refused,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct FluidStockVariants(&'static abi::FluidStockViewV2);
+
+pub fn require_stock_variants() -> Result<FluidStockVariants, InterfaceUnavailable> {
+    // SAFETY: this interface is the optional size-checked read-only V2 table.
+    unsafe { require_interface(abi::FLUID_STOCK_VIEW, 2) }.map(FluidStockVariants)
+}
+
+pub enum KnownFluidVariants {
+    Unsupported,
+    Refused,
+    Loaded {
+        bank: Pos,
+        tanks: Vec<crate::services::item_fluid::Tank>,
+    },
+}
+
+impl FluidStockVariants {
+    /// Observe all exact variants of one base fluid that this side exposes.
+    pub fn read(
+        &self,
+        caller: World<'_>,
+        provider: World<'_>,
+        cell: (Pos, u8, u32),
+        expected: Option<&crate::content::EntitySnapshot>,
+        id: &str,
+    ) -> KnownFluidVariants {
+        let request = stock_request(cell, expected, id, &[]);
+        let mut observed = None;
+        let tanks = crate::services::item_fluid::inspect_tanks(|context, visit| {
+            // SAFETY: handles and the bounded inspection callback are borrowed through this call.
+            let result = unsafe {
+                (self.0.variants)(caller.raw(), provider.raw(), &request, context, visit)
+            };
+            let loaded = result.status == abi::FLUID_STOCK_LOADED;
+            observed = Some(result);
+            loaded
+        });
+        match (observed, tanks) {
+            (Some(result), _) if result.status == abi::FLUID_STOCK_UNSUPPORTED => {
+                KnownFluidVariants::Unsupported
+            }
+            (Some(result), Some(tanks)) if result.status == abi::FLUID_STOCK_LOADED => {
+                KnownFluidVariants::Loaded {
+                    bank: result.bank,
+                    tanks,
+                }
+            }
+            _ => KnownFluidVariants::Refused,
         }
     }
 }

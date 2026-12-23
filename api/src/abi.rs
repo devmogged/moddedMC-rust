@@ -7780,6 +7780,26 @@ pub struct FluidStockViewV1 {
         unsafe extern "C" fn(WorldRef, WorldRef, *const FluidStockRequest) -> FluidStockAmount,
 }
 
+/// Optional enumeration for one base fluid, preserving each actual variant.
+#[repr(C)]
+pub struct FluidStockViewV2 {
+    pub base: FluidStockViewV1,
+    /// The request's component span is empty. The returned bank is canonical
+    /// for all rows visited; `amount` in the result is unused in this mode.
+    pub variants: unsafe extern "C" fn(
+        WorldRef,
+        WorldRef,
+        *const FluidStockRequest,
+        *mut c_void,
+        crate::services::item_fluid::Visit,
+    ) -> FluidStockAmount,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(FluidStockViewV2, base) == 0);
+    assert!(std::mem::offset_of!(FluidStockViewV2, variants) == size_of::<FluidStockViewV1>());
+};
+
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
 
 /// A loaded vanilla bucket transition and an exact, already-funded mod archive.
