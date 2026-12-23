@@ -406,7 +406,8 @@ pub fn require_managed_mob_delivery() -> Result<ManagedMobDelivery, InterfaceUna
 
 impl ManagedMobDelivery {
     /// Take a single paid item from the touching exact ground stack. The recipient must be a
-    /// registered living mob with no occupied off hand. Normal native pickup events still apply.
+    /// registered living mob with no occupied off hand. Run on the serial world tick, outside
+    /// the native goal's entity mutation scope. Normal native pickup events still apply.
     pub fn pick_up_one(
         self,
         world: content::World<'_>,
@@ -418,7 +419,8 @@ impl ManagedMobDelivery {
         unsafe { (self.0.pick_up_one)(world.raw(), mob.raw(), item.raw(), abi::Str::new(expected)) }
     }
 
-    /// Atomically settle an exact stack debit and one nearby managed inventory on the mob tick.
+    /// Atomically settle an exact stack debit and one nearby managed inventory on the serial
+    /// world tick, outside the native goal's entity mutation scope.
     /// Absent replacement clears the off hand; an exact uninserted remainder can stay held.
     pub fn settle_cell(
         self,

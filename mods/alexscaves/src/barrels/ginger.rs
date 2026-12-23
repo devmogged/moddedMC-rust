@@ -1,5 +1,8 @@
 //! Resident ground-item collection and Gingerbarrel payment from Caves 2.0.2.
-use std::{collections::BTreeSet, sync::OnceLock};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Mutex, OnceLock, PoisonError},
+};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -8,6 +11,7 @@ use moddedmc_api::{
     entities::{self, Entity},
     equipment, inventory_menu,
     mob_ai::{self, Goal, StatefulGoal, goal_control},
+    mobs,
     player_transactions::BlockEntityEdit,
     stacks, tags, world_points,
 };
@@ -24,6 +28,88 @@ const ARMOR: [&str; 4] = [
 ];
 const KIND: &str = crate::confection_oven::MAN;
 static STATES: OnceLock<Vec<u32>> = OnceLock::new();
+
+#[derive(Clone, Copy)]
+enum Delivery {
+    Pickup(i32),
+    Deposit(Pos, u64),
+}
+
+type Ready = BTreeMap<(&'static str, [u8; 16]), Delivery>;
+static READY: Mutex<Ready> = Mutex::new(BTreeMap::new());
+
+fn queue(world: World<'_>, mob: Entity<'_>, delivery: Delivery) {
+    let (Some(dimension), Some(uuid)) = (
+        world.dimension_id(),
+        mobs::require().ok().and_then(|api| api.uuid(mob)),
+    ) else {
+        return;
+    };
+    let mut ready = READY.lock().unwrap_or_else(PoisonError::into_inner);
+    if ready.len() < 512 {
+        ready.insert((dimension, uuid), delivery);
+    }
+}
+
+// Like the bear's paid result, this runs outside the native goal's shared
+// entity fence, so the checked pickup/deposit can own an exclusive mutation.
+pub(crate) fn publish_ready(world: World<'_>) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let ready = {
+        let mut queue = READY.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut ready = Vec::new();
+        queue.retain(|(owner, uuid), delivery| {
+            if *owner == dimension {
+                ready.push((*uuid, *delivery));
+                false
+            } else {
+                true
+            }
+        });
+        ready
+    };
+    if ready.is_empty() {
+        return;
+    }
+    let (Ok(api), Ok(mobs)) = (entities::require(), mobs::require()) else {
+        return;
+    };
+    for (uuid, delivery) in ready {
+        if let Some(id) = mobs.by_uuid(world, &uuid) {
+            api.with_entity(world, id, |mob| {
+                if mobs.kind(mob) == Some(KIND) && available(mob) {
+                    match delivery {
+                        Delivery::Pickup(id) => {
+                            pick_up(world, mob, id);
+                        }
+                        Delivery::Deposit(at, token) => {
+                            settle(world, mob, at, token);
+                        }
+                    }
+                }
+            });
+        }
+    }
+}
+
+fn pick_up(world: World<'_>, mob: Entity<'_>, id: i32) -> Option<()> {
+    if occupied(mob).is_some() {
+        return None;
+    }
+    let api = inventory_menu::require_managed_mob_delivery().ok()?;
+    let stacks = stacks::require().ok()?;
+    entities::require().ok()?.with_entity(world, id, |item| {
+        let raw = stacks.entity_stack(item)?;
+        eligible(&raw)?;
+        if !api.pick_up_one(world, mob, item, &raw) {
+            return None;
+        }
+        let _ = equipment::require().map(|gear| gear.swing_living_arm(mob, false));
+        Some(())
+    })?
+}
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     if inventory_menu::require_managed_mob_delivery().is_err() {
@@ -131,10 +217,9 @@ impl StatefulGoal for Pickup {
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
-        let (Some(id), Some(view), Ok(api), Ok(stacks), Ok(entities), Ok(ai)) = (
+        let (Some(id), Some(view), Ok(stacks), Ok(entities), Ok(ai)) = (
             self.target,
             mob.view(),
-            inventory_menu::require_managed_mob_delivery(),
             stacks::require(),
             entities::require(),
             mob_ai::require(),
@@ -152,10 +237,8 @@ impl StatefulGoal for Pickup {
             ai.look_at(mob, at);
             if d < 3. {
                 ai.stop(mob);
-                if api.pick_up_one(world, mob, item, &raw) {
-                    let _ = equipment::require().map(|gear| gear.swing_living_arm(mob, false));
-                    return None;
-                }
+                queue(world, mob, Delivery::Pickup(id));
+                return None;
             } else if !ai.navigating(mob) {
                 ai.walk_to(mob, at, 1.);
             }
@@ -415,7 +498,7 @@ impl StatefulGoal for Deposit {
         } else if (6..12).contains(&elapsed) && !self.lid {
             self.lid = lid(world, at, id, true);
         } else if elapsed >= 12 {
-            settle(world, mob, at, id);
+            queue(world, mob, Delivery::Deposit(at, id));
             self.stop(world, mob);
         }
     }

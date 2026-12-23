@@ -1,6 +1,6 @@
 # Real stock drop, original Town resident, nine-kind reward and cold native menu retrieval.
 seed 12345
-area -2528 -34 -1680 -2449 179 -1599
+area -2509 -32 -1679 -2450 177 -1603
 properties gamemode=survival
 properties save-player-data=true
 gamerules deterministic
@@ -26,8 +26,13 @@ expect ^Test passed\. Count: [1-9][0-9]*$
 cmd gamerule minecraft:spawn_mobs false
 cmd fill -2463 172 -1616 -2450 172 -1599 minecraft:stone
 cmd fill -2463 173 -1616 -2450 177 -1599 minecraft:air
-cmd execute positioned -2496 -16 -1648 run tp @e[type=alexscaves:gingerbread_man,distance=..36,sort=nearest,limit=1] -2456.5 173 -1609.5 0 0
-cmd tag @e[type=alexscaves:gingerbread_man,x=-2456,y=173,z=-1610,distance=..4,sort=nearest,limit=1] add barrel_resident
+cmd execute positioned -2496 -16 -1648 run tag @e[type=alexscaves:gingerbread_man,distance=..36,sort=nearest,limit=1] add barrel_resident
+cmd execute if entity @e[tag=barrel_resident,type=alexscaves:gingerbread_man]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[tag=barrel_resident,limit=1] {PersistenceRequired:1b}
+cmd execute if data entity @e[tag=barrel_resident,limit=1] {PersistenceRequired:1b}
+expect ^Test passed$
+cmd tp @e[tag=barrel_resident,limit=1] -2456.5 173 -1609.5 0 0
 cmd execute if entity @e[tag=barrel_resident,type=alexscaves:gingerbread_man,x=-2456,y=173,z=-1610,distance=..4]
 expect ^Test passed\. Count: 1$
 cmd setblock -2454 173 -1609 alexscaves:gingerbarrel[facing=north]
