@@ -1,0 +1,128 @@
+# Fabric Processing samples copy the drainable fluid variant at a one-bucket default without consuming the physical container.
+# The player independently authors decimal quantities and pays the resulting typed Processing order.
+seed 62
+area 1020 145 1020 1032 158 1032
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add 1020 1020 1031 1031
+tick 45
+cmd fill 1021 149 1020 1031 149 1031 minecraft:stone
+cmd fill 1021 150 1020 1031 154 1031 minecraft:air
+cmd setworldspawn 1025 150 1028
+cmd setblock 1025 150 1025 refinedstorage:creative_controller
+cmd setblock 1025 150 1026 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1024 150 1025 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1024 150 1025 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"railways:paint",components:{Color:"red"},amount:250L}]}}
+cmd setblock 1026 150 1025 refinedstorage:autocrafter[facing=east]
+cmd setblock 1027 150 1025 sophisticatedstorage:tank[facing=north]
+cmd setblock 1025 150 1024 refinedstorage:importer[facing=north]
+cmd setblock 1025 150 1023 sophisticatedstorage:tank[facing=north]
+cmd data merge block 1025 150 1024 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L},{},{},{},{},{},{},{}],fluid_edit:1b}}
+tick 35
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd tp TestClient 1025.5 150 1028.5 180 24
+client wait_position {"pos":[1025.5,150,1028.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,SampleRed:478}]
+cmd item replace entity TestClient hotbar.2 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,SampleBlue:479}]
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.55,1026.94]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1026]}
+client-step 16 use {"ticks":1}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":44,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 14 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"railways:blue_paint_pitcher"}
+client-step 14 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 14 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:4,SampleRed:478}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:2,SampleBlue:479}}}] if data block 1025 150 1026 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{fluid:"railways:paint",components:{Color:"red"}}}] if data block 1025 150 1026 refinedstorage_processing_editor.outputs[{amount:81000L,resource:{fluid:"railways:paint",components:{Color:"blue"}}}] run say RF_PATTERN_RELEASED_DEFAULT
+expect RF_PATTERN_RELEASED_DEFAULT$
+
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Configure input 1"}
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0.25"}
+client-step 14 screen_click {"dx":58,"dy":-96,"button":0}
+client-step 14 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Configure output 1"}
+client screen_click {"dx":-45,"dy":-96,"button":0}
+client screen_key {"key":"select_all"}
+client type_text {"text":"0.5"}
+client-step 14 screen_click {"dx":58,"dy":-96,"button":0}
+client close_screen
+cmd execute if data block 1025 150 1026 refinedstorage_processing_editor.inputs[{amount:20250L,resource:{fluid:"railways:paint",components:{Color:"red"}}}] if data block 1025 150 1026 refinedstorage_processing_editor.outputs[{amount:40500L,resource:{fluid:"railways:paint",components:{Color:"blue"}}}] run say RF_PATTERN_AUTHORED_AMOUNTS
+expect RF_PATTERN_AUTHORED_AMOUNTS$
+
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client-step 8 hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+cmd tp TestClient 1026.5 150 1027.5 180 23
+client wait_position {"pos":[1026.5,150,1027.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,150.6,1025.94]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1025]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1026 150 1025 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{id:"refinedstorage:pattern"}]
+expect ^Test passed$
+client-step 16 use {"ticks":1}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 45
+cmd execute if data block 1027 150 1025 tankFluid{id:"railways:paint",components:{Color:"red"},amount:250} if data block 1026 150 1025 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"railways:paint",components:{Color:"blue"}},amount:500L}] unless data block 1024 150 1025 refinedstorage_storage_block.fluids[0] run say RF_PATTERN_TYPED_MACHINE
+expect RF_PATTERN_TYPED_MACHINE$
+
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd forceload add 1020 1020 1031 1031
+tick 38
+cmd execute if data block 1027 150 1025 tankFluid{id:"railways:paint",components:{Color:"red"},amount:250} if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:4,SampleRed:478}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:2,SampleBlue:479}}}] if data block 1026 150 1025 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"railways:paint",components:{Color:"blue"}},amount:500L}] run say RF_PATTERN_TYPED_COLD
+expect RF_PATTERN_TYPED_COLD$
+cmd tp TestClient 1025.5 150 1021.5 0 24
+client wait_position {"pos":[1025.5,150,1021.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.4 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:4,ActualReturn:480}]
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.72,1023.06]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1023]}
+client-step 16 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/model","equals":"railways:blue_paint_pitcher"}
+client-step 14 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":16,"button":0}
+client-step 14 slot_click {"slot":49,"button":0}
+client close_screen
+cmd setblock 1025 151 1024 minecraft:redstone_block
+tick 45
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{ActualReturn:480}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:2,SampleBlue:479}}}] if data block 1027 150 1025 tankFluid{id:"railways:paint",components:{Color:"red"},amount:250} if data block 1024 150 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:500L}] unless data block 1025 150 1023 tankFluid unless data block 1026 150 1025 refinedstorage_autocrafting.tasks[0] run say RF_PATTERN_TYPED_RECEIPT_PAID
+expect RF_PATTERN_TYPED_RECEIPT_PAID$
+client assert_no_render_errors
+client disconnect
+stop
