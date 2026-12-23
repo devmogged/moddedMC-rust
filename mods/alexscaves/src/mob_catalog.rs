@@ -196,6 +196,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::underzealot::register(registry)?;
     crate::forlorn_spawns::register(registry, natural_spawn)?;
     crate::release_spawns::register(registry, natural_spawn)?;
+    crate::abyssal_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     crate::worldgen::licowitch_tower::register_population(registry, natural_spawn)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
@@ -213,6 +214,8 @@ fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
         crate::gammaroach::natural_spawn(world, check)
     } else if crate::forlorn_spawns::owns(check.kind) {
         crate::forlorn_spawns::allows(world, check)
+    } else if crate::abyssal_spawns::owns(check.kind) {
+        crate::abyssal_spawns::allows(world, check)
     } else {
         crate::release_spawns::allows(world, check)
     }
