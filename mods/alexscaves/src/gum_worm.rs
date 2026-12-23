@@ -101,7 +101,9 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     entities.require_extension(EntitiesExtension::Movement)?;
     native_entity::require()?.require_damage_details()?;
     projectile_world::require_named()?;
-    mobs::require()?.require_extension(mobs::MobsExtension::DeathTicks)?;
+    let native = mobs::require()?;
+    native.require_extension(mobs::MobsExtension::DeathTicks)?;
+    native.require_extension(mobs::MobsExtension::SuccessfulSpawns)?;
     mobs::require_lifecycle()?;
     mobs::require_physics()?;
     mob_ai::require()?;
@@ -113,9 +115,47 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     mobs::require_lifecycle()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .configure(reg, ID, 0, Some(crate::mob_catalog::tick), None)?;
-    mobs::require()
+    let native = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    native.on_death_tick(reg, ID, death_tick)?;
+    native.on_spawned(reg, ID, natural_birth)?;
+    mob_ai::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_death_tick(reg, ID, death_tick)
+        .on_hurt(reg, ID, crate::mob_catalog::before_hurt)
+}
+
+fn natural_birth(world: World<'_>, head: Entity<'_>, reason: u8, _: u64, _: bool) -> bool {
+    if reason != moddedmc_api::abi::natural_spawn_reason::NATURAL {
+        return false;
+    }
+    let (Some(view), Some(bottom)) = (head.view(), world.min_y()) else {
+        return false;
+    };
+    let mut cell = Pos::from_coords(view.position).offset(0, -1, 0);
+    // 2.0.2 finalizes natural births one cell above the first underlying air,
+    // scanning at most ten downward steps. Spawn eggs and lures do not do this.
+    for _ in 0..10 {
+        if cell.y <= bottom {
+            break;
+        }
+        match crate::forlorn_spawns::is_air(world, cell) {
+            Some(false) => cell = cell.offset(0, -1, 0),
+            Some(true) => break,
+            None => return false,
+        }
+    }
+    let [x, _, z] = cell.center();
+    head.set_position([x, f64::from(cell.y + 1), z]);
+    // Forge m_6518_ forms the physical body immediately after its natural
+    // pose, before the body depends on the carrier receiving an AI tick.
+    let _ = create_body(world, head);
+    false
+}
+
+pub(crate) fn vulnerable(source: &str) -> bool {
+    !matches!(
+        source,
+        "minecraft:in_wall" | "minecraft:cactus" | "minecraft:drown" | "minecraft:fall"
+    )
 }
 
 fn ideal(front: EntityView, head: EntityView, age: i32, index: usize, leaping: bool) -> [f64; 3] {
