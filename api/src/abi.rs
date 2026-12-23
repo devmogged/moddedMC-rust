@@ -5729,6 +5729,34 @@ pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumer
 pub const RECIPE_CATALOG_OUTPUT_KEY: u64 = 256;
 pub const CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY: u64 = 256;
 
+/// Bounded, opt-in exclusions for a packaged mod's own recipes, re-evaluated on datapack load.
+pub const PACK_RECIPE_RELOAD: &str = "moddedmc:pack_recipe_reload";
+
+/// Maximum recipes affected by one package rule, independent of the number of available recipes.
+pub const MAX_PACK_RECIPE_RELOAD_IDS: usize = 8192;
+/// Limit one shared preparation input before any package consumes it.
+pub const MAX_PACK_RECIPE_RELOAD_BYTES: usize = 256 * 1024;
+
+/// Read one complete configuration value into sink key zero; false means unavailable.
+pub type RecipeReloadSource = unsafe extern "C" fn(Sink) -> bool;
+/// Emit only registered recipe IDs excluded by these exact input bytes.
+pub type RecipeReloadExclusions = unsafe extern "C" fn(Str, Sink) -> bool;
+
+/// Associate one prepared source and a bounded set of own packaged recipe IDs.
+#[repr(C)]
+pub struct PackRecipeReloadV1 {
+    pub size: usize,
+    /// `source_id` shares one input image between participating packages for this generation.
+    pub register: unsafe extern "C" fn(
+        Reg,
+        Str,
+        *const Str,
+        usize,
+        RecipeReloadSource,
+        RecipeReloadExclusions,
+    ) -> i32,
+}
+
 pub const RESOURCES: &str = "moddedmc:resources";
 
 /// The largest datapack file `ResourcesV1::read` returns.

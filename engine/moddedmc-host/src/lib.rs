@@ -282,6 +282,7 @@ pub struct Staging<'a> {
     disabled_structure_sets: Vec<String>,
     disabled_pack_items: Vec<String>,
     disabled_pack_resources: Vec<String>,
+    reload_pack_recipes: Option<resources::RecipeReloadRule>,
     worldgen_features: Vec<pumpkin_world::generation::native_features::Feature>,
     worldgen_pools: Vec<pumpkin_world::generation::structure::structures::jigsaw::PoolAddition>,
     configured_features: worldgen_configured_features::Registrations,
@@ -898,6 +899,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         disabled_structure_sets,
         disabled_pack_items,
         disabled_pack_resources,
+        reload_pack_recipes,
         worldgen_features,
         worldgen_pools,
         configured_features,
@@ -988,6 +990,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             disabled_structure_sets: Vec::new(),
             disabled_pack_items: Vec::new(),
             disabled_pack_resources: Vec::new(),
+            reload_pack_recipes: None,
             worldgen_features: Vec::new(),
             worldgen_pools: Vec::new(),
             configured_features: worldgen_configured_features::Registrations::new(),
@@ -1073,6 +1076,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.disabled_structure_sets,
             staging.disabled_pack_items,
             staging.disabled_pack_resources,
+            staging.reload_pack_recipes,
             staging.worldgen_features,
             staging.worldgen_pools,
             staging.configured_features,
@@ -1192,7 +1196,12 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     for id in disabled_structure_sets {
         pumpkin_world::generation::generator::disable_structure_set(&id);
     }
-    resources::commit_pack_filters(module.id, disabled_pack_items, disabled_pack_resources);
+    resources::commit_pack_filters(
+        module.id,
+        disabled_pack_items,
+        disabled_pack_resources,
+        reload_pack_recipes,
+    );
     worldgen_features::commit(worldgen_features, worldgen_pools);
     worldgen_configured_features::commit(configured_features);
     worldgen_biomes::commit(worldgen_biome_selectors, worldgen_surface_rules);
