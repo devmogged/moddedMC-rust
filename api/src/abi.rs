@@ -9026,6 +9026,7 @@ pub struct MountedNativeDispensingV1 {
     ) -> bool,
 }
 
+/// Adds exact registered spawn-egg classification and native publication to the paid outlet.
 #[repr(C)]
 pub struct MountedNativeDispensingV2 {
     pub v1: MountedNativeDispensingV1,

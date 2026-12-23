@@ -656,7 +656,11 @@ fn select_stack(
             continue;
         };
         if amount <= 0
-            || (!archive_outputs && matches!(action, Action::Firework | Action::NativeDispense | Action::SpawnEgg))
+            || (!archive_outputs
+                && matches!(
+                    action,
+                    Action::Firework | Action::NativeDispense | Action::SpawnEgg
+                ))
             || (matches!(action, Action::FilledBucket(_)) && amount != 1)
         {
             continue;

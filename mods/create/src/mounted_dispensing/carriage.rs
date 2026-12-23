@@ -187,9 +187,10 @@ impl Visit {
             }
         };
         debit(body, self.block, slot, &raw)?;
-        // DefaultMountedDispenseBehavior has no animation or sound on a direct
-        // transfer of these native payloads to a receiver; their cues belong to firing.
-        Some((effect, matches!(outlet, OpenOutlet::Loose)))
+        // The released default returns immediately when a native Container
+        // handles the item, regardless of which open-outlet action it preempts.
+        let cue = matches!(outlet, OpenOutlet::Loose) && !matches!(effect, Effect::Insert { .. });
+        Some((effect, cue))
     }
 
     fn place(self, world: World<'_>, fluid: &str) -> Option<BucketPlacement> {
@@ -427,16 +428,22 @@ impl Effect {
                 committed
             }
             Self::MountedNative {
-                native, site, offered,
+                native,
+                site,
+                offered,
             } => edit.expected.is_some_and(|before| {
                 if !saved_data::flush_funded(world, edit.key, before) {
                     return false;
                 }
                 match native {
-                    NativeOutput::Payload => moddedmc_api::projectile_world::require_mounted_native_dispensing()
-                        .is_ok_and(|api| api.dispense(world, site, &offered, edit)),
-                    NativeOutput::SpawnEgg => moddedmc_api::projectile_world::require_mounted_spawn_eggs()
-                        .is_ok_and(|api| api.spawn(world, site, &offered, edit)),
+                    NativeOutput::Payload => {
+                        moddedmc_api::projectile_world::require_mounted_native_dispensing()
+                            .is_ok_and(|api| api.dispense(world, site, &offered, edit))
+                    }
+                    NativeOutput::SpawnEgg => {
+                        moddedmc_api::projectile_world::require_mounted_spawn_eggs()
+                            .is_ok_and(|api| api.spawn(world, site, &offered, edit))
+                    }
                 }
             }),
             Self::Hive {

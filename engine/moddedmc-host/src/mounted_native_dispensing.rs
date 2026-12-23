@@ -192,7 +192,11 @@ unsafe extern "C" fn spawn_egg(
     let activation = block_pos(site.activation);
     let delta = BlockPos::floored_v(direction + Vector3::new(0.7, 0.7, 0.7));
     let target = BlockPos(activation.0 + delta.0);
-    let Some(mob) = stage_mounted_spawn_egg(&stack, &shared, target, direction.y < 0.5, motion * 2.0)
+    if !can_stage_at(world, target.to_centered_f64()) {
+        return false;
+    }
+    let Some(mob) =
+        stage_mounted_spawn_egg(&stack, &shared, target, direction.y < 0.5, motion * 2.0)
     else {
         return false;
     };
@@ -204,7 +208,12 @@ unsafe extern "C" fn spawn_egg(
         return false;
     }
     world.emit_game_event(GameEvent::EntityPlace.name(), mob.get_entity().pos.load());
-    cues(world, activation, direction, WorldEvent::SoundDispenserDispense);
+    cues(
+        world,
+        activation,
+        direction,
+        WorldEvent::SoundDispenserDispense,
+    );
     true
 }
 
