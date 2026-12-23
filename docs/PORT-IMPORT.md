@@ -920,6 +920,27 @@ For an `obj` display part, the source audit checks the release OBJ's face indice
 
 To share that OBJ with an inventory item, name the display part after the item path and register a vanilla fallback at `namespace:block/moddedmc/mesh_item/<item>`. The companion uses that opt-in model and the already served display mesh together; stock clients or a missing optional release mesh keep the fallback. A local `moddedmc/item_meshes.json` records the part, fallback and exact release item-model reference. The audit checks the authored transforms, resolves any local MTL diffuse map through the release model's inherited texture aliases, and checks both served roots without staging the upstream OBJ-loader JSON or MTL.
 
+### Reuse an existing block's directional sprite
+
+Use the authored geometry as the fallback. When the original release selects
+materials at runtime, give its replaceable regions distinct atlas sprites
+instead of generating one model for every material combination. An item's
+`minecraft:custom_data` may carry `moddedmc:item_sprite_substitutions`, a
+compound of at most eight keys mapping source sprite identifiers to registered
+block identifiers. For example, `{"minecraft:block/andesite":"minecraft:obsidian"}`
+retextures matching quads without changing their geometry or UV region.
+
+The companion uses the destination's default block state and the matching
+direction's baked sprite (its particle sprite is the fallback). An absent
+material key or registry target leaves the authored geometry. The Storage
+barrel uses a distinct fallback sprite for each of its seven regions and keeps
+its existing pre-baked palette unchanged. Recipe and interaction eligibility
+remain the mod's responsibility; the client substitution neither admits nor
+pays raw materials. Validate the assembled display with the existing
+`assert_item_displays` command's `sprites` argument rather than assuming the
+requested material ID was drawn. Layered overlays and world-position tinting
+require their own release mapping.
+
 ### Discover models from installed packages
 
 Build the current pack server and bot. Supply a directory of **trusted native packages** and the matching local release JARs. Only the native packages execute. A manifest is an array of `{"port":"mods/demo","jar":"cache/demo.jar"}` entries. Use a separate run for each version.
