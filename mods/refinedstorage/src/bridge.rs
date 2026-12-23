@@ -145,7 +145,7 @@ enum LeafStorage {
 impl LeafStorage {
     fn for_device(role: Role) -> Self {
         match role {
-            Role::Grid => Self::ItemGrid,
+            Role::Grid | Role::Detector => Self::ItemGrid,
             // Source placement initially draws from the linked root only.
             // Do not omit the physical balance of a possible local bank.
             Role::Constructor | Role::Destructor => Self::None,
@@ -263,7 +263,7 @@ impl WiredGrid {
         api: Runtime,
         local: World<'_>,
     ) -> Option<Vec<(crate::transfer::Endpoint, crate::transfer::External)>> {
-        if self.device_role != Role::Grid {
+        if !matches!(self.device_role, Role::Grid | Role::Detector) {
             return None;
         }
         let nodes = self.receiver_nodes(api, local)?;
