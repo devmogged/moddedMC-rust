@@ -1,4 +1,6 @@
 //! Released Relicheirus Primordial Soup admission and loaded tree-push window.
+mod launch;
+mod tree;
 
 use std::{
     collections::HashMap,
@@ -16,6 +18,9 @@ use moddedmc_api::{
 
 const SOUP: &str = "alexscaves:primordial_soup";
 const ACTIVE_TICKS: i64 = 1_200;
+pub(crate) use launch::publish_ready;
+pub(super) use launch::register;
+pub(crate) use tree::{FALLING_TREE, TreeFactory, actor_event, register_kind};
 
 type Key = (&'static str, [u8; 16]);
 static FED: LazyLock<Mutex<HashMap<Key, Window>>> = LazyLock::new(Mutex::default);
@@ -30,7 +35,8 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
     content.require_extension(WorldExtension::GameTime)?;
     content.require_extension(WorldExtension::Dimension)?;
-    effects::require()?.require_item_stack_particles()
+    effects::require()?.require_item_stack_particles()?;
+    tree::require()
 }
 
 fn key(world: World<'_>, mob: Entity<'_>) -> Option<Key> {
@@ -45,6 +51,17 @@ fn loaded_remaining(window: Window, now: i64) -> i64 {
         // Once unloaded, a reactivated actor has no paid push window.
         _ => 0,
     }
+}
+
+fn active(world: World<'_>, mob: Entity<'_>) -> bool {
+    key(world, mob)
+        .zip(world.game_time())
+        .is_some_and(|(key, now)| {
+            FED.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&key)
+                .is_some_and(|window| loaded_remaining(*window, now) > 0)
+        })
 }
 
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {

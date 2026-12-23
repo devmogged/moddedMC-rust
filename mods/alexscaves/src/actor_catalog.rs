@@ -97,11 +97,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::extinction_spear::actor_event(&event) {
             return false;
         }
+        if crate::relicheirus::actor_event(&event) {
+            return false;
+        }
         crate::mine_guardian::actor_event(&event);
         crate::abyssal_waves::actor_event(&event);
         crate::abyssal_water_bolt::actor_event(&event)
     })?;
     crate::submarine::register_kind(kind)?;
+    crate::relicheirus::register_kind(kind)?;
     crate::spears::register_kind(kind)?;
     crate::galena_gauntlet::register_kind(kind)?;
     crate::quarry::register(registry, kind)?;
@@ -148,6 +152,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                     definition.width,
                     definition.height,
                 )?;
+            continue;
+        }
+        if definition.id == crate::relicheirus::FALLING_TREE {
+            physical.register_physical::<crate::relicheirus::TreeFactory>(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
             continue;
         }
         if definition.id == crate::mine_guardian::ANCHOR {

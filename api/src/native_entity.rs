@@ -691,6 +691,34 @@ impl TerrainCapture {
             )
         }
     }
+
+    /// Retire the saved captured actor and publish its already-owned block
+    /// states' native loot at these loaded landing positions. Pass only the
+    /// captured states that pay at landing; fewer than the intake count is
+    /// valid, for example a broken root that yields no item.
+    pub fn settle_loot(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        expected: &[u8],
+        landings: &[abi::NativeTerrainCell],
+    ) -> bool {
+        if landings.len() > abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS {
+            return false;
+        }
+        // SAFETY: the handles and bounded descriptors are borrowed only for the call.
+        unsafe {
+            (self.0.settle_terrain_loot)(
+                world.raw(),
+                actor.raw(),
+                &raw const uuid,
+                abi::Str::new(expected),
+                landings.as_ptr(),
+                landings.len(),
+            )
+        }
+    }
 }
 
 pub struct Event<'a> {

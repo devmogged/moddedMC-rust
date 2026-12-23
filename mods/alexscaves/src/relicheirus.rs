@@ -68,6 +68,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 controls: goal_control::TARGET | goal_control::REDUCED_TICK,
             },
         )?;
+    forest_push::register(registry)?;
     mobs::require_lifecycle().map_err(invalid)?.configure(
         registry,
         kind,
@@ -180,7 +181,9 @@ impl StatefulGoal for AcquirePrey {
     }
 }
 
-pub(crate) use forest_push::meal;
+pub(crate) use forest_push::{
+    FALLING_TREE, TreeFactory, actor_event, meal, publish_ready, register_kind,
+};
 
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     forest_push::tick(world, mob);

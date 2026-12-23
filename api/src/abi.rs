@@ -3658,6 +3658,8 @@ pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> b
 pub const MAX_NATIVE_CART_STRUCTURE_CELLS: usize = 2048;
 /// Maximum plain loaded terrain cells in one atomic native actor takeoff.
 pub const MAX_NATIVE_TERRAIN_CAPTURE_CELLS: usize = 300;
+/// Separate capped physical outputs for one settled captured terrain cohort.
+pub const MAX_NATIVE_TERRAIN_LANDING_DROPS: usize = 1024;
 /// Furthest cell from the rail anchor on each axis. Payload cells are above it.
 pub const NATIVE_CART_STRUCTURE_REACH: u32 = 16;
 
@@ -12756,6 +12758,16 @@ pub struct NativeEntitiesV1TerrainCapture {
         *const NativeTerrainCell,
         usize,
         bool,
+    ) -> bool,
+    /// Retire the exact captured terrain actor and publish native block loot
+    /// from its captured states at their resolved landing coordinates.
+    pub settle_terrain_loot: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        Str,
+        *const NativeTerrainCell,
+        usize,
     ) -> bool,
 }
 

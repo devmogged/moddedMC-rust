@@ -453,16 +453,48 @@ fn mounted_shape(edits: &[Edit]) -> bool {
     }
 }
 
+fn large_terrain_landing(edits: &[Edit]) -> bool {
+    let [
+        Edit {
+            target: Target::Entity(source),
+            before: Some(before),
+            after: None,
+        },
+        drops @ ..,
+    ] = edits
+    else {
+        return false;
+    };
+    let Some((dimension, source)) = entity::decode(*source, before) else {
+        return false;
+    };
+    crate::native_entity::is_terrain_capture(&source)
+        && drops.len() <= moddedmc_api::abi::MAX_NATIVE_TERRAIN_LANDING_DROPS
+        && drops.iter().all(|edit| {
+            let (Target::Publication(id), None, Some(bytes)) =
+                (&edit.target, &edit.before, &edit.after)
+            else {
+                return false;
+            };
+            super::DropPlan::decode(*id, bytes).is_some_and(|plan| {
+                plan.dimension == dimension
+                    && plan.record.get_string("id") == Some("minecraft:item")
+            })
+        })
+}
+
 impl Transfer {
     pub fn encode(&self) -> Option<Vec<u8>> {
         let mounted = self
             .edits
             .iter()
             .any(|edit| matches!(edit.target, Target::MountedCell { .. }));
+        let terrain_landing =
+            self.edits.len() > MAX_PROJECTILE_BATCH && large_terrain_landing(&self.edits);
         if if mounted {
             self.edits.len() > MAX_MOUNTED_PARTICIPANTS || !mounted_shape(&self.edits)
         } else {
-            !(1..=MAX_PARTICIPANTS).contains(&self.edits.len())
+            !terrain_landing && !(1..=MAX_PARTICIPANTS).contains(&self.edits.len())
         } {
             return None;
         }
@@ -503,7 +535,7 @@ impl Transfer {
             }
             if let Target::Publication(id) = &edit.target {
                 publications += 1;
-                if publications > MAX_PROJECTILE_BATCH
+                if (!terrain_landing && publications > MAX_PROJECTILE_BATCH)
                     || edit.before.is_some()
                     || edit
                         .after
