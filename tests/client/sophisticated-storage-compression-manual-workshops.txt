@@ -29,12 +29,12 @@ client assert_result {"pointer":"/target/block_pos","equals":[2,150,4]}
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Kitchen:191}]
 client hotbar_select {"slot":0}
 client-step 18 use {"ticks":1}
-cmd execute if data block 2 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:191}}] unless data entity TestClient Inventory[{Slot:0b}]
+cmd execute if data block 2 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:191}}}] unless data entity TestClient Inventory[{Slot:0b}]
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:smelting_upgrade[minecraft:custom_data={Kitchen:192}]
 client hotbar_select {"slot":1}
 client-step 18 use {"ticks":1}
-cmd execute if data block 2 150 4 UpgradeItems[{id:"sophisticatedstorage:smelting_upgrade",components:{"minecraft:custom_data":{Kitchen:192}}] unless data entity TestClient Inventory[{Slot:1b}]
+cmd execute if data block 2 150 4 UpgradeItems[{id:"sophisticatedstorage:smelting_upgrade",components:{"minecraft:custom_data":{Kitchen:192}}}] unless data entity TestClient Inventory[{Slot:1b}]
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.4 with minecraft:honeycomb 9
 cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={Kitchen:193}] 7
@@ -75,12 +75,12 @@ client assert_result {"pointer":"/target/block_pos","equals":[7,150,4]}
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Kitchen:195}]
 client hotbar_select {"slot":0}
 client-step 18 use {"ticks":1}
-cmd execute if data block 7 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:195}}] unless data entity TestClient Inventory[{Slot:0b}]
+cmd execute if data block 7 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:195}}}] unless data entity TestClient Inventory[{Slot:0b}]
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:smoking_upgrade[minecraft:custom_data={Kitchen:196}]
 client hotbar_select {"slot":1}
 client-step 18 use {"ticks":1}
-cmd execute if data block 7 150 4 UpgradeItems[{id:"sophisticatedstorage:smoking_upgrade",components:{"minecraft:custom_data":{Kitchen:196}}] unless data entity TestClient Inventory[{Slot:1b}]
+cmd execute if data block 7 150 4 UpgradeItems[{id:"sophisticatedstorage:smoking_upgrade",components:{"minecraft:custom_data":{Kitchen:196}}}] unless data entity TestClient Inventory[{Slot:1b}]
 expect ^Test passed$
 client hotbar_select {"slot":8}
 client-step 18 use {"ticks":1}
@@ -121,12 +121,12 @@ client assert_result {"pointer":"/target/block_pos","equals":[12,150,4]}
 cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Kitchen:199}]
 client hotbar_select {"slot":3}
 client-step 18 use {"ticks":1}
-cmd execute if data block 12 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:199}}] unless data entity TestClient Inventory[{Slot:3b}]
+cmd execute if data block 12 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:199}}}] unless data entity TestClient Inventory[{Slot:3b}]
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:blasting_upgrade[minecraft:custom_data={Kitchen:200}]
 client hotbar_select {"slot":4}
 client-step 18 use {"ticks":1}
-cmd execute if data block 12 150 4 UpgradeItems[{id:"sophisticatedstorage:blasting_upgrade",components:{"minecraft:custom_data":{Kitchen:200}}] unless data entity TestClient Inventory[{Slot:4b}]
+cmd execute if data block 12 150 4 UpgradeItems[{id:"sophisticatedstorage:blasting_upgrade",components:{"minecraft:custom_data":{Kitchen:200}}}] unless data entity TestClient Inventory[{Slot:4b}]
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={Kitchen:201}]
 client hotbar_select {"slot":5}

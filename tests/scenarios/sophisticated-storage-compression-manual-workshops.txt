@@ -71,11 +71,11 @@ await 10 \[bot\] teleported to .*1032\.5
 cmd item replace entity Cook hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Kitchen:97}]
 bot hotbar 0
 bot use 1032 100 1028 north
-await-cmd 12 \bSMOKE_RANGE$ && execute if data block 1032 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:97}}] unless data entity Cook Inventory[{Slot:0b}] run say SMOKE_RANGE
+await-cmd 12 \bSMOKE_RANGE$ && execute if data block 1032 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:97}}}] unless data entity Cook Inventory[{Slot:0b}] run say SMOKE_RANGE
 cmd item replace entity Cook hotbar.2 with sophisticatedstorage:smoking_upgrade[minecraft:custom_data={Kitchen:93}]
 bot hotbar 2
 bot use 1032 100 1028 north
-await-cmd 12 \bPAID_SMOKER$ && execute if data block 1032 100 1028 UpgradeItems[{id:"sophisticatedstorage:smoking_upgrade",components:{"minecraft:custom_data":{Kitchen:93}}] unless data entity Cook Inventory[{Slot:2b}] run say PAID_SMOKER
+await-cmd 12 \bPAID_SMOKER$ && execute if data block 1032 100 1028 UpgradeItems[{id:"sophisticatedstorage:smoking_upgrade",components:{"minecraft:custom_data":{Kitchen:93}}}] unless data entity Cook Inventory[{Slot:2b}] run say PAID_SMOKER
 bot hotbar 8
 bot use 1032 100 1028 north
 bot expect inventory-within 12 menu 90
@@ -115,11 +115,11 @@ await 10 \[bot\] teleported to .*1035\.5
 cmd item replace entity Cook hotbar.3 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Kitchen:100}]
 bot hotbar 3
 bot use 1035 100 1028 north
-await-cmd 12 \bBLAST_RANGE$ && execute if data block 1035 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:100}}] unless data entity Cook Inventory[{Slot:3b}] run say BLAST_RANGE
+await-cmd 12 \bBLAST_RANGE$ && execute if data block 1035 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:100}}}] unless data entity Cook Inventory[{Slot:3b}] run say BLAST_RANGE
 cmd item replace entity Cook hotbar.4 with sophisticatedstorage:blasting_upgrade[minecraft:custom_data={Kitchen:101}]
 bot hotbar 4
 bot use 1035 100 1028 north
-await-cmd 12 \bPAID_BLAST$ && execute if data block 1035 100 1028 UpgradeItems[{id:"sophisticatedstorage:blasting_upgrade",components:{"minecraft:custom_data":{Kitchen:101}}] unless data entity Cook Inventory[{Slot:4b}] run say PAID_BLAST
+await-cmd 12 \bPAID_BLAST$ && execute if data block 1035 100 1028 UpgradeItems[{id:"sophisticatedstorage:blasting_upgrade",components:{"minecraft:custom_data":{Kitchen:101}}}] unless data entity Cook Inventory[{Slot:4b}] run say PAID_BLAST
 cmd item replace entity Cook hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={Kitchen:102}]
 bot hotbar 5
 bot use 1035 100 1028 north
