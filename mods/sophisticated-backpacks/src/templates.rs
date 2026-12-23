@@ -175,6 +175,42 @@ enum Key {
     Pack(PackChoice, String),
 }
 
+fn export_settings(bag: &super::Bag, player_inventory: bool) -> Option<String> {
+    use sophisticated_template_data::{
+        DisplaySide, DisplaySlot, ItemDisplay, MainSettingsContext, Memory, Template,
+        encode_settings_snbt,
+    };
+    let settings = fit(bag.settings.clone(), bag.items.len());
+    let display = settings
+        .display
+        .slot
+        .map(|index| DisplaySlot {
+            index,
+            rotation: settings.display.rotation,
+            depth: settings.display.depth,
+        })
+        .into_iter()
+        .collect();
+    let template = Template {
+        memory: Some(Memory::from_settings_samples(
+            settings.ignore_components,
+            settings.memory,
+        )?),
+        no_sort: Some(settings.no_sort.into_iter().collect()),
+        item_display: Some(ItemDisplay {
+            color: settings.display.color,
+            slots: display,
+            side: DisplaySide::Front,
+        }),
+    };
+    let context = if player_inventory {
+        MainSettingsContext::Player
+    } else {
+        MainSettingsContext::Container
+    };
+    encode_settings_snbt(&template, 14, context, "")
+}
+
 fn pack_settings(
     bag: &super::Bag,
     template: &sophisticated_template_data::Template,

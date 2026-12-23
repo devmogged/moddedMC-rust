@@ -300,6 +300,33 @@ impl PersonalPreset {
         Value::Compound(data)
     }
 
+    pub(crate) fn export_settings(&self) -> Option<String> {
+        use sophisticated_template_data::{
+            MainSettingsContext, Memory, Template, encode_settings_snbt,
+        };
+        let samples = self
+            .memory
+            .iter()
+            .map(|(slot, sample)| {
+                let slot = slot.parse().ok()?;
+                let raw = match sample {
+                    Value::String(id) => {
+                        fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1i32})).ok()?
+                    }
+                    Value::Compound(fields) => fastnbt::to_bytes(fields).ok()?,
+                    _ => return None,
+                };
+                Some((slot, raw))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let template = Template {
+            memory: Some(Memory::from_settings_samples(!self.exact, samples)?),
+            no_sort: Some(self.no_sort.clone()),
+            item_display: None,
+        };
+        encode_settings_snbt(&template, 14, MainSettingsContext::Container, "")
+    }
+
     pub(crate) fn sample_id(&self, slot: usize) -> Option<&str> {
         match self.memory.get(&slot.to_string())? {
             Value::String(id) => Some(id),

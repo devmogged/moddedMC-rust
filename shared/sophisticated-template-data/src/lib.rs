@@ -24,6 +24,34 @@ pub struct Memory {
 }
 
 impl Memory {
+    /// Normalize already-selected menu memories to the release's one-item samples.
+    /// The export codec independently rejects container/opaque payloads.
+    pub fn from_settings_samples(
+        ignore_components: bool,
+        sources: impl IntoIterator<Item = (usize, Vec<u8>)>,
+    ) -> Option<Self> {
+        let mut samples = BTreeMap::new();
+        for (slot, raw) in sources {
+            if slot >= MAX_SLOTS {
+                return None;
+            }
+            let mut fields: Compound = fastnbt::from_bytes(&raw).ok()?;
+            let name = id(&fields)?.to_owned();
+            if ignore_components {
+                fields.retain(|key, _| key == "id");
+            }
+            fields.insert("count".into(), Value::Int(1));
+            let raw = fastnbt::to_bytes(&fields).ok()?;
+            if samples.insert(slot, Sample { id: name, raw }).is_some() {
+                return None;
+            }
+        }
+        Some(Self {
+            ignore_components,
+            samples,
+        })
+    }
+
     /// The release drops an out-of-range or currently incompatible occupied
     /// slot from the applied selection. An empty slot can remember a sample.
     pub fn applicable(
@@ -639,6 +667,25 @@ fn export_display(display: &ItemDisplay) -> Option<Compound> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_exact_selected_templates_keep_authored_components() {
+        let raw = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:paper",
+            "count": 19i32,
+            "components": { "minecraft:custom_name": "Shelf notes" },
+        }))
+        .unwrap();
+        let simple = Memory::from_settings_samples(true, [(7, raw.clone())]).unwrap();
+        let exact = Memory::from_settings_samples(false, [(7, raw.clone())]).unwrap();
+        let simple: Compound = fastnbt::from_bytes(&simple.samples[&7].raw).unwrap();
+        let exact: Compound = fastnbt::from_bytes(&exact.samples[&7].raw).unwrap();
+        assert_eq!(simple.get("count"), Some(&Value::Int(1)));
+        assert_eq!(exact.get("count"), Some(&Value::Int(1)));
+        assert!(!simple.contains_key("components"));
+        assert!(exact.contains_key("components"));
+        assert!(Memory::from_settings_samples(true, [(7, raw.clone()), (7, raw)]).is_none());
+    }
 
     #[test]
     fn export_snbt_quotes_namespaced_keys_and_escapes_memory_strings() {
