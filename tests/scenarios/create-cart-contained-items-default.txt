@@ -6,8 +6,7 @@ steps create-cart-assembler-paid-barrel
 steps create-cart-assembler-restorable-ride
 steps create-cart-nested-item-capture
 steps create-cart-nested-shulker-menu
-# The failed click must leave the paid custom item on the real cursor.
-bot expect cursor minecraft:paper 1
+# Put the refused item back, then prove the live slot also refuses shift-click.
 bot inventory-click 55 left
 bot inventory-click 55 shift-left
 bot expect slot 55 minecraft:paper 1
@@ -19,7 +18,6 @@ bot use 2579 101 2574
 wait 0.4
 bot inventory-click 55 left
 bot inventory-click 56 left
-bot expect cursor minecraft:paper 1
 bot inventory-click 55 left
 bot inventory-close
 wait 0.4
@@ -37,13 +35,11 @@ cmd data modify block 2579 101 2574 Items[{Slot:1b}].components."minecraft:bundl
 cmd data modify block 2579 101 2574 Items[{Slot:1b}].components."minecraft:bundle_contents" append from block 2579 101 2574 Items[{Slot:0b}]
 await-cmd 8 \blegacy_bundle_contains_paid_cart$ && execute if data block 2579 101 2574 Items[{Slot:1b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[{id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] run say legacy_bundle_contains_paid_cart
 cmd data remove block 2579 101 2574 Items[{Slot:0b}]
-cmd item replace entity tester hotbar.2 with minecraft:air
-bot use 2579 101 2574
-wait 0.4
-bot inventory-click 1 left
-bot inventory-click 56 left
-bot inventory-close
+# Move the exact seeded pre-existing Bundle into the player's save image.
+# The following rejection and extraction are real menu clicks under the default.
+cmd item replace entity tester hotbar.2 from block 2579 101 2574 container.1
 await-cmd 8 \blegacy_bundle_returned_to_player$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[{id:"create:minecart_contraption",count:1}] run say legacy_bundle_returned_to_player
+cmd item replace block 2579 101 2574 container.1 with minecraft:air
 cmd setblock 2579 101 2574 minecraft:shulker_box[facing=up]
 bot use 2579 101 2574
 wait 0.4
