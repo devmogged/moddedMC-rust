@@ -520,6 +520,7 @@ fn collect_items(world: World<'_>, position: Pos) -> Option<bool> {
                     position,
                     item,
                     api.item_transfer,
+                    GroundRoute::Magnet,
                     |inventory, stack, stack_id| {
                         item_magnets(inventory).any(|(range, slots, settings)| {
                             (range == radius
@@ -550,6 +551,7 @@ fn collect_contacts(world: World<'_>, position: Pos) {
                 position,
                 item,
                 api.contact_transfer,
+                GroundRoute::Contact,
                 |inventory, stack, stack_id| {
                     contact_upgrades(inventory).any(|(slots, settings)| {
                         filters::FilterKind::Contents
@@ -562,11 +564,18 @@ fn collect_contacts(world: World<'_>, position: Pos) {
     }
 }
 
+#[derive(Clone, Copy)]
+enum GroundRoute {
+    Magnet,
+    Contact,
+}
+
 fn collect_item(
     world: World<'_>,
     position: Pos,
     item: Entity<'_>,
     transfer: GroundItemCells,
+    route: GroundRoute,
     admits: impl FnOnce(&Inventory, &Compound, &str) -> bool,
 ) -> Option<bool> {
     let api = INTERFACES.get()?;
@@ -610,6 +619,14 @@ fn collect_item(
         compacting::on_insert(world, current.storage, &mut inventory, &template, false);
     }
     if let Some(bank) = current.shared_bank() {
+        if !stored {
+            let debit = match route {
+                GroundRoute::Magnet => stacks::require_ground_archive_debit(),
+                GroundRoute::Contact => stacks::require_ground_contact_archive_debit(),
+            }
+            .ok()?;
+            return bank.commit_ground_void(world, &current, debit, (item, &raw, accepted));
+        }
         let committed =
             bank.commit_ground_item(world, &current, inventory, transfer, (item, &raw, accepted))?;
         if committed && stored {

@@ -265,6 +265,68 @@ pub fn require_ground_item_contact() -> Result<GroundItemCells, InterfaceUnavail
     Ok(GroundItemCells(table.compare_contact))
 }
 
+/// A ground Void offer authorized by the live member and its read-only canonical archive.
+#[derive(Clone, Copy)]
+pub struct GroundArchiveDebit(abi::GroundArchiveDebitFn);
+
+/// Use this for the finite-delay scan of an owned ground-pickup machine.
+pub fn require_ground_archive_debit() -> Result<GroundArchiveDebit, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v3 suffix.
+    let table: &abi::GroundItemCellsV3 = unsafe { require_interface(abi::GROUND_ITEM_CELLS, 3) }?;
+    Ok(GroundArchiveDebit(table.debit_archive))
+}
+
+/// Use this only for an item physically overlapping the actual member.
+pub fn require_ground_contact_archive_debit() -> Result<GroundArchiveDebit, InterfaceUnavailable> {
+    // SAFETY: this requires the complete v3 suffix.
+    let table: &abi::GroundItemCellsV3 = unsafe { require_interface(abi::GROUND_ITEM_CELLS, 3) }?;
+    Ok(GroundArchiveDebit(table.debit_contact_archive))
+}
+
+impl GroundArchiveDebit {
+    /// Debit only the admitted count. The exact member and the existing owner
+    /// archive are witnesses, not edit targets. Neither is rewritten.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        item: Entity<'_>,
+        member: &crate::multi_entity_cas::Participant<'_>,
+        stack: &[u8],
+        count: u32,
+        archive: crate::containers::ArchiveWitness<'_>,
+    ) -> bool {
+        if count == 0
+            || stack.is_empty()
+            || archive.expected.is_empty()
+            || member.replacement != member.expected.nbt
+        {
+            return false;
+        }
+        let member = abi::ContentEntityEdit {
+            position: member.position,
+            state: member.expected.state,
+            incarnation: member.expected.incarnation,
+            expected: abi::Str::new(&member.expected.nbt),
+            replacement: abi::Str::new(member.replacement),
+        };
+        let archive = abi::GuardedArchiveWitness {
+            key: archive.key.0,
+            expected: abi::Str::new(archive.expected),
+        };
+        // SAFETY: the exact live descriptors and saved bytes are borrowed through this call.
+        unsafe {
+            (self.0)(
+                world.raw(),
+                item.raw(),
+                &raw const member,
+                abi::Str::new(stack),
+                count,
+                &raw const archive,
+            )
+        }
+    }
+}
+
 impl GroundItemCells {
     /// Commit one ground item debit with an archive and all participating block entities.
     /// Unchanged participants guard the decision. The caller owns item accounting.
