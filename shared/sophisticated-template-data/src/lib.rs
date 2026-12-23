@@ -847,6 +847,20 @@ mod tests {
     }
 
     #[test]
+    fn same_selected_slots_with_different_dyes_are_distinct_presets() {
+        let template = Template {
+            memory: None,
+            no_sort: Some(vec![0, 8]),
+            item_display: None,
+        };
+        let released_default =
+            encode_settings_export(&template, 5, MainSettingsContext::Player, "").unwrap();
+        let selected_blue =
+            encode_settings_export(&template, 11, MainSettingsContext::Player, "").unwrap();
+        assert_ne!(decode(&released_default), decode(&selected_blue));
+    }
+
+    #[test]
     fn component_memory_wont_export_a_live_portable_binding() {
         let raw = fastnbt::to_bytes(&Compound::from([
             (
