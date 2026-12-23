@@ -14,6 +14,7 @@ use moddedmc_api::{
     containers::{self, Containers, MixedItemTransfer},
     content::{self, Content, ContentEvent, World},
 };
+use moddedmc_block_components::stack_images::native_image_from_bytes as native_stack;
 
 use crate::{
     API, automation,
@@ -579,14 +580,6 @@ struct Transfer {
 
 /// Native vehicle quotes and payment both require the exact stack encoding;
 /// digital inventory and recipe projections omit an empty component patch.
-fn native_stack(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut native: Compound = fastnbt::from_bytes(bytes).ok()?;
-    native
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(Compound::new()));
-    fastnbt::to_bytes(&native).ok()
-}
-
 fn plan_push(
     world: World<'_>,
     target: &Endpoint<'_>,

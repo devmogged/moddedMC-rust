@@ -16,13 +16,7 @@ use moddedmc_api::{
 /// compound. Digital identity deliberately treats an omitted empty patch as
 /// equivalent, so restore the canonical representation at the native boundary.
 pub(crate) fn native_stack(item: &Stack, count: u32) -> Option<Vec<u8>> {
-    let raw = item.with_count(count)?;
-    let mut fields: std::collections::HashMap<String, fastnbt::Value> =
-        fastnbt::from_bytes(&raw).ok()?;
-    fields
-        .entry("components".into())
-        .or_insert_with(|| fastnbt::Value::Compound(Default::default()));
-    fastnbt::to_bytes(&fields).ok()
+    moddedmc_block_components::stack_images::native_image(item.fields_with_count(count)?)
 }
 
 const ACTOR: &str =
@@ -338,4 +332,37 @@ pub fn export(
     });
     port.index = index;
     success
+}
+
+#[cfg(test)]
+mod stack_boundary_tests {
+    use super::*;
+    use fastnbt::Value;
+    use std::collections::HashMap;
+
+    fn stack(fields: Value) -> Stack {
+        Stack::parse(&fastnbt::to_bytes(&fields).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn native_offer_rejects_a_non_compound_component_patch() {
+        let item = stack(fastnbt::nbt!({
+            "id": "minecraft:diamond", "count": 1i32, "components": 4i32
+        }));
+        assert!(native_stack(&item, 2).is_none());
+    }
+
+    #[test]
+    fn native_offer_keeps_exact_removed_and_unknown_components() {
+        let item = stack(fastnbt::nbt!({
+            "id": "minecraft:diamond", "count": 1i32,
+            "components": {"!minecraft:rarity": {}, "minecraft:custom_data": {"Payment": 47i32}},
+            "future_top_level": 42i32
+        }));
+        let offered: HashMap<String, Value> =
+            fastnbt::from_bytes(&native_stack(&item, 2).unwrap()).unwrap();
+        assert_eq!(offered["count"], Value::Int(2));
+        assert_eq!(offered["future_top_level"], Value::Int(42));
+        assert_eq!(offered["components"], item.key["components"]);
+    }
 }
