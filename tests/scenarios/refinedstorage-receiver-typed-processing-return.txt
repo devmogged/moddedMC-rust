@@ -215,8 +215,6 @@ cmd execute in minecraft:the_nether run setblock 1026 151 1025 minecraft:redston
 await-cmd 18 \bRF_RECEIPT_CHILD_TO_MACHINE$ && execute if data block 1028 150 1027 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:500}} if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:64000L}] unless data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"}}] if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b}].progress.expected[{item:{id:"minecraft:gold_ingot"},amount:1L}] in minecraft:the_nether unless data block 1026 150 1024 tankFluid run say RF_RECEIPT_CHILD_TO_MACHINE
 
 cmd execute in minecraft:the_nether run setblock 1026 151 1025 minecraft:air
-cmd save-all flush
-await 16 Saved the game
 bot quit
 stop
 
