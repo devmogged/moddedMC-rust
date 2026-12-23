@@ -78,7 +78,7 @@ start
 botstart tester
 await 18 \[bot\] joined as tester
 cmd tick unfreeze
-await-cmd 24 \bpaired_cannon_one_paid_door$ && execute if block 375 100 381 minecraft:oak_door[facing=north,half=lower,hinge=left,open=false] if block 375 101 381 minecraft:oak_door[facing=north,half=upper,hinge=left,open=false] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:oak_door",count:1,components:{"minecraft:custom_data":{PairedCannonSupply:3}}}] if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} run say paired_cannon_one_paid_door
+await-cmd 24 \bpaired_cannon_one_paid_door$ && execute if block 375 100 381 minecraft:oak_door[facing=north,half=lower,hinge=left,open=false] if block 375 101 381 minecraft:oak_door[facing=north,half=upper,hinge=left,open=false] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:oak_door",count:1,components:{"minecraft:custom_data":{PairedCannonSupply:3}}}] if data block 379 100 383 Items[{Slot:0b,id:"minecraft:gunpowder",count:8}] if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} run say paired_cannon_one_paid_door
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
