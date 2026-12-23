@@ -38,6 +38,7 @@ const STOP_SOUND: &str = "alexscaves:galena_gauntlet_stop";
 const USE: NonZeroU32 = NonZeroU32::new(72_000).unwrap();
 const REACH: f32 = 30.;
 const DOCK: f64 = 1.4;
+const RETURN_GRACE: u32 = 20;
 
 type Compound = HashMap<String, Value>;
 type OwnerKey = (&'static str, [u8; 16]);
@@ -108,7 +109,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     native_entity::require()?.require_player_journaled_spawn()?;
     projectile_world::require_named_actors()?;
-    player_transactions::require_durable_give()?;
+    player_transactions::require_actor_item_return()?;
     equipment::require()?.require_living_hands()?;
     equipment::require()?.require_player_stack_cooldown()?;
     effects::require()?.require_entity_sound()?;
@@ -562,6 +563,49 @@ fn control(
     Step::Keep
 }
 
+fn return_item(
+    event: &Event<'_>,
+    recipient: Option<Entity<'_>>,
+    cargo: &mut Weapon,
+    expected: &[u8],
+) -> Step {
+    let Ok(api) = player_transactions::require_actor_item_return() else {
+        return Step::Keep;
+    };
+    let stack = cargo.stack();
+    if recipient.is_none() {
+        return if api.retire_to_ground(
+            event.world,
+            event.actor.entity,
+            &event.actor.uuid,
+            expected,
+            &[&stack],
+        ) {
+            Step::Remove
+        } else {
+            Step::Keep
+        };
+    }
+    cargo.set_stack(Vec::new());
+    if cargo.save().is_some_and(|replacement| {
+        api.settle(
+            event.world,
+            event.actor.entity,
+            &event.actor.uuid,
+            recipient,
+            &stack,
+            moddedmc_api::native_entity::PayloadEdit {
+                expected,
+                replacement: &replacement,
+            },
+        )
+    }) {
+        return Step::Remove;
+    }
+    cargo.set_stack(stack);
+    Step::Keep
+}
+
 fn settle(
     event: &Event<'_>,
     owner: Entity<'_>,
@@ -577,25 +621,13 @@ fn settle(
         return Step::Keep;
     };
     let [x, y, z] = view.position;
-    if len(offset(from, view.position)) < DOCK {
-        let (stack, Ok(give)) = (cargo.stack(), player_transactions::require_durable_give()) else {
-            return Step::Keep;
-        };
-        cargo.set_stack(Vec::new());
-        if cargo.save().is_some_and(|replacement| {
-            give.give_actor(
-                event.world,
-                owner,
-                &stack,
-                event.actor.entity,
-                &event.actor.uuid,
-                expected,
-                &replacement,
-            )
-        }) {
-            return Step::Remove;
-        }
-        cargo.set_stack(stack);
+    if len(offset(from, view.position)) < DOCK
+        && matches!(
+            return_item(event, Some(owner), cargo, expected),
+            Step::Remove
+        )
+    {
+        return Step::Remove;
     }
     move_step(
         event.world,
@@ -695,7 +727,13 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                     })
                     .unwrap_or_else(|| {
                         flight.mining.clear(world);
-                        Step::Keep
+                        // The released actor gives its controller a short startup grace.
+                        // A loaded paid stack remains intact until its loose return commits.
+                        if flight.age > RETURN_GRACE {
+                            return_item(event, None, &mut cargo, &saved)
+                        } else {
+                            Step::Keep
+                        }
                     });
                 if !matches!(step, Step::Remove) {
                     visible(world, actor, &mut flight, from, &cargo.stack());

@@ -8511,6 +8511,26 @@ const _: () = {
 };
 
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
+pub const ACTOR_ITEM_RETURN: &str = "moddedmc:actor_item_return";
+
+/// Paid native actor returns with an optional player or an atomic ground-only retirement.
+#[repr(C)]
+pub struct ActorItemReturnV1 {
+    pub size: usize,
+    /// Debit the exact borrowed actor payload, credit a live player if supplied,
+    /// and queue the remainder as a native loose stack at the actor's origin.
+    pub settle: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        EntityRef,
+        Str,
+        *const ActorPayloadEdit,
+    ) -> bool,
+    /// Retire one exact loaded actor and publish a bounded native drop batch.
+    pub retire_to_ground:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const [u8; 16], Str, *const Str, usize) -> bool,
+}
 
 /// One exact saved compound edit. Empty expected/replacement denotes absence.
 #[repr(C)]

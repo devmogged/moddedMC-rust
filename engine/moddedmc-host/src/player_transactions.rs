@@ -2192,6 +2192,12 @@ pub static ATOMIC_GIVE_V5: abi::AtomicGiveV5 = abi::AtomicGiveV5 {
     give_mob_or_drop,
 };
 
+pub static ACTOR_ITEM_RETURN: abi::ActorItemReturnV1 = abi::ActorItemReturnV1 {
+    size: size_of::<abi::ActorItemReturnV1>(),
+    settle: settle_actor_item,
+    retire_to_ground: retire_actor_to_ground,
+};
+
 pub static ACTOR_TRANSACTIONS: abi::ActorTransactionV1 = abi::ActorTransactionV1 {
     size: size_of::<abi::ActorTransactionV1>(),
     compare: compare_actor,
@@ -4419,6 +4425,167 @@ unsafe fn durable_give_actor(
     sync_give(player, result)
 }
 
+unsafe extern "C" fn settle_actor_item(
+    raw: WorldRef,
+    raw_actor: EntityRef,
+    uuid: *const [u8; 16],
+    raw_recipient: EntityRef,
+    source: Str,
+    payload: *const abi::ActorPayloadEdit,
+) -> bool {
+    // SAFETY: both the source handles and payload are borrowed for this call.
+    let (Some((world, actor)), Some(payload)) =
+        (unsafe { (actor_item_source(raw, raw_actor, uuid), payload.as_ref()) })
+    else {
+        return false;
+    };
+    let (Some(before), Some(after), Some(stack)) = (
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+        parse_stack(source),
+    ) else {
+        return false;
+    };
+    if before == after || payload.expected.len == 0 || stack.is_empty() {
+        return false;
+    }
+    if raw_recipient.is_null() {
+        return commit_actor_item_return(world, actor, (before, after), &stack, None).is_some();
+    }
+    // SAFETY: this is the non-null borrowed recipient supplied by the mod.
+    let Some(player) =
+        (unsafe { crate::content::entity(raw_recipient) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref())
+        || player.get_entity().is_removed()
+        || !player.get_entity().is_alive()
+        || crate::interaction::has_staged_hand_use(player)
+    {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            commit_actor_item_return(world, actor, (before, after), &stack, Some((player, save)))
+        });
+    sync_give(player, result)
+}
+
+unsafe fn actor_item_source<'a>(
+    raw: WorldRef,
+    raw_actor: EntityRef,
+    raw_uuid: *const [u8; 16],
+) -> Option<(&'a World, &'a Entity)> {
+    // SAFETY: the caller lends the world, native actor and UUID through its operation.
+    let (world, actor, uuid) = unsafe {
+        (
+            crate::content::world(raw)?,
+            crate::content::entity(raw_actor)?
+                .cast_any()
+                .downcast_ref::<InteractionEntity>()?,
+            raw_uuid.as_ref()?,
+        )
+    };
+    let actor = &actor.entity;
+    (*uuid != [0; 16]
+        && actor.entity_uuid.as_bytes() == uuid
+        && !actor.is_removed()
+        && std::ptr::eq(world, actor.world.load().as_ref())
+        && saved_data::external_checkpoint().is_none())
+    .then_some((world, actor))
+}
+
+unsafe extern "C" fn retire_actor_to_ground(
+    raw: WorldRef,
+    actor: EntityRef,
+    uuid: *const [u8; 16],
+    expected: Str,
+    sources: *const Str,
+    count: usize,
+) -> bool {
+    if expected.len == 0
+        || expected.len > abi::MAX_ENTITY_DATA_BYTES
+        || expected.ptr.is_null()
+        || !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&count)
+        || sources.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the source handles and bounded stack array are borrowed for this call.
+    let Some((world, actor)) = (unsafe { actor_item_source(raw, actor, uuid) }) else {
+        return false;
+    };
+    // SAFETY: the bounded payload and source descriptors are borrowed for this call.
+    let (expected, sources) =
+        unsafe { (expected.bytes(), std::slice::from_raw_parts(sources, count)) };
+    let stacks = sources
+        .iter()
+        .map(|source| {
+            if source.len == 0 || source.len > abi::MAX_STACK_BYTES || source.ptr.is_null() {
+                return None;
+            }
+            // SAFETY: the source's borrowed length and pointer were just validated.
+            Some(unsafe { source.bytes() }.to_vec())
+        })
+        .collect::<Option<Vec<_>>>();
+    stacks.is_some_and(|stacks| {
+        crate::entities::journal_actor_item_drops(world, actor, expected, stacks)
+    })
+}
+
+fn actor_return_publication(
+    world: &World,
+    at: abi::Vec3,
+    stack: ItemStack,
+) -> Option<TransferEdit> {
+    publication(&crate::stacks::ordinary_item_publication(world, at, stack)?)
+}
+
+fn commit_actor_item_return(
+    world: &World,
+    actor: &Entity,
+    payload: (NbtTag, NbtTag),
+    stack: &ItemStack,
+    recipient: Option<(&Player, &MenuSave<'_>)>,
+) -> Option<Vec<Edit>> {
+    let (player, save, edits, remaining) = if let Some((player, save)) = recipient {
+        let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+        let (edits, remaining) = give_split(&image, stack)?;
+        (Some(player), Some(save), edits, remaining)
+    } else {
+        (None, None, Vec::new(), stack.item_count)
+    };
+    let output = if remaining == 0 {
+        Vec::new()
+    } else {
+        let at = actor.pos.load();
+        vec![actor_return_publication(
+            world,
+            abi::Vec3([at.x, at.y, at.z]),
+            stack.copy_with_count(remaining),
+        )?]
+    };
+    durable_actor_compare(
+        world,
+        actor,
+        PayloadKind::Actor,
+        player,
+        &edits,
+        Some(payload),
+        Vec::new(),
+        save,
+        None,
+        None,
+        output,
+    )?;
+    Some(edits)
+}
+
 unsafe extern "C" fn give_mob_or_drop(
     raw: WorldRef,
     player: EntityRef,
@@ -6192,6 +6359,7 @@ fn durable_actor_compare(
         id: Uuid::new_v4(),
         edits: Vec::new(),
     };
+    let retire = matches!(kind, PayloadKind::RemoveRoot(_));
     if let PayloadKind::RemoveRoot(expected) = kind {
         if *expected != record || record.get("Passengers").is_some() {
             return None;
@@ -6263,7 +6431,7 @@ fn durable_actor_compare(
         if external_call {
             saved_data::acknowledge_external_checkpoint();
         }
-        if matches!(kind, PayloadKind::RemoveRoot(_)) {
+        if retire {
             actor
                 .removed
                 .store(true, std::sync::atomic::Ordering::Release);

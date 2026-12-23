@@ -483,8 +483,25 @@ pub fn item_publication(
     motion: abi::Vec3,
     stack: pumpkin_data::item_stack::ItemStack,
 ) -> Option<crate::menu_checkpoint::DropPlan> {
+    item_publication_with_motion(world, position, Some(motion), stack)
+}
+
+/// Standard native item motion and pickup delay, recorded before publication.
+pub fn ordinary_item_publication(
+    world: &pumpkin_core::world::World,
+    position: abi::Vec3,
+    stack: pumpkin_data::item_stack::ItemStack,
+) -> Option<crate::menu_checkpoint::DropPlan> {
+    item_publication_with_motion(world, position, None, stack)
+}
+
+fn item_publication_with_motion(
+    world: &pumpkin_core::world::World,
+    position: abi::Vec3,
+    motion: Option<abi::Vec3>,
+    stack: pumpkin_data::item_stack::ItemStack,
+) -> Option<crate::menu_checkpoint::DropPlan> {
     let position = finite(position)?;
-    let motion = finite(motion)?;
     let shared = shared(world)?;
     let server = world.server.upgrade()?;
     let dimension = crate::menu_checkpoint::dimension_key(world)?;
@@ -497,8 +514,16 @@ pub fn item_publication(
         return None;
     }
     let entity = Entity::from_uuid(uuid::Uuid::new_v4(), shared, position, &EntityType::ITEM);
-    let item =
-        ItemEntity::new_with_velocity(entity, stack, motion, ItemEntity::DEFAULT_PICKUP_DELAY);
+    let item = if let Some(motion) = motion {
+        ItemEntity::new_with_velocity(
+            entity,
+            stack,
+            finite(motion)?,
+            ItemEntity::DEFAULT_PICKUP_DELAY,
+        )
+    } else {
+        ItemEntity::new(entity, stack)
+    };
     let mut record = NbtCompound::new();
     item.write_nbt(&mut record);
     record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
