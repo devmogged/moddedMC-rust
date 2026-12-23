@@ -157,8 +157,10 @@ expect RF_DETECT_REPAIRED$
 
 cmd execute in minecraft:the_nether run setblock 1026 100 1028 refinedstorage:external_storage[facing=east]
 cmd execute in minecraft:the_nether run setblock 1027 100 1028 minecraft:cauldron
-cmd data merge block 1025 100 1023 {refinedstorage_detector:{mode:1b,amount:1L,fraction:0s,fluid_edit:1b,fluid:{id:"minecraft:water",amount:1000L}}}
-cmd execute in minecraft:the_nether run data merge block 1029 100 1024 {refinedstorage_detector:{mode:1b,amount:1L,fraction:0s,fluid_edit:1b,fluid:{id:"minecraft:water",amount:1000L}}}
+cmd data modify block 1025 100 1023 refinedstorage_detector.fraction set value 0s
+cmd data modify block 1025 100 1023 refinedstorage_detector.fluid set value {id:"minecraft:water",amount:1000L}
+cmd execute in minecraft:the_nether run data modify block 1029 100 1024 refinedstorage_detector.fraction set value 0s
+cmd execute in minecraft:the_nether run data modify block 1029 100 1024 refinedstorage_detector.fluid set value {id:"minecraft:water",amount:1000L}
 tick 20
 cmd execute if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=false] run say RF_DETECT_EMPTY_CAULDRON
 expect RF_DETECT_EMPTY_CAULDRON$
@@ -170,6 +172,8 @@ client-step 8 hotbar_select {"slot":2}
 client look_at {"pos":[1027.97,100.6,1028.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1028]}
 client-step 20 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] in minecraft:the_nether if block 1027 100 1028 minecraft:water_cauldron[level=3] run say RF_DETECT_NATIVE_PAID
+expect RF_DETECT_NATIVE_PAID$
 cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] if block 1027 100 1028 minecraft:water_cauldron[level=3] run say RF_DETECT_NATIVE_WATER
 expect RF_DETECT_NATIVE_WATER$
 client disconnect

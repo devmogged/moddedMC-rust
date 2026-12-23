@@ -116,12 +116,15 @@ await-cmd 12 \bRF_DETECT_REPAIRED$ && execute if block 1025 100 1022 minecraft:r
 
 cmd execute in minecraft:the_nether run setblock 1026 100 1028 refinedstorage:external_storage[facing=east]
 cmd execute in minecraft:the_nether run setblock 1027 100 1028 minecraft:cauldron
-cmd data merge block 1025 100 1023 {refinedstorage_detector:{mode:1b,amount:1L,fraction:0s,fluid_edit:1b,fluid:{id:"minecraft:water",amount:1000L}}}
-cmd execute in minecraft:the_nether run data merge block 1029 100 1024 {refinedstorage_detector:{mode:1b,amount:1L,fraction:0s,fluid_edit:1b,fluid:{id:"minecraft:water",amount:1000L}}}
+cmd data modify block 1025 100 1023 refinedstorage_detector.fraction set value 0s
+cmd data modify block 1025 100 1023 refinedstorage_detector.fluid set value {id:"minecraft:water",amount:1000L}
+cmd execute in minecraft:the_nether run data modify block 1029 100 1024 refinedstorage_detector.fraction set value 0s
+cmd execute in minecraft:the_nether run data modify block 1029 100 1024 refinedstorage_detector.fluid set value {id:"minecraft:water",amount:1000L}
 await-cmd 12 \bRF_DETECT_EMPTY_CAULDRON$ && execute if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=false] run say RF_DETECT_EMPTY_CAULDRON
 cmd item replace entity tester hotbar.2 with minecraft:water_bucket
 bot hotbar 2
 bot use 1027 100 1028 east
+await-cmd 12 \bRF_DETECT_NATIVE_PAID$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] in minecraft:the_nether if block 1027 100 1028 minecraft:water_cauldron[level=3] run say RF_DETECT_NATIVE_PAID
 await-cmd 12 \bRF_DETECT_NATIVE_WATER$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] if block 1027 100 1028 minecraft:water_cauldron[level=3] run say RF_DETECT_NATIVE_WATER
 cmd save-all flush
 await 18 Saved the game
