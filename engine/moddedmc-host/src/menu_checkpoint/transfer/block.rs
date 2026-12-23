@@ -2212,6 +2212,18 @@ pub static ARCHIVED_CELL_TRANSITION_V2: abi::ArchivedCellTransitionV2 =
         compare_states,
     };
 
+pub static ARCHIVED_CELL_TRANSITION_V3: abi::ArchivedCellTransitionV3 =
+    abi::ArchivedCellTransitionV3 {
+        base: abi::ArchivedCellTransitionV2 {
+            base: abi::ArchivedCellTransitionV1 {
+                size: size_of::<abi::ArchivedCellTransitionV3>(),
+                compare: compare_archived_cell,
+            },
+            compare_states,
+        },
+        compare_cells: compare_archived_cells,
+    };
+
 unsafe extern "C" fn compare_states(
     raw: abi::WorldRef,
     cells: *const abi::OutputCellEdit,
@@ -2286,28 +2298,100 @@ unsafe extern "C" fn compare_archived_cell(
     ) else {
         return false;
     };
-    let result = || {
-        let dimension = crate::menu_checkpoint::dimension_key(world)?;
-        let guard = decode_guard(source)?;
-        let archive = crate::block_output::archive_edit(archive)?;
+    compare_plain_archive_plan(
+        world,
+        source,
+        archive,
+        [(position, state, replacement)],
+        None,
+    )
+    .is_some()
+}
+
+unsafe extern "C" fn compare_archived_cells(
+    raw: abi::WorldRef,
+    source: *const abi::OutputCellGuard,
+    cells: *const abi::OutputCellEdit,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if cells.is_null()
+        || !(2..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || crate::saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: these are borrowed for the call; the initialized descriptor count is bounded.
+    let (Some(world), Some(source), cells, Some(archive)) = (unsafe {
+        (
+            crate::content::world(raw),
+            source.as_ref(),
+            std::slice::from_raw_parts(cells, count),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if cells
+        .iter()
+        .any(|cell| cell.incarnation != 0 || cell.expected.len != 0 || cell.replacement.len != 0)
+    {
+        return false;
+    }
+    compare_plain_archive_plan(
+        world,
+        source,
+        archive,
+        cells
+            .iter()
+            .map(|cell| (cell.position, cell.state, cell.replacement_state)),
+        Some(raw),
+    )
+    .is_some()
+}
+
+fn compare_plain_archive_plan(
+    world: &World,
+    source: &abi::OutputCellGuard,
+    archive: &abi::OutputArchiveEdit,
+    rows: impl IntoIterator<Item = (abi::Pos, u32, u32)>,
+    owned_tick: Option<abi::WorldRef>,
+) -> Option<()> {
+    let dimension = crate::menu_checkpoint::dimension_key(world)?;
+    let guard = decode_guard(source)?;
+    let archive = crate::block_output::archive_edit(archive)?;
+    if let Some(raw) = owned_tick {
+        let Target::Archive(key) = &archive.target else {
+            return None;
+        };
+        let (owner, _) = key.split_once(':')?;
+        if archive.before.is_none()
+            || crate::content::block_owner(pumpkin_data::Block::from_state_id(guard.expected.state))
+                != Some(owner)
+            || !crate::content::in_named_owner_tick(raw, owner)
+        {
+            return None;
+        }
+    }
+    let mut cells = vec![CellSettlement {
+        position: guard.position,
+        replacement: CellImage {
+            state: guard.expected.state,
+            entity: guard.expected.entity.clone(),
+        },
+        expected: guard.expected,
+    }];
+    let mut edits = vec![archive];
+    for (position, state, replacement) in rows {
         let before = BlockStateId::from_runtime_id(state)?;
         let after = BlockStateId::from_runtime_id(replacement)?;
         let position = crate::content::block_pos(position);
-        if guard.position == position
+        if cells.iter().any(|cell| cell.position == position)
             || before.to_state().has_block_entity()
             || after.to_state().has_block_entity()
         {
             return None;
         }
-        let mut cells = vec![CellSettlement {
-            position: guard.position,
-            replacement: CellImage {
-                state: guard.expected.state,
-                entity: guard.expected.entity.clone(),
-            },
-            expected: guard.expected,
-        }];
-        let mut edits = vec![archive];
         if before == after {
             cells.push(CellSettlement {
                 position,
@@ -2335,23 +2419,22 @@ unsafe extern "C" fn compare_archived_cell(
             )
             .ok()?;
         }
-        let changes = settle_cells(
-            world,
-            &dimension,
-            &cells,
-            edits,
-            false,
-            None,
-            Settlement::Normal,
-            || {},
-        )
-        .ok()?;
-        for change in changes {
-            change.publish(world);
-        }
-        Some(())
-    };
-    result().is_some()
+    }
+    let changes = settle_cells(
+        world,
+        &dimension,
+        &cells,
+        edits,
+        false,
+        None,
+        Settlement::Normal,
+        || {},
+    )
+    .ok()?;
+    for change in changes {
+        change.publish(world);
+    }
+    Some(())
 }
 
 fn append_placement(

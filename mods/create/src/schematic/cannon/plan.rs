@@ -43,6 +43,7 @@ pub(super) struct Shot {
     pub state: u32,
     pub air: bool,
     pub item: Option<(String, u32)>,
+    pub other: Option<(Pos, u32)>,
 }
 
 pub(super) struct Plan {
@@ -156,34 +157,67 @@ impl Plan {
         if block.is_some_and(|cell| is_deferred(cell, tags)) != finishing {
             return None;
         }
-        self.shot_at(content, at, block)
+        self.shot_at(content, index, at, block)
     }
 
     pub(super) fn shot(&self, content: Content, index: usize) -> Option<Shot> {
         let (at, block) = self.cell(index)?;
-        self.shot_at(content, at, block)
+        self.shot_at(content, index, at, block)
     }
 
-    fn shot_at(&self, content: Content, at: Pos, block: Option<&PaletteBlock>) -> Option<Shot> {
+    fn state_for(&self, content: Content, block: &PaletteBlock) -> Option<u32> {
+        let placed = placement::normalize(block);
+        let state = if placed.properties.is_empty() {
+            content.state(&placed.id)?
+        } else {
+            let properties = placed
+                .properties
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join(",");
+            content.state(&format!("{}[{properties}]", placed.id))?
+        };
+        self.placement.transform.state(state)
+    }
+
+    fn other_half(
+        &self,
+        content: Content,
+        index: usize,
+        block: &PaletteBlock,
+    ) -> Option<(Pos, u32)> {
+        let (_, mut local) = self.placement.cell(index)?;
+        local[1] = local[1].checked_add(1)?;
+        let (position, other) = self.cell(self.index(local)?)?;
+        let other = other?;
+        let upper = placement::normalize(other);
+        let mut expected = placement::normalize(block);
+        expected.properties.insert("half".into(), "upper".into());
+        if upper.id != expected.id || upper.properties != expected.properties {
+            return None;
+        }
+        Some((position, self.state_for(content, other)?))
+    }
+
+    fn shot_at(
+        &self,
+        content: Content,
+        index: usize,
+        at: Pos,
+        block: Option<&PaletteBlock>,
+    ) -> Option<Shot> {
         let air = block.is_none_or(|b| b.id == "minecraft:air");
-        let (state, item) = if air {
-            (content.state("minecraft:air")?, None)
+        let (state, item, other) = if air {
+            (content.state("minecraft:air")?, None, None)
         } else {
             let block = block?;
-
-            let placed = placement::normalize(block);
-            let state = if placed.properties.is_empty() {
-                content.state(&placed.id)?
+            let state = self.state_for(content, block)?;
+            let other = if placement::plain_lower_half(block) {
+                Some(self.other_half(content, index, block)?)
             } else {
-                let properties = placed
-                    .properties
-                    .iter()
-                    .map(|(k, v)| format!("{k}={v}"))
-                    .collect::<Vec<_>>()
-                    .join(",");
-                content.state(&format!("{}[{properties}]", placed.id))?
+                None
             };
-            let state = self.placement.transform.state(state)?;
             let mapped;
             let actual_item = if let Some(item) = placement::item_alias(&block.id) {
                 item
@@ -192,13 +226,14 @@ impl Plan {
                 &mapped
             };
             let (id, count) = material(block, actual_item)?;
-            (state, Some((id.to_owned(), count)))
+            (state, Some((id.to_owned(), count)), other)
         };
         Some(Shot {
             at,
             state,
             air,
             item,
+            other,
         })
     }
 }
@@ -246,7 +281,8 @@ fn material<'a>(block: &PaletteBlock, actual_item: &'a str) -> Option<(&'a str, 
             | "create:cart_assembler"
             | "minecraft:tall_grass"
             | "minecraft:large_fern"
-    ) || matches!(property("half"), Some("upper" | "lower"))
+    ) || property("half") == Some("upper")
+        || (property("half") == Some("lower") && !placement::plain_lower_half(block))
         || property("part").is_some()
     {
         return None;
@@ -325,6 +361,13 @@ mod tests {
         assert_eq!(
             material(
                 &block("minecraft:oak_door", &[("half", "lower")]),
+                "minecraft:oak_door"
+            ),
+            Some(("minecraft:oak_door", 1))
+        );
+        assert_eq!(
+            material(
+                &block("minecraft:oak_door", &[("half", "upper")]),
                 "minecraft:oak_door"
             ),
             None

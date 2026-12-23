@@ -224,6 +224,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::ARCHIVED_CELL_TRANSITION_V2)
                 .cast()
         }
+        (abi::ARCHIVED_CELL_TRANSITION, 3) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::ARCHIVED_CELL_TRANSITION_V3)
+                .cast()
+        }
         (abi::MULTI_ENTITY_CAS, 1) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS).cast()
         }

@@ -6451,6 +6451,20 @@ pub struct ArchivedCellTransitionV2 {
     ) -> bool,
 }
 
+/// Guard a group of loaded plain cells with one owned stationary carrier and archive.
+#[repr(C)]
+pub struct ArchivedCellTransitionV3 {
+    pub base: ArchivedCellTransitionV2,
+    /// Compare and place several plain cells without publishing a partial placement.
+    pub compare_cells: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellGuard,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(ArchivedCellTransitionV2, base) == 0);
     assert!(
@@ -6460,6 +6474,14 @@ const _: () = {
     assert!(
         size_of::<ArchivedCellTransitionV2>()
             == size_of::<ArchivedCellTransitionV1>() + size_of::<usize>()
+    );
+};
+
+const _: () = {
+    assert!(std::mem::offset_of!(ArchivedCellTransitionV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(ArchivedCellTransitionV3, compare_cells)
+            == size_of::<ArchivedCellTransitionV2>()
     );
 };
 
