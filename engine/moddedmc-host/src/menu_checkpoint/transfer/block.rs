@@ -2,9 +2,10 @@
 
 use moddedmc_api::abi;
 use pumpkin_core::{
+    block::entities::campfire::CampfireBlockEntity,
     entity::{EntityBase, player::Player},
     server::Server,
-    world::{BlockCellCheckpoint, BlockCellSnapshot, World},
+    world::{BlockCellCheckpoint, BlockCellSnapshot, BlockEntityTickCheckpoint, World},
 };
 use pumpkin_data::{Block, BlockStateId, item_stack::ItemStack};
 use pumpkin_nbt::{Nbt, compound::NbtCompound};
@@ -123,12 +124,25 @@ struct CellImage {
 
 impl CellImage {
     fn encode(&self, pos: [i32; 3]) -> Option<Vec<u8>> {
+        self.encode_cell(pos, false)
+    }
+
+    fn encode_for(&self, target: &Target, pos: [i32; 3]) -> Option<Vec<u8>> {
+        self.encode_cell(pos, matches!(target, Target::FluidCell { .. }))
+    }
+
+    fn encode_cell(&self, pos: [i32; 3], campfire: bool) -> Option<Vec<u8>> {
         let expected_entity =
             pumpkin_data::content::state(self.state.as_u32()).and_then(|entry| entry.entity);
         match &self.entity {
             Some(entity) => {
                 if !(expected_entity.is_some() && entity.get_string("id") == expected_entity
                     || pumpkin_core::block::entities::valid_journaled_vanilla_entity(
+                        self.state,
+                        BlockPos::new(pos[0], pos[1], pos[2]),
+                        entity,
+                    )
+                    || campfire && CampfireBlockEntity::valid_waterlogging_image(
                         self.state,
                         BlockPos::new(pos[0], pos[1], pos[2]),
                         entity,
@@ -163,13 +177,21 @@ impl CellImage {
     }
 
     fn decode(pos: [i32; 3], bytes: &[u8]) -> Option<Self> {
+        Self::decode_cell(pos, bytes, false)
+    }
+
+    fn decode_for(target: &Target, pos: [i32; 3], bytes: &[u8]) -> Option<Self> {
+        Self::decode_cell(pos, bytes, matches!(target, Target::FluidCell { .. }))
+    }
+
+    fn decode_cell(pos: [i32; 3], bytes: &[u8], campfire: bool) -> Option<Self> {
         let tag = crate::content::read_nbt(bytes)?;
         let state = BlockStateCodec::state_from_nbt(tag.get_compound("state")?)?;
         let image = Self {
             state,
             entity: tag.get_compound("entity").cloned(),
         };
-        (image.encode(pos)?.as_slice() == bytes).then_some(image)
+        (image.encode_cell(pos, campfire)?.as_slice() == bytes).then_some(image)
     }
 
     fn read_chunk(chunk: &SyncChunk, pos: BlockPos) -> Option<Self> {
@@ -660,13 +682,23 @@ struct FluidDestination<'a> {
 
 /// Seed the source's native flowing family in the same chunk as its saved
 /// postimage. The family-specific delay and deduplication also apply on replay.
-fn fluid_transition(target: &Target, before: BlockStateId, after: BlockStateId) -> Option<bool> {
+fn fluid_transition(
+    target: &Target,
+    before: BlockStateId,
+    before_entity: Option<&NbtCompound>,
+    after: &CellImage,
+) -> Option<bool> {
+    let plain = before_entity.is_none() && after.entity.is_none();
     match target {
-        Target::FluidCell { .. } => {
-            Some(crate::fluid_world::admitted_machine_source(before, after))
-        }
+        Target::FluidCell { .. } => Some(
+            crate::fluid_world::admitted_machine_source(before, after.state)
+                && (plain
+                    || before_entity.is_some()
+                        && before_entity == after.entity.as_ref()
+                        && CampfireBlockEntity::waterlogged_state(before) == Some(after.state)),
+        ),
         Target::BucketCell { .. } => {
-            Some(crate::fluid_world::archive_bucket::admitted(before, after))
+            Some(plain && crate::fluid_world::archive_bucket::admitted(before, after.state))
         }
         _ => None,
     }
@@ -714,6 +746,7 @@ fn seed_transition_tick(
 
 /// Exact persistent cell transition. The content-entity API maps its
 /// participants to this internal representation without changing their state.
+#[derive(Clone)]
 pub struct CellSettlement {
     position: BlockPos,
     expected: BlockCellSnapshot,
@@ -1143,7 +1176,7 @@ impl Storage for MultiCellStorage<'_, '_> {
             state: snapshot.state,
             entity: snapshot.entity,
         }
-        .encode(pos)
+        .encode_for(target, pos)
         .map(Some)
         .ok_or(ReplayError::Stale)
     }
@@ -1165,24 +1198,28 @@ impl Storage for MultiCellStorage<'_, '_> {
         let after = edit
             .after
             .as_deref()
-            .and_then(|bytes| CellImage::decode(pos, bytes))
+            .and_then(|bytes| CellImage::decode_for(&edit.target, pos, bytes))
             .ok_or(ReplayError::Stale)?;
         let expected = &self.cells[index].expected;
         let checkpoint = &mut self.checkpoints[index];
-        let fluid =
-            if let Some(admitted) = fluid_transition(&edit.target, expected.state, after.state) {
-                let destination = self
-                    .fluid
-                    .as_ref()
-                    .filter(|destination| destination.position == self.cells[index].position)
-                    .ok_or(ReplayError::Unavailable)?;
-                if expected.entity.is_some() || after.entity.is_some() || !admitted {
-                    return Err(ReplayError::Stale);
-                }
-                Some(destination)
-            } else {
-                None
-            };
+        let fluid = if let Some(admitted) = fluid_transition(
+            &edit.target,
+            expected.state,
+            expected.entity.as_ref(),
+            &after,
+        ) {
+            let destination = self
+                .fluid
+                .as_ref()
+                .filter(|destination| destination.position == self.cells[index].position)
+                .ok_or(ReplayError::Unavailable)?;
+            if !admitted {
+                return Err(ReplayError::Stale);
+            }
+            Some(destination)
+        } else {
+            None
+        };
         let already_placed = fluid.is_some()
             && checkpoint
                 .snapshot()
@@ -1746,6 +1783,36 @@ pub fn settle_fluid_source(
     after: BlockStateId,
     drops: &[crate::menu_checkpoint::DropPlan],
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    if CampfireBlockEntity::waterlogged_state(before) == Some(after) {
+        if !drops.is_empty() || cells.iter().any(|cell| cell.position == position) {
+            return Err(ReplayError::Stale);
+        }
+        let ticks = world
+            .try_block_entity_tick_checkpoint()
+            .ok_or(ReplayError::Unavailable)?;
+        let dimension =
+            crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+        let edits = settlement_edits(&dimension, cells)?;
+        if edits.is_empty() {
+            return Err(ReplayError::Stale);
+        }
+        let cells = content_cells(cells);
+        return settle_cells(
+            world,
+            &dimension,
+            &cells,
+            edits,
+            false,
+            None,
+            Settlement::CampfireWaterlog {
+                position,
+                before,
+                after,
+                ticks: &ticks,
+            },
+            || {},
+        );
+    }
     settle_placement_inner(
         world,
         cells,
@@ -1769,6 +1836,20 @@ pub fn settle_placement_plan(
     settle_placement_inner(world, cells, plan, None)
 }
 
+fn content_cells(cells: &[ContentEntitySettlement]) -> Vec<CellSettlement> {
+    cells
+        .iter()
+        .map(|cell| CellSettlement {
+            position: cell.position,
+            expected: cell.expected.clone(),
+            replacement: CellImage {
+                state: cell.expected.state,
+                entity: Some(cell.replacement.clone()),
+            },
+        })
+        .collect()
+}
+
 fn settle_placement_inner(
     world: &World,
     cells: &[ContentEntitySettlement],
@@ -1780,17 +1861,7 @@ fn settle_placement_inner(
     if edits.is_empty() || !(1..=8).contains(&plan.len()) {
         return Err(ReplayError::Stale);
     }
-    let mut cells = cells
-        .iter()
-        .map(|cell| CellSettlement {
-            position: cell.position,
-            expected: cell.expected.clone(),
-            replacement: CellImage {
-                state: cell.expected.state,
-                entity: Some(cell.replacement.clone()),
-            },
-        })
-        .collect::<Vec<_>>();
+    let mut cells = content_cells(cells);
     append_placement(&dimension, &mut cells, &mut edits, plan)?;
     if let Some(drops) = fluid_drops {
         // The fluid entry is always the only placement, following its source edits.
@@ -2070,6 +2141,12 @@ enum Settlement<'a> {
     ArchiveBucket {
         water_fill: bool,
     },
+    CampfireWaterlog {
+        position: BlockPos,
+        before: BlockStateId,
+        after: BlockStateId,
+        ticks: &'a BlockEntityTickCheckpoint<'a>,
+    },
     Placement(&'a [(BlockPos, BlockStateId)]),
     MountedCargo {
         gate: &'a tokio::sync::MutexGuard<'a, ()>,
@@ -2217,7 +2294,10 @@ fn settle_cells(
         _ => return Err(ReplayError::Unavailable),
     };
     let has_player = player.is_some();
-    let positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
+    let mut positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
+    if let Settlement::CampfireWaterlog { position, .. } = mode {
+        positions.push(position);
+    }
     let result = with_settlement_checkpoints(
         &server,
         world,
@@ -2225,6 +2305,51 @@ fn settle_cells(
         live_player,
         mode,
         |checkpoints| {
+            let mut with_campfire;
+            let cells = if let Settlement::CampfireWaterlog {
+                position,
+                before,
+                after,
+                ticks,
+            } = mode
+            {
+                let expected = checkpoints
+                    .last_mut()
+                    .ok_or(ReplayError::Unavailable)?
+                    .prepare_campfire_waterlogging(ticks, before, after)
+                    .ok_or(ReplayError::Stale)?;
+                let pos = [position.0.x, position.0.y, position.0.z];
+                let target = Target::FluidCell {
+                    dimension: dimension.to_owned(),
+                    pos,
+                };
+                let before = CellImage {
+                    state: before,
+                    entity: expected.entity.clone(),
+                };
+                let replacement = CellImage {
+                    state: after,
+                    entity: expected.entity.clone(),
+                };
+                let before_bytes = before.encode_for(&target, pos).ok_or(ReplayError::Stale)?;
+                let after_bytes = replacement
+                    .encode_for(&target, pos)
+                    .ok_or(ReplayError::Stale)?;
+                edits.push(Edit {
+                    target,
+                    before: Some(before_bytes),
+                    after: Some(after_bytes),
+                });
+                with_campfire = cells.to_vec();
+                with_campfire.push(CellSettlement {
+                    position,
+                    expected,
+                    replacement,
+                });
+                with_campfire.as_slice()
+            } else {
+                cells
+            };
             for (checkpoint, cell) in checkpoints.iter_mut().zip(cells) {
                 if matches!(mode, Settlement::MountedCargo { capture: true, .. })
                     && cell.expected.state.is_vanilla()
@@ -2417,7 +2542,7 @@ impl Storage for CellStorage<'_> {
         let position = BlockPos::new(pos[0], pos[1], pos[2]);
         let (_, chunk) = self.chunk(dimension, position)?;
         CellImage::read_chunk(&chunk, position)
-            .and_then(|image| image.encode(pos))
+            .and_then(|image| image.encode_for(target, pos))
             .map(Some)
             .ok_or(ReplayError::Stale)
     }
@@ -2430,16 +2555,17 @@ impl Storage for CellStorage<'_> {
         let before = edit
             .before
             .as_deref()
-            .and_then(|bytes| CellImage::decode(pos, bytes))
+            .and_then(|bytes| CellImage::decode_for(&edit.target, pos, bytes))
             .ok_or(ReplayError::Stale)?;
         let after = edit
             .after
             .as_deref()
-            .and_then(|bytes| CellImage::decode(pos, bytes))
+            .and_then(|bytes| CellImage::decode_for(&edit.target, pos, bytes))
             .ok_or(ReplayError::Stale)?;
-        let candidate = fluid_transition(&edit.target, before.state, after.state);
+        let candidate =
+            fluid_transition(&edit.target, before.state, before.entity.as_ref(), &after);
         let fluid = candidate.is_some();
-        if candidate.is_some_and(|ok| !ok || before.entity.is_some() || after.entity.is_some()) {
+        if candidate == Some(false) {
             return Err(ReplayError::Stale);
         }
         let position = BlockPos::new(pos[0], pos[1], pos[2]);
