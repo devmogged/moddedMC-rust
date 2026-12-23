@@ -118,6 +118,21 @@ fn active_owner(
         .then_some((id, hook))
 }
 
+pub(crate) fn attached_to(world: World<'_>, rider: Entity<'_>, head: [u8; 16], main: bool) -> bool {
+    let use_hook = || {
+        let rider_uuid = mobs::require().ok()?.uuid(rider)?;
+        let raw = equipment::require().ok()?.living_held_stack(rider, main)?;
+        let stack: Nbt = fastnbt::from_bytes(&raw).ok()?;
+        if !matches!(stack.get("id"), Some(Value::String(id)) if id == ID) {
+            return None;
+        }
+        let linked = field_uuid(stack_data(&stack)?, LAST)?;
+        let (_, hook) = active_owner(world, &linked, rider_uuid, main)?;
+        Some(!hook.reel && hook.target.as_ref().and_then(crate::gum_worm::decode) == Some(head))
+    };
+    use_hook().unwrap_or(false)
+}
+
 fn play(world: World<'_>, pos: [f64; 3], id: &str) {
     if let Ok(api) = effects::require() {
         let pitch = world
