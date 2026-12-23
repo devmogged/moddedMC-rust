@@ -471,6 +471,107 @@ pub fn register_fresh_pair<T: ArchiveInteraction>(
     })
 }
 
+pub enum ArchiveSplitBindingDecision {
+    Pass,
+    Refuse,
+    /// Transform one unit of the registered carrier and one fresh granted peer.
+    /// These singleton images use carrier/peer order, independent of orientation.
+    Commit {
+        carrier: Vec<u8>,
+        peer: Vec<u8>,
+        archive: Vec<u8>,
+    },
+}
+
+pub trait SplitArchiveBinding {
+    /// The press carries the exact unmodified source stacks with their original counts.
+    fn secondary(press: ArchivePress<'_>) -> ArchiveSplitBindingDecision;
+}
+
+pub fn archive_split_binding_available() -> bool {
+    // SAFETY: V8 contains the complete independently negotiated prefix.
+    unsafe { require_interface::<abi::StackInteractionsV8>(abi::STACK_INTERACTIONS, 8) }.is_ok()
+}
+
+/// Register a split binding for an owned carrier+archive and a separately
+/// granted peer. Each singleton participant changes in place, while a stacked
+/// participant leaves its original remainder and delivers its transformed unit.
+pub fn register_archive_split_binding<T: SplitArchiveBinding>(
+    reg: &mut Registry<'_>,
+    carrier: &str,
+    peer: &str,
+    key: crate::saved_data::Key,
+) -> Result<(), RegistrationError> {
+    // SAFETY: the V8 table is complete and the pure callback is process-lived.
+    let table: &abi::StackInteractionsV8 = unsafe { require_interface(abi::STACK_INTERACTIONS, 8) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: the registrar borrows the exact item identifiers for this call.
+    RegistrationError::from_code(unsafe {
+        (table.register_archive_split_binding)(
+            reg.reg,
+            s(carrier),
+            s(peer),
+            key.0,
+            split_binding_proposal::<T>,
+        )
+    })
+}
+
+unsafe extern "C" fn split_binding_proposal<T: SplitArchiveBinding>(
+    player: abi::Str,
+    physical_slot: u32,
+    cursor: abi::Str,
+    slot: abi::Str,
+    registered_on_cursor: bool,
+    present: bool,
+    archive: abi::Str,
+    ctx: *mut std::ffi::c_void,
+    emit: abi::InventoryArchiveEmitFn,
+) -> u8 {
+    guard("fresh split archive binding", 1, || {
+        // SAFETY: the stack images, archive and actor are borrowed only for this trial.
+        let (player, cursor, slot, archive) = unsafe {
+            (
+                player.bytes(),
+                cursor.bytes(),
+                slot.bytes(),
+                archive.bytes(),
+            )
+        };
+        let Ok(player) = player.try_into() else {
+            return 1;
+        };
+        let result = match T::secondary(ArchivePress {
+            player,
+            physical_slot,
+            cursor,
+            slot,
+            registered_on_cursor,
+            archive: present.then_some(archive),
+        }) {
+            ArchiveSplitBindingDecision::Pass => ArchiveDecision::Pass,
+            ArchiveSplitBindingDecision::Refuse => ArchiveDecision::Refuse,
+            ArchiveSplitBindingDecision::Commit {
+                carrier,
+                peer,
+                archive,
+            } => {
+                let (cursor, slot) = if registered_on_cursor {
+                    (carrier, peer)
+                } else {
+                    (peer, carrier)
+                };
+                ArchiveDecision::Commit {
+                    cursor,
+                    slot,
+                    archive,
+                }
+            }
+        };
+        emit_archive_decision(result, ctx, emit)
+    })
+}
+
 pub enum SplitArchiveDecision {
     /// Continue to the existing secondary interaction rules.
     Pass,

@@ -1292,6 +1292,25 @@ const _: () = {
     );
 };
 
+/// A split-capable fresh peer binding for a granted item and owned archive.
+#[repr(C)]
+pub struct StackInteractionsV8 {
+    pub v7: StackInteractionsV7,
+    /// The proposal emits the two transformed singleton images in cursor/slot
+    /// order and the archive. The host derives original stack remainders and
+    /// any paid deliveries; the callback cannot supply extra items.
+    pub register_archive_split_binding:
+        unsafe extern "C" fn(Reg, Str, Str, u64, InventoryArchiveClickFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV8, v7) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV8, register_archive_split_binding)
+            == size_of::<StackInteractionsV7>()
+    );
+};
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);
