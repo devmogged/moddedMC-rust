@@ -14,6 +14,11 @@ cmd execute if loaded 1036 151 1033 if loaded 1060 151 1033
 expect ^Test passed$
 cmd fill 1025 150 1025 1065 150 1046 minecraft:stone
 cmd fill 1025 151 1025 1065 158 1046 minecraft:air
+# Contain real Husk knockback so the player cannot fall out of the test.
+cmd fill 1025 151 1025 1025 154 1046 minecraft:stone
+cmd fill 1065 151 1025 1065 154 1046 minecraft:stone
+cmd fill 1025 151 1025 1065 154 1025 minecraft:stone
+cmd fill 1025 151 1046 1065 154 1046 minecraft:stone
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode spectator TestClient
@@ -36,6 +41,7 @@ cmd execute if data entity @e[tag=stock_notor_scan,limit=1] data."alexscaves:not
 expect ^Test passed$
 cmd gamemode survival TestClient
 cmd attribute TestClient minecraft:max_health base set 100
+cmd attribute TestClient minecraft:knockback_resistance base set 1
 cmd effect give TestClient minecraft:instant_health 1 5 true
 cmd effect give TestClient minecraft:resistance 70 1 true
 tick 8
