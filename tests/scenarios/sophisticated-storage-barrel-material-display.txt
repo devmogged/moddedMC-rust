@@ -32,5 +32,18 @@ wait 0.5
 bot place 1030 100 1028 up
 await-cmd 10 ^Test passed$ && execute if data block 1030 101 1028 {"sophisticatedstorage:barrel_materials":{top_inner_trim:"minecraft:stone",top_trim:"minecraft:bricks",all_but_trim:"minecraft:bricks"}} unless data entity Artisan Inventory[{Slot:0b}]
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1030.5,y=101.5,z=1028.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"sophisticatedstorage:moddedmc/parts/barrel/materials"}}}]
+cmd forceload remove all
+bot quit
+stop
+
+# Approach the saved physical barrel naturally, without a forced ticket.
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart Artisan
+await 20 joined as Artisan
+cmd tp Artisan 1030.5 101 1025.5 0 24
+await 10 teleported to .*1030\.5
+await-cmd 15 ^Test passed$ && execute if loaded 1030 101 1028
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1030.5,y=101.5,z=1028.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"sophisticatedstorage:moddedmc/parts/barrel/materials"}}}]
 bot quit
 stop
