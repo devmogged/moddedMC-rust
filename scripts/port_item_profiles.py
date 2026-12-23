@@ -449,6 +449,87 @@ def literal_armor_array(code):
     return tuple(values), code[2 + count * stride:]
 
 
+class ArmorDefaults(NamedTuple):
+    defense: tuple[int, ...]
+    durability: tuple[int, ...] | None
+    enchantability: int
+    toughness: float
+    knockback: float
+
+
+def armor_number(operand, opcode, ceiling):
+    if len(operand) != 2 or operand[0] != opcode:
+        raise ValueError("review computed armor property")
+    value = float(operand[1]) if opcode == "FLOAT" else int(operand[1])
+    if not 0 <= value <= ceiling:
+        raise ValueError("unrepresentable armor property")
+    return value
+
+
+def legacy_armor_defaults(methods, owner, field, klass):
+    """Follow a literal material through 1.20 armor getter slots, not array adjacency."""
+    alloc = field_initializer(methods, (owner, field, f"L{klass};"))
+    if (not alloc or len(alloc) < 9 or alloc[:2] != [("NEW", klass), ("DUP",)]
+            or alloc[2][0] != "STRING" or alloc[-1][:3] != ("INVOKESPECIAL", klass, "<init>")):
+        raise ValueError("review original armor material constructor: " + field)
+    ctor = tuple(alloc[-1][1:])
+    params = java_parameters(ctor[2])
+    prefix = ["Ljava/lang/String;", "I", "[I", "I", "Lnet/minecraft/sounds/SoundEvent;", "F"]
+    if params not in (prefix, [*prefix, "F"]):
+        raise ValueError("review legacy armor material signature: " + field)
+    defense, args = literal_armor_array(alloc[4:-1])
+    if len(defense) != 4 or len(args) != len(params) - 3 or args[1][0] != "GETSTATIC":
+        raise ValueError("invalid released armor material operands: " + field)
+    enchantment = armor_number(args[0], "INT", 255)
+    toughness = armor_number(args[2], "FLOAT", 64)
+    knockback = armor_number(args[3], "FLOAT", 16) if len(args) == 4 else 0.0
+    multiplier = armor_number(alloc[3], "INT", 65535)
+    armor_type = "net/minecraft/world/item/ArmorItem$Type"
+    slot = f"(L{armor_type};)I"
+    ordinal = ("INVOKEVIRTUAL", armor_type, "ordinal", "()I")
+    durability = methods.get((klass, "m_266425_", slot), [])
+    protection = methods.get((klass, "m_7366_", slot), [])
+    if (len(durability) != 9 or durability[0] != ("INSTANCE",)
+            or durability[1][:2] != ("GETSTATIC", klass) or durability[1][-1] != "[I"
+            or durability[2:6] != [load(1), ordinal, ("IALOAD",), load(0)]
+            or durability[6][:2] != ("GETFIELD", klass) or durability[6][-1] != "I"
+            or durability[7:] != [("IMUL",), ("IRETURN",)]
+            or len(protection) != 7 or protection[:2] != [("INSTANCE",), load(0)]
+            or protection[2][:2] != ("GETFIELD", klass) or protection[2][-1] != "[I"
+            or protection[3:] != [load(1), ordinal, ("IALOAD",), ("IRETURN",)]):
+        raise ValueError("review actual legacy armor slot lookups: " + field)
+    durability_unit, rest = literal_armor_array(field_initializer(methods, durability[1][1:]) or [])
+    if rest or len(durability_unit) != 4 or any(not 1 <= unit * multiplier <= 65535 for unit in durability_unit):
+        raise ValueError("review released slot durability: " + field)
+    scalar = []
+    for method, kind in [("m_6646_", "I"), ("m_6651_", "F"), ("m_6649_", "F")]:
+        body = methods.get((klass, method, "()" + kind), [])
+        if (len(body) != 4 or body[:2] != [("INSTANCE",), load(0)]
+                or body[2][:2] != ("GETFIELD", klass) or body[2][-1] != kind
+                or body[3] != (kind + "RETURN",)):
+            raise ValueError("review released armor getter: " + method)
+        scalar.append(body[2][1:])
+    for member, expected in zip((durability[6][1:], protection[2][1:], *scalar[:2]), (2, 3, 4, 6), strict=True):
+        if constructor_field_input(methods, ctor, member) != expected:
+            raise ValueError("released armor constructor changes an operand: " + field)
+    if len(args) == 4:
+        # Permit a zero pre-write only before the one final literal parameter assignment.
+        zeros = [[load(0), ("FLOAT", "0.0"), ("PUTFIELD", *scalar[2])],
+                 [load(0), ("FLOAT", "-0.0"), ("PUTFIELD", *scalar[2])]]
+        finish = [load(0), load(7), ("PUTFIELD", *scalar[2]), ("RETURN",)]
+        body = methods.get(ctor, [])
+        earlier = [i for i, op in enumerate(body[:-4]) if op == finish[2]]
+        if body[-4:] != finish or any(body[i-2:i+1] not in zeros for i in earlier):
+            raise ValueError("review released knockback operand: " + field)
+    else:
+        body = methods.get(ctor, [])
+        stores = [i for i, op in enumerate(body) if op == ("PUTFIELD", *scalar[2])]
+        if not stores or any(body[i-2:i] != [load(0), ("FLOAT", "0.0")] for i in stores):
+            raise ValueError("unreadable legacy armor knockback default: " + field)
+    return ArmorDefaults(defense, tuple(unit * multiplier for unit in durability_unit),
+                         enchantment, toughness, knockback)
+
+
 def armor_enchantability(methods, owner, namespace, field):
     """Bind the integer fed to ArmorMaterial, not an array or nearby coefficient."""
     material = "net/minecraft/world/item/ArmorMaterial"
