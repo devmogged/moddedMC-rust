@@ -11408,6 +11408,37 @@ pub struct PlayerBlockMiningV1 {
     pub observe: unsafe extern "C" fn(Reg, PlayerBlockMinedObserver) -> i32,
 }
 
+pub const ACTOR_TOOL_MINING: &str = "moddedmc:actor_tool_mining";
+
+/// Native loaded block and the selected remote tool's speed under the owner's effects.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct ActorToolMiningView {
+    pub state: u32,
+    pub hardness: f32,
+    pub speed: f32,
+    pub sound_volume: f32,
+    pub sound_pitch: f32,
+}
+
+/// Inspect and settle the exact stack of an active player's world-bound ability.
+#[repr(C)]
+pub struct ActorToolMiningV1 {
+    pub size: usize,
+    /// Inspect an animation step without consuming the tool or initializing a chunk.
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        EntityRef,
+        Pos,
+        Str,
+        *mut ActorToolMiningView,
+    ) -> bool,
+    /// Complete a mod-admitted dig against the same block state, with native player
+    /// permission and loot. Returns the actual worn tool, or empty if it broke.
+    pub mine: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, Str, Sink) -> bool,
+}
+
 #[test]
 fn player_block_mining_v1_layout() {
     assert_eq!(std::mem::offset_of!(PlayerBlockMiningV1, size), 0);

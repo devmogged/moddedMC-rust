@@ -784,6 +784,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::content::PLAYER_BLOCK_PLACEMENTS).cast()
         }
         (abi::PLAYER_BLOCK_MINING, 1) => ptr::from_ref(&crate::content::PLAYER_BLOCK_MINING).cast(),
+        (abi::ACTOR_TOOL_MINING, 1) => ptr::from_ref(&crate::actor_tool_mining::TABLE).cast(),
         (abi::PLAYER_ACTIONS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_actions::PLAYER_ACTIONS).cast()
