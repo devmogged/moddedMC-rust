@@ -1,5 +1,6 @@
 //! Storage item clicks can start, target or enroll a carried shared-bank member.
 use super::*;
+use moddedmc_api::crafting;
 use moddedmc_api::stack_interactions::{
     self, ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction,
     ArchivePress, ArchiveSplitBindingDecision, SplitArchiveBinding, SplitArchiveDecision,
@@ -45,6 +46,16 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
             )?;
         }
     }
+    if let Ok(sdk) = crafting::require()
+        && sdk.require_paid_recipe().is_ok()
+    {
+        let routes: Vec<_> = STORAGE
+            .iter()
+            .filter(|storage| compatibility(storage).is_some())
+            .map(|storage| (ENDPOINT_RECIPE, storage.id, key))
+            .collect();
+        sdk.register_paid_recipes(reg, &routes, craft_preview, craft_take)?;
+    }
     if stack_interactions::archive_commit_available() {
         stack_interactions::on_archive_committed::<CarriedItem>(reg, key)?;
     }
@@ -54,6 +65,64 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
         }
     }
     Ok(())
+}
+
+const ENDPOINT_RECIPE: &str = "sophisticatedcore:ender_linker_endpoint";
+
+fn craft_inputs(grid: &[&[u8]]) -> Option<(usize, Compound, Linker, Vec<u8>)> {
+    let [(ai, a), (bi, b)] = crafting::exact_pair(grid)?;
+    let (a, b) = (decode_stack(a)?, decode_stack(b)?);
+    let (slot, mut key, shell) = if filters::item_id(&a)? == ITEM {
+        (bi, a, b)
+    } else {
+        (ai, b, a)
+    };
+    let kind = linker(&key)?;
+    count(&key)?;
+    key.insert("count".into(), Value::Int(1));
+    let id = filters::item_id(&shell)?;
+    compatibility(STORAGE.iter().find(|storage| storage.id == id)?)?;
+    let units = count(&shell)?;
+    if units > 1 {
+        let portable = filters::compound(&shell, "components")
+            .and_then(|parts| filters::compound(parts, "minecraft:custom_data"))
+            .and_then(|custom| custom.get(PORTABLE));
+        if portable.is_some_and(|shell| {
+            !matches!(shell, Value::Compound(shell) if !is_marked(shell) && body_is_empty(shell))
+        }) {
+            return None;
+        }
+    }
+    Some((slot, key, kind, counted(&shell, 1)?))
+}
+
+fn craft_preview(input: &crafting::NativeRecipe<'_>) -> Option<crafting::Finished> {
+    let (_, key, kind, shell) = craft_inputs(&input.grid)?;
+    Some(crafting::Finished {
+        result: if matches!(kind, Linker::Blank) {
+            counted(&key, 1)?
+        } else {
+            shell
+        },
+        remainders: Vec::new(),
+    })
+}
+
+fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCraftingResult> {
+    let (slot, key, kind, shell) = craft_inputs(&input.grid)?;
+    let (bound, paid, archive) = enroll(&shell, &key, input.archive, kind)?;
+    let finished = match kind {
+        Linker::Blank => crafting::Finished {
+            result: paid,
+            remainders: vec![(slot, bound)],
+        },
+        Linker::Bank(_) if paid.is_empty() => crafting::Finished {
+            result: bound,
+            remainders: Vec::new(),
+        },
+        _ => return None,
+    };
+    Some(crafting::PaidCraftingResult { finished, archive })
 }
 
 struct CarriedItem;

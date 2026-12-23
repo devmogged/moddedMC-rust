@@ -300,6 +300,7 @@ pub struct Staging<'a> {
     living_fall: Option<abi::LivingFallFn>,
     dragon_drops: Vec<dragon_fight_drops::DropRule>,
     native_crafting: Vec<crafting::NativeRegistration>,
+    paid_crafting: Vec<crafting::PaidRegistration>,
     custom_effects: Vec<custom_effects::Registration>,
     brewing: brewing::Registration,
     trade_compost: trade_compost::Registration,
@@ -914,6 +915,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         living_fall,
         dragon_drops,
         native_crafting,
+        paid_crafting,
         custom_effects,
         brewing,
         trade_compost,
@@ -1003,6 +1005,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             living_fall: None,
             dragon_drops: Vec::new(),
             native_crafting: Vec::new(),
+            paid_crafting: Vec::new(),
             custom_effects: Vec::new(),
             brewing: brewing::Registration::default(),
             trade_compost: trade_compost::Registration::default(),
@@ -1087,6 +1090,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.living_fall,
             staging.dragon_drops,
             staging.native_crafting,
+            staging.paid_crafting,
             staging.custom_effects,
             staging.brewing,
             staging.trade_compost,
@@ -1210,6 +1214,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     mob_ai::register_living_fall(living_fall);
     dragon_fight_drops::commit(dragon_drops);
     crafting::register_native_serializers(native_crafting);
+    crafting::register_paid_recipes(module.id, paid_crafting);
     custom_effects::commit(custom_effects);
     brewing::commit(brewing);
     trade_compost::commit(trade_compost);

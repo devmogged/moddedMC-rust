@@ -625,6 +625,149 @@ fn complete_archive(outcome: TransferOutcome) -> Option<()> {
     }
 }
 
+pub struct PaidCraftDecision {
+    pub key: String,
+    pub before: Option<Vec<u8>>,
+    pub after: Vec<u8>,
+    pub output: ItemStack,
+    pub remainders: Vec<Option<ItemStack>>,
+    pub shift: bool,
+}
+
+pub fn commit_paid_craft(
+    storage: &pumpkin_core::data::player_server::ServerPlayerData,
+    world: &World,
+    player: &Player,
+    save: &MenuSave<'_>,
+    cursor: &mut ItemStack,
+    grid: &mut [ItemStack],
+    craft: PaidCraftDecision,
+) -> Option<Vec<Edit>> {
+    let id = player.gameprofile.id;
+    let before = Image::from_nbt(id, &save.nbt)?;
+    let actual = grid.iter().filter(|stack| !stack.is_empty());
+    if before.paid_grid.len() != actual.clone().count()
+        || !before
+            .paid_grid
+            .iter()
+            .zip(actual)
+            .all(|(saved, live)| same(saved, live))
+        || !same(&before.cursor, cursor)
+        || craft.remainders.len() != grid.len()
+    {
+        return None;
+    }
+    let (next_grid, extra) = paid_craft_grid(grid, craft.remainders)?;
+    let mut after = before.clone();
+    let mut edits = Vec::new();
+    if craft.shift {
+        // A batch that cannot accept its actual result buys nothing.
+        let output = give_batch(&after, [&craft.output], |_, _| None)?;
+        apply_archive_slot_edits(&mut after, &output)?;
+        edits.extend(output);
+    } else {
+        after.cursor = native_cursor_credit(cursor, &craft.output)?;
+    }
+    let mut publications = Vec::new();
+    let returns = give_batch(&after, &extra, |stack, count| {
+        publications.push(player_drop(world, player, stack.copy_with_count(count))?);
+        Some(())
+    })?;
+    apply_archive_slot_edits(&mut after, &returns)?;
+    for update in returns {
+        if let Some(edit) = edits.iter_mut().find(|edit| edit.slot == update.slot) {
+            edit.replacement = update.replacement;
+        } else {
+            edits.push(update);
+        }
+    }
+    after.paid_grid = next_grid
+        .iter()
+        .filter(|stack| !stack.is_empty())
+        .cloned()
+        .collect();
+    after.revision = before.revision.checked_add(1)?;
+    let mut nbt = save.nbt.clone();
+    after.write_nbt(&mut nbt)?;
+    let marker = menu_checkpoint::metadata(&nbt)?;
+    let before_bytes = before.encode()?;
+    let mut transfer = Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            TransferEdit {
+                target: Target::Archive(craft.key),
+                before: craft.before,
+                after: Some(craft.after),
+            },
+            TransferEdit {
+                target: Target::Player(id),
+                before: Some(before_bytes.clone()),
+                after: Some(after.encode()?),
+            },
+        ],
+    };
+    transfer.edits.extend(publications);
+    let prepared = prepare(player.inventory(), &edits)?;
+    if !prepared.matches_image(&before) {
+        return None;
+    }
+    let persisted = storage
+        .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+        .ok()?;
+    if Image::from_nbt(id, &persisted)?.encode()? != before_bytes {
+        return None;
+    }
+    let server = world.server.upgrade()?;
+    complete_archive(commit_with_publications(
+        &saved_data::world_save_path(world),
+        &transfer,
+        world,
+        &server,
+        &mut menu_checkpoint::transfer::player::PlayerStorage(storage),
+    ))?;
+    // After durable acceptance all exact, still-fenced native images publish.
+    player.menu_checkpoint.store(marker);
+    prepared.commit(&edits);
+    *cursor = after.cursor;
+    grid.clone_from_slice(&next_grid);
+    Some(edits)
+}
+
+fn paid_craft_grid(
+    grid: &[ItemStack],
+    remainders: Vec<Option<ItemStack>>,
+) -> Option<(Vec<ItemStack>, Vec<ItemStack>)> {
+    let mut next_grid = grid.to_vec();
+    let mut extra = Vec::new();
+    for ((old, new), remainder) in grid.iter().zip(&mut next_grid).zip(remainders) {
+        if old.is_empty() {
+            if remainder.is_some() {
+                return None;
+            }
+            continue;
+        }
+        *new = if old.item_count == 1 {
+            ItemStack::EMPTY.clone()
+        } else {
+            old.copy_with_count(old.item_count.checked_sub(1)?)
+        };
+        if let Some(remainder) = remainder {
+            if new.is_empty() {
+                *new = remainder;
+            } else if let Some(joined) = native_cursor_credit(new, &remainder) {
+                *new = joined;
+            } else {
+                extra.push(remainder);
+            }
+        }
+    }
+    Some((next_grid, extra))
+}
+
+pub fn finish_paid_craft(player: &Player, edits: Vec<Edit>) {
+    sync_slot_edits(player, edits);
+}
+
 /// A death claim retires all native inventory slots (including vanishing
 /// stacks), but preserves the cursor and selected slot. The archive record
 /// and this player image share a single durable transfer decision.
@@ -663,6 +806,7 @@ pub fn death_claim_transfer(
         selected: before.selected,
         slots: vec![ItemStack::EMPTY.clone(); 41],
         cursor: before.cursor.clone(),
+        paid_grid: before.paid_grid.clone(),
     };
     let mut transfer = Transfer {
         id: Uuid::new_v4(),
@@ -3714,6 +3858,7 @@ fn ordinary_exchange_debits_before_insertion_and_preserves_exact_preimages()
         selected: 5,
         slots: vec![ItemStack::new(64, &Item::STONE); 41],
         cursor: ItemStack::EMPTY.clone(),
+        paid_grid: Vec::new(),
     };
     image.slots[5] = bottle.clone();
     assert!(plan_ordinary_hand_exchange(&mut image, 4, &bottle, &output, false).is_none());
@@ -5033,6 +5178,7 @@ fn plan_player_bucket(
                 selected: image.selected,
                 slots: image.slots.clone(),
                 cursor: image.cursor.clone(),
+                paid_grid: image.paid_grid.clone(),
             };
             let (edits, remaining) =
                 plan_ordinary_hand_exchange(&mut trial, slot, expected, output, false)?;
@@ -8255,6 +8401,7 @@ mod contact_tests {
             revision: 11,
             cursor: stack(3),
             slots: vec![ItemStack::EMPTY.clone(); 41],
+            paid_grid: Vec::new(),
         };
         image.slots[1] = stack(5);
         let slots = [Edit::new(1, stack(5), stack(4))];
@@ -8292,6 +8439,7 @@ mod contact_tests {
             revision: 0,
             cursor: ItemStack::EMPTY.clone(),
             slots: vec![ItemStack::new(64, &Item::PAPER); 41],
+            paid_grid: Vec::new(),
         };
         image.slots[1] = stack(61);
         image.slots[PlayerInventory::OFF_HAND_SLOT] = stack(63);
@@ -8326,6 +8474,7 @@ mod contact_tests {
             revision: 0,
             cursor: ItemStack::EMPTY.clone(),
             slots: vec![stack(1); 41],
+            paid_grid: Vec::new(),
         };
         image.slots[1] = plain(2);
         image.slots[offhand] = plain(1);
@@ -8372,6 +8521,7 @@ mod contact_tests {
             revision: 0,
             cursor: ItemStack::EMPTY.clone(),
             slots: vec![stack(1); 41],
+            paid_grid: Vec::new(),
         };
         assert!(plan_linked_bucket_result(&image, &filled, true, false).is_none());
         let (edits, cursor) = plan_linked_bucket_result(&image, &filled, false, false).unwrap();

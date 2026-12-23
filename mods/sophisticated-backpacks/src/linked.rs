@@ -81,6 +81,72 @@ pub(super) fn clear_craft(recipe: &crafting::NativeRecipe<'_>) -> Option<craftin
     })
 }
 
+const ENDPOINT_RECIPE: &str = "sophisticatedcore:ender_linker_endpoint";
+
+pub(super) fn register_paid_craft(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    let sdk = crafting::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    if sdk.require_paid_recipe().is_err() {
+        return Ok(());
+    }
+    let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+    let ids = TIERS.map(|(id, ..)| format!("{NS}{id}"));
+    let routes = ids.each_ref().map(|id| (ENDPOINT_RECIPE, id.as_str(), key));
+    sdk.register_paid_recipes(registry, &routes, craft_preview, craft_take)
+}
+
+fn craft_inputs<'a>(grid: &[&'a [u8]]) -> Option<(usize, Vec<u8>, Linker, &'a [u8])> {
+    let [(ai, a), (bi, b)] = crafting::exact_pair(grid)?;
+    let (carrier_slot, raw_key, bag) = if held_single(a)
+        .is_some_and(|(_, unit)| single_item_id(&unit).as_deref() == Some(LINKER))
+    {
+        (bi, a, b)
+    } else {
+        (ai, b, a)
+    };
+    let (_, key) = held_single(raw_key)?;
+    let kind = linker(&key)?;
+    if kind == Linker::PlacedStorage || !mob_backpacks::plain_for_stash(bag) {
+        return None;
+    }
+    carrier(bag)?;
+    Some((carrier_slot, key, kind, bag))
+}
+
+fn craft_preview(input: &crafting::NativeRecipe<'_>) -> Option<crafting::Finished> {
+    let (_, key, kind, bag) = craft_inputs(&input.grid)?;
+    Some(crafting::Finished {
+        result: if kind == Linker::Blank {
+            key
+        } else {
+            bag.to_vec()
+        },
+        remainders: Vec::new(),
+    })
+}
+
+fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCraftingResult> {
+    let (slot, key, kind, bag) = craft_inputs(&input.grid)?;
+    let mut store = opened_archive(input.archive)?;
+    let (id, bound) = paid_carrier(&mut store, bag)?;
+    let paid = store.enroll(id, input.player, &key, None).ok()?;
+    store.transfer_revision = store.transfer_revision.checked_add(1)?;
+    let finished = match kind {
+        Linker::Blank => crafting::Finished {
+            result: paid?,
+            remainders: vec![(slot, bound)],
+        },
+        Linker::Target(_) if paid.is_none() => crafting::Finished {
+            result: bound,
+            remainders: Vec::new(),
+        },
+        _ => return None,
+    };
+    Some(crafting::PaidCraftingResult {
+        finished,
+        archive: store.encode()?,
+    })
+}
+
 fn held_single(raw: &[u8]) -> Option<(u32, Vec<u8>)> {
     let count = transfers::amount(raw)?;
     (1..=LINKER_MAX_COUNT)
