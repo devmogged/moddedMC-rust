@@ -1905,13 +1905,6 @@ impl ContainerItemPlans {
         slot: u32,
         amount: u8,
     ) -> Option<ExtractedItem> {
-        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, raw: abi::Str) {
-            // SAFETY: the sink context and bytes live until the synchronous call returns.
-            let fields = unsafe { &mut *ctx.cast::<[Option<Vec<u8>>; 2]>() };
-            if let Some(field) = fields.get_mut(key as usize) {
-                *field = Some(unsafe { raw.bytes() }.to_vec());
-            }
-        }
         let mut fields: [Option<Vec<u8>>; 2] = [None, None];
         // SAFETY: descriptors and sink are borrowed synchronously.
         if !unsafe {
@@ -1925,7 +1918,183 @@ impl ContainerItemPlans {
                 abi::Str::new(&expected.nbt),
                 abi::Sink {
                     ctx: (&raw mut fields).cast(),
+                    put: collect_planned_extract,
+                },
+            )
+        } {
+            return None;
+        }
+        let [entity, stack] = fields;
+        Some(ExtractedItem {
+            entity: entity?,
+            stack: stack?,
+        })
+    }
+}
+
+unsafe extern "C" fn collect_planned_extract(ctx: *mut std::ffi::c_void, key: u64, raw: abi::Str) {
+    // SAFETY: the sink context and bytes live until the synchronous call returns.
+    let fields = unsafe { &mut *ctx.cast::<[Option<Vec<u8>>; 2]>() };
+    if let Some(field) = fields.get_mut(key as usize) {
+        *field = Some(unsafe { raw.bytes() }.to_vec());
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct SnapshotItemPlans(&'static abi::ContainerItemPlansV2);
+
+/// Pure read/quotes for a different opted-in provider in a loaded dimension of
+/// this save. The host requires a serial content callback; no provider live
+/// callback is entered outside its own world tick.
+pub fn require_snapshot_item_plans() -> Result<SnapshotItemPlans, InterfaceUnavailable> {
+    // SAFETY: v2 appends all snapshot operations to the stable v1 table.
+    unsafe { crate::require_interface(abi::CONTAINER_ITEM_PLANS, 2) }.map(SnapshotItemPlans)
+}
+
+/// A physically sided registered provider and an exact live saved preimage.
+#[derive(Clone, Copy)]
+pub struct ItemSnapshotCell<'a> {
+    pub world: World<'a>,
+    pub position: Pos,
+    pub face: u8,
+    pub before: &'a crate::content::EntitySnapshot,
+}
+
+pub struct ItemSnapshotView {
+    pub slots: u32,
+    pub occupied: Vec<(u32, Vec<u8>)>,
+}
+
+pub struct ItemSnapshotQuery<'a> {
+    pub state: u32,
+    pub face: u8,
+    pub entity: &'a [u8],
+}
+
+pub type ItemSnapshotViewFn = fn(ItemSnapshotQuery<'_>, &mut dyn FnMut(u32, &[u8])) -> Option<u32>;
+static SNAPSHOT_ITEM_VIEW: std::sync::OnceLock<ItemSnapshotViewFn> = std::sync::OnceLock::new();
+
+unsafe extern "C" fn snapshot_item_view(
+    state: u32,
+    face: u8,
+    entity: abi::Str,
+    out: abi::Sink,
+) -> i32 {
+    let Some(view) = SNAPSHOT_ITEM_VIEW.get() else {
+        return -1;
+    };
+    let query = ItemSnapshotQuery {
+        state,
+        face,
+        // SAFETY: the native host lends the exact bounded entity for this callback.
+        entity: unsafe { entity.bytes() },
+    };
+    view(query, &mut |slot, stack| {
+        // SAFETY: the stack and native sink are borrowed synchronously.
+        unsafe { (out.put)(out.ctx, u64::from(slot), abi::Str::new(stack)) };
+    })
+    .and_then(|count| i32::try_from(count).ok())
+    .unwrap_or(-1)
+}
+
+impl SnapshotItemPlans {
+    /// Opt a provider's existing pure Insert/Extract plans into snapshot use.
+    /// The view receives no live world, may decline unsupported inventory
+    /// shapes and must agree with both plans for the supplied physical side.
+    pub fn register_view(
+        self,
+        registry: &mut crate::Registry<'_>,
+        blocks: &[&str],
+        view: ItemSnapshotViewFn,
+    ) -> Result<(), crate::RegistrationError> {
+        SNAPSHOT_ITEM_VIEW
+            .set(view)
+            .map_err(|_| crate::RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the registration and block id are borrowed for the call.
+            crate::RegistrationError::from_code(unsafe {
+                (self.0.register_snapshot_view)(
+                    registry.reg,
+                    abi::Str::from(*block),
+                    snapshot_item_view,
+                )
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Read the exact provider's sided occupied rows without mutating its cell.
+    pub fn view(self, cell: ItemSnapshotCell<'_>) -> Option<ItemSnapshotView> {
+        unsafe extern "C" fn collect(ctx: *mut std::ffi::c_void, key: u64, raw: abi::Str) {
+            // SAFETY: the host validates key and bytes and borrows the collector for this call.
+            let rows = unsafe { &mut *ctx.cast::<Vec<(u32, Vec<u8>)>>() };
+            rows.push((key as u32, unsafe { raw.bytes() }.to_vec()));
+        }
+        let mut occupied = Vec::new();
+        // SAFETY: the exact cell and synchronous collection sink are borrowed.
+        let count = unsafe {
+            (self.0.view_snapshot)(
+                cell.world.raw(),
+                cell.position,
+                cell.face,
+                cell.before.state,
+                cell.before.incarnation,
+                abi::Str::new(&cell.before.nbt),
+                abi::Sink {
+                    ctx: (&raw mut occupied).cast(),
                     put: collect,
+                },
+            )
+        };
+        Some(ItemSnapshotView {
+            slots: u32::try_from(count).ok()?,
+            occupied,
+        })
+    }
+
+    /// Quote an entire native-sized offer. Callers settle the returned image
+    /// with the exact paying source; a quote alone moves nothing.
+    pub fn insert(self, cell: ItemSnapshotCell<'_>, stack: &[u8]) -> Option<Vec<u8>> {
+        let mut result = Vec::new();
+        // SAFETY: the cell, stack and synchronous collection sink are borrowed.
+        unsafe {
+            (self.0.insert_snapshot)(
+                cell.world.raw(),
+                cell.position,
+                cell.face,
+                cell.before.state,
+                cell.before.incarnation,
+                abi::Str::new(&cell.before.nbt),
+                abi::Str::new(stack),
+                crate::content::sink(&mut result),
+            )
+        }
+        .then_some(result)
+    }
+
+    /// Quote the actual item paid by one exact sided slot, at most `amount`.
+    /// Callers journal this replacement and the matching receiver together.
+    pub fn extract(
+        self,
+        cell: ItemSnapshotCell<'_>,
+        slot: u32,
+        amount: u8,
+    ) -> Option<ExtractedItem> {
+        let mut fields: [Option<Vec<u8>>; 2] = [None, None];
+        // SAFETY: the exact cell and the result storage are borrowed synchronously.
+        if !unsafe {
+            (self.0.extract_snapshot)(
+                cell.world.raw(),
+                cell.position,
+                cell.face,
+                cell.before.state,
+                cell.before.incarnation,
+                slot,
+                amount,
+                abi::Str::new(&cell.before.nbt),
+                abi::Sink {
+                    ctx: (&raw mut fields).cast(),
+                    put: collect_planned_extract,
                 },
             )
         } {

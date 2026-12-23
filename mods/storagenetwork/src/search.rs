@@ -24,8 +24,14 @@ impl Page {
         net: &Network,
         sorting: Listing,
         capacity: usize,
+        terminal: bool,
     ) -> Option<(Arc<[Request]>, usize)> {
-        let entries = inventory::linked_list(&live(api, world), net)?;
+        let store = live(api, world);
+        let entries = if terminal {
+            inventory::terminal_list(&store, net)
+        } else {
+            inventory::linked_list(&store, net)
+        }?;
         let all = stack::aggregate(
             entries
                 .into_iter()

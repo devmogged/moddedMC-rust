@@ -175,16 +175,7 @@ pub(crate) fn inside(state: u32, entity: Entity<'_>) -> bool {
 }
 
 fn frost_walker(boots: &[u8]) -> bool {
-    let Ok(nbt) = fastnbt::from_bytes::<Nbt>(boots) else {
-        return false;
-    };
-    let Some(Value::Compound(components)) = nbt.get("components") else {
-        return false;
-    };
-    let Some(Value::Compound(levels)) = components.get("minecraft:enchantments") else {
-        return false;
-    };
-    matches!(levels.get("minecraft:frost_walker"), Some(Value::Int(level)) if *level > 0)
+    crate::weapon_enchantments::level_in_archive(boots, "minecraft:frost_walker") > 0
 }
 
 fn schedule(world: World<'_>, f: impl FnOnce(&mut Pending)) {

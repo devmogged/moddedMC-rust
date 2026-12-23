@@ -45,9 +45,8 @@ pub fn single(input: &Compound) -> Option<ResultStack> {
     let Some(Value::Compound(components)) = item.get_mut("components") else {
         return None;
     };
-    let Some(Value::Compound(enchants)) = components.get(key) else {
-        return None;
-    };
+    use moddedmc_processing_results::enchantment_levels::{Format, Levels};
+    let enchants = Levels::read(components.get(key)?, Format::Native)?.positive_native(i32::MAX)?;
     if enchants.is_empty() {
         return None;
     }
@@ -58,9 +57,6 @@ pub fn single(input: &Compound) -> Option<ResultStack> {
         let Value::Int(level) = value else {
             return None;
         };
-        if *level <= 0 {
-            return None;
-        }
         let entry = crate::effective_enchantments::get(&registry, id)?;
         if entry.curse() {
             curses.insert(id.clone(), value.clone());

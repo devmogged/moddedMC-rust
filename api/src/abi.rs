@@ -5622,6 +5622,22 @@ pub struct ContainerItemPlansV1 {
     pub extract: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u32, u8, Str, Sink) -> bool,
 }
 
+/// Pure sided sparse view of a single, saved provider cell. No world or mod
+/// callback state is supplied. Return its logical slot count and emit occupied
+/// stacks keyed by slot, or return -1 for an unsupported image.
+pub type ContainerSnapshotViewFn = unsafe extern "C" fn(u32, u8, Str, Sink) -> i32;
+
+/// Append-only pure sided snapshots and quotes for an opted-in provider.
+#[repr(C)]
+pub struct ContainerItemPlansV2 {
+    pub base: ContainerItemPlansV1,
+    pub register_snapshot_view: unsafe extern "C" fn(Reg, Str, ContainerSnapshotViewFn) -> i32,
+    pub view_snapshot: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str, Sink) -> i32,
+    pub insert_snapshot: unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, Str, Str, Sink) -> bool,
+    pub extract_snapshot:
+        unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, u32, u8, Str, Sink) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(JournaledContainerExtractV1, size) == 0);
     assert!(std::mem::offset_of!(JournaledContainerExtractV1, register) == size_of::<usize>());
