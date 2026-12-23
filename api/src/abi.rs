@@ -13480,6 +13480,25 @@ pub struct NativeScreenSearchV4 {
     pub enable_catalogue_preview: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
 }
 
+/// Authentic live managed context, not a client-supplied position or owner.
+pub type NativeScreenPhysicalSearchFn = unsafe extern "C" fn(WorldRef, PlayerRef, Str, Str);
+
+/// V5 searches existing physical cargo slots without replacing the current screen.
+#[repr(C)]
+pub struct NativeScreenSearchV5 {
+    pub v4: NativeScreenSearchV4,
+    /// Nonzero mask of searchable physical slots, followed by the UTF-16 input limit.
+    pub attach_physical: unsafe extern "C" fn(
+        PlayerRef,
+        u64,
+        u64,
+        u64,
+        u16,
+        Str,
+        NativeScreenPhysicalSearchFn,
+    ) -> bool,
+}
+
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
 pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);
 

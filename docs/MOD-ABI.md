@@ -285,7 +285,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
-| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
+| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
