@@ -6,6 +6,7 @@
   "entity.foxhound.pant": {"subtitle": "quark.subtitles.foxhound_ambient", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.pant"}]},
   "entity.foxhound.shake": {"subtitle": "quark.subtitles.foxhound_shake", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.shake"}]},
   "entity.foxhound.whine": {"subtitle": "quark.subtitles.foxhound_ambient", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.whine"}]},
+  "entity.parrot.egg": {"subtitle": "quark.subtitles.parrot_egg", "sounds": ["minecraft:mob/chicken/plop"]},
   "entity.shiba.ambient": {"subtitle": "quark.subtitles.shiba_ambient", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.ambient"}]},
   "entity.shiba.death": {"subtitle": "quark.subtitles.shiba_dead", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.death"}]},
   "entity.shiba.hurt": {"subtitle": "quark.subtitles.shiba_hurt", "sounds": [{"type": "event", "name": "minecraft:entity.wolf.hurt"}]},

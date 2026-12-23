@@ -1916,6 +1916,40 @@ pub struct ContentBlockDefinition {
 
 pub type WorldRef = *const c_void;
 
+pub const NATIVE_MOB_LIFECYCLE: &str = "moddedmc:native_mob_lifecycle";
+
+/// The native variant component and its exact released identifier.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct NativeMobAppearance {
+    pub component: Str,
+    pub variant: Str,
+}
+
+/// Position, facing and explicit initial growth for one native hatch.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct NativeMobHatch {
+    pub position: Vec3,
+    pub yaw: f32,
+    pub age: i32,
+    pub appearance: NativeMobAppearance,
+}
+
+pub type NativeMobTickFn = unsafe extern "C" fn(WorldRef, EntityRef);
+
+/// Loaded vanilla mob observation and pre-publication initialization.
+#[repr(C)]
+pub struct NativeMobLifecycleV1 {
+    pub size: usize,
+    pub on_tick: unsafe extern "C" fn(Reg, Str, NativeMobTickFn) -> i32,
+    pub hatch: unsafe extern "C" fn(WorldRef, Str, *const NativeMobHatch) -> i32,
+    pub variant: unsafe extern "C" fn(EntityRef, Str, Sink) -> bool,
+    pub opposite_hand: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, StackRef, Sink) -> bool,
+    pub consume_opposite_hand:
+        unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, StackRef, Str) -> bool,
+}
+
 #[repr(C)]
 pub struct Placement {
     pub world: WorldRef,
@@ -6300,7 +6334,7 @@ pub const MAX_MULTI_ENTITY_CAS_PARTICIPANTS: usize = 8;
 #[repr(C)]
 pub struct MultiEntityCasV1 {
     pub size: usize,
-    /// Durably compare and replace 1–8 distinct loaded content block entities
+    /// Durably compare and replace 1â€“8 distinct loaded content block entities
     /// in one world. False means no decision committed. State and incarnation
     /// are preserved; expected and replacement are complete saved entity NBT.
     pub compare: unsafe extern "C" fn(
@@ -6328,7 +6362,7 @@ pub type MixedItemCompare = unsafe extern "C" fn(
 #[repr(C)]
 pub struct MixedItemTransferV1 {
     pub size: usize,
-    /// Commit an exact native logical slot transfer and 1–8 registered content
+    /// Commit an exact native logical slot transfer and 1â€“8 registered content
     /// entity edits in one world. Empty expected bytes mean an empty slot.
     /// The nonempty moved stack specifies the exact accepted count/components;
     /// partial acceptance is never silently substituted. False means rejected.
@@ -13588,7 +13622,7 @@ pub const BLOCK_ENTITY_PRESENTATION: &str = "moddedmc:block_entity_presentation"
 pub struct BlockEntityPresentationV1 {
     pub size: usize,
     /// Publish a public visual JSON object (up to 4096 bytes) for a live mod block entity.
-    /// The mod chooses its maximum viewing distance in blocks (1–128). Empty bytes clear it.
+    /// The mod chooses its maximum viewing distance in blocks (1â€“128). Empty bytes clear it.
     pub publish: unsafe extern "C" fn(WorldRef, Pos, u16, Str) -> bool,
 }
 

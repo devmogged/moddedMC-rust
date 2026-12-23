@@ -73,6 +73,7 @@ mod native_block_rules;
 mod native_entity;
 mod native_item_use;
 mod native_minecarts;
+mod native_mobs;
 mod pack_item_filter;
 mod pack_lock;
 mod pack_screen;
@@ -574,6 +575,7 @@ pub fn attach(server: &Arc<Server>) {
     install_commands(server);
     interfaces::watch_shutdown(server);
     content::attach_active_entity_tick_end(server);
+    native_mobs::attach(server);
     stats::attach(server);
     live_stats::attach(server);
 }

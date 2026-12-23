@@ -284,6 +284,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 | `supports_linked_fluid_provider`, `quote_linked_fluid_provider`, `exchange_linked_provider_container` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
+| [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
 | [moddedmc:native_screen_slot_style](#managed-slot-style-moddedmcnative_screen_slot_style-v1) | v1 | `attach` |
@@ -4572,6 +4573,32 @@ Both catalogs also accept `moddedmc/parts/<name>` keys for an explicit
 generated display part in that namespace. The host emits the selector only
 for a declared part with a generated item definition; these rules do not
 change any block carrier. This supports viewer-local geometry spawned by mods.
+
+## Native mob lifecycle (`moddedmc:native_mob_lifecycle` v1)
+
+`on_tick` subscribes one vanilla species per module. It observes completed
+native ticks, including isolated native ticks, without scanning a world or
+calling during a chunk load. Only a still-live native entity in the same
+world is delivered, on the serial tick with that module's usual tick scope.
+Enabled modules can store their own timer in the native entity's ordinary
+saved data. An unloaded entity does not advance this observer.
+
+`hatch` accepts a loaded destination, an exact finite position and yaw,
+optional initial juvenile age, and an admitted native string variant
+component. It applies the variant and age before the native entity is
+published and refuses an unrecognized or ineffective variant. Adult-only
+carriers can preserve and advance an explicit juvenile age without changing
+their native adult geometry or emitting the normal baby bit. `variant`
+reads the live variant from the same native component. Bind the SDK with
+`native_mobs::require()`.
+
+A synchronous living-use callback can read its opposite physical hand with
+`opposite_hand`. `consume_opposite_hand` compares the real clicked hand and
+the complete opposite-hand snapshot under the inventory fence, then consumes
+one validated unit. Creative validates the same snapshot without payment.
+A successful Survival payment consumes the current callback, so the copied
+hand cannot overwrite it. Nested, stale or unrelated callbacks cannot use
+this operation; ordinary player snapshot and edit capabilities are unchanged.
 
 ## Persistent nonliving actors (`moddedmc:native_entities` v1)
 

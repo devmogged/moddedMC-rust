@@ -8289,6 +8289,42 @@ unsafe extern "C" fn compare_item_use(
     true
 }
 
+/// Match both physical hands and derive the one-unit counterpart debit under the
+/// existing inventory locks. Creative still compares the exact both-hand image.
+pub fn consume_other_mob_hand(
+    player: &Player,
+    clicked_slot: usize,
+    clicked: &ItemStack,
+    opposite_slot: usize,
+    expected: Str,
+    creative: bool,
+) -> Option<ItemStack> {
+    let before = parse_stack(expected)?;
+    if before.is_empty() || clicked_slot == opposite_slot {
+        return None;
+    }
+    let mut replacement = before.clone();
+    replacement.decrement(1);
+    let clicks = [
+        Edit {
+            slot: clicked_slot,
+            expected: clicked.clone(),
+            replacement: clicked.clone(),
+        },
+        Edit {
+            slot: opposite_slot,
+            expected: before,
+            replacement: replacement.clone(),
+        },
+    ];
+    let prepared = prepare(player.inventory(), &clicks)?;
+    if creative {
+        return Some(clicks[1].expected.clone());
+    }
+    prepared.commit(&clicks[1..]);
+    Some(replacement)
+}
+
 fn commit_live_slots(
     player: &Player,
     edits: &[Edit],
