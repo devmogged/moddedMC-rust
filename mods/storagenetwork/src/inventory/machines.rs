@@ -89,9 +89,10 @@ impl Live<'_> {
         (remaining.same_item(item) && remaining.count < count).then(|| count - remaining.count)
     }
 
-    /// Quote registered providers in the actual cable tick. Across a Receiver
-    /// the far end is native, so no registered callback runs in a foreign tick.
-    /// Commit the exact provider image and native slot together, never a refund.
+    /// Quote a local registered provider in its actual cable tick. Beyond a
+    /// Receiver only explicit pure snapshot plans can debit/credit a Link;
+    /// do not wake its live handler or pretend to own the other world's tick.
+    /// Commit both physical after-images together, never debit and refund.
     pub(super) fn transfer_registered(
         &self,
         (source, slot): (Endpoint, u32),
@@ -100,16 +101,19 @@ impl Live<'_> {
         (target, target_slot): (Endpoint, u32),
         count: u32,
     ) -> Option<u32> {
-        let source_before = self.world.entity_snapshot(source.target);
-        let target_before = destination.world.entity_snapshot(target.target);
-        if self.world.dimension_id() != destination.world.dimension_id()
-            && ((source_before.is_some() && source.role != crate::topology::Role::Import)
-                || (target_before.is_some() && target.role != crate::topology::Role::Export))
-        {
-            return None;
-        }
-        let source_plan =
-            |count| registered::take_slot(self, source, slot, item, source_before.clone()?, count);
+        use crate::topology::Role;
+        let source_before = self.registered_snapshot(source);
+        let target_before = destination.registered_snapshot(target);
+        let linked = self.world.dimension_id() != destination.world.dimension_id();
+        let source_plan = |count: u32| {
+            let before = source_before.clone()?;
+            if linked && source.role != Role::Import {
+                let count = u8::try_from(count.min(99)).ok()?;
+                registered::take_snapshot_slot(self.world, source, slot, item, before, count)
+            } else {
+                registered::take_slot(self, source, slot, item, before, count)
+            }
+        };
         let planned_source = if source_before.is_some() {
             Some(source_plan(count)?)
         } else {
@@ -120,13 +124,17 @@ impl Live<'_> {
             .map_or(count, |(_, paid)| paid.count);
         let mut credit = None;
         let amount = if let Some(before) = target_before {
-            let (edit, accepted) = registered::put(
-                &destination.container(target)?,
-                target.target,
-                before,
-                item,
-                offered,
-            )?;
+            let (edit, accepted) = if linked && target.role != Role::Export {
+                registered::put_snapshot(destination.world, target, before, item, offered)
+            } else {
+                registered::put(
+                    &destination.container(target)?,
+                    target.target,
+                    before,
+                    item,
+                    offered,
+                )
+            }?;
             credit = Some(edit);
             accepted
         } else {

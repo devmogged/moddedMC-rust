@@ -153,14 +153,31 @@ pub(super) fn take_snapshot(
     before: EntitySnapshot,
     count: u8,
 ) -> Option<(Edit, Stack)> {
-    let endpoint = entry.endpoint;
+    take_snapshot_slot(
+        world,
+        entry.endpoint,
+        entry.slot,
+        &entry.item,
+        before,
+        count,
+    )
+}
+
+pub(super) fn take_snapshot_slot(
+    world: World<'_>,
+    endpoint: Endpoint,
+    slot: u32,
+    expected: &Stack,
+    before: EntitySnapshot,
+    count: u8,
+) -> Option<(Edit, Stack)> {
     let paid = containers::require_snapshot_item_plans().ok()?.extract(
         snapshot_cell(world, endpoint, &before),
-        entry.slot,
+        slot,
         count,
     )?;
     let item = Stack::parse(&paid.stack)?;
-    if !item.same_item(&entry.item) || item.count == 0 || item.count > u32::from(count) {
+    if !item.same_item(expected) || item.count == 0 || item.count > u32::from(count) {
         return None;
     }
     Some((Edit::new(endpoint.target, before, paid.entity)?, item))

@@ -382,7 +382,7 @@ pub fn graph(
     api: Runtime,
     world: World<'_>,
     origin: Pos,
-    terminal: bool,
+    foreign_links: bool,
 ) -> Result<Network, Error> {
     let dimension = world.dimension_id().ok_or(Error::MissingTerminal)?;
     let mut budget = topology::MAX_NODES;
@@ -464,7 +464,7 @@ pub fn graph(
             let Some(result) = loaded_worlds::require().ok().and_then(|worlds| {
                 worlds.with_world(&name, |target| {
                     extend(target, &mut segment)?;
-                    crate::connect(api, target, &mut segment, terminal);
+                    crate::connect(api, target, &mut segment, foreign_links);
                     Ok::<_, Error>(())
                 })
             }) else {
