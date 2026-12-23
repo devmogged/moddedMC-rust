@@ -956,7 +956,7 @@ fn open_menu(
                         quick_move: false,
                         result: None,
                     },
-                )
+                );
             }),
         ) {
             return false;

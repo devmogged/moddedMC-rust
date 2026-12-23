@@ -520,7 +520,7 @@ impl ManagedScreen {
         let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
         let callback = Arc::clone(callback);
         Some(Arc::new(move |player| {
-            callback(player, super::super::ControlPress::Hotbar(button))
+            callback(player, super::super::ControlPress::Hotbar(button));
         }))
     }
 
