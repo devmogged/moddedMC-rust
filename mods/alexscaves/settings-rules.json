@@ -13,6 +13,7 @@
     "enchantmentsInLoot": {"path": ["vanilla-changes", "enchantments_in_loot"], "rule": ["bool"]},
     "forlornTabletLootChance": {"path": ["vanilla-changes", "forlorn_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
     "lootChestInWitchHuts": {"path": ["vanilla-changes", "loot_chest_in_witch_huts"], "rule": ["bool"]},
+    "luxtructosaurusBlockDropChance": {"path": ["mob-behavior", "luxtructosaurus_block_drop_chance"], "rule": ["f64", 0.0, 1.0]},
     "magneticTabletLootChance": {"path": ["vanilla-changes", "magnetic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
     "nuclearFurnaceBlastingOnly": {"path": ["block-behavior", "nuclear_furnace_blasting_only"], "rule": ["bool"]},
     "nuclearFurnaceCustomType": {"path": ["block-behavior", "nuclear_furnace_custom_type"], "rule": ["bool"]},
