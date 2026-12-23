@@ -210,13 +210,14 @@ enum Staged {
     Storage(Cell),
     NativeBatch(native_batch::Proposal),
     Interface(Cell),
-    LiveMachineFluid {
-        machine: (Pos, EntitySnapshot),
+    LiveFluid {
+        attachment: (Pos, EntitySnapshot),
         endpoint: crate::transfer::Endpoint,
         provider: EntitySnapshot,
         provider_cells: usize,
         fluid: item_fluid::Fluid,
         amount: u32,
+        insert: bool,
         empty_lock: bool,
     },
     Inventory {
@@ -499,13 +500,14 @@ impl Machines<'_, '_> {
                         if empty_lock && crate::machine_empty(api, world, root) != Some(true) {
                             return None;
                         }
-                        return Some(Staged::LiveMachineFluid {
-                            machine: (root, machine.clone()),
+                        return Some(Staged::LiveFluid {
+                            attachment: (root, machine.clone()),
                             endpoint: target,
                             provider: before,
                             provider_cells,
                             fluid,
                             amount,
+                            insert: true,
                             empty_lock,
                         });
                     }
@@ -860,27 +862,28 @@ fn settle(
             }
             paid
         }
-        Some(Staged::LiveMachineFluid {
-            machine: (site, machine),
+        Some(Staged::LiveFluid {
+            attachment: (site, anchor),
             endpoint,
             provider,
             provider_cells,
             fluid,
             amount,
+            insert,
             empty_lock,
         }) => {
             if let Some(edit) = edits.iter().find(|edit| edit.position == *site) {
-                if edit.expected.state != machine.state
-                    || edit.expected.incarnation != machine.incarnation
-                    || edit.expected.nbt != machine.nbt
+                if edit.expected.state != anchor.state
+                    || edit.expected.incarnation != anchor.incarnation
+                    || edit.expected.nbt != anchor.nbt
                 {
                     return false;
                 }
             } else {
                 edits.push(Participant {
                     position: *site,
-                    expected: machine,
-                    replacement: &machine.nbt,
+                    expected: anchor,
+                    replacement: &anchor.nbt,
                 });
             }
             if edits.len() + provider_cells > MAX_MULTI_ENTITY_CAS_PARTICIPANTS
@@ -894,7 +897,7 @@ fn settle(
                     (endpoint.pos, endpoint.face, provider),
                     fluid,
                     *amount,
-                    true,
+                    *insert,
                     &edits,
                 ) == fluid_world::LiveFluidOutcome::Applied
             })
