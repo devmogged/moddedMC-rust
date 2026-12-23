@@ -23,6 +23,18 @@ wait 0.4
 cmd kinetics 2410 99 2410 15
 await-cmd 8 ^Test passed$ && execute if block 2411 101 2410 minecraft:air if block 2412 101 2410 minecraft:air
 await-cmd 8 ^Test passed$ && execute if block 2413 101 2410 minecraft:coal_block
+# The radial chassis uses the same default but its own in-plane inclusion scan.
+cmd setblock 2420 99 2420 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2420 99 2420
+cmd kinetics 2420 99 2420 0
+cmd setblock 2420 100 2420 create:mechanical_bearing[facing=up]
+cmd setblock 2420 101 2420 create:radial_chassis[axis=y,sticky_north=false,sticky_south=false,sticky_west=false,sticky_east=true]
+cmd setblock 2421 101 2420 minecraft:iron_block
+cmd setblock 2422 101 2420 minecraft:gold_block
+cmd setblock 2423 101 2420 minecraft:coal_block
+wait 0.4
+cmd kinetics 2420 99 2420 15
+await-cmd 8 ^Test passed$ && execute if block 2421 101 2420 minecraft:air if block 2422 101 2420 minecraft:air if block 2423 101 2420 minecraft:coal_block
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop
