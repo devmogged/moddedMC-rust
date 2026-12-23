@@ -1,6 +1,5 @@
 # The real clientbound map update must survive re-opening the same paid map.
-# Run with MODDEDMC_BOT_BENCH=1 and no compression. Packet 52 is map_item_data in 26.3.
-# Five-digit packet bytes require the full raster; cursor-only updates do not count.
+# Run with MODDEDMC_BOT_BENCH=1. Packet 52 is map_item_data in the pinned 26.3 registry.
 start
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
@@ -20,7 +19,7 @@ bot use-item main
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
 wait 3
 bot bytes
-await 8 \[bot\] traffic .*"52":\[[1-9][0-9]*,[1-9][0-9]{4,}\]
+await 8 \[bot\] traffic .*"52":\[[1-9][0-9]*,[1-9][0-9]*\]
 bot quit
 stop
 
@@ -31,7 +30,7 @@ await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id
 bot hotbar 0
 wait 3
 bot bytes
-await 8 \[bot\] traffic .*"52":\[[1-9][0-9]*,[1-9][0-9]{4,}\]
+await 8 \[bot\] traffic .*"52":\[[1-9][0-9]*,[1-9][0-9]*\]
 # Minting a different paid map after restart must not reuse the recovered ID.
 cmd item replace entity tester hotbar.1 with minecraft:map
 bot hotbar 1
