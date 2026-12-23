@@ -371,7 +371,7 @@ pub(crate) fn fits(inventory: &Inventory, base_limit: u32) -> bool {
     })
 }
 
-fn supported(stack: &Compound) -> bool {
+pub(crate) fn supports_ordinary(stack: &Compound) -> bool {
     factor(stack).is_some()
         || item_id(stack).is_some_and(|id| {
             filters::slot_count(id).is_some()
@@ -384,7 +384,7 @@ fn supported(stack: &Compound) -> bool {
 }
 
 fn supported_menu(stack: &Compound) -> bool {
-    supported(stack) || crate::compression::is_upgrade(stack)
+    supports_ordinary(stack) || crate::compression::is_upgrade(stack)
 }
 
 pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
@@ -393,7 +393,7 @@ pub(crate) fn accepts(view: View, bytes: &[u8]) -> bool {
             crate::compression::accepts_beside_partition(stack)
                 || crate::compression::accepts(view, stack)
         } else {
-            supported(stack) || crate::compression::accepts(view, stack)
+            supports_ordinary(stack) || crate::compression::accepts(view, stack)
         }
     })
 }
@@ -497,7 +497,7 @@ pub(crate) fn apply(
     }
     let hand = event.stack.read()?;
     let mut stack: Compound = fastnbt::from_bytes(&hand).ok()?;
-    if !supported(&stack) {
+    if !supports_ordinary(&stack) {
         return None;
     }
     let container = Container::from_snapshot(event.world, event.position, snapshot.clone())?;
@@ -624,7 +624,7 @@ pub(crate) fn drop_installed(
         || crate::compression::floor::access(storage, inventory.entity_data())
             == crate::compression::floor::Access::ReadOnly;
     for stack in upgrades.iter().flatten() {
-        if (supported(stack) || (paid_compression && crate::compression::is_upgrade(stack)))
+        if (supports_ordinary(stack) || (paid_compression && crate::compression::is_upgrade(stack)))
             && let Ok(bytes) = fastnbt::to_bytes(stack)
             && api
                 .stacks

@@ -75,6 +75,7 @@ pub(super) struct MachineData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub checklist_out: Option<Value>,
     pub checklist_due: i64,
+    pub default_yaw: f32,
     pub empty_schematics: u32,
     pub running: bool,
     pub finished: bool,
@@ -154,6 +155,8 @@ impl Machine {
 #[serde(default)]
 pub(super) struct Feed {
     pub index: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aim: Option<[i32; 3]>,
     pub finishing: bool,
     pub fuel: u32,
     pub pending: Vec<ByteArray>,
@@ -174,12 +177,20 @@ impl Feed {
     pub(super) fn finish(&mut self) {
         self.index = 0;
         self.finishing = false;
+        self.aim = None;
     }
 
-    pub(super) fn reserved(&self) -> Option<u32> {
+    pub(super) fn aim_at(&mut self, at: Pos) {
+        self.aim = Some([at.x, at.y, at.z]);
+    }
+
+    pub(super) fn reserved(&self, item: &str) -> Option<u32> {
         self.pending.iter().try_fold(0u32, |total, stack| {
             let bytes: Vec<u8> = stack.iter().copied().map(i8::cast_unsigned).collect();
             let saved: Value = fastnbt::from_bytes(&bytes).ok()?;
+            if crate::processing_recipes::item_id(&saved)? != item {
+                return Some(total);
+            }
             let count = u32::try_from(crate::belt_inventory::count(&saved)).ok()?;
             total.checked_add(count)
         })

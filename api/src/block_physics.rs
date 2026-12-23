@@ -6,6 +6,65 @@ use crate::{
     block_output::ArchiveEdit, content::World, entities::Entity, guard, s,
 };
 
+/// A released single-neighbor placement/survival predicate. Down is 0 and
+/// opposite directions are paired (down/up, north/south, west/east).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SupportRule {
+    BelowNonAir,
+    BelowCenter,
+    BelowSturdy,
+    MountSturdy,
+    MountNotReplaceable,
+    MountCollision,
+}
+
+impl SupportRule {
+    /// Read only a loaded neighbor. The supplied state filter classifies air
+    /// or replaceability for the two value predicates; other modes use their
+    /// exact native geometry operation. Never use the carrier's own shape.
+    pub fn check(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        toward_support: u8,
+        disallowed: impl FnOnce(u32) -> bool,
+    ) -> Option<bool> {
+        let side = match self {
+            Self::BelowNonAir | Self::BelowCenter | Self::BelowSturdy => 0,
+            _ => toward_support,
+        };
+        let (x, y, z) = *[
+            (0, -1, 0),
+            (0, 1, 0),
+            (0, 0, -1),
+            (0, 0, 1),
+            (-1, 0, 0),
+            (1, 0, 0),
+        ]
+        .get(usize::from(side))?;
+        let support = pos.offset(x, y, z);
+        match self {
+            Self::BelowNonAir | Self::MountNotReplaceable => {
+                world.block_state(support).map(|state| !disallowed(state))
+            }
+            Self::BelowCenter => world.center_support(support, side ^ 1),
+            Self::BelowSturdy | Self::MountSturdy => {
+                world.block_state(support)?;
+                Some(world.face_sturdy(support, side ^ 1))
+            }
+            Self::MountCollision => world
+                .collision_shape(support)
+                .map(|shape| !shape.is_empty()),
+        }
+    }
+
+    /// Shape-based callers decline a value predicate unless they provide its
+    /// state classifier explicitly with `check`.
+    pub fn check_shape(self, world: World<'_>, pos: Pos, toward_support: u8) -> Option<bool> {
+        self.check(world, pos, toward_support, |_| true)
+    }
+}
+
 type Step = fn(World<'_>, Pos, u32, Entity<'_>, bool);
 static STEP: OnceLock<Step> = OnceLock::new();
 type Land = fn(World<'_>, Pos, u32, Entity<'_>, f64);
@@ -144,6 +203,74 @@ impl MaterialProfile {
 #[derive(Clone, Copy)]
 pub struct BlockPhysics(InterfacePrefix<abi::BlockPhysicsV1>);
 
+/// Borrowed native actor and cell for a registered stateless falling block.
+pub struct StatelessFlight<'a> {
+    pub world: World<'a>,
+    pub actor: Entity<'a>,
+    pub pos: Pos,
+    pub carried: u32,
+    pub resident: u32,
+    pub landed: bool,
+}
+
+pub use abi::StatelessFallPlacement;
+
+/// Rules for an owned stateless falling block. Ordinary settlement remains native.
+pub trait StatelessFallingBlock {
+    fn placement(
+        world: World<'_>,
+        pos: Pos,
+        carried: u32,
+        resident: u32,
+    ) -> Option<StatelessFallPlacement>;
+
+    /// Return true to consume the actor during flight; after landing this is an observation.
+    fn contact(flight: StatelessFlight<'_>) -> bool;
+}
+
+unsafe extern "C" fn stateless_placement<B: StatelessFallingBlock>(
+    raw: abi::WorldRef,
+    pos: Pos,
+    carried: u32,
+    resident: u32,
+    out: *mut StatelessFallPlacement,
+) -> bool {
+    guard("stateless falling placement", false, || {
+        // SAFETY: Host lends synchronous output space and a borrowed world.
+        let (Some(world), Some(out)) = (World::borrowed(raw), unsafe { out.as_mut() }) else {
+            return false;
+        };
+        let Some(placement) = B::placement(world, pos, carried, resident) else {
+            return false;
+        };
+        *out = placement;
+        true
+    })
+}
+
+unsafe extern "C" fn stateless_contact<B: StatelessFallingBlock>(
+    raw: abi::WorldRef,
+    actor: abi::EntityRef,
+    pos: Pos,
+    carried: u32,
+    resident: u32,
+    landed: bool,
+) -> bool {
+    guard("stateless falling contact", false, || {
+        let (Some(world), Some(actor)) = (World::borrowed(raw), Entity::borrowed(actor)) else {
+            return false;
+        };
+        B::contact(StatelessFlight {
+            world,
+            actor,
+            pos,
+            carried,
+            resident,
+            landed,
+        })
+    })
+}
+
 #[derive(Clone, Copy)]
 pub struct StateLanding(&'static abi::StateLandingV1);
 
@@ -270,6 +397,76 @@ pub struct SoundProfile<'a> {
 }
 
 impl BlockPhysics {
+    pub fn require_stateless_falling(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, can_fall_through))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:block_physics.stateless_falling",
+                version: 1,
+            })
+    }
+
+    /// Register native contact and landing behavior for a staged block without block-entity data.
+    pub fn set_stateless_falling<B: StatelessFallingBlock>(
+        self,
+        reg: &mut Registry<'_>,
+        block: &str,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                set_stateless_falling
+            ))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the table suffix is size checked and the staging registration is live.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*table).set_stateless_falling).read())(
+                reg.reg,
+                s(block),
+                stateless_placement::<B>,
+                stateless_contact::<B>,
+            )
+        })
+    }
+
+    /// Start a fall in the owning tick only if the two observed states are still exact.
+    pub fn start_stateless_fall(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        state: u32,
+        support: u32,
+    ) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::BlockPhysicsV1,
+                start_stateless_fall
+            ))
+            .is_some_and(|table| {
+                // SAFETY: the table suffix is size checked and the world is borrowed synchronously.
+                unsafe {
+                    ((&raw const (*table).start_stateless_fall).read())(
+                        world.raw(),
+                        pos,
+                        state,
+                        support,
+                    )
+                }
+            })
+    }
+
+    /// Read the native supporting-cell predicate for a loaded, valid state.
+    pub fn can_fall_through(self, state: u32) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(abi::BlockPhysicsV1, can_fall_through))
+            .is_some_and(|table| {
+                // SAFETY: the table suffix is size checked and no buffers are borrowed.
+                unsafe { ((&raw const (*table).can_fall_through).read())(state) }
+            })
+    }
+
     pub fn require_piston_motion(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::BlockPhysicsV1, piston_motion))

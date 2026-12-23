@@ -1,0 +1,94 @@
+# Alex's Caves 2.0.2: a paid Survival anvil and actual Sea Staff cast.
+# The spell affects a dry target; native player air and milk are separate controls.
+seed 12345
+area 3713 126 3713 3742 140 3739
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd time set noon
+cmd forceload add 3712 3712 3743 3743
+cmd fill 3714 128 3714 3740 128 3737 minecraft:stone
+cmd fill 3714 129 3714 3740 138 3737 minecraft:air
+cmd fill 3714 129 3729 3740 138 3729 minecraft:stone
+cmd setblock 3717 129 3717 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 3717.5 129 3720.5 180 24
+client wait_position {"pos":[3717.5,129,3720.5],"tolerance":0.3}
+client wait_chunks
+cmd experience set TestClient 35 levels
+cmd item replace entity TestClient hotbar.4 with alexscaves:sea_staff[minecraft:enchantments={"alexscaves:soak_seeking":3},minecraft:custom_data={Marker:202}]
+cmd item replace entity TestClient hotbar.5 with minecraft:enchanted_book[minecraft:stored_enchantments={"alexscaves:enveloping_bubble":1}]
+client look_at {"pos":[3717.5,129.6,3717.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[3717,129,3717]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":34,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":35,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":36,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b}].components."minecraft:enchantments"."alexscaves:enveloping_bubble" if data entity TestClient Inventory[{Slot:6b}].components."minecraft:enchantments"."alexscaves:soak_seeking" unless entity @a[name=TestClient,nbt={Inventory:[{id:"minecraft:enchanted_book"}]}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has 33 experience levels
+cmd summon minecraft:cow 3720.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,attributes:[{id:"minecraft:max_health",base:100d}],Health:100f,Tags:["staff_subject"]}
+cmd summon minecraft:cow 3728.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["dry_control"]}
+cmd tp TestClient 3720.5 129 3720.5 0 0
+client wait_position {"pos":[3720.5,129,3720.5],"tolerance":0.3}
+client-step 7 hotbar_select {"slot":6}
+client-step 6 wait_ticks {"ticks":4}
+cmd data get entity TestClient SelectedItemSlot
+expect following entity data: 6$
+client look_at {"pos":[3720.5,130.62,3728.95]}
+client-step 4 use {"ticks":1}
+tick 18
+client-step 4 use {"ticks":1}
+tick 18
+client-step 4 use {"ticks":1}
+tick 18
+client-step 4 use {"ticks":1}
+tick 18
+client-step 4 use {"ticks":1}
+tick 18
+client-step 4 use {"ticks":1}
+tick 18
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:damage"
+expect following entity data: 6$
+cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".Marker
+expect following entity data: 202$
+# The optional release audio pack is not required for this breathing case.
+# The physical wear, actual damage, effect and signed air are the witnesses.
+cmd data get entity @e[tag=staff_subject,limit=1] Health
+expect following entity data: [1-9][0-9](?:\.0)?f$
+cmd data get entity @e[tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}]
+expect following entity data: .*alexscaves:bubbled
+cmd execute if entity @e[tag=dry_control,nbt={Health:10f}]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[tag=staff_subject,limit=1] Air
+expect following entity data: (?:-?[0-9]{1,2}|[12][0-9]{2})s$
+cmd effect give TestClient minecraft:strength 25
+cmd effect give TestClient alexscaves:bubbled 15
+cmd item replace entity TestClient hotbar.0 with minecraft:milk_bucket
+client-step 8 hotbar_select {"slot":0}
+client-step 40 use {"ticks":36}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] if data entity TestClient active_effects[{id:"alexscaves:bubbled"}] unless data entity TestClient active_effects[{id:"minecraft:strength"}]
+expect ^Test passed$
+tick 130
+cmd data get entity TestClient Health
+expect following entity data: (?:1[0-8])f$
+client screenshot {"name":"sea-staff-paid-bubbled-air"}
+cmd effect clear TestClient alexscaves:bubbled
+tick 90
+cmd data get entity TestClient Air
+expect following entity data: 300s$
+client assert_no_render_errors
+client disconnect
+stop

@@ -2,11 +2,14 @@
 
 use std::collections::HashMap;
 
+mod locomotion;
+pub(crate) use locomotion::move_control;
+
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{
-        ENTITY_ALIVE, ENTITY_IS_PLAYER, ENTITY_LIVING, EntityChange, SET_BODY_YAW, SET_HEAD_YAW,
-        SET_MOTION, SET_YAW,
+        ENTITY_ALIVE, ENTITY_IS_PLAYER, ENTITY_LIVING, EntityChange, MobNavigator, SET_HEAD_YAW,
+        SET_MOTION,
     },
     content::{Content, World, WorldExtension},
     effects::{self, SOUND_HOSTILE},
@@ -70,7 +73,17 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     es.require_opaque_data()?;
     es.require_extension(EntitiesExtension::Movement)?;
     es.require_extension(EntitiesExtension::Data)?;
-    mob_ai::require()?.require_extension(MobAiExtension::Combat)?;
+    let ai = mob_ai::require()?;
+    for ext in [
+        MobAiExtension::Combat,
+        MobAiExtension::NavigatorSelection,
+        MobAiExtension::RuntimeNavigator,
+        MobAiExtension::VanillaGoals,
+    ] {
+        ai.require_extension(ext)?;
+    }
+    mobs::require_behavior()?;
+    mob_ai::require_steering()?;
     mob_ai::require_goals()?;
     mob_ai::require_timed_goals()?;
     mob_ai::require_stateful_goals()?;
@@ -84,6 +97,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ] {
         types.require_extension(ext)?;
     }
+    types.require_extension(mobs::MobsExtension::NaturalSpawns)?;
+    content.require_extension(WorldExtension::MonsterSpawnDark)?;
     mobs::require_health()?.require_attributes()?;
     tags::require()?;
     effects::require()?.require_entity_sound()
@@ -102,6 +117,21 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     }
     let api = mob_ai::require().map_err(missing)?;
     api.replace_goals(reg, ID)?;
+    api.configure_navigator(reg, ID, MobNavigator::Ground)?;
+    mobs::require_behavior()
+        .map_err(missing)?
+        .configure_move_control(reg, ID, crate::mob_catalog::move_control)?;
+    mob_ai::require_stateful_goals()
+        .map_err(missing)?
+        .add::<locomotion::Hover>(
+            reg,
+            &Goal {
+                kind: ID,
+                key: 0x6d61_676e_6574_686f,
+                priority: 5,
+                controls: 0,
+            },
+        )?;
     api.on_hurt(reg, ID, crate::mob_catalog::before_hurt)?;
     let goals = mob_ai::require_goals().map_err(missing)?;
     goals.add(reg, ID, 0, NativeGoal::Swim)?;
@@ -155,6 +185,30 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         None,
     )?;
     types.on_death(reg, ID, die)
+}
+
+/// 2.0.2 Magnetron: Monster.checkMonsterSpawnRules on ground. The biome's
+/// named native cost owns density; tuning the weight cannot reproduce it.
+pub(crate) fn register_natural(
+    reg: &mut Registry<'_>,
+    callback: mobs::SpawnRule,
+) -> Result<(), RegistrationError> {
+    mobs::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_spawn(
+            reg,
+            &mobs::Spawn {
+                kind: ID,
+                biomes: "alexscaves:magnetic_caves",
+                category: mobs::SpawnCategory::Monster,
+                weight: 80,
+                min_count: 1,
+                max_count: 1,
+                location: mobs::SpawnLocation::OnGroundDefaultMob,
+                carrier_rules: false,
+            },
+            callback,
+        )
 }
 
 fn zig(n: i32) -> impl Iterator<Item = i32> {
@@ -488,6 +542,7 @@ impl StatefulGoal for Pursuit {
         self.rest_until = 0;
         if let Ok(ai) = mob_ai::require() {
             ai.stop(mob);
+            ai.set_aggressive(mob, false);
         }
     }
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
@@ -510,17 +565,19 @@ impl StatefulGoal for Pursuit {
                     .then(|| form(world, mob))
                     .flatten()
             });
-            let Some(frame) = frame.filter(|f| now >= f.ready) else {
+            if frame.is_none() || locomotion::valid_destination(world, own.position, view.position)
+            {
                 ai.walk_to(mob, view.position, 1.);
+            } else {
+                ai.stop(mob);
+            }
+            let Some(frame) = frame.filter(|f| now >= f.ready) else {
                 return;
             };
             let gap = separation(own.position, view.position);
-            ai.walk_to(mob, view.position, 1.);
             let yaw = -((-dx).atan2(-dz) as f32).to_degrees();
             mob.change(&EntityChange {
-                mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
-                yaw,
-                body_yaw: yaw,
+                mask: SET_HEAD_YAW,
                 head_yaw: yaw,
                 ..EntityChange::default()
             });
@@ -530,6 +587,7 @@ impl StatefulGoal for Pursuit {
                 }
                 if now >= self.rest_until {
                     self.swing = None;
+                    ai.set_aggressive(mob, false);
                 }
                 return;
             }
@@ -549,6 +607,7 @@ impl StatefulGoal for Pursuit {
                 Swing::Slam
             };
             self.swing = Some((swing, now));
+            ai.set_aggressive(mob, true);
             self.rest_until = now + if swing == Swing::Slam { 15 } else { 10 };
             sound(world, mob, ATTACK_SOUND);
         });

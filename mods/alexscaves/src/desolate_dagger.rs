@@ -4,7 +4,6 @@ use std::{
     sync::{LazyLock, Mutex, PoisonError},
 };
 
-use fastnbt::Value;
 use moddedmc_api::{
     content::World,
     effects::{self, SOUND_PLAYERS},
@@ -22,7 +21,6 @@ const IMPENDING: &str = "alexscaves:impending_stab";
 const DOUBLE: &str = "alexscaves:double_stab";
 const THRUST_TICKS: u8 = 5;
 
-type Compound = HashMap<String, Value>;
 type ActiveStabs = HashMap<[u8; 16], Stab>;
 static STABS: LazyLock<Mutex<ActiveStabs>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -92,19 +90,7 @@ impl ProjectileFactory for Factory {
 }
 
 fn level(bytes: &[u8], enchant: &str, max: i32) -> i32 {
-    let Ok(item) = fastnbt::from_bytes::<Compound>(bytes) else {
-        return 0;
-    };
-    let Some(Value::Compound(components)) = item.get("components") else {
-        return 0;
-    };
-    let Some(Value::Compound(enchantments)) = components.get("minecraft:enchantments") else {
-        return 0;
-    };
-    match enchantments.get(enchant) {
-        Some(Value::Int(level)) => (*level).clamp(0, max),
-        _ => 0,
-    }
+    crate::weapon_enchantments::level_in_archive(bytes, enchant).clamp(0, max)
 }
 
 pub(crate) fn melee(world: World<'_>, attacker: Entity<'_>, victim: Entity<'_>) {

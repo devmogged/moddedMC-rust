@@ -1,5 +1,6 @@
 package dev.moddedmc.companion.mixin;
 
+import dev.moddedmc.companion.ManagedSlotStyles;
 import dev.moddedmc.companion.WideMenuCounts;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,6 +23,9 @@ public abstract class WideMenuCountMixin {
     private void moddedmc$exactCount(GuiGraphicsExtractor graphics, Font font, ItemStack stack,
             int x, int y, String label, GuiGraphicsExtractor originalGraphics, Slot slot,
             int mouseX, int mouseY) {
+        // View-only samples use the original full item art without a paid stack-count decoration.
+        if (this instanceof ManagedSlotStyles.View view && view.moddedmc$slotStyles() != null
+                && view.moddedmc$slotStyles().get(slot) != null) return;
         long count = WideMenuCounts.count(menu, slot.index);
         if (stack.isEmpty() || count <= stack.getCount() || label != null) {
             graphics.itemDecorations(font, stack, x, y, label);

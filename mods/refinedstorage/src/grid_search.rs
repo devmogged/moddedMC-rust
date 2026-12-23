@@ -1,6 +1,7 @@
 //! Refined Storage 3.2.1 Grid queries over a viewer's exact resource list.
 pub(super) mod catalogue;
 mod clicks;
+pub(super) mod deferred;
 pub(super) use clicks::click;
 mod query;
 
@@ -20,6 +21,7 @@ pub(super) enum StockScope {
     Local,
     Source,
     Receiver(crate::bridge::WiredGrid),
+    PaidWireless,
 }
 
 impl StockScope {
@@ -28,11 +30,14 @@ impl StockScope {
         api: Runtime,
         world: World<'_>,
         net: &Network,
-    ) -> Option<Vec<crate::bridge::OutboundTarget>> {
+    ) -> Option<crate::bridge::OutboundStock> {
         match self {
-            Self::Local => Some(Vec::new()),
-            Self::Source => crate::bridge::outbound_targets(api, world, net),
-            Self::Receiver(link) => link.receiver_targets(api),
+            Self::Local | Self::PaidWireless => Some(crate::bridge::OutboundStock::default()),
+            Self::Source => crate::bridge::outbound_grid_stock(api, world, net),
+            Self::Receiver(link) => Some(crate::bridge::OutboundStock {
+                digital: link.receiver_targets(api)?,
+                external: Vec::new(),
+            }),
         }
     }
 }
@@ -45,6 +50,7 @@ pub(super) struct Grid {
     capacity: usize,
     scope: StockScope,
     pub query: String,
+    pub(crate) serial: bool,
 }
 
 impl Grid {
@@ -75,6 +81,7 @@ impl Grid {
             capacity,
             scope,
             query: String::new(),
+            serial: false,
         }
     }
 
@@ -94,9 +101,10 @@ impl Grid {
         page: &mut usize,
         slots: &mut [Option<Vec<u8>>],
     ) {
-        if let Some(requests) =
+        if let Some((requests, serial)) =
             resources(api, world, net, self.preferences, &self.query, self.scope)
         {
+            self.serial = serial;
             let query = std::mem::take(&mut self.query);
             self.draw(requests, &query, page, slots);
         }
@@ -148,10 +156,64 @@ pub(super) fn resources(
     preferences: Preferences,
     input: &str,
     scope: StockScope,
-) -> Option<Vec<Request>> {
-    let mut stacks = visible_stacks(api, world, net)?;
+) -> Option<(Vec<Request>, bool)> {
+    let paid_wireless = matches!(scope, StockScope::PaidWireless);
+    let mut stacks = if paid_wireless {
+        // Only owned digital cells may compete in the paired, charged path.
+        // Do not borrow a foreign handler even to advertise a stock row.
+        let mut entries = Vec::new();
+        for target in storage_policy::targets(api, world, net, false)? {
+            if target.is_interface() {
+                continue;
+            }
+            for record in target.records(world)? {
+                if entries.len() >= 5000 {
+                    return None;
+                }
+                entries.push((record.sample, record.count));
+            }
+        }
+        entries
+    } else {
+        visible_stacks(api, world, net)?
+    };
+    if let StockScope::Receiver(link) = scope {
+        link.observe_receiver(|local| {
+            let external = link.receiver_external(api, local)?;
+            let mut complete = true;
+            super::visit_external_stock(api, local, &external, |sample, count| {
+                if stacks.len() >= 5000 {
+                    complete = false;
+                    return false;
+                }
+                stacks.push((sample.clone(), count));
+                true
+            })?;
+            complete.then_some(())
+        })??;
+    }
+    let other = scope.targets(api, world, net)?;
+    let serial = moddedmc_api::containers::require_snapshot_item_plans().is_ok()
+        && other.needs_registered_view();
     let mut history = Vec::new();
-    for remote in scope.targets(api, world, net)? {
+    for remote in other.external {
+        remote.link.observe(|source| {
+            super::item_exchange::foreign_stock(
+                api,
+                source,
+                remote.endpoint,
+                &remote.policy,
+                |item| {
+                    if stacks.len() >= 5000 {
+                        return None;
+                    }
+                    stacks.push((item.clone(), u64::from(item.count)));
+                    Some(())
+                },
+            )
+        })??;
+    }
+    for remote in other.digital {
         remote.link.observe(|source| {
             for record in remote.target.records(source)? {
                 if stacks.len() >= 5000 {
@@ -167,7 +229,11 @@ pub(super) fn resources(
     }
     let mut requests = stack::aggregate_counts(stacks);
     // The Grid also lists what the network's patterns make, stored or not.
-    let craftable = craftable(api, world, net);
+    let craftable = if paid_wireless {
+        Vec::new()
+    } else {
+        craftable(api, world, net)
+    };
     for output in &craftable {
         if !requests
             .iter()
@@ -196,7 +262,7 @@ pub(super) fn resources(
         }
     }
     sort_items(api, &mut requests, preferences, &history);
-    Some(requests)
+    Some((requests, serial))
 }
 
 pub(super) fn sort_items(
@@ -350,6 +416,12 @@ fn submit(world: World<'_>, player: &Player<'_>, id: u64, text: &str) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
         return;
     };
+    if let Some(session) = SESSIONS.lock().ok().and_then(|all| all.get(&id).cloned())
+        && session.grid.as_ref().is_some_and(|grid| grid.serial)
+    {
+        deferred::search(player, world, session.site, id, text);
+        return;
+    }
     refresh(api, world, player, id, text);
 }
 
@@ -385,7 +457,7 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
     let Some(grid) = session.grid.as_mut() else {
         return;
     };
-    let Some(requests) = crate::with_grid_network(
+    let Some((requests, serial)) = crate::with_grid_network(
         api,
         world,
         session.site,
@@ -408,6 +480,7 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
         return;
     };
     session.page = 0;
+    grid.serial = serial;
     grid.draw(requests, text, &mut session.page, &mut session.shown);
     publish(api, world, id, session);
 }

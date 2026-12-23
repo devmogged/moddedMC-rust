@@ -1,0 +1,64 @@
+# Two paid flour and two actual Mixer outputs through a bound Nether Link.
+# The Overworld Basin is a registered handler; the far Barrel is native.
+mods target/mods/storagenetwork.mmc target/mods/create.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if loaded -3 150 0 in minecraft:the_nether if loaded -3 150 0
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd execute in minecraft:the_nether run fill -7 149 -7 7 157 7 minecraft:stone hollow
+cmd setblock -1 150 0 storagenetwork:master
+cmd setblock -3 150 0 minecraft:barrel{Items:[{Slot:0b,id:"create:wheat_flour",count:7,components:{"minecraft:custom_data":{CoordinateDecoy:45}}}]}
+cmd execute in minecraft:the_nether run setblock -1 150 0 storagenetwork:receiver
+cmd execute in minecraft:the_nether run data merge block -1 150 0 {boundMaster:{Version:1,Dimension:"minecraft:overworld",X:-1,Y:150,Z:0}}
+cmd execute in minecraft:the_nether run setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+cmd execute in minecraft:the_nether run data merge block -2 150 0 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"create:wheat_flour",count:1}]}}
+cmd execute in minecraft:the_nether run setblock -3 150 0 minecraft:barrel{Items:[{Slot:0b,id:"create:wheat_flour",count:1}]}
+cmd setblock 0 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
+cmd setblock 0 150 1 create:basin
+cmd data merge block 0 150 1 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}],OutputItems:{Size:9,Items:[{Slot:0,id:"minecraft:flint",count:1}]}}
+cmd data merge block 0 150 0 {storagenetwork_filter:{allowlist:0b,nbt:1b,patterns:[{id:"create:wheat_flour",count:2}],process:{outputs:[{id:"create:dough",count:2}],phase:"exporting",index:0,progress:0,pending:1,always:0b,inputFace:1b,outputFace:0b}}}
+wait 5
+await-cmd 8 ^Test passed$ && execute unless data block 0 150 1 InputItems.Items[0] if data block 0 150 0 storagenetwork_filter.process{phase:"exporting",pending:1,progress:0} unless data block 0 150 0 storagenetwork_filter.process.escrow in minecraft:the_nether if data block -3 150 0 Items[{id:"create:wheat_flour",count:1}]
+# With the full flour present but only one usable Basin slot, its quote still
+# refuses the whole two items without debiting either native physical slot.
+cmd data modify block 0 150 1 InputItems.Items set value [{Slot:0,id:"create:wheat_flour",count:63},{Slot:1,id:"minecraft:cobblestone",count:64},{Slot:2,id:"minecraft:cobblestone",count:64},{Slot:3,id:"minecraft:cobblestone",count:64},{Slot:4,id:"minecraft:cobblestone",count:64},{Slot:5,id:"minecraft:cobblestone",count:64},{Slot:6,id:"minecraft:cobblestone",count:64},{Slot:7,id:"minecraft:cobblestone",count:64},{Slot:8,id:"minecraft:cobblestone",count:64}]
+cmd execute in minecraft:the_nether run item replace block -3 150 0 container.1 with create:wheat_flour
+wait 4
+await-cmd 8 ^Test passed$ && execute if data block 0 150 1 InputItems.Items[{Slot:0,id:"create:wheat_flour",count:63}] unless data block 0 150 0 storagenetwork_filter.process.escrow in minecraft:the_nether if data block -3 150 0 Items[{Slot:0b,id:"create:wheat_flour",count:1}] if data block -3 150 0 Items[{Slot:1b,id:"create:wheat_flour",count:1}]
+cmd data modify block 0 150 1 InputItems.Items set value []
+await-cmd 16 ^Test passed$ && execute if data block 0 150 1 InputItems.Items[{id:"create:wheat_flour",count:2}] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",pending:1} in minecraft:the_nether unless data block -3 150 0 Items[0]
+cmd setblock 0 152 1 create:mechanical_mixer
+cmd setblock 1 151 1 create:creative_motor[facing=up]
+cmd setblock 1 152 1 create:cogwheel[axis=y,waterlogged=false]
+wait 1
+cmd kinetics 1 151 1 64
+await 8 create:creative_motor.*Speed=64
+await-cmd 22 ^Test passed$ && execute if data block 0 150 1 OutputItems.Items[{id:"create:dough",count:1}] if data block 0 150 1 InputItems.Items[{id:"create:wheat_flour",count:1}]
+# Admitting the return link alone must not pull one of a two-output sample.
+cmd execute in minecraft:the_nether run data merge block -2 150 0 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"create:dough",count:1}]}}
+wait 4
+await-cmd 8 ^Test passed$ && execute if data block 0 150 1 OutputItems.Items[{id:"create:dough",count:1}] unless data block 0 150 0 storagenetwork_filter.process.escrow in minecraft:the_nether unless data block -3 150 0 Items[0]
+cmd execute in minecraft:the_nether run setblock -2 150 0 minecraft:air
+stop
+
+start
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if data block 0 150 1 OutputItems.Items[{id:"create:dough",count:1}] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",pending:1}
+cmd data merge block 0 150 1 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}]}
+await-cmd 22 ^Test passed$ && execute if data block 0 150 1 OutputItems.Items[{id:"create:dough",count:2}] if data block 0 150 1 OutputItems.Items[{id:"minecraft:flint",count:1}] unless data block 0 150 0 storagenetwork_filter.process.escrow in minecraft:the_nether unless data block -3 150 0 Items[0]
+cmd execute in minecraft:the_nether run setblock -2 150 0 storagenetwork:storage_kabel[west=inventory,east=cable]
+cmd execute in minecraft:the_nether run data merge block -2 150 0 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"create:dough",count:1}]}}
+await-cmd 25 ^Test passed$ && execute if data block 0 150 0 storagenetwork_filter.process{pending:0} unless data block 0 150 1 OutputItems.Items[{id:"create:dough"}] if data block -3 150 0 Items[{id:"create:wheat_flour",count:7,components:{"minecraft:custom_data":{CoordinateDecoy:45}}}] in minecraft:the_nether if data block -3 150 0 Items[{id:"create:dough",count:2}]
+stop
+
+start
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+await-cmd 30 ^Test passed$ && execute if data block 0 150 0 storagenetwork_filter.process{pending:0} if data block 0 150 1 OutputItems.Items[{id:"minecraft:flint",count:1}] unless data block 0 150 1 OutputItems.Items[{id:"create:dough"}] in minecraft:the_nether if data block -3 150 0 Items[{id:"create:dough",count:2}]
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

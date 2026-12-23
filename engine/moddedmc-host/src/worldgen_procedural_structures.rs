@@ -9,13 +9,23 @@ use pumpkin_world::generation::structure::native::{
     self, Context, FloorPlan, Handler, Pieces, Region,
 };
 
-pub static TERRAIN: abi::WorldgenStructureTerrainV1 = abi::WorldgenStructureTerrainV1 {
-    size: size_of::<abi::WorldgenStructureTerrainV1>(),
-    sample,
-    ocean_floor,
-    floor,
-    align_floor,
+pub static TERRAIN: abi::WorldgenStructureTerrainV1Solid = abi::WorldgenStructureTerrainV1Solid {
+    base: abi::WorldgenStructureTerrainV1 {
+        size: size_of::<abi::WorldgenStructureTerrainV1Solid>(),
+        sample,
+        ocean_floor,
+        floor,
+        align_floor,
+    },
+    solid,
 };
+
+unsafe extern "C" fn solid(raw: *mut c_void, pos: Pos) -> i32 {
+    // SAFETY: this bounded read borrows the same active piece as sample.
+    unsafe { raw.cast::<Region<'_>>().as_ref() }
+        .and_then(|region| region.terrain(vector(pos)))
+        .map_or(-1, |id| i32::from(id.to_state().is_solid()))
+}
 
 unsafe extern "C" fn sample(
     raw: *mut c_void,

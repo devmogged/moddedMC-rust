@@ -1,0 +1,84 @@
+# Paid air, actual water/lava, the remaining-time HUD and both released pressure warnings.
+seed 84777
+area -5 148 -5 15 157 12
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -5 149 -5 15 149 12 minecraft:stone
+cmd fill -5 150 -5 15 157 12 minecraft:air
+cmd fill -3 149 -3 3 154 3 minecraft:glass hollow
+cmd fill -2 150 -2 2 153 2 minecraft:water
+cmd fill 5 149 -3 11 154 3 minecraft:glass hollow
+cmd fill 6 150 -2 10 153 2 minecraft:lava
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[4.5,150,6.5],"yaw":0,"pitch":0}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:netherite_diving_helmet
+cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":8,HUDSerial:620}]
+client-step 8 use {"ticks":1}
+cmd data get entity TestClient equipment.head.id
+expect following entity data: "create:netherite_diving_helmet"$
+client assert_hud_text {"pattern":"^0+:0[0-9]$","present":false,"from_center":106,"from_bottom":48}
+client camera {"pos":[0.5,150,0.5],"yaw":0,"pitch":0}
+tick 4
+cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":8,HUDSerial:620}]
+tick 40
+cmd execute if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":6,HUDSerial:620}
+expect ^Test passed$
+client assert_hud_text {"pattern":"^0+:05$","from_center":106,"from_bottom":48}
+cmd effect give TestClient minecraft:water_breathing 20 0 true
+tick 4
+client assert_hud_text {"pattern":"^0+:05$","present":false,"from_center":106,"from_bottom":48}
+cmd effect clear TestClient minecraft:water_breathing
+# The native potion protects the test player. This cohort does not claim diving-suit immunity.
+cmd effect give TestClient minecraft:fire_resistance 120 0 true
+client camera {"pos":[8.5,150,0.5],"yaw":0,"pitch":0}
+tick 4
+cmd item replace entity TestClient armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":8,HUDSerial:623}]
+tick 40
+cmd execute if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":8,HUDSerial:623}
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={create:diving_suit_lava=true}]
+expect ^Test passed[.] Count: 1$
+client assert_hud_text {"pattern":"^0+:07$","present":false,"from_center":106,"from_bottom":48}
+# Default 900-unit tank crosses the release's warning threshold at 90.
+cmd item replace entity TestClient armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":91,HUDSerial:627}]
+tick 20
+cmd execute if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":90,HUDSerial:627}
+expect ^Test passed$
+client assert_hud_text {"pattern":"^0*1:29$","from_center":106,"from_bottom":39}
+client assert_hud_text {"pattern":"Backtank pressure low"}
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":1}
+client wait_ticks {"ticks":65}
+client assert_hud_text {"pattern":"Backtank pressure low","present":false}
+cmd item replace entity TestClient armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":2,HUDSerial:628}]
+tick 20
+cmd execute if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":1,HUDSerial:628}
+expect ^Test passed$
+client assert_hud_text {"pattern":"Backtank pressure depleted"}
+client assert_sound {"id":"minecraft:block.note_block.bass","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+client assert_sound {"id":"create:steam","since_tick":0}
+client assert_result {"pointer":"/count","equals":2}
+tick 20
+cmd execute if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":0,HUDSerial:628}
+expect ^Test passed$
+client assert_hud_text {"pattern":"^0+:00$","present":false,"from_center":106,"from_bottom":39}
+client camera {"pos":[4.5,150,6.5],"yaw":0,"pitch":0}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":0,HUDSerial:628}
+expect ^Test passed$
+client assert_hud_text {"pattern":"Backtank pressure depleted","present":false}
+client assert_no_render_errors
+stop

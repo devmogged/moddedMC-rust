@@ -1,0 +1,123 @@
+# Exact Registrate base Block constructors pay real carried camps; the active Depot is not terrain.
+mods target/mods/sophisticated-backpacks.mmc target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc
+start
+await 35 sophisticated_backpacks ready
+botstart camper
+await 20 \[bot\] joined as camper
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 2999 2999 3014 3014
+await-cmd 25 ^Test passed$ && execute if loaded 3005 150 3005 if loaded 3013 150 3005
+cmd fill 2999 149 2999 3014 149 3014 minecraft:stone
+cmd fill 2999 150 2999 3014 155 3014 minecraft:air
+cmd setblock 3002 149 3005 create:depot
+cmd gamemode survival camper
+cmd tp camper 3002.5 150 3006.5 180 56
+await 12 \[bot\] teleported to .*3002\.5.*3006\.5
+cmd item replace entity camper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampAlloy:610}]
+cmd item replace entity camper hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
+cmd item replace entity camper hotbar.3 with minecraft:diamond[minecraft:custom_data={CampAlloy:610}] 5
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 12 menu 90
+bot inventory-click 84 shift-left
+bot expect inventory-within 12 slot 0 minecraft:diamond 5
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+bot inventory-close
+await 10 did: inventory-close
+bot look 180 56
+bot action sophisticatedbackpacks:inventory_interaction pressed
+wait 0.8
+await-cmd 12 ^Test passed$ && execute if block 3002 149 3005 create:depot if block 3002 150 3005 minecraft:air if data entity camper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{CampAlloy:610}}}]
+cmd setblock 3005 149 3005 create:zinc_block
+cmd tp camper 3005.5 150 3007.1 180 45
+await 12 \[bot\] teleported to .*3005\.5.*3007\.1
+bot look 180 45
+wait 0.8
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await-cmd 12 ^Test passed$ && execute if block 3005 149 3005 create:zinc_block if block 3005 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3005 150 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3005 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+cmd item replace entity camper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampAlloy:611}]
+cmd item replace entity camper hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
+cmd item replace entity camper hotbar.3 with minecraft:emerald[minecraft:custom_data={CampAlloy:611}] 4
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 12 menu 90
+bot inventory-click 84 shift-left
+bot expect inventory-within 12 slot 0 minecraft:emerald 4
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+bot inventory-close
+await 10 did: inventory-close
+cmd setblock 3009 149 3005 createaddition:electrum_block
+cmd tp camper 3009.5 150 3007.1 180 45
+await 12 \[bot\] teleported to .*3009\.5.*3007\.1
+bot look 180 45
+wait 0.8
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await-cmd 12 ^Test passed$ && execute if block 3009 149 3005 createaddition:electrum_block if block 3009 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3009 150 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3009 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+cmd item replace entity camper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampAlloy:612}]
+cmd item replace entity camper hotbar.1 with sophisticatedbackpacks:sleeping_upgrade
+cmd item replace entity camper hotbar.3 with minecraft:amethyst_shard[minecraft:custom_data={CampAlloy:612}] 3
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 12 menu 90
+bot inventory-click 84 shift-left
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 3
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+bot inventory-close
+await 10 did: inventory-close
+cmd setblock 3013 149 3005 create_new_age:thorium_ore
+cmd tp camper 3013.5 150 3007.1 180 45
+await 12 \[bot\] teleported to .*3013\.5.*3007\.1
+bot look 180 45
+wait 0.8
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await-cmd 12 ^Test passed$ && execute if block 3013 149 3005 create_new_age:thorium_ore if block 3013 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3013 150 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3013 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+bot quit
+stop
+
+start
+await 35 sophisticated_backpacks ready
+botstart camper
+await 20 \[bot\] joined as camper
+await-cmd 12 ^Test passed$ && execute if block 3005 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot]
+cmd tp camper 3005.5 150 3007.1 180 30
+await 12 \[bot\] teleported to .*3005\.5.*3007\.1
+bot hotbar 8
+bot use 3005 150 3005 south
+bot expect inventory-within 12 slot 0 minecraft:diamond 5
+bot inventory-click 0 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity camper Inventory[{id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{CampAlloy:610}}}]
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 ^Test passed$ && execute if block 3009 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot]
+cmd tp camper 3009.5 150 3007.1 180 30
+await 12 \[bot\] teleported to .*3009\.5.*3007\.1
+bot hotbar 8
+bot use 3009 150 3005 south
+bot expect inventory-within 12 slot 0 minecraft:emerald 4
+bot inventory-click 0 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity camper Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{CampAlloy:611}}}]
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 ^Test passed$ && execute if block 3013 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot]
+cmd tp camper 3013.5 150 3007.1 180 30
+await 12 \[bot\] teleported to .*3013\.5.*3007\.1
+bot hotbar 8
+bot use 3013 150 3005 south
+bot expect inventory-within 12 slot 0 minecraft:amethyst_shard 3
+bot inventory-click 0 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity camper Inventory[{id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{CampAlloy:612}}}]
+bot inventory-close
+await 10 did: inventory-close
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop

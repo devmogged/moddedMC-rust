@@ -2,12 +2,20 @@
 //! the network's amount of its filter resource is under, equal to or above its amount.
 
 use crate::{
+    Runtime, bridge,
     fluid_storage::{self, Resource},
     settings::{self, Compound, Settings},
     stack::Stack,
+    storage_policy::Target,
 };
 use fastnbt::Value;
-use moddedmc_api::{Pos, content::World};
+use moddedmc_api::{
+    Pos,
+    content::{UNLOADED_STATE, World},
+    fluid_world::{FluidStockVariants, FluidStockView, KnownFluidStock, KnownFluidVariants},
+    services::item_fluid::Tank,
+};
+use std::collections::{HashMap, HashSet};
 
 const KEY: &str = "refinedstorage_detector";
 /// The menu's amount steps, as the source's amount screen offers.
@@ -91,6 +99,180 @@ impl Detector {
             Mode::Equal => stored == amount,
             Mode::Above => stored > amount,
         }
+    }
+
+    /// Read owned saved stock from a linked dimension. A Detector does not
+    /// borrow another world's legacy physical provider callback.
+    pub(crate) fn stored_in(&self, world: World<'_>, target: &Target) -> Option<u64> {
+        if let Some(resource) = &self.fluid {
+            let rows = target.fluid_records(world)?;
+            return Some(rows.into_iter().fold(0u64, |total, row| {
+                if row.resource == *resource || (self.fuzzy && row.resource.id == resource.id) {
+                    total.saturating_add(row.amount)
+                } else {
+                    total
+                }
+            }));
+        }
+        let item = self.filter.as_ref()?;
+        let rows = target.records(world)?;
+        Some(rows.into_iter().fold(0u64, |total, row| {
+            if row.sample.same_item(item) || (self.fuzzy && row.sample.id == item.id) {
+                total.saturating_add(row.count)
+            } else {
+                total
+            }
+        }))
+    }
+
+    /// Thresholds follow the actual root and every loaded paid leaf. Foreign
+    /// physical items contribute only through an opted-in pure sided view.
+    /// Rooted fluid reads use the separate loaded-provider stock interface.
+    pub(crate) fn rooted_amount(
+        &self,
+        api: Runtime,
+        source: World<'_>,
+        root: &crate::Network,
+    ) -> Option<u64> {
+        let mut total = 0u64;
+        for target in crate::storage_policy::targets(api, source, root, false)? {
+            total = total.saturating_add(self.stored_in(source, &target)?);
+        }
+        let linked = bridge::outbound_grid_stock(api, source, root)?;
+        for target in &linked.digital {
+            total = total.saturating_add(
+                target
+                    .link
+                    .observe(|world| self.stored_in(world, &target.target))??,
+            );
+        }
+        let Some(sample) = self.filter.as_ref() else {
+            return self.fluid.as_ref().map(|_| total);
+        };
+        let mut count = |item: &Stack| {
+            if item.same_item(sample) || (self.fuzzy && item.id == sample.id) {
+                total = total.saturating_add(u64::from(item.count));
+            }
+            Some(())
+        };
+        for (endpoint, policy) in crate::transfer::external_connections(source, root) {
+            crate::item_exchange::foreign_stock_complete(
+                api, source, endpoint, &policy, &mut count,
+            )?;
+        }
+        for target in linked.external {
+            target.link.observe(|world| {
+                crate::item_exchange::foreign_stock_complete(
+                    api,
+                    world,
+                    target.endpoint,
+                    &target.policy,
+                    &mut count,
+                )
+            })??;
+        }
+        Some(total)
+    }
+
+    /// Both linked sides measure the actual Controller's admitted fluid stock.
+    /// One physical column may have distinct ports; its amount is not duplicated.
+    pub(crate) fn rooted_fluid_amount(
+        &self,
+        api: Runtime,
+        observer: World<'_>,
+        source: World<'_>,
+        root: &crate::Network,
+        view: FluidStockView,
+        variant_view: Option<FluidStockVariants>,
+    ) -> Option<u64> {
+        let wanted = self.fluid.as_ref()?;
+        let typed = fluid_storage::as_provider_fluid(wanted)?;
+        let mut total = 0u64;
+        for target in crate::storage_policy::targets(api, source, root, false)? {
+            total = total.saturating_add(self.stored_in(source, &target)?);
+        }
+        let linked = bridge::outbound_grid_stock(api, source, root)?;
+        for target in &linked.digital {
+            total = total.saturating_add(
+                target
+                    .link
+                    .observe(|world| self.stored_in(world, &target.target))??,
+            );
+        }
+        let mut variant_banks: HashMap<_, Vec<(Resource, u64)>> = HashMap::new();
+        let mut seen = HashSet::new();
+        let mut external = |world: World<'_>,
+                            endpoint: crate::transfer::Endpoint,
+                            policy: &crate::transfer::External| {
+            if !policy.can_extract || (variant_view.is_none() && !policy.allows_fluid(wanted)) {
+                return Some(());
+            }
+            let mut state = [UNLOADED_STATE];
+            if !world.read(&[endpoint.pos], &mut state) || state[0] == UNLOADED_STATE {
+                return None;
+            }
+            let before = world.entity_snapshot(endpoint.pos);
+            if let Some(variants) = variant_view {
+                match variants.read(
+                    observer,
+                    world,
+                    (endpoint.pos, endpoint.face, state[0]),
+                    before.as_ref(),
+                    &wanted.id,
+                ) {
+                    KnownFluidVariants::Loaded { bank, tanks } => {
+                        let known = variant_banks.entry((world.id(), bank)).or_default();
+                        total = total.saturating_add(new_bank_amount(
+                            known,
+                            admitted_variants(tanks, wanted, policy)?,
+                        )?);
+                        return Some(());
+                    }
+                    KnownFluidVariants::Refused => return None,
+                    // Exact-only providers and older hosts never borrow legacy foreign callbacks.
+                    KnownFluidVariants::Unsupported => {}
+                }
+            }
+            if !policy.allows_fluid(wanted) {
+                return Some(());
+            }
+            match view.read(
+                observer,
+                world,
+                (endpoint.pos, endpoint.face, state[0]),
+                before.as_ref(),
+                &typed,
+            ) {
+                KnownFluidStock::Loaded { bank, amount } => {
+                    if variant_view.is_some() && amount != 0 {
+                        let known = variant_banks.entry((world.id(), bank)).or_default();
+                        let exact = [(wanted.clone(), u64::from(amount))];
+                        total = total.saturating_add(new_bank_amount(known, exact)?);
+                    } else if variant_view.is_none() && seen.insert((world.id(), bank)) {
+                        total = total.saturating_add(u64::from(amount));
+                    }
+                }
+                KnownFluidStock::Unsupported if observer.id() == world.id() => {
+                    if seen.insert((world.id(), endpoint.pos)) {
+                        total = total.saturating_add(local_legacy_amount(world, endpoint, wanted)?);
+                    }
+                }
+                // A non-fluid target or a foreign non-opted-in owner is not a
+                // license to invoke its legacy callback in this borrowed world.
+                KnownFluidStock::Unsupported => {}
+                KnownFluidStock::Refused => return None,
+            }
+            Some(())
+        };
+        for (endpoint, policy) in crate::transfer::external_connections(source, root) {
+            external(source, endpoint, &policy)?;
+        }
+        for target in linked.external {
+            target
+                .link
+                .observe(|world| external(world, target.endpoint, &target.policy))??;
+        }
+        Some(total)
     }
 
     pub fn set_filter(&mut self, item: &Stack) -> bool {
@@ -246,6 +428,83 @@ impl Settings for Detector {
         root.insert(KEY.into(), Value::Compound(saved));
         Some(())
     }
+}
+
+/// A second allowed face or a legacy exact view may confirm the same bank
+/// balance, but never contributes that exact variant a second time.
+fn new_bank_amount(
+    bank: &mut Vec<(Resource, u64)>,
+    readings: impl IntoIterator<Item = (Resource, u64)>,
+) -> Option<u64> {
+    let mut added = 0u64;
+    for (resource, amount) in readings {
+        match bank.iter().find(|(old, _)| *old == resource) {
+            Some((_, existing)) if *existing == amount => {}
+            Some(_) => return None,
+            None => {
+                bank.push((resource, amount));
+                added = added.saturating_add(amount);
+            }
+        }
+    }
+    Some(added)
+}
+
+/// Preserve real typed admission before collapsing aliases or normalizing the
+/// Detector's requested ID. More than one compartment may hold a variant.
+fn admitted_variants(
+    tanks: Vec<Tank>,
+    wanted: &Resource,
+    policy: &crate::transfer::External,
+) -> Option<Vec<(Resource, u64)>> {
+    let mut admitted: Vec<(Resource, u64)> = Vec::new();
+    for tank in tanks {
+        let Some(fluid) = tank.fluid.filter(|fluid| fluid.id == wanted.id) else {
+            continue;
+        };
+        let resource = Resource {
+            id: fluid.id,
+            components: if fluid.components.is_empty() {
+                Compound::new()
+            } else {
+                fastnbt::from_bytes(&fluid.components).ok()?
+            },
+        };
+        if !policy.allows_fluid(&resource) {
+            continue;
+        }
+        if let Some((_, amount)) = admitted.iter_mut().find(|(old, _)| *old == resource) {
+            *amount = amount.saturating_add(u64::from(tank.amount));
+        } else {
+            admitted.push((resource, u64::from(tank.amount)));
+        }
+    }
+    Some(admitted)
+}
+
+fn local_legacy_amount(
+    world: World<'_>,
+    endpoint: crate::transfer::Endpoint,
+    wanted: &Resource,
+) -> Option<u64> {
+    fluid_storage::external_tanks(world, endpoint)
+        .unwrap_or_default()
+        .into_iter()
+        .try_fold(0u64, |sum, tank| {
+            let Some(fluid) = tank.fluid.filter(|fluid| fluid.id == wanted.id) else {
+                return Some(sum);
+            };
+            let patch: Compound = if fluid.components.is_empty() {
+                Compound::new()
+            } else {
+                fastnbt::from_bytes(&fluid.components).ok()?
+            };
+            Some(if patch == wanted.components {
+                sum.saturating_add(u64::from(tank.amount))
+            } else {
+                sum
+            })
+        })
 }
 
 pub fn load(world: World<'_>, site: Pos) -> Option<Detector> {

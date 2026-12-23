@@ -16,10 +16,7 @@ static HANDLERS: fluid_handlers::ResourceTable = fluid_handlers::ResourceTable {
     },
     query_resources,
 };
-static PLAN: fluid_handlers::PlanTable = fluid_handlers::PlanTable {
-    size: size_of::<fluid_handlers::PlanTable>(),
-    plan,
-};
+static PLAN: fluid_handlers::PlanTable = fluid_handlers::PlanTable::exact::<InterfaceFluidPlan>();
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -205,45 +202,22 @@ unsafe extern "C" fn transfer(
     .unwrap_or(0)
 }
 
-unsafe extern "C" fn plan(
-    state: u32,
-    face: u8,
-    entity: abi::Str,
-    fluid: abi::Str,
-    components: abi::Str,
-    amount: u32,
-    insert: bool,
-    out: abi::Sink,
-) -> bool {
-    std::panic::catch_unwind(|| {
-        if face >= 6
-            || amount == 0
-            || !blocks::is_interface(state)
-            || fluid.len == 0
-            || fluid.len > 1024
-            || components.len > abi::MAX_STACK_BYTES
-        {
+struct InterfaceFluidPlan;
+
+impl fluid_handlers::ExactFluidPlan for InterfaceFluidPlan {
+    fn exchange(request: fluid_handlers::PlanRequest<'_>) -> Option<(u32, Vec<u8>)> {
+        if !blocks::is_interface(request.state) {
             return None;
         }
-        // SAFETY: The host provides a checked saved image and borrowed named-root components.
-        let (entity, id, patch) = unsafe { (entity.bytes(), fluid.str(), components.bytes()) };
-        let mut resource = Resource::vanilla(id);
+        let mut resource = Resource::vanilla(request.fluid);
         if !resource.valid() {
             return None;
         }
-        if !patch.is_empty() {
-            resource.components = fastnbt::from_bytes(patch).ok()?;
+        if !request.components.is_empty() {
+            resource.components = fastnbt::from_bytes(request.components).ok()?;
         }
-        let mut state = Interface::from_nbt(entity)?;
-        if state.move_fluid(&resource, amount, insert) != amount {
-            return None;
-        }
-        let bytes = state.replacement(entity)?;
-        // SAFETY: The synchronous output sink copies the complete replacement.
-        unsafe { (out.put)(out.ctx, 0, abi::Str::new(&bytes)) };
-        Some(())
-    })
-    .ok()
-    .flatten()
-    .is_some()
+        let mut interface = Interface::from_nbt(request.saved)?;
+        let moved = interface.move_fluid(&resource, request.amount, request.insert);
+        Some((moved, interface.replacement(request.saved)?))
+    }
 }

@@ -132,6 +132,19 @@ final class RenderProbes {
         return textures;
     }
 
+    static Set<String> displaySprites(Minecraft mc, BlockPos pos, int radius, String model)
+            throws ReflectiveOperationException {
+        var sprites = new TreeSet<String>();
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof Display.ItemDisplay display) || !matchesDisplayPosition(entity, pos, radius)) continue;
+            var item = display.itemRenderState();
+            if (item == null || !model.equals(String.valueOf(item.itemStack().get(DataComponents.ITEM_MODEL)))) continue;
+            if (mc.getEntityRenderDispatcher().extractEntity(entity, 1f) instanceof ItemDisplayEntityRenderState state)
+                sprites.addAll(itemSprites(state.item));
+        }
+        return sprites;
+    }
+
     static Entity entity(Minecraft mc, String uuid, Integer id) {
         if (id != null) return mc.level.getEntity(id);
         UUID wanted = UUID.fromString(uuid);

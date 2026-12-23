@@ -4,7 +4,7 @@ use crate::{RUNTIME, Stack, mixed_export::native_stack, settings};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, containers,
     content::World,
-    item_input::{self, HopperTransfer, OutputQuery, Take},
+    item_input::{self, HopperTransfer, OutputQuery, SparseOutput, Take},
     multi_entity_cas::Participant,
 };
 
@@ -12,9 +12,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     moddedmc_api::services::require_host()?;
     let input = item_input::require()?;
     input.require_hopper_transfer()?;
-    input.require_output()?;
-    input.require_output_candidates()?;
-    input.require_output_view()?;
+    input.require_sparse_output()?;
     input.require_stack_access()?;
     containers::require_ticking_mixed_item_transfer()?;
     containers::require_journaled_insert()?;
@@ -38,7 +36,18 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         )
         .unwrap_or(0)
     })?;
-    input.register_output(reg, ID, FILTER_SLOTS as u32, take)?;
+    let ports = &crate::release_machine_owners::INTERFACE_ITEM_PORTS;
+    input.register_sparse_output(
+        reg,
+        ports,
+        SparseOutput {
+            dense_slots: FILTER_SLOTS as u32,
+            take,
+            candidates,
+            page,
+            limit,
+        },
+    )?;
     input.register_hopper_transfer(reg, &[ID], hopper)?;
     input.register_hopper_entity_output(reg, &[ID], |request| {
         if request.committed {
@@ -49,16 +58,6 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         state.extract(request.slot, 1, Some(request.item))?;
         state.replacement(request.saved)
     })?;
-    input.register_output_candidates(reg, &[ID], |query, emit| {
-        if let Some(state) = settings::load::<Interface>(query.world, query.position) {
-            for (slot, entry) in state.stock.iter().enumerate() {
-                if matches!(entry, Some(Entry::Item(_))) {
-                    emit(slot as u32);
-                }
-            }
-        }
-    })?;
-    input.register_output_view(reg, &[ID], page, limit)?;
     input.register_stack_access(
         reg,
         ID,
@@ -80,6 +79,16 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     containers::require_journaled_extract()
         .map_err(missing)?
         .register(reg, &[ID], plan_extract)
+}
+
+fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
+    if let Some(state) = settings::load::<Interface>(query.world, query.position) {
+        for (slot, entry) in state.stock.iter().enumerate() {
+            if matches!(entry, Some(Entry::Item(_))) {
+                emit(slot as u32);
+            }
+        }
+    }
 }
 
 impl Interface {

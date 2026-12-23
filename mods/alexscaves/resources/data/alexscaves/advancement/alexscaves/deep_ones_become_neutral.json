@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:sea_glass_shards"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.deep_ones_become_neutral.title",
+      "fallback": "Nautical Neighbors"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.deep_ones_become_neutral.desc",
+      "fallback": "Trade so often with the Deep Ones that they no longer avoid your presence"
+    }
+  },
+  "parent": "alexscaves:alexscaves/trade_with_deep_one",
+  "criteria": {
+    "stalked_by_deep_one": {
+      "trigger": "alexscaves:deep_one_neutral"
+    }
+  }
+}

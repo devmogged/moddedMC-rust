@@ -6,11 +6,15 @@ from pathlib import Path
 
 import port_blocks
 import port_books
+import port_entities
 import port_factories
+import port_factory_block_entities
 import port_fluids
 import port_goal_bindings
 import port_goals
+import port_hooks
 import port_item_maps
+import port_item_profiles
 import port_layouts
 import port_native
 import port_probe
@@ -28,13 +32,18 @@ from port_trial import ROOT
 LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
-            settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
-            factory=port_factories.OUTPUT, trade=port_trades.OUTPUT,
-            models=port_state_models.OUTPUT, fluids=port_fluids.OUTPUT, catalog=port_native.ITEM_CATALOG,
+            settings=port_settings.OUTPUT, startup_id_lists=port_settings.LISTS_OUTPUT,
+            layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE, trigger=port_triggers.OUTPUT,
+            drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
+            factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
+            trade=port_trades.OUTPUT,
+            models=port_state_models.OUTPUT, parts=port_state_models.PARTS_MODULE,
+            ground=port_hooks.GROUND_MODULE, admission=port_hooks.OFFER_MODULE,
+            fluids=port_fluids.OUTPUT, catalog=port_native.ITEM_CATALOG,
             machine=port_recipes.MACHINE_MODULE, finish=port_recipe_shapes.FINISH_MODULE,
             persisted=port_blocks.SAVED_FIELDS, stress="src/release_stress.rs", material="src/release_materials.rs",
             comparator=port_blocks.COMPARATORS,
-            entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
+            entity="src/release_entities.rs", entity_traits=port_entities.TRAITS_OUTPUT, egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 
 
@@ -52,11 +61,17 @@ def policies(port, name):
         yield port / "entity-rules.json"
 
 
-def describe(port, name, raw, resources=None):
+def resource_digest(raw, keys=None):
+    if keys is not None:
+        raw = port_state_models.partial_projection(raw, keys)
+    return port_sync.digest(raw)
+
+
+def describe(port, name, raw, resources=None, scopes=None):
     rules = {p.name: port_sync.digest(port_sync.read(p)) for p in policies(port, name) if p.exists()}
     record = dict(path=OUTPUTS[name], sha256=port_sync.digest(raw), rules=rules)
     if resources:
-        record["resources"] = {path: port_sync.digest(data) for path, data in resources.items()}
+        record["resources"] = {path: resource_digest(data, (scopes or {}).get(path)) for path, data in resources.items()}
     return record
 
 
@@ -123,6 +138,27 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
+INDEPENDENT_FAMILIES = {"admission", "drink_timing", "entity_traits", "ground", "machine_owners", "startup_id_lists", "support"}
+
+
+def pinned_gameplay_adoption(port, current, old, inputs, adopt):
+    """Adopt a new explicitly sourced family without migrating the primary release."""
+    families = set(adopt)
+    if not families or families - INDEPENDENT_FAMILIES or families & old["modules"].keys():
+        return False
+    for name in sorted(families):
+        rule = port / f"{name}-rules.json"
+        if (data := inputs.get(rule)) is None:
+            return False
+        policy = decode(data, rule)[0]
+        if not isinstance(policy, dict) or "archive" not in policy:
+            return False
+        jar, digest = port_hooks.reviewed_gameplay_archive(current["jar"], policy["archive"])
+        if jar != Path(current["jar"]) or digest != current["sha256"]:
+            return False
+    return True
+
+
 def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), factory_group=()):
     record = port / LOCK
     if safe_path(port / port_sync.LOCK).exists():
@@ -136,9 +172,17 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
         raise ValueError(f"{record} changed during module analysis")
     if inputs[port / "Cargo.toml"] is None:
         raise ValueError(f"{port}: expected an existing Rust port")
+    separate = (old and old["sha256"] != current["sha256"] and previous is None
+                and not regenerate and not bind_factory and pinned_gameplay_adoption(port, current, old, inputs, adopt))
+    if separate:
+        names = set(adopt)
     lock, products = render(current, names)
     pending = {}
-    if old:
+    if separate:
+        if old["mods"] != lock["mods"] or old["package"] != lock["package"]:
+            raise ValueError(f"{port}: upstream or package identity changed")
+        lock = {**old, "modules": {**old["modules"], **lock["modules"]}}
+    elif old:
         if old["mods"] != lock["mods"] or old["package"] != lock["package"]:
             raise ValueError(f"{port}: upstream or package identity changed")
         if old["sha256"] != current["sha256"]:
@@ -161,6 +205,12 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                 port_state_models.check_update(before["models_source"], products["models_source"])
             if "fluids" in names:
                 port_fluids.check_update(before["fluids_source"], products["fluids_source"])
+            if "entity_traits" in names:
+                updated = products["entity_trait_memberships"]
+                for trait, rows in before["entity_trait_memberships"].items():
+                    for ident, flag in rows.items():
+                        if flag is not None and updated.get(trait, {}).get(ident) is None:
+                            raise ValueError(f"{ident}: review unresolved entity trait {trait}")
             if "persisted" in names and before["persisted_source"] != products["persisted_source"]:
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
             if "book" in names:
@@ -187,6 +237,7 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
         prior = old["modules"].get(name, {}) if old else {}
         # Only regenerated, validated paths can name resources. Never open a path from the old lock.
         resources = products.get(f"{name}_resources", {})
+        scopes = products.get(f"{name}_resource_scopes", {})
         recorded = prior.get("resources", {})
         if not isinstance(recorded, dict) or (name not in adopt and recorded.keys() != resources.keys()):
             raise ValueError(f"{port}: review changed {name} resource membership")
@@ -202,7 +253,8 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
             if name in adopt:
                 raise ValueError(f"{path}: adoption requires an exact generated match")
             previous_digest = prior.get("sha256") if relative == OUTPUTS[name] else recorded[relative]
-            if found != previous_digest:
+            prior_content = resource_digest(inputs[path], scopes[relative]) if relative in scopes else found
+            if prior_content != previous_digest:
                 raise ValueError(f"locally edited {path}")
             pending[path] = raw
     if bind_factory:

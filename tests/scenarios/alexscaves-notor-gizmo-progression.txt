@@ -1,0 +1,66 @@
+# A genuine wild Alex's Caves 2.0.2 Notor pays a Magnetic Caves survival recipe.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 6992 -2336 7087 -2241
+await-cmd 90 ^Test passed$ && execute if biome 7036 -32 -2288 alexscaves:magnetic_caves if loaded 6992 -32 -2336 if loaded 7087 -32 -2241
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:glowstone
+cmd fill 6992 -32 -2336 7039 -28 -2241 minecraft:air
+cmd fill 7040 -32 -2336 7087 -28 -2241 minecraft:air
+cmd fill 6992 -27 -2336 7087 -27 -2241 minecraft:stone
+botstart scavenger
+await 30 \[bot\] joined as scavenger
+bot physics manual
+cmd gamemode creative scavenger
+cmd tp scavenger 7036.5 -32 -2287.5
+await 25 \[bot\] teleported to .*7036\.5.*-2287\.5
+cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 160t
+await 25 commands.tick.sprint.report
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=alexscaves:notor,x=7000,y=-32,z=-2328,dx=79,dy=4,dz=79]
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:stone
+cmd tick sprint 1600t
+await-cmd 100 Added tag.*wild_notor_candidate && execute as @e[type=alexscaves:notor,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add wild_notor_candidate
+cmd tick sprint stop
+cmd gamerule minecraft:spawn_mobs false
+cmd tag @e[tag=wild_notor_candidate,x=7036.5,y=-32,z=-2287.5,sort=nearest,limit=1] add hunted_notor
+await-cmd 8 6(?:\.0)?$ && attribute @e[tag=hunted_notor,limit=1] minecraft:max_health base get
+cmd data merge entity @e[tag=hunted_notor,limit=1] {PersistenceRequired:1b,DeathLootTableSeed:73L,NoAI:1b,NoGravity:1b}
+cmd fill 7034 -25 -2287 7043 -25 -2278 minecraft:stone
+cmd fill 7034 -24 -2287 7043 -19 -2278 minecraft:air
+cmd tp @e[tag=hunted_notor,limit=1] 7040.5 -24 -2282.5 180 0
+cmd tp scavenger 7040.5 -24 -2284.5 0 0
+await 12 \[bot\] teleported to .*7040\.5.*-2284\.5
+# A clean reconnect makes the native bot track the moved wild actor at its real
+# current fixture position rather than the remembered spawn anchor.
+bot quit
+await 12 scavenger left the game
+botstart scavenger
+await 30 \[bot\] joined as scavenger
+bot physics manual
+cmd tp scavenger 7040.5 -24 -2284.5 0 0
+await 12 \[bot\] teleported to .*7040\.5.*-2284\.5
+cmd gamemode survival scavenger
+cmd summon minecraft:cow 7042.5 -24 -2281.5 {NoAI:1b,Tags:["ordinary_ferrous_control"]}
+cmd effect give @e[tag=hunted_notor,limit=1] alexscaves:magnetizing 20 0 true
+cmd effect give @e[tag=ordinary_ferrous_control,limit=1] alexscaves:magnetizing 20 0 true
+await-cmd 8 ^Test passed$ && execute unless data entity @e[tag=hunted_notor,limit=1] active_effects[{id:"alexscaves:magnetizing"}] if data entity @e[tag=ordinary_ferrous_control,limit=1] active_effects[{id:"alexscaves:magnetizing"}]
+cmd item replace entity scavenger hotbar.0 with minecraft:netherite_sword[minecraft:custom_data={GizmoHunt:20}]
+bot hotbar 0
+wait 3
+wait 1.5
+bot attack minecraft:allay 7040.5 -24 -2282.5
+await-cmd 15 released-notor-gizmo$ && execute unless entity @e[tag=hunted_notor] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:notor_gizmo",count:1}}] if data entity scavenger Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{GizmoHunt:20}}}] run say released-notor-gizmo
+cmd tp scavenger 7040.5 -24 -2282.5
+await 12 \[bot\] teleported to .*7040\.5.*-2282\.5
+await-cmd 12 Found 1 matching item && clear scavenger alexscaves:notor_gizmo 0
+bot quit
+stop
+start
+botstart scavenger
+await 40 \[bot\] joined as scavenger
+await-cmd 12 Found 1 matching item && clear scavenger alexscaves:notor_gizmo 0
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

@@ -62,6 +62,12 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         reactions.register(registry, b, a, product)?;
     }
     reactions.after_update::<Acid>(registry, ACID)?;
+    if effects::require_world_explosion()
+        .and_then(|blast| blast.require_fluid_transparent_terrain())
+        .is_ok()
+    {
+        reactions.after_update::<Soda>(registry, SODA)?;
+    }
     let vaporization = fluid_world::require_bucket_vaporize().map_err(missing)?;
     vaporization.register::<Acid>(registry, "alexscaves:acid_bucket")?;
     vaporization.register::<Soda>(registry, "alexscaves:purple_soda_bucket")?;
@@ -72,6 +78,33 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 
 struct Acid;
 struct Soda;
+
+impl ResidentFluid for Soda {
+    fn after_update(world: World<'_>, pos: Pos) {
+        let (Some(content), Ok(cells)) =
+            (crate::CONTENT.get(), loaded_volume::require_cell_replace())
+        else {
+            return;
+        };
+        let Some(air) = content.state("minecraft:air") else {
+            return;
+        };
+        // PurpleSodaBlock runs this after LiquidBlock.neighborChanged, in the
+        // exact NORTH, EAST, SOUTH, WEST source order. Read each neighbor again:
+        // an earlier blast can already have removed the next slab.
+        for offset in [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]] {
+            let neighbor = shift(pos, offset);
+            let mut state = [abi::UNLOADED_STATE];
+            world.read(&[neighbor], &mut state);
+            if crate::frostmint::is_mint(state[0])
+                && cells.replace_state(world, neighbor, state[0], air)
+            {
+                let center = [neighbor.x, neighbor.y, neighbor.z].map(|v| f64::from(v) + 0.5);
+                crate::frostmint_spear::soda_burst(world, None, center);
+            }
+        }
+    }
+}
 
 impl ResidentFluid for Acid {
     fn after_update(world: World<'_>, pos: Pos) {

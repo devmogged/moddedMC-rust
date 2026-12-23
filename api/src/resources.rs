@@ -19,6 +19,81 @@ pub struct ResourceEntry {
     pub bytes: Vec<u8>,
 }
 
+/// A named preparation input and a pure, package-local recipe filter.
+pub trait PackRecipeFilter {
+    const SOURCE: &'static str;
+
+    /// Return one bounded input; None preserves the last intact filter.
+    fn snapshot() -> Option<Vec<u8>>;
+
+    /// Return only declared recipe IDs excluded by the prepared input.
+    fn excluded(source: &[u8]) -> Option<Vec<String>>;
+}
+
+#[derive(Clone, Copy)]
+pub struct PackRecipeReload(&'static abi::PackRecipeReloadV1);
+
+pub fn require_pack_recipe_reload() -> Result<PackRecipeReload, InterfaceUnavailable> {
+    // SAFETY: request the complete registered table.
+    unsafe { crate::require_interface(abi::PACK_RECIPE_RELOAD, 1) }.map(PackRecipeReload)
+}
+
+impl PackRecipeReload {
+    /// Limit reload exclusions to this package's declared IDs. The host gives
+    /// every participant with the same source key exactly one input snapshot.
+    pub fn register<T: PackRecipeFilter>(
+        self,
+        registry: &mut Registry<'_>,
+        ids: &[String],
+    ) -> Result<(), RegistrationError> {
+        let names = ids
+            .iter()
+            .map(|id| abi::Str::from(id.as_str()))
+            .collect::<Vec<_>>();
+        // SAFETY: all identifiers are lent for registration; the static callbacks stay loaded.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(
+                registry.reg,
+                abi::Str::from(T::SOURCE),
+                names.as_ptr(),
+                names.len(),
+                snapshot_recipe_configuration::<T>,
+                exclude_pack_recipes::<T>,
+            )
+        })
+    }
+}
+
+unsafe extern "C" fn snapshot_recipe_configuration<T: PackRecipeFilter>(sink: abi::Sink) -> bool {
+    let Some(bytes) = T::snapshot().filter(|data| data.len() <= abi::MAX_PACK_RECIPE_RELOAD_BYTES)
+    else {
+        return false;
+    };
+    // SAFETY: the host copies the borrowed snapshot before returning.
+    unsafe { (sink.put)(sink.ctx, 0, abi::Str::new(&bytes)) };
+    true
+}
+
+unsafe extern "C" fn exclude_pack_recipes<T: PackRecipeFilter>(
+    input: abi::Str,
+    sink: abi::Sink,
+) -> bool {
+    if input.len > abi::MAX_PACK_RECIPE_RELOAD_BYTES || (input.len != 0 && input.ptr.is_null()) {
+        return false;
+    }
+    // SAFETY: the host lends its prepared bytes until this call returns.
+    let Some(ids) = T::excluded(unsafe { input.bytes() })
+        .filter(|ids| ids.len() <= abi::MAX_PACK_RECIPE_RELOAD_IDS)
+    else {
+        return false;
+    };
+    for id in &ids {
+        // SAFETY: the host copies each borrowed identifier before returning.
+        unsafe { (sink.put)(sink.ctx, 0, abi::Str::from(id.as_str())) };
+    }
+    true
+}
+
 #[derive(Clone, Copy)]
 pub struct Resources(InterfacePrefix<abi::ResourcesV1>);
 
@@ -44,6 +119,19 @@ impl<T> RecipeCache<T> {
         load: impl FnOnce(Resources) -> Option<T>,
     ) -> Option<(u64, Arc<T>)> {
         self.resolve(|| resources.generation(), || load(resources))
+    }
+
+    /// Like current(), plus live publications to the settings-template directory.
+    /// Old hosts continue to offer their ordinary merged datapack catalogue.
+    pub fn current_settings_templates(
+        &self,
+        resources: Resources,
+        load: impl FnOnce(Resources) -> Option<T>,
+    ) -> Option<(u64, Arc<T>)> {
+        self.resolve(
+            || resources.settings_template_generation(),
+            || load(resources),
+        )
     }
 
     fn resolve(
@@ -323,6 +411,52 @@ impl Resources {
         let ok = unsafe { ((*table).read_stack)(abi::Str::new(id.as_bytes()), generation, sink) };
         (ok && data.valid && data.next.is_multiple_of(2) && !data.entries.is_empty())
             .then_some(data.entries)
+    }
+
+    pub fn supports_settings_template_export(self) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ResourcesV1,
+                publish_settings_template
+            ))
+            .is_some()
+    }
+
+    /// Publish current inventory settings (not inventory contents) in the
+    /// online player's save datapack. No filesystem location is accepted.
+    pub fn publish_settings_template(
+        self,
+        world: crate::content::World<'_>,
+        player: &crate::Player<'_>,
+        name: &str,
+        source: &[u8],
+    ) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::ResourcesV1,
+            publish_settings_template
+        )) else {
+            return false;
+        };
+        // SAFETY: handles and both byte buffers are borrowed synchronously.
+        unsafe {
+            ((*table).publish_settings_template)(
+                world.raw(),
+                player.raw,
+                abi::Str::new(name.as_bytes()),
+                abi::Str::new(source),
+            )
+        }
+    }
+
+    fn settings_template_generation(self) -> u64 {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::ResourcesV1,
+            settings_template_generation
+        )) else {
+            return self.generation();
+        };
+        // SAFETY: the field is present in the advertised optional suffix.
+        unsafe { ((*table).settings_template_generation)() }
     }
 
     pub fn require_structure_switch(self) -> Result<(), InterfaceUnavailable> {

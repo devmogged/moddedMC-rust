@@ -20,17 +20,21 @@
     },
     "fluids": {
       "path": "src/release_fluids.rs",
+      "resources": {
+        "resources/data/createaddition/fluid_transfer_sound/bioethanol.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "resources/data/createaddition/fluid_transfer_sound/seed_oil.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+      },
       "rules": {
-        "fluids-rules.json": "f6623d3703ca4aae3c727863c1d3366a16b1b0d2e694d1c8f5750bd3569d2d2a"
+        "fluids-rules.json": "c29e8cc2f4bca2ee027004fe16db00cad14d6f7de31cb3213716b568bffc3d6d"
       },
       "sha256": "78d232bd1f14be532f8c0c766c08a083212e914d4ad67c2afaf394e37667268b"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "ec3bd69530286dba9ea7696f4489d97f0cd2126936a8c181853b5828944e2a83"
+        "layouts-rules.json": "eec969d632560ebe7e6836c98f08572e6e215ca717d619382a3d2f9a2357f2b3"
       },
-      "sha256": "9a2acfb02fa31dc9a623e82c13b32cfa9ce326b7afe39da3b943298189440bf8"
+      "sha256": "97d8d99f19dffc70ae2daeb55568282ddb6a3e5a46f3c09d3ce376badba7ca1f"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -58,9 +62,16 @@
         "resources/data/createaddition/recipe/mixing/netherrack.json": "b961f38e94aecaa1cef6b41716ac0835444aa6f1cdc7577dd734463b2230bf6c"
       },
       "rules": {
-        "machine-rules.json": "8543571a5a4df130c4cdf9b7b120d7ec0ab842402b1e1867c66e55db1a9c2ca4"
+        "machine-rules.json": "93243e4cfccec4bf012fdf462d1e47190db3272f55ef7781f6ba7657f53dc832"
       },
-      "sha256": "97f84ccfc63848d0a1074e87e10800bafdabed0f1b541adb90011d72c9f6b286"
+      "sha256": "d82791996694bf20fc892e9a0ac689186a70aeab0ec9b7cd67c57d41e93760f3"
+    },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "de8ac3eee9b34b1fc8a78037de9d10e4f43f8d1c6778b91d4f97aacb63d423b5"
+      },
+      "sha256": "92be72b274f8824002c5a261961287083d2d38a5139d21458b83ae95d9d7aee4"
     },
     "maps": {
       "path": "src/release_item_maps.rs",
@@ -87,6 +98,16 @@
       },
       "sha256": "88e9054cf5f16f31da0f59d72dceef02056a86556e1e70a983686283da317d0f"
     },
+    "parts": {
+      "path": "src/release_display_parts.rs",
+      "resources": {
+        "resources/assets/createaddition/moddedmc/display_parts.json": "48dd6503ca1678244aa41d4995297387b5ad9f82a0c7b45e8019e509375cd125"
+      },
+      "rules": {
+        "parts-rules.json": "e6a339baed058e003ed600334cbfa95cafd46646c7c42001ef6bf55e7c83c1b2"
+      },
+      "sha256": "5262d2ccbe0b1c2d988ba0e2350786a509c410dfd267c5c864bc44fe2f481570"
+    },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
@@ -97,9 +118,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "8c06548860f5c98faa63b5b94c9b749334b667fbfc0417c531f7f68e45aec285"
+        "settings-rules.json": "711578d43308f3b22d0e5181b5878c34c804499395bf69ed36c446c62f8dbd91"
       },
-      "sha256": "c3fa4efeeed14f64d935eeab878ab73d18497a517311a6220ce2f064e6755d10"
+      "sha256": "bc36a0ec400cda5d99e72a6872fb501b34c21af5c9523ddf434efafad3a17fea"
     },
     "stress": {
       "path": "src/release_stress.rs",

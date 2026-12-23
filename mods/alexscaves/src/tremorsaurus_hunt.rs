@@ -284,7 +284,13 @@ fn jaw(view: EntityView, eyes: f64, animation_tick: u8, actor_tick: i32) -> [f64
     ]
 }
 
-fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool) {
+#[derive(Clone, Copy)]
+pub(crate) enum Roar {
+    Tremorsaurus,
+    LargeKaiju,
+}
+
+pub(crate) fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool, roar: Roar) {
     let (Ok(entities), Ok(goals), Ok(mobs), Ok(tags), Some(body), Some(view)) = (
         entities::require(),
         mob_ai::require_goal_control(),
@@ -295,41 +301,75 @@ fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool) {
     ) else {
         return;
     };
-    let expand = [30.0, 10.0, 30.0];
+    let (expand, flee_radius, tamed_kaiju) = match roar {
+        Roar::Tremorsaurus => ([30.0, 10.0, 30.0], 15, false),
+        Roar::LargeKaiju => ([64.0, 20.0, 64.0], 30, mobs.pet_owner(mob).is_some()),
+    };
     let min = std::array::from_fn(|i| body.min[i] - expand[i]);
     let max = std::array::from_fn(|i| body.max[i] + expand[i]);
-    for id in entities.entities_in(world, min, max, mob.id()) {
+    let candidates = match roar {
+        Roar::Tremorsaurus => entities.entities_in(world, min, max, mob.id()),
+        Roar::LargeKaiju => {
+            entities.entities_matching(world, min, max, mob.id(), abi::ENTITY_NON_LIVING)
+        }
+    };
+    for id in candidates {
         entities.with_entity(world, id, |victim| {
             let Some(target) = victim.view() else { return };
             if target.kind & abi::ENTITY_LIVING == 0
-                || target.kind & abi::ENTITY_PLAYER != 0
                 || victim.flags() & ENTITY_ALIVE == 0
-                || mobs.pet_owner(victim).is_some()
                 || mobs.allied(mob, victim)
                 || tags.contains("entity_type", RESISTS_ROAR, logical_entity_id(victim))
-                || !ai.remember_attacker(victim, None)
             {
                 return;
             }
-            goals.set_target(world, victim, None);
-            if target.on_ground {
-                let jitter = || (world.random_double().unwrap_or(0.5) - 0.5) * 0.1;
-                set_motion(
-                    victim,
-                    [
-                        target.motion[0] * 0.7 + jitter(),
-                        target.motion[1],
-                        target.motion[2] * 0.7 + jitter(),
-                    ],
-                );
-            }
-            if reset {
-                ai.stop(victim);
-            }
-            if !ai.navigating(victim)
-                && let Some(away) = ai.sample_land_pos(victim, 15, 7, Some(view.position))
+            let skips_flee = match roar {
+                Roar::Tremorsaurus => mobs.pet_owner(victim).is_some(),
+                Roar::LargeKaiju => mobs.ordered_to_sit(victim),
+            };
+            if target.kind & abi::ENTITY_PLAYER == 0
+                && !skips_flee
+                && (matches!(roar, Roar::LargeKaiju) || ai.remember_attacker(victim, None))
             {
-                ai.walk_to(victim, away, 2.0);
+                if matches!(roar, Roar::LargeKaiju) {
+                    // Direct target and paths can clear on vanilla mobs too.
+                    // The remembered-attacker SDK call presently covers logical mobs only.
+                    ai.remember_attacker(victim, None);
+                }
+                goals.set_target(world, victim, None);
+                if target.on_ground {
+                    let jitter = || match roar {
+                        Roar::Tremorsaurus => (world.random_double().unwrap_or(0.5) - 0.5) * 0.1,
+                        Roar::LargeKaiju => {
+                            f64::from(mob.combat_random_float().unwrap_or(0.5) - 0.5)
+                                * f64::from(0.1_f32)
+                        }
+                    };
+                    let drag = match roar {
+                        Roar::Tremorsaurus => 0.7,
+                        Roar::LargeKaiju => f64::from(0.7_f32),
+                    };
+                    set_motion(
+                        victim,
+                        [
+                            target.motion[0] * drag + jitter(),
+                            target.motion[1],
+                            target.motion[2] * drag + jitter(),
+                        ],
+                    );
+                }
+                if reset {
+                    ai.stop(victim);
+                }
+                if !ai.navigating(victim)
+                    && let Some(away) =
+                        ai.sample_land_pos(victim, flee_radius, 7, Some(view.position))
+                {
+                    ai.walk_to(victim, away, 2.0);
+                }
+            }
+            if tamed_kaiju {
+                victim.add_effect("minecraft:weakness", 200, 0, true, true);
             }
         });
     }
@@ -558,7 +598,7 @@ impl StatefulGoal for Hunt {
             } else {
                 false
             };
-            scare(world, mob, ai, reset);
+            scare(world, mob, ai, reset, Roar::Tremorsaurus);
         }
     }
 }

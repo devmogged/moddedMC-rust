@@ -1,0 +1,32 @@
+# Pinned 2.0.2 unpaid visitor: a live actor approaches unnoticed, then flees the same gaze.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if loaded 1031 200 1042
+cmd fill 1025 199 1025 1037 199 1054 minecraft:stone
+cmd fill 1025 200 1025 1037 204 1054 minecraft:air
+botstart route_visitor
+await 20 \[bot\] joined as route_visitor
+bot physics manual
+cmd gamemode survival route_visitor
+cmd tp route_visitor 1031.5 200 1027.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1027\.5
+bot look 180 0
+cmd setblock 1031 201 1042 minecraft:dispenser[facing=down]
+cmd item replace block 1031 201 1042 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1031 202 1042 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one"$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] data.moddedmc.mob
+cmd setblock 1031 202 1042 minecraft:air
+cmd setblock 1031 201 1042 minecraft:air
+await-cmd 20 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @e[type=minecraft:drowned,x=1025,y=199,z=1025,dx=12,dy=4,dz=14,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}] if entity @a[name=route_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=false}]
+# A physical approach can finish before 21 reduced goal ticks. Wait for that
+# released minimum before a first successful catch can award the criterion.
+wait 2.5
+bot look 0 0
+await-cmd 20 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @e[type=minecraft:drowned,x=1025,y=199,z=1042,dx=12,dy=4,dz=20,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}] if entity @a[name=route_visitor,advancements={alexscaves:alexscaves/stalked_by_deep_one=true}]
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

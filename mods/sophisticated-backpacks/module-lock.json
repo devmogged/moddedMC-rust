@@ -4,6 +4,13 @@
     "sophisticatedbackpacks"
   ],
   "modules": {
+    "admission": {
+      "path": "src/release_admission.rs",
+      "rules": {
+        "admission-rules.json": "4bcb78e1d0dfc0a3dfcf6c7816eaa1d0e1a3cabae06bf6f4ecf7e18a5f7edd33"
+      },
+      "sha256": "cdb58cc8b14b77164249d4df7f728d916a00739c6cbd97ec667b02f003197212"
+    },
     "factory": {
       "path": "src/release_factories.rs",
       "rules": {
@@ -11,12 +18,26 @@
       },
       "sha256": "8baab58309f2b6cd64941c34ed650907455eaac7f330f367374ee21aaade7c64"
     },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "2e6a0363c28b4837857bc863cea1db464d8ce54341d8773a047f5fb7c1fe766f"
+      },
+      "sha256": "1e5e38fea16c5fe4b16407f152a0788a7241337eb6fbc4f41645e5280419bf56"
+    },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
         "settings-rules.json": "7a171155e09f0e60935913b35f2c22c7bee4bb915002a0f439e0b69cc0cd7b9f"
       },
       "sha256": "27cdfea29cc50c880ce60e8ef8c80ace6d353dc1b3d63566bb2f5777c02cb5cd"
+    },
+    "startup_id_lists": {
+      "path": "src/release_startup_id_lists.rs",
+      "rules": {
+        "startup_id_lists-rules.json": "a36313a176ba2a31d0031954ac9f9ac6442f56e32daa04c4ea3ae729936c8968"
+      },
+      "sha256": "114806896a66cf22cc70575135eb70218ab53e6a08b4045ced692fae134f9b71"
     }
   },
   "package": "sophisticated-backpacks",

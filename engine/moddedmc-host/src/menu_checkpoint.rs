@@ -2,6 +2,7 @@
 
 use moddedmc_api::abi::{MAX_STACK_BYTES, Str};
 use pumpkin_core::{
+    data::player_server::PAID_CRAFTING_RECOVERY,
     entity::{EntityBase, experience_orb::ExperienceOrbEntity, player::Player},
     world::{DURABLE_ENTITY_MARKER, World},
 };
@@ -31,14 +32,17 @@ const EQUIPMENT: [(&str, i8); 5] = [
 const CURSOR: &str = "moddedmc:menu_cursor";
 const REVISION: &str = "moddedmc:menu_checkpoint";
 const PROOF: &str = "moddedmc:menu_checkpoint_proof";
-const MAX_IMAGE: usize = HEADER + (SLOTS + 1) * (4 + MAX_STACK_BYTES) + DIGEST;
+const MAX_PAID_GRID: usize = 9;
+const MAX_IMAGE: usize = HEADER + (SLOTS + 1 + MAX_PAID_GRID) * (4 + MAX_STACK_BYTES) + 1 + DIGEST;
 
+#[derive(Clone)]
 pub struct Image {
     pub player: Uuid,
     pub revision: i64,
     pub selected: u8,
     pub slots: Vec<ItemStack>,
     pub cursor: ItemStack,
+    pub paid_grid: Vec<ItemStack>,
 }
 
 fn same_stack(a: &ItemStack, b: &ItemStack) -> bool {
@@ -123,6 +127,65 @@ fn same_weighted_items<'a>(
     counts.iter().all(|(_, count)| *count == 0)
 }
 
+fn paid_grid_from_nbt(nbt: &NbtCompound) -> Option<Vec<ItemStack>> {
+    if nbt.get(PAID_CRAFTING_RECOVERY).is_none() {
+        return Some(Vec::new());
+    }
+    let list = nbt.get_list(PAID_CRAFTING_RECOVERY)?;
+    if !(1..=MAX_PAID_GRID).contains(&list.len()) {
+        return None;
+    }
+    list.iter()
+        .map(|tag| {
+            let compound = tag.extract_compound()?;
+            let stack = crate::stacks::read_stack(Str::new(
+                &Nbt::from(compound.clone()).write_canonical(),
+            ))?;
+            (!stack.is_empty() && exact_stack_nbt(compound, &stack)).then_some(stack)
+        })
+        .collect()
+}
+
+fn write_stack(bytes: &mut Vec<u8>, stack: &ItemStack) -> Option<()> {
+    if stack.is_empty() {
+        bytes.extend_from_slice(&0u32.to_le_bytes());
+        return Some(());
+    }
+    let nbt = Nbt::from(stack.to_nbt()?).write_canonical();
+    if nbt.len() > MAX_STACK_BYTES
+        || stack.item_count > stack.get_max_stack_size()
+        || !crate::stacks::read_stack(Str::new(&nbt))
+            .is_some_and(|restored| same_stack(stack, &restored))
+    {
+        return None;
+    }
+    bytes.extend_from_slice(&u32::try_from(nbt.len()).ok()?.to_le_bytes());
+    bytes.extend_from_slice(&nbt);
+    Some(())
+}
+
+fn read_stack(bytes: &[u8]) -> Option<(ItemStack, &[u8])> {
+    let (length, tail) = bytes.split_at_checked(4)?;
+    let length = usize::try_from(u32::from_le_bytes(length.try_into().ok()?)).ok()?;
+    if length > MAX_STACK_BYTES {
+        return None;
+    }
+    let (nbt, tail) = tail.split_at_checked(length)?;
+    let stack = if nbt.is_empty() {
+        ItemStack::EMPTY.clone()
+    } else {
+        let stack = crate::stacks::read_stack(Str::new(nbt))?;
+        if stack.is_empty()
+            || stack.item_count > stack.get_max_stack_size()
+            || Nbt::from(stack.to_nbt()?).write_canonical().as_ref() != nbt
+        {
+            return None;
+        }
+        stack
+    };
+    Some((stack, tail))
+}
+
 impl Image {
     /// Decode the inventory projection of a player file, rejecting unknown or
     /// lossy stack encodings and inconsistent duplicated equipment slots.
@@ -155,12 +218,19 @@ impl Image {
             selected: u8::try_from(nbt.get_int("SelectedItemSlot")?).ok()?,
             slots,
             cursor,
+            paid_grid: paid_grid_from_nbt(nbt)?,
         };
         image.encode()?;
         image.matches_nbt(nbt).then_some(image)
     }
 
-    fn capture(player: Uuid, revision: i64, snapshot: &PlayerSnapshot, cursor: &ItemStack) -> Self {
+    fn capture(
+        player: Uuid,
+        revision: i64,
+        snapshot: &PlayerSnapshot,
+        cursor: &ItemStack,
+        paid_grid: Vec<ItemStack>,
+    ) -> Self {
         let mut slots = snapshot.main().to_vec();
         for slot in [
             EquipmentSlot::FEET,
@@ -177,6 +247,7 @@ impl Image {
             selected: snapshot.selected(),
             slots,
             cursor: cursor.clone(),
+            paid_grid,
         }
     }
     pub fn encode(&self) -> Option<Vec<u8>> {
@@ -189,20 +260,20 @@ impl Image {
         bytes.extend_from_slice(&self.revision.to_le_bytes());
         bytes.push(self.selected);
         for stack in self.slots.iter().chain(std::iter::once(&self.cursor)) {
-            if stack.is_empty() {
-                bytes.extend_from_slice(&0u32.to_le_bytes());
-                continue;
-            }
-            let nbt = Nbt::from(stack.to_nbt()?).write_canonical();
-            if nbt.len() > MAX_STACK_BYTES
-                || stack.item_count > stack.get_max_stack_size()
-                || !crate::stacks::read_stack(Str::new(&nbt))
-                    .is_some_and(|restored| same_stack(stack, &restored))
-            {
+            write_stack(&mut bytes, stack)?;
+        }
+        // Keep existing empty-grid images byte-for-byte backward compatible.
+        if !self.paid_grid.is_empty() {
+            if self.paid_grid.len() > MAX_PAID_GRID {
                 return None;
             }
-            bytes.extend_from_slice(&u32::try_from(nbt.len()).ok()?.to_le_bytes());
-            bytes.extend_from_slice(&nbt);
+            bytes.push(u8::try_from(self.paid_grid.len()).ok()?);
+            for stack in &self.paid_grid {
+                if stack.is_empty() {
+                    return None;
+                }
+                write_stack(&mut bytes, stack)?;
+            }
         }
         let digest = Sha256::digest(&bytes);
         bytes.extend_from_slice(&digest);
@@ -228,37 +299,33 @@ impl Image {
         let mut remaining = payload.get(HEADER..)?;
         let mut slots = Vec::with_capacity(SLOTS + 1);
         for _ in 0..=SLOTS {
-            let (length, tail) = remaining.split_at_checked(4)?;
-            let length = usize::try_from(u32::from_le_bytes(length.try_into().ok()?)).ok()?;
-            if length > MAX_STACK_BYTES {
-                return None;
-            }
-            let (nbt, tail) = tail.split_at_checked(length)?;
-            let stack = if nbt.is_empty() {
-                ItemStack::EMPTY.clone()
-            } else {
-                let stack = crate::stacks::read_stack(Str::new(nbt))?;
-                if stack.is_empty()
-                    || stack.item_count > stack.get_max_stack_size()
-                    || Nbt::from(stack.to_nbt()?).write_canonical().as_ref() != nbt
-                {
-                    return None;
-                }
-                stack
-            };
+            let (stack, tail) = read_stack(remaining)?;
             slots.push(stack);
             remaining = tail;
         }
-        if !remaining.is_empty() {
-            return None;
-        }
         let cursor = slots.pop()?;
-        Some(Self {
+        let mut paid_grid = Vec::new();
+        if let Some((&count, tail)) = remaining.split_first() {
+            if !(1..=MAX_PAID_GRID).contains(&usize::from(count)) {
+                return None;
+            }
+            remaining = tail;
+            for _ in 0..count {
+                let (stack, tail) = read_stack(remaining)?;
+                if stack.is_empty() {
+                    return None;
+                }
+                paid_grid.push(stack);
+                remaining = tail;
+            }
+        }
+        remaining.is_empty().then_some(Self {
             player,
             revision,
             selected,
             slots,
             cursor,
+            paid_grid,
         })
     }
 
@@ -315,6 +382,13 @@ impl Image {
             return false;
         }
         matches_stack_tag(nbt, CURSOR, &self.cursor)
+            && paid_grid_from_nbt(nbt).is_some_and(|loaded| {
+                loaded.len() == self.paid_grid.len()
+                    && loaded
+                        .iter()
+                        .zip(&self.paid_grid)
+                        .all(|(left, right)| same_stack(left, right))
+            })
     }
 
     /// Replace the entire inventory and cursor, leaving non-inventory NBT intact.
@@ -345,6 +419,19 @@ impl Image {
         } else {
             nbt.put_compound(CURSOR, self.cursor.to_nbt()?);
         }
+        if self.paid_grid.is_empty() {
+            nbt.child_tags.remove(PAID_CRAFTING_RECOVERY);
+        } else {
+            nbt.put(
+                PAID_CRAFTING_RECOVERY,
+                NbtTag::List(
+                    self.paid_grid
+                        .iter()
+                        .map(|stack| stack.to_nbt().map(NbtTag::Compound))
+                        .collect::<Option<Vec<_>>>()?,
+                ),
+            );
+        }
         nbt.put_long(REVISION, self.revision);
         nbt.put(
             PROOF,
@@ -358,6 +445,51 @@ impl Image {
         );
         Some(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn paid_craft_images_round_trip_exact_return_stacks() -> Result<(), &'static str> {
+    use pumpkin_data::item::Item;
+
+    let id = Uuid::new_v4();
+    let mut image = Image {
+        player: id,
+        revision: 1,
+        selected: 2,
+        slots: vec![ItemStack::EMPTY.clone(); SLOTS],
+        cursor: ItemStack::new(1, &Item::PAPER),
+        paid_grid: Vec::new(),
+    };
+    let old = image.encode().ok_or("ordinary inventory image")?;
+    assert!(
+        Image::decode(id, &old)
+            .ok_or("existing format")?
+            .paid_grid
+            .is_empty()
+    );
+    image.paid_grid = vec![
+        ItemStack::new(2, &Item::STICK),
+        ItemStack::new(1, &Item::CHEST),
+    ];
+    let encoded = image.encode().ok_or("native crafting recovery image")?;
+    let saved = Image::decode(id, &encoded).ok_or("recover exact intermediate grid")?;
+    assert_eq!(saved.encode().as_deref(), Some(encoded.as_slice()));
+    let mut nbt = NbtCompound::new();
+    saved
+        .write_nbt(&mut nbt)
+        .ok_or("persist physical returns")?;
+    assert!(saved.matches_nbt(&nbt));
+    nbt.child_tags.remove(PAID_CRAFTING_RECOVERY);
+    assert!(!saved.matches_nbt(&nbt));
+    assert_eq!(
+        Image::from_nbt(id, &nbt).and_then(|record| record.encode()),
+        Some(old)
+    );
+
+    image.paid_grid = vec![ItemStack::new(1, &Item::STICK); MAX_PAID_GRID + 1];
+    assert!(image.encode().is_none());
+    Ok(())
 }
 
 fn matches_stack_tag(nbt: &NbtCompound, key: &str, expected: &ItemStack) -> bool {
@@ -549,7 +681,10 @@ impl DropPlan {
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
-        if self.record.get_string("id") == Some("minecraft:minecart") {
+        if matches!(
+            self.record.get_string("id"),
+            Some("minecraft:minecart" | "minecraft:chest_minecart" | "minecraft:furnace_minecart")
+        ) {
             return expected.is_none()
                 && pumpkin_core::entity::vehicle::minecart::mounted::matches_record(
                     &self.record,
@@ -559,6 +694,8 @@ impl DropPlan {
         if self.is_experience()
             || pumpkin_core::world::is_durable_controlled_projectile(&self.record)
             || pumpkin_core::world::is_durable_native_projectile(&self.record)
+            || pumpkin_core::entity::projectile::firework_rocket::FireworkRocketEntity::is_durable_machine_record(&self.record)
+            || pumpkin_core::entity::projectile::mounted_payload::is_durable_mounted_record(&self.record)
         {
             return expected.is_none();
         }
@@ -1009,11 +1146,13 @@ impl Pending {
         {
             return None;
         }
+        let paid_grid = paid_grid_from_nbt(&save.nbt)?;
         let before = Image::capture(
             uuid,
             predecessor.0,
             transfer.before_player,
             transfer.before_cursor,
+            paid_grid.clone(),
         );
         if !before.matches_nbt(&save.nbt) {
             return None;
@@ -1023,6 +1162,7 @@ impl Pending {
             predecessor.0.checked_add(1)?,
             transfer.after_player,
             transfer.after_cursor,
+            paid_grid,
         );
         let trial = Trial::capture(transfer, player.is_creative(), wide, converted);
         if !trial.conserved(&before, &after) {

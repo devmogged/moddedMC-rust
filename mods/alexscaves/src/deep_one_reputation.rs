@@ -9,13 +9,19 @@ use moddedmc_api::{
     entities::{self, ENTITY_ALIVE, EntitiesExtension},
     lifecycle,
     mob_ai::{self, MobAiExtension},
-    mobs, multi_entity_cas,
+    mobs::{self, MobsExtension},
+    multi_entity_cas,
     saved_data::{self, Key},
     tags,
 };
 
 type Balances = BTreeMap<String, i32>;
 static KEY: OnceLock<Key> = OnceLock::new();
+const TRADE: &str = "alexscaves:deep_one_trade";
+const NEUTRAL: &str = "alexscaves:deep_one_neutral";
+const HELPFUL: &str = "alexscaves:deep_one_helpful";
+pub(crate) const STALKED: &str = "alexscaves:stalked_by_deep_one";
+const OFFERING: &str = "alexscaves:alexscaves/pearl_on_abyssal_altar";
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     saved_data::require()?;
@@ -23,9 +29,15 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Player)?;
     lifecycle::require()?.require_components()?;
     entities::require()?.require_extension(EntitiesExtension::DamageAccepted)?;
-    mob_ai::require()?.require_extension(MobAiExtension::DamageSource)?;
+    let ai = mob_ai::require()?;
+    ai.require_extension(MobAiExtension::DamageSource)?;
+    ai.require_extension(MobAiExtension::VanillaGoals)?;
     block_output::require_archive_drops()?;
-    mobs::require()?;
+    let mobs = mobs::require()?;
+    mobs.require_extension(MobsExtension::CriterionTriggers)?;
+    mobs.require_extension(MobsExtension::Advancements)?;
+    entities::require()?.require_extension(EntitiesExtension::Players)?;
+    entities::require()?.require_extension(EntitiesExtension::Pickable)?;
     tags::require()?;
     mob_ai::require_target_veto()?.require_active_filter()?;
     Ok(())
@@ -36,6 +48,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register(registry, "deep_one_reputation")?;
     KEY.set(key).map_err(|_| RegistrationError::DuplicateId)?;
+    let mobs = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
+    for trigger in [TRADE, NEUTRAL, HELPFUL, STALKED] {
+        mobs.register_criterion_trigger(registry, trigger)?;
+    }
     let api = entities::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     let target = mob_ai::require_target_veto()
         .and_then(|v| v.require_active_filter())
@@ -49,11 +65,11 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         target.register_active_filter(registry, id, proactive_target)?;
     }
     target.register_active_filter(registry, crate::watcher::ID, proactive_target)?;
-    Ok(())
+    target.register(registry, retaliation_target)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Reaction {
+pub(crate) enum Reaction {
     Aggressive,
     Stalking,
     Neutral,
@@ -61,7 +77,7 @@ enum Reaction {
 }
 
 impl Reaction {
-    fn from_points(points: i32) -> Self {
+    pub(crate) fn from_points(points: i32) -> Self {
         match points {
             ..=-10 => Self::Aggressive,
             -9..=10 => Self::Stalking,
@@ -147,13 +163,21 @@ impl DonorCredit {
             if local.dimension_id() == world.dimension_id()
                 && let Some(player) = entity.as_player()
             {
+                if let Some(trigger) = match change {
+                    Reaction::Neutral => Some(NEUTRAL),
+                    Reaction::Helpful => Some(HELPFUL),
+                    Reaction::Stalking | Reaction::Aggressive => None,
+                } && let Ok(mobs) = mobs::require()
+                {
+                    mobs.fire_criterion_trigger(entity, trigger, "{}");
+                }
                 messages.send_component(player, &component, true);
             }
         });
     }
 }
 
-fn donor_points(world: World<'_>, uuid: [u8; 16]) -> Option<i32> {
+pub(crate) fn donor_points(world: World<'_>, uuid: [u8; 16]) -> Option<i32> {
     let data = saved_data::require().ok()?;
     match data.read(&world, *KEY.get()?) {
         None => Some(0),
@@ -166,6 +190,42 @@ fn donor_points(world: World<'_>, uuid: [u8; 16]) -> Option<i32> {
             )
         }
     }
+}
+
+pub(crate) fn pearl_offered(player: entities::Entity<'_>) {
+    if let Ok(mobs) = mobs::require() {
+        mobs.award_advancement(player, OFFERING, "use_charcoal");
+    }
+}
+
+// DeepOneBaseEntity's released non-combat witness query credits nearby
+// eligible players at settlement, not only the UUID that bought the reward.
+pub(crate) fn reward_witnesses(world: World<'_>, actor: entities::Entity<'_>) {
+    let (Ok(entities), Ok(mobs), Ok(ai), Some(at)) = (
+        entities::require(),
+        mobs::require(),
+        mob_ai::require(),
+        actor.view(),
+    ) else {
+        return;
+    };
+    for id in entities.players(world) {
+        entities.with_entity(world, id, |player| {
+            if player.flags() & ENTITY_ALIVE != 0
+                && player.is_pickable() == Some(true)
+                && player
+                    .view()
+                    .is_some_and(|view| distance2(view.position, at.position) < 20_f64.powi(2))
+                && ai.can_see(actor, player)
+            {
+                mobs.fire_criterion_trigger(player, TRADE, "{}");
+            }
+        });
+    }
+}
+
+pub(crate) fn distance2(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum()
 }
 
 /// DeepOneBaseEntity.isAlliedTo covers the whole faction and any player
@@ -195,6 +255,25 @@ pub(crate) fn friendly_to(
             || donor_points(world, uuid)
                 .is_some_and(|p| Reaction::from_points(p) == Reaction::Helpful)
     })
+}
+
+/// The nearest-target selector's filter does not run when a revenge goal
+/// attempts its native target change. Route both direct and family revenge
+/// reasons through the existing target-change veto, without filtering peers.
+fn retaliation_target(
+    world: World<'_>,
+    mob: entities::Entity<'_>,
+    candidate: entities::Entity<'_>,
+    reason: u32,
+) -> bool {
+    if !matches!(
+        reason,
+        target_reason::RETALIATION | target_reason::ALLY_RETALIATION
+    ) || !crate::abyssal_waves::is_deep_one(mob)
+    {
+        return true;
+    }
+    !friendly_to(world, mob, candidate)
 }
 
 fn proactive_target(

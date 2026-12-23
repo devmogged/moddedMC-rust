@@ -1,0 +1,136 @@
+# Released No Sort color selects, previews and reloads independently of paid cargo.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+datapack tests/fixtures/sophisticated-datapack-templates template_proof
+start
+await-all 15 moddedmc: loaded sophisticated-storage && moddedmc: loaded sophisticated-backpacks
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd fill 1020 99 1020 1031 99 1031 minecraft:smooth_stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:copper_barrel[facing=north]
+botstart tester
+await 20 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity tester hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={NoSortCargo:73}] 5
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 8 slot 51 minecraft:redstone 1
+bot inventory-click 4 swap-5
+bot expect inventory-within 8 slot 4 minecraft:gold_ingot 5
+bot inventory-click 51 shift-left
+bot expect inventory-within 8 slot 48 minecraft:name_tag 1
+bot inventory-click 48 left
+bot expect inventory-within 6 slot 52 minecraft:lime_dye 1
+await 8 expect inventory ok slot 52 lime_dye 1
+
+# Original left and right cycle in opposite directions; selecting twice is idempotent.
+bot inventory-click 52 left
+bot expect inventory-within 8 slot 52 minecraft:pink_dye 1
+bot inventory-click 52 right
+bot expect inventory-within 8 slot 52 minecraft:lime_dye 1
+bot inventory-click 52 right
+bot expect inventory-within 8 slot 52 minecraft:yellow_dye 1
+bot inventory-click 52 right
+bot expect inventory-within 8 slot 52 minecraft:light_blue_dye 1
+bot inventory-click 4 left
+bot inventory-click 4 left
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:light_blue_dye 1
+bot inventory-click 0 right
+bot expect inventory-within 8 slot 0 minecraft:gray_dye 1
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1025 {"sophisticatedstorage:noSortColor":"light_blue","sophisticatedstorage:noSortSlots":[I;4]} if data block 1025 100 1025 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{NoSortCargo:73}}}]
+# A released Red template previews its own selection without changing the live light-blue setting.
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 27 minecraft:enchanted_book 1
+bot inventory-click 27 left
+bot expect inventory-within 8 slot 1 minecraft:red_stained_glass_pane 1
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1025 {"sophisticatedstorage:noSortColor":"light_blue","sophisticatedstorage:noSortSlots":[I;4]}
+bot inventory-close
+
+# A separately held Backpack preserves its paid stock and independent pink setting.
+cmd item replace entity tester hotbar.3 with sophisticatedbackpacks:backpack
+cmd item replace entity tester hotbar.6 with minecraft:iron_ingot[minecraft:custom_data={NoSortCargo:74}] 7
+bot hotbar 3
+bot look 0 -45
+bot use-item main
+bot expect inventory-within 8 slot 51 minecraft:barrier 1
+bot inventory-click 3 swap-6
+bot expect inventory-within 8 slot 3 minecraft:iron_ingot 7
+await 12 expect inventory ok slot 3 iron_ingot 7
+bot inventory-click 51 left
+bot expect inventory-within 8 slot 51 minecraft:lime_dye 1
+bot inventory-click 51 left
+bot expect inventory-within 8 slot 51 minecraft:pink_dye 1
+await 12 expect inventory ok slot 51 pink_dye 1
+# Each held editor change replaces its managed view on the next tick.
+bot inventory-click 3 left
+wait 0.5
+bot inventory-click 3 left
+wait 0.5
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 minecraft:pink_stained_glass_pane 1
+await 12 expect inventory ok slot 1 pink_stained_glass_pane 1
+wait 0.5
+bot inventory-click 1 right
+bot expect inventory-within 8 slot 1 minecraft:gray_stained_glass_pane 1
+await 12 expect inventory ok slot 1 gray_stained_glass_pane 1
+wait 0.5
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 2 minecraft:pink_stained_glass_pane 1
+await 12 expect inventory ok slot 2 pink_stained_glass_pane 1
+bot inventory-close
+cmd save-all flush
+await 30 Saved the game
+reject-log (?i)panicked|failed to commit|\[bot\] error:
+bot quit
+stop
+
+start
+await-all 20 moddedmc: loaded sophisticated-storage && moddedmc: loaded sophisticated-backpacks
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 1025.5 100 1023.5
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+bot hotbar 8
+bot use 1025 100 1025 north
+bot expect inventory-within 8 slot 51 minecraft:redstone 1
+bot inventory-click 51 shift-left
+bot expect inventory-within 8 slot 48 minecraft:name_tag 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 52 minecraft:light_blue_dye 1
+bot expect inventory-within 8 slot 4 minecraft:gold_ingot 1
+bot expect inventory-within 8 slot 0 minecraft:gray_dye 1
+bot inventory-click 53 left
+bot expect inventory-within 8 slot 51 minecraft:redstone 1
+bot inventory-click 4 swap-5
+bot expect inventory-within 8 slot 86 minecraft:gold_ingot 5
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:5b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{NoSortCargo:73}}}] unless data block 1025 100 1025 Items[{Slot:4b}]
+bot inventory-close
+bot hotbar 3
+bot look 0 -45
+bot use-item main
+bot expect inventory-within 8 slot 51 minecraft:barrier 1
+bot inventory-click 51 left
+bot expect inventory-within 8 slot 51 minecraft:pink_dye 1
+await 12 expect inventory ok slot 51 pink_dye 1
+bot expect inventory-within 8 slot 2 minecraft:pink_stained_glass_pane 1
+await 12 expect inventory ok slot 2 pink_stained_glass_pane 1
+bot expect inventory-within 8 slot 1 minecraft:gray_stained_glass_pane 1
+await 12 expect inventory ok slot 1 gray_stained_glass_pane 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 51 minecraft:barrier 1
+await 12 expect inventory ok slot 51 barrier 1
+bot expect inventory-within 8 slot 3 minecraft:iron_ingot 7
+await 12 expect inventory ok slot 3 iron_ingot 7
+bot inventory-click 3 swap-6
+bot expect inventory-within 8 slot 87 minecraft:iron_ingot 7
+await 12 expect inventory ok slot 87 iron_ingot 7
+bot expect inventory-within 8 slot 3 minecraft:air 0
+await 12 expect inventory ok slot 3 air 0
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{NoSortCargo:74}}}]
+reject-log (?i)panicked|failed to commit|\[bot\] error:
+bot quit
+stop

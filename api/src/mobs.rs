@@ -16,6 +16,33 @@ pub use abi::{
     PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, PLAYER_INPUT_SPRINT,
 };
 
+#[derive(Clone, Copy)]
+pub struct VanillaMobAdvancements(&'static abi::VanillaMobAdvancementsV1);
+
+/// Request startup-only extension of existing native advancement requirement groups.
+pub fn require_vanilla_advancements() -> Result<VanillaMobAdvancements, InterfaceUnavailable> {
+    // SAFETY: this is the complete version-one startup table.
+    unsafe { crate::require_interface(abi::VANILLA_MOB_ADVANCEMENTS, 1) }
+        .map(VanillaMobAdvancements)
+}
+
+impl VanillaMobAdvancements {
+    /// Add one already staged mob to Monster Hunter/Monsters Hunted and/or Two by Two.
+    /// The exact kind, rather than the carrier, becomes its criterion name.
+    pub fn set_membership(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        monster_hunter: bool,
+        two_by_two: bool,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the kind is borrowed for this synchronous registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_membership)(reg.reg, s(kind), monster_hunter, two_by_two)
+        })
+    }
+}
+
 /// Most bytes a mob's saved state may hold.
 pub const MAX_STATE: usize = 64 * 1024;
 
@@ -259,6 +286,30 @@ impl MobPush {
         // SAFETY: both identifiers and the registration are borrowed for this call.
         RegistrationError::from_code(unsafe {
             (self.0.exclude_push_pair)(reg.reg, s(first), s(second))
+        })
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct WitchCarrier(&'static abi::MobLifecycleV1WitchCarrier);
+
+pub fn require_witch_carrier() -> Result<WitchCarrier, InterfaceUnavailable> {
+    // SAFETY: require_interface negotiates the full appended table by size.
+    unsafe { crate::require_interface(abi::MOB_LIFECYCLE, 1) }.map(WitchCarrier)
+}
+
+impl WitchCarrier {
+    /// Keep rendering as a Witch but leave the staged logical kind's hand to its authored
+    /// actions instead of native Witch self-drinking. Ordinary Witches and other native
+    /// behavior are unchanged. The kind must already be staged with the Witch carrier.
+    pub fn suppress_self_drink(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the staged registry and logical kind are borrowed for the registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.suppress_witch_self_drink)(reg.reg, s(kind))
         })
     }
 }
@@ -805,6 +856,54 @@ impl SlimeSplits {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct RegisteredSlimeSplits(&'static abi::SlimeSplitsV2);
+
+pub fn require_registered_slime_splits() -> Result<RegisteredSlimeSplits, InterfaceUnavailable> {
+    // SAFETY: this requests the complete, versioned child-preparation table.
+    unsafe { crate::require_interface(abi::SLIME_SPLITS, 2) }.map(RegisteredSlimeSplits)
+}
+
+impl RegisteredSlimeSplits {
+    /// Prepare a young member of the dying parent's registered species. The
+    /// child keeps the original persistence, rich name, NoAI and invulnerability.
+    /// No child is published if initialization refuses it.
+    pub fn spawn_child<F>(
+        self,
+        parent: Entity<'_>,
+        position: [f64; 3],
+        initialize: F,
+    ) -> Option<i32>
+    where
+        F: for<'child> FnOnce(Entity<'child>) -> bool,
+    {
+        unsafe extern "C" fn call<F>(context: *mut std::ffi::c_void, raw: abi::EntityRef) -> bool
+        where
+            F: for<'child> FnOnce(Entity<'child>) -> bool,
+        {
+            guard("registered slime offspring", false, || {
+                // SAFETY: the host borrows the context and unspawned child for this call.
+                let context = unsafe { &mut *context.cast::<Option<F>>() };
+                let (Some(callback), Some(entity)) = (context.take(), Entity::borrowed(raw)) else {
+                    return false;
+                };
+                callback(entity)
+            })
+        }
+        let mut context = Some(initialize);
+        // SAFETY: the parent, callback and stack context live through this synchronous call.
+        let child = unsafe {
+            (self.0.registered_child)(
+                parent.raw(),
+                abi::Vec3(position),
+                std::ptr::from_mut(&mut context).cast(),
+                call::<F>,
+            )
+        };
+        (child >= 0).then_some(child)
+    }
+}
+
 pub use abi::LivingFall;
 pub type FallAdjustment = fn(&str, LivingFall) -> LivingFall;
 static FALL_ADJUSTMENT: OnceLock<FallAdjustment> = OnceLock::new();
@@ -886,6 +985,51 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    pub fn require_drop_paid_stack(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, drop_paid_stack))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.drop_paid_stack",
+                version: 1,
+            })
+    }
+
+    /// Publish one already-funded stack and advance the exact live mob payload
+    /// in the same decision. Call from the serial world tick, not inside a
+    /// mob goal's shared tick fence. The height is relative to its feet (0..=4).
+    pub fn drop_paid_stack(
+        self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        uuid: &[u8; 16],
+        payload: crate::native_entity::PayloadEdit<'_>,
+        stack: &[u8],
+        height: f32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, drop_paid_stack))
+        else {
+            return false;
+        };
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        // SAFETY: the field is size checked and all descriptors are callback scoped.
+        unsafe {
+            ((&raw const (*api).drop_paid_stack).read())(
+                world.raw(),
+                mob.raw(),
+                uuid,
+                &raw const payload,
+                abi::Str::new(stack),
+                height,
+            )
+        }
+    }
+
     pub fn require_barter(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobLootV1, finish_barter))

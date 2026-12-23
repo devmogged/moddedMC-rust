@@ -1,0 +1,58 @@
+# A released Notor quietly scans a real player, then lures a native hostile.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1071 1055
+await-cmd 40 ^Test passed$ && execute if loaded 1036 151 1033 if loaded 1060 151 1033
+cmd fill 1025 150 1025 1065 150 1046 minecraft:stone
+cmd fill 1025 151 1025 1065 158 1046 minecraft:air
+botstart spelunker
+await 30 \[bot\] joined as spelunker
+bot physics manual
+cmd gamemode survival spelunker
+cmd tp spelunker 1037.5 151 1032.5 180 0
+await 15 \[bot\] teleported to .*1037\.5.*1032\.5
+# A real registered body, not a triggered scan or saved projection supplied by
+# the fixture. Spawn provisioning is separate from the natural-Gizmo test.
+cmd summon alexscaves:notor 1033.5 152 1032.5 {PersistenceRequired:1b,Tags:["scan_notor"]}
+cmd tick sprint 500t
+await 65 \[bot\] (?:entity )?sound: alexscaves:hologram_stop
+await-cmd 45 completed-notor-scan$ && execute if data entity @e[tag=scan_notor,limit=1] data."alexscaves:notor_mind"[21] run say completed-notor-scan
+cmd tick sprint stop
+# The scanned player's identity must survive a normal cold restart. No lured
+# enemy is created until after the new server has reopened that state.
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1071 1055
+await-cmd 55 ^Test passed\. Count: 1$ && execute if entity @e[tag=scan_notor,type=alexscaves:notor]
+await-cmd 10 cold-notor-remembers-scan$ && execute if data entity @e[tag=scan_notor,limit=1] data."alexscaves:notor_mind"[21] run say cold-notor-remembers-scan
+botstart spelunker
+await 32 \[bot\] joined as spelunker
+bot physics manual
+cmd gamemode survival spelunker
+cmd tp spelunker 1037.5 151 1032.5 180 0
+await 15 \[bot\] teleported to .*1037\.5.*1032\.5
+# An ordinary Husk cannot initially independently target across this distance.
+# After the recorded projection the real hostile (not a synthetic damage event)
+# must pursue the same player and actually land a hit.
+cmd attribute spelunker minecraft:max_health base set 100
+cmd effect give spelunker minecraft:instant_health 1 5 true
+cmd effect give spelunker minecraft:resistance 70 1 true
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity spelunker Health
+cmd data merge entity @e[tag=scan_notor,limit=1] {NoAI:1b}
+cmd summon minecraft:husk 1046.5 151 1032.5 {PersistenceRequired:1b,attributes:[{id:"minecraft:follow_range",base:2d}],Tags:["lured_husk"]}
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[tag=lured_husk,x=1046.5,y=151,z=1032.5,distance=..1]
+cmd tick sprint 120t
+await 25 commands.tick.sprint.report
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity spelunker Health
+cmd data merge entity @e[tag=scan_notor,limit=1] {NoAI:0b}
+cmd tick sprint 900t
+await-cmd 115 following entity data: (?:[1-9]|[1-9][0-9])(?:\.[0-9]+)?f$ && data get entity spelunker Health
+cmd tick sprint stop
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=lured_husk,x=1037.5,y=151,z=1032.5,distance=..4]
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

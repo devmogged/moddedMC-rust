@@ -27,7 +27,9 @@ pub(crate) fn load() {
                 }
             },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                if let Err(error) = std::fs::write(&path, include_str!("../server-defaults.toml")) {
+                if let Err(error) =
+                    std::fs::write(&path, crate::release_settings::STARTUP_DEFAULTS_TOML)
+                {
                     moddedmc_api::warn(&format!(
                         "New Age: cannot write {}: {error}",
                         path.display()
@@ -46,6 +48,20 @@ pub(crate) fn load() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_first_boot_defaults_include_original_unused_option() {
+        let shipped: Table = crate::release_settings::STARTUP_DEFAULTS_TOML
+            .parse()
+            .unwrap();
+        assert_eq!(parse(&shipped), DEFAULT);
+        assert_eq!(
+            shipped
+                .get("passiveHeatSourceMultiplier")
+                .and_then(toml::Value::as_float),
+            Some(1.0)
+        );
+    }
 
     #[test]
     fn generated_sections_keep_tier_order_exact_names_and_native_numeric_types() {

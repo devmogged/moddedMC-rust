@@ -251,6 +251,22 @@ jobs:
         with:
           distribution: temurin
           java-version: "25"
+          # Keep only resolved Gradle dependency bytes and metadata, not build outputs.
+          cache: gradle
+          cache-jdk: false
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+          cache-path: |
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/**/*.lock
+            !~/.gradle/caches/modules-2/**/gc.properties
+          cache-dependency-path: |
+            companion/build.gradle
+            companion/settings.gradle
+            companion/gradle.properties
+            companion/gradle/wrapper/gradle-wrapper.properties
+            client-testkit/build.gradle
+            client-testkit/settings.gradle
+            client-testkit/gradle.properties
       - name: Build and unit-test the companion
         working-directory: companion
         run: ./gradlew --no-daemon --console=plain build

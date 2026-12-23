@@ -1,0 +1,71 @@
+# Charged mounted beam in an isolated no-grief lane. No command grants charge
+# or damages living targets. A simple wall clips the visible ray but does
+# not stop later original damage samples on its far side. A separate sealed
+# off-axis chamber must block local sample-to-body line of sight.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 0 -16 31 159
+await-cmd 50 ^Test passed$ && execute if loaded 15 157 0 if loaded 15 157 150
+cmd fill 8 149 -5 25 149 111 minecraft:smooth_stone
+cmd fill 8 150 -5 25 166 100 minecraft:air
+cmd fill 9 151 38 23 166 38 minecraft:stone
+cmd fill 18 154 47 23 164 53 minecraft:stone hollow
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 12.5 150 0.5 0 0
+await 10 \[bot\] teleported to .*12\.5.*150\.0.*0\.5
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {PersistenceRequired:1b,Tags:["beam_tremor"],"moddedmc:PetOwner":[I;-1261719165,-973326754,-1588483595,1320720137],"moddedmc:PetSitting":1b}
+cmd summon minecraft:iron_golem 15.5 157.5 23.5 {Tags:["beam_open"],NoAI:1b,NoGravity:1b}
+cmd summon minecraft:iron_golem 15.5 157.5 50.5 {Tags:["beam_after_visual_end"],NoAI:1b,NoGravity:1b}
+cmd summon minecraft:iron_golem 19.7 157.5 50.5 {Tags:["beam_sealed"],NoAI:1b,NoGravity:1b}
+cmd summon minecraft:iron_golem 19.5 157.5 18.5 {Tags:["beam_teammate"],NoAI:1b,NoGravity:1b}
+cmd team add beam_keeper
+cmd team join beam_keeper keeper
+cmd team join beam_keeper @e[tag=beam_teammate,limit=1]
+bot expect entity-within 12 minecraft:ravager near 15.5 150 0.5 within 0.3 count 1
+await 14 \[bot\] did: expect entity-within 12 minecraft:ravager
+bot use-entity minecraft:ravager 15.5 150 0.5 main
+wait 0.45
+bot expect riding minecraft:ravager
+await 8 \[bot\] expect riding ok minecraft:ravager
+bot look 0 0
+bot action alexscaves:tremorzilla_beam pressed
+wait 0.65
+await-cmd 6 entity data: 0b$ && data get entity @e[tag=beam_tremor,limit=1] data."alexscaves:tremorzilla_beam".ServerBeamTrigger
+await-cmd 6 entity data: 100(?:\.0)?f$ && data get entity @e[tag=beam_open,limit=1] Health
+cmd tick rate 100
+await-cmd 38 entity data: 1000$ && data get entity @e[tag=beam_tremor,limit=1] data."alexscaves:tremorzilla_beam".Charge
+cmd tick rate 20
+bot action alexscaves:tremorzilla_beam pressed
+await-cmd 8 entity data: 1b$ && data get entity @e[tag=beam_tremor,limit=1] data."alexscaves:tremorzilla_beam".ServerBeamTrigger
+wait 4
+await-cmd 6 entity data: 100(?:\.0)?f$ && data get entity @e[tag=beam_open,limit=1] Health
+await-cmd 16 entity data: (?:[1-7][0-9]|80)(?:\.0)?f$ && data get entity @e[tag=beam_open,limit=1] Health
+await-cmd 8 entity data: (?:[1-7][0-9]|80)(?:\.0)?f$ && data get entity @e[tag=beam_after_visual_end,limit=1] Health
+await-cmd 6 entity data: 100(?:\.0)?f$ && data get entity @e[tag=beam_sealed,limit=1] Health
+await-cmd 6 entity data: 100(?:\.0)?f$ && data get entity @e[tag=beam_teammate,limit=1] Health
+await-cmd 6 ^Test passed$ && execute if data entity @e[tag=beam_open,limit=1] active_effects[{id:"alexscaves:irradiated"}] unless data entity @e[tag=beam_teammate,limit=1] active_effects[{id:"alexscaves:irradiated"}]
+await-cmd 6 entity data: 2b?$ && data get entity @e[tag=beam_open,limit=1] active_effects[{id:"alexscaves:irradiated"}].amplifier
+await-cmd 6 ^Test passed$ && execute if entity @a[name=keeper,nbt={Health:20f}] if block 15 157 38 minecraft:stone
+await-cmd 23 entity data: [1-9][0-9]?$ && data get entity @e[tag=beam_tremor,limit=1] data."alexscaves:tremorzilla_beam".Charge
+bot input sneak
+wait 0.5
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 0 -16 31 159
+await-cmd 45 ^Test passed$ && execute if block 15 157 38 minecraft:stone
+await-cmd 10 entity data: [1-9][0-9]{0,2}$ && data get entity @e[tag=beam_tremor,limit=1] data."alexscaves:tremorzilla_beam".Charge
+await-cmd 6 entity data: 100(?:\.0)?f$ && data get entity @e[tag=beam_sealed,limit=1] Health
+reject-log (?i)panicked|\[bot\] error
+stop

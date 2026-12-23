@@ -1,0 +1,58 @@
+# A real Survival Wrench packs two independently mounted bodies. The
+# 200-block control earns nothing; one extra attached block earns Cart Pickup.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+cmd forceload add 2567 2568 2586 2580
+await-cmd 20 ^Test passed$ && execute if loaded 2567 102 2568 if loaded 2586 108 2580
+# Separate the volume from ordinary rails and terrain using a single stem.
+cmd fill 2568 102 2568 2577 109 2581 minecraft:air
+cmd setblock 2571 102 2570 minecraft:slime_block
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+cmd fill 2571 103 2570 2574 107 2579 minecraft:slime_block
+cmd setblock 2574 107 2579 minecraft:air
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:minecart 2569.5 101.1 2570.5 {Tags:["threshold_200"],Motion:[0.4d,0d,0d]}
+cmd tick unfreeze
+await-cmd 14 ^Test passed\. Count: 200$ && execute if entity @e[type=minecraft:block_display,x=2565,y=102,z=2560,dx=22,dy=6,dz=26]
+cmd tp @e[tag=threshold_200,limit=1] 2575.5 101.0625 2570.5
+cmd data merge entity @e[tag=threshold_200,limit=1] {Motion:[0d,0d,0d]}
+cmd tp tester 2575.4 101 2568.4
+await 8 \[bot\] teleported to .*2575\.4.*2568\.4
+bot look-at 2575.24 101.32 2570.5
+wait 0.4
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await-cmd 10 Found 1 matching item && clear tester create:minecart_contraption 0
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=threshold_200]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:cart_pickup=false}]
+cmd clear tester create:minecart_contraption
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:block_display,x=2565,y=102,z=2560,dx=22,dy=6,dz=26]
+cmd setblock 2571 102 2570 minecraft:slime_block
+cmd fill 2571 103 2570 2574 107 2579 minecraft:slime_block
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:minecart 2569.5 101.1 2570.5 {Tags:["threshold_201"],Motion:[0.4d,0d,0d]}
+cmd tick unfreeze
+await-cmd 14 ^Test passed\. Count: 201$ && execute if entity @e[type=minecraft:block_display,x=2565,y=102,z=2560,dx=22,dy=6,dz=26]
+cmd tp @e[tag=threshold_201,limit=1] 2575.5 101.0625 2570.5
+cmd data merge entity @e[tag=threshold_201,limit=1] {Motion:[0d,0d,0d]}
+cmd tp tester 2575.4 101 2568.4
+await 8 \[bot\] teleported to .*2575\.4.*2568\.4
+bot look-at 2575.24 101.32 2570.5
+wait 0.4
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await-cmd 10 Found 1 matching item && clear tester create:minecart_contraption 0
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=threshold_201]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:cart_pickup=true}]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:cart_pickup=true}]
+await-cmd 8 Found 1 matching item && clear tester create:minecart_contraption 0
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

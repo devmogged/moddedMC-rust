@@ -699,6 +699,147 @@ pub unsafe extern "C" fn spawn_ownerless_controlled(
     unsafe { spawn_projectile_inner(raw, kind, -1, -1, position, velocity, true) }
 }
 
+fn read_native_arrow(raw: Str) -> Option<pumpkin_data::item_stack::ItemStack> {
+    use pumpkin_core::item::items::projectile_weapon::ProjectileWeaponItem;
+    let stack = crate::stacks::read_exact_stack(raw)?;
+    (!stack.is_empty() && ProjectileWeaponItem::is_arrow(stack.item)).then_some(stack)
+}
+
+pub unsafe extern "C" fn native_arrow_ammo_kind(raw: Str) -> i32 {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    use pumpkin_data::item::Item;
+    let Some(stack) = read_native_arrow(raw) else {
+        return -1;
+    };
+    i32::from(
+        ![Item::ARROW.id, Item::TIPPED_ARROW.id].contains(&stack.item.id)
+            || ArrowEntity::get_effect_color(&stack) != -1,
+    )
+}
+
+pub unsafe extern "C" fn spawn_native_arrow(
+    raw: WorldRef,
+    shooter: abi::EntityRef,
+    shot: *const abi::NativeArrowShot,
+) -> i32 {
+    use pumpkin_core::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
+    // SAFETY: the world, shooter, descriptor and saved stacks are borrowed for this call.
+    let (Some(world), Some(shooter), Some(shot)) =
+        (unsafe { (world(raw).and_then(shared), entity(shooter), shot.as_ref()) })
+    else {
+        return -1;
+    };
+    let (Some(position), Some(velocity), Some(ammunition)) = (
+        finite(shot.position),
+        finite(shot.velocity),
+        read_native_arrow(shot.ammunition),
+    ) else {
+        return -1;
+    };
+    let shooter = shooter.get_entity();
+    if !shooter.is_alive()
+        || !Arc::ptr_eq(&world, &shooter.world.load())
+        || !(0.0..=64.0).contains(&shot.damage_multiplier)
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return -1;
+    }
+    let pickup = match shot.pickup {
+        0 => ArrowPickup::Disallowed,
+        1 => ArrowPickup::Allowed,
+        2 => ArrowPickup::CreativeOnly,
+        _ => return -1,
+    };
+    let ammunition = ammunition.copy_with_count(1);
+    let carrier = Entity::new(
+        world.clone(),
+        position,
+        ArrowEntity::entity_type_for_item(ammunition.item),
+    );
+    let arrow = if shot.weapon.len == 0 {
+        ArrowEntity::new_with_item(carrier, Some(shooter), &ammunition, pickup)
+    } else {
+        let Some(weapon) = crate::stacks::read_exact_stack(shot.weapon).filter(|s| !s.is_empty())
+        else {
+            return -1;
+        };
+        ArrowEntity::new_shot_with_weapon(carrier, shooter, &ammunition, &weapon, pickup)
+    };
+    let base = arrow.get_entity();
+    base.set_rotation(
+        velocity.x.atan2(velocity.z).to_degrees() as f32,
+        velocity.y.atan2(velocity.x.hypot(velocity.z)).to_degrees() as f32,
+    );
+    base.set_velocity(velocity);
+    arrow.set_base_damage(arrow.get_base_damage() * shot.damage_multiplier);
+    arrow.apply_on_projectile_spawned(&ammunition);
+    let id = base.entity_id;
+    if world.spawn_entity(Arc::new(arrow)) {
+        id
+    } else {
+        -1
+    }
+}
+
+pub unsafe extern "C" fn throw_native_splash(
+    raw: WorldRef,
+    shooter: abi::EntityRef,
+    shot: *const abi::NativeSplashShot,
+) -> i32 {
+    use pumpkin_core::entity::projectile::splash_potion::SplashPotionEntity;
+    use pumpkin_data::item::Item;
+
+    // SAFETY: the world, shooter, descriptor and saved stack are borrowed for this call.
+    let (Some(world), Some(shooter), Some(shot)) =
+        (unsafe { (world(raw).and_then(shared), entity(shooter), shot.as_ref()) })
+    else {
+        return -1;
+    };
+    let (Some(position), Some(direction), Some(stack)) = (
+        finite(shot.position),
+        finite(shot.direction),
+        crate::stacks::read_exact_stack(shot.stack),
+    ) else {
+        return -1;
+    };
+    let shooter = shooter.get_entity();
+    if stack.item != &Item::SPLASH_POTION
+        || stack.item_count != 1
+        || !shooter.is_alive()
+        || shooter.is_removed()
+        || !Arc::ptr_eq(&world, &shooter.world.load())
+        || (position - shooter.pos.load()).length_squared() > 16.0
+        || !(f64::EPSILON..=1_048_576.0).contains(&direction.length_squared())
+        || !(0.0 < shot.speed && shot.speed <= 16.0)
+        || !(0.0..=32.0).contains(&shot.uncertainty)
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return -1;
+    }
+    let bottle = SplashPotionEntity::new_shot(
+        Entity::new(world.clone(), position, &EntityType::SPLASH_POTION),
+        shooter,
+    );
+    bottle.set_item_stack(stack);
+    bottle.thrown.set_velocity(
+        direction.x,
+        direction.y,
+        direction.z,
+        shot.speed,
+        shot.uncertainty,
+    );
+    let id = bottle.get_entity().entity_id;
+    if world.spawn_entity(Arc::new(bottle)) {
+        id
+    } else {
+        -1
+    }
+}
+
 pub unsafe extern "C" fn spawn_controlled_arrow(
     raw: WorldRef,
     owner: i32,
@@ -2142,6 +2283,44 @@ pub unsafe extern "C" fn set_player_fall_flying(raw: abi::EntityRef, flying: boo
     true
 }
 
+pub unsafe extern "C" fn set_player_look(raw: abi::EntityRef, yaw: f32, pitch: f32) -> bool {
+    use pumpkin_protocol::java::client::play::CPlayerRotation;
+    use pumpkin_util::math::wrap_degrees;
+
+    if !yaw.is_finite() || !(-90.0..=90.0).contains(&pitch) {
+        return false;
+    }
+    // SAFETY: the player is borrowed for the synchronous call.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    let entity = player.get_entity();
+    if entity.is_removed() || !entity.is_alive() {
+        return false;
+    }
+    let yaw = wrap_degrees(yaw);
+    let mutation = entity.checkpoint_mutation();
+    entity.yaw.store(yaw);
+    entity.pitch.store(pitch);
+    drop(mutation);
+    player.try_send_client_packet(&CPlayerRotation::new(yaw, pitch));
+    true
+}
+
+pub unsafe extern "C" fn try_start_player_glide(raw: abi::EntityRef) -> bool {
+    // SAFETY: the player is borrowed for the synchronous call.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    player.get_entity().is_alive()
+        && !player.get_entity().is_removed()
+        && player
+            .world()
+            .server
+            .upgrade()
+            .is_some_and(|server| player.try_to_start_fall_flying(&server))
+}
+
 pub unsafe extern "C" fn player_flight_boost(raw: abi::EntityRef, ticks: u32) -> bool {
     // SAFETY: borrowed entity for this call.
     let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
@@ -3282,9 +3461,9 @@ fn journal_discard(
         }
         TransferOutcome::Applied => {}
     }
-    // Mark the actor unavailable before releasing its exclusive mutation fence.
-    // Normal removal reacquires that fence and publishes the discard to clients.
-    actor.removed.store(true, Ordering::Release);
+    // The world checkpoint stays held until normal disposal has removed the
+    // live source. Do not pre-mark it removed: that makes disposal skip the
+    // index, tracking packets, and the native actor's removal callback.
     drop(mutation);
     actor.remove();
     Some(())
@@ -3410,11 +3589,21 @@ pub unsafe extern "C" fn discard_actor_drop(
     }
     // SAFETY: the descriptors were checked and are borrowed for this call.
     let (expected, stack) = unsafe { (expected.bytes(), stack.bytes()) };
-    journal_discard(world, actor.get_entity(), None, |record| {
+    journal_actor_item_drops(world, actor.get_entity(), expected, vec![stack.to_vec()])
+}
+
+/// Settle an exact unmounted native source into ordinary items at its live origin.
+pub fn journal_actor_item_drops(
+    world: &pumpkin_core::world::World,
+    actor: &Entity,
+    expected: &[u8],
+    stacks: Vec<Vec<u8>>,
+) -> bool {
+    journal_discard(world, actor, None, |record| {
         (record.get_list("Passengers").is_none_or(<[_]>::is_empty)
             && crate::native_entity::checkpoint_matches(&record, expected))
-        .then(|| DiscardPlan {
-            stacks: vec![stack.to_vec()],
+        .then_some(DiscardPlan {
+            stacks,
             ..DiscardPlan::default()
         })
     })

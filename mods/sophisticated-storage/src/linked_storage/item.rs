@@ -1,8 +1,10 @@
 //! Storage item clicks can start, target or enroll a carried shared-bank member.
 use super::*;
+use moddedmc_api::crafting;
 use moddedmc_api::stack_interactions::{
     self, ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction,
-    ArchivePress, SplitArchiveDecision, SplitArchiveInteraction,
+    ArchivePress, ArchiveSplitBindingDecision, SplitArchiveBinding, SplitArchiveDecision,
+    SplitArchiveInteraction, WorldArchiveInteraction,
 };
 
 pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), RegistrationError> {
@@ -12,7 +14,15 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
     let (first, other) = STORAGE
         .split_first()
         .ok_or(RegistrationError::InvalidDefinition)?;
-    match stack_interactions::register_archive::<CarriedItem>(reg, first.id, key) {
+    let live = stack_interactions::world_available();
+    let register_item = |reg: &mut Registry<'_>, item| {
+        if live {
+            stack_interactions::register_world_archive::<CarriedItem>(reg, item, key)
+        } else {
+            stack_interactions::register_archive::<CarriedItem>(reg, item, key)
+        }
+    };
+    match register_item(reg, first.id) {
         // Old V2 Hosts accept only standalone items. Keep the placed Storage
         // routes active there; none of the new block item rules are installed.
         Err(RegistrationError::InvalidDefinition) => {
@@ -22,11 +32,18 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
         result => result?,
     }
     for storage in other {
-        stack_interactions::register_archive::<CarriedItem>(reg, storage.id, key)?;
+        register_item(reg, storage.id)?;
     }
     if stack_interactions::archive_binding_available() {
         for storage in STORAGE {
             stack_interactions::register_archive_binding::<BlankLink>(reg, storage.id, ITEM, key)?;
+        }
+    }
+    if stack_interactions::archive_split_binding_available() {
+        for storage in STORAGE {
+            stack_interactions::register_archive_split_binding::<SplitBlankLink>(
+                reg, storage.id, ITEM, key,
+            )?;
         }
     }
     if stack_interactions::archive_commit_available() {
@@ -40,27 +57,143 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
     Ok(())
 }
 
+const ENDPOINT_RECIPE: &str = "sophisticatedcore:ender_linker_endpoint";
+
+pub(super) fn register_crafting(
+    registry: &mut Registry<'_>,
+    items: Key,
+    fluids: Key,
+) -> Result<(), RegistrationError> {
+    let Ok(sdk) = crafting::require() else {
+        return Ok(());
+    };
+    if sdk.require_paid_recipe().is_err() {
+        return Ok(());
+    }
+    // One SDK dispatcher per package. The registered physical anchor selects
+    // the owned archive independently of whatever target the Linker claims.
+    let routes: Vec<_> = STORAGE
+        .iter()
+        .filter(|storage| compatibility(storage).is_some())
+        .map(|storage| (ENDPOINT_RECIPE, storage.id, items))
+        .chain(crate::tanks::ids().map(|id| (ENDPOINT_RECIPE, id, fluids)))
+        .collect();
+    sdk.register_paid_recipes(registry, &routes, craft_preview, craft_take)
+}
+
+fn craft_inputs(grid: &[&[u8]]) -> Option<(usize, Compound, Compound)> {
+    let [(ai, a), (bi, b)] = crafting::exact_pair(grid)?;
+    let (a, b) = (decode_stack(a)?, decode_stack(b)?);
+    let (slot, mut key, shell) = if filters::item_id(&a)? == ITEM {
+        (bi, a, b)
+    } else {
+        (ai, b, a)
+    };
+    (filters::item_id(&key)? == ITEM).then_some(())?;
+    count(&key)?;
+    key.insert("count".into(), Value::Int(1));
+    Some((slot, key, shell))
+}
+
+fn item_anchor(shell: &Compound) -> Option<Vec<u8>> {
+    let id = filters::item_id(shell)?;
+    compatibility(STORAGE.iter().find(|storage| storage.id == id)?)?;
+    let units = count(shell)?;
+    if units > 1 {
+        let portable = filters::compound(shell, "components")
+            .and_then(|parts| filters::compound(parts, "minecraft:custom_data"))
+            .and_then(|custom| custom.get(PORTABLE));
+        if portable.is_some_and(|shell| {
+            !matches!(shell, Value::Compound(shell) if !is_marked(shell) && body_is_empty(shell))
+        }) {
+            return None;
+        }
+    }
+    counted(shell, 1)
+}
+
+fn craft_preview(input: &crafting::NativeRecipe<'_>) -> Option<crafting::Finished> {
+    let (_, key, shell) = craft_inputs(&input.grid)?;
+    if filters::item_id(&shell).is_some_and(crate::tanks::is_id) {
+        return fluid::crafting::preview(&key, &shell);
+    }
+    let kind = linker(&key)?;
+    let shell = item_anchor(&shell)?;
+    Some(crafting::Finished {
+        result: if matches!(kind, Linker::Blank) {
+            crate::linker_presentation::pending(counted(&key, 1)?)
+        } else {
+            shell
+        },
+        remainders: Vec::new(),
+    })
+}
+
+fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCraftingResult> {
+    let (slot, key, shell) = craft_inputs(&input.grid)?;
+    if filters::item_id(&shell).is_some_and(crate::tanks::is_id) {
+        return fluid::crafting::take(slot, &key, &shell, input.archive);
+    }
+    let kind = linker(&key)?;
+    let shell = item_anchor(&shell)?;
+    let (bound, paid, archive) = enroll(&shell, &key, input.archive, kind)?;
+    let finished = match kind {
+        Linker::Blank => {
+            let carrier = decode_stack(&bound)?;
+            let canonical = filters::compound(&carrier, "components")
+                .and_then(|parts| filters::compound(parts, "minecraft:custom_data"))
+                .and_then(|custom| filters::compound(custom, PORTABLE))
+                .and_then(Mark::read)
+                .is_some_and(|mark| mark.group == mark.member);
+            crafting::Finished {
+                result: if canonical {
+                    crate::linker_presentation::named_target(paid, &carrier)
+                } else {
+                    paid
+                },
+                remainders: vec![(slot, bound)],
+            }
+        }
+        Linker::Bank(_) if paid.is_empty() => crafting::Finished {
+            result: bound,
+            remainders: Vec::new(),
+        },
+        _ => return None,
+    };
+    Some(crafting::PaidCraftingResult { finished, archive })
+}
+
 struct CarriedItem;
 
 impl ArchiveInteraction for CarriedItem {
     fn secondary(press: ArchivePress<'_>) -> ArchiveDecision {
-        // ShulkerBoxItem excludes Ender Linkers from stash on both sides.
-        let (end, other) = if press.registered_on_cursor {
-            (press.cursor, press.slot)
-        } else {
-            (press.slot, press.cursor)
-        };
-        let Some(paid) = decode_stack(other) else {
-            return ArchiveDecision::Pass;
-        };
-        if filters::item_id(&paid) != Some(ITEM) {
-            return stash_linked(&press, end, other);
-        }
-        let Some(kind @ Linker::Bank(_)) = linker(&paid) else {
-            return ArchiveDecision::Refuse;
-        };
-        settle_enrollment(&press, end, &paid, kind)
+        secondary(None, press)
     }
+}
+
+impl WorldArchiveInteraction for CarriedItem {
+    fn secondary(world: World<'_>, press: ArchivePress<'_>) -> ArchiveDecision {
+        secondary(Some(world), press)
+    }
+}
+
+fn secondary(world: Option<World<'_>>, press: ArchivePress<'_>) -> ArchiveDecision {
+    // ShulkerBoxItem excludes Ender Linkers from stash on both sides.
+    let (end, other) = if press.registered_on_cursor {
+        (press.cursor, press.slot)
+    } else {
+        (press.slot, press.cursor)
+    };
+    let Some(paid) = decode_stack(other) else {
+        return ArchiveDecision::Pass;
+    };
+    if filters::item_id(&paid) != Some(ITEM) {
+        return stash_linked(world, &press, end, other);
+    }
+    let Some(kind @ Linker::Bank(_)) = linker(&paid) else {
+        return ArchiveDecision::Refuse;
+    };
+    settle_enrollment(&press, end, &paid, kind)
 }
 
 /// The owned carrier can move its inline body into its archive, and the
@@ -85,6 +218,54 @@ impl ArchiveInteraction for BlankLink {
             return ArchiveDecision::Refuse;
         }
         settle_enrollment(&press, end, &paid, Linker::Blank)
+    }
+}
+
+/// The released blank-Linker route binds one unit of each participant. Host
+/// keeps both physical remainders and delivers separately split singleton items.
+struct SplitBlankLink;
+
+impl SplitArchiveBinding for SplitBlankLink {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveSplitBindingDecision {
+        let (carrier, peer) = if press.registered_on_cursor {
+            (press.cursor, press.slot)
+        } else {
+            (press.slot, press.cursor)
+        };
+        let Some(key) = decode_stack(peer).filter(|key| matches!(linker(key), Some(Linker::Blank)))
+        else {
+            return ArchiveSplitBindingDecision::Pass;
+        };
+        let bind = || {
+            let endpoint = decode_stack(carrier)?;
+            let endpoint_count = count(&endpoint)?;
+            let key_count = count(&key)?;
+            if endpoint_count == 1 && key_count == 1 {
+                return Some(ArchiveSplitBindingDecision::Pass);
+            }
+            if endpoint_count > 1 {
+                // Only an unbound, empty carrier can split. A tagged shell can
+                // keep cosmetic fields, but cannot multiply live bank contents.
+                let portable = filters::compound(&endpoint, "components")
+                    .and_then(|parts| filters::compound(parts, "minecraft:custom_data"))
+                    .and_then(|custom| custom.get(PORTABLE));
+                if portable.is_some_and(|shell| {
+                    !matches!(shell, Value::Compound(shell) if !is_marked(shell) && body_is_empty(shell))
+                }) {
+                    return None;
+                }
+            }
+            let mut key = key;
+            key.insert("count".into(), Value::Int(1));
+            let unit = counted(&endpoint, 1)?;
+            let (carrier, peer, archive) = enroll(&unit, &key, press.archive, Linker::Blank)?;
+            Some(ArchiveSplitBindingDecision::Commit {
+                carrier,
+                peer,
+                archive,
+            })
+        };
+        bind().unwrap_or(ArchiveSplitBindingDecision::Refuse)
     }
 }
 
@@ -214,7 +395,12 @@ fn stashing_member(storage: &Storage, shell: &Compound, count: u32) -> Option<Ma
     Mark::read(shell)
 }
 
-fn stash_linked(press: &ArchivePress<'_>, raw: &[u8], cargo: &[u8]) -> ArchiveDecision {
+fn stash_linked(
+    world: Option<World<'_>>,
+    press: &ArchivePress<'_>,
+    raw: &[u8],
+    cargo: &[u8],
+) -> ArchiveDecision {
     let Some((storage, shell, count)) = marked_shulker(raw) else {
         // Standalone ordinary Shulkers still use the native two-stack path.
         return ArchiveDecision::Pass;
@@ -228,7 +414,7 @@ fn stash_linked(press: &ArchivePress<'_>, raw: &[u8], cargo: &[u8]) -> ArchiveDe
             return None;
         }
         let mut inventory = bank.inventory()?;
-        let rest = crate::shulkers::stash_offer(bank.profile, &mut inventory, cargo)?;
+        let rest = crate::shulkers::stash_offer(world, bank.profile, &mut inventory, cargo)?;
         bank.data = inventory.encode_bank(bank.profile)?;
         archive.allocate()?;
         let (cursor, slot) = if press.registered_on_cursor {

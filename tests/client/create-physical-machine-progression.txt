@@ -1,0 +1,131 @@
+# A Survival player earns the released maximum Windmill and Rope Pulley
+# advancements by operating both structures, then sees the saved awards.
+seed 20261210
+area -8 32 -18 65 249 24
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+properties spawn-protection=0
+start
+cmd difficulty peaceful
+cmd forceload add -16 -16 63 31
+tick 40
+cmd fill -4 100 -4 57 106 18 minecraft:air
+cmd fill -3 99 -2 3 99 3 minecraft:stone
+cmd fill 41 99 -2 47 99 3 minecraft:stone
+cmd setblock 0 99 0 create:shaft[axis=y,waterlogged=false]
+cmd setblock 44 99 0 create:shaft[axis=y,waterlogged=false]
+cmd fill 18 39 -12 23 246 -7 minecraft:air
+cmd fill 21 244 -9 23 244 -7 minecraft:stone
+cmd setblock 19 245 -10 create:creative_motor[facing=east]
+tick 10
+cmd kinetics 19 245 -10 0
+tick 10
+cmd setworldspawn 2 100 2
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:windmill_bearing 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,100,1.4],"yaw":180,"pitch":62}
+client look_at {"pos":[0.5,99.98,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,99,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 100 0 create:windmill_bearing[facing=up] if data entity TestClient Inventory[{Slot:0b,id:"create:windmill_bearing",count:1}]
+expect ^Test passed$
+cmd setblock 0 101 0 minecraft:slime_block
+cmd fill 1 101 0 8 101 15 create:white_sail[facing=up]
+cmd setblock 8 101 15 minecraft:air
+client hotbar_select {"slot":1}
+client look_at {"pos":[0.5,100.35,0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+cmd gamemode adventure TestClient
+client-step 12 use {"timeout_ms":30000}
+cmd data get block 0 100 0 Bearing.Running
+expect following block data: 0b$
+cmd gamemode survival TestClient
+client-step 6 wait_ticks {"ticks":6}
+client-step 12 use {"timeout_ms":30000}
+tick 30
+cmd data get block 0 100 0 Bearing.Running
+expect following block data: 1b$
+cmd kinetics 0 99 0
+expect at 0 99 0 Speed=15 Stress=0 Capacity=7680
+cmd execute if entity @a[name=TestClient,advancements={create:windmill_maxed=false}]
+expect ^Test passed\. Count: 1$
+
+client hotbar_select {"slot":0}
+client camera {"pos":[44.5,100,1.4],"yaw":180,"pitch":62}
+client look_at {"pos":[44.5,99.98,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[44,99,0]}
+client-step 8 use {"ticks":1}
+cmd execute if block 44 100 0 create:windmill_bearing[facing=up] unless data entity TestClient Inventory[{id:"create:windmill_bearing"}]
+expect ^Test passed$
+cmd setblock 44 101 0 minecraft:slime_block
+cmd fill 45 101 0 52 101 15 create:white_sail[facing=up]
+client hotbar_select {"slot":1}
+client look_at {"pos":[44.5,100.35,0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[44,100,0]}
+client-step 12 use {"timeout_ms":30000}
+tick 30
+cmd data get block 44 100 0 Bearing.Running
+expect following block data: 1b$
+cmd kinetics 44 99 0
+expect at 44 99 0 Speed=16 Stress=0 Capacity=8192
+cmd execute if entity @a[name=TestClient,advancements={create:windmill_maxed=true}]
+expect ^Test passed\. Count: 1$
+
+cmd item replace entity TestClient hotbar.0 with create:rope_pulley
+client hotbar_select {"slot":0}
+client camera {"pos":[21.5,245,-8.5],"yaw":125,"pitch":20}
+client look_at {"pos":[19.98,245.5,-9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[19,245,-10]}
+client-step 8 use {"ticks":1}
+cmd execute if block 20 245 -10 create:rope_pulley[axis=x] unless data entity TestClient Inventory[{id:"create:rope_pulley"}]
+expect ^Test passed$
+cmd fill 20 47 -10 20 244 -10 create:rope[waterlogged=false]
+cmd setblock 20 46 -10 create:pulley_magnet[waterlogged=false]
+cmd setblock 20 45 -10 minecraft:slime_block
+cmd setblock 21 45 -10 minecraft:cobblestone
+cmd setblock 21 44 -10 minecraft:obsidian
+cmd setblock 21 40 -10 minecraft:bedrock
+cmd kinetics 19 245 -10 256
+tick 20
+cmd execute if block 21 45 -10 minecraft:cobblestone if block 20 46 -10 create:pulley_magnet[waterlogged=false]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={create:pulley_maxed=false}]
+expect ^Test passed\. Count: 1$
+cmd kinetics 19 245 -10 0
+tick 12
+cmd setblock 21 44 -10 minecraft:air
+cmd kinetics 19 245 -10 128
+tick 40
+cmd data get block 20 245 -10 Pulley.Offset
+expect following block data: 20[0-4](?:\.[0-9]+)?f$
+cmd execute if block 21 45 -10 minecraft:air if block 20 46 -10 create:rope[waterlogged=false]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={create:pulley_maxed=true}]
+expect ^Test passed\. Count: 1$
+
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+tick 12
+cmd execute if entity @a[name=TestClient,advancements={create:windmill_maxed=true,create:pulley_maxed=true}]
+expect ^Test passed\. Count: 1$
+client open_screen {"screen":"advancements","tab":"create:root"}
+client read_screen {"advancement":"create:windmill_maxed"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_result {"pointer":"/advancement_title","equals":"A strong Breeze"}
+client read_screen {"advancement":"create:pulley_maxed"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client assert_result {"pointer":"/advancement_title","equals":"Rope to Nowhere"}
+client close_screen
+client assert_no_render_errors
+stop

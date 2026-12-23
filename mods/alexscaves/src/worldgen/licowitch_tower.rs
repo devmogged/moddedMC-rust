@@ -253,17 +253,8 @@ fn rotate(x: i32, z: i32, turn: Rotation) -> [i32; 2] {
 pub(super) fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Pos> {
     let x = context.chunk_x.checked_mul(16)?;
     let z = context.chunk_z.checked_mul(16)?;
-    for qx in ((x + 9 - 20) >> 2)..=((x + 9 + 20) >> 2) {
-        for qz in ((z + 9 - 20) >> 2)..=((z + 9 + 20) >> 2) {
-            if region.biome(Pos {
-                x: qx,
-                y: -30 >> 2,
-                z: qz,
-            }) != Some(cake_cave::BIOME)
-            {
-                return None;
-            }
-        }
+    if !super::caves::candy_plateau_site(region, x, z) {
+        return None;
     }
     tower()?.as_ref().as_ref()?;
     let turn = u8::try_from(region.next_int(4)?).ok()?;
@@ -307,11 +298,10 @@ fn rotated_face(face: &str, turn: Rotation) -> &str {
 
 fn runtime_state(state: &State, turn: Rotation) -> Option<u32> {
     let content = crate::CONTENT.get()?;
-    let name = match state.name.as_str() {
-        MARKER => return content.state("minecraft:air"),
-        "minecraft:chain" => "minecraft:iron_chain",
-        name => name,
-    };
+    if state.name == MARKER {
+        return content.state("minecraft:air");
+    }
+    let name = super::templates::release_block_name(&state.name);
     let native = name.starts_with("alexscaves:");
     let quarter = matches!(turn, Rotation::Clockwise90 | Rotation::CounterClockwise90);
     let mut selector = name.to_owned();

@@ -28,8 +28,9 @@ def expand_helper(inits, owner):
     return None
 
 
-def ignored_list(code, start, owner, spec, receiver, inits):
-    """Recognize private local literal lists without interpreting their settings."""
+def literal_list(code, start, owner, spec, receiver, inits):
+    """Prove private local list construction, preserving only explicit values."""
+    literals = []
     strings = ("STRING", "TEXT")
     builder = spec + "$Builder"
     list_type = "Ljava/util/List;"
@@ -46,6 +47,7 @@ def ignored_list(code, start, owner, spec, receiver, inits):
             if len(item) != 4 or item[0] != ("LOAD", slot) or item[1][0] not in strings \
                     or item[2:] != [add, ("POP",)]:
                 break
+            literals.append(item[1])
             end += 4
     elif len(a) >= 2 and a[0][0] == "INT" and a[1] == ("ARRAY", "java/lang/String"):
         count = int(a[0][1])
@@ -63,6 +65,7 @@ def ignored_list(code, start, owner, spec, receiver, inits):
         if (len(take) != 2 or take[0] != ("INVOKESTATIC", "java/util/Arrays", "asList",
                                           f"([Ljava/lang/Object;){list_type}") or take[1][0] != "STORE"):
             return
+        literals = items[2::4]
         slot = take[1][1]
         end += 2
     else:
@@ -91,10 +94,11 @@ def ignored_list(code, start, owner, spec, receiver, inits):
     if (len(supplier) == 3 and supplier[0] == ("STATIC",) and supplier[1][0] in strings
             and supplier[2] == ("ARETURN",)
             and predicate == [("STATIC",), ("LOAD", "0"), ("INSTANCEOF", "java/lang/String"), ("IRETURN",)]):
-        return end + 6, key[1], write[2]
+        values = [op[1] for op in literals] if all(len(op) == 2 and op[0] == "STRING" for op in literals) else None
+        return end + 6, key[1], write[2], values
 
 
-def trace(code, owner, spec, fields, writes, define, *, inits=None):
+def trace(code, owner, spec, fields, writes, define, *, inits=None, literal_lists=None):
     """Prove the complete builder, its section stack and each scalar destination."""
     builder = spec + "$Builder"
     builder_kind = f"L{builder};"
@@ -124,14 +128,16 @@ def trace(code, owner, spec, fields, writes, define, *, inits=None):
     path, sections, seen, result, lists = [], set(), set(), {}, set()
     start = 5
     while start < len(code) - 4:
-        opaque = ignored_list(code, start, owner, spec, receiver, inits) if inits is not None else None
-        if opaque is not None:
-            start, key, name = opaque
-            key = (*path, key)
+        declaration = literal_list(code, start, owner, spec, receiver, inits) if inits is not None else None
+        if declaration is not None:
+            start, leaf, name, values = declaration
+            key = (*path, leaf)
             if names.get(name) != non_scalar or name in lists or key in seen or key in sections:
                 raise ValueError("ambiguous non-scalar setting")
             seen.add(key)
             lists.add(name)
+            if literal_lists is not None and values is not None:
+                literal_lists[name] = dict(key=leaf, values=values, path=list(key))
             continue
         i = next((i for i in range(start, len(code) - 4) if code[i][0] in ("PUTSTATIC", "POP")), None)
         if i is None:
@@ -206,8 +212,10 @@ def attach(owners, jar, digest, reg, methods, define):
             spec, fields, mutable = rows[0]
             code = inits.get((owner, "<clinit>", "()V"), [])
             helper = expand_helper(inits, owner)
+            lists = {}
             proved = trace(code if helper is None else helper, owner, spec, fields, writes, define,
-                           inits=inits if helper is not None else None)
+                           inits=inits if helper is not None else None, literal_lists=lists)
+            row.setdefault("literal_lists", {}).update(lists)
             row["startup_scalars"] = {name: dict(value, signature="STATIC:" + value["descriptor"])
                                       for name, value in proved.items()}
             if mutable and helper is None:

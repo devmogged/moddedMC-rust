@@ -1,0 +1,55 @@
+# Pay an ordinary scheduled train, launch one angled native rocket through its
+# north outlet, and keep both the paid route and exact payload through cold.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+cmd setblock 2451 101 2449 minecraft:slime_block
+cmd setblock 2451 102 2449 minecraft:dispenser[facing=north,triggered=false]
+cmd item replace block 2451 102 2449 container.4 with minecraft:firework_rocket[minecraft:fireworks={flight_duration:3,explosions:[{shape:"burst",colors:[I;65280],fade_colors:[I;16777215],has_twinkle:true}]},minecraft:custom_data={TrainRocketMark:81}] 2
+steps create-assemble-train
+cmd forceload add 2437 2424 2457 2451
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+cmd gamemode survival tester
+await-cmd 8 ^Test passed$ && execute if block 2451 102 2449 minecraft:air
+cmd item replace entity tester hotbar.0 with create:schedule
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot use 2440 100 2450
+await 8 Destination selected
+cmd tp tester 2451.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2451\.5.*2451\.5
+bot use 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 12 \btrain_rocket_leaves_north$ && execute if entity @e[type=minecraft:firework_rocket,x=2437,y=100,z=2425,dx=20,dy=5,dz=21,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{TrainRocketMark:81},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"burst",colors:[I;65280],fade_colors:[I;16777215],has_twinkle:1b}]}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket",components:{"minecraft:custom_data":{TrainRocketMark:81}}}}] run say train_rocket_leaves_north
+cmd tick freeze
+await 8 The game is frozen
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 \btrain_rocket_payload_cold$ && execute if entity @e[type=minecraft:firework_rocket,x=2437,y=100,z=2425,dx=20,dy=5,dz=21,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{TrainRocketMark:81},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"burst",colors:[I;65280],fade_colors:[I;16777215],has_twinkle:1b}]}}}}] run say train_rocket_payload_cold
+cmd tick unfreeze
+cmd tp tester 2443.5 101 2453.5 180 35
+await 8 \[bot\] teleported to .*2443\.5.*2453\.5
+await-cmd 25 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2440 100 2450
+cmd tp tester 2440.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2440\.5.*2451\.5
+bot hotbar 8
+bot input sneak
+wait 0.4
+bot use 2440 100 2450
+await 8 Reclaimed the Train Schedule
+bot input none
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+bot hotbar 7
+bot input sneak
+wait 0.4
+bot use 2440 100 2450
+bot input none
+await-cmd 10 ^Test passed$ && execute if block 2441 102 2449 minecraft:dispenser[facing=north,triggered=false] if data block 2441 102 2449 Items[{Slot:4b,id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{TrainRocketMark:81}}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop
