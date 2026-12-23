@@ -1,0 +1,105 @@
+# SSN 1.13.2: native Survival withdraw, cut and return through a real paid Receiver.
+seed 47
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+tick 50
+cmd fill -7 149 -7 7 149 7 minecraft:stone
+cmd fill -7 150 -7 7 155 7 minecraft:air
+cmd execute in minecraft:the_nether run fill -7 149 -7 7 157 7 minecraft:stone hollow
+cmd setblock 0 150 0 storagenetwork:master
+cmd setblock -1 150 0 storagenetwork:inventory
+cmd setblock 2 150 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 2 150 0 {Items:[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]}
+cmd execute in minecraft:the_nether run setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 2 150 0 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 2 150 0 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}]}
+cmd execute in minecraft:the_nether run setblock 0 150 1 storagenetwork:filter_kabel[south=inventory]
+cmd execute in minecraft:the_nether run data merge block 0 150 1 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:lapis_lazuli",count:1}]}}
+cmd execute in minecraft:the_nether run setblock 0 150 2 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 0 150 2 container.0 with minecraft:lapis_lazuli 2
+cmd setworldspawn 0 150 -3
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with storagenetwork:receiver
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"
+expect moddedmc:data
+cmd execute in minecraft:the_nether run tp TestClient 0.5 150 -2.5 0 15
+client wait_position {"pos":[0.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[0.5,149.95,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 20 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"storagenetwork:receiver"}] in minecraft:the_nether if data block 0 150 0 boundMaster{Version:1,Dimension:"minecraft:overworld",X:0,Y:150,Z:0}
+expect ^Test passed$
+cmd execute in minecraft:overworld run tp TestClient -0.5 150 -2.5 0 24
+client wait_position {"pos":[-0.5,150,-2.5],"tolerance":0.35}
+client wait_chunks
+tick 30
+client hotbar_select {"slot":8}
+client look_at {"pos":[-0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:lapis_lazuli"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+client-step 12 screen_click {"dx":-54,"dy":-110,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+cmd execute in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{PaidNether:57}}}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 150 0 minecraft:air
+tick 20
+client-step 12 screen_click {"dx":-54,"dy":-110}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/cursor/count","equals":3}
+cmd execute if data block 2 150 0 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,count:3,components:{"minecraft:custom_data":{PaidNether:57}}}] unless data block 0 150 2 Items[{id:"minecraft:oak_log"}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
+tick 20
+client-step 12 screen_click {"dx":-54,"dy":-110}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+cmd execute in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,count:6,components:{"minecraft:custom_data":{PaidNether:57}}}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+cmd forceload add -6 -6 6 6
+cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
+tick 60
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[-0.5,150,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+tick 40
+client hotbar_select {"slot":8}
+client look_at {"pos":[-0.5,150.5,0.05]}
+client-step 12 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
+client assert_result {"pointer":"/slots/1/count","equals":6}
+client-step 12 screen_click {"dx":-54,"dy":-110,"shift":true}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 2 150 0 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether unless data block 2 150 0 Items[{id:"minecraft:oak_log"}] if data block 0 150 2 Items[{id:"minecraft:lapis_lazuli",count:2}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

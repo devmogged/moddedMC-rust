@@ -82,6 +82,9 @@ pub(crate) fn register(
     if let Ok(extract) = moddedmc_api::containers::require_journaled_extract() {
         extract.register(registry, &storage_blocks, plan_extract)?;
     }
+    if let Ok(snapshots) = containers::require_snapshot_item_plans() {
+        snapshots.register_view(registry, &storage_blocks, snapshot_view)?;
+    }
     Ok(())
 }
 
@@ -111,6 +114,22 @@ fn plan_inventory(
         return None;
     }
     Some((storage, inventory))
+}
+
+fn snapshot_view(
+    query: containers::ItemSnapshotQuery<'_>,
+    emit: &mut dyn FnMut(u32, &[u8]),
+) -> Option<u32> {
+    let (_, inventory) = plan_inventory(query.state, query.entity)?;
+    let slots = inventory.capacity();
+    for (index, stack) in inventory.page_stacks(0..slots)?.into_iter().enumerate() {
+        if let Some(stack) =
+            stack.filter(|stack| filters::allows(&inventory, stack, Transfer::Output))
+        {
+            emit(u32::try_from(index).ok()?, &stack);
+        }
+    }
+    u32::try_from(slots).ok()
 }
 
 fn plan_insert(plan: moddedmc_api::containers::InsertPlan<'_>) -> Option<Vec<u8>> {

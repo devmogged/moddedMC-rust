@@ -417,7 +417,9 @@ fn image(
         |item| item.listing,
     );
     let capacity = catalogue_slots(grid.expanded, grid.search_controls).count();
-    let (visible, pages) = grid.page.load(api, source, &net, sorting, capacity)?;
+    let (visible, pages) = grid
+        .page
+        .load(api, source, &net, sorting, capacity, false)?;
     grid.visible = visible;
     let mut slots = vec![None; SLOTS];
     for (slot, request) in
@@ -686,6 +688,7 @@ impl Grid {
                 self.site,
                 self.remote.as_ref(),
                 Some(self.identity),
+                false,
             )?
             .0,
         )
