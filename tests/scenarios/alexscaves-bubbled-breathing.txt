@@ -34,6 +34,15 @@ cmd tp diver 3588.5 137 3588.5
 await-cmd 7 following entity data: 2[0-9]{2}s$ && data get entity diver Air
 cmd tp diver 3590.5 137 3589.5
 await-cmd 7 following entity data: 300s?$ && data get entity diver Air
+# From a full even 300, dry Bubbled alone would only reach even values.
+# In water, the ordinary unit combines with Bubbled's two and reaches odd air.
+cmd effect give diver alexscaves:bubbled 30
+cmd tp diver 3588.5 137 3588.5
+wait 2
+await-cmd 2 following entity data: 1[0-9][13579]s$ && data get entity diver Air
+cmd effect clear diver alexscaves:bubbled
+cmd tp diver 3590.5 137 3589.5
+await-cmd 6 following entity data: 300s?$ && data get entity diver Air
 cmd gamemode creative diver
 cmd effect give diver minecraft:instant_health 1 2
 cmd effect give diver alexscaves:bubbled 3
@@ -53,6 +62,21 @@ cmd summon alexscaves:deep_one_mage 3596.5 137 3589.5 {NoAI:1b,PersistenceRequir
 await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=spell_mage,limit=1] active_effects[{id:"alexscaves:bubbled"}]
 cmd fill 3595 137 3588 3597 139 3591 minecraft:water
 await-cmd 8 ^Test passed$ && execute unless data entity @e[tag=spell_mage,limit=1] active_effects[{id:"alexscaves:bubbled"}]
+# Save and reload mid-effect while the signed counter is negative.
+cmd gamemode survival diver
+cmd effect give diver alexscaves:bubbled 30
+await-cmd 12 following entity data: -[1-9][0-9]?s$ && data get entity diver Air
+bot quit
+stop
+
+start frozen
+botstart diver
+await 25 \[bot\] joined as diver
+await-cmd 3 following entity data: -[1-9][0-9]?s$ && data get entity diver Air
+await-cmd 3 ^Test passed(?:\. Count: 1)?$ && execute if data entity diver active_effects[{id:"alexscaves:bubbled"}]
+cmd effect clear diver alexscaves:bubbled
+cmd tick unfreeze
+await-cmd 8 following entity data: 300s?$ && data get entity diver Air
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
