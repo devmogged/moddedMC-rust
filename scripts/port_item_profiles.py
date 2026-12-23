@@ -426,6 +426,29 @@ def parameter_slots(params, first):
     return slots
 
 
+def literal_armor_array(code):
+    """Read a dense, bounded JVM armor-slot array and leave later operands alone."""
+    if len(code) < 2 or code[0] not in (("INT", "4"), ("INT", "5")):
+        raise ValueError("review literal armor array length")
+    boxed = code[1] in (("ARRAY", "java/lang/Integer"), ("ANEWARRAY", "java/lang/Integer"))
+    if not boxed and code[1] != ("NEWARRAY",):
+        raise ValueError("review literal armor array type")
+    store = ([("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;"), ("AASTORE",)]
+             if boxed else [("IASTORE",)])
+    stride = 3 + len(store)
+    count = int(code[0][1])
+    values = []
+    for slot in range(count):
+        start = 2 + slot * stride
+        row = code[start:start + stride]
+        if (len(row) != stride or row[:2] != [("DUP",), ("INT", str(slot))]
+                or row[2][0] != "INT" or not 0 <= int(row[2][1]) <= 65535
+                or row[3:] != store):
+            raise ValueError("review literal armor array operand")
+        values.append(int(row[2][1]))
+    return tuple(values), code[2 + count * stride:]
+
+
 def armor_enchantability(methods, owner, namespace, field):
     """Bind the integer fed to ArmorMaterial, not an array or nearby coefficient."""
     material = "net/minecraft/world/item/ArmorMaterial"
@@ -438,16 +461,10 @@ def armor_enchantability(methods, owner, namespace, field):
             or alloc[2] != ("NEWARRAY",) or alloc[-1][:2] != ("INVOKESTATIC", owner)
             or alloc[-1][3] != "(" + "".join(params) + ")" + holder):
         raise ValueError("review registered armor material allocation: " + field)
-    n = int(alloc[1][1])
-    if not 1 <= n <= 16 or len(alloc) <= (pos := 3 + n * 4):
-        raise ValueError("review armor defense array: " + field)
-    for i in range(n):
-        a, b, v, c = alloc[3 + i*4:7 + i*4]
-        if a != ("DUP",) or b != ("INT", str(i)) or v[0] != "INT" or c != ("IASTORE",):
-            raise ValueError("review armor defense array sources: " + field)
-    if alloc[pos][0] != "INT" or not 0 <= (value := int(alloc[pos][1])) <= 255:
+    _, args = literal_armor_array(alloc[1:-1])
+    if not args or args[0][0] != "INT" or not 0 <= (value := int(args[0][1])) <= 255:
         raise ValueError("review armor enchantability operand: " + field)
-    tail = alloc[pos + 1:-1]
+    tail = args[1:]
     if (len(tail) not in (4, 5) or tail[0][0] != "GETSTATIC"
             or (len(tail) == 4 and tail[0][-1] != holder)
             or (len(tail) == 5 and (tail[1][0] != "INVOKEVIRTUAL" or tail[1][-1] != "()" + holder))
