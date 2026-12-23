@@ -234,7 +234,7 @@ static HANDLERS: fluid_handlers::ResourceTable = fluid_handlers::ResourceTable {
     },
     query_resources,
 };
-static STOCK: fluid_handlers::StockTable = fluid_handlers::StockTable::exact::<TankFluidPlan>();
+static STOCK: fluid_handlers::StockTableV2 = fluid_handlers::StockTableV2::exact::<TankFluidPlan>();
 static PLAN: fluid_handlers::LinkedPlanTable =
     fluid_handlers::LinkedPlanTable::exact::<TankFluidPlan, TankFluidPlan>();
 
@@ -1987,20 +1987,31 @@ fn exchange_creative(
     })
 }
 
+fn observed_stock_column(
+    world: World<'_>,
+    request: &fluid_handlers::StockRequest<'_>,
+) -> Result<Option<columns::Column>, ()> {
+    if !is_state(request.state) || crate::linked_storage::is_fluid_endpoint(request.saved) {
+        return Ok(None);
+    }
+    columns::Column::load(world, request.position)
+        .filter(|column| column.is_stock_snapshot(request))
+        .map(Some)
+        .ok_or(())
+}
+
 impl fluid_handlers::ExactFluidStock for TankFluidPlan {
     fn read(
         world: World<'_>,
         request: fluid_handlers::StockRequest<'_>,
     ) -> fluid_handlers::StockObservation {
         use fluid_handlers::StockObservation;
-        if !is_state(request.state) || crate::linked_storage::is_fluid_endpoint(request.saved) {
-            return StockObservation::Unsupported;
-        }
+        let column = match observed_stock_column(world, &request) {
+            Ok(Some(column)) => column,
+            Ok(None) => return StockObservation::Unsupported,
+            Err(()) => return StockObservation::Refused,
+        };
         let observed = (|| {
-            let column = columns::Column::load(world, request.position)?;
-            if !column.is_stock_snapshot(&request) {
-                return None;
-            }
             let components: Compound = if request.components.is_empty() {
                 Compound::new()
             } else {
@@ -2020,6 +2031,50 @@ impl fluid_handlers::ExactFluidStock for TankFluidPlan {
             })
         })();
         observed.unwrap_or(StockObservation::Refused)
+    }
+}
+
+impl fluid_handlers::ExactFluidStockVariants for TankFluidPlan {
+    fn variants(
+        world: World<'_>,
+        request: fluid_handlers::StockRequest<'_>,
+    ) -> fluid_handlers::StockVariantsObservation {
+        use fluid_handlers::StockVariantsObservation;
+        let column = match observed_stock_column(world, &request) {
+            Ok(Some(column)) => column,
+            Ok(None) => return StockVariantsObservation::Unsupported,
+            Err(()) => return StockVariantsObservation::Refused,
+        };
+        let observed = (|| {
+            let (id, stored, capacity) = column.total()?;
+            if stored > capacity {
+                return None;
+            }
+            let amount = if id == request.fluid { stored } else { 0 };
+            let fluid = if amount == 0 {
+                None
+            } else {
+                let patch = column.components()?;
+                let components = if patch.is_empty() {
+                    Vec::new()
+                } else {
+                    fastnbt::to_bytes(patch).ok()?
+                };
+                Some(item_fluid::Fluid {
+                    id: id.to_owned(),
+                    components,
+                })
+            };
+            Some(StockVariantsObservation::Loaded {
+                bank: column.root().0,
+                tanks: vec![item_fluid::Tank {
+                    fluid,
+                    amount,
+                    capacity,
+                }],
+            })
+        })();
+        observed.unwrap_or(StockVariantsObservation::Refused)
     }
 }
 

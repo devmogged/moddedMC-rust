@@ -74,19 +74,65 @@ impl StockTable {
     }
 }
 
-unsafe extern "C" fn invoke_stock<P: ExactFluidStock>(
+#[repr(C)]
+pub struct StockTableV2 {
+    pub base: StockTable,
+    pub variants: unsafe extern "C" fn(
+        abi::WorldRef,
+        *const abi::FluidStockRequest,
+        *mut c_void,
+        super::item_fluid::Visit,
+    ) -> abi::FluidStockAmount,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StockTableV2, base) == 0);
+    assert!(std::mem::offset_of!(StockTableV2, variants) == size_of::<StockTable>());
+};
+
+pub enum StockVariantsObservation {
+    Unsupported,
+    Refused,
+    Loaded {
+        bank: Pos,
+        tanks: Vec<super::item_fluid::Tank>,
+    },
+}
+
+pub trait ExactFluidStockVariants: ExactFluidStock {
+    /// Lend exact typed compartments of this canonical bank that are visible
+    /// through the touched side. Emit a valid empty tank when none matches
+    /// the base ID, so a loaded empty bank is not confused with refusal.
+    fn variants(world: World<'_>, request: StockRequest<'_>) -> StockVariantsObservation;
+}
+
+impl StockTableV2 {
+    pub const fn exact<P: ExactFluidStockVariants>() -> Self {
+        Self {
+            base: StockTable {
+                size: size_of::<Self>(),
+                read: invoke_stock::<P>,
+            },
+            variants: invoke_variants::<P>,
+        }
+    }
+}
+
+const fn stock_result(status: u8, bank: Pos, amount: u32) -> abi::FluidStockAmount {
+    abi::FluidStockAmount {
+        status,
+        bank,
+        amount,
+    }
+}
+
+fn with_stock_request<T>(
     raw: abi::WorldRef,
     request: *const abi::FluidStockRequest,
-) -> abi::FluidStockAmount {
-    let refused = abi::FluidStockAmount {
-        status: abi::FLUID_STOCK_REFUSED,
-        bank: Pos::default(),
-        amount: 0,
-    };
-    // SAFETY: the host holds the request and immutable checked spans during this call.
-    let Some(request) = (unsafe { request.as_ref() }) else {
-        return refused;
-    };
+    observe: impl FnOnce(World<'_>, StockRequest<'_>) -> T + std::panic::UnwindSafe,
+) -> Option<T> {
+    // SAFETY: the Host holds this request and immutable checked spans during the call.
+    let request = unsafe { request.as_ref() }?;
     if request.face >= 6
         || request.incarnation == 0
         || request.expected.ptr.is_null()
@@ -96,13 +142,13 @@ unsafe extern "C" fn invoke_stock<P: ExactFluidStock>(
         || request.components.len > abi::MAX_STACK_BYTES
         || (request.components.len != 0 && request.components.ptr.is_null())
     {
-        return refused;
+        return None;
     }
-    let observed = std::panic::catch_unwind(|| {
-        // SAFETY: all descriptors are validated above and the world is borrowed synchronously.
+    std::panic::catch_unwind(|| {
+        // SAFETY: the descriptors passed the bounds above and the world is lent synchronously.
         unsafe {
             services::with_borrowed_world(raw, |world| {
-                P::read(
+                observe(
                     world,
                     StockRequest {
                         position: request.position,
@@ -116,18 +162,68 @@ unsafe extern "C" fn invoke_stock<P: ExactFluidStock>(
                 )
             })
         }
-    });
-    match observed {
-        Ok(Some(StockObservation::Loaded { bank, amount })) => abi::FluidStockAmount {
-            status: abi::FLUID_STOCK_LOADED,
-            bank,
-            amount,
-        },
-        Ok(Some(StockObservation::Unsupported)) => abi::FluidStockAmount {
-            status: abi::FLUID_STOCK_UNSUPPORTED,
-            ..refused
-        },
-        _ => refused,
+    })
+    .ok()
+    .flatten()
+}
+
+unsafe extern "C" fn invoke_stock<P: ExactFluidStock>(
+    raw: abi::WorldRef,
+    request: *const abi::FluidStockRequest,
+) -> abi::FluidStockAmount {
+    match with_stock_request(raw, request, P::read) {
+        Some(StockObservation::Loaded { bank, amount }) => {
+            stock_result(abi::FLUID_STOCK_LOADED, bank, amount)
+        }
+        Some(StockObservation::Unsupported) => {
+            stock_result(abi::FLUID_STOCK_UNSUPPORTED, Pos::default(), 0)
+        }
+        _ => stock_result(abi::FLUID_STOCK_REFUSED, Pos::default(), 0),
+    }
+}
+
+/// Forward already validated typed rows synchronously to a caller's visitor.
+///
+/// # Safety
+/// The context and visitor must remain valid for every call in this iteration.
+pub unsafe fn visit_stock_tanks(
+    tanks: &[super::item_fluid::Tank],
+    context: *mut c_void,
+    visit: super::item_fluid::Visit,
+) {
+    for tank in tanks {
+        let (id, components) = tank.fluid.as_ref().map_or(("", &[][..]), |fluid| {
+            (fluid.id.as_str(), fluid.components.as_slice())
+        });
+        // SAFETY: the caller owns the visitor/context, and rows are borrowed until return.
+        unsafe {
+            visit(
+                context,
+                abi::Str::from(id),
+                abi::Str::new(components),
+                tank.amount,
+                tank.capacity,
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn invoke_variants<P: ExactFluidStockVariants>(
+    raw: abi::WorldRef,
+    request: *const abi::FluidStockRequest,
+    context: *mut c_void,
+    visit: super::item_fluid::Visit,
+) -> abi::FluidStockAmount {
+    match with_stock_request(raw, request, P::variants) {
+        Some(StockVariantsObservation::Loaded { bank, tanks }) => {
+            // SAFETY: the Host lends its validated synchronous visitor.
+            unsafe { visit_stock_tanks(&tanks, context, visit) };
+            stock_result(abi::FLUID_STOCK_LOADED, bank, 0)
+        }
+        Some(StockVariantsObservation::Unsupported) => {
+            stock_result(abi::FLUID_STOCK_UNSUPPORTED, Pos::default(), 0)
+        }
+        _ => stock_result(abi::FLUID_STOCK_REFUSED, Pos::default(), 0),
     }
 }
 

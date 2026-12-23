@@ -93,7 +93,8 @@ unsafe extern "C" fn collect_tank(
     });
 }
 
-pub(super) fn inspect_tanks(query: impl FnOnce(*mut c_void, Visit) -> bool) -> Option<Vec<Tank>> {
+/// Collect one bounded, synchronous typed inspection, rejecting malformed rows.
+pub fn inspect_tanks(query: impl FnOnce(*mut c_void, Visit) -> bool) -> Option<Vec<Tank>> {
     let mut out = Inspection::default();
     let ok = query((&raw mut out).cast(), collect_tank);
     (ok && !out.invalid && !out.tanks.is_empty()).then_some(out.tanks)

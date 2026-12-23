@@ -12,9 +12,10 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::{UNLOADED_STATE, World},
-    fluid_world::{FluidStockView, KnownFluidStock},
+    fluid_world::{FluidStockVariants, FluidStockView, KnownFluidStock, KnownFluidVariants},
+    services::item_fluid::Tank,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 const KEY: &str = "refinedstorage_detector";
 /// The menu's amount steps, as the source's amount screen offers.
@@ -125,8 +126,8 @@ impl Detector {
     }
 
     /// Thresholds follow the actual root and every loaded paid leaf. Foreign
-    /// physical items contribute only through an opted-in pure sided view;
-    /// fluid providers have no equivalent canonical view, so use owned cells.
+    /// physical items contribute only through an opted-in pure sided view.
+    /// Rooted fluid reads use the separate loaded-provider stock interface.
     pub(crate) fn rooted_amount(
         &self,
         api: Runtime,
@@ -182,6 +183,7 @@ impl Detector {
         source: World<'_>,
         root: &crate::Network,
         view: FluidStockView,
+        variant_view: Option<FluidStockVariants>,
     ) -> Option<u64> {
         let wanted = self.fluid.as_ref()?;
         let typed = fluid_storage::as_provider_fluid(wanted)?;
@@ -197,11 +199,12 @@ impl Detector {
                     .observe(|world| self.stored_in(world, &target.target))??,
             );
         }
+        let mut variant_banks: HashMap<_, Vec<(Resource, u64)>> = HashMap::new();
         let mut seen = HashSet::new();
         let mut external = |world: World<'_>,
                             endpoint: crate::transfer::Endpoint,
                             policy: &crate::transfer::External| {
-            if !policy.can_extract || !policy.allows_fluid(wanted) {
+            if !policy.can_extract || (variant_view.is_none() && !policy.allows_fluid(wanted)) {
                 return Some(());
             }
             let mut state = [UNLOADED_STATE];
@@ -209,6 +212,30 @@ impl Detector {
                 return None;
             }
             let before = world.entity_snapshot(endpoint.pos);
+            if let Some(variants) = variant_view {
+                match variants.read(
+                    observer,
+                    world,
+                    (endpoint.pos, endpoint.face, state[0]),
+                    before.as_ref(),
+                    &wanted.id,
+                ) {
+                    KnownFluidVariants::Loaded { bank, tanks } => {
+                        let known = variant_banks.entry((world.id(), bank)).or_default();
+                        total = total.saturating_add(new_bank_amount(
+                            known,
+                            admitted_variants(tanks, wanted, policy)?,
+                        )?);
+                        return Some(());
+                    }
+                    KnownFluidVariants::Refused => return None,
+                    // Exact-only providers and older hosts never borrow legacy foreign callbacks.
+                    KnownFluidVariants::Unsupported => {}
+                }
+            }
+            if !policy.allows_fluid(wanted) {
+                return Some(());
+            }
             match view.read(
                 observer,
                 world,
@@ -217,7 +244,11 @@ impl Detector {
                 &typed,
             ) {
                 KnownFluidStock::Loaded { bank, amount } => {
-                    if seen.insert((world.id(), bank)) {
+                    if variant_view.is_some() && amount != 0 {
+                        let known = variant_banks.entry((world.id(), bank)).or_default();
+                        let exact = [(wanted.clone(), u64::from(amount))];
+                        total = total.saturating_add(new_bank_amount(known, exact)?);
+                    } else if variant_view.is_none() && seen.insert((world.id(), bank)) {
                         total = total.saturating_add(u64::from(amount));
                     }
                 }
@@ -397,6 +428,58 @@ impl Settings for Detector {
         root.insert(KEY.into(), Value::Compound(saved));
         Some(())
     }
+}
+
+/// A second allowed face or a legacy exact view may confirm the same bank
+/// balance, but never contributes that exact variant a second time.
+fn new_bank_amount(
+    bank: &mut Vec<(Resource, u64)>,
+    readings: impl IntoIterator<Item = (Resource, u64)>,
+) -> Option<u64> {
+    let mut added = 0u64;
+    for (resource, amount) in readings {
+        match bank.iter().find(|(old, _)| *old == resource) {
+            Some((_, existing)) if *existing == amount => {}
+            Some(_) => return None,
+            None => {
+                bank.push((resource, amount));
+                added = added.saturating_add(amount);
+            }
+        }
+    }
+    Some(added)
+}
+
+/// Preserve real typed admission before collapsing aliases or normalizing the
+/// Detector's requested ID. More than one compartment may hold a variant.
+fn admitted_variants(
+    tanks: Vec<Tank>,
+    wanted: &Resource,
+    policy: &crate::transfer::External,
+) -> Option<Vec<(Resource, u64)>> {
+    let mut admitted: Vec<(Resource, u64)> = Vec::new();
+    for tank in tanks {
+        let Some(fluid) = tank.fluid.filter(|fluid| fluid.id == wanted.id) else {
+            continue;
+        };
+        let resource = Resource {
+            id: fluid.id,
+            components: if fluid.components.is_empty() {
+                Compound::new()
+            } else {
+                fastnbt::from_bytes(&fluid.components).ok()?
+            },
+        };
+        if !policy.allows_fluid(&resource) {
+            continue;
+        }
+        if let Some((_, amount)) = admitted.iter_mut().find(|(old, _)| *old == resource) {
+            *amount = amount.saturating_add(u64::from(tank.amount));
+        } else {
+            admitted.push((resource, u64::from(tank.amount)));
+        }
+    }
+    Some(admitted)
 }
 
 fn local_legacy_amount(
