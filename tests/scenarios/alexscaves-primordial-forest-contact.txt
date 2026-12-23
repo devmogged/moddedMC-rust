@@ -29,11 +29,13 @@ cmd attribute @e[tag=primordial_contact,limit=1] minecraft:movement_speed base s
 cmd tp @e[tag=primordial_contact,limit=1] 2902.5 201 2902.5 0 0
 cmd setblock 2901 203 2900 minecraft:oak_log
 cmd setblock 2900 204 2901 minecraft:oak_leaves[persistent=true]
+cmd setblock 2902 204 2901 minecraft:stone
+cmd setblock 2902 204 2900 alexscaves:pewen_branch[pines=true,rotation=0,waterlogged=true]
 cmd setblock 2904 202 2902 minecraft:bedrock
 cmd setblock 2911 203 2902 minecraft:oak_log
 cmd setblock 2902 201 2904 minecraft:water[level=0]
 await 12 \[bot\] sound: (?:minecraft:)?block\.fire\.extinguish
-await-cmd 12 ^Test passed$ && execute unless block 2901 203 2900 minecraft:oak_log unless block 2900 204 2901 minecraft:oak_leaves[persistent=true] if block 2902 201 2904 minecraft:stone if block 2904 202 2902 minecraft:bedrock if block 2911 203 2902 minecraft:oak_log
+await-cmd 12 ^Test passed$ && execute unless block 2901 203 2900 minecraft:oak_log unless block 2900 204 2901 minecraft:oak_leaves[persistent=true] if block 2902 201 2904 minecraft:stone if block 2902 204 2900 minecraft:stone if block 2904 202 2902 minecraft:bedrock if block 2911 203 2902 minecraft:oak_log
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2901,y=203,z=2900,distance=..6,nbt={Item:{id:"minecraft:oak_log"}}]
 config-update ../fixtures/alexscaves-primordial-contact/drop-none.toml alexscaves-general.toml
 cmd save-all flush
