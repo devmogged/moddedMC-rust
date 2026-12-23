@@ -150,6 +150,16 @@ fn first_extractable<T>(
 }
 
 impl ItemFluid {
+    /// Wrap an already resolved owner table without another SDK registry lookup.
+    ///
+    /// # Safety
+    ///
+    /// The table must be registered for the item's owner and implement the
+    /// immutable, synchronous v1 item-fluid adapter contract.
+    pub unsafe fn from_registered_table(table: &'static Table) -> Self {
+        Self(table)
+    }
+
     pub fn tanks(self, stack: &[u8]) -> Option<Vec<Tank>> {
         if stack.is_empty() || stack.len() > abi::MAX_STACK_BYTES {
             return None;

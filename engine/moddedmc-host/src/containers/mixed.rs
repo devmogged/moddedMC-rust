@@ -283,12 +283,18 @@ pub enum PlayerEnd {
     PlayerBucket {
         carried: bool,
     },
-    LinkedCarriedBucket {
+    LinkedBucketResult {
         quick: bool,
+        carried: bool,
     },
     LinkedCarriedDeposit {
         slot: Option<usize>,
         filled: &'static pumpkin_data::item::Item,
+    },
+    LinkedFluidContainer {
+        slot: Option<usize>,
+        fill: bool,
+        replacement: ItemStack,
     },
     Cursor,
     Result {
@@ -590,10 +596,30 @@ pub static NATIVE_INVENTORY_TRANSFER_V6: abi::NativeInventoryTransferV6 =
     native_inventory_transfer_v6(size_of::<abi::NativeInventoryTransferV6>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V7: abi::NativeInventoryTransferV7 =
-    abi::NativeInventoryTransferV7 {
-        base: native_inventory_transfer_v6(size_of::<abi::NativeInventoryTransferV7>()),
-        deposit_linked_carried_catalogue_bucket,
+    native_inventory_transfer_v7(size_of::<abi::NativeInventoryTransferV7>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V8: abi::NativeInventoryTransferV8 =
+    native_inventory_transfer_v8(size_of::<abi::NativeInventoryTransferV8>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V9: abi::NativeInventoryTransferV9 =
+    abi::NativeInventoryTransferV9 {
+        base: native_inventory_transfer_v8(size_of::<abi::NativeInventoryTransferV9>()),
+        fill_linked_network_catalogue_bucket,
     };
+
+const fn native_inventory_transfer_v8(size: usize) -> abi::NativeInventoryTransferV8 {
+    abi::NativeInventoryTransferV8 {
+        base: native_inventory_transfer_v7(size),
+        exchange_linked_catalogue_fluid_container,
+    }
+}
+
+const fn native_inventory_transfer_v7(size: usize) -> abi::NativeInventoryTransferV7 {
+    abi::NativeInventoryTransferV7 {
+        base: native_inventory_transfer_v6(size),
+        deposit_linked_carried_catalogue_bucket,
+    }
+}
 
 const fn native_inventory_transfer_v6(size: usize) -> abi::NativeInventoryTransferV6 {
     abi::NativeInventoryTransferV6 {
@@ -939,6 +965,48 @@ unsafe extern "C" fn fill_linked_carried_catalogue_bucket(
     fluid: Str,
     quick: bool,
 ) -> bool {
+    // SAFETY: the admitted caller lends the descriptors through the same commit.
+    unsafe {
+        linked_bucket_result::<true>(
+            raw, actor, kind, inventory, cursor, cells, count, fluid, quick,
+        )
+    }
+}
+
+unsafe extern "C" fn fill_linked_network_catalogue_bucket(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    quick: bool,
+) -> bool {
+    // SAFETY: the admitted caller lends the descriptors through the same commit.
+    unsafe {
+        linked_bucket_result::<false>(
+            raw, actor, kind, inventory, cursor, cells, count, fluid, quick,
+        )
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "same boundary for independently negotiated payer routes"
+)]
+unsafe fn linked_bucket_result<const CARRIED: bool>(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    quick: bool,
+) -> bool {
     if cells.is_null()
         || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
         || fluid.ptr.is_null()
@@ -978,7 +1046,10 @@ unsafe extern "C" fn fill_linked_carried_catalogue_bucket(
         player,
         Some(((kind, inventory), ItemStack::EMPTY)),
         &filled,
-        &PlayerEnd::LinkedCarriedBucket { quick },
+        &PlayerEnd::LinkedBucketResult {
+            quick,
+            carried: CARRIED,
+        },
         MenuTarget::Cells(&cells),
         None,
     )
@@ -1053,6 +1124,128 @@ unsafe extern "C" fn deposit_linked_carried_catalogue_bucket(
         Some(((kind, inventory), &cursor)),
         &native,
         &PlayerEnd::LinkedCarriedDeposit { slot, filled },
+        MenuTarget::Cells(&cells),
+        None,
+    )
+}
+
+fn registered_fluid_container_after(
+    source: &ItemStack,
+    expected: Str,
+    payment: &abi::LinkedFluidContainerEdit,
+) -> Option<ItemStack> {
+    use moddedmc_api::services::item_fluid::{Fluid, ItemFluid, Table, VERSION};
+
+    if source.is_empty()
+        || source.item_count != 1
+        || payment.amount == 0
+        || payment.fluid.ptr.is_null()
+        || !(1..=1024).contains(&payment.fluid.len)
+        || payment.components.len > abi::MAX_STACK_BYTES
+        || (payment.components.len != 0 && payment.components.ptr.is_null())
+    {
+        return None;
+    }
+    // SAFETY: the payment and amount are borrowed for this synchronous callback.
+    let (id, components) = unsafe { (payment.fluid.bytes(), payment.components.bytes()) };
+    let id = std::str::from_utf8(id).ok()?;
+    let (namespace, _) = source.item.registry_key.split_once(':')?;
+    if namespace == "minecraft"
+        || !id
+            .split_once(':')
+            .is_some_and(|(owner, path)| !owner.is_empty() && !path.is_empty())
+        || (!components.is_empty() && crate::content::read_nbt(components).is_none())
+    {
+        return None;
+    }
+    let table = crate::services::lookup(&format!("{namespace}:item_fluid"), VERSION);
+    // SAFETY: the owner's process-lifetime registered service has a readable header.
+    if table.is_null() || unsafe { table.cast::<usize>().read() } < size_of::<Table>() {
+        return None;
+    }
+    // SAFETY: this is the compatible complete immutable service for the observed item namespace.
+    let provider = unsafe { ItemFluid::from_registered_table(&*table.cast::<Table>()) };
+    let resource = Fluid {
+        id: id.to_owned(),
+        components: components.to_vec(),
+    };
+    // SAFETY: the same validated source descriptor is borrowed through this call.
+    let (amount, result) = provider.plan(
+        unsafe { expected.bytes() },
+        &resource,
+        payment.amount,
+        payment.fill_container,
+    )?;
+    if amount != payment.amount {
+        return None;
+    }
+    read_exact_stack(Str::new(&result)).filter(|stack| !stack.is_empty() && stack.item_count == 1)
+}
+
+unsafe extern "C" fn exchange_linked_catalogue_fluid_container(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    payment: *const abi::LinkedFluidContainerEdit,
+) -> bool {
+    if cells.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
+        return false;
+    }
+    // SAFETY: the world, player, bounded participants and payment are lent until return.
+    let (Some(remote), Some(player), Some(cells), Some(payment)) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(actor),
+            std::slice::from_raw_parts(cells, count)
+                .iter()
+                .map(decode_participant)
+                .collect::<Option<Vec<_>>>(),
+            payment.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if std::ptr::eq(remote, player.world().as_ref())
+        || !cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    let Some(observed_cursor) = stack_or_empty(cursor) else {
+        return false;
+    };
+    let (slot, expected, source) = match payment.source_slot {
+        -1 if payment.expected_slot.len == 0 => (None, cursor, observed_cursor.clone()),
+        0..=35 if observed_cursor.is_empty() && !payment.fill_container => {
+            let Some(source) = read_exact_stack(payment.expected_slot) else {
+                return false;
+            };
+            (
+                Some(payment.source_slot as usize),
+                payment.expected_slot,
+                source,
+            )
+        }
+        _ => return false,
+    };
+    let Some(replacement) = registered_fluid_container_after(&source, expected, payment) else {
+        return false;
+    };
+    crate::player_transactions::transfer_menu::<true>(
+        remote,
+        player,
+        Some(((kind, inventory), &observed_cursor)),
+        &source,
+        &PlayerEnd::LinkedFluidContainer {
+            slot,
+            fill: payment.fill_container,
+            replacement,
+        },
         MenuTarget::Cells(&cells),
         None,
     )
@@ -1454,8 +1647,9 @@ pub fn settle_menu_transfer(
         }
         PlayerEnd::Result { .. }
         | PlayerEnd::PlayerBucket { .. }
-        | PlayerEnd::LinkedCarriedBucket { .. }
-        | PlayerEnd::LinkedCarriedDeposit { .. } => return false,
+        | PlayerEnd::LinkedBucketResult { .. }
+        | PlayerEnd::LinkedCarriedDeposit { .. }
+        | PlayerEnd::LinkedFluidContainer { .. } => return false,
     };
     let applied = port.with_checkpoint(
         world,

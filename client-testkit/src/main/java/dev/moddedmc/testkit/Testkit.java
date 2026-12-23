@@ -2208,6 +2208,16 @@ public final class Testkit implements FabricClientGameTest {
                     }
                     int x = screen.width / 2 + integer(a, "dx", -screen.width / 2, (screen.width - 1) / 2, 0);
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
+                    if (a.has("slot")) {
+                        if (a.has("dx") || a.has("dy") || a.has("label"))
+                            throw new IllegalArgumentException("Expected either a slot or screen coordinates/label");
+                        if (!(screen instanceof AbstractContainerScreen<?> container))
+                            throw fail("ASSERTION", "Expected a container screen");
+                        var origin = (ContainerScreenAccess) container;
+                        var target = slot(container, Wire.integer(a, "slot", 0, Integer.MAX_VALUE));
+                        x = origin.testkitLeft() + target.x + 8;
+                        y = origin.testkitTop() + target.y + 8;
+                    }
                     if (a.has("label")) {
                         String label = Wire.string(a, "label");
                         var widgets = namedWidgets(screen, label).stream()
