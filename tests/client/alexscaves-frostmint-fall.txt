@@ -62,6 +62,9 @@ cmd fill 23 224 0 27 224 0 alexscaves:rock_candy_yellow
 cmd tp TestClient 22.45 225 0.5 -90 0
 client wait_position {"pos":[22.45,225,0.5],"tolerance":0.22}
 client-step 20 move {"direction":"forward","ticks":13}
+tick 25
+cmd execute at TestClient if block ~ ~-1 ~ alexscaves:rock_candy_yellow
+expect ^Test passed$
 cmd execute if entity @a[name=TestClient,x=23,y=225,z=0,dx=4,dy=2,dz=0,advancements={alexscaves:alexscaves/walk_on_rock_candy=true}]
 expect ^Test passed\. Count: 1$
 client assert_no_render_errors
