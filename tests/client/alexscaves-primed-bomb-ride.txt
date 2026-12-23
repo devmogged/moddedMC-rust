@@ -12,6 +12,7 @@ cmd forceload add 1024 1024 1055 1039
 cmd fill 1024 149 1024 1053 149 1039 minecraft:bedrock
 cmd fill 1024 150 1024 1053 167 1039 minecraft:air
 cmd setblock 1030 155 1033 minecraft:smooth_stone
+cmd setblock 1030 155 1030 minecraft:smooth_stone
 cmd setblock 1030 156 1030 alexscaves:nuclear_bomb
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
@@ -23,7 +24,6 @@ cmd item replace entity TestClient hotbar.0 with minecraft:flint_and_steel
 client hotbar_select {"slot":0}
 client look_at {"pos":[1030.5,156.7,1030.999]}
 client assert_result {"pointer":"/target/block_pos","equals":[1030,156,1030]}
-cmd tick freeze
 client-step 8 use {"phase":"tap"}
 cmd execute if block 1030 156 1030 minecraft:air if entity @e[type=alexscaves:nuclear_bomb] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}]
 expect ^Test passed$
@@ -35,7 +35,7 @@ client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"phase":"tap"}
 cmd execute as TestClient on vehicle if entity @s[tag=stock_ride_bomb]
 expect ^Test passed\. Count: 1$
-cmd tick unfreeze
+cmd setblock 1030 155 1030 minecraft:air
 tick 37
 cmd execute as TestClient on vehicle if entity @s[tag=stock_ride_bomb,x=1030.5,y=150,z=1030.5,distance=..1.5]
 expect ^Test passed\. Count: 1$

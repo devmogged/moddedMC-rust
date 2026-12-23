@@ -28,8 +28,8 @@ cmd item replace entity pilot hotbar.0 with minecraft:flint_and_steel
 bot use 1030 156 1030 south main 0.5 0.6 1
 await-cmd 7 ^Test passed\. Count: 1$ && execute if block 1030 156 1030 minecraft:air if data entity pilot Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}] if entity @e[type=alexscaves:nuclear_bomb,distance=..3,x=1030,y=156,z=1030]
 cmd tag @e[type=alexscaves:nuclear_bomb,limit=1] add ride_bomb
-# The original paid actor launches upward before ordinary ticking starts.
-await-cmd 4 entity data: 0\.20000000298023224d$ && data get entity @e[tag=ride_bomb,limit=1] Motion[1]
+# A hand-lit release actor uses the generic, stationary factory.
+await-cmd 4 entity data: 0(?:\.0+)?d$ && data get entity @e[tag=ride_bomb,limit=1] Motion[1]
 cmd item replace entity pilot hotbar.0 with minecraft:air
 bot expect entity-within 8 interaction near 1030.5 156 1030.5 within 5 count 1
 await 10 \[bot\] did: expect entity-within 8 interaction
@@ -81,5 +81,16 @@ await-cmd 8 ^Test passed\. Count: 1$ && execute unless entity @e[tag=ride_bomb] 
 cmd fill 1046 150 1029 1046 154 1031 minecraft:stone
 cmd summon alexscaves:nuclear_bomb 1045.2 152 1030.5 {Motion:[0.4d,0.0d,0.0d],Tags:["wall_prime"]}
 await-cmd 8 entity data: 0(?:\.0+)?d$ && data get entity @e[tag=wall_prime,limit=1] Motion[0]
+cmd kill @e[tag=wall_prime]
+# One real dispenser item creates the only constructor-launch branch instead
+# of dropping a loose item. Its front cell, upward movement and paid count
+# are observed directly, separately from the stationary hand-lit actor.
+cmd setblock 1043 154 1030 minecraft:dispenser[facing=east]
+cmd item replace block 1043 154 1030 container.0 with alexscaves:nuclear_bomb 2
+cmd tick freeze
+cmd setblock 1043 154 1031 minecraft:redstone_block
+cmd tick step 4
+await-cmd 8 ^Test passed$ && execute if entity @e[type=alexscaves:nuclear_bomb,x=1044.5,y=154,z=1030.5,distance=..1] if data block 1043 154 1030 Items[{Slot:0b,id:"alexscaves:nuclear_bomb",count:1}] unless entity @e[type=minecraft:item,x=1044.5,y=154,z=1030.5,distance=..1]
+await-cmd 5 entity data: 0\.[12][0-9]*d$ && data get entity @e[type=alexscaves:nuclear_bomb,x=1044.5,y=154,z=1030.5,distance=..1,limit=1] Motion[1]
 reject-log (?i)panicked|\[bot\] error
 stop

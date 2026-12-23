@@ -1,5 +1,5 @@
 # A stock Survival rider charges and fires the real mounted key. The visible
-# holes and the armed original Bomb are made by that beam, not by a command.
+# holes and the original Bomb's immediate blast follow the mounted input.
 seed 12345
 area 8 145 -5 25 171 80
 properties gamemode=survival
@@ -40,13 +40,14 @@ cmd data get entity @e[tag=stock_terrain_mount,limit=1] data."alexscaves:tremorz
 expect entity data: 1000$
 cmd execute if block 16 157 8 minecraft:stone if block 19 157 8 minecraft:stone if block 18 157 27 minecraft:stone if block 17 157 9 alexscaves:nuclear_bomb unless entity @e[type=alexscaves:nuclear_bomb]
 expect ^Test passed$
+cmd effect give TestClient minecraft:resistance 60 4 true
 client-step 8 key_press {"mapping":"key.special_ability","ticks":2}
 tick 232
 client assert_sound {"id":"alexscaves:tremorzilla_beam_start","since_tick":0}
 cmd execute if block 16 157 8 minecraft:air if block 19 157 8 minecraft:air if block 18 157 27 minecraft:air if block 17 157 9 minecraft:air if block 15 157 27 minecraft:bedrock if block 14 158 8 minecraft:obsidian if block 22 157 8 minecraft:stone
 expect ^Test passed$
-cmd execute if entity @e[type=alexscaves:nuclear_bomb]
+cmd execute unless entity @e[type=alexscaves:nuclear_bomb] if entity @e[type=alexscaves:nuclear_explosion,x=17.5,y=157,z=9.5,distance=..2]
 expect ^Test passed\. Count: 1$
-client screenshot {"name":"tremorzilla-cuts-and-arms-the-bomb"}
+client screenshot {"name":"tremorzilla-cuts-and-detonates-the-bomb"}
 client assert_no_render_errors
 stop

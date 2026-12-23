@@ -16,7 +16,7 @@ use moddedmc_api::{
     entities::{self, EntitiesExtension, Entity},
     interaction::{BlockUseResult, UseBlock, UseMob, UseResult},
     native_entity::{self, Event, Phase},
-    projectile_world::{self, NamedProjectiles, ProjectileFactory},
+    projectile_world::{self, DispenseBehaviour, NamedProjectiles, ProjectileFactory},
     stacks::{self, ItemDisplay},
     tags,
 };
@@ -42,10 +42,12 @@ static LIVE_OUTCOME: Mutex<()> = Mutex::new(());
 struct Primed {
     actor: String,
     elapsed: u16,
-    // The explicit position constructor, unlike generic actor loading, draws
-    // a launch. This staging value is consumed by the first Loaded callback.
+    // Initial parameters are consumed on first publication: neither is
+    // written to the original actor's extra save data for subsequent loads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     launch: Option<[f64; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    initial_elapsed: Option<u16>,
 }
 
 impl Primed {
@@ -54,6 +56,7 @@ impl Primed {
             actor: ID.into(),
             elapsed: 0,
             launch: None,
+            initial_elapsed: None,
         }
     }
 
@@ -103,6 +106,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Random)?;
     block_ticks::require()?.require_neighbor()?;
     projectile_world::require_named_actors()?;
+    projectile_world::require()?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::RidingQueries)?;
     native_entity::require()?.require_seat_policies()?;
@@ -130,7 +134,10 @@ pub(crate) fn register(
         .register_physical::<Factory>(reg, ID, width, height)?;
     block_ticks::require()
         .map_err(unavailable)?
-        .register::<Block>(reg, ID)
+        .register::<Block>(reg, ID)?;
+    projectile_world::require()
+        .map_err(unavailable)?
+        .register_dispense::<Dispenser>(reg, ID)
 }
 
 fn transition(world: World<'_>, pos: Pos, expected: u32, state: u32) -> bool {
@@ -146,9 +153,14 @@ fn transition(world: World<'_>, pos: Pos, expected: u32, state: u32) -> bool {
 }
 
 pub(crate) fn prime(world: World<'_>, pos: Pos, state: u32, source: Option<i32>) -> bool {
-    let Some(at) = primed_cell(world, pos, state) else {
+    let Some(at) = primed_cell(world, pos, state, &Primed::new()) else {
         return false;
     };
+    ignition_cues(world, at, source);
+    true
+}
+
+fn ignition_cues(world: World<'_>, at: [f64; 3], source: Option<i32>) {
     if let Ok(audio) = effects::require() {
         audio.play_sound(
             world,
@@ -160,44 +172,81 @@ pub(crate) fn prime(world: World<'_>, pos: Pos, state: u32, source: Option<i32>)
         );
     }
     world.emit_game_event("minecraft:prime_fuse", at, source);
-    true
 }
 
-/// The released beam creates the original primed actor directly, without
-/// the separate ordinary Flint/Redstone ignition cue or game event.
+/// Tremorzilla's original beam creates the factory actor at the terminal
+/// time, without the normal fuse cue. It explodes on its next loaded tick.
 pub(crate) fn prime_from_beam(world: World<'_>, pos: Pos, state: u32) -> bool {
-    primed_cell(world, pos, state).is_some()
+    let mut primed = Primed::new();
+    primed.initial_elapsed = Some(FUSE);
+    primed_cell(world, pos, state, &primed).is_some()
 }
 
-fn primed_cell(world: World<'_>, pos: Pos, state: u32) -> Option<[f64; 3]> {
-    let (Some(content), Some(named), Some(uuid)) = (
-        crate::CONTENT.get(),
+fn center(pos: Pos) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y),
+        f64::from(pos.z) + 0.5,
+    ]
+}
+
+fn spawn_primed(world: World<'_>, at: [f64; 3], primed: &Primed) -> bool {
+    let (Some(named), Some(uuid), Some(data)) = (
         NAMED.get(),
         crate::abyssal_waves::new_uuid(world),
+        primed.encode(),
     ) else {
-        return None;
+        return false;
     };
+    named.spawn(world, ID, uuid, at, &data)
+}
+
+fn primed_cell(world: World<'_>, pos: Pos, state: u32, primed: &Primed) -> Option<[f64; 3]> {
+    let content = crate::CONTENT.get()?;
     let air = content.state("minecraft:air")?;
     if content.state(ID) != Some(state) || !transition(world, pos, state, air) {
         return None;
     }
-    let at = [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y),
-        f64::from(pos.z) + 0.5,
-    ];
-    let launched = world.random_double().and_then(|random| {
-        let mut primed = Primed::new();
-        let angle = random * f64::from(std::f32::consts::TAU);
-        let (sin, cos) = angle.sin_cos();
-        primed.launch = Some([-sin * 0.02, f64::from(0.2_f32), -cos * 0.02]);
-        primed.encode()
-    });
-    if !launched.is_some_and(|data| named.spawn(world, ID, uuid, at, &data)) {
+    let at = center(pos);
+    if !spawn_primed(world, at, primed) {
         transition(world, pos, air, state);
         return None;
     }
     Some(at)
+}
+
+struct Dispenser;
+impl DispenseBehaviour for Dispenser {
+    fn dispense(world: World<'_>, pos: Pos, facing: u8, _: &[u8]) -> u8 {
+        let offsets = [
+            [0., -1., 0.],
+            [0., 1., 0.],
+            [0., 0., -1.],
+            [0., 0., 1.],
+            [-1., 0., 0.],
+            [1., 0., 0.],
+        ];
+        let (Some(offset), Some(random)) =
+            (offsets.get(usize::from(facing)), world.random_double())
+        else {
+            return 0;
+        };
+        let mut at = center(pos);
+        for (coordinate, step) in at.iter_mut().zip(offset) {
+            *coordinate += step;
+        }
+        // ACItemRegistry uses the position constructor here only. Block, redstone,
+        // projectile and beam creation use the ordinary zero-motion factory.
+        let mut primed = Primed::new();
+        let angle = random * f64::from(std::f32::consts::TAU);
+        let (sin, cos) = angle.sin_cos();
+        primed.launch = Some([-sin * 0.02, f64::from(0.2_f32), -cos * 0.02]);
+        if !spawn_primed(world, at, &primed) {
+            return 0;
+        }
+        ignition_cues(world, at, None);
+        1
+    }
 }
 
 fn fields(raw: &[u8]) -> Option<HashMap<String, fastnbt::Value>> {
@@ -335,7 +384,8 @@ fn model(event: &Event<'_>, at: [f64; 3]) {
 
 fn seat_height(elapsed: u16) -> f64 {
     let time = f32::from(elapsed) / f32::from(FUSE);
-    let bounce = 1.0 + (time * time * std::f32::consts::PI).sin() * 0.5 - time * 0.3;
+    let wave = (f64::from(time * time) * std::f64::consts::PI).sin() as f32;
+    let bounce = 1.0 + wave * 0.5 - time * 0.3;
     f64::from(bounce) - f64::from(0.2_f32)
 }
 
@@ -390,7 +440,9 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                     ..EntityChange::default()
                 });
             }
-            if let Some(data) = Primed::new().encode() {
+            let mut live = Primed::new();
+            live.elapsed = primed.initial_elapsed.unwrap_or(0).min(FUSE);
+            if let Some(data) = live.encode() {
                 event.actor.set_data(&data);
             }
         }
