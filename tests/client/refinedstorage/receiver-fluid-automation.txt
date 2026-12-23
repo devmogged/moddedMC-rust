@@ -44,10 +44,10 @@ client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
 client-step 10 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
 expect following entity data: "minecraft:the_nether"
-cmd execute in minecraft:overworld run tp TestClient 1.5 100 -3.5 0 21
-client wait_position {"pos":[1.5,100,-3.5],"tolerance":0.35}
+cmd execute in minecraft:overworld run tp TestClient 3.5 100 0.5 90 21
+client wait_position {"pos":[3.5,100,0.5],"tolerance":0.35}
 client wait_chunks
-client look_at {"pos":[1.08,100.4,0.08]}
+client look_at {"pos":[1.95,100.55,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
 client-step 10 use {"ticks":1}
 cmd execute if data block 1 100 0 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
