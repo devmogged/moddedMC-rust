@@ -1242,6 +1242,58 @@ fn quote_input(
     None
 }
 
+/// Offer one physical cursor stack to the live banks and then to ordinary gaps.
+/// Every successfully changed range reduces the exact same original variant.
+pub(crate) fn quote_stash_offer(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    base_limit: u32,
+    ordinary_limit: u32,
+    incoming: &[u8],
+) -> Option<Vec<u8>> {
+    let parts = live_layout(inventory)?;
+    let count = |raw: &[u8]| match decode_stack(raw)?.get("count")? {
+        Value::Int(n) if *n > 0 => Some(*n),
+        _ => None,
+    };
+    let mut remaining = count(incoming)?;
+    let mut rest = incoming.to_vec();
+    while let Some((_, next)) = quote_controller_offer(world, inventory, base_limit, &rest) {
+        if next.is_empty() {
+            return Some(next);
+        }
+        let left = count(&next)?;
+        if left >= remaining {
+            return None;
+        }
+        remaining = left;
+        rest = next;
+    }
+
+    // A component-bearing offer cannot become virtual recipe stock. It may
+    // still fit outside the partition and keeps the same components there.
+    let capacity = inventory.capacity();
+    let mut start = 0;
+    for part in parts
+        .0
+        .into_iter()
+        .map(|part| part.range())
+        .chain(std::iter::once(capacity..capacity))
+    {
+        if start < part.start
+            && let Some((_, left)) =
+                inventory.offer_ordinary_range(start..part.start, &rest, ordinary_limit)
+        {
+            if left == 0 {
+                return Some(Vec::new());
+            }
+            rest = crate::limited::remainder(incoming, left)?;
+        }
+        start = part.end;
+    }
+    Some(rest)
+}
+
 /// Try only physical gaps, never an item represented by a neighboring bank's quote.
 pub(crate) fn insert_ordinary(inventory: &mut Inventory, item: &[u8], limit: u32) -> Option<usize> {
     let parts = live_layout(inventory)?;

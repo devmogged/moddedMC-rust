@@ -1,5 +1,5 @@
 //! Dropped everlasting backpacks use the vanilla bubble-column rise, then hover.
-use crate::{HOST, NS, Store, TIERS, everlasting, read_shared, single_bag};
+use crate::{HOST, Store, everlasting, read_shared, single_bag};
 use moddedmc_api::{
     RegistrationError, Registry, abi, content::World, entities::Entity, fluid_world, stacks,
 };
@@ -25,9 +25,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         // Older hosts retain the deployed behavior until they expose item-specific ticking.
         return Ok(());
     };
-    for (item, _, _, _) in TIERS {
-        ground.on_item_tick(reg, &format!("{NS}{item}"), f64::INFINITY, tick_item)?;
-    }
+    crate::release_ground_routes::everlasting_drop(ground, reg, f64::INFINITY, tick_item)?;
     NATIVE_ITEM_TICKS.store(true, Ordering::Release);
     Ok(())
 }

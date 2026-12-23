@@ -1,13 +1,13 @@
 //! Six-facing portable interface. Create owns the moving energy stores.
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    content::{self, Block, Content, Placement, ShapeBox, State, World},
+    content::{self, Block, Content, ContentEvent, Placement, ShapeBox, State, World},
     services::create_mounted_energy::{self, MountedEnergy},
     services::stationary_energy::settlement,
 };
 use std::{collections::HashMap, sync::OnceLock};
 
-const ID: &str = "createaddition:portable_energy_interface";
+const ID: &str = crate::release_display_parts::portable_energy_interface::BLOCK;
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static MOUNTED: OnceLock<MountedEnergy> = OnceLock::new();
@@ -26,6 +26,17 @@ fn states() -> &'static HashMap<u32, u8> {
 pub(crate) fn handles(state: u32) -> bool {
     states().contains_key(&state)
 }
+pub(crate) fn visual_events(world: World<'_>, events: &[ContentEvent]) {
+    if let Some(owner) = MOUNTED.get() {
+        let docks: Vec<_> = events
+            .iter()
+            .copied()
+            .filter(|event| handles(event.state) || handles(event.previous))
+            .collect();
+        owner.visual_events(world, &docks);
+    }
+}
+
 pub(crate) fn is_interface(world: World<'_>, pos: Pos) -> bool {
     let mut state = [content::UNLOADED_STATE];
     world.read(&[pos], &mut state) && handles(state[0])

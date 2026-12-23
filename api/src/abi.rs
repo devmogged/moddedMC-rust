@@ -1252,6 +1252,46 @@ const _: () = {
     );
 };
 
+/// Read-only proposal for a live player inventory trial with its actor's world.
+pub type WorldStackInteractionFn =
+    unsafe extern "C" fn(WorldRef, Str, Str, bool, bool, *mut c_void, StackInteractionEmitFn);
+
+/// Like the owned archive proposal, with the real clicking player's world.
+pub type WorldInventoryArchiveClickFn = unsafe extern "C" fn(
+    WorldRef,
+    Str,
+    u32,
+    Str,
+    Str,
+    bool,
+    bool,
+    Str,
+    *mut c_void,
+    InventoryArchiveEmitFn,
+) -> u8;
+
+/// Exact inline and archived stack proposals with the clicking player's borrowed world.
+#[repr(C)]
+pub struct StackInteractionsV7 {
+    pub v6: StackInteractionsV6,
+    pub register_world:
+        unsafe extern "C" fn(Reg, Str, WorldStackInteractionFn, StackInteractionEventFn) -> i32,
+    pub register_world_archive:
+        unsafe extern "C" fn(Reg, Str, u64, WorldInventoryArchiveClickFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV7, v6) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV7, register_world)
+            == size_of::<StackInteractionsV6>()
+    );
+    assert!(
+        std::mem::offset_of!(StackInteractionsV7, register_world_archive)
+            == size_of::<StackInteractionsV6>() + size_of::<usize>()
+    );
+};
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);

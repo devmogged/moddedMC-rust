@@ -2,6 +2,7 @@
 mod cutting_conversions;
 mod pot_unpacking;
 mod recipe_unpacking;
+mod release_display_parts;
 mod release_settings;
 
 use std::sync::OnceLock;
@@ -68,8 +69,8 @@ impl Mod for CentralKitchen {
             if !host.hats.declare(
                 block,
                 conductor,
-                "create_central_kitchen:moddedmc/parts/chef_hat",
-                "create_central_kitchen:moddedmc/parts/chef_hat_small",
+                release_display_parts::chef_hats::CHEF_HAT,
+                release_display_parts::chef_hats::CHEF_HAT_SMALL,
             ) {
                 return Err(RegistrationError::InvalidDefinition);
             }

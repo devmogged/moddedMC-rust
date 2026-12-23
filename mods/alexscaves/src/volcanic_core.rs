@@ -30,7 +30,7 @@ use crate::{CONTENT, abyssal_altar::Nbt};
 
 pub(crate) const CORE: &str = "alexscaves:volcanic_core";
 const COOLED: &str = "alexscaves:flood_basalt";
-const CATALYST: &str = "alexscaves:ominous_catalyst";
+const CATALYST: &str = crate::release_ground_routes::OMINOUS_CATALYST_DROP_ITEMS[0];
 const BOSS: &str = "alexscaves:luxtructosaurus";
 const TIMER: &str = "BossSpawnCooldown";
 const PAID: &str = "moddedmc:PendingVolcanoAwakening";
@@ -67,10 +67,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     mobs::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .register_criterion_trigger(registry, AWAKENING)?;
-    stacks::require_ground_entities()
+    let ground = stacks::require_ground_entities()
         .and_then(stacks::GroundEntities::require_item_tick)
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_item_tick(registry, CATALYST, f64::INFINITY, schedule_item)
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    crate::release_ground_routes::ominous_catalyst_drop(
+        ground,
+        registry,
+        f64::INFINITY,
+        schedule_item,
+    )
 }
 
 struct HotCore;
