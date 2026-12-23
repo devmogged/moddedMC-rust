@@ -1,0 +1,70 @@
+# The registered, per-slot values of three exact release families work together.
+mods target/mods/alexscaves.mmc target/mods/create.mmc target/mods/epic-knights.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:natural_health_regeneration false
+botstart outfitter
+await 40 \[bot\] joined as outfitter
+bot physics manual
+cmd gamemode survival outfitter
+cmd item replace entity outfitter hotbar.0 with magistuarmory:stechhelm[minecraft:damage=380,minecraft:custom_data={ArmorWitness:1}]
+cmd item replace entity outfitter hotbar.1 with alexscaves:hazmat_chestplate[minecraft:damage=27,minecraft:custom_data={ArmorWitness:2}]
+cmd item replace entity outfitter hotbar.2 with create:copper_diving_boots[minecraft:damage=4,minecraft:custom_data={ArmorWitness:3}]
+bot hotbar 0
+bot use-item main
+await-cmd 8 following entity data: "magistuarmory:stechhelm"$ && data get entity outfitter equipment.head.id
+bot hotbar 1
+bot use-item main
+await-cmd 8 following entity data: "alexscaves:hazmat_chestplate"$ && data get entity outfitter equipment.chest.id
+bot hotbar 2
+bot use-item main
+await-cmd 8 following entity data: "create:copper_diving_boots"$ && data get entity outfitter equipment.feet.id
+await-cmd 8 is 11(\.0+)?$ && attribute outfitter minecraft:armor get
+await-cmd 8 is 2\.5$ && attribute outfitter minecraft:armor_toughness get
+await-cmd 8 ^Test passed$ && execute unless data entity outfitter Inventory[{Slot:0b}] unless data entity outfitter Inventory[{Slot:1b}] unless data entity outfitter Inventory[{Slot:2b}]
+cmd damage outfitter 8 minecraft:mob_attack
+await-cmd 8 following entity data: 382$ && data get entity outfitter equipment.head.components."minecraft:damage"
+await-cmd 8 following entity data: 29$ && data get entity outfitter equipment.chest.components."minecraft:damage"
+await-cmd 8 following entity data: 6$ && data get entity outfitter equipment.feet.components."minecraft:damage"
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+botstart outfitter
+await 40 \[bot\] joined as outfitter
+await-cmd 8 ^Test passed$ && execute if data entity outfitter {equipment:{head:{id:"magistuarmory:stechhelm",components:{"minecraft:custom_data":{ArmorWitness:1},"minecraft:damage":382}},chest:{id:"alexscaves:hazmat_chestplate",components:{"minecraft:custom_data":{ArmorWitness:2},"minecraft:damage":29}},feet:{id:"create:copper_diving_boots",components:{"minecraft:custom_data":{ArmorWitness:3},"minecraft:damage":6}}}}
+await-cmd 8 is 11(\.0+)?$ && attribute outfitter minecraft:armor get
+await-cmd 8 is 2\.5$ && attribute outfitter minecraft:armor_toughness get
+# Right player input is admitted by the live Epic tag, not by the iron carrier.
+cmd tp outfitter 5.5 180 5.5 180 18
+await 20 \[bot\] teleported
+await-cmd 40 ^Test passed$ && execute if loaded 5 180 3
+cmd fill 2 179 2 9 179 9 minecraft:smooth_stone
+cmd fill 2 180 2 9 185 9 minecraft:air
+cmd setblock 5 180 3 minecraft:anvil[facing=north]
+cmd experience set outfitter 15 levels
+cmd item replace entity outfitter hotbar.4 with magistuarmory:stechhelm[minecraft:damage=200,minecraft:custom_data={ArmorWitness:4}]
+cmd item replace entity outfitter hotbar.5 with minecraft:iron_ingot
+cmd item replace entity outfitter hotbar.6 with magistuarmory:steel_ingot
+cmd item replace entity outfitter hotbar.8 with minecraft:barrier
+bot use 5 180 3 south
+bot expect inventory-within 10 slot 38 minecraft:barrier 1
+bot inventory-click 34 shift-left
+bot inventory-click 35 shift-left
+bot expect inventory-within 8 slot 1 minecraft:iron_ingot 1
+bot expect slot 2 minecraft:air 0
+bot inventory-click 1 left
+bot inventory-click 35 left
+bot inventory-click 36 shift-left
+bot expect inventory-within 8 slot 2 minecraft:iron_helmet 1
+bot inventory-click 2 left
+bot inventory-click 34 left
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity outfitter Inventory[{Slot:4b,id:"magistuarmory:stechhelm",components:{"minecraft:damage":104,"minecraft:custom_data":{ArmorWitness:4}}}] if data entity outfitter Inventory[{Slot:5b,id:"minecraft:iron_ingot"}] unless data entity outfitter Inventory[{Slot:6b}]
+await-cmd 8 outfitter has 14 experience levels && experience query outfitter levels
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop

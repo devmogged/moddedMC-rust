@@ -119,6 +119,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Alex's Caves weapon enchantment book and loot eligibility: the release disables its ordinary enchanted-book eligibility and tradeability by default through `enchantments_in_loot`, while the correct weapon can still receive offers. The stock table's general Book exception must respect that release rule without blocking enchantment of the weapon itself.
   [Default Stock Java](../tests/client/alexscaves-weapon-enchantment-default-admission.txt) refuses the blank Book but pays for the marked Magic Conch, leaves vanilla Unbreaking loot available, and refuses the ordinary librarian roll. The [opt-in and cold replay](../tests/client/alexscaves-weapon-enchantment-opt-in.txt) admit the same definition at the table, in with-levels loot and from the librarian. General random-enchantment loot functions and uninstalled definitions remain separate.
 - [x] Radiation and the Hazmat suit
+- [x] A Survival anvil repairs a Hazmat Chestplate with a Polymer Plate from its original dedicated repair tag and charges the real level and material.
+  [Stock Survival](../tests/client/released-armor-materials.txt) takes one Polymer Plate and one level and changes wear from 200 to 120 at the real anvil.
 - [x] [Ordinary Gammaroach ram, defensive cloud and paid Spelunkie truce](../tests/scenarios/alexscaves-gammaroach-survival.txt): an irradiated Survival target took a real ram; retaliation made a shrinking cloud that re-applied within the aged center but not its old edge after a cold load. The [stock Java case](../tests/client/alexscaves-gammaroach-survival.txt) heard both original cues, observed actual Irradiated, and spent one Spelunkie. The native fed bit preserves that paid state across restart; the original Forge model and spray particle geometry are not reproduced.
 - [x] [Dark-floor Gammaroach access in naturally generated Toxic Caves](../tests/scenarios/alexscaves-gammaroach-natural.txt): the lit floor did not produce the mob; changing to a dark floor produced the logical Gammaroach without summoning an actor or overriding the biome. The exact long-run group distribution remains unmeasured.
 - [ ] Gammaroach bribe feedback emits the original eight Spelunkie crumbs at the mouth when the payment succeeds.
@@ -1045,6 +1047,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [Combat mechanics](../tests/scenarios/epic-knights-combat-effects.txt)
 - [x] [Shield wear, blocking and sounds](../tests/client/epic-knights-shield-response.txt)
 - [x] [Armor visuals and decorations](../tests/client/epic-knights-equipment-presentation.txt)
+- [x] A Survival anvil repairs the released steel Frog-Mouth Helm with one Steel Ingot and one level, and refuses plain Iron. The [native case](../tests/scenarios/released-armor-materials.txt) retains the same marked helmet; [stock Java](../tests/client/released-armor-materials.txt) verifies that the prepared release tags are usable in the real menu.
 - [x] [10.18 release checks](../mods/epic-knights/README.md#release-parity-checks)
 
 ## Explorer's Compass

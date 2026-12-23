@@ -426,8 +426,305 @@ def parameter_slots(params, first):
     return slots
 
 
-def armor_enchantability(methods, owner, namespace, field):
-    """Bind the integer fed to ArmorMaterial, not an array or nearby coefficient."""
+def literal_armor_array(code):
+    """Read a dense, bounded JVM armor-slot array and leave later operands alone."""
+    if len(code) < 2 or code[0] not in (("INT", "4"), ("INT", "5")):
+        raise ValueError("review literal armor array length")
+    boxed = code[1] in (("ARRAY", "java/lang/Integer"), ("ANEWARRAY", "java/lang/Integer"))
+    if not boxed and code[1] != ("NEWARRAY",):
+        raise ValueError("review literal armor array type")
+    store = ([("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;"), ("AASTORE",)]
+             if boxed else [("IASTORE",)])
+    stride = 3 + len(store)
+    count = int(code[0][1])
+    values = []
+    for slot in range(count):
+        start = 2 + slot * stride
+        row = code[start:start + stride]
+        if (len(row) != stride or row[:2] != [("DUP",), ("INT", str(slot))]
+                or row[2][0] != "INT" or not 0 <= int(row[2][1]) <= 65535
+                or row[3:] != store):
+            raise ValueError("review literal armor array operand")
+        values.append(int(row[2][1]))
+    return tuple(values), code[2 + count * stride:]
+
+
+class ArmorDefaults(NamedTuple):
+    defense: tuple[int, ...]
+    durability: tuple[int, ...] | None
+    enchantability: int
+    toughness: float
+    knockback: float
+
+
+def armor_number(operand, opcode, ceiling):
+    if len(operand) != 2 or operand[0] != opcode:
+        raise ValueError("review computed armor property")
+    value = float(operand[1]) if opcode == "FLOAT" else int(operand[1])
+    if not 0 <= value <= ceiling:
+        raise ValueError("unrepresentable armor property")
+    return value
+
+
+def legacy_armor_defaults(methods, owner, field, klass):
+    """Follow a literal material through 1.20 armor getter slots, not array adjacency."""
+    alloc = field_initializer(methods, (owner, field, f"L{klass};"))
+    if (not alloc or len(alloc) < 9 or alloc[:2] != [("NEW", klass), ("DUP",)]
+            or alloc[2][0] != "STRING" or alloc[-1][:3] != ("INVOKESPECIAL", klass, "<init>")):
+        raise ValueError("review original armor material constructor: " + field)
+    ctor = tuple(alloc[-1][1:])
+    params = java_parameters(ctor[2])
+    prefix = ["Ljava/lang/String;", "I", "[I", "I", "Lnet/minecraft/sounds/SoundEvent;", "F"]
+    if params not in (prefix, [*prefix, "F"]):
+        raise ValueError("review legacy armor material signature: " + field)
+    defense, args = literal_armor_array(alloc[4:-1])
+    if len(defense) != 4 or len(args) != len(params) - 3 or args[1][0] != "GETSTATIC":
+        raise ValueError("invalid released armor material operands: " + field)
+    enchantment = armor_number(args[0], "INT", 255)
+    toughness = armor_number(args[2], "FLOAT", 64)
+    knockback = armor_number(args[3], "FLOAT", 16) if len(args) == 4 else 0.0
+    multiplier = armor_number(alloc[3], "INT", 65535)
+    armor_type = "net/minecraft/world/item/ArmorItem$Type"
+    slot = f"(L{armor_type};)I"
+    ordinal = ("INVOKEVIRTUAL", armor_type, "ordinal", "()I")
+    durability = methods.get((klass, "m_266425_", slot), [])
+    protection = methods.get((klass, "m_7366_", slot), [])
+    if (len(durability) != 9 or durability[0] != ("INSTANCE",)
+            or durability[1][:2] != ("GETSTATIC", klass) or durability[1][-1] != "[I"
+            or durability[2:6] != [load(1), ordinal, ("IALOAD",), load(0)]
+            or durability[6][:2] != ("GETFIELD", klass) or durability[6][-1] != "I"
+            or durability[7:] != [("IMUL",), ("IRETURN",)]
+            or len(protection) != 7 or protection[:2] != [("INSTANCE",), load(0)]
+            or protection[2][:2] != ("GETFIELD", klass) or protection[2][-1] != "[I"
+            or protection[3:] != [load(1), ordinal, ("IALOAD",), ("IRETURN",)]):
+        raise ValueError("review actual legacy armor slot lookups: " + field)
+    durability_unit, rest = literal_armor_array(field_initializer(methods, durability[1][1:]) or [])
+    if rest or len(durability_unit) != 4 or any(not 1 <= unit * multiplier <= 65535 for unit in durability_unit):
+        raise ValueError("review released slot durability: " + field)
+    scalar = []
+    for method, kind in [("m_6646_", "I"), ("m_6651_", "F"), ("m_6649_", "F")]:
+        body = methods.get((klass, method, "()" + kind), [])
+        if (len(body) != 4 or body[:2] != [("INSTANCE",), load(0)]
+                or body[2][:2] != ("GETFIELD", klass) or body[2][-1] != kind
+                or body[3] != (kind + "RETURN",)):
+            raise ValueError("review released armor getter: " + method)
+        scalar.append(body[2][1:])
+    for member, expected in zip((durability[6][1:], protection[2][1:], *scalar[:2]), (2, 3, 4, 6), strict=True):
+        if constructor_field_input(methods, ctor, member) != expected:
+            raise ValueError("released armor constructor changes an operand: " + field)
+    if len(args) == 4:
+        # Permit a zero pre-write only before the one final literal parameter assignment.
+        zeros = [[load(0), ("FLOAT", "0.0"), ("PUTFIELD", *scalar[2])],
+                 [load(0), ("FLOAT", "-0.0"), ("PUTFIELD", *scalar[2])]]
+        finish = [load(0), load(7), ("PUTFIELD", *scalar[2]), ("RETURN",)]
+        body = methods.get(ctor, [])
+        earlier = [i for i, op in enumerate(body[:-4]) if op == finish[2]]
+        if (body[-4:] != finish or any(body[i-2:i+1] not in zeros for i in earlier)
+                or any(op[0] in {"INC", "STORE"} and op[1] == "7" for op in body)):
+            raise ValueError("review released knockback operand: " + field)
+    else:
+        body = methods.get(ctor, [])
+        stores = [i for i, op in enumerate(body) if op == ("PUTFIELD", *scalar[2])]
+        if not stores or any(body[i-2:i] != [load(0), ("FLOAT", "0.0")] for i in stores):
+            raise ValueError("unreadable legacy armor knockback default: " + field)
+    return ArmorDefaults(defense, tuple(unit * multiplier for unit in durability_unit),
+                         enchantment, toughness, knockback)
+
+
+_SLOT_FIELDS = ("boots", "leggings", "chestplate", "helmet")
+_BOX_INT = ("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;")
+_BINTS = "[Ljava/lang/Integer;"
+_CFG_STATS = (("toughness", "F"), ("knockbackResistance", "F"))
+_CFG_ALL_SLOTS = tuple((suffix, [f"{slot}{suffix}" for slot in _SLOT_FIELDS])
+                       for suffix in ("Durability", "Defense"))
+
+
+def configured_armor_rows(methods, config, member):
+    """Read an initially populated armor config after proving each slot's backing field."""
+    loc = f"L{config};"
+    constructor = methods.get((config, "<init>", "()V"), [])
+    if (len(constructor) != 10 or constructor[:4] != [
+            ("INSTANCE",), load(0), ("INVOKESPECIAL", "java/lang/Object", "<init>", "()V"), load(0)]
+            or constructor[4][0] != "NEW"
+            or constructor[-2:] != [("PUTFIELD", config, member, "Ljava/util/Map;"), ("RETURN",)]):
+        raise ValueError("review original armor config defaults")
+    table = constructor[4][1]
+    if constructor[5:8] != [("DUP",), load(0), ("INVOKESPECIAL", table, "<init>", f"({loc})V")]:
+        raise ValueError("review owned armor defaults map")
+    code = methods.get((table, "<init>", f"({loc})V"), [])
+    entry = ("INVOKEVIRTUAL", table, "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
+    parent = ("INVOKESPECIAL", "java/util/LinkedHashMap", "<init>", "()V")
+    if len(code) < 18 or code[8] != parent or code[-1] != ("RETURN",):
+        raise ValueError("review armor defaults map initialization")
+    results, variants = {}, set()
+    start = 9
+    while start < len(code) - 1:
+        source = code[start:start+4]
+        if len(source) != 4 or source[0] != load(0) or source[1][0] != "STRING":
+            raise ValueError("review nonliteral default armor rows")
+        key = source[1][1]
+        if not key or key in results:
+            raise ValueError("missing or ambiguous default armor row")
+        toughness, knockback = (armor_number(op, "FLOAT", limit)
+                                for op, limit in zip(source[2:], (64, 16), strict=True))
+        wear, rest = literal_armor_array(code[start+4:])
+        defense, tail = literal_armor_array(rest)
+        if len(wear) != 4 or len(defense) != 4 or len(tail) < 5 or tail[3:5] != [entry, ("POP",)]:
+            raise ValueError("review owner-config armor slot row")
+        enchant = armor_number(tail[0], "INT", 255)
+        enabled = armor_number(tail[1], "INT", 1)
+        call = tail[2]
+        if (call[0] != "INVOKESTATIC" or not call[3].startswith(f"(FF{_BINTS}{_BINTS}IZ)L")
+                or call[3] != f"(FF{_BINTS}{_BINTS}IZ)L{call[1]};"):
+            raise ValueError("review default armor config field receiver")
+        variants.add(tuple(call[1:]))
+        results[key] = ArmorDefaults(defense, wear, enchant, toughness, knockback), bool(enabled)
+        start = len(code) - len(tail) + 5
+    if len(variants) != 1 or not results:
+        raise ValueError("review mixed default armor config value factories")
+    factory, = variants
+    klass = factory[0]
+    getter = methods.get((config, "get", f"(Ljava/lang/String;)L{klass};"), [])
+    if getter != [("INSTANCE",), load(0), ("GETFIELD", config, member, "Ljava/util/Map;"), load(1),
+                  ("INVOKEINTERFACE", "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;"),
+                  ("CHECKCAST", klass), ("ARETURN",)]:
+        raise ValueError("review the actual armor config getter")
+    store = methods.get(factory, [])
+    expected = [("STATIC",), ("NEW", klass), ("DUP",), ("INVOKESPECIAL", klass, "<init>", "()V"),
+                ("STORE", "6")]
+    for i, (name, typ) in enumerate(_CFG_STATS):
+        expected.extend([load(6), load(i), ("PUTFIELD", klass, name, typ)])
+    for param, (_, fields) in enumerate(_CFG_ALL_SLOTS, 2):
+        for slot, name in enumerate(fields):
+            expected.extend([load(6), load(param), ("INT", str(slot)), ("AALOAD",),
+                             ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I"),
+                             ("PUTFIELD", klass, name, "I")])
+    expected.extend([load(6), load(4), ("PUTFIELD", klass, "enchantmentValue", "I"), load(6), load(5),
+                     ("PUTFIELD", klass, "enabled", "Z"), load(6), ("ARETURN",)])
+    if store != expected:
+        raise ValueError("armor config field setter no longer forwards slot values")
+    return klass, results
+
+
+def modern_armor_constructor(methods, edge):
+    """Prove the selected native material receives the box array under correct slot keys."""
+    material = edge[1]
+    root = "net/minecraft/world/item/equipment/"
+    armor, slot = root + "ArmorMaterial", root + "ArmorType"
+    key, tag, holder = ("Lnet/minecraft/resources/ResourceKey;", "Lnet/minecraft/tags/TagKey;",
+                        "Lnet/minecraft/core/Holder;")
+    identity = "Lnet/minecraft/resources/Identifier;"
+    params = [identity, identity, "F", "F", _BINTS, _BINTS, "I", holder, "Z", "Z"]
+    tagged = f"({''.join(params)}{tag})V"
+    if edge[3] != tagged:
+        alias = methods.get(tuple(edge[1:]), [])
+        spelling = java_parameters(edge[3])
+        if (spelling not in (params, [*params, "Ljava/lang/String;"])
+                or len(alias) < 18 or alias[:12] != [("INSTANCE",), *(load(i) for i in range(11))]
+                or alias[12] != ("GETSTATIC", "net/minecraft/core/registries/Registries", "ITEM", key)
+                or alias[-3:] != [("INVOKESTATIC", "net/minecraft/tags/TagKey", "create", f"({key}{identity}){tag}"),
+                                  ("INVOKESPECIAL", material, "<init>", tagged), ("RETURN",)]):
+            raise ValueError("review armor constructor forwarding the active slot data")
+        asset = alias[13:-3]
+        name = "net/minecraft/resources/Identifier"
+        if spelling == params:
+            if (len(asset) != 3 or any(op[0] != "STRING" for op in asset[:2])
+                    or asset[2] != ("INVOKESTATIC", name, "fromNamespaceAndPath",
+                                    f"(Ljava/lang/String;Ljava/lang/String;){identity}")):
+                raise ValueError("review fixed armor repair tag operand")
+        elif asset != [load(11), ("INVOKESTATIC", name, "parse", f"(Ljava/lang/String;){identity}")]:
+            raise ValueError("review delegated armor repair tag operand")
+    body = methods.get((material, "<init>", tagged), [])
+    defense = [("INSTANCE",), load(0), ("INVOKESPECIAL", "java/lang/Object", "<init>", "()V"),
+               load(0), ("NEW", armor), ("DUP",), ("INT", "1")]
+    slot_fields = ("BOOTS", "LEGGINGS", "CHESTPLATE", "HELMET")
+    for role, index in zip((*slot_fields, "BODY"), (0, 1, 2, 3, 2), strict=True):
+        defense.extend([("GETSTATIC", slot, role, f"L{slot};"), load(6), ("INT", str(index)), ("AALOAD",)])
+    defense.extend([("INVOKESTATIC", "java/util/Map", "of",
+                     "(" + "Ljava/lang/Object;" * 10 + ")Ljava/util/Map;"),
+                    *(load(i) for i in (7, 8, 3, 4, 11)),
+                    ("GETSTATIC", root + "EquipmentAssets", "ROOT_ID", key), load(1),
+                    ("INVOKESTATIC", "net/minecraft/resources/ResourceKey", "create", f"({key}{identity}){key}"),
+                    ("INVOKESPECIAL", armor, "<init>", f"(ILjava/util/Map;I{holder}FF{tag}{key})V"),
+                    ("PUTFIELD", material, "material", f"L{armor};")])
+    if body[:len(defense)] != defense:
+        raise ValueError("review registered armor's actual defense and protection state")
+    tail = body[-14:]
+    if (len(tail) != 14 or tail[:6] != [
+            load(0), ("NEW", "java/util/EnumMap"), ("DUP",), ("CLASS", f"L{slot};"),
+            ("INVOKESPECIAL", "java/util/EnumMap", "<init>", "(Ljava/lang/Class;)V"), load(5)]
+            or tail[6][:5] != ("LAMBDA", "accept", f"({_BINTS})Ljava/util/function/Consumer;", "STATIC", material)
+            or tail[7:] != [
+                ("INVOKESTATIC", "net/minecraft/util/Util", "make",
+                 "(Ljava/lang/Object;Ljava/util/function/Consumer;)Ljava/lang/Object;"),
+                ("CHECKCAST", "java/util/EnumMap"), ("PUTFIELD", material, "durability", "Ljava/util/EnumMap;"),
+                load(0), load(9), ("PUTFIELD", material, "enabled", "Z"), ("RETURN",)]):
+        raise ValueError("review registered armor's actual durability source")
+    durability = [("STATIC",)]
+    for role, index in zip((*slot_fields[:3], "BODY", "HELMET"), (0, 1, 2, 2, 3), strict=True):
+        durability.extend([load(1), ("GETSTATIC", slot, role, f"L{slot};"),
+                           load(0), ("INT", str(index)), ("AALOAD",),
+                           ("INVOKEVIRTUAL", "java/util/EnumMap", "put",
+                            "(Ljava/lang/Enum;Ljava/lang/Object;)Ljava/lang/Object;"), ("POP",)])
+    durability.append(("RETURN",))
+    if methods.get(tuple(tail[6][-3:]), []) != durability:
+        raise ValueError("registered armor reverses or computes durability slots")
+
+
+def bound_configured_armor(methods, owner, namespace, field, material, config_member):
+    """Bind defaults to the registry field that consumes the configuration, not a guessed name."""
+    alloc = field_initializer(methods, (owner, field, f"L{material};"))
+    name = "net/minecraft/resources/Identifier"
+    if (not alloc or len(alloc) < 9 or alloc[0] != ("STRING", namespace) or alloc[1][0] != "STRING"
+            or alloc[2] != ("INVOKESTATIC", name, "fromNamespaceAndPath",
+                            f"(Ljava/lang/String;Ljava/lang/String;)L{name};")
+            or alloc[-1][:2] != ("INVOKESTATIC", owner)):
+        raise ValueError("review configured armor registry field: " + field)
+    checks = [i for i, op in enumerate(alloc)
+              if op[0] == "INVOKEVIRTUAL" and op[2] == "get" and op[3].startswith("(Ljava/lang/String;)L")]
+    if len(checks) != 1 or checks[0] < 2:
+        raise ValueError("review selected armor config key: " + field)
+    i, = checks
+    source, key, getter = alloc[i-2:i+1]
+    if source[:2] != ("GETSTATIC", owner) or source[3] != f"L{getter[1]};" or key[0] != "STRING":
+        raise ValueError("review live armor config source: " + field)
+    init = field_initializer(methods, source[1:])
+    if (not init or len(init) != 2 or init[0][0] != "GETSTATIC" or init[1][0] != "GETFIELD"
+            or init[1][2:] != (config_member, source[3]) or init[0][3] != f"L{init[1][1]};"):
+        raise ValueError("review actual registered armor config bridge: " + field)
+    klass, candidates = configured_armor_rows(methods, getter[1], config_member)
+    if getter[3] != f"(Ljava/lang/String;)L{klass};" or key[1] not in candidates:
+        raise ValueError("missing selected armor defaults: " + field)
+    factory = methods.get(tuple(alloc[-1][1:]), [])
+    prefix = [("STATIC",), ("NEW", material), ("DUP",), load(0), load(1)]
+    for label, typ in _CFG_STATS:
+        prefix.extend([load(2), ("GETFIELD", klass, label, typ)])
+    for _, fields in _CFG_ALL_SLOTS:
+        prefix.extend([("INT", "4"), ("ARRAY", "java/lang/Integer")])
+        for slot, label in enumerate(fields):
+            prefix.extend([("DUP",), ("INT", str(slot)), load(2), ("GETFIELD", klass, label, "I"),
+                           _BOX_INT, ("AASTORE",)])
+    prefix.extend([load(2), ("GETFIELD", klass, "enchantmentValue", "I"), load(3), load(2),
+                   ("GETFIELD", klass, "enabled", "Z"), load(4)])
+    if (factory[:len(prefix)] != prefix or factory[-2][:3] != ("INVOKESPECIAL", material, "<init>")
+            or factory[len(prefix):-2] not in ([], [load(5)]) or factory[-1] != ("ARETURN",)):
+        raise ValueError("armor factory changes the released default fields: " + field)
+    modern_armor_constructor(methods, factory[-2])
+    defaults, enabled = candidates[key[1]]
+    if not enabled:
+        raise ValueError("released armor is not enabled: " + field)
+    sounds = {"IRON", "CHAIN", "LEATHER", "GOLD", "DIAMOND", "NETHERITE", "TURTLE", "GENERIC"}
+    sound = alloc[i+1]
+    if (sound[:2] != ("GETSTATIC", "net/minecraft/sounds/SoundEvents")
+            or sound[3] != "Lnet/minecraft/core/Holder;"
+            or not sound[2].startswith("ARMOR_EQUIP_")
+            or (kind := sound[2].removeprefix("ARMOR_EQUIP_")) not in sounds):
+        raise ValueError("review registered armor equip sound: " + field)
+    return defaults, "minecraft:item.armor.equip_" + kind.lower()
+
+
+def registrate_armor_defaults(methods, owner, namespace, field):
+    """Bind the official slot map and passed properties of a deferred armor material."""
     material = "net/minecraft/world/item/ArmorMaterial"
     holder = "Lnet/minecraft/core/Holder;"
     string, supplier, vec = "Ljava/lang/String;", "Ljava/util/function/Supplier;", "Ljava/util/List;"
@@ -438,16 +735,10 @@ def armor_enchantability(methods, owner, namespace, field):
             or alloc[2] != ("NEWARRAY",) or alloc[-1][:2] != ("INVOKESTATIC", owner)
             or alloc[-1][3] != "(" + "".join(params) + ")" + holder):
         raise ValueError("review registered armor material allocation: " + field)
-    n = int(alloc[1][1])
-    if not 1 <= n <= 16 or len(alloc) <= (pos := 3 + n * 4):
-        raise ValueError("review armor defense array: " + field)
-    for i in range(n):
-        a, b, v, c = alloc[3 + i*4:7 + i*4]
-        if a != ("DUP",) or b != ("INT", str(i)) or v[0] != "INT" or c != ("IASTORE",):
-            raise ValueError("review armor defense array sources: " + field)
-    if alloc[pos][0] != "INT" or not 0 <= (value := int(alloc[pos][1])) <= 255:
+    defense, args = literal_armor_array(alloc[1:-1])
+    if not args or args[0][0] != "INT" or not 0 <= (value := int(args[0][1])) <= 255:
         raise ValueError("review armor enchantability operand: " + field)
-    tail = alloc[pos + 1:-1]
+    tail = args[1:]
     if (len(tail) not in (4, 5) or tail[0][0] != "GETSTATIC"
             or (len(tail) == 4 and tail[0][-1] != holder)
             or (len(tail) == 5 and (tail[1][0] != "INVOKEVIRTUAL" or tail[1][-1] != "()" + holder))
@@ -459,7 +750,8 @@ def armor_enchantability(methods, owner, namespace, field):
     tail_loads = [load(i) for i in range(8)]
     if (outer[-10:] != [*tail_loads, forward, ("ARETURN",)]
             or sum(op[0] == "ARETURN" for op in outer) != 1
-            or any(op[0] in ("STORE", "INC") and op[1] == "2" for op in outer)):
+            or any(op[0] in ("STORE", "INC", "LOAD") and op[1] in {"1", "2", "4", "5"}
+                   for op in outer[:-10])):
         raise ValueError("review forwarded armor enchantability: " + field)
     inner = methods.get(forward[1:], [])
     if (len(inner) < 12 or inner[-1] != ("ARETURN",) or sum(op[0] == "ARETURN" for op in inner) != 1
@@ -486,7 +778,27 @@ def armor_enchantability(methods, owner, namespace, field):
     if (lam != [("STATIC",), ("NEW", material), ("DUP",), *(load(i) for i in range(7)),
                 ("INVOKESPECIAL", material, "<init>", "(" + "".join(vanilla) + ")V"), ("ARETURN",)]):
         raise ValueError("material constructor does not preserve its wrapped inputs: " + field)
-    return value
+    armor_type = "net/minecraft/world/item/ArmorItem$Type"
+    box = ("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;")
+    map_cells = [
+        ("STATIC",), ("NEW", "java/util/EnumMap"), ("DUP",), ("CLASS", f"L{armor_type};"),
+        ("INVOKESPECIAL", "java/util/EnumMap", "<init>", "(Ljava/lang/Class;)V"), ("STORE", "8"),
+        ("INVOKESTATIC", armor_type, "values", f"()[L{armor_type};"), ("STORE", "9"),
+        load(9), ("ARRAYLENGTH",), ("STORE", "10"), ("INT", "0"), ("STORE", "11"),
+        load(11), load(10), ("IF_ICMPGE", "30"), load(9), load(11), ("AALOAD",), ("STORE", "12"),
+        load(8), load(12), load(1), load(12), ("INVOKEVIRTUAL", armor_type, "ordinal", "()I"),
+        ("IALOAD",), box, ("INVOKEVIRTUAL", "java/util/EnumMap", "put",
+                           "(Ljava/lang/Enum;Ljava/lang/Object;)Ljava/lang/Object;"),
+        ("POP",), ("INC", "11", "1"), ("GOTO", "12"),
+    ]
+    if inner[:-12] != map_cells or inner[-10:-3] != [load(i) for i in (8, 2, 3, 6, 7, 4, 5)]:
+        raise ValueError("material values reordered before registry supplier: " + field)
+    return ArmorDefaults(defense[:4], None, value, armor_number(tail[-3], "FLOAT", 64),
+                         armor_number(tail[-2], "FLOAT", 16))
+
+
+def armor_enchantability(methods, owner, namespace, field):
+    return registrate_armor_defaults(methods, owner, namespace, field).enchantability
 
 
 def deferred_item_factory(methods, holder, chain, namespace, path):
@@ -665,6 +977,142 @@ def released_enchantability_lines(methods, rules, policy):
     return lines
 
 
+def armor_color_operand(code):
+    """Recognize a trailing color operand that cannot own the armor material."""
+    map_color = "net/minecraft/world/level/material/MapColor"
+    dye = "net/minecraft/world/item/DyeColor"
+    extract = ("GETFIELD", map_color, "col", "I")
+    if len(code) == 1:
+        return code[0][0] == "INT"
+    if len(code) == 2:
+        return code[0][:2] == ("GETSTATIC", map_color) and code[0][3] == f"L{map_color};" and code[1] == extract
+    return (len(code) == 3 and code[0][:2] == ("GETSTATIC", dye) and code[0][3] == f"L{dye};"
+            and code[1:] == [("INVOKEVIRTUAL", dye, "getMapColor", f"()L{map_color};"), extract])
+
+
+def registered_configured_piece(methods, namespace, group, item):
+    """Follow the real armor item's material holder and literal equipment slot."""
+    owner, provider, materials, material, member = (
+        group[k] for k in ("owner", "provider", "materials", "material", "config_member"))
+    slot = "net/minecraft/world/item/equipment/ArmorType"
+    supplier = "Ldev/architectury/registry/registries/RegistrySupplier;"
+    holder = "Ldev/architectury/registry/registries/DeferredRegister;"
+    props = f"L{PROPS};"
+    fixed = ["Ljava/lang/String;", f"L{material};", f"L{slot};", props]
+    source = methods.get((owner, "<clinit>", "()V"), [])
+    matches = []
+    for index in range(1, len(source) - 7):
+        if source[index] != ("STRING", item) or source[index-1] != ("GETSTATIC", owner, "INSTANCE", f"L{owner};"):
+            continue
+        fields = source[index+1:index+5]
+        if (fields[0][:2] != ("GETSTATIC", materials) or fields[0][3] != f"L{material};"
+                or fields[1][:2] != ("GETSTATIC", slot) or fields[1][3] != f"L{slot};"
+                or fields[2:] != [("STRING", item), ("INVOKESTATIC", owner, "properties",
+                                                     f"(Ljava/lang/String;){props}")]):
+            continue
+        for call_at in range(index + 5, min(index + 9, len(source)-1)):
+            call = source[call_at]
+            after = java_parameters(call[3]) if call[:2] == ("INVOKEVIRTUAL", owner) else None
+            if (after not in (fixed, [*fixed, "I"]) or not call[3].endswith(")"+supplier)
+                    or source[call_at+1][:2] != ("PUTSTATIC", owner)
+                    or source[call_at+1][-1] != supplier
+                    or conditional_registration(source, index-1, call_at+1)):
+                continue
+            extra = source[index+5:call_at]
+            if (after == fixed and extra or after != fixed and not armor_color_operand(extra)):
+                continue
+            matches.append((fields[0][2], fields[1][2], call, len(after)))
+    if len(matches) != 1:
+        raise ValueError("review missing or ambiguous registered armor: " + item)
+    field, selected, call, argc = matches[0]
+    slots = {"BOOTS": ("Feet", 0), "LEGGINGS": ("Legs", 1),
+             "CHESTPLATE": ("Chest", 2), "HELMET": ("Head", 3)}
+    if selected not in slots or methods.get((owner, call[2], call[3])) is not None:
+        raise ValueError("review selected armor slot/overridden factory: " + item)
+    actual = methods.get((provider, call[2], call[3]), [])
+    register = "(" + holder + call[3][1:]
+    targets = [i for i, op in enumerate(actual) if op[0] == "INVOKESTATIC" and op[-1] == register]
+    if len(targets) != 1 or not call[2].startswith("add"):
+        raise ValueError("review live armor provider factory: " + item)
+    at, = targets
+    width = argc + 2
+    if (at < width or at + 1 >= len(actual) or actual[at-width:at] != [load(0), ("GETFIELD", provider, "items", holder),
+                               *(load(i) for i in range(1, argc+1))]
+            or actual[at][2] != "register" + call[2][3:]
+            or actual[at+1] != ("STORE", str(argc+1))):
+        raise ValueError("armor provider changes the actual registered slot or profile: " + item)
+    result, sound = bound_configured_armor(methods, materials, namespace, field, material, member)
+    role, index = slots[selected]
+    if result.durability is None or result.durability[index] == 0:
+        raise ValueError("armor material does not provide the registered item slot: " + item)
+    return (role, result.defense[index], result.durability[index],
+            result.enchantability, result.toughness, result.knockback, sound)
+
+
+def released_armor_piece_lines(methods, rules, policy):
+    import re
+
+    required = {"owner", "provider", "materials", "material", "config_member", "items"}
+    if (not isinstance(policy, dict) or policy.keys() != required
+            or not all(isinstance(policy[k], str) and re.fullmatch(r"[\w$/]+", policy[k], re.ASCII)
+                       for k in required - {"items"})
+            or not isinstance(policy["items"], list) or not 1 <= len(policy["items"]) <= 128
+            or not all(isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_]*", name)
+                       for name in policy["items"])
+            or len(set(policy["items"])) != len(policy["items"])):
+        raise ValueError("expected reviewed registered armor pieces")
+    lines = ["#[rustfmt::skip]", "pub(crate) mod armor_pieces {",
+             "    use moddedmc_api::items::{ArmorPieceDefaults as Piece, ArmorSlot::*};", ""]
+    for item in sorted(policy["items"]):
+        slot, defense, durability, enchant, toughness, knockback, sound = registered_configured_piece(
+            methods, rules["namespace"], policy, item)
+        lines.append(f"    pub(crate) const {item.upper()}: (Piece, &str) = (Piece {{ slot: {slot}, "
+                     f"defense: {defense}, durability: Some({durability}), enchantability: {enchant}, "
+                     f'toughness: {toughness}, knockback: {knockback} }}, "{sound}");')
+    return [*lines, "}"]
+
+
+def released_armor_lines(methods, namespace, policy):
+    """Compile only named materials with a recognized source, not a guessed catalog."""
+    import re
+
+    groups = {"legacy": {"type"}, "registered": set(), "configured": {"type", "config_member"}}
+    if not isinstance(policy, dict) or not 1 <= len(policy) <= 128:
+        raise ValueError("expected selected released armor registrations")
+    kinds = {"owner", "field", "kind"}
+    lines = []
+    for name, row in sorted(policy.items()):
+        if (not re.fullmatch(r"[a-z][a-z0-9_]*", name) or not isinstance(row, dict)
+                or row.get("kind") not in groups or row.keys() != kinds | groups[row["kind"]]
+                or not all(isinstance(value, str) for value in row.values())
+                or not re.fullmatch(r"[\w$/]+", row["owner"], re.ASCII)
+                or not re.fullmatch(r"[A-Za-z_]\w*", row["field"], re.ASCII)
+                or "type" in row and not re.fullmatch(r"[\w$/]+", row["type"], re.ASCII)
+                or "config_member" in row and not re.fullmatch(r"[A-Za-z_]\w*", row["config_member"], re.ASCII)):
+            raise ValueError("invalid released armor binding: " + name)
+        owner, field = row["owner"], row["field"]
+        if row["kind"] == "legacy":
+            stats = legacy_armor_defaults(methods, owner, field, row["type"])
+        elif row["kind"] == "registered":
+            stats = registrate_armor_defaults(methods, owner, namespace, field)
+        else:
+            stats, _ = bound_configured_armor(methods, owner, namespace, field, row["type"], row["config_member"])
+        if lines:
+            lines.append("")
+        profile = "ArmorDefaults"
+        wear = "None" if stats.durability is None else f"Some({list(stats.durability)})"
+        lines.extend([
+            f"pub(crate) const {name.upper()}_PROFILE: {profile} = {profile} {{",
+            f"    defense: {list(stats.defense)},",
+            f"    durability: {wear},",
+            f"    enchantability: {stats.enchantability},",
+            f"    toughness: {stats.toughness},",
+            f"    knockback: {stats.knockback},",
+            "};",
+        ])
+    return lines
+
+
 def released_tool_module(jar, rules):
     """Compile original item properties; neither identity nor defaults are inferred from names."""
     import re
@@ -674,14 +1122,14 @@ def released_tool_module(jar, rules):
     from port_registrate import release_methods
 
     if (not isinstance(rules, dict) or rules.keys() - {"sha256", "namespace", "owner", "tools", "forwarded_parent",
-                                                    "fire_opt_ins", "enchantability"}
+                                                    "fire_opt_ins", "enchantability", "armor", "armor_pieces"}
             or not all(isinstance(rules.get(key), str) for key in ("sha256", "namespace", "owner"))
             or not re.fullmatch(r"[a-z][a-z0-9_]*", rules["namespace"]) or rules["namespace"] == "minecraft"
             or not re.fullmatch(r"[\w$/]+", rules["owner"], re.ASCII)
             or ("forwarded_parent" in rules and (not isinstance(rules["forwarded_parent"], str)
                 or not re.fullmatch(r"[\w$/]+", rules["forwarded_parent"], re.ASCII)))
             or not isinstance(rules.get("tools"), list) or len(rules["tools"]) > 128
-            or not rules["tools"] and not rules.get("fire_opt_ins") and not rules.get("enchantability")
+            or not any(rules.get(key) for key in ("tools", "fire_opt_ins", "enchantability", "armor", "armor_pieces"))
             or any(not isinstance(path, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", path) for path in rules["tools"])
             or len(set(rules["tools"])) != len(rules["tools"])):
         raise ValueError("expected pinned, named tool registration policy")
@@ -689,6 +1137,8 @@ def released_tool_module(jar, rules):
     if release.sha256 != rules["sha256"]:
         raise ValueError("tool registrations require the exact gameplay release")
     output = ["// Generated from original registered item properties by scripts/port_factories.py --tools.", ""]
+    if "armor" in rules:
+        output.extend(["use moddedmc_api::items::ArmorDefaults;", ""])
     symbols = set()
     with zipfile.ZipFile(jar) as archive:
         methods = release_methods(release, archive)
@@ -734,4 +1184,18 @@ def released_tool_module(jar, rules):
             if output[-1]:
                 output.append("")
             output.extend(names)
+        if "armor" in rules:
+            armor = released_armor_lines(release_methods(release, archive, "--typed-tables"),
+                                         rules["namespace"], rules["armor"])
+            previous = {line.split()[2].rstrip(":") for line in output if line.startswith("pub(crate) const ")}
+            if previous & {line.split()[2].rstrip(":") for line in armor if line.startswith("pub(crate) const ")}:
+                raise ValueError("tool and armor symbols collide")
+            if output[-1]:
+                output.append("")
+            output.extend(armor)
+        if "armor_pieces" in rules:
+            if output[-1]:
+                output.append("")
+            output.extend(released_armor_piece_lines(release_methods(release, archive, "--typed-tables"),
+                                                     rules, rules["armor_pieces"]))
     return ("\n".join(output) + "\n").encode()

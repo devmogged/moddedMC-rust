@@ -14,7 +14,6 @@ struct Armor {
     name: &'static str,
     slot: &'static str,
     durability: i32,
-    defense: f64,
     material: Material,
 }
 
@@ -31,7 +30,6 @@ const ARMOR: [Armor; 8] = [
         name: "Cardboard Helmet",
         slot: "head",
         durability: 11 * 4,
-        defense: 1.0,
         material: Material::Cardboard,
     },
     Armor {
@@ -39,7 +37,6 @@ const ARMOR: [Armor; 8] = [
         name: "Cardboard Chestplate",
         slot: "chest",
         durability: 16 * 4,
-        defense: 1.0,
         material: Material::Cardboard,
     },
     Armor {
@@ -47,7 +44,6 @@ const ARMOR: [Armor; 8] = [
         name: "Cardboard Leggings",
         slot: "legs",
         durability: 15 * 4,
-        defense: 1.0,
         material: Material::Cardboard,
     },
     Armor {
@@ -55,7 +51,6 @@ const ARMOR: [Armor; 8] = [
         name: "Cardboard Boots",
         slot: "feet",
         durability: 13 * 4,
-        defense: 1.0,
         material: Material::Cardboard,
     },
     Armor {
@@ -63,7 +58,6 @@ const ARMOR: [Armor; 8] = [
         name: "Copper Diving Helmet",
         slot: "head",
         durability: 11 * 7,
-        defense: 1.0,
         material: Material::Copper,
     },
     Armor {
@@ -71,7 +65,6 @@ const ARMOR: [Armor; 8] = [
         name: "Copper Diving Boots",
         slot: "feet",
         durability: 13 * 7,
-        defense: 2.0,
         material: Material::Copper,
     },
     Armor {
@@ -79,7 +72,6 @@ const ARMOR: [Armor; 8] = [
         name: "Netherite Diving Helmet",
         slot: "head",
         durability: 11 * 37,
-        defense: 3.0,
         material: Material::Netherite,
     },
     Armor {
@@ -87,7 +79,6 @@ const ARMOR: [Armor; 8] = [
         name: "Netherite Diving Boots",
         slot: "feet",
         durability: 13 * 37,
-        defense: 3.0,
         material: Material::Netherite,
     },
 ];
@@ -103,24 +94,24 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     for armor in ARMOR {
         let id = format!("create:{}", armor.path);
         let netherite = armor.material == Material::Netherite;
-        let (asset, sound, repair, enchantable) = match armor.material {
+        let (asset, sound, repair, profile) = match armor.material {
             Material::Cardboard => (
                 "create:cardboard",
                 "minecraft:item.armor.equip_leather",
                 crate::release_repair::CARDBOARD,
-                crate::release_tool_properties::CARDBOARD_ARMOR_ENCHANTABILITY,
+                Some(crate::release_tool_properties::CARDBOARD_ARMOR_PROFILE),
             ),
             Material::Copper => (
                 "create:copper_diving",
                 "create:copper_armor_equip",
                 crate::release_repair::COPPER,
-                crate::release_tool_properties::COPPER_ARMOR_ENCHANTABILITY,
+                Some(crate::release_tool_properties::COPPER_ARMOR_PROFILE),
             ),
             Material::Netherite => (
                 "create:netherite_diving",
                 "minecraft:item.armor.equip_netherite",
                 "minecraft:netherite_ingot",
-                15,
+                None, // The released netherite variants use the vanilla material.
             ),
         };
         let modifier = |attribute: &str, amount: f64| {
@@ -132,12 +123,31 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 "slot": armor.slot,
             })
         };
-        let mut attributes = vec![modifier("minecraft:armor", armor.defense)];
-        if netherite {
-            attributes.extend([
-                modifier("minecraft:armor_toughness", 3.0),
-                modifier("minecraft:knockback_resistance", 0.1),
-            ]);
+        let slot = match armor.slot {
+            "feet" => items::ArmorSlot::Feet,
+            "legs" => items::ArmorSlot::Legs,
+            "chest" => items::ArmorSlot::Chest,
+            "head" => items::ArmorSlot::Head,
+            _ => return Err(RegistrationError::InvalidDefinition),
+        };
+        let (defense, toughness, knockback, enchantable) =
+            profile.map_or((3.0, 3.0, 0.1, 15), |facts| {
+                let facts = facts.at(slot);
+                (
+                    f64::from(facts.defense),
+                    f64::from(facts.toughness),
+                    f64::from(facts.knockback),
+                    facts.enchantability,
+                )
+            });
+        let mut attributes = vec![modifier("minecraft:armor", defense)];
+        for (name, value) in [
+            ("minecraft:armor_toughness", toughness),
+            ("minecraft:knockback_resistance", knockback),
+        ] {
+            if value != 0.0 {
+                attributes.push(modifier(name, value));
+            }
         }
         let mut components = HashMap::from([
             ("minecraft:max_stack_size", Value::Int(1)),

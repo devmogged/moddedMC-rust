@@ -1,0 +1,124 @@
+# Stock 26.3 receives the exact released armor maximums and can pay/equip them.
+seed 12345
+area 0 177 0 12 188 12
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 0 0 15 15
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 5 180 5
+expect ^Test passed$
+cmd fill 2 179 2 9 179 9 minecraft:smooth_stone
+cmd fill 2 180 2 9 186 9 minecraft:air
+client camera {"pos":[5.5,180,5.5],"yaw":0,"pitch":0}
+cmd item replace entity TestClient hotbar.0 with magistuarmory:stechhelm
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 open_screen {"screen":"inventory"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/36/properties/durability","equals":385}
+client close_screen
+client hotbar_select {"slot":0}
+client-step 10 use {"phase":"tap"}
+cmd item replace entity TestClient hotbar.1 with alexscaves:hazmat_chestplate
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 open_screen {"screen":"inventory"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/37/properties/durability","equals":320}
+client close_screen
+client hotbar_select {"slot":1}
+client-step 10 use {"phase":"tap"}
+cmd item replace entity TestClient hotbar.2 with create:copper_diving_boots
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 open_screen {"screen":"inventory"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/38/properties/durability","equals":91}
+client close_screen
+client hotbar_select {"slot":2}
+client-step 10 use {"phase":"tap"}
+cmd item replace entity TestClient hotbar.3 with magistuarmory:flowercrown_decoration
+client-step 10 wait_ticks {"ticks":10}
+client-step 10 open_screen {"screen":"inventory"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/39/properties/durability","equals":77}
+client close_screen
+cmd execute if data entity TestClient {equipment:{head:{id:"magistuarmory:stechhelm"},chest:{id:"alexscaves:hazmat_chestplate"},feet:{id:"create:copper_diving_boots"}}} unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}]
+expect ^Test passed$
+cmd attribute TestClient minecraft:armor get
+expect is 11(\.0+)?$
+cmd attribute TestClient minecraft:armor_toughness get
+expect is 2\.5$
+cmd damage TestClient 8 minecraft:mob_attack
+client-step 10 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient {equipment:{head:{components:{"minecraft:damage":2}},chest:{components:{"minecraft:damage":2}},feet:{components:{"minecraft:damage":2}}}}
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient {equipment:{head:{id:"magistuarmory:stechhelm",components:{"minecraft:damage":2}},chest:{id:"alexscaves:hazmat_chestplate",components:{"minecraft:damage":2}},feet:{id:"create:copper_diving_boots",components:{"minecraft:damage":2}}}}
+expect ^Test passed$
+# Use the released repair tags rather than a vanilla carrier's material.
+cmd setblock 5 180 3 minecraft:anvil[facing=north]
+cmd tp TestClient 5.5 180 5.5 180 18
+client wait_position {"pos":[5.5,180,5.5],"tolerance":0.3}
+cmd experience set TestClient 15 levels
+cmd item replace entity TestClient hotbar.4 with magistuarmory:stechhelm[minecraft:damage=200]
+cmd item replace entity TestClient hotbar.5 with minecraft:iron_ingot
+cmd item replace entity TestClient hotbar.6 with magistuarmory:steel_ingot
+client hotbar_select {"slot":0}
+client look_at {"pos":[5.5,180.6,3.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,180,3]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":34,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":35,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":0}
+cmd experience query TestClient levels
+expect TestClient has 15 experience levels
+client-step 5 slot_click {"slot":1,"button":0}
+client-step 5 slot_click {"slot":35,"button":0}
+client-step 5 slot_click {"slot":36,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":34,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"magistuarmory:stechhelm",components:{"minecraft:damage":104}}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:iron_ingot"}] unless data entity TestClient Inventory[{Slot:6b}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has 14 experience levels
+cmd item replace entity TestClient hotbar.6 with alexscaves:hazmat_chestplate[minecraft:damage=200]
+cmd item replace entity TestClient hotbar.7 with alexscaves:polymer_plate
+client look_at {"pos":[5.5,180.6,3.5]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":36,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":37,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":36,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"alexscaves:hazmat_chestplate",components:{"minecraft:damage":120}}] unless data entity TestClient Inventory[{Slot:7b}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has 13 experience levels
+client assert_no_render_errors
+client disconnect
+stop
