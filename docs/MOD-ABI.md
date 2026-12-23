@@ -295,7 +295,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_screen_slot_style](#managed-slot-style-moddedmcnative_screen_slot_style-v1) | v1 | `attach` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
-| `moddedmc:pack_recipe_reload` | v1 | `register` |
+| [moddedmc:pack_recipe_reload](#reloadable-package-recipes-moddedmcpack_recipe_reload-v1) | v1 | `register` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
 | [moddedmc:placed_consumable](#placed-consumables-moddedmcplaced_consumable) | v1, v2, v3 | `finish_archive_cells` |
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |

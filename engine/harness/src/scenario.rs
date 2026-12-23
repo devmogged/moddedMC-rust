@@ -248,16 +248,7 @@ impl Parser {
                     .ok_or("client-step requires 1 to 10000 server ticks")?;
                 Action::Client(client_action(action, count)?)
             }
-            "config-update" if self.client_mode => {
-                let mut update = fixture(verb, rest, "config")?;
-                let staged = self
-                    .server_fixtures
-                    .iter()
-                    .find(|file| same_fixture_destination(file, &update))
-                    .ok_or("config-update requires a destination staged by config-file")?;
-                update.dest.clone_from(&staged.dest);
-                Action::UpdateConfig(update)
-            }
+            "config-update" if self.client_mode => self.config_update(rest)?,
             "restart" if self.client_mode && rest.is_empty() => {
                 self.bots.clear();
                 Action::Restart
@@ -266,6 +257,17 @@ impl Parser {
         };
         self.steps.push(Step { line, action });
         Ok(())
+    }
+
+    fn config_update(&self, args: &str) -> Result<Action, String> {
+        let mut update = fixture("config-update", args, "config")?;
+        let staged = self
+            .server_fixtures
+            .iter()
+            .find(|file| same_fixture_destination(file, &update))
+            .ok_or("config-update requires a destination staged by config-file")?;
+        update.dest.clone_from(&staged.dest);
+        Ok(Action::UpdateConfig(update))
     }
 
     fn setup(&mut self, verb: &str, rest: &str) -> Result<(), String> {
