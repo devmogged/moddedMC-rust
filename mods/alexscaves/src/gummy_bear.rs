@@ -5,7 +5,6 @@ use fastnbt::{Value, nbt};
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::SOUND_NEUTRAL,
-    block_output::{self, ArchiveEdit},
     content::{Content, World},
     effects,
     entities::Entity,
@@ -15,19 +14,16 @@ use moddedmc_api::{
     mobs::{self, MobPose, MobsExtension},
     native_entity::PayloadEdit,
     player_transactions::StackEdit,
-    saved_data::{self, Key},
     stacks::{self, PotionEffect, StacksExtension},
 };
 
 pub(crate) const ID: &str = "alexscaves:gummy_bear";
 const PAIRED: &str = "minecraft:potion_contents";
 const PREFIX: u8 = 1;
-static DROPS: OnceLock<Key> = OnceLock::new();
 static LICOROOT: OnceLock<[u32; 3]> = OnceLock::new();
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 struct Batch {
-    number: u64,
     potion: String,
     count: u8,
     emitted: u8,
@@ -127,8 +123,7 @@ pub(crate) fn require(_: Content) -> Result<(), InterfaceUnavailable> {
     mobs::require_physics()?;
     mob_ai::require_stateful_goals()?;
     mob_ai::require()?.require_extension(MobAiExtension::NavigationQueries)?;
-    saved_data::require()?;
-    block_output::require_archive_drops()?;
+    mobs::require_loot()?.require_drop_paid_stack()?;
     fluid_world::require()?;
     stacks::require_inspection()?;
     stacks::require()?.require_extension(StacksExtension::Component)
@@ -136,10 +131,6 @@ pub(crate) fn require(_: Content) -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
-    let key = saved_data::require()
-        .map_err(missing)?
-        .register(registry, "gummy_bear_digestion")?;
-    DROPS.set(key).map_err(|_| RegistrationError::DuplicateId)?;
     interaction::require().map_err(missing)?.on_use_mob(
         registry,
         ID,
@@ -190,14 +181,13 @@ pub(crate) fn feed(ctx: &UseMob<'_>) -> UseResult {
         let expected = mobs.state(bear)?;
         let old = State::read(&expected)?;
         if old.pending() {
-            return Some(false);
+            return None;
         }
         let sleep = 24000 * (2 + u32::try_from(ctx.world.random_int(2)?).ok()?);
         let count = 3 + u8::try_from(ctx.world.random_int(2)?).ok()?;
         let next = State {
             sleep,
             batch: Batch {
-                number: old.batch.number.checked_add(1)?,
                 potion,
                 count,
                 emitted: 0,
@@ -400,49 +390,30 @@ fn find(world: World<'_>, mob: Entity<'_>) -> Option<Site> {
     None
 }
 
-// This is the already-queued reward cursor, not another inventory. It survives a
-// restart even if the in-memory mob had not yet observed the committed ordinal.
-type Cursor = BTreeMap<String, (u64, u8)>;
-fn emit(world: World<'_>, mob: Entity<'_>, state: &mut State) -> Option<()> {
-    let uuid = mobs::require().ok()?.uuid(mob)?;
-    let who = format!("{:032x}", u128::from_be_bytes(uuid));
-    let key = *DROPS.get()?;
-    let before = saved_data::require().ok()?.read(&world, key);
-    let mut cursor: Cursor = match before.as_deref() {
-        Some(raw) => serde_json::from_slice(raw).ok()?,
-        None => Cursor::new(),
-    };
-    let batch = &mut state.batch;
-    if let Some(&(serial, emitted)) = cursor.get(&who) {
-        if serial > batch.number || emitted > 4 {
-            return None;
-        }
-        if serial == batch.number && emitted > batch.emitted {
-            batch.emitted = emitted.min(batch.count);
-            return Some(());
-        }
-    }
-    let jelly = jellybean(&batch.potion)?;
-    let origin = mob.view()?.position;
-    let emitted = batch.emitted.checked_add(1)?;
-    cursor.insert(who, (batch.number, emitted));
-    let replacement = serde_json::to_vec(&cursor).ok()?;
-    block_output::require_archive_drops()
+fn emit(world: World<'_>, mob: Entity<'_>) -> Option<()> {
+    let mobs = mobs::require().ok()?;
+    let uuid = mobs.uuid(mob)?;
+    let before = mobs.state(mob)?;
+    let mut state = State::read(&before).filter(State::pending)?;
+    let jelly = jellybean(&state.batch.potion)?;
+    state.batch.emitted += 1;
+    let after = state.bytes()?;
+    // Released spawnAtLocation uses 1F + nextFloat; the host owns native item motion.
+    let height = 1.0 + world.random_float()?;
+    moddedmc_api::mobs::require_loot()
         .ok()?
-        .spawn(
+        .drop_paid_stack(
             world,
-            origin,
-            &[&jelly],
-            ArchiveEdit {
-                key,
-                expected: before.as_deref(),
-                replacement: &replacement,
+            mob,
+            &uuid,
+            PayloadEdit {
+                expected: &before,
+                replacement: &after,
             },
-            None,
+            &jelly,
+            height,
         )
-        .then_some(())?;
-    batch.emitted = emitted;
-    Some(())
+        .then_some(())
 }
 
 #[derive(Default)]
@@ -506,14 +477,8 @@ impl StatefulGoal for Scratch {
         if self.started < 15 {
             return;
         }
-        let Some(mut state) = state(mob).filter(State::pending) else {
-            return;
-        };
-        if emit(world, mob, &mut state).is_some() {
+        if emit(world, mob).is_some() {
             self.started = 0;
-            if let (Ok(mobs), Some(bytes)) = (mobs::require(), state.bytes()) {
-                mobs.set_state(mob, &bytes);
-            }
         }
     }
 }
@@ -526,7 +491,6 @@ mod tests {
         let state = State {
             sleep: 48000,
             batch: Batch {
-                number: 2,
                 potion: "minecraft:swiftness".into(),
                 count: 4,
                 emitted: 1,

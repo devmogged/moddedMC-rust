@@ -4586,6 +4586,67 @@ fn commit_actor_item_return(
     Some(edits)
 }
 
+/// Settlement of a previously paid live-mob output; no inventory or mod archive participant.
+pub unsafe extern "C" fn drop_paid_mob_stack(
+    raw: WorldRef,
+    raw_mob: EntityRef,
+    uuid: *const [u8; 16],
+    raw_payload: *const abi::ActorPayloadEdit,
+    source: Str,
+    height: f32,
+) -> bool {
+    if !(0.0..=4.0).contains(&height) || saved_data::external_checkpoint().is_some() {
+        return false;
+    }
+    // SAFETY: the caller borrows the world, mob, UUID and edit for this operation.
+    let (Some(world), Some(mob), Some(uuid), Some(payload)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(raw_mob),
+            uuid.as_ref(),
+            raw_payload.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let actor = mob.get_entity();
+    let (Some(kind), Some(living), Some(before), Some(after)) = (
+        crate::mobs::registered_kind(mob),
+        mob.get_living_entity(),
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+    ) else {
+        return false;
+    };
+    if actor.entity_uuid.as_bytes() != uuid || before == after || payload.expected.len == 0 {
+        return false;
+    }
+    let pos = actor.pos.load();
+    let guard = managed_mob::Admission::new(kind, living, pos);
+    let mut at = pos;
+    at.y += f64::from(height);
+    let Some(output) = crate::block_output::ground_drop_plans(world, at, &[source])
+        .and_then(|mut plans| plans.pop())
+        .and_then(|plan| publication(&plan))
+    else {
+        return false;
+    };
+    durable_actor_compare(
+        world,
+        actor,
+        PayloadKind::ManagedMob(guard),
+        None,
+        &[],
+        Some((before, after)),
+        Vec::new(),
+        None,
+        None,
+        None,
+        vec![output],
+    )
+    .is_some()
+}
+
 unsafe extern "C" fn give_mob_or_drop(
     raw: WorldRef,
     player: EntityRef,

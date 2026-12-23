@@ -51,6 +51,20 @@ wait 1.2
 await-cmd 8 following entity data: (?:110|46)b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[1]
 await-cmd 8 following entity data: 36(?:\.0)?f$ && data get entity @e[tag=digesting_bear,limit=1] Health
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+# Restart an actually paid, still sleeping bear before any Licoroot reward.
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+cmd tick freeze
+botstart baker
+await 28 \[bot\] joined as baker
+bot physics manual
+cmd tp baker 1032.5 101 1034.8
+await 15 \[bot\] teleported to .*1032\.5.*1034\.8
+await-cmd 35 ^Test passed$ && execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear,nbt={Health:36f}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+await-cmd 8 following entity data: (?:-69|25)b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2]
 cmd tick sprint 72000t
 # Prove completion from the authoritative four-byte sleep header, not the
 # sprint summary chat (which can be emitted only to connected players).
@@ -76,6 +90,18 @@ bot hotbar 0
 bot use-item main
 wait 2
 await-cmd 8 minecraft:speed && data get entity baker active_effects
+await-cmd 8 Found (?:2|3) matching item && clear baker alexscaves:jelly_bean 0
+# Cold cleanup must not replay the prior scratch or its consumed last bean.
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+botstart baker
+await 28 \[bot\] joined as baker
+await-cmd 35 ^Test passed$ && execute if loaded 1039 101 1032
+wait 4
+await-cmd 8 ^Test passed$ && execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
 await-cmd 8 Found (?:2|3) matching item && clear baker alexscaves:jelly_bean 0
 reject (?i)panicked|failed to register|dependencies missing
 bot quit

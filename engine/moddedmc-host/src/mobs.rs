@@ -1673,6 +1673,7 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     on_kill: crate::mob_ai::on_kill,
     set_immediate_death_drop_flags,
     finish_barter,
+    drop_paid_stack: crate::player_transactions::drop_paid_mob_stack,
 };
 
 unsafe extern "C" fn finish_barter(raw: EntityRef, table: Str) -> bool {

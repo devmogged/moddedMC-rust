@@ -937,6 +937,50 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    pub fn require_drop_paid_stack(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, drop_paid_stack))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.drop_paid_stack",
+                version: 1,
+            })
+    }
+
+    /// Publish one already-funded stack and advance the exact live mob payload
+    /// in the same decision. The height is relative to the mob's feet (0..=4).
+    pub fn drop_paid_stack(
+        self,
+        world: World<'_>,
+        mob: Entity<'_>,
+        uuid: &[u8; 16],
+        payload: crate::native_entity::PayloadEdit<'_>,
+        stack: &[u8],
+        height: f32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, drop_paid_stack))
+        else {
+            return false;
+        };
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        // SAFETY: the field is size checked and all descriptors are callback scoped.
+        unsafe {
+            ((&raw const (*api).drop_paid_stack).read())(
+                world.raw(),
+                mob.raw(),
+                uuid,
+                &raw const payload,
+                abi::Str::new(stack),
+                height,
+            )
+        }
+    }
+
     pub fn require_barter(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobLootV1, finish_barter))
