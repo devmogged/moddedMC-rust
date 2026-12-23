@@ -3568,6 +3568,9 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = schematic::cannon::use_block(context) {
         return result;
     }
+    if let Some(result) = schematic::table::use_block(context) {
+        return result;
+    }
     if let Some(result) = cart_assembler_rail::refuse_unmatched_exchange(context) {
         return result;
     }

@@ -935,9 +935,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Once both Quill corners exist, the player can extend the selected face of the capture box.
   The stock player extends just the west face twice, captures the formerly excluded block in a named five-wide Schematic, and retains it cold. The complete animated outline and unusually large per-event wheel deltas are not established by this proof.
 - [ ] The held Schematic and Quill previews the capture volume with its animated checkered outline and highlights the pointed face.
-- [ ] A Schematic and Quill can save a named local structure file without converting the held Quill.
+- [x] A Schematic and Quill can save a named local structure file without converting the held Quill.
+  The [stock Java case](../tests/client/create-schematic-table-local-file.txt) writes the chosen name to local GZIP structure NBT and retains the marked Quill. The saved colors are printed even after the original world blocks are replaced.
+- [ ] Save and Upload Immediately keeps the released named local structure file as well as converting the held Quill on a successful instant upload.
 - [ ] Schematic export supports empty selections and applies the released named-file and per-player file-limit rules.
 - [ ] A Schematic Table uploads the chosen local structure file and turns one blank Schematic into that named blueprint.
+  Ordinary files now qualify through a [real local selection and paid Survival print](../tests/client/create-schematic-table-local-file.txt). One of two marked blanks is spent, an occupied output refuses another upload, and the paid output and remaining blank survive a cold restart. [Native table storage](../tests/scenarios/create-schematic-table-custody.txt) rejects foreign items and drops the original paid input once when broken. Larger and unsupported entity-bearing files, the released storage quota, and the original Table presentation remain unverified.
 - [ ] Schematic capture preserves the release's eligible block-entity data, Super Glue and entities where applicable.
 - [ ] A deployed Schematic can be moved, rotated, mirrored and previewed with the released client tools.
 - [x] Sneak-use on a captured Schematic edits its signed anchor, rotation and mirror. The Schematicannon and checklist use that saved placement.
