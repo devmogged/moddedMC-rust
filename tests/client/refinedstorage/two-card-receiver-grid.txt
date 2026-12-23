@@ -138,6 +138,7 @@ cmd data merge block 0 100 0 {stored:90000L}
 tick 20
 cmd execute if block 12 100 0 refinedstorage:grid[active=true] if data block 1 100 0 refinedstorage_network_transmitter.card in minecraft:the_nether if data block 1 100 0 refinedstorage_network_transmitter.card
 expect ^Test passed$
+client hotbar_select {"slot":8}
 client look_at {"pos":[12.5,100.5,0.12]}
 client-step 14 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen","include_item_properties":true}
