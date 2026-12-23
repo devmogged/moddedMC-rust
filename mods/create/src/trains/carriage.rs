@@ -1612,6 +1612,18 @@ pub(super) struct CarriageDisplays {
 }
 
 impl CarriageDisplays {
+    pub(super) fn event_source(&self) -> Option<i32> {
+        self.blocks
+            .event_source()
+            .or_else(|| self.portable.event_source())
+            .or_else(|| {
+                self.bogeys
+                    .as_ref()?
+                    .iter()
+                    .find_map(BogeyDisplay::event_source)
+            })
+    }
+
     pub(super) fn apply_clicks(
         &mut self,
         world: World<'_>,
