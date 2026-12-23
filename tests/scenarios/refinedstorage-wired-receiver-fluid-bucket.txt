@@ -137,6 +137,7 @@ cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
 await 8 Teleported tester
 await-cmd 12 ^Test passed$ && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
 wait 1
+cmd item replace entity tester hotbar.5 with minecraft:air
 bot hotbar 5
 bot use 1027 100 1025 north
 bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
