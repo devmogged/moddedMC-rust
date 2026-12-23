@@ -445,6 +445,102 @@ pub fn encode_settings_export(
     (raw.len() <= 256 * 1024).then_some(raw)
 }
 
+/// Produce quoted, deterministic SNBT for the bounded native datapack parser.
+/// Compound keys and string values are escaped independently.
+pub fn encode_settings_snbt(
+    template: &Template,
+    no_sort_color: u8,
+    context: MainSettingsContext,
+    search_phrase: &str,
+) -> Option<String> {
+    let raw = encode_settings_export(template, no_sort_color, context, search_phrase)?;
+    let root = Value::Compound(fastnbt::from_bytes(&raw).ok()?);
+    let mut text = String::new();
+    emit_snbt(&root, &mut text, 0)?;
+    Some(text)
+}
+
+fn write_quoted(text: &str, out: &mut String) -> Option<()> {
+    if text.chars().any(char::is_control) {
+        return None;
+    }
+    out.push('"');
+    for ch in text.chars() {
+        if matches!(ch, '"' | '\\') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out.push('"');
+    Some(())
+}
+
+fn emit_snbt(value: &Value, out: &mut String, depth: u8) -> Option<()> {
+    use std::fmt::Write;
+    if depth > 24 || out.len() >= moddedmc_api::abi::MAX_RESOURCE_SNBT_BYTES {
+        return None;
+    }
+    let separator = |out: &mut String, index| {
+        if index != 0 {
+            out.push(',');
+        }
+    };
+    match value {
+        Value::Byte(value) => write!(out, "{value}b").ok()?,
+        Value::Short(value) => write!(out, "{value}s").ok()?,
+        Value::Int(value) => write!(out, "{value}").ok()?,
+        Value::Long(value) => write!(out, "{value}L").ok()?,
+        Value::Float(value) if value.is_finite() => write!(out, "{value:?}f").ok()?,
+        Value::Double(value) if value.is_finite() => write!(out, "{value:?}d").ok()?,
+        Value::Float(_) | Value::Double(_) => return None,
+        Value::String(value) => write_quoted(value, out)?,
+        Value::List(values) => {
+            out.push('[');
+            for (index, entry) in values.iter().enumerate() {
+                separator(out, index);
+                emit_snbt(entry, out, depth + 1)?;
+            }
+            out.push(']');
+        }
+        Value::Compound(values) => {
+            let ordered = values.iter().collect::<BTreeMap<_, _>>();
+            out.push('{');
+            for (index, (key, entry)) in ordered.into_iter().enumerate() {
+                separator(out, index);
+                write_quoted(key, out)?;
+                out.push(':');
+                emit_snbt(entry, out, depth + 1)?;
+            }
+            out.push('}');
+        }
+        Value::ByteArray(values) => {
+            out.push_str("[B;");
+            for (index, value) in values.iter().enumerate() {
+                separator(out, index);
+                write!(out, "{value}b").ok()?;
+            }
+            out.push(']');
+        }
+        Value::IntArray(values) => {
+            out.push_str("[I;");
+            for (index, value) in values.iter().enumerate() {
+                separator(out, index);
+                write!(out, "{value}").ok()?;
+            }
+            out.push(']');
+        }
+        Value::LongArray(values) => {
+            out.push_str("[L;");
+            for (index, value) in values.iter().enumerate() {
+                separator(out, index);
+                write!(out, "{value}L").ok()?;
+            }
+            out.push(']');
+        }
+    }
+    (out.len() <= moddedmc_api::abi::MAX_RESOURCE_SNBT_BYTES).then_some(())
+}
+
 fn export_slot(index: usize) -> Option<Value> {
     (index < MAX_SLOTS).then_some(Value::Int(index as i32))
 }
@@ -543,6 +639,43 @@ fn export_display(display: &ItemDisplay) -> Option<Compound> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_snbt_quotes_namespaced_keys_and_escapes_memory_strings() {
+        let fields = Compound::from([
+            ("id".into(), Value::String("minecraft:paper".into())),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_name".into(),
+                    Value::String(r#"Mine "west"\upper"#.into()),
+                )])),
+            ),
+        ]);
+        let template = Template {
+            memory: Some(Memory {
+                ignore_components: false,
+                samples: BTreeMap::from([(
+                    2,
+                    Sample {
+                        id: "minecraft:paper".into(),
+                        raw: fastnbt::to_bytes(&fields).unwrap(),
+                    },
+                )]),
+            }),
+            no_sort: None,
+            item_display: None,
+        };
+        let output =
+            encode_settings_snbt(&template, 5, MainSettingsContext::Container, "").unwrap();
+        assert_eq!(
+            output,
+            r#"{"categories":{"memory":{"ignoreNbt":0b,"slotFilterItems":{},"slotFilterStacks":{"2":{"components":{"minecraft:custom_name":"Mine \"west\"\\upper"},"count":1,"id":"minecraft:paper"}}}},"mainSettingsContext":"container","searchPhrase":""}"#
+        );
+        let mut output = String::new();
+        assert!(emit_snbt(&Value::String("\n".into()), &mut output, 0).is_none());
+        assert!(emit_snbt(&Value::Double(f64::NAN), &mut output, 0).is_none());
+    }
 
     #[test]
     fn exports_only_settings_and_round_trips_component_memory_and_display() {
