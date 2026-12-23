@@ -358,7 +358,9 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
         };
         let [x, y, z] = position;
         let source = Pos { x, y, z };
-        let members = inception::members(&store, id);
+        let members = inception::placed_passive_members(&store, id, tier, |child| {
+            no_foreign_carrier(world, None, child)
+        });
         for upgrade in inception::upgrade_bags(&members) {
             let Some(bag) = store.bags.get(&upgrade) else {
                 continue;

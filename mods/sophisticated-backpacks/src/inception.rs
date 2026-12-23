@@ -273,6 +273,16 @@ pub(super) fn placed_routes(
     routes
 }
 
+pub(super) fn placed_passive_members(
+    store: &Store,
+    root: u64,
+    tier: u8,
+    available: impl Fn(u64) -> bool,
+) -> Vec<u64> {
+    debug_assert_eq!(store.canonical(root), root);
+    routed_children(store, root, tier, true, true, |child, _| available(child))
+}
+
 pub(super) fn held_members(store: &Store, root: u64, snapshot: &InventorySnapshot) -> Vec<u64> {
     held_children(members(store, root), root, snapshot)
 }

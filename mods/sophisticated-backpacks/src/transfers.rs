@@ -1711,17 +1711,18 @@ fn placed_magnet_members(
     if !no_foreign_carrier(world, None, root) {
         return None;
     }
-    let mut members = inception::members(store, root);
+    let members = inception::placed_passive_members(store, root, tier, |child| {
+        no_foreign_carrier(world, None, child)
+    });
     let views = ACTIVE.lock().ok()?;
     if views.iter().any(|(&id, view)| {
         let ctx = view.context;
-        (store.canonical(id) == root || members.contains(&id))
+        members.contains(&store.canonical(id))
             && (id != root || ctx.placed.is_none() || !store.valid_context(ctx))
     }) {
         return None;
     }
     drop(views);
-    members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
     let [x, y, z] = placement.position;
     Some((members, Pos { x, y, z }, cell))
 }

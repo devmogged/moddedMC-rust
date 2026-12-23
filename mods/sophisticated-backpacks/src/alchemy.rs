@@ -838,7 +838,9 @@ pub(super) fn tick_placed(world: World<'_>, now: u64) {
             state: observed.state,
             incarnation: observed.incarnation,
         };
-        let members = inception::members(&store, id);
+        let members = inception::placed_passive_members(&store, id, tier, |child| {
+            no_foreign_carrier(world, None, child)
+        });
         let (min, max) = bounds(placement.position);
         for upgrade_bag in inception::upgrade_bags(&members) {
             let Some(bag) = store.bags.get(&upgrade_bag) else {
@@ -952,7 +954,9 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                     return;
                 }
                 placed_snapshot = Some((cell.pos(), observed));
-                inception::members(&store, drink.root)
+                inception::placed_passive_members(&store, drink.root, drink.tier, |child| {
+                    no_foreign_carrier(world, None, child)
+                })
             }
         };
         if !inception::upgrade_bags(&members).any(|upgrade| upgrade == id)
