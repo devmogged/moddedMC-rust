@@ -1,0 +1,116 @@
+# Rename an item in a carried backpack with the native companion text control.
+seed 12345
+area -6 147 -6 6 156 6
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
+cmd fill -6 150 -6 6 156 6 minecraft:air
+cmd setworldspawn 0 150 0
+client join
+client wait_resource_pack
+cmd gamemode survival TestClient
+cmd experience set TestClient 5 levels
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:anvil_upgrade
+cmd item replace entity TestClient hotbar.2 with minecraft:stick[minecraft:custom_data={CampToken:7,notes:{trail:"west"}}]
+client hotbar_select {"slot":0}
+client-step 10 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":49,"button":0}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":10,"button":0}
+client-step 10 slot_click {"slot":83,"button":0}
+client-step 10 slot_click {"slot":0,"button":0}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Trail Marker"}
+client-step 10 screen_click {"dx":58,"dy":-90}
+tick 5
+client-step 10 slot_click {"slot":8,"button":0}
+tick 5
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stick"}
+client-step 10 slot_click {"slot":86,"button":0}
+tick 10
+client-step 5 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:stick",count:1,components:{"minecraft:custom_name":"Trail Marker","minecraft:custom_data":{CampToken:7,notes:{trail:"west"}}}}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has 4 experience levels
+cmd item replace entity TestClient hotbar.7 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity TestClient hotbar.1 with minecraft:gold_ingot[minecraft:custom_data={Cargo:11}] 7
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={Cargo:22}] 11
+client hotbar_select {"slot":7}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":82,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":50,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":53,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":50,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":45,"button":0}
+client-step 12 slot_click {"slot":51,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":48,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Personal settings templates"}
+client-step 12 slot_click {"slot":18,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/9/item","equals":"minecraft:enchanted_book"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Mining route"}
+client-step 12 screen_click {"dx":58,"dy":-90}
+client read_screen
+client assert_result {"pointer":"/slots/27/item","equals":"minecraft:book"}
+# While staying in the same server process, both editors need their own operation.
+client-step 12 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Preview: Mining route"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:stick",count:1,components:{"minecraft:custom_name":"Trail Marker","minecraft:custom_data":{CampToken:7}}}]
+expect ^Test passed$
+# This third use of the same text channel must publish the real Save datapack entry.
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 12 slot_click {"slot":50,"button":0}
+client-step 12 slot_click {"slot":48,"button":0}
+client-step 12 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Export Backpack settings"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Workshop route"}
+client-step 20 screen_click {"dx":58,"dy":-90}
+client read_screen {"tooltip_slot":28}
+client assert_result {"pointer":"/slots/28/tooltip/0","equals":"Datapack: testclient_soph_templates: Workshop Route"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+client look_at {"pos":[0.5,156,0.5]}
+client hotbar_select {"slot":7}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 12 slot_click {"slot":50,"button":0}
+client-step 12 slot_click {"slot":48,"button":0}
+client-step 12 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Preview: Mining route"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:stick",count:1,components:{"minecraft:custom_name":"Trail Marker","minecraft:custom_data":{CampToken:7}}}]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
