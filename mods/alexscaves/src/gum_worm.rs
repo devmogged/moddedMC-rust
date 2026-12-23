@@ -21,6 +21,8 @@ const HEAD_BODY: &str = "alexscaves:gum_worm_body";
 const IMPENETRABLE: &str = "alexscaves:gum_worm_blocks_digging";
 const LEAP: &str = "alexscaves:gum_worm_lure_leap";
 const CHEW: &str = "alexscaves:gum_worm_attack";
+const RIDING_INDEX: usize = 3;
+const RIDE_OFFSET: [f64; 3] = [0., 2.25, 0.15000000596046448];
 
 struct Body {
     segments: Vec<[u8; 16]>,
@@ -512,10 +514,55 @@ fn linked_head<R>(
     })?
 }
 
+/// Resolve a struck physical part to the same loaded native head that owns it.
+pub(crate) fn hooked_head(world: World<'_>, hit: Entity<'_>) -> Option<[u8; 16]> {
+    let mobs = mobs::require().ok()?;
+    if mobs.kind(hit) == Some(ID) && hit.flags() & ENTITY_ALIVE != 0 {
+        return mobs.uuid(hit);
+    }
+    let spec = Segment::load(&native_entity::require().ok()?.data(hit)?)?;
+    linked_head(world, &spec, mobs.uuid(hit)?, |head| {
+        (head.flags() & ENTITY_ALIVE != 0)
+            .then(|| mobs.uuid(head))
+            .flatten()
+    })
+}
+
+/// Borrow the fourth live part only when its saved parent and neighbors still
+/// match this generated body's exact UUID sequence.
+pub(crate) fn with_riding_segment<T>(
+    world: World<'_>,
+    head: Entity<'_>,
+    use_seat: impl for<'a> FnOnce(Entity<'a>, [f64; 3]) -> Option<T>,
+) -> Option<T> {
+    let mobs = mobs::require().ok()?;
+    let actors = native_entity::require().ok()?;
+    let uuid = *Body::load(head)?.segments.get(RIDING_INDEX)?;
+    let id = mobs.by_uuid(world, &uuid)?;
+    let head_uuid = mobs.uuid(head)?;
+    entities::require().ok()?.with_entity(world, id, |part| {
+        let spec = Segment::load(&actors.data(part)?)?;
+        if decode(&spec.head) != Some(head_uuid) || !spec.valid(head, uuid) {
+            return None;
+        }
+        let pose = part.view()?;
+        let (sin, cos) = f64::from(pose.yaw).to_radians().sin_cos();
+        let target = [
+            pose.position[0] - sin * RIDE_OFFSET[2],
+            pose.position[1] + RIDE_OFFSET[1],
+            pose.position[2] + cos * RIDE_OFFSET[2],
+        ];
+        use_seat(part, target)
+    })?
+}
+
 pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let Some(spec) = event.actor.data().and_then(|raw| Segment::load(&raw)) else {
         return false;
     };
+    if event.phase == Phase::Loaded && usize::try_from(spec.index) == Ok(RIDING_INDEX) {
+        event.actor.configure_seats(&[RIDE_OFFSET], &[]);
+    }
     if event.phase == Phase::Tick
         && let Ok(index) = usize::try_from(spec.index)
         && index < 19

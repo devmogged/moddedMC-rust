@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    abi::{ENTITY_ALIVE, EntityChange, SET_MOTION, SOUND_NEUTRAL},
+    abi::{ENTITY_ALIVE, ENTITY_SNEAKING, EntityChange, SET_MOTION, SOUND_NEUTRAL},
     content::{Content, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
@@ -32,7 +32,7 @@ impl ProjectileFactory for Factory {
     }
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
 struct Hook {
     kind: String,
     owner: IntArray,
@@ -40,6 +40,8 @@ struct Hook {
     motion: [f64; 3],
     anchor: Option<[f64; 3]>,
     target: Option<IntArray>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ridden: Option<IntArray>,
     reel: bool,
     flung: bool,
 }
@@ -57,6 +59,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     interaction::require()?.require_extension(interaction::InteractionExtension::BlockUse)?;
     equipment::require()?.require_living_hands()?;
+    native_entity::require()?.require_seats()?;
     stacks::require()?.require_damage()?;
     Ok(())
 }
@@ -160,6 +163,7 @@ fn launch(
         motion: direction.map(|v| v * speed),
         anchor: None,
         target: None,
+        ridden: None,
         reel: false,
         flung: false,
     };
@@ -180,8 +184,9 @@ fn launch(
 }
 
 fn reel(
-    ctx: &mut ItemUse<'_, ItemUseStagePhase>,
-    owner: Entity<'_>,
+    world: World<'_>,
+    stack: &mut interaction::Stack<'_>,
+    creative: bool,
     id: i32,
     mut hook: Hook,
     uuid: [u8; 16],
@@ -189,27 +194,24 @@ fn reel(
     if hook.reel {
         return None;
     }
-    let before = ctx.stack.read()?;
+    let before = stack.read()?;
     let mut after = set_hook_state(&before, uuid, true)?;
-    if !ctx.creative {
+    if !creative {
         after = stacks::require().ok()?.damage(&after, 1)?;
     }
     hook.reel = true;
     let new = fastnbt::to_bytes(&hook).ok()?;
     let actors = native_entity::require().ok()?;
-    if !ctx.stack.write(&after) {
+    if !stack.write(&after) {
         return None;
     }
     if entities::require()
         .ok()?
-        .with_entity(ctx.world, id, |actor| actors.set_data(actor, &new))
+        .with_entity(world, id, |actor| actors.set_data(actor, &new))
         != Some(true)
     {
-        ctx.stack.write(&before);
+        stack.write(&before);
         return None;
-    }
-    if let Some(view) = owner.view() {
-        play(ctx.world, view.position, REEL_SOUND);
     }
     Some(())
 }
@@ -233,8 +235,10 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseContr
             .as_ref()
             .and_then(stack_data)
             .and_then(|marks| field_uuid(marks, LAST))
-            .and_then(|other_uuid| active_owner(ctx.world, &other_uuid, uuid, !ctx.main_hand))
-            .is_some();
+            .and_then(|other_uuid| {
+                let (id, hook) = active_owner(ctx.world, &other_uuid, uuid, !ctx.main_hand)?;
+                Some((id, hook, other_uuid))
+            });
         if let Some((linked, (id, hook))) = stack_data(&stack)
             .and_then(|marks| field_uuid(marks, LAST))
             .and_then(|linked| {
@@ -245,11 +249,23 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseContr
             })
         {
             // The other unused hook must be launched first.
-            if other_hook && !other_active {
+            if (other_hook && other_active.is_none()) || riding_link(ctx.world, owner, &hook) {
                 return None;
             }
-            reel(ctx, owner, id, hook, linked)
-        } else if ctx.main_hand || !other_hook || other_active {
+            if let Some((other_id, other, other_uuid)) = other_active {
+                let _ = reel(
+                    ctx.world,
+                    &mut ctx.other_hand,
+                    ctx.creative,
+                    other_id,
+                    other,
+                    other_uuid,
+                );
+            }
+            reel(ctx.world, &mut ctx.stack, ctx.creative, id, hook, linked)?;
+            play(ctx.world, owner.view()?.position, REEL_SOUND);
+            Some(())
+        } else if ctx.main_hand || other_active.is_some() {
             launch(ctx, owner, uuid)
         } else {
             None
@@ -267,6 +283,14 @@ fn velocity(entity: Entity<'_>, motion: [f64; 3]) {
     });
 }
 
+fn riding_link(world: World<'_>, owner: Entity<'_>, hook: &Hook) -> bool {
+    hook.ridden
+        .as_ref()
+        .and_then(crate::gum_worm::decode)
+        .and_then(|uuid| mobs::require().ok()?.by_uuid(world, &uuid))
+        .is_some_and(|vehicle| owner.vehicle() == Some(vehicle))
+}
+
 fn fly(
     world: World<'_>,
     actor: Entity<'_>,
@@ -282,9 +306,15 @@ fn fly(
         let (target, pos) = entities::require()
             .ok()?
             .with_entity(world, hit, |victim| {
-                (victim.id() != actor.id() && victim.flags() & ENTITY_ALIVE != 0)
-                    .then(|| Some((mobs::require().ok()?.uuid(victim)?, victim.view()?.position)))
-                    .flatten()
+                if victim.id() == actor.id()
+                    || victim.flags() & ENTITY_ALIVE == 0
+                    || mobs::require().ok()?.kind(victim) == Some(ID)
+                {
+                    return None;
+                }
+                let uuid = crate::gum_worm::hooked_head(world, victim)
+                    .or_else(|| mobs::require().ok()?.uuid(victim))?;
+                Some((uuid, victim.view()?.position))
             })??;
         hook.target = Some(crate::gum_worm::words(target));
         hook.anchor = Some(pos);
@@ -297,7 +327,7 @@ fn fly(
             hook.motion = [0.; 3];
         } else {
             hook.motion = hook.motion.map(|v| v * 0.9);
-            hook.motion[1] -= 0.03;
+            hook.motion[1] -= f64::from(0.08_f32);
         }
     }
     Some(())
@@ -313,7 +343,14 @@ fn advance(event: &Event<'_>, owner: Entity<'_>, hook: &mut Hook) -> Option<()> 
         .and_then(|raw| fastnbt::from_bytes::<Nbt>(&raw).ok())
         .filter(|hand| hand.get("id") == Some(&Value::String(ID.to_owned())))
         .and_then(|hand| stack_data(&hand).and_then(|marks| field_uuid(marks, LAST)));
-    if hook.reel {
+    if hook.ridden.is_some() && !riding_link(event.world, owner, hook)
+        || owner.flags() & ENTITY_SNEAKING != 0
+        || own_hand != Some(event.actor.uuid)
+    {
+        hook.reel = true;
+        hook.flung = true;
+    }
+    if hook.reel && actor.age()? > 5 {
         if !hook.flung {
             hook.flung = true;
             if own_hand == Some(event.actor.uuid)
@@ -356,26 +393,67 @@ fn advance(event: &Event<'_>, owner: Entity<'_>, hook: &mut Hook) -> Option<()> 
         ];
         let step = toward(at, eyes);
         let distance = length(step);
-        if distance < 0.85 {
+        if distance < f64::from(0.85_f32) {
             actor.discard();
         } else {
             actor.set_position(std::array::from_fn(|i| at[i] + step[i] / distance.max(1.)));
         }
-    } else if own_hand != Some(event.actor.uuid) {
-        actor.discard();
-    } else if let Some(target) = hook.target.as_ref().and_then(crate::gum_worm::decode) {
-        let id = mobs::require().ok()?.by_uuid(event.world, &target)?;
-        let next = entities::require()
-            .ok()?
-            .with_entity(event.world, id, |victim| {
-                let mut position = victim.view()?.position;
-                let body = victim.body()?;
-                position[1] += (body.max[1] - body.min[1]) * 0.5;
-                Some(position)
-            })??;
-        hook.anchor = Some(next);
-        actor.set_position(next);
-    } else if hook.anchor.is_none() {
+    } else if !hook.reel
+        && let Some(target) = hook.target.as_ref().and_then(crate::gum_worm::decode)
+    {
+        let mobs = mobs::require().ok()?;
+        let next = mobs.by_uuid(event.world, &target).and_then(|id| {
+            entities::require()
+                .ok()?
+                .with_entity(event.world, id, |victim| {
+                    if victim.flags() & ENTITY_ALIVE == 0 {
+                        return None;
+                    }
+                    if mobs.kind(victim) == Some(crate::gum_worm::ID) {
+                        return crate::gum_worm::with_riding_segment(
+                            event.world,
+                            victim,
+                            |seat, at| {
+                                let seat_uuid = mobs.uuid(seat)?;
+                                let distance = toward(owner_pose.position, at);
+                                let range = length(distance);
+                                if owner.vehicle() == Some(seat.id()) {
+                                    hook.ridden = Some(crate::gum_worm::words(seat_uuid));
+                                } else if owner.vehicle().is_none()
+                                    && seat.seat_occupant(0).is_none()
+                                {
+                                    if range < 4. {
+                                        if owner.start_riding(seat.id(), false) {
+                                            hook.ridden = Some(crate::gum_worm::words(seat_uuid));
+                                        }
+                                    } else {
+                                        velocity(
+                                            owner,
+                                            std::array::from_fn(|i| {
+                                                owner_pose.motion[i] * f64::from(0.8_f32)
+                                                    + distance[i] / range.max(1.)
+                                            }),
+                                        );
+                                    }
+                                }
+                                Some(at)
+                            },
+                        );
+                    }
+                    let mut position = victim.view()?.position;
+                    let body = victim.body()?;
+                    position[1] += (body.max[1] - body.min[1]) * 0.5;
+                    Some(position)
+                })?
+        });
+        if let Some(next) = next {
+            hook.anchor = Some(next);
+            actor.set_position(next);
+        } else {
+            hook.reel = true;
+            hook.flung = true;
+        }
+    } else if !hook.reel && hook.anchor.is_none() {
         fly(event.world, actor, owner, hook, at)?;
     }
     Some(())
@@ -385,6 +463,7 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let Some(mut hook) = event.actor.data().and_then(|bytes| Hook::decode(&bytes)) else {
         return false;
     };
+    let before = hook.clone();
     if event.phase == Phase::Tick
         && let Some(owner) = crate::gum_worm::decode(&hook.owner)
         && let Ok(mobs) = mobs::require()
@@ -394,6 +473,7 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             .with_entity(event.world, id, |owner| advance(event, owner, &mut hook))
             .flatten()
             .is_some()
+        && hook != before
         && let Ok(data) = fastnbt::to_bytes(&hook)
     {
         event.actor.set_data(&data);

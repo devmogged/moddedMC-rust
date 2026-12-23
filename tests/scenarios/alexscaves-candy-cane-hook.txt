@@ -23,5 +23,19 @@ await-cmd 12 wall-hooked$ && execute if entity @e[type=alexscaves:candy_cane_hoo
 bot use-item main
 await 12 \[bot\] sound: alexscaves:candy_cane_hook_reel
 await-cmd 12 one-paid-reel$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity grappler Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:73}}}] run say one-paid-reel
+# The stationary adult still creates its actual 15–19 native parts. No direct
+# mount request: the player's launched tool must select and reach the live seat.
+cmd fill 88 65 82 116 65 118 minecraft:stone
+cmd fill 88 66 82 116 72 118 minecraft:air
+cmd summon alexscaves:gum_worm 100.5 66 111.5 {NoAI:1b,Rotation:[0f,0f],Tags:["ride_head"]}
+await-cmd 12 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+cmd tp grappler 100.5 66 95.5 0 0
+await 20 \[bot\] teleported to .*100\.5.*95\.5
+bot physics auto
+bot look-at 100.5 67.1 108.5
+bot use-item main
+await-cmd 15 exact-worm-seat$ && execute if data entity grappler RootVehicle.Entity{id:"alexscaves:gum_worm_segment"} if entity @e[type=alexscaves:candy_cane_hook] if data entity grappler Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:73}}}] run say exact-worm-seat
+cmd ride grappler dismount
+await-cmd 12 released-paid-hook$ && execute unless data entity grappler RootVehicle unless entity @e[type=alexscaves:candy_cane_hook] if data entity grappler Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:73}}}] run say released-paid-hook
 bot quit
 stop
