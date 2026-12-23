@@ -35,11 +35,15 @@ use pumpkin_util::{
 use std::{ptr, sync::Arc};
 use uuid::Uuid;
 
+mod dispensing;
+pub use dispensing::dispenser_transaction;
+
 #[derive(Clone)]
 pub(super) struct Registration {
     wrench: String,
     items: [Option<String>; 3],
     planner: abi::NativeCartPortableFn,
+    dispense: Option<abi::NativePortablePlacedFn>,
 }
 
 const CHASSIS: [MinecartType; 3] = [
@@ -121,7 +125,27 @@ fn stage_items(
         wrench: wrench.to_owned(),
         items: items.map(|item| item.map(str::to_owned)),
         planner,
+        dispense: None,
     });
+    code::OK
+}
+
+pub(super) unsafe extern "C" fn stage_dispenser(
+    reg: abi::Reg,
+    placed: abi::NativePortablePlacedFn,
+) -> i32 {
+    // SAFETY: the caller lends its current registration record at startup.
+    let Some(portable) = (unsafe { native::staging(reg) })
+        .native_cart_cargo
+        .as_mut()
+        .and_then(|cargo| cargo.portable.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if portable.dispense.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    portable.dispense = Some(placed);
     code::OK
 }
 
@@ -167,7 +191,7 @@ unsafe extern "C" fn copy_output(ctx: *mut std::ffi::c_void, key: u64, v: Str) {
 fn plan(
     owner: &cargo::Registration,
     world: &World,
-    player: &Player,
+    (facing, creative): (u8, bool),
     id: Uuid,
     position: BlockPos,
     payload: Option<&[u8]>,
@@ -179,8 +203,8 @@ fn plan(
     }
     let ctx = abi::NativePortableCart {
         placing: payload.is_some(),
-        creative: player.is_creative(),
-        facing: facing(player),
+        creative,
+        facing,
         cart: *id.as_bytes(),
         dimension: world.dimension.minecraft_name.into(),
         position: native::pos(position),
@@ -277,7 +301,7 @@ pub(super) fn pickup(player: &Arc<Player>, cart: &AbstractMinecart, hand: Hand) 
         let (archive, payload) = plan(
             owner,
             &world,
-            player,
+            (facing(player), player.is_creative()),
             actor.entity_uuid,
             actor.block_pos.load(),
             None,
@@ -318,13 +342,7 @@ fn restore(player: &Player) -> Option<()> {
             owner.portable.as_ref()?.chassis(held.item.registry_key)?,
         ))
     })?;
-    let payload = held
-        .get_data_component::<CustomDataImpl>()?
-        .data
-        .get_byte_array("moddedmc:data")?;
     if held.item_count > held.get_max_stack_size()
-        || payload.is_empty()
-        || payload.len() > abi::MAX_STACK_DATA
         || player.is_spectator()
         || !player.living_entity.is_alive()
         || !player.can_interact_with_block_at(&position, 0.0)
@@ -346,18 +364,51 @@ fn restore(player: &Player) -> Option<()> {
         } else {
             0.0
         };
-    // Never apply EntityData, a stored UUID or velocity from the portable stack.
-    let cart = AbstractMinecart::create(
-        world.clone(),
+    let outputs = plan_restore(
+        owner,
+        &world,
+        &held,
+        chassis,
+        position,
         Vector3::new(
             f64::from(position.0.x) + 0.5,
             f64::from(position.0.y) + offset,
             f64::from(position.0.z) + 0.5,
         ),
-        chassis,
-        ItemStack::EMPTY,
-        None,
+        (facing(player), player.is_creative()),
+    )?;
+    let [archive, output] = outputs;
+    player_transactions::portable_cart::restore(
+        &world, player, hands, position, state, held, archive, output,
+    )?;
+    world.emit_game_event_with_context(
+        GameEvent::EntityPlace.name(),
+        position.to_centered_f64(),
+        &GameEventContext {
+            source_entity: Some(player),
+        },
     );
+    Some(())
+}
+
+fn plan_restore(
+    owner: &cargo::Registration,
+    world: &Arc<World>,
+    held: &ItemStack,
+    chassis: MinecartType,
+    position: BlockPos,
+    at: Vector3<f64>,
+    source: (u8, bool),
+) -> Option<[Edit; 2]> {
+    let payload = held
+        .get_data_component::<CustomDataImpl>()?
+        .data
+        .get_byte_array("moddedmc:data")?;
+    if payload.is_empty() || payload.len() > abi::MAX_STACK_DATA {
+        return None;
+    }
+    // Never apply EntityData, a stored UUID or velocity from the portable stack.
+    let cart = AbstractMinecart::create(world.clone(), at, chassis, ItemStack::EMPTY, None);
     let actor = cart.get_entity();
     if let Some(name) = held.get_custom_name() {
         actor.set_custom_name(name.clone());
@@ -366,8 +417,8 @@ fn restore(player: &Player) -> Option<()> {
     let bytes: Vec<u8> = payload.iter().map(|byte| byte.cast_unsigned()).collect();
     let (archive, _) = plan(
         owner,
-        &world,
-        player,
+        world,
+        source,
         actor.entity_uuid,
         position,
         Some(&bytes),
@@ -382,18 +433,8 @@ fn restore(player: &Player) -> Option<()> {
         return None;
     }
     let output = player_transactions::publication(&DropPlan {
-        dimension: dimension_key(&world)?,
+        dimension: dimension_key(world)?,
         record,
     })?;
-    player_transactions::portable_cart::restore(
-        &world, player, hands, position, state, held, archive, output,
-    )?;
-    world.emit_game_event_with_context(
-        GameEvent::EntityPlace.name(),
-        position.to_centered_f64(),
-        &GameEventContext {
-            source_entity: Some(player),
-        },
-    );
-    Some(())
+    Some([archive, output])
 }

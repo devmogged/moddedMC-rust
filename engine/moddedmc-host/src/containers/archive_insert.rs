@@ -16,7 +16,7 @@ use crate::{
 use moddedmc_api::abi::{self, NO_FACE, Pos, Str, WorldRef};
 use pumpkin_core::{server::Server, world::BlockCellCheckpoint};
 use pumpkin_data::{
-    Block, BlockDirection,
+    Block, BlockDirection, BlockStateId,
     block_properties::{BlockProperties, ChestLikeProperties, ChestType},
     item_stack::ItemStack,
 };
@@ -435,7 +435,7 @@ unsafe extern "C" fn extract<const TICKING: bool, const LINKED: bool>(
         Some((slot, stack)),
         ItemStack::EMPTY,
         Some(amount),
-        archive,
+        NativeOutputs::one(archive),
         &mut other,
     )
 }
@@ -492,7 +492,16 @@ unsafe fn insert_native<const TICKING: bool>(
         root: &world.level.level_folder.root_folder,
     };
     change_native::<TICKING>(
-        world, &server, &gate, position, face, exact, &offered, None, archive, &mut other,
+        world,
+        &server,
+        &gate,
+        position,
+        face,
+        exact,
+        &offered,
+        None,
+        NativeOutputs::one(archive),
+        &mut other,
     )
 }
 
@@ -510,7 +519,16 @@ pub fn insert_from(
     other: &mut impl Storage,
 ) -> bool {
     change_native::<false>(
-        world, server, gate, position, face, exact, offered, None, source, other,
+        world,
+        server,
+        gate,
+        position,
+        face,
+        exact,
+        offered,
+        None,
+        NativeOutputs::one(source),
+        other,
     )
 }
 
@@ -536,7 +554,64 @@ pub fn extract_to(
         Some((slot, expected)),
         ItemStack::EMPTY,
         Some(amount),
-        destination,
+        NativeOutputs::one(destination),
+        other,
+    )
+}
+
+struct NativeOutputs<'a> {
+    first: Edit,
+    rest: &'a [Edit],
+    dispenser: Option<BlockStateId>,
+    required: &'a [(BlockPos, BlockStateId)],
+}
+
+impl NativeOutputs<'_> {
+    const fn one(first: Edit) -> Self {
+        Self {
+            first,
+            rest: &[],
+            dispenser: None,
+            required: &[],
+        }
+    }
+}
+
+/// Spend the Dispenser's actual selected stack together with a scoped output plan.
+/// The at-most-two non-mutated cells are pinned for the original outlet decision.
+#[allow(clippy::too_many_arguments)]
+pub fn dispense_from(
+    world: &pumpkin_core::world::World,
+    server: &Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    source: (Pos, BlockStateId, u32),
+    expected: ItemStack,
+    required: &[(BlockPos, BlockStateId)],
+    outputs: &[Edit],
+    other: &mut impl Storage,
+) -> bool {
+    let (position, dispenser, slot) = source;
+    let Some((first, rest)) = outputs.split_first() else {
+        return false;
+    };
+    if dispenser.to_block().id != Block::DISPENSER.id || rest.len() > 1 || required.len() > 2 {
+        return false;
+    }
+    change_native::<false>(
+        world,
+        server,
+        gate,
+        position,
+        NO_FACE,
+        Some((slot, expected)),
+        ItemStack::EMPTY,
+        Some(1),
+        NativeOutputs {
+            first: first.clone(),
+            rest,
+            dispenser: Some(dispenser),
+            required,
+        },
         other,
     )
 }
@@ -552,7 +627,7 @@ fn change_native<const TICKING: bool>(
     exact: Option<(u32, ItemStack)>,
     offered: &ItemStack,
     extraction: Option<u8>,
-    source: Edit,
+    outputs: NativeOutputs<'_>,
     other: &mut impl Storage,
 ) -> bool {
     let side = if face == NO_FACE {
@@ -572,6 +647,9 @@ fn change_native<const TICKING: bool>(
     ) else {
         return false;
     };
+    if outputs.dispenser.is_some_and(|exact| exact != state) {
+        return false;
+    }
     let Some(entity) = world.get_block_entity(&pos) else {
         return false;
     };
@@ -606,8 +684,20 @@ fn change_native<const TICKING: bool>(
         pos: [pos.0.x, pos.0.y, pos.0.z],
     };
     let path = saved_data::world_save_path(world);
+    let mut positions = [pos; 3];
+    for (cell, (required, _)) in positions[1..].iter_mut().zip(outputs.required) {
+        *cell = *required;
+    }
     world
-        .with_block_checkpoint(gate, pos, |checkpoint| {
+        .with_block_checkpoints(gate, &positions[..=outputs.required.len()], |checkpoints| {
+            let (checkpoint, seen) = checkpoints.split_first_mut()?;
+            if seen
+                .iter()
+                .zip(outputs.required)
+                .any(|(cell, (_, state))| cell.snapshot().is_none_or(|snap| snap.state != *state))
+            {
+                return None;
+            }
             // The entity lifecycle gate prevents unload; the block gate prevents
             // replacement or a competing block snapshot while we edit this chunk.
             let (_, relative) = pos.chunk_and_chunk_relative_position();
@@ -629,12 +719,13 @@ fn change_native<const TICKING: bool>(
                 return None;
             }
             let mut persist = |before: &NbtCompound, after: &NbtCompound| {
-                let decision = transfer(
-                    source.clone(),
+                let mut decision = transfer(
+                    outputs.first.clone(),
                     target.clone(),
                     before.clone(),
                     after.clone(),
                 );
+                decision.edits.extend_from_slice(outputs.rest);
                 // Refresh the pending record under both fences, then force it to disk
                 // before the archive decision. No live inventory write has occurred.
                 let Ok(mut records) = chunk.pending_block_entities.lock() else {
@@ -706,5 +797,8 @@ fn change_native<const TICKING: bool>(
             }
             changed.then_some(())
         })
-        .is_some()
+        .is_some_and(|(changed, cells)| {
+            debug_assert!(cells.is_empty());
+            changed.is_some()
+        })
 }

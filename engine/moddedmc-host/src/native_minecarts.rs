@@ -27,6 +27,7 @@ mod block_use;
 pub mod cargo;
 mod portable;
 pub use block_use::{UseCart, tick};
+pub use portable::dispenser_transaction;
 
 const DATA_NAMESPACE: &str = "moddedmc";
 const VARIANT_KEY: &str = "minecart_variant";
@@ -58,6 +59,7 @@ pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     move_coupled_cart: cargo::move_coupled_cart,
     settle_mounted_pair: cargo::settle_pair,
     register_portable_family: portable::stage_family,
+    enable_portable_dispenser: portable::stage_dispenser,
 };
 
 pub fn install() {
