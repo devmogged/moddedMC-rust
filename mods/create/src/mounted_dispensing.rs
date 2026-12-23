@@ -40,7 +40,21 @@ pub(crate) fn capture(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Optio
         return None;
     }
     let mut tag: Tag = fastnbt::from_bytes(&world.block_entity(pos)?).ok()?;
-    if !matches!(tag.get("id"), Some(Value::String(id)) if id == &entry.name)
+    valid_private_inventory(&entry.name, &tag)?;
+    for key in ["x", "y", "z"] {
+        tag.remove(key);
+    }
+    Some(tag)
+}
+
+pub(crate) fn native_cart_inventory(id: &str, tag: &Tag) -> bool {
+    is_dispensing_storage(id)
+        && !tag.contains_key("lock")
+        && valid_private_inventory(id, tag).is_some()
+}
+
+fn valid_private_inventory(id: &str, tag: &Tag) -> Option<()> {
+    if !matches!(tag.get("id"), Some(Value::String(actual)) if actual == id)
         || [
             "LootTable",
             "LootTableSeed",
@@ -64,10 +78,7 @@ pub(crate) fn capture(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Optio
             }
         }
     }
-    for key in ["x", "y", "z"] {
-        tag.remove(key);
-    }
-    Some(tag)
+    Some(())
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -83,6 +94,10 @@ impl Actor {
             index,
             first_movement: true,
         }
+    }
+
+    pub(crate) fn block_index(&self) -> usize {
+        self.index as usize
     }
 
     pub(crate) fn tick(

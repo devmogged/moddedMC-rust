@@ -1,0 +1,97 @@
+# Stock Survival: turn a loaded Dispenser with the actual powered Cart
+# Assembler, then dismount it and take its paid honey bottle after restart.
+seed 20261210
+area -8 149 -6 14 157 28
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 151 -6 14 157 28 minecraft:air
+cmd fill -8 150 -6 14 150 28 minecraft:smooth_stone
+cmd fill -4 151 1 5 151 1 minecraft:rail[shape=east_west]
+cmd fill 6 151 2 6 151 9 minecraft:rail[shape=north_south]
+cmd setblock 6 151 1 minecraft:rail[shape=south_west]
+cmd setblock 2 150 1 minecraft:redstone_block
+cmd setblock 2 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 4 150 1 minecraft:redstone_block
+cmd setblock 4 151 1 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 6 150 3 minecraft:redstone_block
+cmd setblock 6 151 3 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 150 5 minecraft:redstone_block
+cmd setblock 6 151 5 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 6 151 8 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 9 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 6 151 10 minecraft:stone
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:cart_assembler 1
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+cmd execute if block 0 151 1 create:cart_assembler[shape=east_west,backwards=true]
+expect ^Test passed$
+cmd setblock 0 150 1 minecraft:redstone_block
+cmd setblock 0 152 1 minecraft:slime_block
+cmd setblock 0 153 1 minecraft:dispenser[facing=north,triggered=false]
+cmd item replace entity TestClient hotbar.0 with minecraft:glass_bottle 2
+client camera {"pos":[0.5,151,-1.5],"yaw":0,"pitch":-20}
+client look_at {"pos":[0.5,153.5,1.06]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,153,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client-step 4 slot_click {"slot":36,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+tick 12
+cmd execute if data block 0 153 1 Items[{Slot:4b,id:"minecraft:glass_bottle",count:2}]
+expect ^Test passed$
+cmd setblock 7 153 6 minecraft:beehive[facing=east,honey_level=5]
+cmd data merge block 7 153 6 {bees:[{entity_data:{id:"minecraft:bee",Tags:["stock_cart_hive"],HasNectar:1b,NoAI:1b},ticks_in_hive:0,min_ticks_in_hive:2400}]}
+cmd setblock 5 153 6 minecraft:bee_nest[facing=west,honey_level=5]
+cmd setblock 7 153 7 minecraft:bee_nest[facing=east,honey_level=4]
+cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["hive_body"],Motion:[0.4d,0d,0d]}
+tick 120
+cmd execute if block 0 153 1 minecraft:air if entity @e[type=minecraft:minecart,tag=hive_body,x=5.5,y=151,z=7,dx=1.5,dy=1,dz=3]
+expect ^Test passed\. Count: 1$
+cmd execute if block 7 153 6 minecraft:beehive[honey_level=0] if block 5 153 6 minecraft:bee_nest[honey_level=5] if block 7 153 7 minecraft:bee_nest[honey_level=4]
+expect ^Test passed$
+cmd execute unless data entity @e[type=minecraft:bee,tag=stock_cart_hive,limit=1] angry_at if entity @e[type=minecraft:bee,tag=stock_cart_hive,nbt={HasNectar:1b},limit=1]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:netherite_sword
+client hotbar_select {"slot":1}
+client camera {"pos":[8.5,151,8.48],"yaw":90,"pitch":30}
+client look_at {"pos":[6.5,151.32,8.48]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+cmd execute unless entity @e[type=minecraft:minecart,tag=hive_body] if block 6 153 8 minecraft:dispenser[facing=east] if data block 6 153 8 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1}] if data block 6 153 8 Items[{Slot:4b,id:"minecraft:glass_bottle",count:1}]
+expect ^Test passed$
+client camera {"pos":[8.5,151,8.5],"yaw":90,"pitch":-20}
+client look_at {"pos":[6.95,153.45,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,153,8]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honey_bottle"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/4/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 4 slot_click {"slot":0,"button":0}
+client-step 4 slot_click {"slot":36,"button":0}
+client close_screen
+cmd clear TestClient minecraft:honey_bottle 0
+expect Found 1 matching item
+client assert_no_render_errors
+stop
