@@ -6,7 +6,10 @@
 
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex, PoisonError},
+    sync::{
+        LazyLock, Mutex, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use moddedmc_api::{
@@ -15,7 +18,7 @@ use moddedmc_api::{
     entities::{
         ENTITY_ALIVE, Entity, EntityChange, SET_BODY_YAW, SET_HEAD_YAW, SET_MOTION, SET_YAW,
     },
-    mob_ai::{Goal, MobAi, goal_control, goal_phase},
+    mob_ai::{self, Goal, MobAi, StatefulGoal, goal_control, goal_phase},
     tick_count,
 };
 
@@ -37,6 +40,34 @@ const SHIELD: u64 = 9;
 const PROVISION_HORSE: u64 = 10;
 const UPKEEP: u64 = 11;
 const NOBLE_REST: u64 = 12;
+const RECRUIT_PRESENCE: u64 = 13;
+
+static LIVE_RECRUITS: AtomicUsize = AtomicUsize::new(0);
+
+pub(crate) fn has_live_recruits() -> bool {
+    LIVE_RECRUITS.load(Ordering::Acquire) > 0
+}
+
+struct RecruitPresence;
+
+impl Default for RecruitPresence {
+    fn default() -> Self {
+        LIVE_RECRUITS.fetch_add(1, Ordering::Release);
+        Self
+    }
+}
+
+impl Drop for RecruitPresence {
+    fn drop(&mut self) {
+        LIVE_RECRUITS.fetch_sub(1, Ordering::Release);
+    }
+}
+
+impl StatefulGoal for RecruitPresence {
+    fn can_start(&mut self, _world: World<'_>, _mob: Entity<'_>) -> bool {
+        false
+    }
+}
 
 // RecruitWanderGoal restricts ground wandering to 20 blocks from goal start.
 const PATROL_DISTANCE: f64 = 20.0;
@@ -358,6 +389,17 @@ pub fn register(ai: MobAi, reg: &mut Registry<'_>, kind: &str) -> Result<(), Reg
                 key,
                 priority,
                 controls,
+            },
+        )?;
+    }
+    if let Ok(stateful) = mob_ai::require_stateful_goals() {
+        stateful.add::<RecruitPresence>(
+            reg,
+            &Goal {
+                kind,
+                key: RECRUIT_PRESENCE,
+                priority: 9,
+                controls: goal_control::REDUCED_TICK,
             },
         )?;
     }

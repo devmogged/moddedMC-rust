@@ -227,6 +227,7 @@ pub enum WorldExtension {
     RingBell,
     EntityTicking,
     StateLightEmission,
+    FindTaggedBlock,
 }
 
 /// The result of checking an already loaded column for a nearby landing.
@@ -476,6 +477,10 @@ impl WorldExtension {
             Self::StateLightEmission => (
                 std::mem::offset_of!(abi::BlockWorldV1, state_light_emission),
                 "moddedmc:block_world.state_light_emission",
+            ),
+            Self::FindTaggedBlock => (
+                std::mem::offset_of!(abi::BlockWorldV1, find_tagged_block),
+                "moddedmc:block_world.find_tagged_block",
             ),
             Self::EntityTicking => (
                 std::mem::offset_of!(abi::BlockWorldV1, entity_ticking),
@@ -3611,6 +3616,40 @@ impl World<'_> {
             .upto(std::mem::offset_of!(abi::BlockWorldV1, entity_ticking))?;
         // SAFETY: the field is size-checked and the world is borrowed for this call.
         Some(unsafe { ((&raw const (*table).entity_ticking).read())(self.raw, pos) })
+    }
+
+    /// Palette-accelerated ring search for the first loaded block matching `tag` in
+    /// `(radius 0..=max_radius, height_offsets, dx, dz)` order (`dx.abs().max(dz.abs()) == radius`).
+    /// Returns `None` if the host lacks the query or the tag/arguments are invalid,
+    /// `Some(None)` if no loaded block in range matches, or `Some(Some(pos))` on match.
+    pub fn find_tagged_block(
+        self,
+        origin: Pos,
+        max_radius: i32,
+        height_offsets: &[i32],
+        tag: &str,
+    ) -> Option<Option<Pos>> {
+        let table = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, find_tagged_block))?;
+        let mut found = Pos { x: 0, y: 0, z: 0 };
+        // SAFETY: the field is size-checked and the borrowed slices and output live for the call.
+        let status = unsafe {
+            ((&raw const (*table).find_tagged_block).read())(
+                self.raw,
+                origin,
+                max_radius,
+                height_offsets.as_ptr(),
+                height_offsets.len(),
+                s(tag),
+                &raw mut found,
+            )
+        };
+        match status {
+            1 => Some(Some(found)),
+            0 => Some(None),
+            _ => None,
+        }
     }
 
     pub fn id(self) -> usize {

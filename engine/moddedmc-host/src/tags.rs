@@ -5,15 +5,15 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use arc_swap::ArcSwapOption;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use moddedmc_api::abi::{self, Sink, Str};
 use pumpkin_core::data::datapack::DatapackManager;
-use pumpkin_data::BlockId;
 use pumpkin_data::tag::{
     RegistryKey, get_block_tag_definition, get_item_tag_definition, get_latest_map,
     get_tag_references, get_tag_values,
 };
+use pumpkin_data::{Block, BlockId};
 
 use crate::native::SERVER;
 
@@ -45,6 +45,7 @@ struct TagCache {
     generation: u64,
     resolved: TagMap,
     memberships: TagMap,
+    block_ids: FxHashMap<String, Option<Arc<FxHashSet<BlockId>>>>,
 }
 
 struct LockFreeTagCache {
@@ -143,6 +144,7 @@ fn cached_tag_lookup(
                 generation: started,
                 resolved: FxHashMap::default(),
                 memberships: FxHashMap::default(),
+                block_ids: FxHashMap::default(),
             },
         };
         let value = kind
@@ -314,6 +316,80 @@ fn resolve_cached_with_manager(
         Arc::make_mut(&mut result).retain(|id| known_effect(id));
     }
     Some(result)
+}
+
+/// Resolves a block tag to its set of live `BlockId`s (vanilla and registered custom blocks),
+/// cached in the lock-free tag snapshot and invalidated on datapack reloads.
+pub fn resolve_block_ids(manager: &DatapackManager, tag: &str) -> Option<Arc<FxHashSet<BlockId>>> {
+    let tag = full_id_cow(tag.strip_prefix('#').unwrap_or(tag));
+    let manager_ptr = std::ptr::from_ref(manager) as usize;
+    for _ in 0..2 {
+        let started = manager.generation();
+        if started != 0 {
+            let guard = TAG_CACHE.snapshot.load();
+            if let Some(cached) = guard
+                .as_deref()
+                .filter(|c| c.manager_ptr == manager_ptr && c.generation == started)
+                .and_then(|c| c.block_ids.get(tag.as_ref()))
+                .cloned()
+            {
+                if manager.generation() == started {
+                    return cached;
+                }
+                continue;
+            }
+        }
+        let computed = resolve_cached_with_manager(manager, "block", tag.as_ref()).map(|names| {
+            let mut ids = FxHashSet::default();
+            ids.reserve(names.len());
+            for name in names.iter() {
+                let lookup = name.strip_prefix("minecraft:").unwrap_or(name);
+                if let Some(block) = Block::from_name(lookup) {
+                    ids.insert(block.id);
+                }
+            }
+            Arc::new(ids)
+        });
+        if started == 0 {
+            if manager.generation() == 0 {
+                return computed;
+            }
+            continue;
+        }
+        let _write_guard = TAG_CACHE
+            .write_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if manager.generation() != started {
+            continue;
+        }
+        let existing = TAG_CACHE.snapshot.load_full();
+        let mut next = match existing.as_deref() {
+            Some(current)
+                if current.manager_ptr == manager_ptr && current.generation == started =>
+            {
+                if let Some(cached) = current.block_ids.get(tag.as_ref()) {
+                    return cached.clone();
+                }
+                current.clone()
+            }
+            _ => TagCache {
+                manager_ptr,
+                generation: started,
+                resolved: FxHashMap::default(),
+                memberships: FxHashMap::default(),
+                block_ids: FxHashMap::default(),
+            },
+        };
+        let value = next
+            .block_ids
+            .entry(tag.into_owned())
+            .or_insert(computed)
+            .clone();
+        TAG_CACHE.snapshot.store(Some(Arc::new(next)));
+        return value;
+    }
+    None
 }
 
 unsafe extern "C" fn values(registry: Str, tag: Str, out: Sink) -> bool {

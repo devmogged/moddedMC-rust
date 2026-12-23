@@ -2546,6 +2546,11 @@ pub struct BlockWorldV1 {
     /// Light emitted by the registered logical block state, before any propagation.
     /// Returns 0..=15, or -1 for an invalid or unavailable state id.
     pub state_light_emission: unsafe extern "C" fn(u32) -> i32,
+    /// Palette-accelerated ring search for the first loaded block matching `tag` in
+    /// `(radius 0..=max_radius, height_offsets, dx, dz)` order (`dx.abs().max(dz.abs()) == radius`).
+    /// Returns 1 and writes `*out` if found, 0 if none matches, -1 on invalid input or unknown tag.
+    pub find_tagged_block:
+        unsafe extern "C" fn(WorldRef, Pos, i32, *const i32, usize, Str, *mut Pos) -> i32,
 }
 
 #[test]

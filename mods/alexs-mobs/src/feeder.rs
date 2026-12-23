@@ -23,8 +23,174 @@ pub const SIP: u64 = 13;
 pub const COOLDOWNS: u64 = 14;
 pub const POLLINATE: u64 = 15;
 const POLLINATES: &str = "alexsmobs:hummingbird_pollinates";
+const POLLINATE_HEIGHTS: [i32; 17] = [-8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8];
 type Feeders = HashMap<&'static str, HashSet<Pos>>;
 static FULL: LazyLock<Mutex<Feeders>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static POLLINATABLE_CACHE: LazyLock<Mutex<HashMap<u32, bool>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Copy, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
+struct BirdState {
+    #[serde(rename = "HLPX", skip_serializing_if = "Option::is_none")]
+    hlpx: Option<i32>,
+    #[serde(rename = "HLPY", skip_serializing_if = "Option::is_none")]
+    hlpy: Option<i32>,
+    #[serde(rename = "HLPZ", skip_serializing_if = "Option::is_none")]
+    hlpz: Option<i32>,
+    #[serde(rename = "LocalX", skip_serializing_if = "Option::is_none")]
+    local_x: Option<i32>,
+    #[serde(rename = "LocalY", skip_serializing_if = "Option::is_none")]
+    local_y: Option<i32>,
+    #[serde(rename = "LocalZ", skip_serializing_if = "Option::is_none")]
+    local_z: Option<i32>,
+    #[serde(rename = "FlowerX", skip_serializing_if = "Option::is_none")]
+    flower_x: Option<i32>,
+    #[serde(rename = "FlowerY", skip_serializing_if = "Option::is_none")]
+    flower_y: Option<i32>,
+    #[serde(rename = "FlowerZ", skip_serializing_if = "Option::is_none")]
+    flower_z: Option<i32>,
+    #[serde(rename = "SearchX", skip_serializing_if = "Option::is_none")]
+    search_x: Option<i32>,
+    #[serde(rename = "SearchY", skip_serializing_if = "Option::is_none")]
+    search_y: Option<i32>,
+    #[serde(rename = "SearchZ", skip_serializing_if = "Option::is_none")]
+    search_z: Option<i32>,
+    #[serde(rename = "FlowerSearch", skip_serializing_if = "Option::is_none")]
+    flower_search: Option<i32>,
+    #[serde(rename = "FlowerIdle", skip_serializing_if = "Option::is_none")]
+    flower_idle: Option<i32>,
+    #[serde(rename = "FlowerTravel", skip_serializing_if = "Option::is_none")]
+    flower_travel: Option<i32>,
+    #[serde(rename = "CropsPollinated", skip_serializing_if = "Option::is_none")]
+    crops_pollinated: Option<i32>,
+    #[serde(rename = "PollinateCooldown", skip_serializing_if = "Option::is_none")]
+    pollinate_cooldown: Option<i32>,
+    #[serde(rename = "SipCooldown", skip_serializing_if = "Option::is_none")]
+    sip_cooldown: Option<i32>,
+    #[serde(rename = "RunCooldown", skip_serializing_if = "Option::is_none")]
+    run_cooldown: Option<i32>,
+    #[serde(rename = "LoopSoundTick", skip_serializing_if = "Option::is_none")]
+    loop_sound_tick: Option<i32>,
+    #[serde(rename = "IdleAtFlowerTime", skip_serializing_if = "Option::is_none")]
+    idle_at_flower_time: Option<i32>,
+}
+
+const BIRD_CACHE_SHARDS: usize = 16;
+const BIRD_CACHE_CAP: usize = 256;
+static BIRD_CACHE: LazyLock<[Mutex<HashMap<i32, BirdState>>; BIRD_CACHE_SHARDS]> =
+    LazyLock::new(|| std::array::from_fn(|_| Mutex::new(HashMap::new())));
+
+impl BirdState {
+    fn memory(self) -> Option<Pos> {
+        Some(Pos {
+            x: self.hlpx?,
+            y: self.hlpy?,
+            z: self.hlpz?,
+        })
+    }
+
+    fn set_memory(&mut self, pos: Pos) {
+        self.hlpx = Some(pos.x);
+        self.hlpy = Some(pos.y);
+        self.hlpz = Some(pos.z);
+    }
+
+    fn local(self) -> Option<Pos> {
+        Some(Pos {
+            x: self.local_x?,
+            y: self.local_y?,
+            z: self.local_z?,
+        })
+    }
+
+    fn set_local(&mut self, pos: Pos) {
+        self.local_x = Some(pos.x);
+        self.local_y = Some(pos.y);
+        self.local_z = Some(pos.z);
+    }
+
+    fn clear_local(&mut self) {
+        self.local_x = None;
+        self.local_y = None;
+        self.local_z = None;
+        self.idle_at_flower_time = None;
+    }
+
+    fn flower(self) -> Option<Pos> {
+        Some(Pos {
+            x: self.flower_x?,
+            y: self.flower_y?,
+            z: self.flower_z?,
+        })
+    }
+
+    fn set_flower(&mut self, pos: Pos) {
+        self.flower_x = Some(pos.x);
+        self.flower_y = Some(pos.y);
+        self.flower_z = Some(pos.z);
+    }
+
+    fn clear_flower(&mut self) {
+        self.flower_x = None;
+        self.flower_y = None;
+        self.flower_z = None;
+        self.flower_idle = None;
+        self.flower_travel = None;
+    }
+
+    fn search_origin(self) -> Option<Pos> {
+        Some(Pos {
+            x: self.search_x?,
+            y: self.search_y?,
+            z: self.search_z?,
+        })
+    }
+
+    fn set_search_origin(&mut self, pos: Pos) {
+        self.search_x = Some(pos.x);
+        self.search_y = Some(pos.y);
+        self.search_z = Some(pos.z);
+    }
+
+    fn load(mob: Entity<'_>) -> Self {
+        let id = mob.id();
+        if id != 0
+            && let Ok(shard) = BIRD_CACHE[(id as usize) & (BIRD_CACHE_SHARDS - 1)].lock()
+            && let Some(&cached) = shard.get(&id)
+        {
+            return cached;
+        }
+        let state = mob
+            .data(BIRD)
+            .and_then(|b| fastnbt::from_bytes::<Self>(&b).ok())
+            .unwrap_or_default();
+        if id != 0
+            && let Ok(mut shard) = BIRD_CACHE[(id as usize) & (BIRD_CACHE_SHARDS - 1)].lock()
+        {
+            if shard.len() >= BIRD_CACHE_CAP && !shard.contains_key(&id) {
+                shard.clear();
+            }
+            shard.insert(id, state);
+        }
+        state
+    }
+
+    fn save(self, mob: Entity<'_>) -> bool {
+        let ok = fastnbt::to_bytes(&self).is_ok_and(|bytes| mob.set_data(BIRD, &bytes));
+        let id = mob.id();
+        if ok
+            && id != 0
+            && let Ok(mut shard) = BIRD_CACHE[(id as usize) & (BIRD_CACHE_SHARDS - 1)].lock()
+        {
+            if shard.len() >= BIRD_CACHE_CAP && !shard.contains_key(&id) {
+                shard.clear();
+            }
+            shard.insert(id, self);
+        }
+        ok
+    }
+}
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let content = content::require()?;
@@ -246,41 +412,13 @@ fn nearest(world: World<'_>, content: content::Content, position: [f64; 3]) -> O
         })
 }
 
-fn number(state: &super::MobNbt, key: &str) -> i32 {
-    match state.get(key) {
-        Some(Value::Int(n)) => *n,
-        _ => 0,
-    }
-}
-
 fn next_loop_sound(tick: i32) -> (bool, i32) {
     (tick == 0, if tick >= 27 { 0 } else { tick + 1 })
 }
 
-fn position(state: &super::MobNbt, keys: [&str; 3]) -> Option<Pos> {
-    let [
-        Some(Value::Int(x)),
-        Some(Value::Int(y)),
-        Some(Value::Int(z)),
-    ] = keys.map(|key| state.get(key))
-    else {
-        return None;
-    };
-    Some(Pos {
-        x: *x,
-        y: *y,
-        z: *z,
-    })
-}
-
-const MEMORY: [&str; 3] = ["HLPX", "HLPY", "HLPZ"];
 pub(super) fn remembered_feeder(mob: Entity<'_>) -> Option<Pos> {
-    let state = fastnbt::from_bytes::<super::MobNbt>(&mob.data(BIRD)?).ok()?;
-    position(&state, MEMORY)
+    BirdState::load(mob).memory()
 }
-const LOCAL: [&str; 3] = ["LocalX", "LocalY", "LocalZ"];
-const FLOWER: [&str; 3] = ["FlowerX", "FlowerY", "FlowerZ"];
-const SEARCH_ORIGIN: [&str; 3] = ["SearchX", "SearchY", "SearchZ"];
 const SEARCH_BATCH: usize = 256;
 static SEARCH: LazyLock<Vec<[i32; 3]>> = LazyLock::new(|| {
     let mut offsets = Vec::new();
@@ -294,18 +432,6 @@ static SEARCH: LazyLock<Vec<[i32; 3]>> = LazyLock::new(|| {
     offsets.sort_unstable_by_key(|[x, y, z]| x * x + y * y + z * z);
     offsets
 });
-fn remember(state: &mut super::MobNbt, keys: [&str; 3], pos: Pos) {
-    for (key, n) in keys.into_iter().zip([pos.x, pos.y, pos.z]) {
-        state.insert(key.into(), Value::Int(n));
-    }
-}
-
-fn clear_local(state: &mut super::MobNbt) {
-    for key in LOCAL {
-        state.remove(key);
-    }
-    state.remove("IdleAtFlowerTime");
-}
 
 fn flower_center(pos: Pos) -> [f64; 3] {
     [
@@ -316,12 +442,22 @@ fn flower_center(pos: Pos) -> [f64; 3] {
 }
 
 fn pollinatable(content: content::Content, id: u32) -> bool {
-    id != moddedmc_api::abi::UNLOADED_STATE
-        && content.describe_state(id).is_some_and(|s| {
-            tags::require().is_ok_and(|tags| {
-                tags.contains("block", POLLINATES, s.split('[').next().unwrap_or(&s))
-            })
-        })
+    if id == moddedmc_api::abi::UNLOADED_STATE {
+        return false;
+    }
+    if let Ok(cache) = POLLINATABLE_CACHE.lock()
+        && let Some(&hit) = cache.get(&id)
+    {
+        return hit;
+    }
+    let result = content.describe_state(id).is_some_and(|s| {
+        tags::require()
+            .is_ok_and(|tags| tags.contains("block", POLLINATES, s.split('[').next().unwrap_or(&s)))
+    });
+    if let Ok(mut cache) = POLLINATABLE_CACHE.lock() {
+        cache.insert(id, result);
+    }
+    result
 }
 
 fn visible(world: World<'_>, mob: Entity<'_>, mut from: [f64; 3], pos: Pos) -> bool {
@@ -336,56 +472,66 @@ fn search_flower(
     content: content::Content,
     mob: Entity<'_>,
     view: [f64; 3],
-    state: &mut super::MobNbt,
+    state: &mut BirdState,
 ) -> Option<Pos> {
     let here = Pos {
         x: view[0].floor() as i32,
         y: view[1].floor() as i32,
         z: view[2].floor() as i32,
     };
-    let origin = position(state, SEARCH_ORIGIN)
+    let origin = state
+        .search_origin()
         .filter(|p| distance_squared(flower_center(*p), view) <= 9.)
         .unwrap_or(here);
-    let mut start = number(state, "FlowerSearch").max(0) as usize;
-    if position(state, SEARCH_ORIGIN) != Some(origin) || start >= SEARCH.len() {
+    let mut start = state.flower_search.unwrap_or(0).max(0) as usize;
+    if state.search_origin() != Some(origin) || start >= SEARCH.len() {
         start = 0;
     }
-    remember(state, SEARCH_ORIGIN, origin);
+    if start == 0
+        && let Some(None) = world.find_tagged_block(origin, 32, &POLLINATE_HEIGHTS, POLLINATES)
+    {
+        return None;
+    }
+    state.set_search_origin(origin);
     let end = (start + SEARCH_BATCH).min(SEARCH.len());
-    let positions: Vec<_> = SEARCH[start..end]
-        .iter()
-        .map(|[x, y, z]| Pos {
+    let slice = &SEARCH[start..end];
+    let len = slice.len();
+    let mut positions = [Pos { x: 0, y: 0, z: 0 }; SEARCH_BATCH];
+    for (slot, [x, y, z]) in positions[..len].iter_mut().zip(slice) {
+        *slot = Pos {
             x: origin.x.saturating_add(*x),
             y: origin.y.saturating_add(*y),
             z: origin.z.saturating_add(*z),
-        })
-        .collect();
-    let mut states = vec![0; positions.len()];
-    state.insert("FlowerSearch".into(), Value::Int(end as i32));
-    if !world.read(&positions, &mut states) {
+        };
+    }
+    let mut states = [0u32; SEARCH_BATCH];
+    state.flower_search = Some(end as i32);
+    if !world.read(&positions[..len], &mut states[..len]) {
         return None;
     }
-    let mut cache = HashMap::new();
-    positions.into_iter().zip(states).find_map(|(pos, id)| {
-        if *cache.entry(id).or_insert_with(|| pollinatable(content, id))
-            && visible(world, mob, view, pos)
-        {
-            state.remove("FlowerSearch");
-            Some(pos)
+    let mut last_id = moddedmc_api::abi::UNLOADED_STATE;
+    let mut last_ok = false;
+    for (&pos, &id) in positions[..len].iter().zip(&states[..len]) {
+        let ok = if id == last_id {
+            last_ok
         } else {
-            None
+            last_id = id;
+            last_ok = pollinatable(content, id);
+            last_ok
+        };
+        if ok && visible(world, mob, view, pos) {
+            state.flower_search = None;
+            return Some(pos);
         }
-    })
+    }
+    None
 }
 
-fn pollination_count(state: &mut super::MobNbt) -> bool {
-    let crops = number(state, "CropsPollinated").saturating_add(1);
+fn pollination_count(state: &mut BirdState) -> bool {
+    let crops = state.crops_pollinated.unwrap_or(0).saturating_add(1);
     let grow = crops > 3;
-    state.insert(
-        "CropsPollinated".into(),
-        Value::Int(if grow { 0 } else { crops }),
-    );
-    state.insert("PollinateCooldown".into(), Value::Int(200));
+    state.crops_pollinated = Some(if grow { 0 } else { crops });
+    state.pollinate_cooldown = Some(200);
     grow
 }
 
@@ -395,12 +541,12 @@ fn pollination(
     ai: mob_ai::MobAi,
     mob: Entity<'_>,
     view: [f64; 3],
-    state: &mut super::MobNbt,
+    state: &mut BirdState,
     phase: u32,
 ) -> bool {
-    let ready = number(state, "PollinateCooldown") <= 0
+    let ready = state.pollinate_cooldown.unwrap_or(0) <= 0
         && moddedmc_api::mobs::require().is_ok_and(|mobs| mobs.age(mob).unwrap_or(0) >= 0);
-    let target = position(state, FLOWER);
+    let target = state.flower();
     let valid = |pos| {
         let mut block = [0];
         (world.read(&[pos], &mut block)
@@ -411,21 +557,19 @@ fn pollination(
     match phase {
         goal_phase::CAN_START if ready => {
             if let Some(pos) = search_flower(world, content, mob, view, state) {
-                remember(state, FLOWER, pos);
-                state.insert("FlowerIdle".into(), Value::Int(0));
-                state.insert("FlowerTravel".into(), Value::Int(0));
+                state.set_flower(pos);
+                state.flower_idle = Some(0);
+                state.flower_travel = Some(0);
                 return true;
             }
         }
         goal_phase::CONTINUE => {
             return ready
-                && number(state, "FlowerTravel") < 1200
+                && state.flower_travel.unwrap_or(0) < 1200
                 && target.and_then(valid).is_some();
         }
         goal_phase::STOP => {
-            for key in FLOWER.into_iter().chain(["FlowerIdle", "FlowerTravel"]) {
-                state.remove(key);
-            }
+            state.clear_flower();
         }
         goal_phase::TICK if ready => {
             if let Some(pos) = target
@@ -438,7 +582,7 @@ fn pollination(
                     && (view[1] - f64::from(pos.y)).abs() <= 2.;
                 if close {
                     ai.look_at(mob, center);
-                    let idle = number(state, "FlowerIdle");
+                    let idle = state.flower_idle.unwrap_or(0);
                     if idle >= 20 {
                         if let Ok(effects) = moddedmc_api::effects::require() {
                             effects.particles(
@@ -467,7 +611,7 @@ fn pollination(
                             world.bonemeal(pos, id);
                         }
                     } else {
-                        state.insert("FlowerIdle".into(), Value::Int(idle + 1));
+                        state.flower_idle = Some(idle + 1);
                     }
                 } else {
                     let speed = if distance_squared(view, center) >= 3. {
@@ -476,10 +620,7 @@ fn pollination(
                         1.
                     };
                     ai.move_control_target(mob, [center[0], center[1] + 0.5, center[2]], speed);
-                    state.insert(
-                        "FlowerTravel".into(),
-                        Value::Int(number(state, "FlowerTravel").saturating_add(1)),
-                    );
+                    state.flower_travel = Some(state.flower_travel.unwrap_or(0).saturating_add(1));
                 }
             }
         }
@@ -493,24 +634,25 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     else {
         return false;
     };
-    let mut state = mob
-        .data(BIRD)
-        .and_then(|b| fastnbt::from_bytes::<super::MobNbt>(&b).ok())
-        .unwrap_or_default();
-    let old = state.clone();
-    let ready = number(&state, "SipCooldown") <= 0;
+    let mut state = BirdState::load(mob);
+    let old = state;
+    let ready = state.sip_cooldown.unwrap_or(0) <= 0;
     let result = if key == COOLDOWNS {
         if phase == goal_phase::TICK {
-            let (play, next) = next_loop_sound(number(&state, "LoopSoundTick"));
+            let (play, next) = next_loop_sound(state.loop_sound_tick.unwrap_or(0));
             if play {
                 super::desert::mob_sound(world, mob, "alexsmobs:hummingbird_loop", 0.33);
             }
-            state.insert("LoopSoundTick".into(), Value::Int(next));
-            for key in ["SipCooldown", "PollinateCooldown"] {
-                let n = number(&state, key);
-                if n > 0 {
-                    state.insert(key.into(), Value::Int(n - 1));
-                }
+            state.loop_sound_tick = Some(next);
+            if let Some(n) = state.sip_cooldown
+                && n > 0
+            {
+                state.sip_cooldown = Some(n - 1);
+            }
+            if let Some(n) = state.pollinate_cooldown
+                && n > 0
+            {
+                state.pollinate_cooldown = Some(n - 1);
             }
         }
         matches!(phase, goal_phase::CAN_START | goal_phase::CONTINUE)
@@ -519,38 +661,35 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
     } else {
         match phase {
             goal_phase::CAN_START if ready => {
-                let delay = number(&state, "RunCooldown");
+                let delay = state.run_cooldown.unwrap_or(0);
                 if delay > 0 {
                     // The release resets the delay on a failed canUse, even while counting it down.
-                    state.insert(
-                        "RunCooldown".into(),
-                        Value::Int(400 + super::random(600) as i32),
-                    );
+                    state.run_cooldown = Some(400 + super::random(600) as i32);
                     false
-                } else if let Some(pos) = position(&state, MEMORY)
+                } else if let Some(pos) = state
+                    .memory()
                     .filter(|p| full_at(world, content, *p).is_some())
                     .or_else(|| nearest(world, content, view.position))
                 {
-                    remember(&mut state, LOCAL, pos);
+                    state.set_local(pos);
                     true
                 } else {
-                    state.insert(
-                        "RunCooldown".into(),
-                        Value::Int(400 + super::random(600) as i32),
-                    );
+                    state.run_cooldown = Some(400 + super::random(600) as i32);
                     false
                 }
             }
             goal_phase::CONTINUE => {
                 ready
-                    && position(&state, LOCAL).is_some_and(|p| full_at(world, content, p).is_some())
+                    && state
+                        .local()
+                        .is_some_and(|p| full_at(world, content, p).is_some())
             }
             goal_phase::STOP => {
-                clear_local(&mut state);
+                state.clear_local();
                 false
             }
             goal_phase::TICK => {
-                if let Some(pos) = position(&state, LOCAL)
+                if let Some(pos) = state.local()
                     && let Some((id, feeder)) = full_at(world, content, pos)
                 {
                     let center = [
@@ -571,11 +710,11 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                     ai.move_control_target(mob, target, 1.);
                     if above && distance_squared(view.position, center) < 2.5 * 2.5 {
                         ai.look_at(mob, center);
-                        remember(&mut state, MEMORY, pos);
-                        let idle = number(&state, "IdleAtFlowerTime") + 1;
-                        state.insert("IdleAtFlowerTime".into(), Value::Int(idle));
+                        state.set_memory(pos);
+                        let idle = state.idle_at_flower_time.unwrap_or(0) + 1;
+                        state.idle_at_flower_time = Some(idle);
                         if idle > 55 {
-                            let crops = number(&state, "CropsPollinated");
+                            let crops = state.crops_pollinated.unwrap_or(0);
                             if crops > 2
                                 && super::random(25) == 0
                                 && let Some(empty) = (Feeder {
@@ -586,23 +725,12 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
                             {
                                 world.compare_state(pos, id, empty);
                             }
-                            state.insert(
-                                "CropsPollinated".into(),
-                                Value::Int(crops.saturating_add(1)),
-                            );
-                            state.insert(
-                                "SipCooldown".into(),
-                                Value::Int(120 + super::random(1200) as i32),
-                            );
-                            state.insert(
-                                "PollinateCooldown".into(),
-                                Value::Int((number(&old, "PollinateCooldown") / 3).max(0)),
-                            );
-                            state.insert(
-                                "RunCooldown".into(),
-                                Value::Int(400 + super::random(600) as i32),
-                            );
-                            clear_local(&mut state);
+                            state.crops_pollinated = Some(crops.saturating_add(1));
+                            state.sip_cooldown = Some(120 + super::random(1200) as i32);
+                            state.pollinate_cooldown =
+                                Some((old.pollinate_cooldown.unwrap_or(0) / 3).max(0));
+                            state.run_cooldown = Some(400 + super::random(600) as i32);
+                            state.clear_local();
                         }
                     }
                 }
@@ -611,7 +739,7 @@ pub fn goal(key: u64, phase: u32, world: World<'_>, mob: Entity<'_>) -> bool {
             _ => false,
         }
     };
-    if state != old && !fastnbt::to_bytes(&state).is_ok_and(|bytes| mob.set_data(BIRD, &bytes)) {
+    if state != old && !state.save(mob) {
         return false;
     }
     result
@@ -750,4 +878,56 @@ fn use_feeder(click: &mut UseBlock<'_>) -> BlockUseResult {
         click.stack.shrink(1);
     }
     BlockUseResult::Success
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bird_state_nbt_roundtrip_matches_legacy_keys() {
+        let legacy = super::super::MobNbt::from([
+            ("HLPX".into(), Value::Int(12)),
+            ("HLPY".into(), Value::Int(64)),
+            ("HLPZ".into(), Value::Int(-30)),
+            ("LocalX".into(), Value::Int(1)),
+            ("LocalY".into(), Value::Int(2)),
+            ("LocalZ".into(), Value::Int(3)),
+            ("FlowerX".into(), Value::Int(4)),
+            ("FlowerY".into(), Value::Int(5)),
+            ("FlowerZ".into(), Value::Int(6)),
+            ("SearchX".into(), Value::Int(7)),
+            ("SearchY".into(), Value::Int(8)),
+            ("SearchZ".into(), Value::Int(9)),
+            ("FlowerSearch".into(), Value::Int(512)),
+            ("FlowerIdle".into(), Value::Int(11)),
+            ("FlowerTravel".into(), Value::Int(22)),
+            ("CropsPollinated".into(), Value::Int(3)),
+            ("PollinateCooldown".into(), Value::Int(150)),
+            ("SipCooldown".into(), Value::Int(40)),
+            ("RunCooldown".into(), Value::Int(500)),
+            ("LoopSoundTick".into(), Value::Int(19)),
+            ("IdleAtFlowerTime".into(), Value::Int(33)),
+        ]);
+        let bytes = fastnbt::to_bytes(&legacy).expect("legacy encode");
+        let decoded: BirdState = fastnbt::from_bytes(&bytes).expect("typed decode");
+        assert_eq!(
+            decoded.memory(),
+            Some(Pos {
+                x: 12,
+                y: 64,
+                z: -30
+            })
+        );
+        assert_eq!(decoded.local(), Some(Pos { x: 1, y: 2, z: 3 }));
+        assert_eq!(decoded.flower(), Some(Pos { x: 4, y: 5, z: 6 }));
+        assert_eq!(decoded.search_origin(), Some(Pos { x: 7, y: 8, z: 9 }));
+        assert_eq!(decoded.flower_search, Some(512));
+        assert_eq!(decoded.loop_sound_tick, Some(19));
+
+        let reencoded = fastnbt::to_bytes(&decoded).expect("typed encode");
+        let roundtripped: super::super::MobNbt =
+            fastnbt::from_bytes(&reencoded).expect("legacy decode");
+        assert_eq!(roundtripped, legacy);
+    }
 }

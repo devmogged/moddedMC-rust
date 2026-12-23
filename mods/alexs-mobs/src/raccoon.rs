@@ -11,11 +11,21 @@ use moddedmc_api::{
     interaction::{UseMob, UseResult},
     mob_ai, mobs, stacks,
 };
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+};
 
 const MERCHANT_RAID: &str = "alexsmobs:raccoon_merchant_raid";
 const COMMAND: &str = "alexsmobs:raccoon_command";
 const PICKUP_COOLDOWN: &str = "alexsmobs:raccoon_pickup_until";
 const CARPET: &str = "alexsmobs:raccoon_carpet";
+static RAIDABLE_CACHE: LazyLock<Mutex<HashMap<u32, bool>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+thread_local! {
+    static CHEST_BUFS: RefCell<(Vec<Pos>, Vec<u32>)> = const { RefCell::new((Vec::new(), Vec::new())) };
+}
 
 fn command(mob: Entity<'_>) -> u8 {
     mob.opaque_data(COMMAND)
@@ -384,18 +394,33 @@ fn find_water(world: World<'_>, at: Pos) -> Option<Pos> {
     }
     result
 }
+fn is_raidable_state(api: content::Content, state: u32) -> bool {
+    if state == content::UNLOADED_STATE {
+        return false;
+    }
+    if let Ok(cache) = RAIDABLE_CACHE.lock()
+        && let Some(&hit) = cache.get(&state)
+    {
+        return hit;
+    }
+    let result = api.describe_state(state).is_some_and(|s| {
+        matches!(
+            s.split('[').next().unwrap_or(&s),
+            "minecraft:chest" | "minecraft:trapped_chest" | "minecraft:barrel"
+        )
+    });
+    if let Ok(mut cache) = RAIDABLE_CACHE.lock() {
+        cache.insert(state, result);
+    }
+    result
+}
+
 fn raidable(world: World<'_>, p: Pos) -> bool {
     let Ok(api) = content::require() else {
         return false;
     };
     let mut state = [0];
-    world.read(&[p], &mut state)
-        && api.describe_state(state[0]).is_some_and(|s| {
-            matches!(
-                s.split('[').next().unwrap_or(&s),
-                "minecraft:chest" | "minecraft:trapped_chest" | "minecraft:barrel"
-            )
-        })
+    world.read(&[p], &mut state) && is_raidable_state(api, state[0])
 }
 fn chest_food(world: World<'_>, p: Pos) -> Option<(containers::Container<'_>, u32)> {
     if !raidable(world, p) {
@@ -415,42 +440,50 @@ fn chest_food(world: World<'_>, p: Pos) -> Option<(containers::Container<'_>, u3
     Some((c, i))
 }
 fn find_chest(world: World<'_>, at: Pos) -> Option<Pos> {
-    // Batch the source's horizontal search; inspect only candidate containers.
-    let points: Vec<_> = (-16..=16)
-        .flat_map(|dx| {
-            (-16..=16).flat_map(move |dz| {
-                [-1, 0, 1].into_iter().map(move |dy| Pos {
-                    x: at.x + dx,
-                    y: at.y + dy,
-                    z: at.z + dz,
-                })
-            })
-        })
-        .collect();
     let Ok(api) = content::require() else {
         return None;
     };
-    let mut states = vec![0; points.len()];
-    if !world.read(&points, &mut states) {
-        return None;
-    }
-    points
-        .into_iter()
-        .zip(states)
-        .filter(|(_, state)| {
-            api.describe_state(*state).is_some_and(|s| {
-                matches!(
-                    s.split('[').next().unwrap_or(&s),
-                    "minecraft:chest" | "minecraft:trapped_chest" | "minecraft:barrel"
-                )
-            })
-        })
-        .map(|(p, _)| p)
-        .filter(|&p| chest_food(world, p).is_some())
-        .min_by(|a, b| {
-            items::distance(center(at), center(*a))
-                .total_cmp(&items::distance(center(at), center(*b)))
-        })
+    // Batch the source's horizontal search; inspect only candidate containers.
+    CHEST_BUFS.with(|bufs| {
+        let mut bufs = bufs.borrow_mut();
+        let (points, states) = &mut *bufs;
+        points.clear();
+        for dx in -16..=16 {
+            for dz in -16..=16 {
+                for dy in [-1, 0, 1] {
+                    points.push(Pos {
+                        x: at.x + dx,
+                        y: at.y + dy,
+                        z: at.z + dz,
+                    });
+                }
+            }
+        }
+        states.resize(points.len(), 0);
+        if !world.read(points, states) {
+            return None;
+        }
+        let mut last_state = content::UNLOADED_STATE;
+        let mut last_ok = false;
+        let origin = center(at);
+        let mut best: Option<(Pos, f64)> = None;
+        for (&p, &state) in points.iter().zip(states.iter()) {
+            let ok = if state == last_state {
+                last_ok
+            } else {
+                last_state = state;
+                last_ok = is_raidable_state(api, state);
+                last_ok
+            };
+            if ok && chest_food(world, p).is_some() {
+                let d = items::distance(origin, center(p));
+                if best.is_none_or(|(_, best_d)| d < best_d) {
+                    best = Some((p, d));
+                }
+            }
+        }
+        best.map(|(p, _)| p)
+    })
 }
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
     let (Ok(mobs), Ok(ai), Some(view)) = (mobs::require(), mob_ai::require(), mob.view()) else {
@@ -668,12 +701,28 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>) {
         {
             s.rest = 200 + random(200) as i32;
             s.perch = find_chest(world, at);
-        } else if let Some((_, p)) = items::nearest(world, mob, 32., |e| {
-            e.registry_id() == "minecraft:player"
-                && !matches!(mobs.game_mode(e), Some(3))
-                && [e.player_selected_slot().unwrap_or(0), 40]
-                    .into_iter()
-                    .any(|i| e.player_inventory_stack(i).is_some_and(|b| food(&b)))
+        } else if let Some(p) = entities::require().ok().and_then(|es| {
+            es.players(world)
+                .into_iter()
+                .filter(|&id| id != mob.id())
+                .filter_map(|id| {
+                    es.with_entity(world, id, |e| {
+                        let pos = e.view()?.position;
+                        let dist = items::distance(view.position, pos);
+                        if dist > 32.
+                            || matches!(mobs.game_mode(e), Some(3))
+                            || ![e.player_selected_slot().unwrap_or(0), 40]
+                                .into_iter()
+                                .any(|i| e.player_inventory_stack(i).is_some_and(|b| food(&b)))
+                        {
+                            return None;
+                        }
+                        Some((pos, dist))
+                    })
+                    .flatten()
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(pos, _)| pos)
         }) {
             ai.look_at(mob, p);
             if items::distance(view.position, p).powi(2) < 12. {

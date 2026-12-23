@@ -96,7 +96,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
                     GunMob::Pillager => 3,
                     GunMob::Skeleton => 4,
                 },
-                controls: goal_control::MOVE | goal_control::LOOK,
+                controls: goal_control::MOVE | goal_control::LOOK | goal_control::CHECK_DORMANT,
             },
         )?;
     }
@@ -148,6 +148,20 @@ struct HeldGun {
 }
 
 impl HeldGun {
+    fn has_gun_item(equipment: Equipment, mob: Entity<'_>) -> bool {
+        for hand in [true, false] {
+            let Some(id) = equipment.living_held_item(mob, hand) else {
+                continue;
+            };
+            let Some(entry) = gun(&id) else { continue };
+            if !hand && entry.4 {
+                return false;
+            }
+            return true;
+        }
+        false
+    }
+
     fn read(equipment: Equipment, mob: Entity<'_>) -> Option<Self> {
         for (hand, slot) in [(true, Slot::MainHand), (false, Slot::OffHand)] {
             let Some(id) = equipment.living_held_item(mob, hand) else {
@@ -205,6 +219,9 @@ fn rifle_state(saved: &Value) -> Option<ReloadState> {
 
 fn run(phase: u32, key: u64, world: World<'_>, mob: Entity<'_>) -> bool {
     let Some(host) = HOST.get() else { return false };
+    if phase == goal_phase::IS_DORMANT {
+        return !HeldGun::has_gun_item(host.equipment, mob);
+    }
     let id = mob.id();
     let species = if key == 0 {
         GunMob::Pillager
