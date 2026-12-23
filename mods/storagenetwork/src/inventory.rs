@@ -196,6 +196,27 @@ pub(crate) fn deliver_entry(
     entry: &Entry<'_>,
     wanted: u32,
 ) -> u32 {
+    deliver_entry_scoped(api, world, player, entry, wanted, false)
+}
+
+pub(crate) fn deliver_terminal_entry(
+    api: crate::Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    entry: &Entry<'_>,
+    wanted: u32,
+) -> u32 {
+    deliver_entry_scoped(api, world, player, entry, wanted, true)
+}
+
+fn deliver_entry_scoped(
+    api: crate::Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    entry: &Entry<'_>,
+    wanted: u32,
+    serial: bool,
+) -> u32 {
     with_storage(world, entry.dimension, |source| {
         if entry.endpoint.is_cradle() {
             let edit = cradle::plan(source, entry.endpoint.target, &entry.item, wanted, false)?;
@@ -210,8 +231,11 @@ pub(crate) fn deliver_entry(
                 .then_some(edit.moved);
         }
         if let Some(before) = source.entity_snapshot(entry.endpoint.target) {
-            let live = crate::live(api, source);
-            let (edit, paid) = registered::take(&live, entry, before, wanted)?;
+            let (edit, paid) = if serial && entry.dimension.is_some() {
+                registered::take_snapshot(source, entry, before, u8::try_from(wanted).ok()?)
+            } else {
+                registered::take(&crate::live(api, source), entry, before, wanted)
+            }?;
             return api
                 .linked
                 .content
