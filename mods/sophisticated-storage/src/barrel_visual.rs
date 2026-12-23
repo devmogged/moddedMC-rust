@@ -22,6 +22,18 @@ use crate::{
 
 pub(crate) const MODEL: &str = "sophisticatedstorage:moddedmc/parts/barrel/materials";
 
+// Existing palette layers still work without companion substitution. Every
+// generic fallback region has a distinct vanilla atlas sprite, letting the
+// client substitute just those quads without allocating a block identity.
+const FALLBACK_SPRITES: [&str; 7] = [
+    "minecraft:block/andesite",
+    "minecraft:block/diorite",
+    "minecraft:block/granite",
+    "minecraft:block/tuff",
+    "minecraft:block/calcite",
+    "minecraft:block/polished_andesite",
+    "minecraft:block/polished_diorite",
+];
 type Materials = [Option<usize>; 7];
 
 struct Overlay {
@@ -63,15 +75,33 @@ fn remove(world: World<'_>, position: Pos) {
 fn material_stack(surfaces: Materials) -> Option<Vec<u8>> {
     let strings: Vec<_> = surfaces
         .into_iter()
-        .map(|index| index.map_or("", |i| barrel_material::CUBES[i]))
+        .map(|index| index.and_then(barrel_material::material_name).unwrap_or(""))
         .collect();
+    let mut display_data = Compound::from([(
+        "moddedmc:display_light_exterior".into(),
+        fastnbt::Value::Byte(1),
+    )]);
+    let replacements: Compound = FALLBACK_SPRITES
+        .into_iter()
+        .zip(&strings)
+        .filter(|(_, material)| {
+            !material.is_empty() && !barrel_material::BAKED_MATERIALS.contains(material)
+        })
+        .map(|(from, to)| (from.to_owned(), fastnbt::Value::String((*to).into())))
+        .collect();
+    if !replacements.is_empty() {
+        display_data.insert(
+            "moddedmc:item_sprite_substitutions".into(),
+            fastnbt::Value::Compound(replacements),
+        );
+    }
     fastnbt::to_bytes(&fastnbt::nbt!({
         "id": "minecraft:paper",
         "count": 1i32,
         "components": {
             "minecraft:item_model": MODEL,
             "minecraft:custom_model_data": { "strings": strings },
-            "minecraft:custom_data": { "moddedmc:display_light_exterior": 1i8 }
+            "minecraft:custom_data": display_data
         }
     }))
     .ok()
@@ -85,8 +115,7 @@ pub(crate) fn refresh(world: World<'_>, position: Pos) {
         }
         let data: Compound = fastnbt::from_bytes(&saved.nbt).ok()?;
         let decoded = barrel_material::inflate(filters::compound(&data, MATERIALS)?)?;
-        let surfaces = decoded
-            .map(|id| id.and_then(|id| barrel_material::CUBES.iter().position(|&name| name == id)));
+        let surfaces = decoded.map(|id| id.and_then(barrel_material::material_index));
         Some((saved.state, Direction::read(saved.state)?, surfaces))
     };
     let Some((state, facing, surfaces)) = appearance() else {

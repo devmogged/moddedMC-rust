@@ -1033,6 +1033,24 @@ public final class Testkit implements FabricClientGameTest {
                     throw blocked("UNSUPPORTED", "Item display glint material probe unavailable: " + error);
                 }
             }
+            if (a.has("sprites")) {
+                if (!a.get("sprites").isJsonArray() || a.getAsJsonArray("sprites").size() > 64)
+                    throw new IllegalArgumentException("Expected at most 64 display sprites");
+                var expectedSprites = new TreeSet<String>();
+                for (var sprite : a.getAsJsonArray("sprites")) {
+                    if (!sprite.isJsonPrimitive() || !sprite.getAsJsonPrimitive().isString())
+                        throw new IllegalArgumentException("Expected display sprite identifier");
+                    expectedSprites.add(sprite.getAsString());
+                }
+                try {
+                    var actual = RenderProbes.displaySprites(mc, pos, radius, model);
+                    if (!actual.equals(expectedSprites))
+                        throw fail("ASSERTION", "Expected display sprites " + expectedSprites + "; observed " + actual);
+                    result.add("sprites", Wire.GSON.toJsonTree(actual));
+                } catch (ReflectiveOperationException error) {
+                    throw blocked("UNSUPPORTED", "Item display sprite probe unavailable: " + error);
+                }
+            }
             return result;
         });
     }
