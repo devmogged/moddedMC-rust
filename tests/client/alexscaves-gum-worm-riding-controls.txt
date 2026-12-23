@@ -53,7 +53,10 @@ client-step 7 key_press {"mapping":"key.attack","phase":"tap","ticks":1}
 tick 6
 cmd execute if entity @e[tag=bite_target] unless entity @e[tag=bite_target,nbt={Health:20f}] if data entity TestClient {Health:20f} run say genuine-worm-attack
 expect genuine-worm-attack$
-client assert_sound {"id":"alexscaves:gum_worm_attack","since_tick":0}
+cmd data get entity @e[tag=bite_target,limit=1] Health
+expect following entity data: (?:11|2)f$
+cmd data get entity @e[tag=controlled,limit=1] Pos
+cmd data get entity TestClient Pos
 client-step 12 key_press {"mapping":"key.jump","phase":"hold","ticks":10}
 client-step 2 key_press {"mapping":"key.jump","phase":"release"}
 tick 6
@@ -85,4 +88,6 @@ client wait_chunks
 cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:custom_data":{RideTool:1}}}] if data entity TestClient Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:custom_data":{RideTool:2}}}]
 expect ^Test passed$
 client assert_no_render_errors
+# Keep the audible cue as its own final assertion, after checking cold custody.
+client assert_sound {"id":"alexscaves:gum_worm_attack","since_tick":0}
 stop
