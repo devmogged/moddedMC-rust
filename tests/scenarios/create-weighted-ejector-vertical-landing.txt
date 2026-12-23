@@ -26,6 +26,18 @@ await-cmd 8 \bpowered_vertical_does_not_launch$ && execute if entity @e[type=min
 cmd summon minecraft:pig 2520.49 104.7 2520.12 {Tags:["vertical_rider"],PersistenceRequired:1b}
 await-cmd 8 \bvertical_launches_centered$ && execute if entity @e[type=minecraft:pig,tag=vertical_rider,x=2520.32,y=106,z=2520.38,dx=0,dy=10,dz=0] run say vertical_launches_centered
 await-cmd 8 \bpowered_vertical_still_held$ && execute if entity @e[type=minecraft:pig,tag=vertical_held,x=2520,y=101,z=2530,dx=1,dy=1,dz=1] run say powered_vertical_still_held
+cmd kill @e[type=minecraft:pig,tag=vertical_rider]
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2521.5 101 2524.5
+await-cmd 20 block data: 0$ && data get block 2520 101 2520 WeightedEjector.Target.horizontal
+await-cmd 8 block data: "CHARGED"$ && data get block 2520 101 2520 WeightedEjector.State
+cmd summon minecraft:pig 2520.49 104.7 2520.12 {Tags:["vertical_cold"],PersistenceRequired:1b}
+await-cmd 8 \bvertical_launches_cold$ && execute if entity @e[type=minecraft:pig,tag=vertical_cold,x=2520.32,y=106,z=2520.38,dx=0,dy=10,dz=0] run say vertical_launches_cold
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop
