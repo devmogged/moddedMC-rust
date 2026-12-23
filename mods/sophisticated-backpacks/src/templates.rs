@@ -67,6 +67,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn preserves_live_search_phrase_and_context() {
+        let mut bag = super::super::Bag::new(0);
+        bag.settings = serde_json::from_value(serde_json::json!({
+            "search": {"phrase": "@minecraft #field Pocket", "context": "container"}
+        }))
+        .unwrap();
+        let snbt = export_settings(&bag).unwrap();
+        assert!(snbt.contains(r#""searchPhrase":"@minecraft #field Pocket""#));
+        assert!(snbt.contains(r#""mainSettingsContext":"container""#));
+    }
+
+    #[test]
     fn a_public_no_sort_preset_does_not_change_the_bags_other_settings() {
         let mut bag = super::super::Bag::new(0);
         bag.settings.another_player_can_open = false;
@@ -177,10 +189,9 @@ enum Key {
     Pack(PackChoice, String),
 }
 
-fn export_settings(bag: &super::Bag, player_inventory: bool) -> Option<String> {
+fn export_settings(bag: &super::Bag) -> Option<String> {
     use sophisticated_template_data::{
-        DisplaySide, DisplaySlot, ItemDisplay, MainSettingsContext, Memory, Template,
-        encode_settings_snbt,
+        DisplaySide, DisplaySlot, ItemDisplay, Memory, Template, encode_settings_snbt,
     };
     let settings = fit(bag.settings.clone(), bag.items.len());
     let display = settings
@@ -205,12 +216,12 @@ fn export_settings(bag: &super::Bag, player_inventory: bool) -> Option<String> {
             side: DisplaySide::Front,
         }),
     };
-    let context = if player_inventory {
-        MainSettingsContext::Player
-    } else {
-        MainSettingsContext::Container
-    };
-    encode_settings_snbt(&template, 14, context, "")
+    encode_settings_snbt(
+        &template,
+        14,
+        settings.search.context,
+        &settings.search.phrase,
+    )
 }
 
 fn pack_settings(
@@ -572,7 +583,7 @@ fn current_export(world: super::World<'_>, ctx: super::Context) -> Option<String
     }
     let bag = store.bags.get(&store.canonical(ctx.bag))?;
     (bag.settings == expected).then_some(())?;
-    export_settings(bag, ctx.placed.is_none())
+    export_settings(bag)
 }
 
 pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {

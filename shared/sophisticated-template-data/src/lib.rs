@@ -424,18 +424,46 @@ fn decode(bytes: &[u8]) -> Option<Template> {
 }
 
 /// Main setting scopes accepted by released Core SettingsData.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum MainSettingsContext {
+    #[default]
     Player,
     Container,
 }
 
 impl MainSettingsContext {
-    const fn wire(self) -> &'static str {
+    pub fn from_wire(value: &str) -> Option<Self> {
+        match value {
+            "player" => Some(Self::Player),
+            "container" => Some(Self::Container),
+            _ => None,
+        }
+    }
+
+    pub const fn wire(self) -> &'static str {
         match self {
             Self::Player => "player",
             Self::Container => "container",
         }
+    }
+}
+
+/// Released Core keeps an exact search phrase with the container, separately
+/// from the currently selected scope of its main settings. Old saves start
+/// with a blank phrase and the release's Player scope.
+#[derive(Clone, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
+pub struct SearchSettings {
+    pub phrase: String,
+    pub context: MainSettingsContext,
+}
+
+impl SearchSettings {
+    pub const MAX_BYTES: usize = 256;
+
+    pub fn valid(phrase: &str) -> bool {
+        phrase.len() <= Self::MAX_BYTES && !phrase.chars().any(char::is_control)
     }
 }
 
@@ -474,10 +502,7 @@ pub fn encode_settings_export(
             Value::Compound(export_display(display)?),
         );
     }
-    if categories.is_empty()
-        || search_phrase.len() > 256
-        || search_phrase.chars().any(char::is_control)
-    {
+    if categories.is_empty() || !SearchSettings::valid(search_phrase) {
         return None;
     }
     let raw = fastnbt::to_bytes(&Compound::from([
