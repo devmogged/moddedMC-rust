@@ -189,3 +189,45 @@ pub(super) fn source_root(
         && (0..6).any(|face| network::neighbor(net.controller, face) == Some(sender))
         && (0..6).any(|face| network::neighbor(net.controller, face) == Some(*bank))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn node(role: Role) -> Node {
+        Node {
+            role,
+            face: 2,
+            relay_open: true,
+            channel: None,
+        }
+    }
+
+    #[test]
+    fn protected_antenna_needs_one_direct_receiver_and_one_direct_manager() {
+        let receiver = Pos { x: 0, y: 64, z: 0 };
+        let antenna = Pos { x: 0, y: 64, z: 1 };
+        let manager = Pos { x: 0, y: 64, z: -1 };
+        let mut nodes = HashMap::from([
+            (receiver, node(Role::NetworkReceiver)),
+            (antenna, node(Role::Wireless)),
+            (manager, node(Role::SecurityManager)),
+        ]);
+        assert_eq!(direct_pair(&nodes, receiver), Some((antenna, manager)));
+
+        let detached = Pos { z: -2, ..manager };
+        nodes.remove(&manager);
+        nodes.insert(detached, node(Role::SecurityManager));
+        assert_eq!(direct_pair(&nodes, receiver), None);
+
+        nodes.remove(&detached);
+        nodes.insert(manager, node(Role::SecurityManager));
+        let extra = Pos { x: 1, ..receiver };
+        nodes.insert(extra, node(Role::SecurityManager));
+        assert_eq!(direct_pair(&nodes, receiver), None);
+
+        nodes.remove(&extra);
+        nodes.insert(antenna, node(Role::Grid));
+        assert_eq!(direct_pair(&nodes, receiver), None);
+    }
+}
