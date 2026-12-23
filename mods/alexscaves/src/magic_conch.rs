@@ -139,6 +139,10 @@ pub(crate) fn rejects_escort_target(world: World<'_>, escort: Entity<'_>, target
         .unwrap_or(true)
 }
 
+pub(crate) fn is_summoned(escort: Entity<'_>) -> bool {
+    stored(escort).is_some()
+}
+
 pub(crate) fn called_by(escort: Entity<'_>, player_uuid: [u8; 16]) -> bool {
     stored(escort)
         .is_some_and(|summon| abyssal_waves::read_uuid(&summon.owner) == Some(player_uuid))
@@ -172,7 +176,7 @@ fn column(world: World<'_>, content: Content, start: [i32; 3]) -> Option<[f64; 3
     Some([f64::from(x) + 0.5, f64::from(y) + 1., f64::from(z) + 0.5])
 }
 
-fn target_to_copy(world: World<'_>, owner: Entity<'_>) -> Option<i32> {
+pub(crate) fn target_to_copy(world: World<'_>, owner: Entity<'_>) -> Option<i32> {
     let entities = entities::require().ok()?;
     let mobs = mobs::require().ok()?;
     let (id, _) = mobs

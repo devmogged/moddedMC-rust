@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:diving_helmet"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.discover_abyssal_chasm.title",
+      "fallback": "Beyond the Sea"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.discover_abyssal_chasm.desc",
+      "fallback": "Enter the Abyssal Chasm"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/cave_map",
+  "criteria": {
+    "discover": {
+      "conditions": {
+        "location": {
+          "biomes": "alexscaves:abyssal_chasm"
+        }
+      },
+      "trigger": "minecraft:location"
+    }
+  }
+}

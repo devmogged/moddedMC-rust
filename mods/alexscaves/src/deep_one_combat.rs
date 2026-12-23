@@ -87,6 +87,7 @@ pub(crate) fn register_goals_with_navigator<G: StatefulGoal>(
         },
     )?;
     native.add(reg, kind, 5, NativeGoal::LookAround)?;
+    crate::deep_one_social::register(reg, kind)?;
     mob_ai::require_timed_goals().map_err(missing)?.add_target(
         reg,
         kind,

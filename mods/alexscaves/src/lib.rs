@@ -46,6 +46,7 @@ mod deep_one_combat;
 mod deep_one_knight;
 mod deep_one_mage;
 mod deep_one_reputation;
+mod deep_one_social;
 mod desolate_dagger;
 mod dinosaur_breeding;
 mod dinosaur_chops;
