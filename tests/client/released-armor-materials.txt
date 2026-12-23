@@ -101,7 +101,6 @@ cmd execute if data entity TestClient Inventory[{Slot:4b,id:"magistuarmory:stech
 expect ^Test passed$
 cmd experience query TestClient levels
 expect TestClient has 14 experience levels
-cmd setblock 5 180 3 minecraft:anvil[facing=north]
 cmd item replace entity TestClient hotbar.6 with alexscaves:hazmat_chestplate[minecraft:damage=200]
 cmd item replace entity TestClient hotbar.7 with alexscaves:polymer_plate
 client look_at {"pos":[5.5,180.6,3.5]}
