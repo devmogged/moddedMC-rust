@@ -798,6 +798,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [native windmill boundary](../tests/scenarios/create-configured-contraption-assembly.txt) turns a twelve-block rotor and refuses the neighboring thirteen-block rotor without detaching its blocks. The separate native payload-size bound still applies.
 - [ ] A Weighted Ejector launches a player with Elytra already equipped into a glide, facing the launch direction at a 35-degree upward pitch with three-quarters of the ordinary launch velocity.
 - [ ] A Weighted Ejector lets a sneaking player suppress their own bounce and centers an off-axis landing before launching.
+- [x] A Weighted Ejector layers the released wooden trapdoor close and chest open sounds when the lid fires.
+  The [native open-air flight](../tests/scenarios/create-weighted-ejector-open-air.txt) pays one marked ingot, hears both launch sounds, and recovers the one original stack at its destination.
 - [x] The released `kinetics.contraptions.maxChassisRange` setting sets the new Linear and Radial Chassis default to half the permitted range and bounds the configurable reach.
   The [native pair](../tests/scenarios/create-configured-contraption-chassis.txt) checks both fresh chassis collecting two blocks with a limit of four. [Stock Survival](../tests/client/create-configured-contraption-chassis.txt) opens the released Range of Sticky Sides board with the Wrench, saves four and actually carries four blocks, leaving the fifth.
 - [x] The released `kinetics.contraptions.maxPistonPoles` setting controls the number of extension poles a Mechanical Piston may assemble or clean up.
