@@ -884,6 +884,28 @@ fn dispatch_pointer(player: &Player, bytes: &[u8]) {
 }
 
 struct Payload;
+fn scoped_mount_attack_allowed(rider: &dyn EntityBase, expected: &str) -> bool {
+    let Some(vehicle) = rider.get_entity().get_vehicle() else {
+        return false;
+    };
+    let kind = if let Some(registered) = crate::mobs::registered_kind(vehicle.as_ref()) {
+        Some(registered)
+    } else {
+        vehicle.named_entity_type()
+    };
+    kind == Some(expected)
+        && !vehicle.get_entity().is_removed()
+        && vehicle
+            .get_entity()
+            .passengers_if_present()
+            .is_some_and(|passengers| {
+                lock(passengers).first().is_some_and(|passenger| {
+                    passenger.get_entity().entity_id == rider.get_entity().entity_id
+                        && !passenger.get_entity().is_removed()
+                })
+            })
+}
+
 fn dispatch_plain(player: &Player, id: &str, phase: u8) {
     let entity: &dyn EntityBase = player;
     if builtin_phases(id).is_some() && mounted_mod_id(entity).is_none() {
@@ -903,7 +925,10 @@ fn dispatch_plain(player: &Player, id: &str, phase: u8) {
                 | Callback::Hover(callback, _)
                     if a.phases & phase != 0 =>
                 {
-                    Some(callback)
+                    Some((
+                        callback,
+                        a.key.strip_prefix(MOUNT_ATTACK_KIND).map(str::to_owned),
+                    ))
                 }
                 _ => None,
             })
@@ -917,7 +942,13 @@ fn dispatch_plain(player: &Player, id: &str, phase: u8) {
         return;
     }
     let world = player.world();
-    for callback in callbacks {
+    for (callback, mount_kind) in callbacks {
+        if mount_kind
+            .as_deref()
+            .is_some_and(|kind| !scoped_mount_attack_allowed(entity, kind))
+        {
+            continue;
+        }
         // SAFETY: world, entity and action id are borrowed for this synchronous callback.
         unsafe {
             callback(
