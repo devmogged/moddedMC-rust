@@ -301,7 +301,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21 | `fill_player_registered_bucket_provider` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21, v22 | `fill_player_network_bucket_provider` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
@@ -4236,6 +4236,20 @@ payer if any carried empty bucket still qualifies and publishes one filled
 bucket in the player's inventory or as its normal overflow drop. A short,
 stale, overlapping or unsupported provider supplies nothing. No cross-world
 route, archive, marked stored bucket or alternate provider is inferred.
+
+### Monitor bucket with a native or owned network payer
+
+`containers::require_player_network_bucket_provider()` settles a single
+ordinary front interaction when the selected plain bucket comes from an exact
+owned post-image or a directly sided native slot. The mod chooses the released
+payer order. An unchanged Monitor, Controller and fluid-side External pin the
+route; the native option adds the exact item-side External and a noncompound
+native slot. One privately re-planned unarchived fluid cell and the owned
+remainder pay a full source bucket. The existing journal rejects an eligible
+carried bucket, incomplete or changed inputs and overlapping participants,
+and pays the real inventory or overflow drop once. Marked stored buckets,
+archives, foreign item faces and cross-world routes do not enter this suffix.
+Version 21 continues to cover the separate opted-in registered item face.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

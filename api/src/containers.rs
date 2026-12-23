@@ -1822,9 +1822,10 @@ impl PlayerNetworkBucketProvider {
         } else {
             None
         };
-        let required = 3 + usize::from(native.is_some());
+        let has_native = usize::from(native.is_some());
+        let required = 3 + has_native;
         if pay.guards.len() != required
-            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - required - 1)
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - required - 1 - has_native)
                 .contains(&pay.cells.len())
         {
             return false;
