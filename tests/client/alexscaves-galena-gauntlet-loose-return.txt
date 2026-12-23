@@ -97,7 +97,13 @@ tick 26
 bot join ReturnWitness
 cmd gamemode creative ReturnWitness
 cmd tp ReturnWitness 1042.5 150 1036.5
+# A local disconnect acknowledgment is not the server removing its player.
+live 20000
 client disconnect
+client wait_ticks {"ticks":100,"timeout_ms":12000}
+freeze
+cmd execute unless entity @a[name=TestClient] run say controller-left-the-server
+expect controller-left-the-server$
 tick 60
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}]
 expect ^Test passed\. Count: 1$
