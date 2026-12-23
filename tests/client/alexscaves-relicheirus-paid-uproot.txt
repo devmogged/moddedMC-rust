@@ -68,8 +68,14 @@ client wait_chunks
 tick 60
 cmd execute unless entity @e[type=alexscaves:falling_tree_block] unless entity @e[type=minecraft:block_display,x=3319,y=200,z=3299,dx=10,dy=10,dz=10] if block 3328 203 3303 minecraft:bedrock if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:pewen_log"}}] run say original-tree-settled-once
 expect original-tree-settled-once$
-cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:pewen_log"}}]
-expect ^Test passed\. Count: 5$
+# Native loose item stacks can merge while settling. Count the actual units,
+# not the number of item entities; the anchoring sixth block never pays.
+cmd scoreboard objectives add tree_landed dummy
+cmd scoreboard players set #settled tree_landed 0
+cmd execute as @e[type=minecraft:item,nbt={Item:{id:"alexscaves:pewen_log"}}] store result score @s tree_landed run data get entity @s Item.count
+cmd execute as @e[type=minecraft:item,nbt={Item:{id:"alexscaves:pewen_log"}}] run scoreboard players operation #settled tree_landed += @s tree_landed
+cmd scoreboard players get #settled tree_landed
+expect ^#settled has 5 tree_landed$
 cmd clear TestClient minecraft:bowl 0
 expect Found 1 matching item
 client assert_no_render_errors
