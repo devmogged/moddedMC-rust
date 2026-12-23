@@ -13332,6 +13332,22 @@ const _: () = {
     assert!(size_of::<WorldgenStructureTerrainV1>() == 5 * word);
 };
 
+/// Optional direct material query on the same bounded procedural terrain.
+#[repr(C)]
+pub struct WorldgenStructureTerrainV1Solid {
+    pub base: WorldgenStructureTerrainV1,
+    /// -1 when unavailable; otherwise the native BlockState material's is_solid.
+    pub solid: unsafe extern "C" fn(*mut c_void, Pos) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(WorldgenStructureTerrainV1Solid, base) == 0);
+    assert!(
+        std::mem::offset_of!(WorldgenStructureTerrainV1Solid, solid)
+            == size_of::<WorldgenStructureTerrainV1>()
+    );
+};
+
 /// Native procedural starts and bounded pieces in datapack structure sets.
 pub const WORLDGEN_PROCEDURAL_STRUCTURES: &str = "moddedmc:worldgen_procedural_structures";
 

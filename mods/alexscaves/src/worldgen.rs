@@ -9,6 +9,7 @@ mod dino_bowl;
 mod donut_arch;
 pub(crate) mod ferrocave;
 mod frostmint_ceiling;
+mod gingerbread_town;
 mod layout;
 pub(crate) mod licowitch_tower;
 mod noise;
