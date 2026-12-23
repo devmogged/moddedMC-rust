@@ -35,6 +35,14 @@ await-cmd 10 \bRF_MONITOR_FULL_SHORT$ && execute unless entity @e[type=minecraft
 
 # The exact remainder becomes available, and the real carried payer must beat lower digital stock.
 cmd data modify block -1 150 0 refinedstorage_storage_block.fluids[0].amount set value 400L
+cmd setblock 1 150 0 minecraft:air
+bot dig start 0 150 -1 north
+bot dig abort
+wait 0.5
+await-cmd 10 \bRF_MONITOR_PROVIDER_CUT$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_data":{MonitorPhysical:702}}}] if data block 2 150 0 {tankFluid:{id:"minecraft:water",amount:600}} if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] run say RF_MONITOR_PROVIDER_CUT
+cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
+cmd data merge block 1 150 0 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+wait 0.5
 bot dig start 0 150 -1 north
 bot dig abort
 await-cmd 13 \bRF_MONITOR_FULL_REGISTERED$ && execute at tester if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{MonitorPhysical:702}}}] unless data block 2 150 0 tankFluid unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] run say RF_MONITOR_FULL_REGISTERED

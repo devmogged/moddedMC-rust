@@ -42,6 +42,16 @@ expect RF_MONITOR_FULL_SHORT$
 
 # The exact remainder becomes available, and the real carried payer must beat lower digital stock.
 cmd data modify block -1 150 0 refinedstorage_storage_block.fluids[0].amount set value 400L
+cmd setblock 1 150 0 minecraft:air
+client look_at {"pos":[0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-1]}
+client-step 10 attack {"ticks":1}
+tick 20
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket",count:2,components:{"minecraft:custom_data":{MonitorPhysical:702}}}] if data block 2 150 0 {tankFluid:{id:"minecraft:water",amount:600}} if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] run say RF_MONITOR_PROVIDER_CUT
+expect RF_MONITOR_PROVIDER_CUT$
+cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
+cmd data merge block 1 150 0 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+tick 20
 client look_at {"pos":[0.5,150.5,-0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,-1]}
 client-step 10 attack {"ticks":1}
