@@ -243,13 +243,27 @@ impl<'w> Sided<'w> {
             return 0;
         }
         if resource.components.is_empty() {
-            return if into_digital {
+            let offered = if into_digital {
                 self.handlers
                     .extract(self.world, pos, face, &resource.id, limit, true)
             } else {
                 self.handlers
                     .insert(self.world, pos, face, &resource.id, limit, true)
             };
+            // A real registered tank may expose a logical output that has no
+            // world-fluid registry ID (for example, Builder's Tea in a Basin).
+            // Only exact extraction from such a live provider can fall back to
+            // the owner's pure plan. Ordinary world/legacy refusal and all
+            // componentless insert admission retain their existing behavior.
+            if offered != 0
+                || !into_digital
+                || self.provider.is_none()
+                || !fluid_world::require_registry()
+                    .ok()
+                    .is_some_and(|registry| registry.registry_id(&resource.id).is_none())
+            {
+                return offered;
+            }
         }
         let Some(before) = &self.provider else {
             return 0;
@@ -271,7 +285,11 @@ impl<'w> Sided<'w> {
         if proposed == 0 {
             return 0;
         }
-        let Ok(components) = fastnbt::to_bytes(&resource.components) else {
+        let components = if resource.components.is_empty() {
+            Vec::new()
+        } else if let Ok(components) = fastnbt::to_bytes(&resource.components) {
+            components
+        } else {
             return 0;
         };
         let key = item_fluid::Fluid {
