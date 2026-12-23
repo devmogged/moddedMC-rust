@@ -91,8 +91,9 @@ client assert_result {"pointer":"/target/block_pos","equals":[11,151,9]}
 client-step 8 use {"ticks":1}
 cmd execute if block 11 151 9 minecraft:oak_door[half=lower,open=true] if block 11 152 9 minecraft:oak_door[half=upper,open=true]
 expect ^Test passed$
-client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client camera {"pos":[13.5,151,10.3],"yaw":0,"pitch":20}
 client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
 client-step 8 use {"ticks":1}
 client-step 8 screen_click {"label":"Take Empty Schematic"}
 client-step 8 close_screen
