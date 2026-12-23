@@ -8,14 +8,22 @@ start
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024 1055 1055
+tick 15
+cmd execute if loaded 1040 150 1040
+expect ^Test passed$
 cmd fill 1029 149 1034 1055 149 1053 minecraft:smooth_stone
 cmd fill 1029 150 1034 1055 155 1053 minecraft:air
-client join
+live 120000
+client join {"timeout_ms":120000}
+freeze
 client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
 client camera {"pos":[1035.5,150,1040.5],"yaw":-90,"pitch":0}
 client wait_chunks
 cmd tp TestClient 1035.5 150 1040.5 -90 0
+cmd gamemode survival TestClient
 tick 3
+client wait_position {"pos":[1035.5,150,1040.5],"tolerance":0.2}
 cmd item replace entity TestClient hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={PackedGlove:79}]
 cmd item replace entity TestClient weapon.offhand with minecraft:iron_sword[minecraft:custom_data={OverflowProof:71},minecraft:damage=4]
 cmd item replace entity TestClient hotbar.1 with minecraft:stone 64
@@ -96,7 +104,9 @@ expect ^Test passed\. Count: 1$
 cmd execute unless entity @e[type=alexscaves:magnetic_weapon]
 expect ^Test passed$
 restart
-client reconnect
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
 client wait_resource_pack
 client wait_chunks
 cmd gamemode survival TestClient

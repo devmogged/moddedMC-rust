@@ -8513,6 +8513,7 @@ const _: () = {
 pub const ACTOR_TRANSACTION: &str = "moddedmc:actor_transaction";
 pub const ACTOR_ITEM_RETURN: &str = "moddedmc:actor_item_return";
 
+/// Paid native actor returns with an optional player or an atomic ground-only retirement.
 #[repr(C)]
 pub struct ActorItemReturnV1 {
     pub size: usize,
