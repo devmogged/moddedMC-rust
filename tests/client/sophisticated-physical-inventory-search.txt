@@ -66,7 +66,7 @@ client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: testcl
 client close_screen
 
 # A held Backpack keeps its existing native layout and an independent case-preserving query.
-cmd item replace entity TestClient hotbar.4 with minecraft:lapis_lazuli[minecraft:custom_name="Camp pigment",minecraft:lore=["Rally pigment"],minecraft:custom_data={SearchSample:75}] 4
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:upgrade_base[minecraft:custom_name="Camp pigment",minecraft:lore=["Rally pigment"],minecraft:custom_data={SearchSample:75}] 4
 cmd item replace entity TestClient hotbar.6 with minecraft:stick[minecraft:custom_name="Camp peg",minecraft:custom_data={SearchSample:76}] 5
 client hotbar_select {"slot":3}
 client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
@@ -79,10 +79,10 @@ client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":4}
 client assert_result {"pointer":"/slots/1/count","equals":5}
 client screen_click {"dx":-45,"dy":-104}
-client type_text {"text":"CaMp #rally"}
+client type_text {"text":"@sophisticatedstorage CaMp #rally"}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen {"include_layout":true,"include_focused_edit":true}
-client assert_result {"pointer":"/focused_edit","equals":"CaMp #rally"}
+client assert_result {"pointer":"/focused_edit","equals":"@sophisticatedstorage CaMp #rally"}
 client assert_result {"pointer":"/slots/0/active","equals":true}
 client assert_result {"pointer":"/slots/1/active","equals":false}
 client assert_result {"pointer":"/slots/1/count","equals":5}
@@ -122,7 +122,7 @@ client hotbar_select {"slot":3}
 client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
 client screen_click {"dx":-45,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
-client assert_result {"pointer":"/focused_edit","equals":"CaMp #rally"}
+client assert_result {"pointer":"/focused_edit","equals":"@sophisticatedstorage CaMp #rally"}
 client assert_result {"pointer":"/slots/0/count","equals":4}
 client assert_result {"pointer":"/slots/1/active","equals":false}
 client assert_result {"pointer":"/slots/1/count","equals":5}
