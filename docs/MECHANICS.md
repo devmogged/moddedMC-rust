@@ -899,6 +899,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] An ordinary Schematicannon plays the released quiet launch sound on firing and the bell when the paid print finishes.
   The same stock Survival print hears both sounds before and after the cold restart, respectively.
 - [ ] The Schematicannon prints deferred vegetation, eligible paired blocks and material requirements beyond ordinary standalone blocks.
+  The [paid native Cannon](../tests/scenarios/create-schematicannon-paired-construction.txt) prints both Sunflower halves for one stem and later both Oak Door halves for one door. A missing door pauses past restart; an already paid airborne door lands together after another restart. The [stock Survival replay](../tests/client/create-schematicannon-paired-construction.txt) uses the original Quill and Barrel, opens both assembled door halves, and collects one blank. Beds, other specialized materials, and unchecked plantable hooks remain open.
 - [x] The Schematicannon prints a wall torch only after its planned support is built, and resumes that deferred placement when a player supplies torches after a cold restart.
 - [x] From an ordinary dry target, the Schematicannon rebuilds filled composters and water cauldrons empty and does not copy a captured stair block's waterlogging.
 - [x] The Schematicannon can finish the deferred phase and return the completed blank only after the next fuel check, including when the last attachment spent the last charged shot.
