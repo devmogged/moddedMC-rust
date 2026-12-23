@@ -1906,7 +1906,7 @@ fn settle_monitor_provider(
                 )
         }
         MonitorProviderPayer::Network(native) => {
-            let mut witnesses = guards.to_vec();
+            let mut witnesses = Vec::from(guards);
             if let Some(item_guard) = item_guard {
                 witnesses.push(item_guard);
             }
