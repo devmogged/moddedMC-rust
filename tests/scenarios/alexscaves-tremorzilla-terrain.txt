@@ -1,0 +1,30 @@
+# The original full mounted beam opens the five-block sweep and clipped end,
+# invokes vanilla's actual TNT explosion hook, and primes one original Bomb.
+mods target/mods/alexscaves.mmc
+datapack tests/fixtures/alexscaves-tremorzilla-terrain/tag beam-tag
+start
+steps alexscaves-tremorzilla-terrain
+cmd fill 12 156 7 14 156 9 minecraft:tnt
+cmd gamerule minecraft:mob_griefing true
+await-cmd 5 ^Test passed$ && execute if block 16 157 8 minecraft:air if block 19 157 8 minecraft:air if block 18 157 27 minecraft:air if block 17 157 9 minecraft:air if entity @e[type=alexscaves:nuclear_bomb,limit=1] if entity @e[type=minecraft:tnt,limit=1]
+cmd tick freeze
+await-cmd 5 ^Test passed$ && execute if block 15 157 27 minecraft:bedrock if block 22 157 8 minecraft:stone if block 14 158 8 minecraft:obsidian if block 15 158 8 minecraft:copper_block
+cmd execute if entity @e[type=alexscaves:nuclear_bomb]
+await 4 ^Test passed\. Count: 1$
+# Stop the independent vanilla fuses after observing their actual callback,
+# to keep the cold check specific to beam changes and the one Bomb actor.
+cmd kill @e[type=minecraft:tnt]
+bot input sneak
+wait 0.2
+bot quit
+cmd save-all flush
+await 25 Saved the game
+stop
+
+start
+cmd forceload add 0 -16 31 159
+await-cmd 35 ^Test passed$ && execute if block 16 157 8 minecraft:air if block 19 157 8 minecraft:air if block 18 157 27 minecraft:air if block 17 157 9 minecraft:air if block 15 158 8 minecraft:copper_block if entity @e[type=alexscaves:nuclear_bomb,limit=1]
+cmd execute if entity @e[type=alexscaves:nuclear_bomb]
+await 4 ^Test passed\. Count: 1$
+reject-log (?i)panicked|\[bot\] error
+stop

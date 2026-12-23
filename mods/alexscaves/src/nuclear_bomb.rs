@@ -137,29 +137,9 @@ fn transition(world: World<'_>, pos: Pos, expected: u32, state: u32) -> bool {
 }
 
 pub(crate) fn prime(world: World<'_>, pos: Pos, state: u32, source: Option<i32>) -> bool {
-    let (Some(content), Some(named), Some(uuid), Some(data)) = (
-        crate::CONTENT.get(),
-        NAMED.get(),
-        crate::abyssal_waves::new_uuid(world),
-        Primed::new().encode(),
-    ) else {
+    let Some(at) = primed_cell(world, pos, state) else {
         return false;
     };
-    let Some(air) = content.state("minecraft:air") else {
-        return false;
-    };
-    if content.state(ID) != Some(state) || !transition(world, pos, state, air) {
-        return false;
-    }
-    let at = [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y),
-        f64::from(pos.z) + 0.5,
-    ];
-    if !named.spawn(world, ID, uuid, at, &data) {
-        transition(world, pos, air, state);
-        return false;
-    }
     if let Ok(audio) = effects::require() {
         audio.play_sound(
             world,
@@ -172,6 +152,37 @@ pub(crate) fn prime(world: World<'_>, pos: Pos, state: u32, source: Option<i32>)
     }
     world.emit_game_event("minecraft:prime_fuse", at, source);
     true
+}
+
+/// The released beam creates the original primed actor directly, without
+/// the separate ordinary Flint/Redstone ignition cue or game event.
+pub(crate) fn prime_from_beam(world: World<'_>, pos: Pos, state: u32) -> bool {
+    primed_cell(world, pos, state).is_some()
+}
+
+fn primed_cell(world: World<'_>, pos: Pos, state: u32) -> Option<[f64; 3]> {
+    let (Some(content), Some(named), Some(uuid), Some(data)) = (
+        crate::CONTENT.get(),
+        NAMED.get(),
+        crate::abyssal_waves::new_uuid(world),
+        Primed::new().encode(),
+    ) else {
+        return None;
+    };
+    let air = content.state("minecraft:air")?;
+    if content.state(ID) != Some(state) || !transition(world, pos, state, air) {
+        return None;
+    }
+    let at = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y),
+        f64::from(pos.z) + 0.5,
+    ];
+    if !named.spawn(world, ID, uuid, at, &data) {
+        transition(world, pos, air, state);
+        return None;
+    }
+    Some(at)
 }
 
 fn fields(raw: &[u8]) -> Option<HashMap<String, fastnbt::Value>> {

@@ -1,7 +1,7 @@
 //! Alex's Caves 2.0.2 mounted beam: saved charge and the separate spike,
 //! preparation, firing and recovery clocks.
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex, PoisonError},
 };
 
@@ -17,6 +17,8 @@ use moddedmc_api::{
     player_actions::{self, ACTION_PRESSED},
 };
 use serde::{Deserialize, Serialize};
+
+mod terrain;
 
 const CHARGE_MAX: i32 = 1000;
 const SPIKE_READY: f32 = 0.95;
@@ -158,7 +160,6 @@ const ACTION: &str = "alexscaves:tremorzilla_beam";
 const REACH: f64 = 100.;
 const RADIUS: f64 = 6.;
 const STEP: f64 = 7.5;
-const SAMPLES: u32 = 20;
 const BODY_ORIGIN: f64 = 7.5;
 const ADVANCEMENT_THRESHOLD: u32 = 20;
 const KILL_BEAM_TRIGGER: &str = "alexscaves:tremorzilla_kill_beam";
@@ -175,6 +176,7 @@ struct Active {
     advanced: Option<i64>,
     aim: Option<Pos>,
     enemy_kills: u32,
+    break_reach: f32,
 }
 
 static BODY: LazyLock<Mutex<HashMap<Key, Active>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -193,6 +195,7 @@ fn write(mob: Entity<'_>, power: Power) -> bool {
 
 pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::ClipColliders)?;
+    terrain::require(content)?;
     let ents = entities::require()?;
     ents.require_extension(EntitiesExtension::Data)?;
     ents.require_extension(EntitiesExtension::Carriers)?;
@@ -281,7 +284,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
             .flatten()
     });
     let stunned = fx.has_effect(mob, STUNNED) == Some(true);
-    let (event, aim, prior_kills) = {
+    let (event, aim, prior_kills, sweep) = {
         let mut lock = BODY.lock().unwrap_or_else(PoisonError::into_inner);
         if now.rem_euclid(32) == 0 {
             lock.retain(|&(dimension, _, _), action| {
@@ -300,6 +303,10 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
                 *state = Active::default();
             }
             state.advanced = Some(now);
+            let pulse_tick = match state.phase {
+                Phase::Firing { tick, .. } => tick,
+                _ => 0,
+            };
             let event = step(
                 &mut power,
                 &mut state.phase,
@@ -312,6 +319,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
             );
             if event == Event::Fire {
                 state.enemy_kills = 0;
+                state.break_reach = REACH as f32;
             }
             let phase_has_beam = matches!(state.phase, Phase::Firing { .. });
             if phase_has_beam
@@ -327,16 +335,28 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
             }
             let aim = state.aim;
             let kills = state.enemy_kills;
+            let sweep = Sweep {
+                tick: pulse_tick,
+                reach: state.break_reach,
+            };
             if !state.phase.committed() && !power.pending {
                 lock.remove(&key);
             }
-            (event, aim, kills)
+            (event, aim, kills, sweep)
         } else {
             // No rider action or active projectile lives in the normal
             // recharge path. Saturated idle adults do not rewrite state.
             power.charge = (power.charge + 1).min(CHARGE_MAX);
             power.spikes = (power.spikes - SPIKE_RELEASE).max(0.);
-            (Event::None, None, 0)
+            (
+                Event::None,
+                None,
+                0,
+                Sweep {
+                    tick: 0,
+                    reach: REACH as f32,
+                },
+            )
         }
     };
     if old != power && !write(mob, power) {
@@ -348,7 +368,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
         }
         Event::Finish { last_pulse } => {
             let last = if last_pulse {
-                aim.map_or(0, |at| pulse(world, mob, view, at))
+                aim.map_or(0, |at| pulse(world, mob, view, at, sweep).0)
             } else {
                 0
             };
@@ -364,16 +384,17 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
             fx.play_entity_sound(world, mob.id(), END, SOUND_NEUTRAL, 8., 1.);
         }
         Event::Pulse => {
-            if let Some(aim) = aim
-                && let killed = pulse(world, mob, view, aim)
-                && killed != 0
-                && let Some(state) = BODY
+            if let Some(aim) = aim {
+                let (killed, reach) = pulse(world, mob, view, aim, sweep);
+                if let Some(state) = BODY
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .get_mut(&key)
-                && state.advanced == Some(now)
-            {
-                state.enemy_kills = state.enemy_kills.saturating_add(killed);
+                    && state.advanced == Some(now)
+                {
+                    state.enemy_kills = state.enemy_kills.saturating_add(killed);
+                    state.break_reach = reach;
+                }
             }
         }
         Event::None | Event::Fire => {}
@@ -399,106 +420,137 @@ fn distance_sq(a: Pos, b: Pos) -> f64 {
     (0..3).map(|axis| (a[axis] - b[axis]).powi(2)).sum()
 }
 
-fn living_samples(start: Pos, unit: Pos, visible_end: Pos) -> Vec<Pos> {
-    // The original no-grief sequence increments its loop by 5, but moves
-    // the center by 7.5 each pass. Its 100-block *visual* clip is separate
-    // from the 20 radius-six samples. Each center still tests its own ray
-    // to the victim's mid-body, including after the central visual clip.
-    let mut points: Vec<_> = (1..=SAMPLES)
-        .map(|sample| toward(start, unit, f64::from(sample) * STEP))
-        .collect();
-    points.push(visible_end);
-    points
+#[derive(Clone, Copy)]
+struct Sweep {
+    tick: u16,
+    reach: f32,
 }
 
-fn pulse(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Pos) -> u32 {
+fn sweep_centers(start: Pos, unit: Pos, reach: f32) -> impl Iterator<Item = Pos> {
+    // The logical loop advances five while each physical center advances
+    // 7.5. Its adjustable bound is independent of the 100-block visual clip.
+    (1_u32..)
+        .step_by(5)
+        .take_while(move |&index| (index as f32) < reach)
+        .map(move |index| toward(start, unit, (f64::from(index - 1) / 5. + 1.) * STEP))
+}
+
+fn pulse(
+    world: World<'_>,
+    mob: Entity<'_>,
+    view: EntityView,
+    target: Pos,
+    sweep: Sweep,
+) -> (u32, f32) {
     let start = muzzle(view);
     let length = distance_sq(start, target).sqrt();
     if length <= 0.001 {
-        return 0;
+        return (0, sweep.reach);
     }
     let unit = std::array::from_fn(|axis| (target[axis] - start[axis]) / length);
     let ray = toward(start, unit, REACH);
     let Some(clip) = world.clip_colliders(start, ray) else {
-        return 0;
+        return (0, sweep.reach);
     };
-    // This implements the living hit slice; the default release's separate
-    // terrain sweep and vehicle-free continuation remain in the ledger.
     let end = if clip.hit { clip.location.0 } else { ray };
+    let clipped_reach = distance_sq(start, end).sqrt();
+    let clipped_unit = if clipped_reach > 1.0e-4 {
+        std::array::from_fn(|i| (end[i] - start[i]) / clipped_reach)
+    } else {
+        [0.; 3]
+    };
     let (Ok(es), Ok(api), Ok(fx)) = (entities::require(), mobs::require(), effects::require())
     else {
-        return 0;
+        return (0, sweep.reach);
     };
-    let points = living_samples(start, unit, end);
-    let sampled_end = *points.get(SAMPLES as usize - 1).unwrap_or(&end);
     let owner = api.pet_owner(mob);
-    let lo = std::array::from_fn(|axis| start[axis].min(sampled_end[axis]) - RADIUS);
-    let hi = std::array::from_fn(|axis| start[axis].max(sampled_end[axis]) + RADIUS);
+    let grief = terrain::allowed(world, mob);
+    let devastating = grief && terrain::devastating();
+    let radius = if devastating { 5. } else { 3.75 };
+    let mut first_cut = None;
     let mut enemy_kills = 0;
-    for id in es.entities_matching(world, lo, hi, mob.id(), ENTITY_NON_LIVING) {
-        es.with_entity(world, id, |other| {
-            let (Some(other_view), Some(body)) = (other.view(), other.body()) else {
-                return;
-            };
-            let kind = crate::mob_catalog::logical_entity_id(other);
-            if other.flags() & ENTITY_ALIVE == 0
-                || kind == super::ID
-                || api.game_mode(other) == Some(3)
-                || combat::protected(world, es, api, mob, other, kind, owner)
-            {
-                return;
+    let mut hit = HashSet::new();
+    let mut hit_at = |point: Pos| {
+        let lo = point.map(|v| v - RADIUS);
+        let hi = point.map(|v| v + RADIUS);
+        for id in es.entities_matching(world, lo, hi, mob.id(), ENTITY_NON_LIVING) {
+            if hit.contains(&id) {
+                continue;
             }
-            let feet = other_view.position;
-            let target = [feet[0], (body.min[1] + body.max[1]) * 0.5, feet[2]];
-            if !points.iter().any(|&point| {
-                distance_sq(point, feet) <= RADIUS * RADIUS
-                    && world
+            es.with_entity(world, id, |other| {
+                let (Some(other_view), Some(body)) = (other.view(), other.body()) else {
+                    return;
+                };
+                let kind = crate::mob_catalog::logical_entity_id(other);
+                if other.flags() & ENTITY_ALIVE == 0
+                    || kind == super::ID
+                    || api.game_mode(other) == Some(3)
+                    || combat::protected(world, es, api, mob, other, kind, owner)
+                {
+                    return;
+                }
+                let feet = other_view.position;
+                let target = [feet[0], (body.min[1] + body.max[1]) * 0.5, feet[2]];
+                if distance_sq(point, feet) > RADIUS * RADIUS
+                    || !world
                         .clip_colliders(point, target)
                         .is_some_and(|hit| !hit.hit)
-            }) {
-                return;
-            }
-            let strength = if combat::is_kaiju(kind) {
-                1. - mob
-                    .attribute_value("minecraft:knockback_resistance")
-                    .unwrap_or(1.)
-            } else {
-                1.
-            };
-            if other.hurt_by(mob.id(), "alexscaves:tremorzilla_beam", 20.) != Some(true) {
-                return;
-            }
-            if crate::mob_catalog::released_enemy(other, kind)
-                && api.health(other).is_some_and(|(health, _)| health <= 0.)
-            {
-                enemy_kills += 1;
-            }
-            if let Some(motion) = combat::knockback(view, feet, strength) {
-                other.change(&EntityChange {
-                    mask: SET_MOTION,
-                    motion,
-                    ..Default::default()
-                });
-            }
-            other.add_effect(crate::radiation::IRRADIATED, 6000, 2, false, true);
-        });
-    }
-    // A stock client gets bounded native particles, independently of the
-    // original Forge model and its looping audio.
-    for p in points
-        .into_iter()
-        .filter(|&point| distance_sq(start, point) <= distance_sq(start, end))
-    {
+                {
+                    return;
+                }
+                let strength = if combat::is_kaiju(kind) {
+                    1. - mob
+                        .attribute_value("minecraft:knockback_resistance")
+                        .unwrap_or(1.)
+                } else {
+                    1.
+                };
+                if other.hurt_by(mob.id(), "alexscaves:tremorzilla_beam", 20.) != Some(true) {
+                    return;
+                }
+                hit.insert(id);
+                if crate::mob_catalog::released_enemy(other, kind)
+                    && api.health(other).is_some_and(|(health, _)| health <= 0.)
+                {
+                    enemy_kills += 1;
+                }
+                if let Some(motion) = combat::knockback(view, feet, strength) {
+                    other.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion,
+                        ..Default::default()
+                    });
+                }
+                other.add_effect(crate::radiation::IRRADIATED, 6000, 2, false, true);
+            });
+        }
+    };
+    let particles = |point| {
         fx.particles(
             world,
             "minecraft:electric_spark",
-            p,
+            point,
             [0.2, 0.2, 0.2],
             0.01,
             3,
         );
+    };
+    for point in sweep_centers(start, clipped_unit, sweep.reach) {
+        if grief && first_cut.is_none() && terrain::cut(world, mob, point, radius) {
+            first_cut = Some(distance_sq(start, point).sqrt() as f32);
+        }
+        hit_at(point);
+        if distance_sq(start, point) <= clipped_reach * clipped_reach {
+            particles(point);
+        }
     }
-    enemy_kills
+    hit_at(end);
+    if devastating && sweep.tick.is_multiple_of(6) {
+        terrain::cut(world, mob, end, 4.);
+    }
+    particles(end);
+    let reach = first_cut.map_or(sweep.reach, |distance| distance.max(sweep.reach - 5.));
+    (enemy_kills, reach)
 }
 
 #[cfg(test)]
@@ -567,11 +619,15 @@ mod tests {
 
     #[test]
     fn living_samples_continue_past_the_separate_visual_endpoint() {
-        let points = living_samples([0.; 3], [1., 0., 0.], [35., 0., 0.]);
+        let points = sweep_centers([0.; 3], [1., 0., 0.], REACH as f32)
+            .chain([[35., 0., 0.]])
+            .collect::<Vec<_>>();
         assert_eq!(points.len(), 21);
         assert_eq!(points[0], [7.5, 0., 0.]);
         assert_eq!(points[19], [150., 0., 0.]);
         assert_eq!(points[20], [35., 0., 0.]);
+        assert_eq!(sweep_centers([0.; 3], [1., 0., 0.], 6.).count(), 1);
+        assert_eq!(sweep_centers([0.; 3], [1., 0., 0.], 7.5).count(), 2);
     }
 
     #[test]

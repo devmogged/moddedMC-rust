@@ -2312,13 +2312,39 @@ fn valid_explosion_power(power: f32) -> bool {
     power.is_finite() && power > 0.0 && power <= 64.0
 }
 
-pub static WORLD_EXPLOSION: abi::WorldExplosionV2 = abi::WorldExplosionV2 {
-    base: abi::WorldExplosionV1 {
-        size: size_of::<abi::WorldExplosionV2>(),
-        explode_keep: world_explosion_keep,
+pub static WORLD_EXPLOSION: abi::WorldExplosionV3 = abi::WorldExplosionV3 {
+    base: abi::WorldExplosionV2 {
+        base: abi::WorldExplosionV1 {
+            size: size_of::<abi::WorldExplosionV3>(),
+            explode_keep: world_explosion_keep,
+        },
+        fluid_transparent_terrain,
     },
-    fluid_transparent_terrain,
+    exact_cell_without_loot,
 };
+
+unsafe extern "C" fn exact_cell_without_loot(
+    raw: WorldRef,
+    position: abi::Pos,
+    expected: u32,
+    origin: abi::Vec3,
+    power: f32,
+) -> bool {
+    if !valid_explosion_power(power) {
+        return false;
+    }
+    // SAFETY: the world is lent through the synchronous block callback.
+    let (Some(world), Some(origin), Some(expected)) = (
+        (unsafe { world(raw) }).and_then(crate::content::shared),
+        finite(origin),
+        BlockStateId::from_runtime_id(expected),
+    ) else {
+        return false;
+    };
+    let position = crate::content::block_pos(position);
+    Explosion::new(power, origin, BlockInteraction::Destroy)
+        .affect_exact_cell_without_loot(&world, &position, expected)
+}
 
 unsafe extern "C" fn fluid_transparent_terrain(
     raw: WorldRef,
