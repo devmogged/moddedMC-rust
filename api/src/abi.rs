@@ -7677,6 +7677,40 @@ const _: () = {
     );
 };
 
+/// An ordinary network-owned or physical plain bucket plus a measured fluid provider.
+#[repr(C)]
+pub struct PlayerNetworkBucketProviderEdit {
+    pub provider: FluidProviderEdit,
+    pub native: *const LinkedItemSlot,
+    pub guards: *const ContentEntityEdit,
+    pub guard_count: usize,
+    pub cells: *const ContentEntityEdit,
+    pub cell_count: usize,
+    pub owned_amount: u32,
+}
+
+/// Version 22 settles a native or owned payer using the same front-interaction journal.
+#[repr(C)]
+pub struct NativeInventoryTransferV22 {
+    pub base: NativeInventoryTransferV21,
+    pub fill_player_network_bucket_provider:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerNetworkBucketProviderEdit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV22, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV22,
+            fill_player_network_bucket_provider
+        ) == size_of::<NativeInventoryTransferV21>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV22>()
+            == size_of::<NativeInventoryTransferV21>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
