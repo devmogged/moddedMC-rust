@@ -41,6 +41,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     projectile_world::require_named_actors()?;
     crate::spears::require()?;
     crate::extinction_spear::require()?;
+    crate::tephra::require()?;
     Ok(())
 }
 
@@ -94,7 +95,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::spears::actor_event(&event) {
             return false;
         }
-        if crate::extinction_spear::actor_event(&event) {
+        if crate::extinction_spear::actor_event(&event) || crate::tephra::actor_event(&event) {
             return false;
         }
         if crate::relicheirus::actor_event(&event) || crate::atlatitan::stomp::actor_event(&event) {
@@ -126,6 +127,17 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             projectile_world::require_named_commands()
                 .map_err(missing)?
                 .register::<crate::dreadbow::Factory>(
+                    registry,
+                    &definition.id,
+                    definition.width,
+                    definition.height,
+                )?;
+            continue;
+        }
+        if definition.id == crate::tephra::ID {
+            projectile_world::require_named_commands()
+                .map_err(missing)?
+                .register::<crate::tephra::Factory>(
                     registry,
                     &definition.id,
                     definition.width,

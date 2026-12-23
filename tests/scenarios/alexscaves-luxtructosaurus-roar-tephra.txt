@@ -1,0 +1,90 @@
+# A paid Survival presence triggers the exact overhead projectile, not a test hook.
+# Wounded native boss answers a real Survival target; the ceiling is ordinary
+# loaded terrain and neither commands nor test hooks create a Tephra actor.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1008 1008 1071 1071
+await-cmd 35 ^Test passed$ && execute if loaded 1040 150 1040 if loaded 1040 188 1040
+cmd fill 1018 149 1018 1063 149 1063 minecraft:smooth_stone
+cmd fill 1029 150 1029 1051 187 1051 minecraft:air
+cmd fill 1029 188 1029 1051 188 1051 minecraft:deepslate
+cmd tick freeze
+cmd summon alexscaves:luxtructosaurus 1040.5 150 1040.5 {Health:149f,PersistenceRequired:1b,Tags:["roar_source"]}
+cmd attribute @e[tag=roar_source,limit=1] minecraft:movement_speed base set 0
+botstart survivor
+await 25 \[bot\] joined as survivor
+bot physics manual
+cmd gamemode spectator survivor
+cmd tp survivor 1046.5 150 1051.5 148 0
+await 14 \[bot\] teleported to .*1046\.5.*1051\.5
+cmd gamemode survival survivor
+cmd attribute survivor minecraft:max_health base set 300
+cmd effect give survivor minecraft:instant_health 1 8 true
+cmd tick unfreeze
+await 22 \[bot\] entity sound: alexscaves:luxtructosaurus_roar
+await 15 \[bot\] sound: alexscaves:tephra_whistle
+cmd tick freeze
+await-cmd 12 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:tephra,x=1040.5,y=184,z=1040.5,distance=..30]
+await-cmd 8 ^Test passed$ && execute if block 1040 188 1040 minecraft:deepslate if block 1040 149 1040 minecraft:smooth_stone
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start frozen
+await-cmd 30 ^Test passed$ && execute if loaded 1040 184 1040
+await-cmd 10 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:tephra,x=1040.5,y=184,z=1040.5,distance=..35]
+botstart survivor
+await 25 \[bot\] joined as survivor
+bot physics manual
+cmd gamemode spectator survivor
+cmd tp survivor 1040.5 154 1040.5 0 0
+await 14 \[bot\] teleported to .*1040\.5.*1040\.5
+cmd kill @e[tag=roar_source]
+cmd tick unfreeze
+await 30 \[bot\] sound: alexscaves:tephra_hit
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:tephra] if block 1040 188 1040 minecraft:deepslate if block 1040 149 1040 minecraft:smooth_stone
+reject-log (?i)panicked|\[bot\] error
+bot quit
+stop
+
+# The same naturally issued debris with mob damage enabled must affect
+# ordinary weak terrain without replacing the high-resistance anchor.
+start
+cmd gamerule minecraft:mob_griefing true
+cmd gamerule minecraft:mob_explosion_drop_decay false
+cmd forceload add 1088 1088 1135 1135
+await-cmd 30 ^Test passed$ && execute if loaded 1091 148 1091 if loaded 1121 148 1091 if loaded 1091 148 1121 if loaded 1121 148 1121 if loaded 1106 188 1106
+cmd fill 1091 148 1091 1121 148 1121 minecraft:obsidian
+await 8 Successfully filled 961 block\(s\)
+cmd fill 1091 149 1091 1121 149 1121 minecraft:dirt
+await 8 Successfully filled 961 block\(s\)
+cmd fill 1094 150 1094 1117 187 1117 minecraft:air
+cmd fill 1094 188 1094 1117 188 1117 minecraft:obsidian
+cmd setblock 1106 149 1106 minecraft:bedrock
+cmd summon alexscaves:luxtructosaurus 1106.5 150 1106.5 {Health:149f,PersistenceRequired:1b,Tags:["roar_grief_source"]}
+cmd attribute @e[tag=roar_grief_source,limit=1] minecraft:movement_speed base set 0
+botstart defender
+await 25 \[bot\] joined as defender
+bot physics manual
+cmd gamemode spectator defender
+cmd tp defender 1112.5 150 1118.5 148 0
+await 14 \[bot\] teleported to .*1112\.5.*1118\.5
+cmd gamemode survival defender
+cmd attribute defender minecraft:max_health base set 300
+cmd effect give defender minecraft:instant_health 1 8 true
+await 22 \[bot\] entity sound: alexscaves:luxtructosaurus_roar
+await 18 \[bot\] sound: alexscaves:tephra_hit
+await-cmd 10 ^Test passed$ && execute if block 1106 149 1106 minecraft:bedrock if block 1106 188 1106 minecraft:obsidian
+await-cmd 15 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=minecraft:item,x=1106.5,y=149,z=1106.5,distance=..25,nbt={Item:{id:"minecraft:dirt"}}]
+# A genuine native impact altered settled terrain, rather than just doing
+# a visual burst or touching the mob's ordinary leaf-clearing pass.
+cmd fill 1091 149 1091 1121 149 1121 minecraft:dirt replace minecraft:air
+await 8 Successfully filled [1-9][0-9]* block\(s\)
+reject-log (?i)panicked|\[bot\] error
+bot quit
+stop

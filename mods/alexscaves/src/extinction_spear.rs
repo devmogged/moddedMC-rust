@@ -3,10 +3,7 @@ use std::num::NonZeroU32;
 
 use moddedmc_api::{
     InterfaceUnavailable,
-    abi::{
-        ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, EntityChange, SET_MOTION, SOUND_BLOCKS,
-        SOUND_NEUTRAL, SOUND_PLAYERS,
-    },
+    abi::{ENTITY_ALIVE, EntityChange, SET_MOTION, SOUND_NEUTRAL, SOUND_PLAYERS},
     content::{World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
@@ -200,75 +197,6 @@ pub(crate) fn ferry(world: World<'_>, attacker: Entity<'_>, target: Entity<'_>, 
         ),
         p,
     );
-}
-
-pub(crate) fn tephra(world: World<'_>, actor: Entity<'_>, owner: Entity<'_>, center: [f64; 3]) {
-    let (Ok(ents), Ok(mobs), Ok(fx), Ok(contact)) = (
-        entities::require(),
-        mobs::require(),
-        effects::require(),
-        projectile_world::require_actor_contact(),
-    ) else {
-        return;
-    };
-    const RANGE: f64 = 3.;
-    fx.emit_game_event(world, "minecraft:explode", center, Some(owner.id()));
-    let rng = || world.random_float().unwrap_or(0.5);
-    fx.play_sound(
-        world,
-        center,
-        "alexscaves:tephra_hit",
-        SOUND_BLOCKS,
-        4.,
-        (1. + (rng() - rng()) * 0.2) * 0.7,
-    );
-    fx.particles(world, "minecraft:flame", center, [0.5; 3], 0.12, 20);
-    let min = center.map(|v| (v - RANGE - 1.).floor());
-    let max = center.map(|v| (v + RANGE + 1.).floor());
-    for id in ents.entities_matching(world, min, max, actor.id(), 0) {
-        if id == owner.id() {
-            continue;
-        }
-        ents.with_entity(world, id, |target| {
-            let (Some(view), Some(body)) = (target.view(), target.body()) else {
-                return;
-            };
-            let kind = crate::mob_catalog::logical_entity_id(target);
-            if kind == "alexscaves:luxtructosaurus"
-                || target.flags() & ENTITY_ALIVE == 0
-                || (view.kind & ENTITY_PLAYER != 0 && mobs.game_mode(target) == Some(3))
-            {
-                return;
-            }
-            let mut delta = std::array::from_fn(|axis| view.position[axis] - center[axis]);
-            let distance = length(delta);
-            if distance > RANGE {
-                return;
-            }
-            if kind != "minecraft:tnt" {
-                delta[1] += target.eye_height().unwrap_or(0.);
-            }
-            let len = length(delta);
-            if len == 0. {
-                return;
-            }
-            let seen = crate::frostmint_spear::exposure(world, contact, center, body.min, body.max);
-            let intensity = (1. - distance / RANGE) * seen;
-            let damage =
-                (((intensity * intensity + intensity) / 2. * 9. * RANGE) + 1.) as i32 as f32;
-            mobs.hurt_from(target, owner, owner, "minecraft:player_explosion", damage);
-            let knockback = if view.kind & (ENTITY_PLAYER | ENTITY_LIVING) != 0 {
-                crate::frostmint_spear::blast_knockback(target, intensity)
-            } else {
-                intensity
-            };
-            target.change(&EntityChange {
-                mask: SET_MOTION,
-                motion: std::array::from_fn(|i| view.motion[i] + delta[i] / len * knockback),
-                ..Default::default()
-            });
-        });
-    }
 }
 
 fn actively_holding(player: Entity<'_>) -> bool {
