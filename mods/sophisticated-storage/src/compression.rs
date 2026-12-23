@@ -713,6 +713,121 @@ pub(crate) fn controls(
         .collect()
 }
 
+/// A GUI-reported change may update several equivalent views of one real
+/// partition. Void rechecks only those changed denominations, and each debit
+/// is quoted again after the previous one so aliases cannot spend twice.
+fn void_changed_denominations(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    storage: &crate::blocks::Storage,
+    base: u32,
+    part: partitions::Part,
+    before: &[Option<Vec<u8>>],
+) -> Option<()> {
+    if !crate::voiding::installed(inventory) {
+        return Some(());
+    }
+    let after = inventory.page_stacks(part.range())?;
+    let Some(anchor) = bank_anchor(inventory, part.start, &after)? else {
+        return Some(());
+    };
+    let chain = resolve(crafting::require().ok()?, world, anchor)?.within(part.len);
+    validate_memory(inventory, &chain, part.start, part.len)?;
+    let (old_counts, _) = projected(&chain, before, base)?;
+    let (new_counts, _) = projected(&chain, &after, base)?;
+    for (slot, (&old, &new)) in old_counts.iter().zip(&new_counts).enumerate() {
+        if old == new
+            || new == 0
+            || !crate::voiding::gui(inventory, storage, &chain.templates[slot])
+        {
+            continue;
+        }
+        let live = inventory.page_stacks(part.range())?;
+        let (counts, _) = projected(&chain, &live, base)?;
+        let amount = counts[slot];
+        if amount != 0 {
+            let mut quote = chain.items[slot].clone();
+            quote.insert("count".into(), Value::Int(i32::try_from(amount).ok()?));
+            let raw = fastnbt::to_bytes(&quote).ok()?;
+            let removed = apply_chain(
+                inventory,
+                part.start,
+                &chain,
+                &live,
+                base,
+                (slot, &raw),
+                Direction::Extract,
+            )?;
+            if plain(&removed)?.1 != amount {
+                return None;
+            }
+        }
+    }
+    Some(())
+}
+
+fn offer_projected_cursor(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    storage: &crate::blocks::Storage,
+    base: u32,
+    part: partitions::Part,
+    selected: usize,
+    raw: &[u8],
+) -> Option<Vec<u8>> {
+    let (input, amount) = plain(raw)?;
+    let bank = inventory.page_stacks(part.range())?;
+    let anchor = bank_anchor(inventory, part.start, &bank)?;
+    if anchor.is_none() && selected != 0 {
+        return None;
+    }
+    let occupied = anchor.is_some();
+    let chain = resolve(
+        crafting::require().ok()?,
+        world,
+        anchor.unwrap_or_else(|| input.clone()),
+    )?
+    .within(part.len);
+    validate_memory(inventory, &chain, part.start, part.len)?;
+    let slot = chain.items.iter().position(|item| *item == input)?;
+    if occupied && slot != selected {
+        return None;
+    }
+    let (counts, rungs) = projected(&chain, &bank, base)?;
+    let accepted = compression_ledger::insert(&rungs, slot, amount).map_or(0, |quote| quote.moved);
+    let discard_remainder = counts[slot] != 0
+        && crate::voiding::matches(
+            inventory,
+            storage,
+            &input,
+            crate::filters::VoidMode::SlotOverflow,
+            true,
+        );
+    if accepted == 0 && !discard_remainder {
+        return None;
+    }
+    if accepted != 0
+        && plain(&apply_chain(
+            inventory,
+            part.start,
+            &chain,
+            &bank,
+            base,
+            (slot, raw),
+            Direction::Insert,
+        )?)?
+        .1 != accepted
+    {
+        return None;
+    }
+    let remaining = if discard_remainder {
+        0
+    } else {
+        amount - accepted
+    };
+    crate::limited::remainder(raw, i32::try_from(remaining).ok()?)
+}
+
 pub(crate) fn exchange_cursor(
     world: World<'_>,
     player: &moddedmc_api::Player<'_>,
@@ -781,27 +896,24 @@ pub(crate) fn exchange_cursor(
             Direction::Extract,
         )?
     } else {
-        let vacant = bank_anchor(&inventory, part.start, &bank)?.is_none();
-        if vacant && slot != 0 {
-            return None;
-        }
-        let (_, paid) = quote_bank(
+        offer_projected_cursor(
             world,
             &mut inventory,
+            container.storage,
             view.base_limit,
             part,
-            (!vacant).then_some(slot),
+            slot,
             &cursor,
-            Direction::Insert,
-            false,
-        )?;
-        let (_, before_count) = plain(&cursor)?;
-        let (_, paid_count) = plain(&paid)?;
-        crate::limited::remainder(
-            &cursor,
-            i32::try_from(before_count.checked_sub(paid_count)?).ok()?,
         )?
     };
+    void_changed_denominations(
+        world,
+        &mut inventory,
+        container.storage,
+        view.base_limit,
+        part,
+        &bank,
+    )?;
     let selected = before.slots.get(usize::from(before.selected))?;
     let edit = multi_entity_cas::MenuEdit {
         menu: (menu, view.menu_id()),
