@@ -165,6 +165,7 @@ fn settle(
                     fluid,
                     BUCKET as u32,
                     ctx.player.name(),
+                    true,
                 )?
             } else {
                 banks.prepare_amount(

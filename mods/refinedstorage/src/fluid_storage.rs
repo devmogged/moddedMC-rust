@@ -959,6 +959,7 @@ impl BucketTargets {
         resource: &Resource,
         amount: u32,
         actor: &str,
+        simulate_storage_first: bool,
     ) -> Option<BucketQuote> {
         let arrivals = crate::fluid_processing::ResourceReceipts::plan(
             world,
@@ -967,6 +968,18 @@ impl BucketTargets {
             amount,
         );
         let left = arrivals.unclaimed();
+        // Fabric TransferHelper first simulates the Root as ordinary storage.
+        // Its beforeInsert listeners intercept only execution, so a linked
+        // plain bucket that fails the whole native simulation pays nothing.
+        if simulate_storage_first
+            && left != amount
+            && self
+                .prepare_amount(world, resource, amount, true, None)?
+                .accepted
+                != amount
+        {
+            return None;
+        }
         let mut bank = if left == 0 {
             BucketQuote::default()
         } else {
@@ -2496,7 +2509,7 @@ fn linked_bucket_cells(
     let targets = BucketTargets::digital(storage_policy::targets(api, world, net, insert)?);
     let cells = if insert {
         let quote =
-            targets.prepare_processing_return(world, net, resource, BUCKET as u32, actor)?;
+            targets.prepare_processing_return(world, net, resource, BUCKET as u32, actor, true)?;
         if u64::from(quote.accepted) != BUCKET {
             return None;
         }
@@ -3179,6 +3192,7 @@ impl Grid {
                     &movement.resource,
                     amount,
                     ctx.player.name(),
+                    false,
                 )?;
                 Some((quote.accepted, quote.cells))
             } else {
