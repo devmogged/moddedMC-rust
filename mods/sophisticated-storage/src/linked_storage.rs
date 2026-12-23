@@ -41,6 +41,17 @@ pub(crate) use fluid::{
     split_secondary_column, tier_tank, use_tank, valid_column_shells as valid_fluid_column_shells,
 };
 
+pub(crate) struct MenuHotbarOffer<'a> {
+    pub ticket: moddedmc_api::inventory_menu::HotbarDebitTicket,
+    pub payer: SlotEdit<'a>,
+    pub selected_stack: &'a [u8],
+}
+
+enum BankSettlement<'a> {
+    Edit(OutputArchive<'a>),
+    Unchanged(containers::ArchiveWitness<'a>),
+}
+
 const ITEM: &str = "sophisticatedcore:ender_linker";
 const WIRE: &[u8; 4] = b"SSB1";
 const DATA: &str = "moddedmc:data";
@@ -1111,18 +1122,43 @@ impl SharedBank {
         container: &Container,
         inventory: Inventory,
         edit: multi_entity_cas::MenuEdit<'_>,
+        debit: Option<MenuHotbarOffer<'_>>,
     ) -> Option<bool> {
-        self.commit_using(world, container.position, inventory, |archive| {
+        self.commit_using_or(world, container.position, inventory, |settlement| {
             let cells = container.unchanged_participants();
-            Some(multi_entity_cas::require_menu().ok()?.compare(
-                world,
-                actor,
-                multi_entity_cas::MenuEdit {
-                    cells: &cells,
-                    archive: Some(archive),
-                    ..edit
-                },
-            ))
+            match settlement {
+                BankSettlement::Edit(archive) => {
+                    Some(multi_entity_cas::require_menu().ok()?.compare(
+                        world,
+                        actor,
+                        multi_entity_cas::MenuEdit {
+                            cells: &cells,
+                            archive: Some(archive),
+                            ..edit
+                        },
+                    ))
+                }
+                BankSettlement::Unchanged(archive) => {
+                    let (Some(debit), Ok(api)) =
+                        (debit, multi_entity_cas::require_menu_hotbar_debit())
+                    else {
+                        return Some(false);
+                    };
+                    Some(api.compare(
+                        world,
+                        actor,
+                        multi_entity_cas::MenuHotbarDebitRequest {
+                            menu: edit.menu,
+                            ticket: debit.ticket,
+                            payer: debit.payer,
+                            selected: edit.selected,
+                            selected_stack: debit.selected_stack,
+                            members: &cells,
+                            archive,
+                        },
+                    ))
+                }
+            }
         })
     }
 
@@ -1291,8 +1327,21 @@ impl SharedBank {
         &self,
         world: World<'_>,
         pos: Pos,
-        mut inventory: Inventory,
+        inventory: Inventory,
         persist: impl FnOnce(OutputArchive<'_>) -> Option<bool>,
+    ) -> Option<bool> {
+        self.commit_using_or(world, pos, inventory, |settlement| match settlement {
+            BankSettlement::Edit(archive) => persist(archive),
+            BankSettlement::Unchanged(_) => Some(false),
+        })
+    }
+
+    fn commit_using_or(
+        &self,
+        world: World<'_>,
+        pos: Pos,
+        mut inventory: Inventory,
+        persist: impl FnOnce(BankSettlement<'_>) -> Option<bool>,
     ) -> Option<bool> {
         let current = self.inventory()?;
         if inventory.capacity() != current.capacity() {
@@ -1307,15 +1356,18 @@ impl SharedBank {
         if fastnbt::from_bytes::<Compound>(crate::inventory::bank_payload(&bank.data).0).ok()?
             == fastnbt::from_bytes::<Compound>(crate::inventory::bank_payload(&saved).0).ok()?
         {
-            return Some(false);
+            return persist(BankSettlement::Unchanged(containers::ArchiveWitness {
+                key: *KEY.get()?,
+                expected: &self.before,
+            }));
         }
         bank.data = saved;
         let replacement = archive.encode()?;
-        let committed = persist(OutputArchive {
+        let committed = persist(BankSettlement::Edit(OutputArchive {
             key: *KEY.get()?,
             expected: Some(&self.before),
             replacement: &replacement,
-        })?;
+        }))?;
         if committed {
             if upgrades_changed && self.is_primary() {
                 crate::hopper_upgrades::changed(world, pos);
