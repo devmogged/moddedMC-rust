@@ -2054,18 +2054,19 @@ unsafe extern "C" fn dispatch_managed_action(raw: *const abi::InventoryMenuActio
 fn dispatch_action_with(raw: *const abi::InventoryMenuAction, callback: Option<&OnAction>) {
     guard("inventory menu action", (), || {
         // SAFETY: the host borrows the context for the duration of this callback.
-        let (Some(raw), Some(callback)) = (unsafe { raw.as_ref() }, callback) else {
+        let (Some(action), Some(callback)) = (unsafe { raw.as_ref() }, callback) else {
             return;
         };
-        let (Some(player), Some(world)) = (Player::new(raw.player), World::borrowed(raw.world))
+        let (Some(player), Some(world)) =
+            (Player::new(action.player), World::borrowed(action.world))
         else {
             return;
         };
         callback(Action {
             player,
             world,
-            inventory: raw.inventory,
-            tag: raw.tag,
+            inventory: action.inventory,
+            tag: action.tag,
             quick_move: require_result_actions().is_ok_and(|actions| {
                 // SAFETY: raw came from this host's live action callback.
                 unsafe { (actions.0.action_quick_move)(raw) }

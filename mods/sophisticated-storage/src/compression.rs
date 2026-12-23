@@ -828,6 +828,86 @@ fn offer_projected_cursor(
     crate::limited::remainder(raw, i32::try_from(remaining).ok()?)
 }
 
+fn rung_offer(chain: &Chain, slot: usize, amount: u32) -> Option<Vec<u8>> {
+    let mut stack = chain.items.get(slot)?.clone();
+    stack.insert("count".into(), Value::Int(i32::try_from(amount).ok()?));
+    fastnbt::to_bytes(&stack).ok()
+}
+
+fn offer_projected_hotbar(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    storage: &crate::blocks::Storage,
+    base: u32,
+    part: partitions::Part,
+    slot: usize,
+    source: &[u8],
+) -> Option<Vec<u8>> {
+    let (item, amount) = plain(source)?;
+    let bank = inventory.page_stacks(part.range())?;
+    let anchor = bank_anchor(inventory, part.start, &bank)??;
+    let chain = resolve(crafting::require().ok()?, world, anchor)?.within(part.len);
+    validate_memory(inventory, &chain, part.start, part.len)?;
+    let (counts, rungs) = projected(&chain, &bank, base)?;
+    let count = *counts.get(slot)?;
+    if &item != chain.items.get(slot)? || count == 0 {
+        return None;
+    }
+    let capacity = *compression_ledger::projected_capacity(&rungs)?.get(slot)?;
+    let retained = if crate::voiding::matches(
+        inventory,
+        storage,
+        &item,
+        crate::filters::VoidMode::SlotOverflow,
+        true,
+    ) {
+        amount.min(capacity.saturating_sub(count))
+    } else {
+        amount
+    };
+    if retained == 0 {
+        return Some(Vec::new());
+    }
+    let native = crate::API
+        .get()?
+        .stacks
+        .info(chain.templates.get(slot)?)?
+        .max_count;
+    if count > native {
+        // The released menu checks overflow before refusing to swap an oversized payout.
+        return (retained < amount).then(|| rung_offer(&chain, slot, retained))?;
+    }
+    if retained > capacity {
+        // The split case would also have to settle a different player slot or ground drop.
+        return None;
+    }
+    let old = rung_offer(&chain, slot, count)?;
+    let removed = apply_chain(
+        inventory,
+        part.start,
+        &chain,
+        &bank,
+        base,
+        (slot, &old),
+        Direction::Extract,
+    )?;
+    if plain(&removed)?.1 != count {
+        return None;
+    }
+    let bank = inventory.page_stacks(part.range())?;
+    let incoming = rung_offer(&chain, slot, retained)?;
+    let stored = apply_chain(
+        inventory,
+        part.start,
+        &chain,
+        &bank,
+        base,
+        (slot, &incoming),
+        Direction::Insert,
+    )?;
+    (plain(&stored)?.1 == retained).then_some(removed)
+}
+
 pub(crate) enum Gesture<'a> {
     Cursor,
     Hotbar(moddedmc_api::inventory_menu::HotbarPress<'a>),
@@ -901,9 +981,7 @@ pub(crate) fn exchange(
             .info(chain.templates.get(slot)?)?
             .max_count;
         let amount = (*counts.get(slot)?).min(native);
-        let mut quote = chain.items.get(slot)?.clone();
-        quote.insert("count".into(), Value::Int(i32::try_from(amount).ok()?));
-        let exact = fastnbt::to_bytes(&quote).ok()?;
+        let exact = rung_offer(&chain, slot, amount)?;
         apply_chain(
             &mut inventory,
             part.start,
@@ -914,26 +992,15 @@ pub(crate) fn exchange(
             Direction::Extract,
         )?
     } else if hotbar.is_some() {
-        let (item, _) = plain(source)?;
-        let anchor = bank_anchor(&inventory, part.start, &bank)??;
-        let chain = resolve(crafting::require().ok()?, world, anchor)?.within(part.len);
-        validate_memory(&inventory, &chain, part.start, part.len)?;
-        let (counts, rungs) = projected(&chain, &bank, view.base_limit)?;
-        let capacity = compression_ledger::projected_capacity(&rungs)?;
-        if &item != chain.items.get(slot)?
-            || counts.get(slot)? < capacity.get(slot)?
-            || !crate::voiding::matches(
-                &inventory,
-                container.storage,
-                &item,
-                crate::filters::VoidMode::SlotOverflow,
-                true,
-            )
-        {
-            // A fitting nonempty SWAP is a replacement, not a normal cursor deposit.
-            return None;
-        }
-        Vec::new()
+        offer_projected_hotbar(
+            world,
+            &mut inventory,
+            container.storage,
+            view.base_limit,
+            part,
+            slot,
+            source,
+        )?
     } else {
         offer_projected_cursor(
             world,
