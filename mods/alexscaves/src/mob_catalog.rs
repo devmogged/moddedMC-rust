@@ -208,6 +208,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::abyssal_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     crate::worldgen::licowitch_tower::register_population(registry, natural_spawn)?;
+    crate::worldgen::gingerbread_town::register_population(registry, natural_spawn)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
     crate::release_goals::register_replacements(registry)
 }
@@ -217,6 +218,8 @@ fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
         crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
     } else if check.kind == crate::licowitch::ID {
         crate::worldgen::licowitch_tower::licowitch_spawn(world, check.position)
+    } else if check.kind == crate::worldgen::gingerbread_town::RESIDENT {
+        crate::worldgen::gingerbread_town::allows_resident(world)
     } else if check.kind == crate::magnetron::ID {
         world.monster_spawn_dark(check.position) == Some(true)
     } else if crate::candy_spawns::owns(check.kind) {
