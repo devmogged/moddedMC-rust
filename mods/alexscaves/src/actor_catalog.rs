@@ -155,7 +155,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             continue;
         }
         if definition.id == crate::relicheirus::FALLING_TREE {
-            physical.register_physical::<crate::relicheirus::TreeFactory>(
+            types.register::<crate::relicheirus::TreeFactory>(
                 registry,
                 &definition.id,
                 definition.width,
