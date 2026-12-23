@@ -78,18 +78,21 @@ expect ^Test passed(?:\. Count: 1)?$
 cmd effect clear TestClient minecraft:blindness
 cmd tp TestClient 1031.5 200 1038.5 0 0
 client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.35}
-client look_at {"pos":[1031.5,201.6,1041.5]}
+client look_at {"pos":[1031.5,202.4,1041.5]}
 cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
 cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one_mage
 cmd setblock 1031 202 1041 minecraft:redstone_block
 tick 8
 cmd setblock 1031 202 1041 minecraft:air
 cmd setblock 1031 201 1041 minecraft:air
-cmd attribute @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] minecraft:movement_speed base set 0
-cmd execute if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}}] unless data entity TestClient active_effects[{id:"minecraft:blindness"}]
+cmd tag @e[type=minecraft:drowned,x=1031.5,y=201,z=1041.5,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] add original_mage
+cmd attribute @e[tag=original_mage,limit=1] minecraft:movement_speed base set 0
+cmd execute if entity @e[tag=original_mage] unless data entity TestClient active_effects[{id:"minecraft:blindness"}]
 expect ^Test passed$
-tick 220
-cmd execute unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}}] unless data entity TestClient active_effects[{id:"minecraft:blindness"}]
+# Real cadence: randomized admission, 60 reduced gaze ticks, the reduced
+# bomb delay and a separate 50 ordinary tick escape animation.
+tick 340
+cmd execute unless entity @e[tag=original_mage] unless data entity TestClient active_effects[{id:"minecraft:blindness"}]
 expect ^Test passed$
 client assert_no_render_errors
 stop
