@@ -313,6 +313,10 @@ pub unsafe extern "C" fn compare_menu_hotbar_debit(
     ) else {
         return false;
     };
+    let [payer, ..] = slots.as_slice() else {
+        return false;
+    };
+    let selected = slots.get(1).unwrap_or(payer);
     let Some(view) = crate::inventory_menu::hotbar_debit::consume(
         player,
         crate::inventory_menu::hotbar_debit::Request {
@@ -320,7 +324,8 @@ pub unsafe extern "C" fn compare_menu_hotbar_debit(
             ticket: edit.ticket,
             payer: u8::try_from(edit.payer.slot).unwrap_or(u8::MAX),
             selected: edit.selected,
-            expected: &slots[0].expected,
+            selected_stack: &selected.expected,
+            expected: &payer.expected,
         },
         |owner| {
             key.split_once(':')

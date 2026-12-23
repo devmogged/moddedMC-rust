@@ -16,6 +16,7 @@ pub(super) struct Capture {
     revision: u32,
     payer: u8,
     selected: u8,
+    selected_stack: ItemStack,
     expected: ItemStack,
 }
 
@@ -38,6 +39,12 @@ pub(super) fn capture(
     let ticket = NEXT
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .ok()?;
+    let selected = player.inventory().get_selected_slot();
+    let selected_stack = if selected == payer {
+        expected.clone()
+    } else {
+        player.inventory().get_slot(usize::from(selected))
+    };
     screen.hotbar_debit = Some(Capture {
         ticket,
         actor: player.gameprofile.id,
@@ -45,7 +52,8 @@ pub(super) fn capture(
         control,
         revision: screen.get_behaviour().revision.load(Ordering::Relaxed),
         payer,
-        selected: player.inventory().get_selected_slot(),
+        selected,
+        selected_stack,
         expected,
     });
     Some(ticket)
@@ -56,6 +64,7 @@ pub(crate) struct Request<'a> {
     pub ticket: u64,
     pub payer: u8,
     pub selected: u8,
+    pub selected_stack: &'a ItemStack,
     pub expected: &'a ItemStack,
 }
 
@@ -82,6 +91,7 @@ pub(crate) fn consume(
             || debit.menu != menu
             || debit.payer != request.payer
             || debit.selected != request.selected
+            || !crate::player_transactions::same(&debit.selected_stack, request.selected_stack)
             || debit.revision != screen.get_behaviour().revision.load(Ordering::Relaxed)
             || !screen.allows_hotbar_control(debit.control)
             || !crate::player_transactions::same(&debit.expected, request.expected)
