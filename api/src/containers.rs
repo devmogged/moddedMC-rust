@@ -1132,6 +1132,20 @@ impl LinkedCatalogueFluidProvider {
         amount: u32,
         payer: LinkedFluidContainer<'_>,
     ) -> bool {
+        self.exchange_with(remote, view, cells, provider, amount, payer, None)
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "one borrowed catalogue payment")]
+    fn exchange_with(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        provider: LinkedFluidProvider<'_>,
+        amount: u32,
+        payer: LinkedFluidContainer<'_>,
+        bucket: Option<&abi::NativeInventoryTransferV11>,
+    ) -> bool {
         let fill_container = !provider.insert;
         let (source_slot, expected_slot) = match payer {
             LinkedFluidContainer::Cursor if !view.cursor.is_empty() => (-1, abi::Str::EMPTY),
@@ -1162,9 +1176,12 @@ impl LinkedCatalogueFluidProvider {
             provider.amount,
             provider.insert,
         );
+        let exchange = bucket.map_or(self.0.exchange_linked_provider_container, |table| {
+            table.exchange_linked_provider_bucket
+        });
         // SAFETY: all exact preimages, world and scoped catalogue handles are lent until return.
         unsafe {
-            (self.0.exchange_linked_provider_container)(
+            exchange(
                 remote.raw(),
                 view.player.raw,
                 view.menu.0.0,
@@ -1176,6 +1193,49 @@ impl LinkedCatalogueFluidProvider {
                 &raw const provider,
             )
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueBucketProvider(&'static abi::NativeInventoryTransferV11);
+
+pub fn require_linked_catalogue_bucket_provider()
+-> Result<LinkedCatalogueBucketProvider, InterfaceUnavailable> {
+    // SAFETY: negotiation validates the complete optional V11 suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 11) }
+        .map(LinkedCatalogueBucketProvider)
+}
+
+impl LinkedCatalogueBucketProvider {
+    /// Pay one ordinary water or lava bucket through a genuine linked catalogue gesture.
+    /// The opted-in physical side must supply/receive a positive part of the whole 1000 mB;
+    /// any remainder must be covered by exact owned digital edits. No network or hand payment.
+    /// The cursor may fill or drain; an authenticated main slot may only drain.
+    pub fn exchange(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        provider: LinkedFluidProvider<'_>,
+        payer: LinkedFluidContainer<'_>,
+    ) -> bool {
+        if !provider.fluid.components.is_empty()
+            || !matches!(
+                provider.fluid.id.as_str(),
+                "minecraft:water" | "minecraft:lava"
+            )
+        {
+            return false;
+        }
+        LinkedCatalogueFluidProvider(&self.0.base).exchange_with(
+            remote,
+            view,
+            cells,
+            provider,
+            1000,
+            payer,
+            Some(self.0),
+        )
     }
 }
 
