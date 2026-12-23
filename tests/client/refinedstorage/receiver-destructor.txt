@@ -98,9 +98,9 @@ client look_at {"pos":[1027.5,100.5,1026.9]}
 client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1026]}
 client-step 12 use {"ticks":1}
 client read_screen
-client assert_result {"pointer":"/slots/2/item","equals":"minecraft:emerald"}
-client assert_result {"pointer":"/slots/2/count","equals":7}
-client-step 12 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/1/count","equals":7}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"quick_move"}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:coal_ore"}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
