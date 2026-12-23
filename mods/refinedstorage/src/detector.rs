@@ -5,6 +5,7 @@ use crate::{
     fluid_storage::{self, Resource},
     settings::{self, Compound, Settings},
     stack::Stack,
+    storage_policy::Target,
 };
 use fastnbt::Value;
 use moddedmc_api::{Pos, content::World};
@@ -91,6 +92,30 @@ impl Detector {
             Mode::Equal => stored == amount,
             Mode::Above => stored > amount,
         }
+    }
+
+    /// Read owned saved stock from a linked dimension. A Detector does not
+    /// borrow another world's legacy physical provider callback.
+    pub(crate) fn stored_in(&self, world: World<'_>, target: &Target) -> Option<u64> {
+        if let Some(resource) = &self.fluid {
+            let rows = target.fluid_records(world)?;
+            return Some(rows.into_iter().fold(0u64, |total, row| {
+                if row.resource == *resource || (self.fuzzy && row.resource.id == resource.id) {
+                    total.saturating_add(row.amount)
+                } else {
+                    total
+                }
+            }));
+        }
+        let item = self.filter.as_ref()?;
+        let rows = target.records(world)?;
+        Some(rows.into_iter().fold(0u64, |total, row| {
+            if row.sample.same_item(item) || (self.fuzzy && row.sample.id == item.id) {
+                total.saturating_add(row.count)
+            } else {
+                total
+            }
+        }))
     }
 
     pub fn set_filter(&mut self, item: &Stack) -> bool {
