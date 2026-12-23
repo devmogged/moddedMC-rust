@@ -10622,6 +10622,7 @@ pub struct NamedSpawnPackLimits {
     pub use_carrier_group_stop: bool,
 }
 
+/// Startup registration of a separate, mod-owned natural population.
 #[repr(C)]
 pub struct NamedNaturalSpawnsV1 {
     pub size: usize,
