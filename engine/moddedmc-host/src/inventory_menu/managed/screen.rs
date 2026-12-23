@@ -400,6 +400,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     cursor_actions: u64,
     result_actions: u64,
     hotbar_actions: u64,
+    offhand_actions: u64,
     cursor_debit_mask: u64,
     paid_control_mask: u64,
     pub(in crate::inventory_menu) hotbar_debit: Option<super::super::hotbar_debit::Capture>,
@@ -525,7 +526,12 @@ impl ManagedScreen {
 
     pub(in crate::inventory_menu) fn allow_paid_controls(&mut self, mask: u64) -> bool {
         if mask == 0
-            || mask & (self.result_actions | self.hotbar_actions | self.cursor_debit_mask) != 0
+            || mask
+                & (self.result_actions
+                    | self.hotbar_actions
+                    | self.offhand_actions
+                    | self.cursor_debit_mask)
+                != 0
             || !self.has_controls(mask)
             || !lock(&self.view)
                 .as_ref()
@@ -547,18 +553,28 @@ impl ManagedScreen {
         }
         let mask = 1 << index;
         self.paid_control_mask & mask != 0
-            && (self.result_actions | self.hotbar_actions | self.cursor_debit_mask) & mask == 0
+            && (self.result_actions
+                | self.hotbar_actions
+                | self.offhand_actions
+                | self.cursor_debit_mask)
+                & mask
+                == 0
             && lock(&self.inner.behaviour.cursor_stack).is_empty()
             && lock(&self.view)
                 .as_ref()
                 .is_some_and(|state| state.controls & mask == mask && read_only_slots(state, mask))
     }
 
-    pub(in crate::inventory_menu) fn allows_hotbar_control(&self, index: usize) -> bool {
+    pub(in crate::inventory_menu) fn allows_swap_control(&self, index: usize, slot: u8) -> bool {
         let Some(mask) = 1u64.checked_shl(u32::try_from(index).unwrap_or(u32::MAX)) else {
             return false;
         };
-        self.hotbar_actions & mask != 0
+        let active = if slot == abi::MENU_SWAP_OFFHAND {
+            self.offhand_actions
+        } else {
+            self.hotbar_actions
+        };
+        active & mask != 0
             && lock(&self.inner.behaviour.cursor_stack).is_empty()
             && lock(&self.view)
                 .as_ref()
@@ -566,8 +582,10 @@ impl ManagedScreen {
     }
 
     fn control_hotbar_action(&self, index: usize, button: i32) -> Option<MenuAction> {
-        let button = u8::try_from(button).ok().filter(|&slot| slot < 9)?;
-        if !self.allows_hotbar_control(index) {
+        let button = u8::try_from(button)
+            .ok()
+            .filter(|&slot| slot < 9 || slot == abi::MENU_SWAP_OFFHAND)?;
+        if !self.allows_swap_control(index, button) {
             return None;
         }
         let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
@@ -654,6 +672,7 @@ impl ManagedScreen {
             cursor_actions: 0,
             result_actions: 0,
             hotbar_actions: 0,
+            offhand_actions: 0,
             cursor_debit_mask: 0,
             paid_control_mask: 0,
             hotbar_debit: None,
@@ -776,6 +795,14 @@ impl ManagedScreen {
     }
 
     pub(super) fn allow_hotbar_actions(&mut self, slots: u64) -> bool {
+        self.allow_swap_actions(slots, false)
+    }
+
+    pub(in crate::inventory_menu) fn allow_swap_actions(
+        &mut self,
+        slots: u64,
+        offhand: bool,
+    ) -> bool {
         if !self.has_controls(slots)
             || self
                 .catalogue
@@ -787,7 +814,11 @@ impl ManagedScreen {
         {
             return false;
         }
-        self.hotbar_actions = slots;
+        if offhand {
+            self.offhand_actions = slots;
+        } else {
+            self.hotbar_actions = slots;
+        }
         true
     }
 

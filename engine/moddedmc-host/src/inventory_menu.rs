@@ -1062,7 +1062,8 @@ fn menu_actions(
                 let cursor_debit_ticket = cursor_offer
                     .and_then(|offer| hotbar_debit::capture(player, id, index, None, offer, result))
                     .unwrap_or(0);
-                let stack = (hotbar < 9).then(|| player.inventory().get_slot(usize::from(hotbar)));
+                let stack = (hotbar < 9 || hotbar == abi::MENU_SWAP_OFFHAND)
+                    .then(|| player.inventory().get_slot(usize::from(hotbar)));
                 let mut debit_ticket = 0;
                 let offer = if let Some(stack) = stack.filter(|stack| !stack.is_empty()) {
                     let Some(nbt) = stack.to_nbt() else {
@@ -1123,14 +1124,37 @@ unsafe extern "C" fn action_quick_move(raw: *const abi::InventoryMenuAction) -> 
 unsafe extern "C" fn action_hotbar(
     raw: *const abi::InventoryMenuAction,
 ) -> abi::InventoryMenuHotbarPress {
-    // SAFETY: all live menu actions handed to the SDK have this first-field context.
-    unsafe { raw.cast::<HotbarActionContext>().as_ref() }.map_or(
-        abi::InventoryMenuHotbarPress {
-            slot: u8::MAX,
-            stack: Str::EMPTY,
-        },
-        |action| action.hotbar,
-    )
+    // SAFETY: the live context is lent only for this callback.
+    unsafe { action_swap_press(raw, false) }
+}
+
+pub unsafe extern "C" fn action_menu_offhand(
+    raw: *const abi::InventoryMenuAction,
+) -> abi::InventoryMenuHotbarPress {
+    // SAFETY: the live context is lent only for this callback.
+    unsafe { action_swap_press(raw, true) }
+}
+
+unsafe fn action_swap_press(
+    raw: *const abi::InventoryMenuAction,
+    offhand: bool,
+) -> abi::InventoryMenuHotbarPress {
+    // SAFETY: all live menu actions have this first-field context.
+    unsafe { raw.cast::<HotbarActionContext>().as_ref() }
+        .filter(|action| {
+            if offhand {
+                action.hotbar.slot == abi::MENU_SWAP_OFFHAND
+            } else {
+                action.hotbar.slot < 9
+            }
+        })
+        .map_or(
+            abi::InventoryMenuHotbarPress {
+                slot: u8::MAX,
+                stack: Str::EMPTY,
+            },
+            |action| action.hotbar,
+        )
 }
 
 pub unsafe extern "C" fn action_hotbar_debit_ticket(raw: *const abi::InventoryMenuAction) -> u64 {
@@ -1645,6 +1669,26 @@ unsafe extern "C" fn allow_hotbar_actions(
     let id = (player.world().uuid, kind, inventory);
     let handler = lock(&player.current_screen_handler).clone();
     managed::allow_hotbar_actions(&mut *lock(&handler), id, slots)
+}
+
+pub unsafe extern "C" fn allow_menu_offhand(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    let mut live = lock(&handler);
+    if !managed::is_open_view(&*live, id) {
+        return false;
+    }
+    live.as_any_mut()
+        .downcast_mut::<managed::screen::ManagedScreen>()
+        .is_some_and(|screen| screen.allow_swap_actions(slots, true))
 }
 
 pub unsafe extern "C" fn allow_menu_cursor_debit(

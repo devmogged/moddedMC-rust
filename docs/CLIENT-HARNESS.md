@@ -34,6 +34,46 @@ uses Gradle's `--offline` for both tasks. It does not provision missing files.
 Do not point this mode at a personal Gradle home or assume the game profile
 alone prevents dependency resolution.
 
+On Linux the harness uses PowerShell 7 and owns its own authenticated Xvfb
+display, with TCP listening disabled. It does not use the caller's desktop.
+Provision the pinned Java 25 and Gradle dependencies, plus Xvfb, Xauth, Mesa
+EGL/DRI, libX11 and Openbox. An extracted Openbox runtime
+can be supplied using `MMC_CLIENT_OPENBOX_HOME`; otherwise the launcher uses
+the installed commands. The launcher does not install packages itself.
+
+Minecraft 26.3 requires a forward-compatible OpenGL core window with an sRGB
+framebuffer. A plain Xvfb GLX display may reject that visual. The launcher uses
+the SDL3 X11/EGL software path, which still creates and renders a real window.
+Before Java starts, the launcher reads the actual X11 root and owner-window EWMH
+self-check directly from the private display.
+
+```sh
+MMC_CLIENT_OFFLINE=1 GRADLE_USER_HOME="$APPROVED_GRADLE_HOME" \
+  "$HARNESS" client tests/client/harness-peer.txt --subject "$SERVER" \
+    --bot "$BOT" --run-root cache/linux-client --port 25612
+```
+
+On a test machine without an audio device, the pinned OpenAL Soft native can
+mix to a real PCM file. Use the process-only `ALSOFT_DRIVERS=wave` and point
+`ALSOFT_CONF` to an isolated configuration such as:
+
+```ini
+[general]
+sample-type = int16
+[wave]
+file = /absolute/isolated/cache/path/stock-audio.wav
+```
+
+Use a fresh output path for each run because the backend replaces its file.
+Verify the device actually writes audible game samples; do not use a null
+driver, mute the game, or ignore the normal sound diagnostics.
+
+The supervisor holds the display, window manager, Gradle and Java process tree.
+Closing its private parent pipe stops it even if the harness is lost. The Linux
+client checks actual X11 keyboard focus as well as the same sticky SDL flags
+used on Windows. It fails closed if the game acquires focus, the context is
+unverified, or the owned window manager exits. Windows keeps its Job Object.
+
 The client writes `RunDir/ready.json` atomically once it can accept commands:
 `{"protocol":1,"host":"127.0.0.1","port":49152,"pid":1234,"username":"TestClient"}`.
 The PID is the actual JVM, not the Gradle wrapper. Never reuse a stale ready file.
