@@ -6290,13 +6290,7 @@ fn no_sort_click(event: inventory_menu::GhostClick<'_>) {
             })?
             .then_some(())?;
         edit_settings(
-            &Action {
-                player: event.player,
-                world: event.world,
-                inventory: event.inventory,
-                tag,
-                quick_move: false,
-            },
+            &Action::click(event.player, event.world, event.inventory, tag, false),
             ctx,
             false,
             page,

@@ -214,7 +214,25 @@ pub struct HotbarPress<'a> {
     pub stack: &'a [u8],
 }
 
-impl Action<'_> {
+impl<'a> Action<'a> {
+    /// An ordinary click forwarded by an existing SDK route, without a native hotbar offer.
+    pub const fn click(
+        player: Player<'a>,
+        world: World<'a>,
+        inventory: u64,
+        tag: u64,
+        quick_move: bool,
+    ) -> Self {
+        Self {
+            player,
+            world,
+            inventory,
+            tag,
+            quick_move,
+            hotbar: None,
+        }
+    }
+
     /// Exact physical hotbar offer at the opted-in native number-key action, not a client guess.
     pub const fn hotbar(&self) -> Option<HotbarPress<'_>> {
         self.hotbar
