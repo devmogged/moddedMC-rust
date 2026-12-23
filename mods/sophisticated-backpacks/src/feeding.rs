@@ -115,8 +115,9 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     {
         return;
     }
-    let mut members = inception::held_passive_members(&store, id, &snapshot);
-    members.retain(|&child| child == id || no_foreign_carrier(world, None, child));
+    let members = inception::held_passive_members(&store, id, &snapshot, |child| {
+        no_foreign_carrier(world, None, child)
+    });
     // The native paid-food transaction checks the exact image used by the
     // selector. Do not take a native player lock while holding STORE_LOCK:
     // the player's open menu can already hold that lock on a click.
@@ -191,7 +192,7 @@ fn feed(
                     max_health,
                     filter.feeding,
                     |raw| {
-                        (processing::safe_stack(raw)
+                        (processing::consumable_dose(raw)
                             && host.stacks.component(raw, "minecraft:consumable").is_some()
                             && filter.matches(raw, &bag.items, &bag.settings, &host.stacks)
                                 == Some(true))

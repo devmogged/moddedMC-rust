@@ -173,16 +173,16 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
 // Java's wrapper accessor always enumerates the main backpack before its children.
 // Inventory, fluid and energy handlers instead use the persisted inventory order.
 pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
-    children(store, root, false)
+    children(store, root)
 }
 
-fn children(store: &Store, root: u64, linked_primary: bool) -> Vec<u64> {
+fn children(store: &Store, root: u64) -> Vec<u64> {
     let Some(bag) = store.bags.get(&root) else {
         return Vec::new();
     };
     let mut ids = vec![root];
     let link = store.group_view(root, bag.tier);
-    if !active(bag) || link.is_some_and(|link| !linked_primary || link.canonical != root) {
+    if !active(bag) || link.is_some() {
         return ids;
     }
     let placed = store.placed.contains_key(&root);
@@ -214,12 +214,14 @@ fn children(store: &Store, root: u64, linked_primary: bool) -> Vec<u64> {
 }
 
 // Released attached handlers resolve the parent and each physically present
-// child independently. The same bank can never appear twice in one IO view.
-pub(super) fn placed_routes(
+// child independently. An alias can name a bank, but never provides a second
+// route to the same bank. The caller admits the physical child, not its alias.
+fn routed_children(
     store: &Store,
     carrier: u64,
     tier: u8,
     enabled: bool,
+    placed: bool,
     available: impl Fn(u64, u64) -> bool,
 ) -> Vec<u64> {
     let root = store.canonical(carrier);
@@ -246,7 +248,7 @@ pub(super) fn placed_routes(
         if !seen.contains(&bank)
             && store.bags.get(&child).is_some_and(|b| b.tier == child_tier)
             && store
-                .child_lockout_at(child, child_tier, parent, true)
+                .child_lockout_at(child, child_tier, parent, placed)
                 .is_none()
             && available(child, bank)
         {
@@ -254,7 +256,18 @@ pub(super) fn placed_routes(
             routes.push(bank);
         }
     }
-    if children_first(bag) {
+    routes
+}
+
+pub(super) fn placed_routes(
+    store: &Store,
+    carrier: u64,
+    tier: u8,
+    enabled: bool,
+    available: impl Fn(u64, u64) -> bool,
+) -> Vec<u64> {
+    let mut routes = routed_children(store, carrier, tier, enabled, true, available);
+    if routes.len() > 1 && store.bags.get(&routes[0]).is_some_and(children_first) {
         routes.rotate_left(1);
     }
     routes
@@ -269,22 +282,29 @@ pub(super) fn held_passive_members(
     store: &Store,
     root: u64,
     snapshot: &InventorySnapshot,
+    available: impl Fn(u64) -> bool,
 ) -> Vec<u64> {
+    let Some(parent) = store.bags.get(&root) else {
+        return Vec::new();
+    };
     debug_assert_eq!(store.canonical(root), root);
-    held_children(children(store, root, true), root, snapshot)
+    routed_children(store, root, parent.tier, true, false, |child, _| {
+        held_child_is_unique(snapshot, child) && available(child)
+    })
+}
+
+fn held_child_is_unique(snapshot: &InventorySnapshot, id: u64) -> bool {
+    !snapshot
+        .slots
+        .iter()
+        .chain(std::iter::once(&snapshot.cursor))
+        .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id))
 }
 
 fn held_children(members: Vec<u64>, root: u64, snapshot: &InventorySnapshot) -> Vec<u64> {
     members
         .into_iter()
-        .filter(|&id| {
-            id == root
-                || (!snapshot
-                    .slots
-                    .iter()
-                    .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == id))
-                    && !stack_bag(&snapshot.cursor).is_some_and(|(other, _)| other == id))
-        })
+        .filter(|&id| id == root || held_child_is_unique(snapshot, id))
         .collect()
 }
 

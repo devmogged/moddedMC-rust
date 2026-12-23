@@ -296,17 +296,24 @@ mod crafting_component_tests {
                 Value::Compound(HashMap::from([(key.into(), Value::Int(41))])),
             )
         };
-        assert!(alchemy_stack(&marked("minecraft:honey_bottle", "Med")));
+        assert!(consumable_dose(&marked("minecraft:honey_bottle", "Med")));
+        assert!(consumable_dose(&marked(
+            "minecraft:suspicious_stew",
+            "Meal"
+        )));
         assert!(!safe_stack(&marked("minecraft:honey_bottle", "Med")));
         for id in [
             "othermod:dose",
             "minecraft:bundle",
             "minecraft:red_shulker_box",
         ] {
-            assert!(!alchemy_stack(&marked(id, "Med")));
+            assert!(!consumable_dose(&marked(id, "Med")));
         }
-        assert!(!alchemy_stack(&marked("minecraft:potion", "camp:portable")));
-        assert!(!alchemy_stack(&input(
+        assert!(!consumable_dose(&marked(
+            "minecraft:potion",
+            "camp:portable"
+        )));
+        assert!(!consumable_dose(&input(
             "minecraft:potion",
             "minecraft:container",
             Value::List(vec![])
@@ -2594,8 +2601,8 @@ pub(super) fn cooking_cargo_stack(raw: &[u8]) -> bool {
     workstation_vanilla_stack(raw)
 }
 
-/// A vanilla dose can carry inert owner labels without becoming a container.
-pub(super) fn alchemy_stack(raw: &[u8]) -> bool {
+/// A vanilla potion or meal can carry inert owner labels without becoming a container.
+pub(super) fn consumable_dose(raw: &[u8]) -> bool {
     processing_stack(raw, StackPolicy::AnnotatedVanilla)
 }
 

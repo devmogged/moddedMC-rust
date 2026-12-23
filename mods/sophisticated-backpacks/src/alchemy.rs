@@ -463,7 +463,7 @@ enum Kind {
 
 impl Kind {
     fn of(raw: &[u8]) -> Option<Self> {
-        if !processing::alchemy_stack(raw) {
+        if !processing::consumable_dose(raw) {
             return None;
         }
         match item_id(raw)?.as_str() {
@@ -768,7 +768,9 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     {
         return;
     }
-    let members = inception::held_members(&store, id, &snapshot);
+    let members = inception::held_passive_members(&store, id, &snapshot, |child| {
+        no_foreign_carrier(world, None, child)
+    });
     for upgrade_bag in inception::upgrade_bags(&members) {
         let Some(bag) = store.bags.get(&upgrade_bag) else {
             continue;
@@ -929,7 +931,9 @@ fn finish(world: World<'_>, host: &Host, id: u64, upgrade_slot: usize, drink: Dr
                 {
                     return;
                 }
-                inception::held_members(&store, drink.root, &snapshot)
+                inception::held_passive_members(&store, drink.root, &snapshot, |child| {
+                    no_foreign_carrier(world, None, child)
+                })
             }
             Carrier::Placed(cell) => {
                 if !no_foreign_carrier(world, None, drink.root) {
