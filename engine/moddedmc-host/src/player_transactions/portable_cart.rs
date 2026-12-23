@@ -243,3 +243,37 @@ pub fn restore(
         Some((position, state, creative)),
     )
 }
+
+/// Settle the placed cart and owned archive (or one loose item) through the
+/// same paid native dispenser slot as other content outputs.
+pub fn dispense(
+    world: &World,
+    source: (moddedmc_api::Pos, BlockStateId, u32),
+    expected: ItemStack,
+    required: &[(BlockPos, BlockStateId)],
+    outputs: &[TransferEdit],
+) -> Option<()> {
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let mut block = menu_checkpoint::transfer::block::BlockStorage {
+        server: &server,
+        root: &world.level.level_folder.root_folder,
+    };
+    let mut storage = PublicationStorage {
+        world,
+        server: &server,
+        edits: outputs,
+        inner: &mut block,
+    };
+    crate::containers::dispense_from(
+        world,
+        &server,
+        &gate,
+        source,
+        expected,
+        required,
+        outputs,
+        &mut storage,
+    )
+    .then_some(())
+}

@@ -3512,7 +3512,12 @@ pub struct NativeMinecartsV1 {
     /// Register the rideable, chest and furnace portable chassis for one cargo owner.
     pub register_portable_family:
         unsafe extern "C" fn(Reg, Str, Str, Str, Str, NativeCartPortableFn) -> i32,
+    /// Enable ordinary Dispenser use and notify the owner only after a cart is published.
+    pub enable_portable_dispenser: unsafe extern "C" fn(Reg, NativePortablePlacedFn) -> i32,
 }
+
+/// Borrowed world of a successfully dispensed portable cart, not a loose fallback item.
+pub type NativePortablePlacedFn = unsafe extern "C" fn(WorldRef);
 
 /// Two distinct borrowed native carts and their expected loaded rail cells.
 #[repr(C)]
