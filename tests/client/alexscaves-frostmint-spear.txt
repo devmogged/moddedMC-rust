@@ -1,5 +1,5 @@
-# Stock 26.3: an actual charged throw pays one Frostmint Spear, damages and
-# freezes nearby living actors without removing the impact wall, then recovers.
+# Stock 26.3: an actual charged throw pays one Frostmint Spear; the wave
+# freezes without hurting bystanders or breaking the wall, then the spear is recovered.
 seed 12345
 area 0 146 0 31 159 15
 properties gamemode=survival
