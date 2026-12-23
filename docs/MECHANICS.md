@@ -1012,6 +1012,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   - The [release field](../tests/fixtures/port-import/quark-scaffold-settings/settings-rules.json) defaults to one bounce. The right-click handler reaches it through two private endpoint helpers. Native replacement still needs permission checks, an atomic held-item debit and displaced-scaffold return, plus sneak, tag and bounded-search controls.
 - [ ] Remaining default modules (#2092)
 - [ ] Remaining mobs
+- [ ] A tamed Foxhound follows the inherited Wolf body-armor interaction: the owner equips a single item, repairs it with a valid scute while sitting, and shears the same armor back; eligible hits wear the armor instead of spilling into health, including the breaking hit.
 - [ ] Client parity. The optional [Totem of Holding](../tests/client/quark-totem-curios.txt) spins, restores a worn charm and disappears after recovery. Use the [local model pack](PORT-IMPORT.md#stage-and-check-native-display-models). The [sign trial](PORT-IMPORT.md#check-dynamic-signs) checks all twelve mounts and exercises both Ancient editors.
 
 ## Recruits
