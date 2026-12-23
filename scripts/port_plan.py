@@ -11,7 +11,9 @@ import port_breeding
 import port_diets
 import port_egg_bindings
 import port_entity_bindings
+import port_entities
 import port_factories
+import port_factory_block_entities
 import port_features
 import port_filters
 import port_fluids
@@ -19,6 +21,7 @@ import port_goal_bindings
 import port_goals
 import port_hooks
 import port_item_maps
+import port_item_profiles
 import port_native
 import port_landings
 import port_layouts
@@ -28,6 +31,7 @@ import port_modules
 import port_motion
 import port_recipes
 import port_recipe_shapes
+import port_probe
 import port_registry
 import port_settings
 import port_spawns
@@ -79,6 +83,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
         row = dict(path=str(output), rules=str(rules), family=name)
         extra = {}
         resources = {}
+        scopes = {}
         try:
             safe_path(rules)
             if name == "factory":
@@ -87,6 +92,30 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "machine_owners":
+                policy, _ = decode(rules.read_bytes(), rules)
+                owners = port_factory_block_entities.machine_owners(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_factory_block_entities.machine_module(owners)
+                row.update(machine_owners=owners)
+            elif name == "drink_timing":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_item_profiles.released_drink_module(entry["jar"], policy, entry["sha256"])
+                row.update(profiles=len(policy["profiles"]))
+            elif name == "entity_traits":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_entities.select_traits(entry["jar"], policy, goals["entities"], expected=entry["sha256"])
+                expected = port_entities.traits_module(chosen)
+                if products is not None:
+                    products["entity_trait_memberships"] = chosen
+                row.update(entity_traits={
+                    key: {"members": [ident for ident, flag in values.items() if flag is True],
+                          "unresolved": [ident for ident, flag in values.items() if flag is None]}
+                    for key, values in chosen.items()
+                })
+            elif name == "support":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, supports = port_blocks.support_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_support=supports)
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)
@@ -131,6 +160,13 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 expected = port_recipes.machine_recipe_module(chosen)
                 resources = port_recipes.machine_fluid_resources(release, chosen)
                 row.update(families=chosen["types"])
+                if "profiles" in chosen or "registration" in chosen:
+                    row["books"] = [
+                        dict(name=key, types=book["types"], loader=book["loader"],
+                             source="registered serializer" if "registration" in book else "packaged data",
+                             **book.get("evidence", {}))
+                        for key, book in [("primary", chosen), *chosen.get("profiles", {}).items()]
+                    ]
                 if resources:
                     row["fluid_recipes"] = len(resources)
                 if codec := chosen.get("codec"):
@@ -165,6 +201,23 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(port_state_models.summary(chosen))
                 if products is not None:
                     products["models_source"] = chosen
+            elif name == "parts":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen, resources = port_state_models.partial_products(entry["jar"], policy, port, expected=entry["sha256"])
+                expected = port_state_models.partial_models_module(chosen)
+                scopes = {path: set(port_state_models.partial_aliases(chosen)) for path in resources}
+                row.update(groups=len(chosen), partials=sum(len(binding["parts"]) for binding in chosen.values()))
+            elif name == "ground":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_hooks.ground_routes(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_hooks.ground_module(chosen)
+                row.update(groups=chosen, items=sum(map(len, chosen.values())),
+                           operation="moddedmc:ground_entities.on_item_tick")
+            elif name == "admission":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_hooks.release_admission(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_hooks.offer_module(chosen)
+                row.update(offers=chosen, operation="OfferAdmission.plan (pure provider quote before settlement)")
             elif name == "layouts":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_layouts.select(entry["jar"], policy, expected=entry["sha256"])
@@ -173,12 +226,25 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(chosen)
                 if products is not None:
                     products["layouts_source"] = chosen
+            elif name == "startup_id_lists":
+                policy, _ = decode(rules.read_bytes(), rules)
+                if not isinstance(policy, dict) or policy.keys() != {"archive", "owner", "startup_id_lists"}:
+                    raise ValueError("expected a pinned release and reviewed ID list fields")
+                source, digest = port_hooks.reviewed_gameplay_archive(entry["jar"], policy["archive"])
+                if port_probe.java_ids(source) != port_probe.java_ids(entry["jar"]):
+                    raise ValueError("startup ID list archive changed the owning mod")
+                evidence = port_settings.scan(source, expected=digest)
+                chosen = port_settings.select(evidence, {k: policy[k] for k in ("owner", "startup_id_lists")})
+                expected = port_settings.module(chosen)
+                row.update(owner=policy["owner"], fields=len(chosen),
+                           defaults=sum(len(s["defaults"][0]) for s in chosen.values()))
             elif name == "settings":
                 policy, _ = decode(rules.read_bytes(), rules)
                 evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])
                 proof = port_settings.provider.load(port) if isinstance(policy, dict) and "provider" in policy else None
                 chosen = port_settings.select(evidence, policy, proof=proof)
-                expected = port_settings.module(chosen, startup_bindings=policy.get("startup_bindings"))
+                expected = port_settings.module(chosen, startup_bindings=policy.get("startup_bindings"),
+                                                startup_template=policy.get("startup_template", False))
                 if "sections" in policy:
                     owners = sorted({section["owner"] for section in policy["sections"]})
                     row.update(owners=owners, source={k: evidence["owners"][k] for k in owners})
@@ -279,11 +345,13 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
             changes = changed_files(files, {}, False) | extra
             row["status"] = "matches" if not changes else "differs" if output.exists() else "missing"
             if not extra:
-                row["module"] = port_modules.describe(port, name, expected, resources)
+                row["module"] = port_modules.describe(port, name, expected, resources, scopes)
                 if products is not None:
                     products[name] = expected
                     if resources:
                         products[f"{name}_resources"] = resources
+                    if scopes:
+                        products[f"{name}_resource_scopes"] = scopes
                 if name == "settings" and settings_bindings is not None and not changes:
                     settings_bindings.update(chosen)
         except (ValueError, OSError) as error:

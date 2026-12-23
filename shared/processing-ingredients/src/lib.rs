@@ -1,7 +1,14 @@
 //! Compile supported NeoForge item ingredients before a processing recipe can claim a catalyst.
 //! The outer map keeps simple recipes on one item-ID lookup per stack.
 mod fluid;
+mod plain;
+mod tag_order;
 pub use fluid::SizedFluidInput;
+pub use plain::{
+    append_legacy_processing, legacy_cooking_items, legacy_processing_id, ordered_plain_items,
+    strict_item_tag_union,
+};
+pub use tag_order::pack_item_tag_order;
 
 use std::collections::{HashMap, HashSet, hash_map::Entry};
 

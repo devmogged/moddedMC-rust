@@ -1,0 +1,65 @@
+# Fixed native barrel seeds isolate the actual two release reward tables.
+seed 12345
+area 2704 102 2704 2715 112 2715
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 2704 2704 2719 2719
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if loaded 2708 105 2710
+expect ^Test passed$
+cmd fill 2705 104 2706 2713 104 2712 minecraft:smooth_stone
+cmd fill 2705 105 2706 2713 110 2712 minecraft:air
+cmd setblock 2708 105 2710 alexscaves:metal_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/magnetic_ruins",LootTableSeed:4L}
+cmd setblock 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/toxic_ruins",LootTableSeed:73L}
+cmd setblock 2712 105 2710 alexscaves:metal_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/magnetic_ruins",LootTableSeed:457588302982564L}
+cmd execute if block 2708 104 2708 minecraft:smooth_stone if data block 2708 105 2710 LootTable if data block 2710 105 2710 LootTable if data block 2712 105 2710 LootTable
+expect ^Test passed$
+client camera {"pos":[2708.5,105,2708.5],"yaw":0,"pitch":35}
+client look_at {"pos":[2708.5,105.55,2710.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[2708,105,2710]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Metal Barrel"}
+cmd execute if data block 2708 105 2710 Items[{id:"alexscaves:cave_tablet",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:magnetic_caves"}}}] unless data block 2708 105 2710 LootTable if data block 2710 105 2710 LootTable
+expect ^Test passed$
+client close_screen
+client camera {"pos":[2710.5,105,2708.5],"yaw":0,"pitch":35}
+client look_at {"pos":[2710.5,105.55,2710.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[2710,105,2710]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Rusty Barrel"}
+cmd execute if data block 2710 105 2710 Items[{id:"alexscaves:cave_tablet",components:{"minecraft:custom_data":{CaveBiome:"alexscaves:toxic_caves"}}}] unless data block 2710 105 2710 LootTable
+expect ^Test passed$
+client close_screen
+client camera {"pos":[2712.5,105,2708.5],"yaw":0,"pitch":35}
+client look_at {"pos":[2712.5,105.55,2710.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[2712,105,2710]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/18/item","equals":"minecraft:iron_boots"}
+cmd execute if data block 2712 105 2710 Items[{Slot:18b,id:"minecraft:iron_boots",count:1,components:{"minecraft:damage":5,"minecraft:enchantments":{"minecraft:unbreaking":3}}}]
+expect ^Test passed$
+client-step 8 slot_click {"slot":18,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_boots",count:1,components:{"minecraft:damage":5,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data block 2712 105 2710 Items[{id:"minecraft:iron_boots"}] unless data block 2712 105 2710 LootTable
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_boots",count:1,components:{"minecraft:damage":5,"minecraft:enchantments":{"minecraft:unbreaking":3}}}] unless data block 2712 105 2710 Items[{id:"minecraft:iron_boots"}] unless data block 2712 105 2710 LootTable
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

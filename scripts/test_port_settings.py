@@ -234,6 +234,63 @@ class StartupBindingTest(unittest.TestCase):
                 port_settings.module(chosen, startup_bindings={"field": bad})
 
 
+class StartupPathsTest(unittest.TestCase):
+    def test_catnip_groups_preserve_order_and_reject_unbound_transitions(self):
+        p = port_settings
+        owner, root = "test/Options", "kinetics"
+        group = p.CATNIP + "$ConfigGroup"
+        declaration = f"(I{p.STRING}[{p.STRING})L{group};"
+        def add(depth, name, field):
+            return [("LOAD", "0"), ("LOAD", "0"), ("INT", str(depth)), ("STRING", name),
+                    ("INT", "0"), ("ARRAY", "java/lang/String"),
+                    ("INVOKEVIRTUAL", owner, "group", declaration),
+                    ("PUTFIELD", owner, field, f"L{group};")]
+
+        plain = ("PUTFIELD", owner, "flat", p.CATNIP_INT)
+        child = ("PUTFIELD", owner, "max", p.CATNIP_INT)
+        deep = ("PUTFIELD", owner, "routed", p.CATNIP_BOOL)
+        sibling = ("PUTFIELD", owner, "move", p.CATNIP_BOOL)
+        code = [("INSTANCE",), plain, *add(1, "first", "first"),
+                child, *add(2, "nested", "inner"), deep,
+                *add(1, "last", "last"), sibling, ("RETURN",)]
+        fields = {op[2]: op[3] for op in code if op[0] == "PUTFIELD"}
+        self.assertEqual(p.catnip_paths(code, owner, root, fields), {
+            "flat": ["kinetics"], "max": ["kinetics", "first"],
+            "routed": ["kinetics", "first", "nested"], "move": ["kinetics", "last"],
+        })
+        for broken in (
+            [("INSTANCE",), *add(2, "jump", "jump"), child],
+            [("INSTANCE",), *add(0, "escape", "escape"), child],
+            [("INSTANCE",), *add(1, "first", "first")[:-1], child],
+            [("INSTANCE",), *add(1, "first", "first"), *add(1, "first", "last"), sibling],
+        ):
+            with self.subTest(broken=broken), self.assertRaises(ValueError):
+                p.catnip_paths(broken, owner, root, fields | {op[2]: op[3] for op in broken if op[0] == "PUTFIELD"})
+
+    def test_reviewed_paths_generate_the_same_bounded_values_in_the_first_boot_template(self):
+        import tomllib
+        def setting(path, default, *, template_only=False):
+            return dict(group=None, keys=path[-1:], types=["bool" if type(default) is bool else "f64"],
+                        defaults=[default], config_path=path, startup=True, startup_reader="toml",
+                        template_only=template_only)
+        chosen = {
+            "geiger": setting(["Reactor", "geigerCounterSounds"], True),
+            "extra": setting(["Motor Extensions", "advanced"], 1.25),
+            "legacy": setting(["releasedUnconsumed"], 1.0, template_only=True),
+        }
+        generated = port_settings.startup_toml(chosen)
+        self.assertEqual(tomllib.loads(generated), {"Reactor": {"geigerCounterSounds": True},
+                         "Motor Extensions": {"advanced": 1.25}, "releasedUnconsumed": 1.0})
+        with self.assertRaises(ValueError):
+            port_settings.startup_toml(chosen | {"duplicate": chosen["geiger"]})
+        with self.assertRaises(ValueError):
+            port_settings.startup_toml(chosen | {"parent": setting(["Reactor"], False)})
+        rust = port_settings.module(chosen, startup_template=True)
+        self.assertIn(b'const STARTUP_DEFAULTS_TOML: &str', rust)
+        self.assertIn(b'releasedUnconsumed', rust)
+        self.assertNotIn(b'const LEGACY:', rust)
+
+
 class SettingsTest(JavaFixture):
     def test_static_builder_helpers_keep_server_and_client_sinks_separate(self):
         source = """

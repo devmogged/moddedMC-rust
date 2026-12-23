@@ -1,0 +1,9 @@
+{
+  "type": "alexscaves:gingerbread_town",
+  "biomes": "alexscaves:candy_cavity",
+  "step": "underground_structures",
+  "start_height": {
+    "absolute": 0
+  },
+  "use_expansion_hack": false
+}

@@ -7,6 +7,7 @@
 #                           a same-name .mmc from -ModsDirectory takes precedence
 #   datapack <path> <name>   copy an existing fixture directory into world/datapacks before start
 #   config-file <path> <dest> copy a fixture under tests/ into config/ before the first start
+#   config-update <path> <dest> atomically replace that staged file while the server runs
 #   start [frozen]           start the server, optionally freezing pack-dev before its first tick
 #   start-crash <boundary>   start with an opt-in host crash injection point
 #   recover-crash <boundary> start and require a crash during startup recovery
@@ -233,10 +234,10 @@ function Get-ScenarioKey {
     foreach ($line in $script:scenarioLines) {
         $words = -split $line
         if ($words.Count -lt 2) { continue }
-        if ($words[0] -eq 'config-file') {
-            if ($words.Count -ne 3) { throw 'config-file requires a fixture path and destination' }
+        if ($words[0] -in 'config-file', 'config-update') {
+            if ($words.Count -ne 3) { throw "$($words[0]) requires a fixture path and destination" }
             $fixture = Resolve-ScenarioFixture $words[1]
-            $parts.Add("config-file $($words[2]) $(& $fileHash $fixture)")
+            $parts.Add("$($words[0]) $($words[2]) $(& $fileHash $fixture)")
             continue
         }
         if ($words[0] -notin 'mods', 'datapack') { continue }
@@ -638,6 +639,35 @@ try {
                 if ((Get-Item -LiteralPath $sourcePath).Length -gt 64MB) { throw "config-file fixture exceeds 64 MiB: $source" }
                 New-Item -ItemType Directory -Force (Split-Path $destinationPath -Parent) | Out-Null
                 Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Force
+            }
+            'config-update' {
+                if (-not $script:p -or $script:p.HasExited) { throw 'config-update requires a running server' }
+                $source, $destination = $arg -split '\s+', 2
+                if (-not $source -or -not $destination) { throw 'config-update requires a fixture path and destination' }
+                $sourcePath = Resolve-ScenarioFixture $source
+                $destinationPath = Resolve-ConfigDestination $destination
+                if (-not $script:configDestinations.Contains($destinationPath)) {
+                    throw "config-update destination was not staged: $destination"
+                }
+                if (-not (Test-Path -LiteralPath $destinationPath -PathType Leaf)) {
+                    throw "config-update target is missing: $destination"
+                }
+                $current = $destinationPath
+                while ($current.StartsWith($script:configRoot.TrimEnd($sep), $pathCmp)) {
+                    if ((Get-Item -LiteralPath $current -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                        throw "config-update cannot follow a redirected target: $destination"
+                    }
+                    $current = Split-Path $current -Parent
+                }
+                $sourceFile = Get-Item -LiteralPath $sourcePath
+                if ($sourceFile.Length -gt 64MB) { throw "config-update fixture exceeds 64 MiB: $source" }
+                $temporary = "$destinationPath.$([guid]::NewGuid()).staging"
+                try {
+                    [IO.File]::Copy($sourcePath, $temporary, $false)
+                    [IO.File]::Replace($temporary, $destinationPath, [NullString]::Value)
+                } finally {
+                    [IO.File]::Delete($temporary)
+                }
             }
             'start' {
                 if ($arg -and $arg -ne 'frozen') { throw "unknown start mode: $arg" }

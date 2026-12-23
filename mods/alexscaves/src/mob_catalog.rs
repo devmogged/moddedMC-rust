@@ -11,6 +11,19 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
         .unwrap_or_else(|| entity.registry_id())
 }
 
+/// Original Caves 2.0.2 `Enemy` inheritance, not attack goals or the carrier.
+/// For example Magnetron is a Monster despite its Iron Golem body; a hostile
+/// Deep One and a Ravager-shaped Relicheirus are not released Enemy instances.
+pub(crate) fn released_enemy(entity: Entity<'_>, kind: &str) -> bool {
+    if let Some(path) = kind.strip_prefix("alexscaves:") {
+        return crate::release_entity_traits::contains(path, "enemy") == Some(true);
+    }
+    // Unported peer traits retain prior behavior. An observed negative from
+    // a port is authoritative even if its display body is a vanilla Enemy.
+    moddedmc_api::services::released_entity_traits::contains(kind, "enemy")
+        .unwrap_or_else(|| entity.is_enemy() == Some(true))
+}
+
 // This SDK slot is module-wide, even though each kind registers it separately.
 pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amount: f32) -> bool {
     match logical_entity_id(mob) {
@@ -34,14 +47,18 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     match kind {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
+        Some(crate::notor::ID) => crate::notor::tick(mob),
         Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::nucleeper::ID) => crate::nucleeper::tick(world, mob),
+        Some(crate::gumbeeper::ID) => crate::gumbeeper::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(mob),
         Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
+        Some(crate::gummy_bear::ID) => crate::gummy_bear::tick(world, mob),
+        Some(crate::confection_oven::MAN) => crate::confection_oven::tick_man(mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
@@ -66,7 +83,9 @@ pub(crate) fn move_control(
 ) -> bool {
     match logical_entity_id(mob) {
         crate::ferrouslime::ID => crate::ferrouslime::move_control(world, mob, wanted),
+        crate::notor::ID => crate::notor::move_control(world, mob, wanted),
         crate::watcher::ID => crate::watcher::move_control(mob, wanted),
+        crate::magnetron::ID => crate::magnetron::move_control(world, mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
         crate::deep_one_mage::ID => crate::deep_one_mage::move_control(mob, wanted),
@@ -144,6 +163,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::vesper::require(content)?;
     crate::brainiac::require(content)?;
     crate::tremorzilla::require(content)?;
+    crate::notor::require(content)?;
     crate::gammaroach::require(content)?;
     crate::gumbeeper::require(content)?;
     crate::candy_spawns::require(content)?;
@@ -173,17 +193,22 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::corrodent::register(registry)?;
     crate::vesper::register(registry)?;
     crate::brainiac::register(registry)?;
+    crate::primitive_club::register_death_observer(registry)?;
     crate::tremorzilla::register(registry)?;
+    crate::notor::register(registry, natural_spawn)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
+    crate::magnetron::register_natural(registry, natural_spawn)?;
     crate::licowitch::register(registry)?;
     crate::luxtructosaurus::register(registry)?;
     crate::underzealot::register(registry)?;
     crate::forlorn_spawns::register(registry, natural_spawn)?;
     crate::release_spawns::register(registry, natural_spawn)?;
+    crate::abyssal_spawns::register(registry, natural_spawn)?;
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     crate::worldgen::licowitch_tower::register_population(registry, natural_spawn)?;
+    crate::worldgen::gingerbread_town::register_population(registry, natural_spawn)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
     crate::release_goals::register_replacements(registry)
 }
@@ -193,12 +218,20 @@ fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
         crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
     } else if check.kind == crate::licowitch::ID {
         crate::worldgen::licowitch_tower::licowitch_spawn(world, check.position)
+    } else if check.kind == crate::worldgen::gingerbread_town::RESIDENT {
+        crate::worldgen::gingerbread_town::allows_resident(world)
+    } else if check.kind == crate::magnetron::ID {
+        world.monster_spawn_dark(check.position) == Some(true)
     } else if crate::candy_spawns::owns(check.kind) {
         crate::candy_spawns::allows(world, check)
+    } else if check.kind == crate::notor::ID {
+        crate::notor::allows(world, check)
     } else if check.kind == crate::gammaroach::ID {
         crate::gammaroach::natural_spawn(world, check)
     } else if crate::forlorn_spawns::owns(check.kind) {
         crate::forlorn_spawns::allows(world, check)
+    } else if crate::abyssal_spawns::owns(check.kind) {
+        crate::abyssal_spawns::allows(world, check)
     } else {
         crate::release_spawns::allows(world, check)
     }
@@ -210,6 +243,8 @@ pub(crate) fn interact(
     match ctx.mob.map(logical_entity_id) {
         Some(crate::atlatitan::ID) => crate::atlatitan::interact(ctx),
         Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
+        Some(crate::gumbeeper::ID) => crate::gumbeeper::ignite(ctx),
+        Some(crate::gummy_bear::ID) => crate::gummy_bear::feed(ctx),
         Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
         Some(crate::tremorsaurus_taming::ID) => {
             crate::tremorsaurus_taming::meal(ctx).unwrap_or_else(|| crate::pet_commands::feed(ctx))
@@ -223,8 +258,9 @@ pub(crate) fn interact(
 // The SDK keeps one callback per module even though each kind opts in separately.
 pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bool {
     match logical_entity_id(mob) {
-        crate::ferrouslime::ID => effect != crate::magnet::MAGNETIZING,
+        crate::ferrouslime::ID | crate::notor::ID => effect != crate::magnet::MAGNETIZING,
         crate::gammaroach::ID => crate::gammaroach::effect_allowed(effect),
+        crate::caramel_cube::ID => effect != "minecraft:poison",
         _ => true,
     }
 }
@@ -260,6 +296,7 @@ pub(crate) fn accepted_hurt(
         }
         crate::gammaroach::ID => crate::gammaroach::accepted_hit(world, mob),
         crate::nucleeper::ID => crate::nucleeper::accepted_lightning(mob, source),
+        crate::gumbeeper::ID => crate::gumbeeper::accepted_lightning(mob, source),
         crate::luxtructosaurus::ID => crate::luxtructosaurus::brace_after_hit(world, mob),
         _ => {}
     }

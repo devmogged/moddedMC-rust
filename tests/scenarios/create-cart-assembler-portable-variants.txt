@@ -1,0 +1,52 @@
+# Create 6.0.10's Wrench item matches the real carrier. Chest Minecart
+# contents spill separately at pickup; the mounted Barrel remains in the
+# paid item. A newly placed Furnace Minecart starts with no old fuel.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-wrench-portable-variants
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 Found 1 matching item && clear tester create:chest_minecart_contraption 0
+await-cmd 8 Found 1 matching item && clear tester create:furnace_minecart_contraption 0
+cmd item replace entity tester hotbar.8 with create:cart_assembler 2
+bot hotbar 8
+cmd tp tester 2584.5 101 2568.5
+await 8 \[bot\] teleported to .*2584\.5.*2568\.5
+bot look-at 2584.5 101.07 2570.5
+wait 0.4
+bot use 2584 101 2570 up main 0.5 0.13 0.5
+cmd tp tester 2584.5 101 2574.5
+await 8 \[bot\] teleported to .*2584\.5.*2574\.5
+bot look-at 2584.5 101.07 2576.5
+wait 0.4
+bot use 2584 101 2576 up main 0.5 0.13 0.5
+await-cmd 8 No items were found && clear tester create:cart_assembler 0
+await-cmd 8 ^Test passed$ && execute if block 2584 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false] if block 2584 101 2576 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
+cmd tp tester 2580.5 101 2568.5
+await 8 \[bot\] teleported to .*2580\.5.*2568\.5
+bot hotbar 1
+bot look-at 2580.5 101.1 2570.5
+wait 0.4
+bot use 2580 101 2570 up main 0.5 0.1 0.5
+await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:chest_minecart,x=2580,y=101,z=2570,dx=1,dy=1,dz=1] unless data entity @e[type=minecraft:chest_minecart,x=2580,y=101,z=2570,dx=1,dy=1,dz=1,limit=1] Items[0]
+await-cmd 8 No items were found && clear tester create:chest_minecart_contraption 0
+cmd tp tester 2580.5 101 2574.5
+await 8 \[bot\] teleported to .*2580\.5.*2574\.5
+bot hotbar 2
+bot look-at 2580.5 101.1 2576.5
+wait 0.4
+bot use 2580 101 2576 up main 0.5 0.1 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:furnace_minecart,x=2580,y=101,z=2576,dx=1,dy=1,dz=1,nbt={Fuel:0s}]
+await-cmd 8 No items were found && clear tester create:furnace_minecart_contraption 0
+cmd data merge entity @e[type=minecraft:chest_minecart,x=2580,y=101,z=2570,dx=1,dy=1,dz=1,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+cmd data merge entity @e[type=minecraft:furnace_minecart,x=2580,y=101,z=2576,dx=1,dy=1,dz=1,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+await-cmd 12 ^Test passed$ && execute if data block 2584 103 2570 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if data block 2584 103 2576 Items[{Slot:4b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PortableBody:42}}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2573,y=100,z=2569,dx=5,dy=3,dz=3,nbt={Item:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{ChassisCargo:43}}}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

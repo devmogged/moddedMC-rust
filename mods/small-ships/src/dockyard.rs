@@ -914,7 +914,7 @@ impl ServiceState<'_> {
                 None
             }
             Service::Shield { slot, install } => {
-                if ship.kind != crate::shields::DRAKKAR {
+                if !crate::shields::supports(ship.kind) {
                     return None;
                 }
                 let before = self.shields.as_deref().or(self.shields_before);
@@ -2416,7 +2416,7 @@ fn show(
                         ));
                     }
                 }
-                if ship.kind == crate::shields::DRAKKAR {
+                if crate::shields::supports(ship.kind) {
                     if let Some(slot) =
                         (0..crate::shields::CAPACITY).find(|slot| ship.shields & (1 << slot) == 0)
                     {
@@ -2589,7 +2589,7 @@ fn modification_rows(ship: &Candidate) -> Vec<(String, i32)> {
             208 + i32::from(slot) * 2 + i32::from(install),
         ));
     }
-    if ship.kind == crate::shields::DRAKKAR {
+    if crate::shields::supports(ship.kind) {
         for slot in 0..crate::shields::CAPACITY {
             let install = ship.shields & (1 << slot) == 0;
             rows.push((

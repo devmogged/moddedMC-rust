@@ -8,7 +8,7 @@ use std::{
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     Pos, RegistrationError, Registry, abi,
-    content::World,
+    content::{ContentEvent, World},
     services::{
         self,
         create_mounted_energy::*,
@@ -23,24 +23,50 @@ use crate::{
 type Tag = HashMap<String, Value>;
 type Placements = HashMap<Pos, (u32, Vec<u8>)>;
 type PlacementPlan = Vec<(Pos, String, Tag, bool, bool)>;
-static TABLE: GroupTable = GroupTable {
-    base: SettlementTable {
-        base: IdentifiedTable {
-            base: Table {
-                size: size_of::<GroupTable>(),
-                declare_storage,
-                declare_interface,
-                transfer,
+static TABLE: VisualEventsTable = VisualEventsTable {
+    base: GroupTable {
+        base: SettlementTable {
+            base: IdentifiedTable {
+                base: Table {
+                    size: size_of::<VisualEventsTable>(),
+                    declare_storage,
+                    declare_interface,
+                    transfer,
+                },
+                quote,
+                extract_to,
             },
-            quote,
-            extract_to,
+            settle,
         },
-        settle,
+        settle_group: settlement::group::dispatch::<crate::addon_bearings::BearingGroup>,
     },
-    settle_group: settlement::group::dispatch::<crate::addon_bearings::BearingGroup>,
+    events: visual_events,
 };
 static STORAGE: Mutex<Option<HashMap<String, StorageSpec>>> = Mutex::new(None);
-static INTERFACES: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static INTERFACES: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
+
+unsafe extern "C" fn visual_events(
+    world: abi::WorldRef,
+    events: *const ContentEvent,
+    count: usize,
+) {
+    if count == 0 || events.is_null() || count > isize::MAX as usize / size_of::<ContentEvent>() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the owner's synchronous call lends a live world and initialized events.
+        unsafe {
+            let events = std::slice::from_raw_parts(events, count);
+            services::with_borrowed_world(world, |world| {
+                crate::with_world(world, |kinetics| {
+                    for event in events {
+                        kinetics.portable_interfaces.energy_event(world, event);
+                    }
+                });
+            });
+        }
+    }));
+}
 
 unsafe extern "C" fn declare_interface(id: abi::Str) -> bool {
     catch_unwind(AssertUnwindSafe(|| {
@@ -52,21 +78,35 @@ unsafe extern "C" fn declare_interface(id: abi::Str) -> bool {
         if !id.contains(':') || id.contains('[') {
             return false;
         }
-        INTERFACES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_or_insert_with(HashSet::new)
-            .insert(id.into())
+        let mut interfaces = INTERFACES.lock().unwrap_or_else(PoisonError::into_inner);
+        let names = interfaces.get_or_insert_with(HashSet::new);
+        if names.contains(id) {
+            return false;
+        }
+        names.insert(Box::leak(id.to_owned().into_boxed_str()))
     }))
     .unwrap_or(false)
 }
 
 pub(crate) fn interface(id: &str) -> bool {
+    interface_id(id).is_some()
+}
+
+pub(crate) fn interface_id(id: &str) -> Option<&'static str> {
+    INTERFACES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()?
+        .get(id)
+        .copied()
+}
+
+pub(crate) fn interface_ids() -> Vec<&'static str> {
     INTERFACES
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
-        .is_some_and(|ids| ids.contains(id))
+        .map_or_else(Vec::new, |ids| ids.iter().copied().collect())
 }
 
 #[derive(Clone, Debug)]
@@ -82,13 +122,24 @@ pub(crate) struct Dock {
 
 impl Dock {
     pub(crate) fn native_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
-        (self.native
-            && (4..=TIMEOUT + 4).contains(&self.timer)
+        self.native.then(|| self.live_visual_target(world, now))?
+    }
+
+    pub(crate) fn energy_visual_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
+        (!self.native).then(|| self.live_visual_target(world, now))?
+    }
+
+    fn live_visual_target(&self, world: World<'_>, now: i64) -> Option<(Pos, f64)> {
+        ((4..=TIMEOUT + 4).contains(&self.timer)
             && (0..=1).contains(&(now - self.tick))
             && !world.has_neighbor_signal(self.target)
             && world.entity_snapshot(self.target).is_some_and(|snapshot| {
                 snapshot.incarnation == self.incarnation
-                    && crate::portable_interface::same_port(snapshot.state, self.state)
+                    && if self.native {
+                        crate::portable_interface::same_port(snapshot.state, self.state)
+                    } else {
+                        snapshot.state == self.state
+                    }
             }))
         .then_some((self.target, self.distance * 0.5))
     }

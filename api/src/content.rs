@@ -3564,6 +3564,36 @@ impl World<'_> {
         u8::try_from(result).ok()
     }
 
+    /// Bottle an exact, full native hive without assigning a player or mob as
+    /// the raider. Settle the already-admitted container and its return in
+    /// `pay`; this callback cannot reenter or modify the target hive.
+    pub fn bottle_full_beehive<F: FnOnce() -> bool>(self, pos: Pos, expected: u32, pay: F) -> bool {
+        unsafe extern "C" fn dispatch<F: FnOnce() -> bool>(ctx: *mut std::ffi::c_void) -> bool {
+            crate::guard("native hive bottling payment", false, || {
+                // SAFETY: this synchronous invocation borrows the initialized option.
+                unsafe { ctx.cast::<Option<F>>().as_mut() }
+                    .is_some_and(|pay| pay.take().is_some_and(|pay| pay()))
+            })
+        }
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::BlockWorldV1, bottle_full_beehive))
+        else {
+            return false;
+        };
+        let mut context = Some(pay);
+        // SAFETY: the suffix and synchronous one-shot payment context are live.
+        unsafe {
+            ((&raw const (*api).bottle_full_beehive).read())(
+                self.raw,
+                pos,
+                expected,
+                dispatch::<F>,
+                (&raw mut context).cast(),
+            )
+        }
+    }
+
     /// Native rain exposure, including sky, shelter and biome precipitation.
     /// Returns None when the host field or the cell is unavailable.
     pub fn raining_at(self, pos: Pos) -> Option<bool> {

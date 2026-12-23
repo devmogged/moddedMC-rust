@@ -17,9 +17,10 @@ use rustc_hash::FxHashMap;
 use moddedmc_api::abi::{self, Str, code};
 use pumpkin_core::entity::{
     EntityBase,
+    breath::DROWNING_INTERVAL,
     effect::{
         custom_effect_capacity, enable_consumable_cure_immunity, enable_full_hunger_food_use,
-        register_custom_effect, resolve_status_effect,
+        register_custom_effect, resolve_status_effect, suppress_air_recovery_for,
     },
     player::Player,
 };
@@ -55,6 +56,7 @@ pub struct Registration {
     tick: abi::CustomEffectTickFn,
     allows_full_hunger_food: bool,
     policy: Option<(abi::CustomEffectHealFn, bool)>,
+    breathing: u8,
 }
 
 struct Modifier {
@@ -188,6 +190,7 @@ pub unsafe extern "C" fn register(
         tick,
         allows_full_hunger_food: false,
         policy: None,
+        breathing: 0,
     });
     code::OK
 }
@@ -207,6 +210,86 @@ pub unsafe extern "C" fn allow_full_hunger_food(reg: abi::Reg, id: Str) -> i32 {
     };
     effect.allows_full_hunger_food = true;
     code::OK
+}
+
+pub static BREATHING: abi::EffectBreathingV1 = abi::EffectBreathingV1 {
+    size: size_of::<abi::EffectBreathingV1>(),
+    configure: configure_breathing,
+    state: breathing_state,
+    set_signed_air,
+};
+
+unsafe extern "C" fn configure_breathing(reg: abi::Reg, id: Str, flags: u8) -> i32 {
+    const ALLOWED: u8 = abi::EFFECT_PREVENTS_AIR_RECOVERY | abi::EFFECT_IMMUNE_TO_ORDINARY_CURES;
+    if crate::native::SERVER.get().is_some() || id.len > 256 || flags == 0 || flags & !ALLOWED != 0
+    {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and ID are borrowed for the call.
+    let (staging, id) = unsafe { (crate::native::staging(reg), id.str()) };
+    let Some(effect) = staging
+        .custom_effects
+        .iter_mut()
+        .find(|effect| effect.id == id)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if effect.breathing != 0 {
+        return code::DUPLICATE_ID;
+    }
+    effect.breathing = flags;
+    code::OK
+}
+
+unsafe extern "C" fn breathing_state(raw: abi::EntityRef, out: *mut abi::BreathingState) -> bool {
+    // SAFETY: the entity and output are borrowed for the call.
+    let (Some(base), Some(out)) = (unsafe { crate::content::entity(raw) }, unsafe {
+        out.as_mut()
+    }) else {
+        return false;
+    };
+    let Some(living) = base.get_living_entity() else {
+        return false;
+    };
+    let player = base.get_player();
+    *out = abi::BreathingState {
+        air: player.map_or_else(
+            || living.entity.air_supply.load(Ordering::Relaxed),
+            |player| player.breath_manager.air_supply.load(Ordering::Relaxed),
+        ),
+        maximum: base.get_max_air_supply(),
+        can_breathe_underwater: base
+            .get_mob()
+            .is_some_and(pumpkin_core::entity::mob::Mob::can_breathe_underwater),
+        water_breathing_effect: living.has_effect(&StatusEffect::WATER_BREATHING)
+            || living.has_effect(&StatusEffect::CONDUIT_POWER),
+        invulnerable_player: player.is_some_and(|player| {
+            player
+                .abilities
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .invulnerable
+        }),
+    };
+    true
+}
+
+unsafe extern "C" fn set_signed_air(raw: abi::EntityRef, air: i32) -> bool {
+    // SAFETY: the entity is borrowed for the call.
+    let Some(base) = (unsafe { crate::content::entity(raw) }) else {
+        return false;
+    };
+    if !(-DROWNING_INTERVAL..=base.get_max_air_supply()).contains(&air) {
+        return false;
+    }
+    if let Some(player) = base.get_player() {
+        player.breath_manager.set_effect_air_supply(player, air);
+    } else if let Some(living) = base.get_living_entity() {
+        living.entity.set_air_supply(air);
+    } else {
+        return false;
+    }
+    true
 }
 
 pub unsafe extern "C" fn policy(
@@ -377,6 +460,12 @@ pub fn commit(entries: Vec<Registration>) {
             );
             if entry.allows_full_hunger_food {
                 enable_full_hunger_food_use(effect);
+            }
+            if entry.breathing & abi::EFFECT_PREVENTS_AIR_RECOVERY != 0 {
+                suppress_air_recovery_for(effect);
+            }
+            if entry.breathing & abi::EFFECT_IMMUNE_TO_ORDINARY_CURES != 0 {
+                enable_consumable_cure_immunity(effect);
             }
             if let Some((heal, cure_immune)) = entry.policy {
                 if cure_immune {

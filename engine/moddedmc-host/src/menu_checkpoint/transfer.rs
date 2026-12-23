@@ -6,7 +6,9 @@
 use std::collections::HashSet;
 use std::io::Cursor;
 
-use moddedmc_api::abi::{MAX_PROJECTILE_BATCH, MAX_SAVED_DATA_BYTES};
+use moddedmc_api::abi::{
+    MAX_NATIVE_CART_STRUCTURE_CELLS, MAX_PROJECTILE_BATCH, MAX_SAVED_DATA_BYTES,
+};
 use pumpkin_nbt::{
     BYTE_ARRAY_ID, COMPOUND_ID, END_ID, Error, INT_ARRAY_ID, INT_ID, LIST_ID, Nbt, STRING_ID,
     compound::NbtCompound,
@@ -28,6 +30,7 @@ pub mod player;
 
 const MAX_SOURCE_PARTICIPANTS: usize = 16;
 const MAX_PARTICIPANTS: usize = MAX_SOURCE_PARTICIPANTS + MAX_PROJECTILE_BATCH;
+const MAX_MOUNTED_PARTICIPANTS: usize = MAX_NATIVE_CART_STRUCTURE_CELLS + 1;
 const VERSION: i32 = 1;
 // One archive may contribute two full SavedData images, in addition to the original record budget.
 pub const MAX_TRANSFER_BYTES: usize = 3 * MAX_SAVED_DATA_BYTES;
@@ -72,12 +75,17 @@ pub enum Target {
         dimension: String,
         pos: [i32; 3],
     },
+    /// A structure cell in one funded native cart carry or landing.
+    MountedCell {
+        dimension: String,
+        pos: [i32; 3],
+    },
     /// A plain source cell whose native flow must be scheduled before retirement.
     FluidCell {
         dimension: String,
         pos: [i32; 3],
     },
-    /// Only a plain vanilla bucket and its paired owner archive.
+    /// An ordinary bucket cell with its paired owner archive and optional filled return.
     BucketCell {
         dimension: String,
         pos: [i32; 3],
@@ -106,6 +114,10 @@ impl Target {
                     dimension: a,
                     pos: x,
                 }
+                | Self::MountedCell {
+                    dimension: a,
+                    pos: x,
+                }
                 | Self::BucketCell {
                     dimension: a,
                     pos: x,
@@ -119,6 +131,10 @@ impl Target {
                     pos: y,
                 }
                 | Self::Cell {
+                    dimension: b,
+                    pos: y,
+                }
+                | Self::MountedCell {
                     dimension: b,
                     pos: y,
                 }
@@ -172,6 +188,7 @@ impl Target {
     fn cell_position(&self) -> Option<(&str, [i32; 3])> {
         match self {
             Self::Cell { dimension, pos }
+            | Self::MountedCell { dimension, pos }
             | Self::FluidCell { dimension, pos }
             | Self::BucketCell { dimension, pos } => Some((dimension, *pos)),
             _ => None,
@@ -224,6 +241,7 @@ impl Target {
             }
             Self::Block { dimension, pos }
             | Self::Cell { dimension, pos }
+            | Self::MountedCell { dimension, pos }
             | Self::FluidCell { dimension, pos }
             | Self::BucketCell { dimension, pos } => {
                 if !valid_dimension(dimension) {
@@ -231,6 +249,7 @@ impl Target {
                 }
                 let kind = match self {
                     Self::Cell { .. } => "cell",
+                    Self::MountedCell { .. } => "mounted_cell",
                     Self::FluidCell { .. } => "fluid_cell",
                     Self::BucketCell { .. } => "bucket_cell",
                     _ => "block",
@@ -294,6 +313,10 @@ impl Target {
                 pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
             },
             "cell" if tag.child_tags.len() == 5 => Self::Cell {
+                dimension: tag.get_string("dimension")?.to_owned(),
+                pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
+            },
+            "mounted_cell" if tag.child_tags.len() == 5 => Self::MountedCell {
                 dimension: tag.get_string("dimension")?.to_owned(),
                 pos: [tag.get_int("x")?, tag.get_int("y")?, tag.get_int("z")?],
             },
@@ -373,11 +396,14 @@ pub struct Transfer {
 
 /// Adapters must own all live participant locks/fences for the whole call.
 /// Reads return the authoritative *durable* image, not a stale cached value.
-/// An apply either persists the exact after-image or reports failure; a
+/// After-images must be durable before `finish` returns successfully; a
 /// committed decision is never rolled back on a subsequent failure.
 pub trait Storage {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError>;
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError>;
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        Ok(())
+    }
 }
 
 impl Storage for &mut dyn Storage {
@@ -388,6 +414,10 @@ impl Storage for &mut dyn Storage {
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
         (**self).apply(edit)
     }
+
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        (**self).finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -396,13 +426,44 @@ pub enum ReplayError {
     Stale,
 }
 
+/// The larger budget is exclusively one changed, already funded archive
+/// and physical structure cells in the same dimension. No other edits.
+fn mounted_shape(edits: &[Edit]) -> bool {
+    let [
+        Edit {
+            target: Target::Archive(_),
+            before: Some(_),
+            after: Some(_),
+        },
+        Edit {
+            target: Target::MountedCell { dimension, .. },
+            ..
+        },
+        rest @ ..,
+    ] = edits
+    else {
+        return false;
+    };
+    rest.iter().all(|edit| {
+        matches!(&edit.target, Target::MountedCell { dimension: key, .. } if key == dimension)
+    })
+}
+
 impl Transfer {
     pub fn encode(&self) -> Option<Vec<u8>> {
-        if !(1..=MAX_PARTICIPANTS).contains(&self.edits.len()) {
+        let mounted = self
+            .edits
+            .iter()
+            .any(|edit| matches!(edit.target, Target::MountedCell { .. }));
+        if if mounted {
+            self.edits.len() > MAX_MOUNTED_PARTICIPANTS || !mounted_shape(&self.edits)
+        } else {
+            !(1..=MAX_PARTICIPANTS).contains(&self.edits.len())
+        } {
             return None;
         }
-        // No other participant can accompany an archive-bucket receipt. Check
-        // its funded images and native transition before replay touches either.
+        // A bucket may settle its archive and, only on pickup, one exact filled
+        // return. Check the native transition before replay touches any participant.
         if self
             .edits
             .iter()
@@ -449,9 +510,10 @@ impl Transfer {
                     return None;
                 }
             }
-            if seen
-                .iter()
-                .any(|target: &&Target| target.conflicts_in_transfer(&edit.target))
+            if (!mounted
+                && seen
+                    .iter()
+                    .any(|target: &&Target| target.conflicts_in_transfer(&edit.target)))
                 || !seen.insert(&edit.target)
                 || edit.before == edit.after
                 || (matches!(edit.target, Target::PassengerDismount(_))
@@ -470,7 +532,7 @@ impl Transfer {
             }
             list.push(NbtTag::Compound(tag));
         }
-        if self.edits.len() - publications > MAX_SOURCE_PARTICIPANTS {
+        if !mounted && self.edits.len() - publications > MAX_SOURCE_PARTICIPANTS {
             return None;
         }
         let mut tag = NbtCompound::new();
@@ -502,7 +564,7 @@ impl Transfer {
             return None;
         }
         let count = usize::try_from(reader.get_i32().ok()?).ok()?;
-        if !(1..=MAX_PARTICIPANTS).contains(&count) {
+        if !(1..=MAX_MOUNTED_PARTICIPANTS.max(MAX_PARTICIPANTS)).contains(&count) {
             return None;
         }
         let mut edits = Vec::with_capacity(count);
@@ -576,6 +638,6 @@ impl Transfer {
                 return Err(ReplayError::Unavailable);
             }
         }
-        Ok(())
+        storage.finish()
     }
 }

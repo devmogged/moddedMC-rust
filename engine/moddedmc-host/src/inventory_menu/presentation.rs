@@ -36,7 +36,13 @@ use managed::screen::ManagedScreen;
 
 const CHANNEL: &str = "moddedmc:native_screen";
 const VERSION: u8 = 1;
+const PHYSICAL_SEARCH_HELLO: u8 = 25;
+const PHYSICAL_SEARCH_OPEN: u8 = 26;
+const SLOT_STYLE_HELLO: u8 = 27;
+const SLOT_STYLE_OPEN: u8 = 28;
 static CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+static CLIENTS_PHYSICAL_SEARCH: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+static CLIENTS_SLOT_STYLE: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
 pub static TABLE: abi::NativeScreenV1 = abi::NativeScreenV1 {
@@ -89,6 +95,31 @@ pub static PREVIEW_TABLE: abi::NativeScreenSearchV4 = abi::NativeScreenSearchV4 
     },
     register_catalogue_preview: super::stage_catalogue_preview,
     enable_catalogue_preview: panel::enable_preview,
+};
+
+pub static PHYSICAL_SEARCH_TABLE: abi::NativeScreenSearchV5 = abi::NativeScreenSearchV5 {
+    v4: abi::NativeScreenSearchV4 {
+        v3: abi::NativeScreenSearchV3 {
+            v2: abi::NativeScreenSearchV2 {
+                v1: abi::NativeScreenSearchV1 {
+                    size: size_of::<abi::NativeScreenSearchV5>(),
+                    attach: attach_search,
+                },
+                register_catalogue_wheel: super::stage_catalogue_wheel,
+                enable_catalogue_wheel: panel::enable_wheel,
+            },
+            register_catalogue_insert: super::stage_catalogue_insert,
+            enable_catalogue_insert: panel::enable_insert,
+        },
+        register_catalogue_preview: super::stage_catalogue_preview,
+        enable_catalogue_preview: panel::enable_preview,
+    },
+    attach_physical,
+};
+
+pub static SLOT_STYLE_TABLE: abi::NativeScreenSlotStyleV1 = abi::NativeScreenSlotStyleV1 {
+    size: size_of::<abi::NativeScreenSlotStyleV1>(),
+    attach: attach_slot_style,
 };
 
 pub static TEXT_TABLE: abi::NativeScreenTextV1 = abi::NativeScreenTextV1 {
@@ -522,7 +553,13 @@ pub(super) struct Search {
     last_input: u32,
     inventory: u64,
     limit: u16,
-    submit: abi::NativeScreenSearchFn,
+    handler: SearchHandler,
+}
+
+#[derive(Clone, Copy)]
+enum SearchHandler {
+    Catalogue(abi::NativeScreenSearchFn),
+    Physical(abi::NativeScreenPhysicalSearchFn),
 }
 
 unsafe extern "C" fn attach_search(
@@ -572,7 +609,108 @@ unsafe extern "C" fn attach_search(
             last_input: 0,
             inventory,
             limit,
-            submit,
+            handler: SearchHandler::Catalogue(submit),
+        });
+        player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
+        true
+    })
+}
+
+unsafe extern "C" fn attach_slot_style(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    samples: u64,
+    gestures: u64,
+) -> bool {
+    #[derive(Serialize)]
+    struct SlotStyle {
+        menu: u8,
+        samples: u64,
+        gestures: u64,
+    }
+    let Some(player) = open_player(player) else {
+        return false;
+    };
+    if !lock(&CLIENTS_SLOT_STYLE).contains(&player.entity_id()) {
+        return false;
+    }
+    with_view(player, kind, inventory, |menu| {
+        if !menu.admits_slot_style(samples, gestures) {
+            return false;
+        }
+        let mut bytes = vec![VERSION, SLOT_STYLE_OPEN];
+        if serde_json::to_writer(
+            &mut bytes,
+            &SlotStyle {
+                menu: menu.sync_id(),
+                samples,
+                gestures,
+            },
+        )
+        .is_err()
+        {
+            return false;
+        }
+        player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
+        true
+    })
+}
+
+unsafe extern "C" fn attach_physical(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+    limit: u16,
+    initial: abi::Str,
+    submit: abi::NativeScreenPhysicalSearchFn,
+) -> bool {
+    #[derive(Serialize)]
+    struct OpenPhysicalSearch<'a> {
+        menu: u8,
+        token: u64,
+        input: &'a str,
+        limit: u16,
+        slots: u64,
+    }
+    let Some(player) = open_player(player) else {
+        return false;
+    };
+    if !lock(&CLIENTS_PHYSICAL_SEARCH).contains(&player.entity_id()) {
+        return false;
+    }
+    // SAFETY: the mod borrows the initial text for this call.
+    let Some(input) = (unsafe { initial_text(initial, limit) }) else {
+        return false;
+    };
+    with_view(player, kind, inventory, |menu| {
+        if menu.search.is_some()
+            || menu.presentation.as_ref().is_some_and(|p| p.text.is_some())
+            || !menu.admits_physical_search(slots)
+        {
+            return false;
+        }
+        let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
+        let message = OpenPhysicalSearch {
+            menu: menu.sync_id(),
+            token,
+            input,
+            limit,
+            slots,
+        };
+        let mut bytes = vec![VERSION, PHYSICAL_SEARCH_OPEN];
+        if serde_json::to_writer(&mut bytes, &message).is_err() {
+            return false;
+        }
+        menu.search = Some(Search {
+            panel: None,
+            input: None,
+            token,
+            last_input: 0,
+            inventory,
+            limit,
+            handler: SearchHandler::Physical(submit),
         });
         player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
         true
@@ -607,6 +745,9 @@ unsafe extern "C" fn attach_text(
         return false;
     };
     with_view(player, kind, inventory, |menu| {
+        if menu.search.is_some() {
+            return false;
+        }
         let sync_id = menu.sync_id();
         let Some(presentation) = &mut menu.presentation else {
             return false;
@@ -698,7 +839,12 @@ impl Submission {
             return menu.transfer.map(InputAction::Transfer);
         }
         if let Some(search) = &menu.search {
-            return Some(InputAction::Search(search.submit, search.inventory));
+            return Some(match search.handler {
+                SearchHandler::Catalogue(submit) => InputAction::Search(submit, search.inventory),
+                SearchHandler::Physical(submit) => {
+                    InputAction::SearchPhysical(submit, Arc::clone(&menu.context))
+                }
+            });
         }
         let (_, submit) = menu.presentation.as_ref()?.text.as_ref()?;
         Some(InputAction::Submit(*submit, Arc::clone(&menu.context)))
@@ -721,6 +867,7 @@ enum InputAction {
     Transfer(transfer::Binding),
     Submit(live_text::Field, Arc<[u8]>),
     Search(abi::NativeScreenSearchFn, u64),
+    SearchPhysical(abi::NativeScreenPhysicalSearchFn, Arc<[u8]>),
 }
 
 fn text_sequence(menu: &mut ManagedScreen, token: u64) -> Option<&mut u32> {
@@ -804,6 +951,12 @@ async fn dispatch_input(
                 let accepted = edit(world_ref, abi::Str::new(&context), input);
                 live_text::acknowledge(player, &handler, token, sequence, accepted);
             }
+            InputAction::SearchPhysical(submit, context) => submit(
+                world_ref,
+                abi::PlayerRef(Arc::as_ptr(player).cast()),
+                abi::Str::new(&context),
+                input,
+            ),
             InputAction::Search(submit, inventory) => submit(
                 world_ref,
                 abi::PlayerRef(Arc::as_ptr(player).cast()),
@@ -818,6 +971,12 @@ fn accept_capability(player: &Player, bytes: &[u8]) -> bool {
     match bytes {
         [VERSION, 0] => {
             lock(&CLIENTS).insert(player.entity_id());
+        }
+        [VERSION, PHYSICAL_SEARCH_HELLO] => {
+            lock(&CLIENTS_PHYSICAL_SEARCH).insert(player.entity_id());
+        }
+        [VERSION, SLOT_STYLE_HELLO] => {
+            lock(&CLIENTS_SLOT_STYLE).insert(player.entity_id());
         }
         [VERSION, live_text::HELLO] => live_text::join(player),
         [VERSION, graph::HELLO] => graph::join(player),
@@ -937,6 +1096,8 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
     ) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             lock(&CLIENTS).remove(&event.player.entity_id());
+            lock(&CLIENTS_PHYSICAL_SEARCH).remove(&event.player.entity_id());
+            lock(&CLIENTS_SLOT_STYLE).remove(&event.player.entity_id());
             live_text::leave(event.player.entity_id());
             graph::leave(event.player.entity_id());
             panel::leave(event.player.entity_id());

@@ -293,6 +293,12 @@ class NativeInventoryScreen extends AbstractContainerScreen<ChestMenu> {
 
     @Override protected void slotClicked(@Nullable SlotWidget slot, int index, int button, ContainerInput action) {
         if (index == liveConfirm && !ready) return;
+        if (ManagedSlotStyles.nativeGesture(this, index)) {
+            if (slot != null && slot.isActive() && action == ContainerInput.PICKUP
+                    && (button == 0 || button == 1) && menu.getCarried().isEmpty())
+                super.slotClicked(slot, index, button, action);
+            return;
+        }
         if (index >= 0 && index < roles.length) {
             int role = roles[index];
             if (role == NativeScreens.CONTROL || role == NativeScreens.CURSOR_CONTROL) {

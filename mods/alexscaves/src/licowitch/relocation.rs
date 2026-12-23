@@ -1,5 +1,5 @@
-//! Pinned 2.0.2 combat relocation: selector-time pursuit, body-time windup and
-//! a saved cooldown. This is not the separate idle teleport goal.
+//! Pinned 2.0.2 Licowitch relocation: separate selector choices share the
+//! same native body-time windup, landing and cooldown.
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
     abi::{NavigationQuery, Vec3},
@@ -18,9 +18,61 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 }
 
 #[derive(Clone, Copy)]
-struct Jump {
+pub(super) struct Jump {
     destination: [f64; 3],
     start: i32,
+}
+
+impl Jump {
+    pub(super) fn new(witch: Entity<'_>, destination: [f64; 3]) -> Option<Self> {
+        Some(Self {
+            destination,
+            start: witch.age()?,
+        })
+    }
+
+    /// True when the body finishes at the captured point or refuses an unsafe landing.
+    pub(super) fn step(self, world: World<'_>, witch: Entity<'_>, ai: MobAi) -> bool {
+        ai.stop(witch);
+        ai.strafe(witch, 0., 0.);
+        if !witch.age().is_some_and(|now| self.ready(now)) {
+            return false;
+        }
+        if landing_clear(world, witch, self.destination)
+            && let Some(extra) = witch.world_random_int(300)
+        {
+            witch.set_position(self.destination);
+            set_cooldown(witch, 200 + extra);
+        }
+        true
+    }
+
+    fn ready(self, age: i32) -> bool {
+        age.saturating_sub(self.start) >= WINDUP
+    }
+}
+
+pub(super) fn bowl_landing(bowl: Pos, side: i32) -> Option<[f64; 3]> {
+    // ACMath.HORIZONTAL_DIRECTIONS: north, east, south, west. Choose
+    // once per reach check; no searching for a more convenient side.
+    let [dx, dz] = *[[0., -1.], [1., 0.], [0., 1.], [-1., 0.]].get(usize::try_from(side).ok()?)?;
+    Some([
+        f64::from(bowl.x) + 0.5 + dx,
+        f64::from(bowl.y),
+        f64::from(bowl.z) + 0.5 + dz,
+    ])
+}
+
+pub(super) fn can_reach(witch: Entity<'_>, ai: MobAi, feet: [f64; 3]) -> bool {
+    ai.navigation_route(
+        witch,
+        NavigationQuery {
+            target: Vec3([feet[0] + 0.5, feet[1], feet[2] + 0.5]),
+            max_nodes: u16::MAX,
+            avoid_water: false,
+        },
+    )
+    .is_some_and(|route| close_path_end(feet, route.endpoint.0.map(f64::floor)))
 }
 
 #[derive(Default)]
@@ -46,21 +98,8 @@ impl Pursuit {
             return false;
         };
         self.check_in = self.check_in.saturating_sub(1).max(0);
-        ai.stop(witch);
-        ai.strafe(witch, 0., 0.);
-        if witch
-            .age()
-            .is_some_and(|now| now.saturating_sub(jump.start) >= WINDUP)
-        {
+        if jump.step(world, witch, ai) {
             self.jump = None;
-            // Recheck the captured cell, never chase the quarry's updated
-            // position mid-windup or move into a new physical obstruction.
-            if landing_clear(world, witch, jump.destination)
-                && let Some(extra) = witch.world_random_int(300)
-            {
-                witch.set_position(jump.destination);
-                set_cooldown(witch, 200 + extra);
-            }
         }
         true
     }
@@ -78,7 +117,7 @@ impl Pursuit {
         if !eligible {
             return false;
         }
-        let (Some(jitter), Some(age)) = (witch.world_random_int(40), witch.age()) else {
+        let Some(jitter) = witch.world_random_int(40) else {
             return false;
         };
         self.check_in = 100 + jitter;
@@ -87,23 +126,13 @@ impl Pursuit {
         if cooldown(witch) > 0 || !landing_clear(world, witch, center) {
             return false;
         }
-        let reachable = ai
-            .navigation_route(
-                witch,
-                NavigationQuery {
-                    target: Vec3(center),
-                    max_nodes: u16::MAX,
-                    avoid_water: false,
-                },
-            )
-            .is_some_and(|route| close_path_end(feet, route.endpoint.0.map(f64::floor)));
-        if reachable {
+        if can_reach(witch, ai, feet) {
             return false;
         }
-        self.jump = Some(Jump {
-            destination: center,
-            start: age,
-        });
+        self.jump = Jump::new(witch, center);
+        if self.jump.is_none() {
+            return false;
+        }
         ai.stop(witch);
         ai.strafe(witch, 0., 0.);
         true
@@ -117,7 +146,7 @@ fn close_path_end(target: [f64; 3], endpoint: [f64; 3]) -> bool {
         <= 3.
 }
 
-fn landing_clear(world: World<'_>, witch: Entity<'_>, to: [f64; 3]) -> bool {
+pub(super) fn landing_clear(world: World<'_>, witch: Entity<'_>, to: [f64; 3]) -> bool {
     let (Some(body), Some(view)) = (witch.body(), witch.view()) else {
         return false;
     };
@@ -143,7 +172,7 @@ fn landing_clear(world: World<'_>, witch: Entity<'_>, to: [f64; 3]) -> bool {
     true
 }
 
-fn cooldown(witch: Entity<'_>) -> i32 {
+pub(super) fn cooldown(witch: Entity<'_>) -> i32 {
     witch
         .opaque_data(COOLDOWN)
         .and_then(|bytes| <[u8; 4]>::try_from(bytes.as_slice()).ok())
@@ -173,5 +202,21 @@ mod tests {
     fn source_path_uses_the_inclusive_three_axis_squared_error() {
         assert!(close_path_end([-2., 4., 5.], [-1., 5., 6.]));
         assert!(!close_path_end([-2., 4., 5.], [-2., 6., 5.]));
+    }
+
+    #[test]
+    fn released_route_landing_uses_one_cardinal_cell_and_exact_body_age() {
+        let bowl = Pos { x: -3, y: 9, z: 8 };
+        assert_eq!(bowl_landing(bowl, 0), Some([-2.5, 9., 7.5]));
+        assert_eq!(bowl_landing(bowl, 1), Some([-1.5, 9., 8.5]));
+        assert_eq!(bowl_landing(bowl, 2), Some([-2.5, 9., 9.5]));
+        assert_eq!(bowl_landing(bowl, 3), Some([-3.5, 9., 8.5]));
+        assert_eq!(bowl_landing(bowl, 4), None);
+        let jump = Jump {
+            destination: [-1.5, 9., 8.5],
+            start: 190,
+        };
+        assert!(!jump.ready(229));
+        assert!(jump.ready(230));
     }
 }

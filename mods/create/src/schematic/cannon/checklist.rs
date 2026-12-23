@@ -189,7 +189,7 @@ fn requirements(
         match execution::target(world, cannon, &shot, machine.data.replace) {
             Some(execution::Choice::Wait) => unloaded = true,
             Some(execution::Choice::Shoot(_)) => {
-                if let Some((item, n)) = shot.item {
+                for (item, n) in shot.items {
                     let total = required.entry(item).or_default();
                     *total = total.checked_add(n)?;
                 }

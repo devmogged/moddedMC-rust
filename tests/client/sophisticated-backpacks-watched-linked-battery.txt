@@ -1,0 +1,202 @@
+# A stock visitor can keep their real Battery open while two linked aliases exchange paid FE.
+seed 38521
+area 1023 96 1023 1040 109 1039
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 30
+cmd execute if loaded 1032 101 1028
+expect ^Test passed$
+cmd fill 1024 100 1024 1039 100 1039 minecraft:smooth_stone
+cmd fill 1024 101 1024 1039 105 1039 minecraft:air
+cmd setworldspawn 1035 101 1034
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+bot join Electrician
+cmd gamemode survival Electrician
+cmd tp Electrician 1028.5 101 1030.5 180 25
+bot Electrician await-teleport
+cmd item replace entity Electrician hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Electrician hotbar.1 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={LinkedWire:401}]
+cmd item replace entity Electrician hotbar.2 with createaddition:capacitor[minecraft:custom_data={energy:37,LinkedDonor:403},minecraft:max_stack_size=1]
+bot Electrician hotbar 0
+bot Electrician look 180 -40
+tick 7
+bot Electrician use-item main
+tick 7
+bot Electrician inventory-click 49 left
+tick 7
+bot Electrician inventory-click 82 shift-left
+tick 7
+bot Electrician inventory-click 10 left
+tick 7
+bot Electrician inventory-click 83 left
+tick 7
+bot Electrician inventory-click 0 left
+tick 7
+tick 20
+bot Electrician inventory-click 0 left
+tick 7
+bot Electrician inventory-click 83 left
+tick 7
+cmd execute if data entity Electrician Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{LinkedDonor:403}}}] unless data entity Electrician Inventory[{Slot:2b}].components."minecraft:custom_data".energy run say DONOR_PAID
+expect \bDONOR_PAID$
+bot Electrician inventory-close
+tick 7
+bot Electrician look 180 35
+tick 7
+bot Electrician input sneak
+tick 7
+bot Electrician place 1028 100 1028 up
+tick 7
+cmd execute if block 1028 101 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity Electrician Inventory[{Slot:0b}]
+expect ^Test passed$
+bot Electrician input none
+tick 7
+
+# Each downstream physical connection is at a real linked alias, not at the primary.
+cmd item replace entity Electrician hotbar.5 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Electrician hotbar.6 with sophisticatedcore:ender_linker
+bot Electrician hotbar 6
+bot Electrician use 1028 101 1028 south
+tick 7
+cmd execute if data entity Electrician Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+cmd tp Electrician 1028.5 101 1024.5 0 25
+bot Electrician await-teleport
+bot Electrician hotbar 5
+bot Electrician input sneak
+tick 7
+bot Electrician place 1028 100 1026 up
+tick 7
+cmd execute if block 1028 101 1026 sophisticatedbackpacks:netherite_backpack_block unless data entity Electrician Inventory[{Slot:5b}]
+expect ^Test passed$
+bot Electrician input none
+tick 7
+bot Electrician hotbar 6
+bot Electrician use 1028 101 1026 north
+tick 7
+cmd execute unless data entity Electrician Inventory[{Slot:6b}]
+expect ^Test passed$
+
+cmd tp Electrician 1032.5 101 1030.5 180 25
+bot Electrician await-teleport
+cmd item replace entity Electrician hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Electrician hotbar.1 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={LinkedWire:402}]
+bot Electrician hotbar 0
+bot Electrician look 180 -40
+tick 7
+bot Electrician use-item main
+tick 7
+bot Electrician inventory-click 49 left
+tick 7
+bot Electrician inventory-click 82 shift-left
+tick 7
+bot Electrician inventory-close
+tick 7
+bot Electrician look 180 35
+tick 7
+bot Electrician input sneak
+tick 7
+bot Electrician place 1032 100 1028 up
+tick 7
+cmd execute if block 1032 101 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity Electrician Inventory[{Slot:0b}] unless data entity Electrician Inventory[{Slot:1b}]
+expect ^Test passed$
+bot Electrician input none
+tick 7
+cmd item replace entity Electrician hotbar.5 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Electrician hotbar.6 with sophisticatedcore:ender_linker
+bot Electrician hotbar 6
+bot Electrician use 1032 101 1028 south
+tick 7
+cmd execute if data entity Electrician Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+cmd tp Electrician 1032.5 101 1024.5 0 25
+bot Electrician await-teleport
+bot Electrician hotbar 5
+bot Electrician input sneak
+tick 7
+bot Electrician place 1032 100 1026 up
+tick 7
+cmd execute if block 1032 101 1026 sophisticatedbackpacks:netherite_backpack_block unless data entity Electrician Inventory[{Slot:5b}]
+expect ^Test passed$
+bot Electrician input none
+tick 7
+bot Electrician hotbar 6
+bot Electrician use 1032 101 1026 north
+tick 7
+cmd execute unless data entity Electrician Inventory[{Slot:6b}]
+expect ^Test passed$
+
+cmd gamemode survival TestClient
+client camera {"pos":[1032.5,101,1030.5],"yaw":180,"pitch":25}
+client hotbar_select {"slot":8}
+cmd item replace entity TestClient hotbar.2 with createaddition:capacitor[minecraft:custom_data={LinkedReceiver:404},minecraft:max_stack_size=1]
+client look_at {"pos":[1032.5,101.23,1028.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[1032,101,1028]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 14 slot_click {"slot":10,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:redstone"}
+client-step 12 slot_click {"slot":83,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/1/count","equals":1}
+
+# Electrical work happens while TestClient remains in that paid Battery screen.
+cmd setblock 1028 101 1025 create_new_age:electrical_connector[facing=north,mode=pull]
+cmd setblock 1032 101 1025 create_new_age:electrical_connector[facing=north,mode=inert]
+cmd item replace entity Electrician hotbar.0 with create_new_age:copper_wire 2
+bot Electrician hotbar 0
+bot Electrician use 1028 101 1025
+tick 7
+cmd data get entity Electrician Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+expect following entity data: \[B;
+bot Electrician use 1032 101 1025
+tick 7
+cmd data get block 1028 101 1025 connections[0].wire
+expect block data: "COPPER"$
+tick 120
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":83,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:37,LinkedReceiver:404}}}] unless data entity Electrician Inventory[{Slot:2b}].components."minecraft:custom_data".energy
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:37,LinkedReceiver:404}}}]
+expect ^Test passed$
+client camera {"pos":[1028.5,101,1030.5],"yaw":180,"pitch":25}
+client look_at {"pos":[1028.5,101.23,1028.97]}
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 12 slot_click {"slot":49,"button":0}
+client-step 14 slot_click {"slot":10,"button":0}
+cmd item replace entity TestClient hotbar.3 with createaddition:capacitor[minecraft:custom_data={ColdDecoy:405},minecraft:max_stack_size=1]
+client-step 12 slot_click {"slot":84,"button":0}
+client-step 12 slot_click {"slot":1,"button":0}
+tick 30
+client-step 12 slot_click {"slot":1,"button":0}
+client-step 12 slot_click {"slot":84,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{ColdDecoy:405}}}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".energy
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

@@ -457,6 +457,36 @@ fn plan(
     let info = stacks.info(stack)?;
     let base_limit = crate::stack_upgrades::base_limit(container.storage, inventory.entity_data());
     let compressed = crate::compression::has_mode(inventory.entity_data());
+    if compressed && crate::voiding::installed(inventory) {
+        let admitted: Vec<_> = (0..container.slots())
+            .map(|target| match route {
+                Route::ExactStock => inventory.stack_matches(target, offered),
+                Route::ItemStock => true,
+                Route::ExactMemory | Route::ItemMemory => crate::memory::route_slot(
+                    inventory,
+                    target,
+                    offered,
+                    route == Route::ExactMemory,
+                ),
+                Route::Any => false,
+            })
+            .collect();
+        let quote = crate::compression::offer_processed(
+            world,
+            container.storage,
+            inventory,
+            stack,
+            |target| admitted.get(target).copied().unwrap_or(false),
+        )?;
+        if quote.remainder.len() == stack.len() && quote.remainder == stack {
+            return None;
+        }
+        return Some((
+            quote.stored.unwrap_or(0),
+            quote.remainder,
+            quote.stored.is_some(),
+        ));
+    }
     if compressed
         && let Some((slot, remainder)) =
             crate::compression::quote_controller_offer(world, inventory, base_limit, stack)

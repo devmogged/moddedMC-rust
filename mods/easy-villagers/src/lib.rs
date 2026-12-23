@@ -7,6 +7,8 @@
 mod blocks;
 mod capsule;
 mod config;
+mod release_machine_owners;
+mod release_startup_id_lists;
 mod sound;
 mod station;
 mod trading;
@@ -245,58 +247,37 @@ impl Mod for EasyVillagers {
         runtime
             .content
             .on_content_block_loot(registry, station_loot)?;
-        runtime.input.register(
-            registry,
-            &[
-                station::BLOCK,
-                utility::BLOCKS[0],
-                utility::BLOCKS[1],
-                utility::BLOCKS[2],
-                utility::BLOCKS[3],
-                utility::BLOCKS[4],
-                utility::BLOCKS[5],
-                utility::BLOCKS[6],
-            ],
-            receive_station,
-        )?;
-        runtime.input.register_hopper_transfer(
-            registry,
-            &[
-                station::BLOCK,
-                utility::BLOCKS[0],
-                utility::BLOCKS[1],
-                utility::BLOCKS[2],
-                utility::BLOCKS[3],
-                utility::BLOCKS[4],
-                utility::BLOCKS[5],
-                utility::BLOCKS[6],
-            ],
-            transfer_hopper,
-        )?;
+        use release_machine_owners as ports;
+        let automation_ports = [
+            ports::AUTO_TRADER_ITEM_PORTS[0],
+            ports::BREEDER_ITEM_PORTS[0],
+            ports::INCUBATOR_ITEM_PORTS[0],
+            ports::CONVERTER_ITEM_PORTS[0],
+            ports::FARMER_ITEM_PORTS[0],
+            ports::IRON_FARM_ITEM_PORTS[0],
+            ports::INVENTORY_VIEWER_ITEM_PORTS[0],
+        ];
+        runtime
+            .input
+            .register(registry, &automation_ports, receive_station)?;
+        runtime
+            .input
+            .register_hopper_transfer(registry, &automation_ports, transfer_hopper)?;
         runtime.input.register_hopper_entity_output(
             registry,
-            &[
-                station::BLOCK,
-                utility::BLOCKS[1],
-                utility::BLOCKS[2],
-                utility::BLOCKS[3],
-                utility::BLOCKS[4],
-                utility::BLOCKS[5],
-                utility::BLOCKS[6],
-            ],
+            &automation_ports,
             plan_hopper_entity_output,
         )?;
         runtime.input.register_outputs(
             registry,
-            [
-                (station::BLOCK, 4),
-                (utility::BLOCKS[1], 4),
-                (utility::BLOCKS[2], 4),
-                (utility::BLOCKS[3], 4),
-                (utility::BLOCKS[4], 4),
-                (utility::BLOCKS[5], 4),
-                (utility::BLOCKS[6], 8),
-            ],
+            automation_ports.map(|id| {
+                let slots = if id == ports::INVENTORY_VIEWER_ITEM_PORTS[0] {
+                    8
+                } else {
+                    4
+                };
+                (id, slots)
+            }),
             extract_station,
         )?;
         Ok(())

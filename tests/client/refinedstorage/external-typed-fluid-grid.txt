@@ -1,0 +1,116 @@
+# The released Fabric Grid pays a real Railways Pitcher directly from
+# a registered Sophisticated Tank, with no owned disk to mask the payer.
+seed 46
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -5 -5 6 6
+tick 40
+cmd fill -5 149 -5 6 149 6 minecraft:stone
+cmd fill -5 150 -5 6 154 6 minecraft:air
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 0 150 -1 refinedstorage:grid[facing=north]
+cmd setblock -1 150 0 refinedstorage:external_storage[facing=west]
+cmd setblock -2 150 0 sophisticatedstorage:tank[facing=east]
+cmd data merge block -2 150 0 {tankFluid:{id:"railways:paint",amount:625,components:{Color:"red"}}}
+cmd data merge block -1 150 0 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
+cmd setblock 2 150 0 sophisticatedstorage:tank[facing=west]
+cmd data merge block 2 150 0 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}}
+cmd data merge block 1 150 0 {refinedstorage_external:{priority:20,allow:0b,insert:1b,extract:0b,signal:0b,filters:[]}}
+cmd setworldspawn 0 150 -3
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":24}
+cmd item replace entity TestClient hotbar.1 with railways:empty_paint_pitcher[minecraft:custom_data={GridMark:109}]
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-1]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute unless data block -2 150 0 tankFluid if data block 2 150 0 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:5,GridMark:109}}}]
+expect ^Test passed$
+cmd data modify block -1 150 0 refinedstorage_external.insert set value 0b
+cmd data modify block 1 150 0 refinedstorage_external.extract set value 1b
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-1]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute unless data block -2 150 0 tankFluid if data block 2 150 0 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:5,GridMark:109}}}]
+expect ^Test passed$
+client disconnect
+client wait_ticks {"ticks":20,"timeout_ms":60000}
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd forceload add -5 -5 6 6
+tick 30
+cmd execute unless data block -2 150 0 tankFluid if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:5,GridMark:109}}}]
+expect ^Test passed$
+cmd data modify block -1 150 0 refinedstorage_external.insert set value 1b
+client camera {"pos":[0.5,150,-3.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,-0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-1]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data block -2 150 0 {tankFluid:{id:"railways:paint",amount:625,components:{Color:"red"}}} if data block 2 150 0 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{GridMark:109}}}]
+expect ^Test passed$
+# Stage one actual disk after removing the unrelated External Storage.
+cmd setblock 1 150 0 minecraft:air
+cmd setblock 0 150 1 refinedstorage:disk_interface
+cmd data merge block 0 150 1 {refinedstorage_disk_interface:{extract:1b,disks:[{},{},{},{},{},{}]}}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:64b_fluid_storage_disk[minecraft:custom_data={DiskMark:109}]
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":24}
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 12 use {"ticks":1}
+tick 100
+cmd execute if data block 0 150 1 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data"{DiskMark:109,refinedstorage_disk:{fluids:[{id:"railways:paint",components:{Color:"red"},amount:625L}]}} unless data block -2 150 0 tankFluid if data block 2 150 0 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":3,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/81/count","equals":1}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMark:109,refinedstorage_disk:{fluids:[{id:"railways:paint",components:{Color:"red"},amount:625L}]}}}}]
+expect ^Test passed$
+cmd data merge block 0 150 1 {refinedstorage_disk_interface:{extract:0b}}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+tick 100
+cmd execute if data block -2 150 0 {tankFluid:{id:"railways:paint",amount:625,components:{Color:"red"}}} if data block 2 150 0 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} unless data block 0 150 1 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

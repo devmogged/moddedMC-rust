@@ -2581,6 +2581,32 @@ impl<'a> Entity<'a> {
         unsafe { ((&raw const (*api).set_player_fall_flying).read())(self.raw, flying) }
     }
 
+    /// Face a loaded player in a direction, including that player's own client.
+    /// This does not move them or modify the admission requirements for flight.
+    pub fn set_player_look(self, yaw: f32, pitch: f32) -> bool {
+        let Some(api) = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, set_player_look))
+        else {
+            return false;
+        };
+        // SAFETY: the table has this suffix and the entity is borrowed.
+        unsafe { ((&raw const (*api).set_player_look).read())(self.raw, yaw, pitch) }
+    }
+
+    /// Try normal equipped glider admission after an external launch. Native
+    /// equipment, conditions, fall-flying events and stopping rules still apply.
+    pub fn try_start_player_glide(self) -> bool {
+        let Some(api) = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            try_start_player_glide
+        )) else {
+            return false;
+        };
+        // SAFETY: the table has this suffix and the entity is borrowed.
+        unsafe { ((&raw const (*api).try_start_player_glide).read())(self.raw) }
+    }
+
     pub fn player_flight_boost(self, ticks: u32) -> bool {
         let Some(api) = self
             .api

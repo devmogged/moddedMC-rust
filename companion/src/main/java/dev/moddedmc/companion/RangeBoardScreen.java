@@ -17,6 +17,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 final class RangeBoardScreen extends Screen {
     private final Identifier id;
     private final StandaloneLayout layout;
+    private final ChassisRangePreview terrain = new ChassisRangePreview();
     private RangeBoard board;
     private String token;
     private int row, index, left, top, barX, barWidth, panelWidth, labelWidth, ticks, soundCooldown;
@@ -115,7 +116,8 @@ final class RangeBoardScreen extends Screen {
     private void confirm() {
         if (finished) return;
         finished = true;
-        PackScreens.click(token, board.action(), row + " " + board.at(index));
+        String bulk = board.bulk() && minecraft.hasControlDown() ? " bulk" : "";
+        PackScreens.click(token, board.action(), row + " " + board.at(index) + bulk);
         minecraft.gui.setScreen(null);
     }
     @Override public void onClose() {
@@ -126,6 +128,10 @@ final class RangeBoardScreen extends Screen {
         super.onClose();
     }
     @Override public boolean isPauseScreen() { return false; }
+    ChassisRangePreview.Selection terrain() {
+        return finished || minecraft.level == null ? null
+                : terrain.view(minecraft.level, board, board.at(index), minecraft.hasControlDown());
+    }
     @Override public void tick() {
         ticks++;
         if (soundCooldown > 0) soundCooldown--;

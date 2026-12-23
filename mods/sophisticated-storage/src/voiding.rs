@@ -101,7 +101,7 @@ pub(crate) fn label(id: &str) -> Option<&'static str> {
     }
 }
 
-fn matches(
+pub(crate) fn matches(
     inventory: &Inventory,
     storage: &Storage,
     stack: &Compound,
@@ -150,6 +150,25 @@ fn matches_where(
 }
 
 fn slot_overflow_match(inventory: &Inventory, storage: &Storage, stack: &Compound) -> bool {
+    slot_overflow_match_with(inventory, storage, stack, false, |_, _| false)
+}
+
+pub(crate) fn installed(inventory: &Inventory) -> bool {
+    stack_upgrades::installed(inventory.entity_data())
+        .iter()
+        .any(|entry| {
+            matches!(entry, Value::Compound(stack)
+            if filters::item_id(stack).and_then(label).is_some())
+        })
+}
+
+pub(crate) fn slot_overflow_match_with(
+    inventory: &Inventory,
+    storage: &Storage,
+    stack: &Compound,
+    gui: bool,
+    additional: impl Fn(&Compound, &str) -> bool,
+) -> bool {
     let Some(id) = filters::item_id(stack) else {
         return false;
     };
@@ -158,14 +177,15 @@ fn slot_overflow_match(inventory: &Inventory, storage: &Storage, stack: &Compoun
         storage,
         stack,
         VoidMode::SlotOverflow,
-        false,
+        gui,
         |settings| {
             // The original checks both full and partial stacks of the same item,
             // independently of the filter's primary match (item, mod or tags).
-            inventory.any_stack(|sample| {
-                filters::item_id(sample) == Some(id)
-                    && filters::matches_sample(settings, stack, id, sample)
-            })
+            additional(settings, id)
+                || inventory.any_stack(|sample| {
+                    filters::item_id(sample) == Some(id)
+                        && filters::matches_sample(settings, stack, id, sample)
+                })
         },
     )
 }

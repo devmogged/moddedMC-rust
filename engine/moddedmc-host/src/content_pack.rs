@@ -74,6 +74,10 @@ pub fn flush_snapshot() {
 const MAX_ITEM_DEFINITION_BYTES: usize = 16 * 1024;
 const MAX_ITEM_DEFINITION_DEPTH: usize = 8;
 const MAX_ITEM_DEFINITION_NODES: usize = 80;
+// A display-part composite can encode a complete material palette. This
+// limit bounds asset discovery without applying standalone-item admission
+// rules to descriptors already shipped by the mod.
+const MAX_DISPLAY_MODEL_NODES: usize = 256;
 
 pub static CATALOG: OnceLock<Catalog> = OnceLock::new();
 
@@ -2696,6 +2700,201 @@ struct Pack {
 
 type CarrierModels<'a> = BTreeMap<Arc<str>, (&'a str, i16, i16, bool)>;
 
+/// Enumerate model leaves, not arbitrary strings under case selectors, tint
+/// payloads or special renderers. Leave the emitted descriptor structurally
+/// unchanged except for the normal missing-model fallback.
+fn resolve_display_model(
+    node: &mut Value,
+    depth: usize,
+    remaining: &mut usize,
+    resolve: &mut impl FnMut(&str) -> String,
+) -> bool {
+    if depth > MAX_ITEM_DEFINITION_DEPTH || *remaining == 0 {
+        return false;
+    }
+    *remaining -= 1;
+    let leaf_key = match node.get("type").and_then(Value::as_str) {
+        Some("minecraft:model") => Some("model"),
+        Some("minecraft:special") => Some("base"),
+        _ => None,
+    };
+    if let Some(key) = leaf_key {
+        if let Some(value) = node.get_mut(key)
+            && let Some(id) = value.as_str()
+        {
+            *value = Value::String(resolve(id));
+        }
+        return true;
+    }
+    let mut child = |next: &mut Value| resolve_display_model(next, depth + 1, remaining, resolve);
+    match node.get("type").and_then(Value::as_str) {
+        Some("minecraft:composite") => {
+            return node
+                .get_mut("models")
+                .and_then(Value::as_array_mut)
+                .is_none_or(|models| models.iter_mut().all(child));
+        }
+        Some("minecraft:condition") => {
+            for key in ["on_true", "on_false"] {
+                if !node.get_mut(key).is_none_or(&mut child) {
+                    return false;
+                }
+            }
+        }
+        Some("minecraft:select" | "minecraft:range_dispatch") => {
+            let key = if node["type"] == "minecraft:select" {
+                "cases"
+            } else {
+                "entries"
+            };
+            if let Some(cases) = node.get_mut(key).and_then(Value::as_array_mut) {
+                for case in cases {
+                    if !case.get_mut("model").is_none_or(&mut child) {
+                        return false;
+                    }
+                }
+            }
+            return node.get_mut("fallback").is_none_or(child);
+        }
+        // Custom model schemas are still emitted as authored; their opaque
+        // payload is not a source of asset paths.
+        _ => {}
+    }
+    true
+}
+
+#[test]
+fn display_trees_include_all_nested_model_leaves() -> io::Result<()> {
+    let create: Value = serde_json::from_str(include_str!(
+        "../../../mods/create/resources/assets/create/moddedmc/display_parts.json"
+    ))?;
+    let quark: Value = serde_json::from_str(include_str!(
+        "../../../mods/quark/resources/assets/quark/moddedmc/display_parts.json"
+    ))?;
+    let storage: Value = serde_json::from_str(include_str!(
+        "../../../mods/sophisticated-storage/resources/assets/sophisticatedstorage/moddedmc/display_parts.json"
+    ))?;
+    let regions = storage["barrel/materials"]["model"]["models"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("missing barrel regions"))?;
+    let mut materials = Vec::new();
+    for region in regions {
+        let cases = region["cases"]
+            .as_array()
+            .ok_or_else(|| io::Error::other("missing barrel selector cases"))?;
+        for leaf in cases
+            .iter()
+            .map(|case| &case["model"])
+            .chain([&region["fallback"]])
+        {
+            if leaf["type"] == "minecraft:empty" {
+                continue;
+            }
+            materials.push(
+                leaf["model"]
+                    .as_str()
+                    .ok_or_else(|| io::Error::other("missing barrel material model"))?,
+            );
+        }
+    }
+    for (catalog, key, roots) in [
+        (&create, "chest/single", Vec::new()),
+        (
+            &quark,
+            "tiny_potato/fallback/default",
+            vec!["quark:tiny_potato/halloween", "quark:tiny_potato/default"],
+        ),
+        (&storage, "barrel/materials", materials),
+    ] {
+        let mut pack = Pack::default();
+        for id in &roots {
+            let (namespace, name) = id
+                .split_once(':')
+                .ok_or_else(|| io::Error::other("expected namespaced model"))?;
+            pack.prefetched.insert(
+                format!("assets/{namespace}/models/{name}.json"),
+                serde_json::to_vec(
+                    &json!({"textures":{"particle":format!("{namespace}:block/test")}}),
+                )?,
+            );
+            pack.prefetched.insert(
+                format!("assets/{namespace}/textures/block/test.png"),
+                vec![101],
+            );
+        }
+        let mut definition = catalog[key].clone();
+        assert!(definition["model"].is_object());
+        let path = "assets/demo/items/moddedmc/parts/test.json";
+        pack.display_item_tree(path, &mut definition)?;
+        assert_eq!(
+            serde_json::from_slice::<Value>(&pack.files[path])?,
+            catalog[key]
+        );
+        for id in roots {
+            let (namespace, name) = id
+                .split_once(':')
+                .ok_or_else(|| io::Error::other("expected namespaced model"))?;
+            assert!(
+                pack.files
+                    .contains_key(&format!("assets/{namespace}/models/{name}.json")),
+                "missing nested model {id} for {key}"
+            );
+            assert_eq!(
+                pack.files
+                    .get(&format!("assets/{namespace}/textures/block/test.png"))
+                    .map(Vec::as_slice),
+                Some([101].as_slice())
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn display_tree_visits_conditions_and_ranges_without_interpreting_custom_data() {
+    let mut tree = json!({
+        "type": "minecraft:condition",
+        "property": "minecraft:custom_model_data",
+        "on_true": {
+            "type": "minecraft:range_dispatch",
+            "property": "minecraft:custom_model_data",
+            "entries": [
+                {"threshold": 1.0, "model": {"type": "minecraft:model", "model": "example:item/filled"}}
+            ],
+            "fallback": {"type": "minecraft:special", "base": "example:item/empty",
+                         "model": {"type": "example:paired", "model": "example:not_a_declared_leaf"}},
+        },
+        "on_false": {"type": "minecraft:model", "model": "example:item/unbound"}
+    });
+    let original = tree.clone();
+    let mut seen = Vec::new();
+    let mut remaining = MAX_DISPLAY_MODEL_NODES;
+    assert!(resolve_display_model(
+        &mut tree,
+        0,
+        &mut remaining,
+        &mut |id| {
+            seen.push(id.to_owned());
+            id.to_owned()
+        }
+    ));
+    assert_eq!(tree, original);
+    assert_eq!(
+        seen,
+        [
+            "example:item/filled",
+            "example:item/empty",
+            "example:item/unbound"
+        ]
+    );
+    assert!(!resolve_display_model(
+        &mut tree,
+        0,
+        &mut 2,
+        &mut str::to_owned
+    ));
+}
+
 #[test]
 fn directional_container_carriers_keep_stock_rotations_and_claimed_models() -> io::Result<()> {
     for block in [&Block::DROPPER, &Block::DISPENSER] {
@@ -4622,18 +4821,22 @@ impl Pack {
                 }
                 self.item(&item_path, EMPTY_MODEL)?;
             } else if part.get("model").is_some_and(Value::is_object) {
-                // A tinted model descriptor references the same shipped model graph
-                // as a simple string entry; collect it before emitting the item.
-                if let Some(model) = part["model"].get_mut("model")
-                    && let Some(id) = model.as_str()
-                {
-                    *model = Value::String(self.model(id).to_owned());
-                }
-                self.json(&item_path, &part)?;
+                self.display_item_tree(&item_path, &mut part)?;
             }
             self.mesh(namespace, &format!("moddedmc/parts/{name}"));
         }
         Ok(())
+    }
+
+    fn display_item_tree(&mut self, item_path: &str, part: &mut Value) -> io::Result<()> {
+        let mut remaining = MAX_DISPLAY_MODEL_NODES;
+        if !resolve_display_model(&mut part["model"], 0, &mut remaining, &mut |id| {
+            self.model(id).to_owned()
+        }) {
+            tracing::warn!("moddedmc: display-part model tree exceeds bounds at {item_path}");
+            return self.item(item_path, EMPTY_MODEL);
+        }
+        self.json(item_path, part)
     }
 
     fn standalone_items(&mut self, items: &[ItemAssets]) -> io::Result<()> {

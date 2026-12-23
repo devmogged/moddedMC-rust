@@ -1,0 +1,38 @@
+# After create-cart-assembler-paid-barrel, packs real Chest/Furnace carriers in slots 1 and 2.
+cmd setblock 2575 101 2576 minecraft:powered_rail[shape=east_west,powered=false]
+cmd setblock 2571 101 2576 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=false]
+cmd setblock 2571 102 2576 minecraft:slime_block
+cmd setblock 2571 103 2576 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2571 103 2576 container.4 with minecraft:gold_ingot[minecraft:custom_data={PortableBody:42}] 2
+cmd setblock 2571 101 2577 minecraft:redstone_block
+cmd tick freeze
+await 5 The game is frozen
+cmd summon minecraft:chest_minecart 2569.5 101.1 2570.5 {Tags:["portable_chest"],Motion:[0.4d,0.0d,0.0d]}
+cmd data merge entity @e[tag=portable_chest,limit=1] {Items:[{Slot:3b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{ChassisCargo:43}}}]}
+cmd summon minecraft:furnace_minecart 2569.5 101.1 2576.5 {Tags:["portable_furnace"],Fuel:1500s,Motion:[0.4d,0.0d,0.0d]}
+cmd tick unfreeze
+await-cmd 14 ^Test passed$ && execute if block 2571 103 2570 minecraft:air if block 2571 103 2576 minecraft:air
+await-cmd 10 ^Test passed$ && execute if data entity @e[tag=portable_chest,limit=1] Items[{Slot:3b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{ChassisCargo:43}}}]
+await-cmd 8 following entity data: [1-9]\d{2,3}s$ && data get entity @e[tag=portable_furnace,limit=1] Fuel
+# Park both real assembled chassis precisely beneath the tester's next ray.
+cmd tp @e[tag=portable_chest,limit=1] 2575.5 101.0625 2570.5
+cmd tp @e[tag=portable_furnace,limit=1] 2575.5 101.0625 2576.5
+cmd data merge entity @e[tag=portable_chest,limit=1] {Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=portable_furnace,limit=1] {Motion:[0d,0d,0d],PushX:0d,PushZ:0d}
+cmd tp tester 2575.4 101 2568.45
+await 8 \[bot\] teleported to .*2575\.4.*2568\.45
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot look-at 2575.5 101.3 2570.5
+wait 0.4
+bot use-entity minecraft:chest_minecart 2575.5 101.0625 2570.5 main
+await-cmd 8 Found 1 matching item && clear tester create:chest_minecart_contraption 0
+await-cmd 10 ^Test passed\. Count: 1$ && execute unless entity @e[tag=portable_chest] if entity @e[type=minecraft:item,x=2574,y=100,z=2569,dx=4,dy=3,dz=3,nbt={Item:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{ChassisCargo:43}}}}]
+await-cmd 8 No items were found && clear tester minecraft:copper_ingot 0
+cmd tp tester 2575.4 101 2574.45
+await 8 \[bot\] teleported to .*2575\.4.*2574\.45
+bot look-at 2575.5 101.3 2576.5
+wait 0.4
+bot use-entity minecraft:furnace_minecart 2575.5 101.0625 2576.5 main
+await-cmd 8 Found 1 matching item && clear tester create:furnace_minecart_contraption 0
+await-cmd 8 ^Test passed$ && execute unless entity @e[tag=portable_furnace] if data entity tester Inventory[{Slot:0b,id:"create:wrench",count:1}]

@@ -91,5 +91,9 @@
       ],
       "title": "generic.speed"
     }
+  },
+  "saved_banks": {
+    "ROLLING_SAVED_INPUT": "ROLLING_INPUT_SLOTS",
+    "ROLLING_SAVED_OUTPUT": "ROLLING_OUTPUT_SLOTS"
   }
 }

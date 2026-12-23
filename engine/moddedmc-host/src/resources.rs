@@ -1,5 +1,10 @@
 //! `moddedmc:resources` v1: the merged datapack files.
 
+mod recipe_reload;
+mod settings_templates;
+
+pub use recipe_reload::{Rule as RecipeReloadRule, TABLE as RECIPE_RELOAD};
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -196,7 +201,7 @@ unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
     if !valid_path(directory) {
         return false;
     }
-    let Some(ids) = read_current_resource(|packs| {
+    let Some(mut ids) = read_current_resource(|packs| {
         let mut ids = BTreeSet::new();
         if directory == "recipe" {
             ids.extend(vanilla_recipes().keys().cloned());
@@ -212,6 +217,9 @@ unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
     }) else {
         return false;
     };
+    if directory == settings_templates::DIRECTORY {
+        settings_templates::extend_ids(&mut ids);
+    }
     for id in &ids {
         // SAFETY: the id is live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
@@ -313,11 +321,13 @@ fn fallback_if_absent(
 unsafe extern "C" fn read(id: Str, out: Sink) -> bool {
     // SAFETY: the id is borrowed for this call.
     let id = unsafe { id.str() };
-    let Some(bytes) = read_current_resource(|packs| {
-        fallback_if_absent(read_pack_resource(packs, id), || {
-            vanilla_recipes()
-                .get(id)
-                .map(|recipe| recipe.source().into_bytes())
+    let Some(bytes) = settings_templates::read(id).or_else(|| {
+        read_current_resource(|packs| {
+            fallback_if_absent(read_pack_resource(packs, id), || {
+                vanilla_recipes()
+                    .get(id)
+                    .map(|recipe| recipe.source().into_bytes())
+            })
         })
     }) else {
         return false;
@@ -425,6 +435,8 @@ pub static RESOURCES: abi::ResourcesV1 = abi::ResourcesV1 {
     disable_pack_resource,
     packaged_mod_present,
     parse_snbt_compound: decode_snbt,
+    publish_settings_template: settings_templates::publish,
+    settings_template_generation: settings_templates::generation,
 };
 
 fn parse_compound_snbt(bytes: &[u8]) -> Option<NbtCompound> {
@@ -544,13 +556,19 @@ unsafe extern "C" fn disable_pack_resource(reg: abi::Reg, id: Str) -> i32 {
 struct PackFilters {
     items: BTreeSet<String>,
     resources: BTreeSet<String>,
+    reload: Option<RecipeReloadRule>,
 }
 
 static PACK_FILTERS: std::sync::Mutex<BTreeMap<&'static str, PackFilters>> =
     std::sync::Mutex::new(BTreeMap::new());
 
-pub fn commit_pack_filters(mod_id: &'static str, items: Vec<String>, resources: Vec<String>) {
-    if !items.is_empty() || !resources.is_empty() {
+pub fn commit_pack_filters(
+    mod_id: &'static str,
+    items: Vec<String>,
+    resources: Vec<String>,
+    reload: Option<RecipeReloadRule>,
+) {
+    if !items.is_empty() || !resources.is_empty() || reload.is_some() {
         PACK_FILTERS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -559,6 +577,7 @@ pub fn commit_pack_filters(mod_id: &'static str, items: Vec<String>, resources: 
                 PackFilters {
                     items: items.into_iter().collect(),
                     resources: resources.into_iter().collect(),
+                    reload,
                 },
             );
     }
@@ -570,9 +589,12 @@ pub fn filtered_pack(mod_id: &str, source: &Path) -> Result<PathBuf, String> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(mod_id)
         .cloned();
-    let Some(filters) = ids else {
+    let Some(mut filters) = ids else {
         return Ok(source.to_owned());
     };
+    if let Some(rule) = filters.reload.as_ref() {
+        filters.resources.extend(rule.startup_files());
+    }
     crate::pack_item_filter::materialize(source, &filters.items, &filters.resources)
         .map_err(|error| error.to_string())
 }
@@ -586,9 +608,12 @@ pub fn filtered_archive(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(mod_id)
         .cloned();
-    let Some(filters) = ids else {
+    let Some(mut filters) = ids else {
         return Ok(archive);
     };
+    if let Some(rule) = filters.reload.take() {
+        return recipe_reload::ReloadingRecipeArchive::wrap(archive, filters, rule);
+    }
     crate::pack_item_filter::filter_archive(archive, &filters.items, &filters.resources)
         .map_err(|error| error.to_string())
 }

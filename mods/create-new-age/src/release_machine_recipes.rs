@@ -19,45 +19,11 @@ pub(crate) fn current(resources: Resources) -> Option<Arc<Book>> {
     Some(book)
 }
 
-pub(crate) fn ingredient_items(
-    value: &serde_json::Value,
-    tags: &mut impl FnMut(&str) -> Vec<String>,
-) -> Option<Vec<String>> {
-    let mut items = Vec::new();
-    append_ingredient(value, tags, &mut items)?;
-    Some(items)
-}
-
-fn append_ingredient(
-    value: &serde_json::Value,
-    tags: &mut impl FnMut(&str) -> Vec<String>,
-    items: &mut Vec<String>,
-) -> Option<()> {
-    if let Some(list) = value.as_array() {
-        for entry in list {
-            append_ingredient(entry, tags, items)?;
-        }
-        return Some(());
-    }
-    if let Some(item) = value.get("item").and_then(serde_json::Value::as_str) {
-        items.push(item.to_owned());
-        return Some(());
-    }
-    items.extend(tags(value.get("tag")?.as_str()?));
-    Some(())
-}
+pub(crate) use moddedmc_processing_ingredients::strict_item_tag_union as ingredient_items;
 
 pub(crate) fn result_fields(value: &serde_json::Value) -> Option<(&str, i32, f32)> {
-    let id = value.get("id")?.as_str()?;
-    let count = match value.get("count") {
-        Some(value) => i32::try_from(value.as_i64()?).ok()?,
-        None => 1,
-    };
-    let chance = match value.get("chance") {
-        Some(value) => value.as_f64()? as f32,
-        None => 1.0,
-    };
-    Some((id, count, chance))
+    let (id, count, chance) = moddedmc_processing_results::result_fields(value)?;
+    Some((id, count, chance as f32))
 }
 
 pub(crate) struct RecipeEnvelope<'a> {
@@ -95,6 +61,10 @@ impl<'a> RecipeEnvelope<'a> {
     }
 }
 
+pub(crate) use moddedmc_processing_results::{
+    item_template as result_template, roll_processing_count,
+};
+
 pub(crate) fn recipe_input(
     raw: &serde_json::Value,
     tags: &mut impl FnMut(&str) -> Vec<String>,
@@ -104,30 +74,10 @@ pub(crate) fn recipe_input(
         tags,
         ingredient_items,
         |source, stacks| {
-            let mut stack = result_template(source.get("id")?.as_str()?, source.get("components"))?;
-            stack.insert("count".into(), fastnbt::Value::Int(1));
-            let bytes = fastnbt::to_bytes(&stack).ok()?;
-            (stacks.info(&bytes)?.count == 1).then_some(bytes)
+            moddedmc_processing_results::predicate_stack(source, |bytes| {
+                Some(stacks.info(bytes)?.count)
+            })
         },
         moddedmc_processing_results::predicate_component,
     )
-}
-
-pub(crate) fn result_template(
-    id: &str,
-    components: Option<&serde_json::Value>,
-) -> Option<moddedmc_processing_results::ItemTemplate> {
-    moddedmc_processing_results::item_template(id, components)
-}
-
-// Create ProcessingOutput rolls each nominal result unit, before any machine batch multiplier.
-pub(crate) fn roll_processing_count(
-    count: i32,
-    chance: f32,
-    mut next_float: impl FnMut() -> f32,
-) -> i32 {
-    if chance >= 1.0 {
-        return count;
-    }
-    (0..count).filter(|_| next_float() <= chance).count() as i32
 }

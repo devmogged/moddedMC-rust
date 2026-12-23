@@ -94,7 +94,12 @@ fn catalog_snapshot<'a>(
         let possible: BTreeSet<u16> = if let WorldGenerator::Flat(flat) = generator {
             [u16::from(Biome::from_name(&flat.biome)?.id)].into()
         } else {
-            generator.vanilla_biome_source()?.possible_biomes.iter().copied().collect()
+            generator
+                .vanilla_biome_source()?
+                .possible_biomes
+                .iter()
+                .copied()
+                .collect()
         };
         for id in &possible {
             biomes
@@ -202,7 +207,10 @@ unsafe extern "C" fn height_bounds(raw: WorldRef, bottom: *mut i32, top: *mut i3
     *top > *bottom
 }
 
-fn enabled_set(generator: &WorldGenerator, index: u32) -> Option<(&VanillaGenerator, &'static StructureSet)> {
+fn enabled_set(
+    generator: &WorldGenerator,
+    index: u32,
+) -> Option<(&VanillaGenerator, &'static StructureSet)> {
     let index = usize::try_from(index).ok()?;
     let (source, sets) = generator.structure_source()?;
     sets.contains(&index).then_some(())?;
@@ -567,7 +575,9 @@ unsafe extern "C" fn noise_biomes(
     } else if let Some(generator) = generator.vanilla_biome_source() {
         let mut sampler = MultiNoiseSampler::generate(&generator.base_router.multi_noise);
         for (index, pos) in positions.iter().enumerate() {
-            let biome = generator.biome_supplier.biome(pos.x, pos.y, pos.z, &mut sampler);
+            let biome = generator
+                .biome_supplier
+                .biome(pos.x, pos.y, pos.z, &mut sampler);
             emit(&out, index as u64, biome.registry_id);
         }
     } else {

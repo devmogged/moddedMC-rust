@@ -414,10 +414,7 @@ fn runtime_state(state: &State, rotation: Rotation) -> Option<u32> {
     if state.name == MARKER {
         return content.state(CAVE_AIR);
     }
-    let name = match state.name.as_str() {
-        "minecraft:chain" => "minecraft:iron_chain",
-        name => name,
-    };
+    let name = super::templates::release_block_name(&state.name);
     let native = name.starts_with("alexscaves:");
     let selector = if state.properties.is_empty() {
         name.to_owned()

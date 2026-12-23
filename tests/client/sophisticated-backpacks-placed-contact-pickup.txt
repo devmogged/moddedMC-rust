@@ -1,0 +1,128 @@
+# Real Survival placement, paid Pickup/Void upgrades and an exact-component cold withdrawal.
+seed 23871
+area 1 146 1 14 159 14
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd forceload add 0 0 15 15
+cmd fill 1 149 1 14 149 14 minecraft:smooth_stone
+cmd fill 1 150 1 14 156 14 minecraft:air
+cmd setworldspawn 5 150 8
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampContact:81}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:advanced_pickup_upgrade[minecraft:custom_data={CampContact:82}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedbackpacks:advanced_void_upgrade[minecraft:custom_data={CampContact:90}]
+cmd item replace entity TestClient hotbar.3 with minecraft:diamond
+cmd item replace entity TestClient hotbar.4 with minecraft:diamond[minecraft:custom_data={CampContact:87}]
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":-45}
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 14 slot_click {"slot":49,"button":0}
+client-step 16 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client-step 14 slot_click {"slot":20,"button":0}
+client-step 14 slot_click {"slot":47,"button":0}
+client-step 12 slot_click {"slot":84,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:green_wool"}
+client-step 12 slot_click {"slot":84,"button":0}
+client-step 14 slot_click {"slot":45,"button":0}
+client-step 16 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client-step 14 slot_click {"slot":21,"button":0}
+client-step 14 slot_click {"slot":51,"button":0}
+client-step 12 slot_click {"slot":85,"button":0}
+client-step 12 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:lava_bucket"}
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:enchanted_book"}
+client-step 12 slot_click {"slot":85,"button":0}
+client close_screen
+client look_at {"pos":[5.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,6]}
+client-step 20 use {"ticks":1,"sneaking":true}
+cmd execute if block 5 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampContact:87}}}]
+expect ^Test passed$
+
+cmd summon minecraft:item 5.5 150.48 6.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_contact_eligible","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampContact:83}}}}
+cmd summon minecraft:item 5.78 150.5 6.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_contact_rejected","PreventRemoteMovement"],Item:{id:"minecraft:emerald",count:5}}
+cmd summon minecraft:item 7.2 150.48 6.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_near_not_contact","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:7}}
+tick 100
+cmd execute if entity @e[type=minecraft:item,tag=camp_contact_rejected,nbt={Item:{count:5}}] if entity @e[type=minecraft:item,tag=camp_near_not_contact,nbt={Item:{count:7}}] run say CAMP_CONTACT_REFUSALS
+expect \bCAMP_CONTACT_REFUSALS$
+cmd execute unless entity @e[type=minecraft:item,tag=camp_contact_eligible] run say CAMP_CONTACT_PAID
+expect \bCAMP_CONTACT_PAID$
+client hotbar_select {"slot":8}
+client look_at {"pos":[5.5,150.23,6.97]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client close_screen
+
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampContact:84}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedcore:ender_linker
+client hotbar_select {"slot":1}
+client camera {"pos":[8.5,150,8.5],"yaw":180,"pitch":35}
+client look_at {"pos":[8.5,149.99,6.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,149,6]}
+client-step 20 use {"ticks":1,"sneaking":true}
+cmd execute if block 8 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":25}
+client hotbar_select {"slot":2}
+client look_at {"pos":[5.5,150.23,6.97]}
+client-step 18 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[8.5,150,8.5],"yaw":180,"pitch":25}
+client look_at {"pos":[8.5,150.23,6.97]}
+client-step 18 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+cmd summon minecraft:item 8.5 150.48 6.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_secondary_contact","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{CampContact:85}}}}
+cmd summon minecraft:item 5.5 150.48 6.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_primary_contact","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CampContact:86}}}}
+tick 100
+cmd execute if entity @e[type=minecraft:item,tag=camp_secondary_contact,nbt={Item:{count:4}}] run say CAMP_CONTACT_SECONDARY_UNTOUCHED
+expect \bCAMP_CONTACT_SECONDARY_UNTOUCHED$
+cmd execute unless entity @e[type=minecraft:item,tag=camp_primary_contact] run say CAMP_CONTACT_LINKED_PAID
+expect \bCAMP_CONTACT_LINKED_PAID$
+cmd summon minecraft:item 5.6 150.55 6.5 {NoGravity:1b,PickupDelay:32767s,Tags:["camp_contact_void","PreventRemoteMovement"],Item:{id:"minecraft:diamond",count:6,components:{"minecraft:custom_data":{CampContact:87}}}}
+tick 100
+cmd execute unless entity @e[type=minecraft:item,tag=camp_contact_void] run say CAMP_CONTACT_LINKED_VOID
+expect \bCAMP_CONTACT_LINKED_VOID$
+client disconnect
+
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[8.5,150,8.5],"yaw":180,"pitch":25}
+client hotbar_select {"slot":8}
+client look_at {"pos":[8.5,150.23,6.97]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampContact:83}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CampContact:86}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{CampContact:87}}}] if entity @e[type=minecraft:item,tag=camp_secondary_contact,nbt={Item:{count:4}}] if entity @e[type=minecraft:item,tag=camp_contact_rejected,nbt={Item:{count:5}}] unless entity @e[type=minecraft:item,tag=camp_contact_void]
+expect ^Test passed$
+cmd clear TestClient minecraft:diamond 0
+expect ^Found 7 matching item
+client assert_no_render_errors
+client disconnect
+stop

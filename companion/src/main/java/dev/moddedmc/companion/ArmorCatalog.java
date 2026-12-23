@@ -45,10 +45,13 @@ public final class ArmorCatalog {
             return airWidth(air(stack, maximum), maximum);
         }
 
+        public int remainingAir(ItemStack stack) {
+            return Math.max(0, stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
+                    .copyTag().getIntOr(dataKey, 0));
+        }
+
         private int air(ItemStack stack, int maximum) {
-            int saved = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
-                    .copyTag().getIntOr(dataKey, 0);
-            return Math.max(0, Math.min(saved, maximum));
+            return Math.min(remainingAir(stack), maximum);
         }
 
         private int maximum(ItemStack stack) {

@@ -6,8 +6,8 @@
 
 use super::{
     CRAFT_RECIPE, CRAFT_STACK, CYCLE_RECIPE, MENU_SLOTS, OPERATIONS, RUNTIME, Role, Runtime,
-    SESSION_TTL, SESSIONS, Stack, current_block, decorated, graph, indicator, matching_recipes,
-    matrix, wireless_access, within_reach,
+    SESSION_TTL, SESSIONS, Stack, current_block, decorated, indicator, matching_recipes, matrix,
+    wireless_access, with_grid_network, within_reach,
 };
 use moddedmc_api::{
     Player, Pos,
@@ -241,16 +241,23 @@ pub fn changed(mut event: ManagedChange<'_>) {
         return;
     };
     let uuid = format!("{:032x}", u128::from_be_bytes(event.change.player_uuid));
-    if !super::security_manager::allowed_uuid(
+    let open = with_grid_network(
         api,
         world,
         session.site,
-        Some(&uuid),
-        super::security_manager::Permission::Open,
-    ) {
-        return;
-    }
-    if graph(api, world, session.site).is_err() {
+        session.wired_grid,
+        |source, net| {
+            let site = session.wired_grid.map_or(session.site, |_| net.controller);
+            Some(super::security_manager::allowed_uuid(
+                api,
+                source,
+                site,
+                Some(&uuid),
+                super::security_manager::Permission::Open,
+            ))
+        },
+    );
+    if open != Some(true) {
         return;
     }
     let Some(before) = world.entity_snapshot(session.site) else {
@@ -361,15 +368,30 @@ pub fn refresh(api: Runtime, world: World<'_>, dimension: &str, site: Pos, resto
                     session.shown.clone(),
                     session.grid.clone(),
                     session.page,
+                    session.wired_grid,
+                    session.owner_uuid.clone(),
                 )
             })
             .collect()
     };
     let access = access();
-    let net = restock.then(|| graph(api, world, site).ok()).flatten();
-    for (id, mut shown, mut grid, mut page) in views {
-        if let (Some(net), Some(panel)) = (&net, &mut grid) {
-            panel.restock(api, world, net, &mut page, &mut shown);
+    for (id, mut shown, mut grid, mut page, wired, uuid) in views {
+        if restock && let Some(panel) = &mut grid {
+            with_grid_network(api, world, site, wired, |source, net| {
+                if wired.is_some()
+                    && !super::security_manager::allowed_uuid(
+                        api,
+                        source,
+                        net.controller,
+                        uuid.as_deref(),
+                        super::security_manager::Permission::Open,
+                    )
+                {
+                    return None;
+                }
+                panel.restock(api, source, net, &mut page, &mut shown);
+                Some(())
+            });
         }
         for (index, item) in saved.items.iter().enumerate() {
             shown[FIRST + index] = item.as_ref().map(|item| item.raw.clone());

@@ -1,0 +1,59 @@
+# Alex's Caves 2.0.2: the same remote iron pick produces an actual ore payout.
+seed 12345
+area 1028 147 1034 1059 160 1049
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+tick 15
+cmd execute if loaded 1045 151 1040
+expect ^Test passed$
+cmd fill 1031 149 1036 1055 149 1047 minecraft:smooth_stone
+cmd fill 1031 150 1036 1055 155 1047 minecraft:air
+cmd setblock 1045 151 1040 minecraft:deepslate_diamond_ore
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1037.5,150,1040.5],"yaw":-90,"pitch":0}
+client wait_chunks
+cmd tp TestClient 1037.5 150 1040.5 -90 0
+cmd gamemode survival TestClient
+tick 3
+client wait_position {"pos":[1037.5,150,1040.5],"tolerance":0.2}
+cmd item replace entity TestClient hotbar.0 with alexscaves:galena_gauntlet[minecraft:custom_data={PaidRemoteGlove:71}]
+cmd item replace entity TestClient weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=24,minecraft:custom_data={PaidRemotePick:26}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1045.5,151.55,1040.5]}
+client-step 17 use {"phase":"hold","ticks":15}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:galena_gauntlet",components:{"minecraft:damage":1,"minecraft:custom_data":{PaidRemoteGlove:71}}}] unless data entity TestClient equipment.offhand if entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed. Count: 1$
+client-step 25 assert_sound {"id":"minecraft:block.deepslate.hit","since_tick":0}
+client assert_break_stage {"pos":[1045,151,1040],"stage":0,"max_stage":9}
+tick 45
+cmd execute if block 1045 151 1040 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1}}] if entity @e[type=minecraft:experience_orb] run say paid-remote-ore-and-experience
+expect paid-remote-ore-and-experience$
+client assert_sound {"id":"minecraft:block.deepslate.break","since_tick":0}
+client assert_break_stage {"pos":[1045,151,1040],"stage":-1}
+client-step 6 use {"phase":"release"}
+client assert_sound {"id":"alexscaves:galena_gauntlet_stop","since_tick":0}
+tick 50
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{PaidRemotePick:26},"minecraft:damage":25}}] unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{PaidRemotePick:26},"minecraft:damage":25}}] if block 1045 151 1040 minecraft:air unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

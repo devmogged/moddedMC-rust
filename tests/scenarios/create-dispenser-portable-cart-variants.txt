@@ -1,0 +1,58 @@
+mods target/mods/create.mmc
+# Use freshly paid Chest/Furnace products. The Chest outlet faces
+# air above a lower rail; the Furnace uses the usual level rail.
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-wrench-portable-variants
+cmd item replace entity tester hotbar.8 with create:cart_assembler 2
+bot hotbar 8
+cmd tp tester 2584.5 101 2568.5
+await 8 \[bot\] teleported to .*2584\.5.*2568\.5
+bot look-at 2584.5 101.07 2570.5
+wait 0.4
+bot use 2584 101 2570 up main 0.5 0.13 0.5
+cmd tp tester 2584.5 101 2574.5
+await 8 \[bot\] teleported to .*2584\.5.*2574\.5
+bot look-at 2584.5 101.07 2576.5
+wait 0.4
+bot use 2584 101 2576 up main 0.5 0.13 0.5
+await-cmd 8 No items were found && clear tester create:cart_assembler 0
+cmd setblock 2579 102 2570 minecraft:dispenser[facing=east,triggered=false]
+cmd setblock 2579 101 2576 minecraft:dispenser[facing=east,triggered=false]
+cmd tp tester 2579.5 101 2568.5
+await 8 \[bot\] teleported to .*2579\.5.*2568\.5
+bot look-at 2579.5 102.4 2570.5
+wait 0.4
+bot use 2579 102 2570
+wait 0.4
+bot inventory-click 37 left
+bot inventory-click 0 left
+bot inventory-close
+cmd tp tester 2579.5 101 2574.5
+await 8 \[bot\] teleported to .*2579\.5.*2574\.5
+bot look-at 2579.5 101.4 2576.5
+wait 0.4
+bot use 2579 101 2576
+wait 0.4
+bot inventory-click 38 left
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 2579 102 2570 Items[{Slot:0b,id:"create:chest_minecart_contraption",count:1}] if data block 2579 101 2576 Items[{Slot:0b,id:"create:furnace_minecart_contraption",count:1}]
+cmd setblock 2579 102 2571 minecraft:redstone_block
+cmd setblock 2579 101 2577 minecraft:redstone_block
+await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:chest_minecart,x=2580,y=101,z=2570,dx=1,dy=1,dz=1] unless data entity @e[type=minecraft:chest_minecart,x=2580,y=101,z=2570,dx=1,dy=1,dz=1,limit=1] Items[0]
+await-cmd 10 following entity data: 0s$ && data get entity @e[type=minecraft:furnace_minecart,x=2580,y=101,z=2576,dx=1,dy=1,dz=1,limit=1] Fuel
+await-cmd 8 ^Test passed$ && execute unless data block 2579 102 2570 Items[0] unless data block 2579 101 2576 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:chest_minecart_contraption"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:furnace_minecart_contraption"}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2580,y=102,z=2570,dx=1,dy=2,dz=1] if entity @e[type=minecraft:block_display,x=2580,y=102,z=2576,dx=1,dy=2,dz=1]
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd data merge entity @e[type=minecraft:chest_minecart,x=2580,y=101,z=2570,dx=1,dy=1,dz=1,limit=1] {Motion:[0.4d,0d,0d]}
+cmd data merge entity @e[type=minecraft:furnace_minecart,x=2580,y=101,z=2576,dx=1,dy=1,dz=1,limit=1] {Motion:[0.4d,0d,0d]}
+await-cmd 12 ^Test passed$ && execute if data block 2584 103 2570 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if data block 2584 103 2576 Items[{Slot:4b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{PortableBody:42}}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

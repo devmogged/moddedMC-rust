@@ -1,0 +1,141 @@
+# Stock Survival: buy a released enchantment at a real table, then combine
+# all three on a second marked spear and test its paid combat and return.
+# Restrict the table's random test offer pool, not the mod's item, costs
+# or definitions. The same three IDs are in the built-in offer tag.
+seed 12345
+area 0 146 0 31 218 19
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/alexscaves-extinction-enchants/pack.mcmeta datapacks/extinction-offers/pack.mcmeta
+world-file ../fixtures/alexscaves-extinction-enchants/in_enchanting_table.json datapacks/extinction-offers/data/minecraft/tags/enchantment/in_enchanting_table.json
+start
+cmd datapack enable "file/extinction-offers" last
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 0 0 31 31
+cmd fill 1 149 1 30 149 19 minecraft:smooth_stone
+cmd fill 1 150 1 30 157 19 minecraft:air
+cmd fill 3 150 3 7 150 3 minecraft:bookshelf
+cmd fill 3 150 7 7 150 7 minecraft:bookshelf
+cmd fill 3 150 4 3 150 6 minecraft:bookshelf
+cmd fill 7 150 4 7 150 6 minecraft:bookshelf
+cmd setblock 5 150 7 minecraft:air
+cmd setblock 5 150 5 minecraft:enchanting_table
+cmd setblock 8 150 8 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 5.5 150 8.5 180 23
+client wait_position {"pos":[5.5,150,8.5],"tolerance":0.25}
+client wait_chunks
+cmd experience set TestClient 45 levels
+cmd item replace entity TestClient hotbar.0 with alexscaves:extinction_spear[minecraft:damage=19,minecraft:custom_data={StockExtinctionEnchants:66}]
+cmd item replace entity TestClient hotbar.1 with minecraft:lapis_lazuli 3
+cmd item replace entity TestClient hotbar.2 with minecraft:stick
+cmd item replace entity TestClient hotbar.3 with alexscaves:extinction_spear[minecraft:custom_data={StockExtinctionTable:65}]
+client look_at {"pos":[5.5,150.65,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.EnchantmentScreen"}
+client-step 5 slot_click {"slot":32,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":30,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen
+client-step 10 screen_click {"dx":15,"dy":-22}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":32,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:enchantments"
+expect entity data: .*alexscaves:(?:herd_phalanx|chomping_spirit|plummeting_flight)\b
+cmd experience query TestClient levels
+expect TestClient has 42 experience levels
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:lapis_lazuli"}]
+expect ^Test passed$
+# Stage the released book for the anvil, not the result or its cost.
+cmd item replace entity TestClient hotbar.1 with minecraft:enchanted_book[minecraft:stored_enchantments={"alexscaves:herd_phalanx":3,"alexscaves:chomping_spirit":2,"alexscaves:plummeting_flight":3}]
+client look_at {"pos":[8.30,150.62,8.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,8]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"extinction-paid-enchantments"}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":30,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":19,"minecraft:custom_data":{StockExtinctionEnchants:66},"minecraft:enchantments":{"alexscaves:herd_phalanx":3,"alexscaves:chomping_spirit":2,"alexscaves:plummeting_flight":3}}}] unless data entity TestClient Inventory[{id:"minecraft:enchanted_book"}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has (?:2[0-9]|3[0-9]|4[01]) experience levels
+client hotbar_select {"slot":0}
+cmd tp TestClient 6.5 150 2.5 -90 0
+client wait_position {"pos":[6.5,150,2.5],"tolerance":0.2}
+client look_at {"pos":[13.5,151.62,2.5]}
+client-step 28 use {"phase":"hold","ticks":24}
+cmd execute at TestClient if entity @e[type=alexscaves:dinosaur_spirit,distance=1.6..3]
+expect ^Test passed\. Count: 6$
+client assert_sound {"id":"alexscaves:extinction_spear_summon","since_tick":0}
+client assert_particle {"id":"minecraft:soul","since_tick":0}
+client hotbar_select {"slot":2}
+client-step 5 use {"phase":"release"}
+tick 15
+cmd execute unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=alexscaves:extinction_spear]
+expect ^Test passed$
+# Ordinary one-point sweep reaches the close bystander; the dinosaur bite
+# must not touch it again.
+cmd summon minecraft:cow 8.8 150 2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_chomp"]}
+cmd summon minecraft:cow 8.8 150 1.4 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_bystander"]}
+cmd attribute @e[tag=stock_ext_chomp,limit=1] minecraft:max_health base set 60
+cmd attribute @e[tag=stock_ext_chomp,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=stock_ext_chomp,limit=1] {Health:60f}
+client hotbar_select {"slot":0}
+client look_at {"pos":[8.8,151.15,2.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+tick 33
+client-step 5 attack {"ticks":1}
+cmd execute if entity @e[type=alexscaves:dinosaur_spirit] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:extinction_spear",components:{"minecraft:damage":20}}]
+expect ^Test passed$
+cmd data get entity @e[tag=stock_ext_bystander,limit=1] Health
+expect following entity data: 9f$
+tick 12
+cmd data get entity @e[tag=stock_ext_chomp,limit=1] Health
+expect following entity data: 44f$
+cmd data get entity @e[tag=stock_ext_bystander,limit=1] Health
+expect following entity data: 9f$
+cmd summon minecraft:cow 10.5 150 12.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_ferry"]}
+# The ordinary ground blast still occurs; this control is outside its radius.
+cmd summon minecraft:cow 10.5 150 16.3 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_ferry_control"]}
+cmd attribute @e[tag=stock_ext_ferry,limit=1] minecraft:max_health base set 60
+cmd data merge entity @e[tag=stock_ext_ferry,limit=1] {Health:60f}
+cmd tp TestClient 6.5 150 12.5 -90 1.2
+client wait_position {"pos":[6.5,150,12.5],"tolerance":0.2}
+client look_at {"pos":[10.5,151.53,12.5]}
+client-step 26 use {"phase":"hold","ticks":24}
+client-step 7 use {"phase":"release"}
+cmd execute if entity @e[tag=stock_ext_ferry,nbt=!{Health:60f}] unless data entity TestClient Inventory[{id:"alexscaves:extinction_spear",components:{"minecraft:custom_data":{StockExtinctionEnchants:66}}}]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:extinction_spear_throw","since_tick":0}
+tick 34
+cmd execute if entity @e[tag=stock_ext_ferry,x=8,y=181,z=11,dx=5,dy=65,dz=4] if entity @e[tag=stock_ext_ferry_control,x=8,y=149,z=15,dx=5,dy=2,dz=3,nbt={Health:10f}]
+expect ^Test passed\. Count: 1$
+tick 80
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{StockExtinctionEnchants:66},"minecraft:enchantments":{"alexscaves:herd_phalanx":3,"alexscaves:chomping_spirit":2,"alexscaves:plummeting_flight":3}}}] unless entity @e[type=alexscaves:extinction_spear]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:enchantments"
+expect entity data: .*alexscaves:(?:herd_phalanx|chomping_spirit|plummeting_flight)\b
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:extinction_spear",count:1,components:{"minecraft:damage":20,"minecraft:custom_data":{StockExtinctionEnchants:66},"minecraft:enchantments":{"alexscaves:herd_phalanx":3,"alexscaves:chomping_spirit":2,"alexscaves:plummeting_flight":3}}}] unless entity @e[type=alexscaves:extinction_spear]
+expect ^Test passed$
+stop

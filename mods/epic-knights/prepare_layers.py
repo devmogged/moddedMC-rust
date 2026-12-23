@@ -44,6 +44,25 @@ SPECIAL_ARMOR = {
 }
 
 
+def armor_slots():
+    source = Path(__file__).with_name("src")
+    catalog = (source / "armor_catalog.rs").read_text(encoding="utf-8")
+    profiles = (source / "release_tool_properties.rs").read_text(encoding="utf-8")
+    slots = dict(re.findall(
+        r'const ([A-Z][A-Z_0-9]+): \(Piece, &str\) = \(Piece \{ slot: (Head|Chest|Legs|Feet),',
+        profiles,
+    ))
+    entries = re.findall(
+        r'Armor::released\("([a-z_0-9]+)",\s*"[^"]+",\s*"[^"]+",\s*armor_pieces::([A-Z_0-9]+)\)',
+        catalog,
+    )
+    if len(entries) != catalog.count("Armor::released(") or len(entries) != len(slots):
+        raise ValueError("Epic Knights armor bindings and generated slots do not match")
+    if len({item for item, _ in entries}) != len(entries) or {key for _, key in entries} != slots.keys():
+        raise ValueError("Epic Knights armor slots must bind each registered item once")
+    return {item: slots[key].lower() for item, key in entries}
+
+
 def client_cache():
     return Path(os.environ.get("MMC_CLIENT_CACHE", Path(__file__).resolve().parents[2] / "cache/client-26.3"))
 
@@ -132,9 +151,8 @@ def layered_assets(archive, output, known, layers):
             entry["overlay"] = overlay
         decorations[f"{NAMESPACE}:{name}"] = entry
 
-    catalog = (Path(__file__).parent / "src/armor_catalog.rs").read_text(encoding="utf-8")
     armor = {}
-    for item, slot in re.findall(r'Armor \{ id: "([a-z_0-9]+)", slot: "([a-z]+)"', catalog):
+    for item, slot in armor_slots().items():
         identifier = f"{NAMESPACE}:{item}"
         if identifier in known:
             fallback = "armor.DefaultLeggings" if slot == "legs" else "armor.DefaultArmor"

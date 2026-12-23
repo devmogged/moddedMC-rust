@@ -1,0 +1,59 @@
+# Released Netherite helmet: lava advances with a charged tank, but only an eligible source permits a debit.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 28 ^Test passed$ && execute if loaded 1029 201 1029
+cmd fill 1025 200 1025 1036 200 1036 minecraft:glass
+cmd fill 1025 201 1025 1036 205 1036 minecraft:air
+cmd fill 1026 200 1026 1032 205 1032 minecraft:glass hollow
+cmd fill 1027 201 1027 1031 203 1031 minecraft:lava
+botstart lava_diver
+await 20 joined as lava_diver
+bot physics manual
+cmd gamemode survival lava_diver
+cmd tp lava_diver 1034.5 201 1030.5
+await 15 \[bot\] teleported to .*1034\.5.*1030\.5
+cmd item replace entity lava_diver hotbar.0 with create:netherite_diving_helmet
+cmd item replace entity lava_diver armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":8,LavaAir:79}]
+cmd effect give lava_diver minecraft:fire_resistance 60 0 true
+bot use-item main
+await-cmd 8 following entity data: "create:netherite_diving_helmet"$ && data get entity lava_diver equipment.head.id
+cmd tick freeze
+await 8 The game is frozen
+# Equip before teleport, so even a pending tick sees the copper helmet.
+cmd item replace entity lava_diver armor.head with create:copper_diving_helmet
+cmd item replace entity lava_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":8,LavaAir:75}]
+cmd tp lava_diver 1029.5 201 1029.5
+await 15 \[bot\] teleported to .*1029\.5.*1029\.5
+cmd tick step 40
+wait 2.3
+await-cmd 8 ^Test passed$ && execute if data entity lava_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":8,LavaAir:75}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=lava_diver,advancements={create:diving_suit_lava=false}]
+# With a Netherite helmet and only copper pressure, the attempt earns the goal but pays nothing.
+cmd item replace entity lava_diver armor.head with create:netherite_diving_helmet
+cmd item replace entity lava_diver armor.chest with create:copper_backtank[minecraft:custom_data={"create:banktank_air":8,LavaAir:79}]
+cmd tick step 40
+wait 2.3
+await-cmd 8 ^Test passed$ && execute if data entity lava_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":8,LavaAir:79}
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=lava_diver,advancements={create:diving_suit_lava=true}]
+cmd item replace entity lava_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":8,LavaAir:87}]
+cmd tick step 40
+wait 2.3
+await-cmd 8 ^Test passed$ && execute if data entity lava_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":6,LavaAir:87}
+# The paid slot carries the server's exact cue, including non-default stack components.
+cmd item replace entity lava_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":91,LavaAir:91}]
+cmd tick step 20
+wait 1.3
+await-cmd 8 ^Test passed$ && execute if data entity lava_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":90,"create:backtank_warning":1,LavaAir:91}
+cmd tick step 20
+wait 1.3
+await-cmd 8 ^Test passed$ && execute if data entity lava_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":89,LavaAir:91} unless data entity lava_diver equipment.chest.components."minecraft:custom_data"."create:backtank_warning"
+cmd item replace entity lava_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":2,LavaAir:1}]
+cmd tick step 20
+wait 1.3
+await-cmd 8 ^Test passed$ && execute if data entity lava_diver equipment.chest.components."minecraft:custom_data"{"create:banktank_air":1,"create:backtank_warning":2,LavaAir:1}
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

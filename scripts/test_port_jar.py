@@ -43,6 +43,38 @@ class ImportTest(unittest.TestCase):
         self.invoke(path, "--port", self.crate, "--select", "demo/recipe/*", "--write", "--init")
         return self.crate / "resources" / RECIPE
 
+    def test_imports_legacy_and_modern_random_loot_without_widening_choices(self):
+        legacy = {"pools": [{"entries": [
+            {"type": "minecraft:item", "name": "minecraft:leather_boots",
+             "functions": [{"function": "minecraft:enchant_randomly",
+                            "enchantments": ["minecraft:depth_strider"]}]},
+            {"type": "minecraft:item", "name": "minecraft:book",
+             "functions": [{"function": "minecraft:enchant_randomly", "enchantments": []}]},
+        ]}]}
+        modern_functions = [
+            {"function": "minecraft:set_damage", "damage": {"min": 0.15, "max": 0.8}},
+            {"function": "minecraft:enchant_randomly", "options": "#minecraft:on_random_loot"},
+        ]
+        modern = {"pools": [{"entries": [{"type": "minecraft:item", "name": "demo:knife",
+                                         "functions": modern_functions}]}]}
+        implicit = {"pools": [{"entries": [{"type": "minecraft:item", "name": "minecraft:book",
+                                           "functions": [{"function": "minecraft:enchant_randomly"}]}]}]}
+        source = self.jar({"data/demo/loot_tables/barter.json": legacy,
+                           "data/demo/loot_table/chest.json": modern,
+                           "data/demo/loot_table/monster_box.json": implicit})
+        release = port_jar.Release(source)
+        table, _ = release.data["demo/loot_table/barter.json"]
+        first, second = table["pools"][0]["entries"]
+        self.assertEqual(first["functions"], [{"function": "minecraft:enchant_randomly",
+                                             "options": ["minecraft:depth_strider"],
+                                             "only_compatible": False}])
+        self.assertEqual(second["functions"], [{"function": "minecraft:enchant_randomly"}])
+        self.assertEqual(release.data["demo/loot_table/chest.json"][0], modern)
+        self.assertEqual(release.data["demo/loot_table/monster_box.json"][0], implicit)
+        legacy["pools"][0]["entries"][0]["functions"][0]["options"] = "minecraft:unbreaking"
+        conflict = self.jar({"data/demo/loot_tables/barter.json": legacy}, "conflict.jar")
+        self.assertIn("demo/loot_table/barter.json", port_jar.Release(conflict).issues)
+
     def test_reviewed_data_map_update_keeps_tag_priority_and_protects_local_changes(self):
         name = "demo/data_maps/item/prices.json"
         values = {"demo:fruit": {"cost": {"buy": 3}}, "#other:food": {"cost": {"buy": 1.5}}}

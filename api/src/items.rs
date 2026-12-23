@@ -7,6 +7,69 @@ use crate::{
     guard, require_interface, s,
 };
 
+/// Exact release armor material facts. Slot order is feet, legs, chest, head.
+/// Durability belongs to the item factory when its material does not provide it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArmorDefaults {
+    pub defense: [u16; 4],
+    pub durability: Option<[u16; 4]>,
+    pub enchantability: i32,
+    pub toughness: f32,
+    pub knockback: f32,
+}
+
+/// Human armor equipment slots in the released material array order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum ArmorSlot {
+    Feet,
+    Legs,
+    Chest,
+    Head,
+}
+
+impl ArmorSlot {
+    pub const ALL: [Self; 4] = [Self::Feet, Self::Legs, Self::Chest, Self::Head];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Feet => "feet",
+            Self::Legs => "legs",
+            Self::Chest => "chest",
+            Self::Head => "head",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArmorPieceDefaults {
+    pub slot: ArmorSlot,
+    pub defense: u16,
+    pub durability: Option<u16>,
+    pub enchantability: i32,
+    pub toughness: f32,
+    pub knockback: f32,
+}
+
+impl ArmorDefaults {
+    #[must_use]
+    pub const fn at(self, slot: ArmorSlot) -> ArmorPieceDefaults {
+        let index = slot as usize;
+        ArmorPieceDefaults {
+            slot,
+            defense: self.defense[index],
+            durability: match self.durability {
+                Some(wear) => Some(wear[index]),
+                None => None,
+            },
+            enchantability: self.enchantability,
+            toughness: self.toughness,
+            knockback: self.knockback,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Items(InterfacePrefix<abi::ItemsV1>);
 

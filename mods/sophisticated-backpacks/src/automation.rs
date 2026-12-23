@@ -5,7 +5,7 @@ use moddedmc_api::{
     abi::{Str, WorldRef},
     block_output::ArchiveEdit,
     content::{EntitySnapshot, World},
-    item_input::{self, HopperTransfer, Offer, OutputQuery, Take},
+    item_input::{self, HopperTransfer, Offer, OutputQuery, SparseOutput, Take},
     services::{self, fluid_handlers},
 };
 use std::ffi::c_void;
@@ -15,18 +15,23 @@ use super::*;
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let input = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let names = TIERS.map(|(name, ..)| format!("{NS}{name}_block"));
-    let blocks = names.each_ref().map(String::as_str);
+    let blocks = release_machine_owners::BACKPACK_TILE_TYPE_ITEM_PORTS;
     input.register(registry, &blocks, |offer| receive(offer, None))?;
     input.register_hopper_transfer(registry, &blocks, |request| {
         request.dispatch(receive, extract)
     })?;
     // The sparse candidates and paged view expose the actual size, including Inception.
-    input.register_outputs(registry, blocks.map(|id| (id, 1)), |take| {
-        extract(take, None)
-    })?;
-    input.register_output_candidates(registry, &blocks, candidates)?;
-    input.register_output_view(registry, &blocks, output_page, output_limit)?;
+    input.register_sparse_output(
+        registry,
+        &blocks,
+        SparseOutput {
+            dense_slots: 1,
+            take: |take| extract(take, None),
+            candidates,
+            page: output_page,
+            limit: output_limit,
+        },
+    )?;
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
     // SAFETY: FLUIDS is an immutable, permanently allocated provider table.
     unsafe {
@@ -50,7 +55,11 @@ impl Default for Connections {
     fn default() -> Self {
         Self {
             all_block_connections_disallowed: release_settings::ALL_BLOCK_CONNECTIONS_DISALLOWED,
-            no_connection_blocks: Vec::new(),
+            no_connection_blocks: crate::release_startup_id_lists::NO_CONNECTION_BLOCKS
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
         }
     }
 }

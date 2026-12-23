@@ -356,3 +356,49 @@ impl StartupSettings {
         }
     }
 }
+
+pub(crate) const STARTUP_DEFAULTS_TOML: &str = r#"# Generated from the release startup configuration. Restart after editing.
+boilerRequiredHeatMultiplier = 1.0
+conductivityMultiplier = 1.0
+energiserSpeedMultiplier = 1.0
+maxCoils = 8
+maxPathfindingDepth = 24
+maxWireLength = 16
+overheatingMultiplier = 1.0
+passiveHeatSourceMultiplier = 1.0
+passivePipeHeatLoss = 1.0
+solarPanelHeatMultiplier = 1.0
+streetLightCapacity = 10000
+streetLightLevelExtraction = 1
+suToEnergy = 0.029296875
+
+["Motor Extensions"]
+advancedMotorExtensionExtraCapacity = 256000
+advancedMotorExtensionMultiplier = 8.0
+advancedMotorExtensionScrollStep = 8
+basicMotorExtensionExtraCapacity = 64000
+basicMotorExtensionMultiplier = 2.0
+basicMotorExtensionScrollStep = 1
+
+[Motors]
+advancedMotorCapacity = 64000
+advancedMotorSpeed = 256.0
+advancedMotorStress = 2048.0
+basicMotorCapacity = 16000
+basicMotorSpeed = 128.0
+basicMotorStress = 512.0
+motorSuMultiplier = 1.0
+reinforcedMotorCapacity = 128000
+reinforcedMotorSpeed = 256.0
+reinforcedMotorStress = 8192.0
+
+[Reactor]
+ReactorRodHeat = 30.0
+ReactorRodHeatLoss = 25.0
+geigerCounterSounds = true
+maxRodsInDirection = 32
+nauseaInducingRadiation = true
+radiationDamageExplosionFire = true
+radiationDamageExplosionScale = 2.0
+reactorOverheatExplosionMultiplier = 0.9
+"#;

@@ -203,6 +203,8 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     set_climbing,
     random_ground_away,
     active_wooden_door,
+    random_ground_toward,
+    eye_visibility,
 };
 
 unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
@@ -548,6 +550,12 @@ impl MobDeathRules {
 pub static SLIME_SPLITS: abi::SlimeSplitsV1 = abi::SlimeSplitsV1 {
     size: size_of::<abi::SlimeSplitsV1>(),
     magma_on: stage_magma_split,
+};
+
+pub static REGISTERED_SLIME_SPLITS: abi::SlimeSplitsV2 = abi::SlimeSplitsV2 {
+    size: size_of::<abi::SlimeSplitsV2>(),
+    magma_on: stage_magma_split,
+    registered_child: mobs::spawn_registered_slime_child,
 };
 
 static MAGMA_SPLITS: native::HookList<DamageType> = native::HookList::new();
@@ -2132,6 +2140,39 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
     }
 }
 
+// Host-dispatched registered mob uses cancel the vanilla carrier gesture.
+// Only a successful committed payment can replace its native criterion event.
+fn award_paid_registered_use(
+    event: &PlayerInteractEntityEvent,
+    before: &pumpkin_data::item_stack::ItemStack,
+    result: i32,
+    committed: bool,
+) {
+    use pumpkin_core::entity::{
+        mob::piglin_ai::PiglinAi, player::advancement::trigger::AdvancementTrigger,
+    };
+    if !committed || !matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) || before.is_empty() {
+        return;
+    }
+    let Some(kind) = mobs::registered_kind(event.target.as_ref()) else {
+        return;
+    };
+    let is_baby = event
+        .target
+        .get_entity()
+        .age
+        .load(std::sync::atomic::Ordering::Relaxed)
+        < 0;
+    event
+        .player
+        .trigger_advancement(AdvancementTrigger::PlayerInteractedWithEntity {
+            entity_type: kind.to_owned(),
+            item_id: before.item.registry_key.to_string(),
+            is_baby,
+            player_wearing_safe_armor: PiglinAi::is_wearing_safe_armor(&event.player.living_entity),
+        });
+}
+
 #[allow(clippy::too_many_lines)]
 fn dispatch_entity_use(
     event: &mut PlayerInteractEntityEvent,
@@ -2222,6 +2263,7 @@ fn dispatch_entity_use(
                     inventory.set_slot(slot, stack.clone());
                     player.sync_hand_slot(slot, stack);
                 }
+                award_paid_registered_use(event, &before, result, committed);
                 event.set_cancelled(true);
                 return;
             }
@@ -2259,6 +2301,7 @@ fn dispatch_entity_use(
         inventory.set_stack_in_hand(hand, stack);
     }
     if committed || result != abi::USE_PASS {
+        award_paid_registered_use(event, &before, result, committed);
         event.set_cancelled(true);
     }
 }
@@ -3456,23 +3499,51 @@ unsafe extern "C" fn random_ground_away(
     avoid: Vec3,
     out: *mut Vec3,
 ) -> bool {
-    if !(0..=64).contains(&horizontal)
-        || !(0..=64).contains(&vertical)
-        || !avoid
-            .0
-            .into_iter()
-            .all(|n| n.is_finite() && n.abs() <= 30_000_000.)
-    {
+    // SAFETY: the caller borrows the mob and output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    directional_ground(mob, out, horizontal, vertical, avoid, |mob, at| {
+        default_random_pos::get_pos_away(mob, horizontal, vertical, at)
+    })
+}
+
+unsafe extern "C" fn random_ground_toward(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    toward: Vec3,
+    half_angle: f64,
+    out: *mut Vec3,
+) -> bool {
+    if !(0.0..=std::f64::consts::PI).contains(&half_angle) {
         return false;
     }
     // SAFETY: the caller borrows the mob and output for this call.
     let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
         return false;
     };
-    let [x, y, z] = avoid.0;
-    let Some(pos) =
-        default_random_pos::get_pos_away(mob, horizontal, vertical, Vector3::new(x, y, z))
-    else {
+    directional_ground(mob, out, horizontal, vertical, toward, |mob, at| {
+        default_random_pos::get_pos_towards(mob, horizontal, vertical, at, half_angle)
+    })
+}
+
+fn directional_ground(
+    mob: &dyn Mob,
+    out: &mut Vec3,
+    horizontal: i32,
+    vertical: i32,
+    point: Vec3,
+    sample: impl FnOnce(&dyn Mob, Vector3<f64>) -> Option<Vector3<f64>>,
+) -> bool {
+    if !(0..=64).contains(&horizontal)
+        || !(0..=64).contains(&vertical)
+        || !point.0.into_iter().all(|n| n.abs() <= 30_000_000.)
+    {
+        return false;
+    }
+    let [x, y, z] = point.0;
+    let Some(pos) = sample(mob, Vector3::new(x, y, z)) else {
         return false;
     };
     let world = mob.get_entity().world.load();
@@ -3661,6 +3732,16 @@ unsafe extern "C" fn can_see(raw: EntityRef, target: EntityRef) -> bool {
         return false;
     };
     mob.has_line_of_sight(target.get_entity())
+}
+
+unsafe extern "C" fn eye_visibility(raw: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both exact entities are borrowed by the caller.
+    let (Some(observer), Some(other)) = (unsafe { entity(raw) }, unsafe { entity(target) }) else {
+        return false;
+    };
+    let (observer, other) = (observer.get_entity(), other.get_entity());
+    std::sync::Arc::ptr_eq(&observer.world.load_full(), &other.world.load_full())
+        && observer.has_line_of_sight(other)
 }
 
 unsafe extern "C" fn start_target_goal(raw: EntityRef, key: u64) -> bool {

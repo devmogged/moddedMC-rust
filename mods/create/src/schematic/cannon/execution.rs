@@ -262,6 +262,7 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
     let mut saved = SavedFeed::read(world, pos)?;
     let mut feed = saved.feed();
     flight::draw(world, pos, now, &feed.flights);
+    super::visual::draw(world, pos, now, &feed);
     if feed.flights.is_empty() {
         return Some(false);
     }
@@ -278,18 +279,33 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
     let at = shot.position();
     let before = world.block_state(at)?;
     let after = content.state(&shot.after)?;
-    let can_place = content.describe_state(before).as_deref() == Some(shot.before.as_str())
+    let mut can_place = content.describe_state(before).as_deref() == Some(shot.before.as_str())
         && world.block_entity(at).is_none()
         && (shot.after == "minecraft:air" || world.can_survive(at, after) == Some(true));
+    let other = if let Some(other) = &shot.other {
+        let position = other.position();
+        let old = world.block_state(position)?;
+        let new = content.state(&other.after)?;
+        can_place &= content.describe_state(old).as_deref() == Some(other.before.as_str())
+            && world.block_entity(position).is_none();
+        Some((position, old, new))
+    } else {
+        None
+    };
     saved.set(feed);
     let bytes = saved.bytes()?;
     let committed = if can_place {
-        multi_entity_cas::compare_archived_cell(
-            world,
-            (pos, &machine.before),
-            (at, before, after),
-            saved.edit(&bytes),
-        )
+        let carrier = (pos, &machine.before);
+        let cell = (at, before, after);
+        let edit = saved.edit(&bytes);
+        if let Some(mode) = shot.assembler_mode {
+            let fields = fastnbt::to_bytes(&fastnbt::nbt!({"ScrollValue": mode})).ok()?;
+            multi_entity_cas::compare_archived_owned_cell(world, carrier, cell, &fields, edit)
+        } else if let Some(other) = other {
+            multi_entity_cas::compare_archived_cells(world, carrier, &[cell, other], edit)
+        } else {
+            multi_entity_cas::compare_archived_cell(world, carrier, cell, edit)
+        }
     } else {
         // A player may occupy the destination after firing. Do not replace
         // their new block or strand paid supplies in a projectile.
@@ -318,7 +334,7 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
 pub(super) enum Choice {
     Skip,
     Wait,
-    Shoot(u32),
+    Shoot((u32, Option<u32>)),
 }
 
 pub(super) fn target(
@@ -330,25 +346,107 @@ pub(super) fn target(
     let Some(before) = world.block_state(shot.at) else {
         return Some(Choice::Wait);
     };
-    if before == shot.state
-        || plan::within(pos, shot.at, 2)
-        || world.block_entity(shot.at).is_some()
-        || world.destroy_speed(shot.at).is_none_or(|speed| speed < 0.0)
+    // The released printer skips an already-correct primary before
+    // consulting the other half's replacement constraints.
+    if before == shot.state {
+        return Some(Choice::Skip);
+    }
+    if shot.assembler_mode.is_some() && !multi_entity_cas::supports_archived_owned_cell() {
+        return Some(Choice::Wait);
+    }
+    let other_before = if let Some((other, state)) = shot.other {
+        let Some(before_other) = world.block_state(other) else {
+            return Some(Choice::Wait);
+        };
+        if !admits_cell(world, pos, other, before_other, state, false, mode)? {
+            return Some(Choice::Skip);
+        }
+        if !multi_entity_cas::supports_archived_cells() {
+            return Some(Choice::Wait);
+        }
+        Some(before_other)
+    } else {
+        None
+    };
+    if !admits_cell(world, pos, shot.at, before, shot.state, shot.air, mode)?
+        || (!shot.air && world.can_survive(shot.at, shot.state) != Some(true))
     {
         return Some(Choice::Skip);
+    }
+    Some(Choice::Shoot((before, other_before)))
+}
+
+fn admits_cell(
+    world: World<'_>,
+    cannon: Pos,
+    at: Pos,
+    before: u32,
+    after: u32,
+    air: bool,
+    mode: plan::Replace,
+) -> Option<bool> {
+    if plan::within(cannon, at, 2)
+        || world.block_entity(at).is_some()
+        || world.destroy_speed(at).is_none_or(|speed| speed < 0.0)
+    {
+        return Some(false);
+    }
+    if before == after {
+        return Some(true);
     }
     let properties = moddedmc_api::content::state_properties::require()
         .ok()?
-        .get(shot.state)?;
-    if !mode.allows(
-        shot.air,
+        .get(after)?;
+    Some(mode.allows(
+        air,
         (0..6).all(|face| properties.face_sturdy(face)) && !properties.liquid,
-        world.redstone_conductor(shot.at)?,
-    ) || (!shot.air && world.can_survive(shot.at, shot.state) != Some(true))
-    {
-        return Some(Choice::Skip);
+        world.redstone_conductor(at)?,
+    ))
+}
+
+enum Supplies {
+    Ready,
+    Missing,
+    More,
+}
+
+fn pay_supplies(
+    world: World<'_>,
+    pos: Pos,
+    shot: &plan::Shot,
+    machine: &Machine,
+    saved: &mut SavedFeed,
+    feed: &mut Feed,
+) -> Option<Supplies> {
+    let mut first = None;
+    let mut more = false;
+    for (item, amount) in &shot.items {
+        let need = amount.checked_sub(feed.reserved(item)?)?;
+        if need == 0 {
+            continue;
+        }
+        let Some(payment) = attached(world, pos, item, need) else {
+            return Some(Supplies::Missing);
+        };
+        more |= first.is_some() || payment.len() > 1;
+        if first.is_none() {
+            first = payment.into_iter().next();
+        }
     }
-    Some(Choice::Shoot(before))
+    if let Some(part) = first {
+        // Check every distinct requirement first, then settle from one current
+        // native slot. A second slot must be read again on the next visit.
+        feed.reserve(&part.moved);
+        feed.aim_at(shot.at);
+        if !part.compare(world, pos, machine, saved, feed.clone())? {
+            return None;
+        }
+    }
+    Some(if more {
+        Supplies::More
+    } else {
+        Supplies::Ready
+    })
 }
 
 fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
@@ -414,7 +512,10 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
                 continue;
             }
             Choice::Wait => {
-                commit_progress(world, pos, &machine, &mut saved, feed)?;
+                feed.aim_at(shot?.at);
+                if commit_progress(world, pos, &machine, &mut saved, feed)? {
+                    super::visual::draw(world, pos, now, &saved.feed());
+                }
                 return None;
             }
             Choice::Shoot(before) => before,
@@ -424,10 +525,14 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
             refund(world, pos, &machine, &mut saved, feed)?;
             return None;
         }
-        if !creative && let Some((item, amount)) = &shot.item {
-            let need = amount.checked_sub(feed.reserved()?)?;
-            if need > 0 {
-                let Some(payment) = attached(world, pos, item, need) else {
+        if !creative {
+            match pay_supplies(world, pos, &shot, &machine, &mut saved, &mut feed)? {
+                Supplies::Ready => (),
+                Supplies::More => {
+                    super::visual::draw(world, pos, now, &feed);
+                    return None;
+                }
+                Supplies::Missing => {
                     if machine.data.skip_missing {
                         next_cell(&mut feed, index)?;
                         if !feed.pending.is_empty() {
@@ -436,21 +541,19 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
                         }
                         continue;
                     }
-                    commit_progress(world, pos, &machine, &mut saved, feed)?;
-                    return None;
-                };
-                // Re-read the native inventory after each actual withdrawal.
-                // Simulated counts for a second slot are not a fresh inventory image.
-                let split = payment.len() > 1;
-                let part = payment.into_iter().next()?;
-                feed.reserve(&part.moved);
-                if !part.compare(world, pos, &machine, &mut saved, feed.clone())? || split {
+                    feed.aim_at(shot.at);
+                    if !feed.pending.is_empty() {
+                        refund(world, pos, &machine, &mut saved, feed)?;
+                    } else if commit_progress(world, pos, &machine, &mut saved, feed)? {
+                        super::visual::draw(world, pos, now, &saved.feed());
+                    }
                     return None;
                 }
             }
         }
         let materials = std::mem::take(&mut feed.pending);
         let flight = Flight::new(pos, &shot, before, now, materials)?;
+        feed.aim_at(shot.at);
         feed.flights.push(flight);
         next_cell(&mut feed, index)?;
         feed.fuel = if creative {
@@ -460,6 +563,7 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
         };
         if commit_progress(world, pos, &machine, &mut saved, feed)? {
             super::watch_flight(world, pos, true);
+            super::visual::draw(world, pos, now, &saved.feed());
             sound(world, pos, "minecraft:entity.generic.explode", 0.1, 1.1);
         }
         return None;
@@ -478,7 +582,11 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
         machine.data.finished = true;
         saved.set(feed);
         if machine.with_feed(world, pos, &saved)? {
+            if machine.data.replace == plan::Replace::IncludeAir {
+                plan.wake_boundary_water(world);
+            }
             super::watch_checklist(world, pos, 0);
+            super::visual::draw(world, pos, now, &saved.feed());
             sound(world, pos, "minecraft:block.note_block.bell", 1.0, 0.7);
         }
     }

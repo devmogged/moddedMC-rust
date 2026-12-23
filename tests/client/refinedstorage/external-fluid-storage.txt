@@ -43,12 +43,17 @@ client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
 client screenshot {"name":"external-water-in-grid"}
 client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
 cmd data get block 2 150 0 tankFluid.amount
 expect Found no elements matching
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:air"}
 client close_screen
 client open_screen {"screen":"inventory"}
 client read_screen
 client assert_result {"pointer":"/slots/37/item","equals":"minecraft:water_bucket"}
+cmd clear TestClient minecraft:water_bucket 0
+expect Found 1 matching item
 client close_screen
 client assert_no_render_errors
 client disconnect

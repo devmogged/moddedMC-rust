@@ -372,24 +372,44 @@ struct Carried {
     inventory: Vec<Vec<u8>>,
 }
 
+struct InventorySource {
+    slot: usize,
+    tier: u8,
+    hit: Option<moddedmc_api::abi::OutlineHit>,
+}
+
+enum Site {
+    Carried(InventorySource),
+    Placed(Pos),
+}
+
+struct Camp {
+    id: u64,
+    site: Site,
+    menu: Option<Context>,
+}
+
 fn plan_carried(
     world: World<'_>,
     actor: Entity<'_>,
-    ctx: Context,
+    camp: &Camp,
+    source: &InventorySource,
     store: &mut Store,
     snapshot: &player_transactions::InventorySnapshot,
     facing: HorizontalFacing,
 ) -> Option<Carried> {
     let creative = HOST.get()?.mobs.game_mode(actor)? == 1;
-    if creative && ctx.link.is_some() {
+    let id = camp.id;
+    let InventorySource { slot, tier, hit } = *source;
+    if single_bag(snapshot.slots.get(slot)?)? != (id, tier)
+        || (creative && store.group_view(id, tier).is_some())
+    {
         return None;
     }
-    let slot = snapshot
-        .slots
-        .iter()
-        .position(|raw| single_bag(raw) == Some((ctx.bag, ctx.carrier_tier())))?;
-    let range = actor.attribute_value("minecraft:block_interaction_range")?;
-    let Some((_, hit)) = placed_transfer::aimed_block(world, actor, range) else {
+    let Some(hit) = hit.or_else(|| {
+        let range = actor.attribute_value("minecraft:block_interaction_range")?;
+        placed_transfer::aimed_block(world, actor, range).map(|(_, hit)| hit)
+    }) else {
         actor
             .as_player()?
             .action_bar("Look at the ground to deploy the sleeping bag.");
@@ -402,11 +422,7 @@ fn plan_carried(
     };
     let state = content::require()
         .ok()?
-        .state(&placed_transfer::state_selector(
-            ctx.carrier_tier(),
-            facing,
-            false,
-        )?)?;
+        .state(&placed_transfer::state_selector(tier, facing, false)?)?;
     let origins: Vec<_> = std::iter::once(first)
         .chain(DIRECTIONS.map(|d| offset(first, d)))
         .filter(|&pos| {
@@ -481,7 +497,7 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     }
     let _lock = STORE_LOCK.try_lock().ok()?;
     let key = *KEY.get()?;
-    let mut before = host.transfers.read(world, key)??;
+    let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     if !store.live_context(world, ctx) || !active(ctx) || store.canonical(ctx.bag) != ctx.bag {
         return None;
@@ -491,22 +507,61 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
         pack(world, &mut store, &before, ctx.bag, Some(actor))?;
         return Some(true);
     }
-    let rgb = color(store.bags.get(&ctx.bag)?)?;
     let snapshot = host.transfers.snapshot(actor)?;
+    let site = if let Some(cell) = ctx.placed {
+        Site::Placed(cell.pos())
+    } else {
+        let tier = ctx.carrier_tier();
+        let slot = snapshot
+            .slots
+            .iter()
+            .position(|raw| single_bag(raw) == Some((ctx.bag, tier)))?;
+        Site::Carried(InventorySource {
+            slot,
+            tier,
+            hit: None,
+        })
+    };
+    deploy(
+        world,
+        actor,
+        Camp {
+            id: ctx.bag,
+            site,
+            menu: Some(ctx),
+        },
+        before,
+        store,
+        &snapshot,
+    )
+}
+
+// The upgrade UI and the in-world Inventory Interaction key must pay the same
+// carrier and publish the same three cells, not simulate a menu click.
+fn deploy(
+    world: World<'_>,
+    actor: Entity<'_>,
+    camp: Camp,
+    mut before: Vec<u8>,
+    mut store: Store,
+    snapshot: &player_transactions::InventorySnapshot,
+) -> Option<bool> {
     if !snapshot.cursor.is_empty() {
         return None;
     }
+    let player = actor.as_player()?;
+    let key = *KEY.get()?;
+    let rgb = color(store.bags.get(&camp.id)?)?;
     let facing = placed_transfer::placement_facing(actor.view()?.yaw);
-    let carried = if ctx.placed.is_none() {
-        Some(plan_carried(
-            world, actor, ctx, &mut store, &snapshot, facing,
-        )?)
-    } else {
-        None
+    let carried = match &camp.site {
+        Site::Carried(source) => Some(plan_carried(
+            world, actor, &camp, source, &mut store, snapshot, facing,
+        )?),
+        Site::Placed(_) => None,
     };
-    let id = carried.as_ref().map_or(ctx.bag, |plan| plan.id);
+    let id = carried.as_ref().map_or(camp.id, |plan| plan.id);
     let slots = if let Some(plan) = &carried {
-        placed_transfer::inventory_edits(&snapshot, &plan.inventory)
+        placed_transfer::inventory_edits(snapshot, &plan.inventory)
     } else {
         let held = snapshot.slots.get(usize::from(snapshot.selected))?;
         vec![SlotEdit {
@@ -518,9 +573,10 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
     let preferred = opposite(facing);
     let air = content::require().ok()?.state("minecraft:air")?;
     store.transfer_revision = store.transfer_revision.checked_add(1)?;
-    let origins = match &carried {
-        Some(plan) => plan.origins.as_slice(),
-        None => &[ctx.placed?.pos()],
+    let origins = match (&camp.site, &carried) {
+        (_, Some(plan)) => plan.origins.as_slice(),
+        (Site::Placed(pos), None) => std::slice::from_ref(pos),
+        (Site::Carried(_), None) => return None,
     };
     let mut candidates: Vec<_> = origins
         .iter()
@@ -657,7 +713,8 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
                 // Never replay its inventory debit against another candidate.
                 player.action_bar("Sleeping area changed. Pick up the backpack and try again.");
             }
-            if let Ok(mut views) = ACTIVE.lock()
+            if let Some(ctx) = camp.menu
+                && let Ok(mut views) = ACTIVE.lock()
                 && views.get(&ctx.bag).is_some_and(|view| view.context == ctx)
             {
                 views.remove(&ctx.bag);
@@ -885,6 +942,102 @@ pub(super) fn key_roll(world: World<'_>, actor: Entity<'_>) -> Option<()> {
         return None;
     }
     pack(world, &mut store, &before, id, Some(actor))
+}
+
+// Released base Block and GrassBlock registrations come from constructors,
+// not resource names or geometry. Keep the explicit terrain override,
+// while importing passive classes from the exact supported mod releases.
+fn simple_terrain(world: World<'_>, actor: Entity<'_>, pos: Pos) -> Option<()> {
+    let id = storage_config::interaction_block(world.block_state(pos)?)?;
+    let containers = containers::require().ok()?;
+    let tags = HOST.get()?.tags;
+    let passive = tags.contains("block", "sophisticatedbackpacks:sleeping_terrain", &id)
+        || tags.contains("block", "sophisticatedbackpacks:released_camp_terrain", &id);
+    (passive
+        && accessible(world, actor, pos)
+        && world.entity_snapshot(pos).is_none()
+        && !(0..=containers::NO_FACE).any(|face| containers.has_handler(world, pos, face)))
+    .then_some(())
+}
+
+pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
+    actor.as_player()?;
+    if !actor.may_build() {
+        return None;
+    }
+    let range = actor.attribute_value("minecraft:block_interaction_range")?;
+    let (from, hit) = placed_transfer::aimed_block(world, actor, range)?;
+    if world
+        .raycast(from, hit.location.0, Some(actor.id()))?
+        .1
+        .is_some()
+    {
+        return None;
+    }
+    simple_terrain(world, actor, hit.block)?;
+    let host = HOST.get()?;
+    let key = *KEY.get()?;
+    let snapshot = host.transfers.snapshot(actor)?;
+    if !snapshot.cursor.is_empty() {
+        return None;
+    }
+    let has_camp = |store: &Store, id, tier| {
+        store.canonical(id) == id
+            && store.root_lockout(id, tier).is_none()
+            && !store.sleeping.contains_key(&id)
+            && store.bags.get(&id).and_then(color).is_some()
+    };
+    let view = read_shared(world)?;
+    let bag = worn::find(
+        world,
+        actor,
+        |slot| {
+            snapshot
+                .slots
+                .get(slot as usize)
+                .cloned()
+                .filter(|raw| !raw.is_empty())
+        },
+        |bag| match bag.identity {
+            Identity::Existing(id) => has_camp(&view, id, bag.tier),
+            Identity::Fresh => false,
+        },
+    )?;
+    let (worn::Location::Inventory(slot), Identity::Existing(id)) = (bag.location, bag.identity)
+    else {
+        // The placement decision pays one ordinary inventory slot. An
+        // accessory must not be replaced or ignored as if it were that slot.
+        return None;
+    };
+    if !closed_root(host, world, actor, id)?
+        || !has_unique_loaded_carrier(world, actor, id, bag.tier)
+    {
+        return None;
+    }
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let before = host.transfers.read(world, key)??;
+    let store = Store::decode(&before)?;
+    if !has_camp(&store, id, bag.tier) {
+        return None;
+    }
+    simple_terrain(world, actor, hit.block)?;
+    deploy(
+        world,
+        actor,
+        Camp {
+            id,
+            site: Site::Carried(InventorySource {
+                slot: slot as usize,
+                tier: bag.tier,
+                hit: Some(hit),
+            }),
+            menu: None,
+        },
+        before,
+        store,
+        &snapshot,
+    )?
+    .then_some(())
 }
 
 pub(super) fn pack(

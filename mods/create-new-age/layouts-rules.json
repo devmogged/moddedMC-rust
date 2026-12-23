@@ -47,5 +47,8 @@
       "kind": "forwarded_container",
       "delegate": "org/antarcticgardens/cna/content/nuclear/reactor/fuelacceptor/ReactorFuelAcceptorBlockEntity$FuelAcceptorContainer"
     }
+  },
+  "saved_banks": {
+    "FUEL_SAVED_CONTENTS": "FUEL_SLOTS"
   }
 }

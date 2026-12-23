@@ -15,10 +15,8 @@ public final class ResourcePacks {
         field.setAccessible(true);
         return field;
     }
-    public static JsonObject observe(Minecraft mc, UUID expected, boolean required) throws ReflectiveOperationException {
-        return observe(mc, expected, required, false);
-    }
-    public static JsonObject observe(Minecraft mc, UUID expected, boolean required, boolean witness) throws ReflectiveOperationException {
+    public static JsonObject observe(Minecraft mc, UUID expected, boolean required,
+                                     boolean witness, boolean inputReady) throws ReflectiveOperationException {
         var source = mc.getDownloadedPackSource();
         Object manager = field(DownloadedPackSource.class, "manager").get(source);
         boolean complete = field(DownloadedPackSource.class, "pendingReload").get(source) == null;
@@ -43,7 +41,6 @@ public final class ResourcePacks {
         Collections.sort(active);
         boolean matched = expected == null ? !active.isEmpty() : active.contains(expected.toString());
         // The loading overlay still blocks gameplay input after the reload callback.
-        boolean inputReady = mc.gui.overlay() == null;
         var result = Wire.object("loaded", complete && matched, "pack_ids", active,
             "reload_completed", complete, "satisfied", complete && inputReady && (matched || (!required && expected == null)));
         if (witness) result.addProperty("fixture_dead_http_offer", sawDeadHttpOffer);

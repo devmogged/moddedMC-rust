@@ -1,0 +1,89 @@
+# Pay a full decoration table, then inspect the baked sprites of the physically placed stored material.
+seed 2091
+area -6 145 -6 6 158 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 156 6 minecraft:air
+cmd fill -6 148 -6 6 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:decoration_table
+tick 10
+client join
+client wait_resource_pack
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:barrel[minecraft:custom_data={Marker:42401}]
+cmd item replace entity TestClient hotbar.1 with minecraft:obsidian[minecraft:custom_data={Sample:42402}] 2
+cmd item replace entity TestClient hotbar.2 with minecraft:iron_block 2
+cmd item replace entity TestClient hotbar.3 with minecraft:white_wool 2
+cmd item replace entity TestClient hotbar.4 with minecraft:red_wool 2
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald_block 2
+cmd item replace entity TestClient hotbar.6 with minecraft:oak_log 2
+cmd item replace entity TestClient hotbar.7 with minecraft:diamond_block 2
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,149.875,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 16 use {"ticks":1}
+client-step 16 slot_click {"slot":72,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":44,"button":0}
+client-step 12 slot_click {"slot":73,"button":0}
+client-step 12 slot_click {"slot":4,"button":0}
+client-step 12 slot_click {"slot":74,"button":0}
+client-step 12 slot_click {"slot":5,"button":0}
+client-step 12 slot_click {"slot":75,"button":0}
+client-step 12 slot_click {"slot":6,"button":0}
+client-step 12 slot_click {"slot":76,"button":0}
+client-step 12 slot_click {"slot":7,"button":0}
+client-step 12 slot_click {"slot":77,"button":0}
+client-step 12 slot_click {"slot":25,"button":0}
+client-step 12 slot_click {"slot":78,"button":0}
+client-step 12 slot_click {"slot":26,"button":0}
+client-step 12 slot_click {"slot":79,"button":0}
+client-step 12 slot_click {"slot":43,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/8/properties/model","equals":"sophisticatedstorage:barrel"}
+client-step 16 slot_click {"slot":8,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+# The released top trim charge is waived by the selected top inner trim.
+client assert_result {"pointer":"/slots/5/count","equals":2}
+client assert_result {"pointer":"/slots/6/count","equals":1}
+client assert_result {"pointer":"/slots/7/count","equals":1}
+client assert_result {"pointer":"/slots/25/count","equals":1}
+client assert_result {"pointer":"/slots/26/count","equals":1}
+client assert_result {"pointer":"/slots/43/count","equals":1}
+client-step 16 slot_click {"slot":72,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:barrel",count:1,components:{"minecraft:custom_data":{Marker:42401,"sophisticatedstorage:barrel_materials":{side:"minecraft:oak_log",side_trim:"minecraft:white_wool",bottom:"minecraft:diamond_block",bottom_trim:"minecraft:red_wool",top:"minecraft:emerald_block",top_trim:"minecraft:iron_block",top_inner_trim:"minecraft:obsidian"}}}}]
+expect ^Test passed$
+cmd execute if data block 0 149 0 Items[{Slot:4b,id:"minecraft:obsidian",count:1,components:{"minecraft:custom_data":{Sample:42402}}}]
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client look_at {"pos":[1.5,148.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,148,0]}
+client-step 16 use {"ticks":1}
+cmd execute if block 1 149 0 sophisticatedstorage:barrel unless data entity TestClient Inventory[{id:"sophisticatedstorage:barrel"}]
+expect ^Test passed$
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/barrel/materials","count":1,"sprites":["minecraft:block/oak_log","minecraft:block/oak_log_top","minecraft:block/white_wool","minecraft:block/diamond_block","minecraft:block/red_wool","minecraft:block/emerald_block","minecraft:block/iron_block","minecraft:block/obsidian"]}
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client camera {"pos":[1.5,149,2.5],"yaw":180,"pitch":20}
+client wait_chunks
+client look_at {"pos":[1.5,149.6,0.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,149,0]}
+client-step 40 wait_ticks {"ticks":40}
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/barrel/materials","count":1,"sprites":["minecraft:block/oak_log","minecraft:block/oak_log_top","minecraft:block/white_wool","minecraft:block/diamond_block","minecraft:block/red_wool","minecraft:block/emerald_block","minecraft:block/iron_block","minecraft:block/obsidian"]}
+cmd execute if data block 1 149 0 {"sophisticatedstorage:barrel_materials":{side:"minecraft:oak_log",side_trim:"minecraft:white_wool",bottom:"minecraft:diamond_block",bottom_trim:"minecraft:red_wool",top:"minecraft:emerald_block",top_trim:"minecraft:iron_block",top_inner_trim:"minecraft:obsidian"}}
+expect ^Test passed$
+cmd setblock 1 149 0 minecraft:air
+tick 14
+client assert_item_displays {"pos":[1,149,0],"model":"sophisticatedstorage:moddedmc/parts/barrel/materials","count":0}
+client assert_no_render_errors
+client disconnect
+stop

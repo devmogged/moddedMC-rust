@@ -118,6 +118,23 @@ impl ResultActions {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct HotbarActions(&'static abi::InventoryMenuHotbarActionsV1);
+
+pub fn require_hotbar_actions() -> Result<HotbarActions, InterfaceUnavailable> {
+    // SAFETY: the host publishes an independent, size-checked v1 table.
+    unsafe { require_interface(abi::INVENTORY_MENU_HOTBAR_ACTIONS, 1) }.map(HotbarActions)
+}
+
+impl HotbarActions {
+    /// Enable real 1–9 actions with an empty cursor on these managed, read-only controls.
+    /// This routes a gesture only; the callback must compare/pay the physical hotbar stack.
+    pub fn allow(self, player: &Player<'_>, kind: MenuKind, inventory: u64, slots: u64) -> bool {
+        // SAFETY: the player handle is borrowed for this call.
+        unsafe { (self.0.allow)(player.raw, kind.0, inventory, slots) }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct MenuKind(pub(crate) u64);
 
@@ -188,6 +205,49 @@ pub struct Action<'a> {
     pub inventory: u64,
     pub tag: u64,
     pub quick_move: bool,
+    hotbar: Option<HotbarPress<'a>>,
+    hotbar_debit_ticket: Option<HotbarDebitTicket>,
+}
+
+/// Single-use native SWAP preimage tied to the current managed view.
+#[derive(Clone, Copy)]
+pub struct HotbarDebitTicket(pub(crate) std::num::NonZeroU64);
+
+#[derive(Clone, Copy)]
+pub struct HotbarPress<'a> {
+    pub slot: u8,
+    pub stack: &'a [u8],
+}
+
+impl<'a> Action<'a> {
+    /// An ordinary click forwarded by an existing SDK route, without a native hotbar offer.
+    pub const fn click(
+        player: Player<'a>,
+        world: World<'a>,
+        inventory: u64,
+        tag: u64,
+        quick_move: bool,
+    ) -> Self {
+        Self {
+            player,
+            world,
+            inventory,
+            tag,
+            quick_move,
+            hotbar: None,
+            hotbar_debit_ticket: None,
+        }
+    }
+
+    /// One-use receipt for the same native hotbar action; absent on older hosts.
+    pub const fn hotbar_debit_ticket(&self) -> Option<HotbarDebitTicket> {
+        self.hotbar_debit_ticket
+    }
+
+    /// Exact physical hotbar offer at the opted-in native number-key action, not a client guess.
+    pub const fn hotbar(&self) -> Option<HotbarPress<'_>> {
+        self.hotbar
+    }
 }
 
 /// Immutable per-view context for checking whether the backing inventory is still accessible.
@@ -2023,22 +2083,34 @@ unsafe extern "C" fn dispatch_managed_action(raw: *const abi::InventoryMenuActio
 fn dispatch_action_with(raw: *const abi::InventoryMenuAction, callback: Option<&OnAction>) {
     guard("inventory menu action", (), || {
         // SAFETY: the host borrows the context for the duration of this callback.
-        let (Some(raw), Some(callback)) = (unsafe { raw.as_ref() }, callback) else {
+        let (Some(action), Some(callback)) = (unsafe { raw.as_ref() }, callback) else {
             return;
         };
-        let (Some(player), Some(world)) = (Player::new(raw.player), World::borrowed(raw.world))
+        let (Some(player), Some(world)) =
+            (Player::new(action.player), World::borrowed(action.world))
         else {
             return;
         };
         callback(Action {
             player,
             world,
-            inventory: raw.inventory,
-            tag: raw.tag,
+            inventory: action.inventory,
+            tag: action.tag,
             quick_move: require_result_actions().is_ok_and(|actions| {
                 // SAFETY: raw came from this host's live action callback.
                 unsafe { (actions.0.action_quick_move)(raw) }
             }),
+            hotbar: require_hotbar_actions().ok().and_then(|actions| {
+                // SAFETY: raw and the returned bytes live through this host callback.
+                let press = unsafe { (actions.0.action_hotbar)(raw) };
+                (press.slot < 9).then(|| HotbarPress {
+                    slot: press.slot,
+                    // SAFETY: the host retains the immutable physical offer for the callback.
+                    stack: unsafe { press.stack.bytes() },
+                })
+            }),
+            // SAFETY: the optional suffix borrows the live callback context.
+            hotbar_debit_ticket: unsafe { crate::multi_entity_cas::hotbar_debit_ticket(raw) },
         });
     });
 }

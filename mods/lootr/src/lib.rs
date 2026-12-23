@@ -9,6 +9,7 @@ mod notifications;
 mod pot;
 mod progression;
 mod quark;
+mod release_machine_owners;
 mod scheduler;
 mod shards;
 mod state;
@@ -260,7 +261,7 @@ impl Mod for Lootr {
         )?;
         api.physics.set_falling_with_entity(
             registry,
-            &["lootr:suspicious_sand", "lootr:suspicious_gravel"],
+            &release_machine_owners::BRUSHABLE_BLOCK,
             !policy.brushables_self_support,
             brush::land,
         )?;

@@ -1,0 +1,41 @@
+# Paid Fabric 3.2.1 Destructor drop order through compound and registered inventories.
+# The released simulation probes each drop; execution pays real slots and ejects only unpaid stock.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+datapack tests/fixtures/refinedstorage-destructor-loot-vector destructor-loot-vector
+mods target/mods/refinedstorage.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+cmd difficulty peaceful
+cmd forceload add -4 -5 7 7
+await-cmd 30 rs-compound-harvest-loaded$ && execute if loaded 2 100 0 if loaded 1 100 2 run say rs-compound-harvest-loaded
+cmd fill -4 99 -4 6 99 6 minecraft:stone
+cmd fill -4 100 -4 6 105 6 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock 0 100 1 refinedstorage:external_storage[facing=south]
+cmd setblock 1 100 2 minecraft:chest[facing=north,type=right]{Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 0 100 2 minecraft:chest[facing=north,type=left]{Items:[{Slot:0b,id:"minecraft:cobblestone",count:64},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 1 100 0 refinedstorage:destructor[facing=east]
+cmd setblock 2 100 0 minecraft:copper_ore
+wait 3
+await-cmd 8 rs-compound-harvest-blocked$ && execute if block 2 100 0 minecraft:copper_ore if data block 1 100 2 Items[{Slot:0b,id:"minecraft:cobblestone",count:64}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:cobblestone",count:64}] run say rs-compound-harvest-blocked
+cmd item replace block 1 100 2 container.0 with minecraft:air
+await-cmd 14 rs-compound-harvest-ejected$ && execute if block 2 100 0 minecraft:air if data block 1 100 2 Items[{Slot:0b,id:"minecraft:iron_nugget",count:2}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:cobblestone",count:64}] positioned 2.5 100.4 0.5 if entity @e[type=minecraft:item,distance=..1,nbt={Item:{id:"minecraft:gold_nugget",count:1}}] unless entity @e[type=minecraft:item,distance=..1,nbt={Item:{id:"minecraft:iron_nugget"}}] run say rs-compound-harvest-ejected
+cmd execute positioned 2.5 100.4 0.5 run kill @e[type=minecraft:item,distance=..1]
+cmd item replace block 0 100 2 container.0 with minecraft:air
+cmd setblock 2 100 0 minecraft:copper_ore
+await-cmd 14 rs-compound-harvest-paid$ && execute if block 2 100 0 minecraft:air if data block 1 100 2 Items[{Slot:0b,id:"minecraft:iron_nugget",count:4}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1}] positioned 2.5 100.4 0.5 unless entity @e[type=minecraft:item,distance=..1] run say rs-compound-harvest-paid
+# A higher priority same-world registered Barrel wins while retaining both kinds.
+# Seed a near-full stack so one offer touches two actual provider slots.
+cmd setblock -1 100 0 refinedstorage:external_storage[facing=west]
+cmd data merge block -1 100 0 {refinedstorage_external:{priority:35,allow:0b,insert:1b,extract:0b,signal:0b,filters:[]}}
+cmd setblock -2 100 0 sophisticatedstorage:barrel[facing=north]
+cmd data merge block -2 100 0 {Items:[{Slot:7b,id:"minecraft:iron_nugget",count:63}]}
+cmd setblock 2 100 0 minecraft:copper_ore
+await-cmd 14 rs-registered-harvest-paid$ && execute if block 2 100 0 minecraft:air if data block -2 100 0 Items[{Slot:7b,id:"minecraft:iron_nugget",count:64}] if data block -2 100 0 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1}] if data block -2 100 0 Items[{Slot:1b,id:"minecraft:gold_nugget",count:1}] if data block 1 100 2 Items[{Slot:0b,id:"minecraft:iron_nugget",count:4}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1}] positioned 2.5 100.4 0.5 unless entity @e[type=minecraft:item,distance=..1] run say rs-registered-harvest-paid
+stop
+start
+cmd forceload add -4 -5 7 7
+await-cmd 30 rs-all-harvest-cold$ && execute if block 2 100 0 minecraft:air if data block 1 100 2 Items[{Slot:0b,id:"minecraft:iron_nugget",count:4}] if data block 0 100 2 Items[{Slot:0b,id:"minecraft:gold_nugget",count:1}] if data block -2 100 0 Items[{Slot:7b,id:"minecraft:iron_nugget",count:64}] if data block -2 100 0 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1}] if data block -2 100 0 Items[{Slot:1b,id:"minecraft:gold_nugget",count:1}] run say rs-all-harvest-cold
+stop
+reject-log (?i)panicked|trapped|failed to register

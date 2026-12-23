@@ -1673,6 +1673,7 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     on_kill: crate::mob_ai::on_kill,
     set_immediate_death_drop_flags,
     finish_barter,
+    drop_paid_stack: crate::player_transactions::drop_paid_mob_stack,
 };
 
 unsafe extern "C" fn finish_barter(raw: EntityRef, table: Str) -> bool {
@@ -2517,44 +2518,51 @@ unsafe extern "C" fn remove_named_modifier(raw: EntityRef, attribute: Str, id: S
     }
 }
 
-pub static MOB_LIFECYCLE: abi::MobLifecycleV1Push = abi::MobLifecycleV1Push {
-    base: abi::MobLifecycleV1Environment {
-        base: abi::MobLifecycleV1Policies {
-            base: abi::MobLifecycleV1Control {
-                base: abi::MobLifecycleV1MonsterCategory {
-                    base: abi::MobLifecycleV1Classification {
-                        base: abi::MobLifecycleV1Physics {
-                            base: abi::MobLifecycleV1 {
-                                size: size_of::<abi::MobLifecycleV1Push>(),
-                                configure: configure_lifecycle,
-                                age: native_age,
-                                name: native_name,
-                                attribute_base: native_attribute_base,
-                            },
-                            configure_physics,
-                            set_pose: set_mob_pose,
-                            set_no_physics: set_mob_no_physics,
-                            move_relative: move_mob_relative,
-                            block_slipperiness,
-                            travel_state: mob_travel_state,
-                        },
-                        no_ai: native_no_ai,
-                        monster_class: native_monster_class,
-                    },
-                    monster_category: native_monster_category,
-                },
-                configure_move_control,
-                set_experience_reward,
-            },
-            set_daylight_burning,
-            set_base_experience_reward,
-        },
-        add_standing_fluid,
-        set_pushed_by_fluids,
-        set_fire_immune,
-    },
-    exclude_push_pair,
+pub static MOB_LIFECYCLE: abi::MobLifecycleV1WitchCarrier = abi::MobLifecycleV1WitchCarrier {
+    base: mob_lifecycle_prefix(size_of::<abi::MobLifecycleV1WitchCarrier>()),
+    suppress_witch_self_drink,
 };
+
+const fn mob_lifecycle_prefix(size: usize) -> abi::MobLifecycleV1Push {
+    abi::MobLifecycleV1Push {
+        base: abi::MobLifecycleV1Environment {
+            base: abi::MobLifecycleV1Policies {
+                base: abi::MobLifecycleV1Control {
+                    base: abi::MobLifecycleV1MonsterCategory {
+                        base: abi::MobLifecycleV1Classification {
+                            base: abi::MobLifecycleV1Physics {
+                                base: abi::MobLifecycleV1 {
+                                    size,
+                                    configure: configure_lifecycle,
+                                    age: native_age,
+                                    name: native_name,
+                                    attribute_base: native_attribute_base,
+                                },
+                                configure_physics,
+                                set_pose: set_mob_pose,
+                                set_no_physics: set_mob_no_physics,
+                                move_relative: move_mob_relative,
+                                block_slipperiness,
+                                travel_state: mob_travel_state,
+                            },
+                            no_ai: native_no_ai,
+                            monster_class: native_monster_class,
+                        },
+                        monster_category: native_monster_category,
+                    },
+                    configure_move_control,
+                    set_experience_reward,
+                },
+                set_daylight_burning,
+                set_base_experience_reward,
+            },
+            add_standing_fluid,
+            set_pushed_by_fluids,
+            set_fire_immune,
+        },
+        exclude_push_pair,
+    }
+}
 
 unsafe extern "C" fn native_monster_category(raw: EntityRef) -> bool {
     // SAFETY: the entity is borrowed for the call.
@@ -2578,6 +2586,7 @@ struct Lifecycle {
     standing_resolved: Option<&'static [&'static pumpkin_data::fluid::Fluid]>,
     pushed_by_fluids: Option<bool>,
     fire_immune: bool,
+    witch_self_drink_disabled: bool,
 }
 
 unsafe extern "C" fn configure_lifecycle(
@@ -2818,6 +2827,24 @@ unsafe extern "C" fn set_fire_immune(reg: Reg, kind: Str) -> i32 {
     code::OK
 }
 
+unsafe extern "C" fn suppress_witch_self_drink(reg: Reg, kind: Str) -> i32 {
+    // SAFETY: registration and identifier are borrowed for the call.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    let Some(mob) = staging
+        .mobs
+        .iter_mut()
+        .find(|mob| mob.id == kind && mob.carrier == &EntityType::WITCH)
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let lifecycle = mob.lifecycle.get_or_insert_with(Lifecycle::default);
+    if lifecycle.witch_self_drink_disabled {
+        return code::DUPLICATE_ID;
+    }
+    lifecycle.witch_self_drink_disabled = true;
+    code::OK
+}
+
 unsafe extern "C" fn exclude_push_pair(reg: Reg, first: Str, second: Str) -> i32 {
     // SAFETY: both identifiers and the staging area are borrowed for this registration.
     let (staging, first, second) = unsafe { (native::staging(reg), first.str(), second.str()) };
@@ -2923,6 +2950,10 @@ fn profile_for_kind(kind: &str) -> Option<EmbeddedMobProfile> {
     let mut flags = 0;
     for (enabled, native) in [
         (filter_push, native_flags::PUSH_FILTER),
+        (
+            config.witch_self_drink_disabled,
+            native_flags::WITCH_SELF_DRINK,
+        ),
         (
             config.suppress & abi::carrier_behavior::EGG_LAYING != 0,
             native_flags::EGG_LAYING,
@@ -3201,6 +3232,40 @@ pub fn death_name(base: &dyn EntityBase) -> Option<TextComponent> {
 }
 const STATE_KEY: &str = "state";
 
+use pumpkin_data::advancement_data::{
+    MobAdvancementMembership, register_mob_advancement_membership,
+};
+
+pub static VANILLA_MOB_ADVANCEMENTS: abi::VanillaMobAdvancementsV1 =
+    abi::VanillaMobAdvancementsV1 {
+        size: std::mem::size_of::<abi::VanillaMobAdvancementsV1>(),
+        set_membership: set_advancement_membership,
+    };
+
+unsafe extern "C" fn set_advancement_membership(
+    reg: Reg,
+    kind: Str,
+    monster_hunter: bool,
+    two_by_two: bool,
+) -> i32 {
+    // SAFETY: both handles are borrowed for this mod's synchronous registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if !(monster_hunter || two_by_two) || kind.starts_with("minecraft:") {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.advancement_membership.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.advancement_membership = Some(MobAdvancementMembership {
+        monster_hunter,
+        two_by_two,
+    });
+    code::OK
+}
+
 pub struct Registration {
     id: &'static str,
     owner: &'static str,
@@ -3220,6 +3285,7 @@ pub struct Registration {
     sounds: Option<Arc<MobSoundOverrides>>,
     fish_air: Option<FishAir>,
     fast_idx: u32,
+    advancement_membership: Option<MobAdvancementMembership>,
 }
 
 #[derive(Clone, Copy)]
@@ -3767,6 +3833,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         egg_lay_table: None,
         killer_looting_bonus: None,
         fast_idx: u32::MAX,
+        advancement_membership: None,
     });
     code::OK
 }
@@ -3781,6 +3848,13 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
         mob.owner = owner;
         if !pumpkin_core::entity::named_entity::register(mob.id, create_named_mob) {
             tracing::error!("moddedmc: duplicate named mob {}", mob.id);
+        } else if let Some(membership) = mob.advancement_membership
+            && !register_mob_advancement_membership(mob.id, membership)
+        {
+            tracing::error!(
+                "moddedmc: rejected startup advancement membership for {}",
+                mob.id
+            );
         }
         if mob.spawn_context.is_some() {
             crate::equipment::register_spawn_type(mob.carrier);
@@ -3911,6 +3985,67 @@ unsafe extern "C" fn spawn_with_reason(
     }
     let id = mob.get_entity().entity_id;
     if world.spawn_entity(mob) { id } else { -1 }
+}
+
+pub unsafe extern "C" fn spawn_registered_slime_child(
+    source: EntityRef,
+    position: Vec3,
+    context: *mut std::ffi::c_void,
+    initialize: abi::SlimeChildInit,
+) -> i32 {
+    // SAFETY: the source is borrowed while its registered death callback is active.
+    let Some(parent) = (unsafe { entity(source) }) else {
+        return -1;
+    };
+    let (Some(kind), Some(parent_mob), Some(parent_living)) = (
+        registered_kind(parent),
+        parent.get_mob(),
+        parent.get_living_entity(),
+    ) else {
+        return -1;
+    };
+    if parent_living.health.load() > 0.
+        || !position
+            .0
+            .into_iter()
+            .all(|x| x.is_finite() && x.abs() <= 30_000_000.)
+    {
+        return -1;
+    }
+    let [x, y, z] = position.0;
+    let world = parent.get_entity().world.load_full();
+    let Some(child) = create(kind, &world, Vector3::new(x, y, z)) else {
+        return -1;
+    };
+    let Some(child_mob) = child
+        .get_mob()
+        .map(pumpkin_core::entity::mob::Mob::get_mob_entity)
+    else {
+        return -1;
+    };
+    child_mob.finalize_spawn_base();
+    pumpkin_core::entity::mob::spawn::mark_spawn(child.as_ref(), EntitySpawnReason::MobSummoned);
+    if parent_mob
+        .get_mob_entity()
+        .persistence_required
+        .load(Ordering::Relaxed)
+    {
+        child_mob.set_persistence_required();
+    }
+    child_mob.set_no_ai(parent_mob.get_mob_entity().is_no_ai());
+    let (parent, body) = (parent.get_entity(), child.get_entity());
+    if let Some(name) = &**parent.custom_name.load() {
+        body.set_custom_name(name.clone());
+    }
+    body.set_invulnerable(parent.invulnerable.load(Ordering::Relaxed));
+    let child_ref: &dyn EntityBase = child.as_ref();
+    // SAFETY: no child is published yet. The entity handle and caller context
+    // are live for this synchronous initializer and are not retained.
+    if !unsafe { initialize(context, ptr::from_ref(&child_ref).cast()) } {
+        return -1;
+    }
+    let id = body.entity_id;
+    if world.spawn_entity(child) { id } else { -1 }
 }
 
 unsafe extern "C" fn spawn_conversion(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
