@@ -139,7 +139,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2, v3 | `place_plain` |
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
 | [moddedmc:anvil_rules](#anvil-rules-moddedmcanvil_rules) | v1 | `repair_material`, `prevent_wear` |
-| [moddedmc:archive_bucket](#funded-vanilla-bucket-cells-moddedmcarchive_bucket-v1) | v1 | `compare` |
+| [moddedmc:archive_bucket](#funded-vanilla-bucket-cells-moddedmcarchive_bucket-v1) | v1, v2 | `compare_source` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
 | [moddedmc:archived_cell_transition](#archived-cell-transitions-moddedmcarchived_cell_transition-v1-and-v2) | v1, v2 | `compare_states` |
@@ -10290,6 +10290,17 @@ motion must persist only the already-funded preimage before this compare.
 The existing world journal owns both participants; native fluid ticks are
 seeded with the state transition before a successful receipt retires.
 An incompatible prior host must not be run against an outstanding receipt.
+
+V2, `fluid_world::require_registered_archive_bucket`, also resolves a
+registered source through the same native fluid-to-filled-bucket identity
+used by normal pickup. Only a plain source is accepted: custom placement
+callbacks, waterlogged block entities and arbitrary destination postimages
+are not admitted. A pickup may publish the one native-derived filled
+bucket with an exact ordinary outlet and velocity if the owner cannot
+accept it in its inventory. This still retires the funded archive and cell
+before publishing the item; the caller cannot supply an unrelated stack.
+V1 hosts and mods remain compatible; an unavailable V2 compare makes no
+world change and must not be replaced with a second independently paid action.
 
 ### Localized stack text (`moddedmc:stack_text` v1)
 
