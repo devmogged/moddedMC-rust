@@ -400,7 +400,7 @@ impl<'w> Sided<'w> {
                 resource,
                 amount,
                 into_digital,
-                banks.local.len() + banks.remote.len(),
+                1 + banks.local.len() + banks.remote.len(),
             );
             (cells, moved)
         };
