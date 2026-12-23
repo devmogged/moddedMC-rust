@@ -18,6 +18,7 @@ use moddedmc_api::{
 };
 
 mod charged_cohort;
+mod relayed;
 
 fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
     let Some(grid) = &session.grid else { return };
@@ -100,6 +101,32 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
             direction: Direction::Withdraw { quick },
         }
     };
+    if let Some(route) = grid.relay() {
+        if let Some((net, confirmed)) =
+            crate::bridge::relayed::resolve(api, ctx.world, session.site, Some(route))
+        {
+            let backend = Backend {
+                api,
+                world: ctx.world,
+                net: &net,
+                remote: false,
+            };
+            let moved = relayed::pay(confirmed, &gesture, backend, ctx).unwrap_or_default();
+            gesture.finish(
+                backend,
+                ctx,
+                session,
+                ItemOutcome {
+                    moved,
+                    stored: moved,
+                    voided: 0,
+                    completed: moved != 0,
+                },
+            );
+        }
+        // Once opened under a two-card view, never fall back to a different payer.
+        return;
+    }
     let _ = with_grid_network(
         api,
         ctx.world,
