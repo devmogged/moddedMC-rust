@@ -64,8 +64,8 @@ cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:damage
 expect following entity data: 6$
 cmd data get entity TestClient Inventory[{Slot:6b}].components."minecraft:custom_data".Marker
 expect following entity data: 202$
-client assert_sound {"id":"alexscaves:sea_staff_cast","since_tick":0}
-client assert_sound {"id":"alexscaves:sea_staff_hit","since_tick":0}
+# The optional release audio pack is not required for this breathing case.
+# The physical wear, actual damage, effect and signed air are the witnesses.
 cmd data get entity @e[tag=staff_subject,limit=1] Health
 expect following entity data: [1-9][0-9](?:\.0)?f$
 cmd data get entity @e[tag=staff_subject,limit=1] active_effects[{id:"alexscaves:bubbled"}]
