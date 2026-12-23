@@ -26,8 +26,8 @@ cmd execute in minecraft:the_nether run setblock 0 100 0 refinedstorage:network_
 cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
 cmd execute in minecraft:the_nether run setblock 2 100 0 refinedstorage:grid[facing=north]
 cmd setworldspawn 1 100 -3
-live 150000
-client join {"timeout_ms":150000}
+live 120000
+client join {"timeout_ms":120000}
 freeze
 client wait_resource_pack {"required":true,"timeout_ms":90000}
 cmd gamemode survival TestClient
@@ -129,8 +129,8 @@ cmd data merge block 0 100 0 {stored:90000L}
 tick 20
 client disconnect
 restart
-live 150000
-client reconnect {"timeout_ms":150000}
+live 120000
+client reconnect {"timeout_ms":120000}
 freeze
 client wait_resource_pack {"required":true,"timeout_ms":90000}
 client wait_chunks
