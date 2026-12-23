@@ -28,7 +28,7 @@ impl Live<'_> {
 
     /// A cable or Cradle owns its complete replacement. The native side is
     /// checked by the host. Never split one move into extraction and refund.
-    fn commit(
+    pub(crate) fn commit(
         &self,
         debit: LinkedItemEnd<'_>,
         destination: World<'_>,
@@ -93,7 +93,7 @@ impl Live<'_> {
     /// Receiver only explicit pure snapshot plans can debit/credit a Link;
     /// do not wake its live handler or pretend to own the other world's tick.
     /// Commit both physical after-images together, never debit and refund.
-    pub(super) fn transfer_registered(
+    pub(crate) fn transfer_registered(
         &self,
         (source, slot): (Endpoint, u32),
         item: &Stack,
@@ -168,7 +168,7 @@ impl Live<'_> {
             .then_some(amount)
     }
 
-    pub(super) fn transfer(
+    pub(crate) fn transfer(
         &self,
         (source, slot): (Endpoint, u32),
         item: &Stack,

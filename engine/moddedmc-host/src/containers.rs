@@ -1705,6 +1705,7 @@ fn snapshot_provider(
     state: u32,
     incarnation: u64,
     expected: Str,
+    access: crate::content::hopper_snapshots::Access,
 ) -> Option<(&'static Block, BlockDirection, abi::ContainerSnapshotViewFn)> {
     if incarnation == 0
         || CONTENT_AUTOMATION.with(Cell::get)
@@ -1721,7 +1722,11 @@ fn snapshot_provider(
     let pos = block_pos(pos);
     let native = world.get_block_state_id_if_loaded(&pos)?;
     let block = native.to_block();
-    if native.as_u32() != state || !crate::content::cross_mod_snapshot(world, block.id) {
+    if native.as_u32() != state
+        || !(crate::content::cross_mod_snapshot(world, block.id)
+            || (face < NO_FACE
+                && crate::content::hopper_snapshots::permits(world, block.id, access)))
+    {
         return None;
     }
     let callback = crate::content::item_snapshot_view(block)?;
@@ -1769,6 +1774,7 @@ pub fn item_capacity_probe<'a>(
         witness.state,
         witness.incarnation,
         witness.expected,
+        crate::content::hopper_snapshots::Access::Capacity,
     )?;
     let callback = crate::content::item_snapshot_capacity(block)?;
     let mut unit = offered.clone();
@@ -1800,8 +1806,15 @@ unsafe extern "C" fn view_item_snapshot(
     expected: Str,
     out: Sink,
 ) -> i32 {
-    let Some((_, side, callback)) = snapshot_provider(raw, pos, face, state, incarnation, expected)
-    else {
+    let Some((_, side, callback)) = snapshot_provider(
+        raw,
+        pos,
+        face,
+        state,
+        incarnation,
+        expected,
+        crate::content::hopper_snapshots::Access::View,
+    ) else {
         return -1;
     };
     let mut result = SnapshotView {
@@ -1841,8 +1854,15 @@ unsafe extern "C" fn insert_item_snapshot(
     offered: Str,
     out: Sink,
 ) -> bool {
-    let Some((block, side, _)) = snapshot_provider(raw, pos, face, state, incarnation, expected)
-    else {
+    let Some((block, side, _)) = snapshot_provider(
+        raw,
+        pos,
+        face,
+        state,
+        incarnation,
+        expected,
+        crate::content::hopper_snapshots::Access::Insert(offered),
+    ) else {
         return false;
     };
     crate::content::item_insert_plan(block)
@@ -1864,8 +1884,15 @@ unsafe extern "C" fn extract_item_snapshot(
     if slot >= abi::MAX_CONTAINER_PAGE_SLOTS || count == 0 {
         return false;
     }
-    let Some((block, side, _)) = snapshot_provider(raw, pos, face, state, incarnation, expected)
-    else {
+    let Some((block, side, _)) = snapshot_provider(
+        raw,
+        pos,
+        face,
+        state,
+        incarnation,
+        expected,
+        crate::content::hopper_snapshots::Access::Extract(count),
+    ) else {
         return false;
     };
     crate::content::item_extract_plan(block).is_some_and(|callback| {
