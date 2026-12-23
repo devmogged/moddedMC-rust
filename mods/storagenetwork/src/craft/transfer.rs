@@ -109,7 +109,7 @@ fn fill(
         bytes,
         owner: uuid_key(grid.uuid),
     };
-    let mut entries = inventory::linked_list(&live(api, world), &net)?;
+    let mut entries = inventory::terminal_list(&live(api, world), &net)?;
     let mut paid_by_player = Vec::new();
     let mut extracted = false;
     for (cell, alternatives) in cells.into_iter().enumerate() {
