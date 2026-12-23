@@ -71,6 +71,9 @@ tick 9
 bot Builder input none
 cmd execute if block 8 151 1 create:red_seat unless entity @e[type=minecraft:item_display,x=8.5,y=151.0625,z=1.5,distance=..0.25,nbt={data:{"create:seat":{}}}]
 expect ^Test passed$
+# Reconnect the observing owner near its two pets, independently of the
+# second rider's look/dismount camera across the room.
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
 client disconnect
 restart
 live 120000
@@ -80,6 +83,10 @@ client wait_resource_pack
 client wait_chunks
 client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
 client look_at {"pos":[2.5,151.6,1.5]}
+cmd execute as @e[tag=seat_wolf,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=0.5,y=151.125,z=1.5,distance=..0.005,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+cmd execute as @e[tag=seat_cat,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=4.5,y=151.14583333581686,z=1.5,distance=..0.005,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"visible":true,"tamable_sitting":true}}
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d54","expected":{"visible":true,"tamable_sitting":true}}
 client entity_bounds {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"pos":[0.5,151.125,1.5]}}
