@@ -119,6 +119,14 @@ client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1027]}
 client-step 12 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_log",count:4,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether unless data block 1028 150 1027 Items[{Slot:7b}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}] if data block 1026 150 1029 Items[{id:"minecraft:lapis_lazuli",count:2}] run say STOCK_TOOLS_COLD_PICK
 expect STOCK_TOOLS_COLD_PICK$
+cmd clear TestClient minecraft:oak_log
+cmd give TestClient minecraft:cobblestone 2176
+cmd clear TestClient minecraft:cobblestone 0
+expect Found 2176 matching item
+cmd execute in minecraft:the_nether run data modify block 1028 150 1027 Items append value {Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}
+client-step 12 use {"ticks":1}
+cmd execute positioned 1026.5 150 1024.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] in minecraft:the_nether unless data block 1028 150 1027 Items[{Slot:7b}] run say STOCK_TOOLS_OVERFLOW
+expect STOCK_TOOLS_OVERFLOW$
 client assert_no_render_errors
 client disconnect
 stop

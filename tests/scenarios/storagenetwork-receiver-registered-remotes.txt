@@ -101,6 +101,13 @@ wait 0.5
 bot hotbar 0
 bot use 1025 150 1027 north
 await-cmd 8 \bREMOTE_TOOLS_COLD_PICKER$ && execute if data entity tester Inventory[{id:"minecraft:oak_log",count:4,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether unless data block 1028 150 1027 Items[{Slot:7b}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}] if data block 1026 150 1029 Items[{id:"minecraft:lapis_lazuli",count:2}] run say REMOTE_TOOLS_COLD_PICKER
+# The original Picker puts the exact paid remainder at the player when all main slots are occupied.
+cmd clear tester minecraft:oak_log
+cmd give tester minecraft:cobblestone 2176
+await-cmd 10 Found 2176 matching item && clear tester minecraft:cobblestone 0
+cmd execute in minecraft:the_nether run data modify block 1028 150 1027 Items append value {Slot:7b,id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}
+bot use 1025 150 1027 north
+await-cmd 12 \bREMOTE_TOOLS_OVERFLOW$ && execute positioned 1026.5 150 1024.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}}] unless data entity tester Inventory[{id:"minecraft:oak_log"}] in minecraft:the_nether unless data block 1028 150 1027 Items[{Slot:7b}] run say REMOTE_TOOLS_OVERFLOW
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
