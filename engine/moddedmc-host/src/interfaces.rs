@@ -194,6 +194,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::HELD_FACE_PATTERN, 1) => {
             ptr::from_ref(&crate::interaction::face_pattern::TABLE).cast()
         }
+        (abi::HELD_MAP_WAYPOINT, 1) => {
+            ptr::from_ref(&crate::interaction::map_waypoint::TABLE).cast()
+        }
         (abi::BLOCK_REPLACEMENT_SELECTION, 1) => {
             ptr::from_ref(&crate::interaction::BLOCK_REPLACEMENT_SELECTION).cast()
         }

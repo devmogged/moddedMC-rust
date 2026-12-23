@@ -1157,7 +1157,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
         return Some(result);
     }
     if context.with_item {
-        return Some(use_held_at_station(context));
+        return Some(use_held_at_station(context, content));
     }
     let world = context.world;
     let position = context.position;
@@ -1244,7 +1244,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
     }))
 }
 
-fn use_held_at_station(context: &UseBlock<'_>) -> BlockUseResult {
+fn use_held_at_station(context: &UseBlock<'_>, content: Content) -> BlockUseResult {
     let Some(bytes) = context.stack.read() else {
         return BlockUseResult::TryEmptyHand;
     };
@@ -1257,12 +1257,12 @@ fn use_held_at_station(context: &UseBlock<'_>) -> BlockUseResult {
     let Some(item) = crate::processing_recipes::item_id(&stack) else {
         return BlockUseResult::Pass;
     };
-    // The wrench uses the controls above, the map acts on shared map data,
-    // and a native schedule selects this station or pays its docked train.
-    if matches!(
-        item,
-        "create:wrench" | "minecraft:filled_map" | schedule::ID
-    ) {
+    // The map acts on its shared saved data, not on the Station's Depot.
+    if item == "minecraft:filled_map" {
+        return toggle_station_marker(context, content);
+    }
+    // The wrench uses the controls above; a schedule selects or pays the train.
+    if matches!(item, "create:wrench" | schedule::ID) {
         return BlockUseResult::Pass;
     }
     if !context.creative && context.player.is_none_or(|player| !player.may_build()) {
@@ -1280,6 +1280,27 @@ fn use_held_at_station(context: &UseBlock<'_>) -> BlockUseResult {
         return crate::door_control::open_station(context).unwrap_or(BlockUseResult::Fail);
     }
     BlockUseResult::Pass
+}
+
+fn toggle_station_marker(context: &UseBlock<'_>, content: Content) -> BlockUseResult {
+    let world = context.world;
+    let (Some(dimension), Some(stations), Ok(tracks), Ok(waypoint)) = (
+        world.dimension_id(),
+        read(world),
+        railway::read(&world),
+        moddedmc_api::interaction::require_held_map_waypoint(),
+    ) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(station) = stations.at(dimension, context.position) else {
+        return BlockUseResult::Fail;
+    };
+    if directed_edge(&tracks, world, content, &station.selection()).is_none()
+        || !waypoint.toggle(context, pos(station.target), "station", &station.name)
+    {
+        return BlockUseResult::Fail;
+    }
+    BlockUseResult::Success
 }
 
 /// StationBlock.useItemOn returns the Depot's original, not an installed

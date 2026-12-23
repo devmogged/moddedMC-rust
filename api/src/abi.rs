@@ -4073,6 +4073,16 @@ pub struct HeldFacePatternV1 {
     pub replace: unsafe extern "C" fn(EntityRef, StackRef, *const [FacePatternCell; 9]) -> bool,
 }
 
+pub const HELD_MAP_WAYPOINT: &str = "moddedmc:held_map_waypoint";
+
+/// Toggle one waypoint on the real filled map used at an owned block.
+#[repr(C)]
+pub struct HeldMapWaypointV1 {
+    pub size: usize,
+    /// Active player, hand, position to draw the marker, owner-local sprite key, and plain caption.
+    pub toggle: unsafe extern "C" fn(EntityRef, StackRef, Pos, Str, Str) -> bool,
+}
+
 pub const BLOCK_REPLACEMENT_SELECTION: &str = "moddedmc:block_replacement_selection";
 
 /// Select a held block's native placement state without performing placement.

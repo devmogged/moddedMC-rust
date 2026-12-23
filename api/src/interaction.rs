@@ -2069,6 +2069,35 @@ impl HeldFacePattern {
 }
 
 #[derive(Clone, Copy)]
+pub struct HeldMapWaypoint(&'static abi::HeldMapWaypointV1);
+
+pub fn require_held_map_waypoint() -> Result<HeldMapWaypoint, InterfaceUnavailable> {
+    // SAFETY: v1 publishes the complete typed waypoint table.
+    unsafe { crate::require_interface(abi::HELD_MAP_WAYPOINT, 1) }.map(HeldMapWaypoint)
+}
+
+impl HeldMapWaypoint {
+    /// Toggle the native map's shared marker keyed by the actual hit block.
+    /// Draw on the map at an independent anchor, with the mod's own sprite.
+    /// Never changes or consumes the map stack.
+    pub fn toggle(self, event: &UseBlock<'_>, anchor: Pos, sprite: &str, caption: &str) -> bool {
+        if !event.with_item || event.player.is_none() || event.sneaking {
+            return false;
+        }
+        // SAFETY: the UseBlock callback owns the borrowed hand and both text views remain valid.
+        unsafe {
+            (self.0.toggle)(
+                event.raw_player,
+                event.stack.raw,
+                anchor,
+                abi::Str::new(sprite.as_bytes()),
+                abi::Str::new(caption.as_bytes()),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct BlockReplacementSelection(&'static abi::BlockReplacementSelectionV1);
 
 pub struct SelectedBlockReplacement {
