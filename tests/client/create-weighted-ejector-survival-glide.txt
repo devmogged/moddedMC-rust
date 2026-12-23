@@ -1,0 +1,63 @@
+# A real Survival fall starts the Create Elytra glide without the jump key.
+seed 20261210
+area -7 98 -5 43 125 29
+gamerules deterministic
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd fill -6 100 -5 42 100 28 minecraft:stone
+cmd fill -6 101 -5 42 114 28 minecraft:air
+cmd setblock 0 101 -1 create:creative_motor[facing=south]
+cmd setblock 0 101 0 create:weighted_ejector[facing=east]
+cmd setblock 0 101 9 create:creative_motor[facing=south]
+cmd setblock 0 101 10 create:weighted_ejector[facing=east]
+cmd setblock 0 101 19 create:creative_motor[facing=south]
+cmd setblock 0 101 20 create:weighted_ejector[facing=east]
+tick 18
+cmd data merge block 0 101 0 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
+cmd data merge block 0 101 10 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
+cmd data merge block 0 101 20 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
+cmd setworldspawn 4 101 6
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 104.4 0.5 25 15
+client-step 16 wait_ticks {"ticks":16}
+cmd data get entity TestClient FallFlying
+expect entity data: 0b$
+cmd data get entity TestClient Rotation[1]
+expect entity data: 15\.0f$
+cmd execute if entity @a[name=TestClient,x=3,y=102,z=0,dx=12,dy=12,dz=1]
+expect ^Test passed\. Count: 1$
+
+# The actual crouch control suppresses its own bounce, even while equipped.
+cmd item replace entity TestClient armor.chest with minecraft:elytra
+cmd tp TestClient 0.5 104.4 10.5 25 15
+client-step 20 key_press {"mapping":"key.sneak","phase":"hold","ticks":20}
+cmd execute if entity @a[name=TestClient,x=0,y=101,z=10,dx=1,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient FallFlying
+expect entity data: 0b$
+cmd tp TestClient 3.5 101 17.5 25 15
+client-step 5 key_press {"mapping":"key.sneak","phase":"release"}
+
+cmd tp TestClient 0.5 104.4 20.5 25 15
+client-step 16 wait_ticks {"ticks":16}
+cmd data get entity TestClient FallFlying
+expect entity data: 1b$
+cmd data get entity TestClient Rotation[0]
+expect entity data: (270|-90)\.0f$
+cmd data get entity TestClient Rotation[1]
+expect entity data: -35\.0f$
+cmd execute if entity @a[name=TestClient,x=1,y=102,z=20,dx=13,dy=12,dz=1]
+expect ^Test passed\. Count: 1$
+cmd execute if items entity TestClient armor.chest minecraft:elytra
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate
+client-step 6 wait_ticks {"ticks":6}
+cmd data get entity TestClient FallFlying
+expect entity data: 0b$
+client assert_no_render_errors
+stop
