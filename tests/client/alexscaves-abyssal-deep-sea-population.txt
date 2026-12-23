@@ -37,10 +37,16 @@ cmd effect give TestClient minecraft:water_breathing 300 0 true
 cmd execute unless entity @e[type=alexscaves:sea_pig] if entity @a[name=TestClient,gamemode=survival]
 expect ^Test passed\. Count: 1$
 cmd gamerule minecraft:spawn_mobs true
-cmd tick rate 60
-live 45000
+live 95000
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+client wait_ticks {"ticks":100}
+freeze
 cmd gamerule minecraft:spawn_mobs false
-cmd tick rate 20
 cmd execute if entity @e[type=alexscaves:lanternfish]
 expect ^Test passed\. Count: [1-9][0-9]*$
 cmd execute if entity @e[type=alexscaves:sea_pig,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63]
