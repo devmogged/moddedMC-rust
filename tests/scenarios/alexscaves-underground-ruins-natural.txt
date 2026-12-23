@@ -1,0 +1,36 @@
+# Alex’s Caves 2.0.2 seed 12345. These rooms, markers, and containers
+# must come from terrain generation; no test command builds or seeds them.
+# Run with -Seed 12345.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 6800 -2240 6863 -2161
+cmd forceload add 2416 2272 2479 2335
+await-cmd 60 ^Test passed$ && execute if loaded 6824 -26 -2218 if loaded 2440 14 2294 if biome 6824 -26 -2218 alexscaves:magnetic_caves if biome 2440 14 2294 alexscaves:toxic_caves
+await-cmd 18 ^Test passed$ && execute if block 6824 -26 -2218 alexscaves:metal_barrel[facing=south,open=false] if block 6824 -25 -2218 minecraft:cave_air if block 6824 -27 -2218 alexscaves:scarlet_neodymium_pillar[facing=east] if data block 6824 -26 -2218 {LootTable:"alexscaves:chests/magnetic_ruins"} if data block 6824 -26 -2218 LootTableSeed unless data block 6824 -26 -2218 Items[0]
+await-cmd 18 ^Test passed$ && execute if block 2440 14 2294 alexscaves:rusty_barrel[facing=south,open=false] if block 2440 15 2294 minecraft:cave_air if block 2439 14 2294 minecraft:blast_furnace[facing=south] if data block 2439 14 2294 Items if data block 2440 14 2294 {LootTable:"alexscaves:chests/toxic_ruins"} if data block 2440 14 2294 LootTableSeed unless data block 2440 14 2294 Items[0]
+botstart ruinreader
+await 25 \[bot\] joined as ruinreader
+bot physics manual
+cmd gamemode survival ruinreader
+cmd tp ruinreader 6824.5 -26 -2216.45 180 15
+await 12 \[bot\] teleported
+bot use 6824 -26 -2218 south main 0.5 0.8 1
+await-cmd 10 ^Test passed$ && execute if data block 6824 -26 -2218 Items[0] unless data block 6824 -26 -2218 LootTable if data block 2440 14 2294 LootTable
+bot inventory-close
+cmd tp ruinreader 2440.5 14 2295.8 180 15
+await 12 \[bot\] teleported
+bot use 2440 14 2294 south main 0.5 0.8 1
+await-cmd 10 ^Test passed$ && execute if data block 2440 14 2294 Items[0] unless data block 2440 14 2294 LootTable if data block 2440 14 2298 LootTable
+bot inventory-close
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+await-cmd 60 ^Test passed$ && execute if loaded 6824 -26 -2218 if loaded 2440 14 2294
+await-cmd 10 ^Test passed$ && execute if data block 6824 -26 -2218 Items[0] unless data block 6824 -26 -2218 LootTable if data block 2440 14 2294 Items[0] unless data block 2440 14 2294 LootTable if data block 2440 14 2298 LootTable
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error
+stop
