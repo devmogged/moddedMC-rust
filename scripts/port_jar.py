@@ -229,6 +229,48 @@ def target_recipe(value, basin_bucket=None, *, inline_bucket=1000):
     return value
 
 
+def target_loot(value):
+    """Adapt released legacy enchantment selections without changing modern loot."""
+    def modifier(function):
+        if (not isinstance(function, dict)
+                or function.get("type", function.get("function"))
+                not in ("minecraft:enchant_randomly", "enchant_randomly")
+                or "enchantments" not in function):
+            return function
+        choices = function["enchantments"]
+        if (function.keys() - {"function", "type", "conditions", "enchantments"}
+                or not isinstance(choices, list) or len(choices) > 256
+                or not all(isinstance(id, str) and len(id) <= 256
+                           and re.fullmatch(r"(?:[a-z0-9_.-]+:)?[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*", id)
+                           for id in choices)):
+            raise ValueError("review legacy random enchantment selection")
+        result = {key: member for key, member in function.items() if key != "enchantments"}
+        if choices:
+            # The old nonempty list is authored directly. It skips the
+            # compatibility selection used by the old empty/all variant.
+            result.update(options=choices, only_compatible=False)
+        return result
+
+    def walk(node, depth=0):
+        if not isinstance(node, dict):
+            return node
+        if depth > 64:
+            raise ValueError("review oversized loot-table nesting")
+        result = dict(node)
+        for group in ("functions", "modifier"):
+            if group in node:
+                value = node[group]
+                result[group] = list(map(modifier, value)) if isinstance(value, list) else modifier(value)
+        for group in ("pools", "entries", "children"):
+            if isinstance(node.get(group), list):
+                result[group] = [walk(child, depth + 1) for child in node[group]]
+        if node.get("type") in ("minecraft:loot_table", "loot_table") and isinstance(node.get("value"), dict):
+            result["value"] = walk(node["value"], depth + 1)
+        return result
+
+    return walk(value)
+
+
 def category(name):
     if name.startswith("data/") and name.endswith(".json"):
         return "data"
@@ -287,7 +329,7 @@ class Release:
                         self.issues[name] = "conflicting plural and singular resources"
                         digest = hashlib.sha256((previous + digest).encode()).hexdigest()
                     kind_path = name.split("/")[1:3]
-                    if normalize and (kind_path[0] in ("recipe", "advancement")
+                    if normalize and (kind_path[0] in ("recipe", "advancement", "loot_table")
                                       or kind_path in (["tags", "item"], ["tags", "block"])):
                         try:
                             if kind_path[0] == "advancement":
@@ -300,6 +342,8 @@ class Release:
                                     target = value
                             elif kind_path[0] == "recipe":
                                 target = target_recipe(value, basin_bucket, inline_bucket=self.inline_bucket)
+                            elif kind_path[0] == "loot_table":
+                                target = target_loot(value)
                             else:
                                 target = target_tag(value)
                         except ValueError as error:
