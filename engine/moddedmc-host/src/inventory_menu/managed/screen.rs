@@ -85,7 +85,7 @@ fn read_only_slots(state: &State, slots: u64) -> bool {
         .iter()
         .enumerate()
         .filter(|(_, access)| !access.take && !access.insert)
-        .fold(0_u64, |mask, (index, _)| mask | (1_u64 << index));
+        .fold(0u64, |mask, (index, _)| mask | (1u64 << index));
     slots & !mask == 0
 }
 
