@@ -19,10 +19,12 @@ cmd gamemode survival tester
 cmd setblock 2450 100 2451 minecraft:stone
 cmd tp tester 2450.5 101 2451.5 180 0
 await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+cmd setblock 2448 101 2447 minecraft:sculk_sensor
 bot input sprint
 wait 1.8
 reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=false}]
+await-cmd 6 following block data: 0$ && data get block 2448 101 2447 last_vibration_frequency
 bot input none
 bot look-at 2450.5 102.5 2449.5
 bot use-item main
@@ -34,6 +36,7 @@ reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
 bot input sprint
 await 8 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"pitch":0\.7937[0-9]*.*"loop":true
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=true}]
+await-cmd 7 following block data: 15$ && data get block 2448 101 2447 last_vibration_frequency
 bot input none
 await-all 8 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"stop":true && \[bot\] entity audio:.*"key":"create:whistle_train_manual_low_end".*"volume":1\.0,.*"pitch":0\.7937[0-9]*.*"loop":false
 wait 2.5
@@ -49,6 +52,7 @@ start
 botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=true}]
+await-cmd 7 following block data: 15$ && data get block 2448 101 2447 last_vibration_frequency
 wait 1.8
 reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
 reject-log (?i)panicked|trapped|failed to save|\[bot\] error:

@@ -250,7 +250,13 @@ impl Driver {
         })
     }
 
-    fn update_horn(&mut self, world: World<'_>, train: &Train, keys: i32) {
+    fn update_horn(
+        &mut self,
+        world: World<'_>,
+        train: &Train,
+        head: Option<&CarriageDisplays>,
+        keys: i32,
+    ) {
         let manual = self.remote.is_none() && keys & PLAYER_INPUT_SPRINT != 0;
         if !manual && !self.remote.is_some_and(|remote| remote.input.horn) {
             if self
@@ -258,7 +264,7 @@ impl Driver {
                 .as_ref()
                 .is_some_and(|horn| horn.pulse_at.is_some())
             {
-                self.honk_pulse(world, false);
+                self.honk_pulse(world, head, false);
             }
             self.stop_horn(world);
             return;
@@ -292,7 +298,7 @@ impl Driver {
         }) {
             if horn.pulse_at.is_some_and(|next| time >= next) {
                 horn.pulse_at = Some(time.saturating_add(5));
-                self.honk_pulse(world, false);
+                self.honk_pulse(world, head, false);
             }
             return;
         }
@@ -329,12 +335,12 @@ impl Driver {
                     20,
                     false,
                 );
-                self.honk_pulse(world, true);
+                self.honk_pulse(world, head, true);
             }
         }
     }
 
-    fn honk_pulse(&self, world: World<'_>, award: bool) {
+    fn honk_pulse(&self, world: World<'_>, head: Option<&CarriageDisplays>, award: bool) {
         let (Some(actor), Some(entities), Some(input)) = (self.player, ENTITIES.get(), INPUT.get())
         else {
             return;
@@ -347,7 +353,16 @@ impl Driver {
                 return;
             };
             if player.vehicle() == Some(self.seat) {
-                world.emit_game_event("minecraft:resonate_15", view.position, Some(self.seat));
+                // HonkPacket.Serverbound uses the first carriage as emitter, but the
+                // listener position is always the actual driver's location.
+                let source = head
+                    .and_then(CarriageDisplays::event_source)
+                    .unwrap_or(actor);
+                if !world.emit_game_event("minecraft:resonate_15", view.position, Some(source))
+                    && source != actor
+                {
+                    world.emit_game_event("minecraft:resonate_15", view.position, Some(actor));
+                }
                 if award {
                     input.award_advancement(player, "create:train_whistle", "0");
                 }
@@ -1524,7 +1539,8 @@ impl TrainRuntime {
                     dirty.push(*id);
                 }
                 if let Some(keys) = keys {
-                    driver.update_horn(world, train, keys);
+                    let head = self.shown.get(id).and_then(|shown| shown.first());
+                    driver.update_horn(world, train, head, keys);
                     if driver.remote.is_none()
                         && let Some(instruments) = &mut driver.instruments
                         && instruments.apply(train)

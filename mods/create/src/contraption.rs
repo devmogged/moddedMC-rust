@@ -2437,6 +2437,10 @@ impl ShapedBlockDisplay {
 }
 
 impl ContraptionDisplays {
+    pub(crate) fn event_source(&self) -> Option<i32> {
+        self.blocks.iter().copied().find(|&id| id > 0)
+    }
+
     pub(crate) fn set_carriage(&mut self, axis: u8, angle: f32, scheduled: bool) {
         self.carriage_flywheel = Some((axis, angle));
         self.has_schedule = scheduled;
