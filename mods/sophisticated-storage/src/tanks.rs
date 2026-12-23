@@ -1314,20 +1314,27 @@ pub(crate) fn move_bank_column(
     }
     let mut bank = Tank::read_bank(data)?;
     let (column_fluid, in_column, _) = column.total()?;
-    let (fluid, requested) = if dispense {
-        (bank.fluid.clone(), bank.amount.min(BUCKET))
+    let capacity = bank.capacity(1);
+    let (fluid, components, requested) = if dispense {
+        (
+            bank.fluid.clone(),
+            bank.components.clone(),
+            bank.amount.min(BUCKET),
+        )
     } else {
         let fluid = column_fluid.to_owned();
-        let accepted = bank.exchange(&fluid, in_column.min(BUCKET), true);
-        (fluid, accepted)
+        let components = column.components()?.clone();
+        let accepted =
+            bank.exchange_resource(&fluid, &components, in_column.min(BUCKET), true, capacity);
+        (fluid, components, accepted)
     };
     if requested == 0 {
         return None;
     }
-    let (moved, edits) = column.exchange(&fluid, requested, dispense)?;
+    let (moved, edits) = column.exchange_resource(&fluid, &components, requested, dispense)?;
     if moved == 0
         || if dispense {
-            bank.exchange(&fluid, moved, false) != moved
+            bank.exchange_resource(&fluid, &components, moved, false, capacity) != moved
         } else {
             moved != requested
         }
@@ -2084,8 +2091,12 @@ fn transfer_to_targets(
     if insert && port == Some(storage_io::OUTPUT) || !insert && port == Some(storage_io::INPUT) {
         return None;
     }
-    let (moved, changes) =
-        plan_transfer_to_columns(targets(world, pos, saved), fluid, amount, insert);
+    let (moved, changes) = plan_transfer_to_columns(
+        targets(world, pos, saved),
+        (fluid, &Compound::new()),
+        amount,
+        insert,
+    );
     if moved == 0 || simulate {
         return Some(moved);
     }
@@ -2101,7 +2112,7 @@ fn transfer_to_targets(
 
 fn plan_transfer_to_columns(
     mut tanks: Vec<columns::Column>,
-    fluid: &str,
+    (fluid, components): (&str, &Compound),
     amount: u32,
     insert: bool,
 ) -> (u32, Vec<columns::Change>) {
@@ -2121,7 +2132,9 @@ fn plan_transfer_to_columns(
         if changes.len() + column.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS {
             break;
         }
-        let Some((accepted, edits)) = column.exchange(fluid, amount - moved, insert) else {
+        let Some((accepted, edits)) =
+            column.exchange_resource(fluid, components, amount - moved, insert)
+        else {
             continue;
         };
         if accepted == 0 {
