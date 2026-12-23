@@ -60,7 +60,12 @@ start
 botstart tester
 await 18 \[bot\] joined as tester
 await-cmd 8 ^Test passed$ && execute if block 375 100 381 minecraft:air if block 378 100 381 minecraft:air if data block 379 100 383 Items[{Slot:2b,count:2,components:{"minecraft:custom_data":{RailPrintStock:2}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0}
+# In the opposite control, a stocked detector rail must also stay unspent without the shell.
+cmd item replace block 379 100 383 container.2 with minecraft:air
 cmd item replace block 379 100 383 container.4 with minecraft:detector_rail[minecraft:custom_data={RailPrintStock:4}] 2
+wait 3
+await-cmd 8 \bcannon_missing_shell_preserves_exact_rail$ && execute if block 375 100 381 minecraft:air if block 378 100 381 minecraft:air unless data block 379 100 383 Items[{Slot:2b}] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:powered_rail",count:2,components:{"minecraft:custom_data":{RailPrintStock:3}}}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:detector_rail",count:2,components:{"minecraft:custom_data":{RailPrintStock:4}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b} run say cannon_missing_shell_preserves_exact_rail
+cmd item replace block 379 100 383 container.2 with create:cart_assembler[minecraft:custom_data={RailPrintStock:2}] 2
 await-cmd 24 \binstalled_detector_rail$ && execute if block 375 100 381 create:cart_assembler[rail_type=detector_rail,shape=east_west,backwards=true,powered=false,waterlogged=false] run say installed_detector_rail
 await-cmd 24 \bpaid_following_brick$ && execute if block 378 100 381 minecraft:stone_bricks if data block 379 100 383 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{RailPrintStock:1}}}] run say paid_following_brick
 await-cmd 8 \bone_paid_marked_shell$ && execute if data block 379 100 383 Items[{Slot:2b,id:"create:cart_assembler",count:1,components:{"minecraft:custom_data":{RailPrintStock:2}}}] run say one_paid_marked_shell
