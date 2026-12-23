@@ -5686,6 +5686,17 @@ pub struct CraftingV1 {
     /// owner's saved archive. Normal recipes and previews never publish a plan.
     pub register_paid_recipe:
         unsafe extern "C" fn(Reg, Str, Str, u64, CraftingMatchFn, PaidCraftingPlanFn) -> i32,
+    /// Opt a packaged shaped recipe into a paid override for a physically present anchor.
+    /// The host matches its real shape and required output before the preview is called.
+    pub register_matched_paid_recipe: unsafe extern "C" fn(
+        Reg,
+        Str,
+        Str,
+        Str,
+        u64,
+        MatchedPaidCraftingPreviewFn,
+        PaidCraftingPlanFn,
+    ) -> i32,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.
@@ -5708,6 +5719,23 @@ pub struct PaidCraftingRequest {
 /// the complete archive postimage at the designated key. It performs no writes.
 pub type PaidCraftingPlanFn = unsafe extern "C" fn(*const PaidCraftingRequest, Sink) -> bool;
 pub const PAID_CRAFTING_ARCHIVE_KEY: u64 = 128;
+
+/// Leave this match to the usual ordinary finisher.
+pub const MATCHED_CRAFT_ORDINARY: i32 = 0;
+/// The physical anchor is not eligible for any result.
+pub const MATCHED_CRAFT_REJECTED: i32 = 1;
+/// Publish the supplied result only as a native paid preview.
+pub const MATCHED_CRAFT_PAID: i32 = 2;
+
+/// Same exact ordinary match input and result sink as `CraftingFinishFn`, with
+/// one of the three `MATCHED_CRAFT_*` dispositions instead of a boolean.
+pub type MatchedPaidCraftingPreviewFn = unsafe extern "C" fn(
+    recipe: Str,
+    grid: *const Str,
+    count: usize,
+    result: Str,
+    out: Sink,
+) -> i32;
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
 pub type AnvilCommitFn = unsafe extern "C" fn(*mut c_void, Str, i32, u8, u8) -> bool;

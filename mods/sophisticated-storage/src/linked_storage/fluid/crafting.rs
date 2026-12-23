@@ -1,7 +1,10 @@
 //! Paid Tank enrollment through the genuine Survival crafting result.
 //! Preview cannot publish a marker or move the portable body's contents.
 use super::*;
-use moddedmc_api::crafting::{Finished, PaidCraftingResult};
+use moddedmc_api::crafting::{
+    self, Finish, Finished, MatchedPaidCraftingRoute, MatchedPaidPreview, PaidCrafting,
+    PaidCraftingResult,
+};
 
 struct Carrier {
     profile: &'static str,
@@ -203,4 +206,129 @@ fn unplaced(height: u8) -> Endpoint {
         partner: None,
         height,
     }
+}
+
+// These are the actual packaged shaped Tank recipes. Netherite is shapeless
+// in this release and must not be silently matched through this native hook.
+const TIER_ROUTES: &[(&str, &str, &str)] = &[
+    (
+        "sophisticatedstorage:copper_tank",
+        "sophisticatedstorage:tank",
+        "sophisticatedstorage:copper_tank",
+    ),
+    (
+        "sophisticatedstorage:iron_tank",
+        "sophisticatedstorage:tank",
+        "sophisticatedstorage:iron_tank",
+    ),
+    (
+        "sophisticatedstorage:iron_tank_from_copper_tank",
+        "sophisticatedstorage:copper_tank",
+        "sophisticatedstorage:iron_tank",
+    ),
+    (
+        "sophisticatedstorage:gold_tank",
+        "sophisticatedstorage:iron_tank",
+        "sophisticatedstorage:gold_tank",
+    ),
+    (
+        "sophisticatedstorage:diamond_tank",
+        "sophisticatedstorage:gold_tank",
+        "sophisticatedstorage:diamond_tank",
+    ),
+];
+
+pub(in crate::linked_storage) fn register_tiers(
+    registry: &mut Registry<'_>,
+    archive: Key,
+) -> Result<(), RegistrationError> {
+    let Ok(sdk) = crafting::require() else {
+        return Ok(());
+    };
+    if sdk.require_matched_paid_recipe().is_err() {
+        return Ok(());
+    }
+    let routes = TIER_ROUTES
+        .iter()
+        .map(|&(recipe, anchor, result)| MatchedPaidCraftingRoute {
+            recipe,
+            anchor,
+            result,
+            archive,
+        })
+        .collect::<Vec<_>>();
+    sdk.register_matched_paid_recipes(registry, &routes, tier_preview, tier_take)
+}
+
+fn tier_input(recipe: &str, grid: &[&[u8]]) -> Option<(Compound, &'static str)> {
+    let &(_, expected, target) = TIER_ROUTES.iter().find(|row| row.0 == recipe)?;
+    let mut anchors = grid.iter().filter_map(|raw| {
+        let stack = decode_stack(raw)?;
+        (filters::item_id(&stack)? == expected).then_some(stack)
+    });
+    let anchor = anchors.next()?;
+    anchors.next().is_none().then_some((anchor, target))
+}
+
+fn upgraded_shell(
+    mut carrier: Carrier,
+    item: &Compound,
+    target: &str,
+    marker: Mark,
+) -> Option<Finished> {
+    let mut output = item.clone();
+    output.insert("id".into(), Value::String(target.into()));
+    match &mut carrier.body {
+        Body::Single(shell) => tanks::retier_linked_shell(shell, carrier.profile, target)?,
+        Body::Column(shells) => {
+            for shell in shells {
+                tanks::retier_linked_shell(shell, carrier.profile, target)?;
+            }
+        }
+    }
+    carrier.body.marker_only()?;
+    Some(Finished {
+        result: carrier.new_shell(&output, marker)?,
+        remainders: Vec::new(),
+    })
+}
+
+fn tier_preview(recipe: &Finish<'_>) -> MatchedPaidPreview {
+    let Some((item, target)) = tier_input(recipe.recipe, &recipe.grid) else {
+        return MatchedPaidPreview::Rejected;
+    };
+    let Some(carrier) = Carrier::read(&item) else {
+        // Old plain finishers still own ordinary unlinked and stacked inputs.
+        return MatchedPaidPreview::Ordinary;
+    };
+    let Some(marker) = carrier.linked else {
+        return MatchedPaidPreview::Ordinary;
+    };
+    if marker.group != marker.member || held_member(&item).is_none() {
+        return MatchedPaidPreview::Rejected;
+    }
+    upgraded_shell(carrier, &item, target, marker)
+        .map_or(MatchedPaidPreview::Rejected, MatchedPaidPreview::Paid)
+}
+
+fn tier_take(recipe: &PaidCrafting<'_>) -> Option<PaidCraftingResult> {
+    let (item, target) = tier_input(recipe.recipe, &recipe.grid)?;
+    let mut archive = FluidArchive::decode(recipe.archive?)?;
+    let marker = authorized_carrier(&archive, &item)?;
+    if marker.group != marker.member {
+        return None;
+    }
+    let carrier = Carrier::read(&item)?;
+    let bank = archive.banks.get_mut(&marker.group)?;
+    bank.data = tanks::retier_linked_bank(
+        bank.profile,
+        &bank.data,
+        target,
+        usize::from(carrier.body.height()?),
+    )?;
+    bank.profile = tanks::link_profile(target)?;
+    Some(PaidCraftingResult {
+        finished: upgraded_shell(carrier, &item, target, marker)?,
+        archive: archive.encode()?,
+    })
 }

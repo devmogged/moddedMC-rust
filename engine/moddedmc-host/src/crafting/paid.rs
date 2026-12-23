@@ -9,18 +9,39 @@ use std::{
 use moddedmc_api::abi::{self, Str};
 use pumpkin_data::{item::Item, item_stack::ItemStack};
 use pumpkin_inventory::crafting::{
-    crafting_screen_handler::{RecipeResult, native_paid_preview_allowed},
+    crafting_screen_handler::{
+        MatchedPaidCraft, RecipeResult, native_paid_preview_allowed,
+        set_matched_paid_crafting_finisher,
+    },
     recipes::RecipeInputInventory,
 };
 
 use super::{CraftResultSink, encode_grid_stack};
 use crate::player_transactions::paid_crafting;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
+enum Preview {
+    Native(abi::CraftingMatchFn),
+    Matched {
+        result: Arc<str>,
+        finish: abi::MatchedPaidCraftingPreviewFn,
+    },
+}
+
+impl Preview {
+    fn result_id(&self) -> Option<&str> {
+        match self {
+            Self::Native(_) => None,
+            Self::Matched { result, .. } => Some(result),
+        }
+    }
+}
+
+#[derive(Clone)]
 struct Route {
     owner: &'static str,
     archive: u64,
-    preview: abi::CraftingMatchFn,
+    preview: Preview,
     take: abi::PaidCraftingPlanFn,
 }
 
@@ -28,7 +49,7 @@ pub struct PaidRegistration {
     recipe: String,
     anchor: String,
     archive: u64,
-    preview: abi::CraftingMatchFn,
+    preview: Preview,
     take: abi::PaidCraftingPlanFn,
 }
 
@@ -43,6 +64,56 @@ pub(super) unsafe extern "C" fn register(
     preview: abi::CraftingMatchFn,
     take: abi::PaidCraftingPlanFn,
 ) -> i32 {
+    // SAFETY: exactly the register callback owns the staging handle.
+    let staging = unsafe { crate::native::staging(reg) };
+    stage(
+        staging,
+        recipe,
+        anchor,
+        archive,
+        Preview::Native(preview),
+        take,
+    )
+}
+
+pub(super) unsafe extern "C" fn register_matched(
+    reg: abi::Reg,
+    recipe: Str,
+    anchor: Str,
+    result: Str,
+    archive: u64,
+    finish: abi::MatchedPaidCraftingPreviewFn,
+    take: abi::PaidCraftingPlanFn,
+) -> i32 {
+    if result.len == 0 || result.len > 256 || result.ptr.is_null() {
+        return abi::code::INVALID_DEFINITION;
+    }
+    // SAFETY: this register callback owns the staging and the bounded result ID.
+    let (staging, result) = unsafe { (crate::native::staging(reg), result.str()) };
+    if !crate::valid_resource_id(result) || !crate::content::staged_item(staging, result) {
+        return abi::code::INVALID_DEFINITION;
+    }
+    stage(
+        staging,
+        recipe,
+        anchor,
+        archive,
+        Preview::Matched {
+            result: result.into(),
+            finish,
+        },
+        take,
+    )
+}
+
+fn stage(
+    staging: &mut crate::Staging<'_>,
+    recipe: Str,
+    anchor: Str,
+    archive: u64,
+    preview: Preview,
+    take: abi::PaidCraftingPlanFn,
+) -> i32 {
     if recipe.len == 0
         || recipe.len > 256
         || recipe.ptr.is_null()
@@ -52,10 +123,9 @@ pub(super) unsafe extern "C" fn register(
     {
         return abi::code::INVALID_DEFINITION;
     }
-    // SAFETY: registration owns the staging handle and both bounded names.
-    let (staging, recipe, anchor) = unsafe {
+    // SAFETY: the active registration owns both bounded names.
+    let (recipe, anchor) = unsafe {
         (
-            crate::native::staging(reg),
             std::str::from_utf8(recipe.bytes()),
             std::str::from_utf8(anchor.bytes()),
         )
@@ -76,20 +146,33 @@ pub(super) unsafe extern "C" fn register(
     {
         return abi::code::INVALID_DEFINITION;
     }
+    if preview.result_id().is_some()
+        && !staging
+            .package
+            .is_some_and(|package| super::has_packaged_recipe(package, recipe))
+    {
+        return abi::code::INVALID_DEFINITION;
+    }
     if super::regular_serializer_registered(recipe)
         || staging
             .native_crafting
             .iter()
             .any(|entry| entry.serializer == recipe)
-        || staging
-            .paid_crafting
-            .iter()
-            .any(|entry| entry.recipe == recipe && entry.anchor == anchor)
+        || staging.paid_crafting.iter().any(|entry| {
+            entry.recipe == recipe
+                && (entry.anchor == anchor
+                    || entry.preview.result_id().is_some() != preview.result_id().is_some())
+        })
         || ROUTES
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .get(recipe)
-            .is_some_and(|anchors| anchors.contains_key(anchor))
+            .is_some_and(|anchors| {
+                anchors.contains_key(anchor)
+                    || anchors.values().any(|route| {
+                        route.preview.result_id().is_some() != preview.result_id().is_some()
+                    })
+            })
     {
         return abi::code::DUPLICATE_ID;
     }
@@ -108,6 +191,7 @@ pub fn register_paid_recipes(owner: &'static str, registrations: Vec<PaidRegistr
         return;
     }
     super::install_native_matcher();
+    let _ = set_matched_paid_crafting_finisher(preview_matched);
     let _ = pumpkin_core::entity::player::install_paid_crafting_take_hook(take_result);
     let mut routes = ROUTES.write().unwrap_or_else(PoisonError::into_inner);
     for PaidRegistration {
@@ -134,6 +218,18 @@ pub(super) fn recipe_registered(recipe: &str) -> bool {
     ROUTES
         .read()
         .unwrap_or_else(PoisonError::into_inner)
+        .get(recipe)
+        .is_some_and(|anchors| {
+            anchors
+                .values()
+                .any(|route| route.preview.result_id().is_none())
+        })
+}
+
+fn any_recipe_registered(recipe: &str) -> bool {
+    ROUTES
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
         .contains_key(recipe)
 }
 
@@ -144,7 +240,7 @@ fn route(recipe: &str, grid: &[ItemStack]) -> Option<Route> {
         let item = Item::from_registry_key(id)?;
         grid.iter()
             .any(|stack| !stack.is_empty() && stack.item == item)
-            .then_some(*route)
+            .then(|| route.clone())
     });
     let selected = eligible.next()?;
     eligible.next().is_none().then_some(selected)
@@ -154,16 +250,16 @@ pub(super) fn preview(recipe: &str, input: &dyn RecipeInputInventory) -> Option<
     if !native_paid_preview_allowed(input) {
         return None;
     }
-    let grid: Vec<_> = (0..input.size())
-        .map(|slot| input.get_stack(slot))
-        .collect();
-    let route = route(recipe, &grid)?;
+    let grid = grid_image(input);
+    let Preview::Native(preview) = route(recipe, &grid)?.preview else {
+        return None;
+    };
     let saved: Vec<_> = grid.iter().map(encode_grid_stack).collect::<Option<_>>()?;
     let views: Vec<_> = saved.iter().map(|bytes| Str::new(bytes)).collect();
     let mut out = CraftResultSink::new(grid.len());
     // SAFETY: the exact server grid bytes and result collector are borrowed until return.
     unsafe {
-        (route.preview)(
+        preview(
             recipe.into(),
             recipe.into(),
             input.get_width().try_into().ok()?,
@@ -174,6 +270,84 @@ pub(super) fn preview(recipe: &str, input: &dyn RecipeInputInventory) -> Option<
     }
     .then_some(())?;
     Some(out.finish(true)?.into_paid_preview())
+}
+
+fn grid_image(input: &dyn RecipeInputInventory) -> Vec<ItemStack> {
+    (0..input.size())
+        .map(|slot| input.get_stack(slot))
+        .collect()
+}
+
+fn expected_result(item: &ItemStack, result: &str) -> bool {
+    !item.is_empty() && item.item_count == 1 && item.item.identifier().as_ref() == result
+}
+
+fn preview_matched(
+    recipe: &str,
+    input: &dyn RecipeInputInventory,
+    result: &mut RecipeResult,
+) -> MatchedPaidCraft {
+    if !any_recipe_registered(recipe) || !native_paid_preview_allowed(input) {
+        return MatchedPaidCraft::Ordinary;
+    }
+    let grid = grid_image(input);
+    let Some(Route {
+        preview: Preview::Matched {
+            result: expected,
+            finish,
+        },
+        ..
+    }) = route(recipe, &grid)
+    else {
+        return MatchedPaidCraft::Ordinary;
+    };
+    let ordinary = result.to_item_stack();
+    if !expected_result(&ordinary, &expected) {
+        return MatchedPaidCraft::Ordinary;
+    }
+    let (Some(saved), Some(native)) = (
+        grid.iter()
+            .map(encode_grid_stack)
+            .collect::<Option<Vec<_>>>(),
+        encode_grid_stack(&ordinary),
+    ) else {
+        return MatchedPaidCraft::Rejected;
+    };
+    let views: Vec<_> = saved.iter().map(|bytes| Str::new(bytes)).collect();
+    let mut out = CraftResultSink::new(grid.len());
+    // SAFETY: this callback receives only exact borrowed native matches and a bounded sink.
+    match unsafe {
+        finish(
+            recipe.into(),
+            views.as_ptr(),
+            views.len(),
+            Str::new(&native),
+            out.sink(),
+        )
+    } {
+        abi::MATCHED_CRAFT_ORDINARY => MatchedPaidCraft::Ordinary,
+        abi::MATCHED_CRAFT_PAID => {
+            if grid
+                .iter()
+                .any(|stack| stack.crafting_remainder_or_else(|| None).is_some())
+                || result
+                    .remaining_items
+                    .as_ref()
+                    .is_some_and(|items| items.iter().any(Option::is_some))
+            {
+                return MatchedPaidCraft::Rejected;
+            }
+            let Some(finished) = out
+                .finish(true)
+                .filter(|made| expected_result(&made.to_item_stack(), &expected))
+            else {
+                return MatchedPaidCraft::Rejected;
+            };
+            *result = finished;
+            MatchedPaidCraft::Paid
+        }
+        _ => MatchedPaidCraft::Rejected,
+    }
 }
 
 use pumpkin_core::entity::player::Player;
@@ -187,11 +361,38 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 fn native_menu(screen: &dyn ScreenHandler) -> Option<(String, Arc<dyn RecipeInputInventory>)> {
     let screen = screen.as_any();
     if let Some(menu) = screen.downcast_ref::<super::CraftingTableScreenHandler>() {
-        Some((menu.selected_recipe_id()?, menu.crafting_payment_input()?))
+        let input = menu.crafting_payment_input()?;
+        Some((menu.selected_recipe_id()?, input))
     } else {
         let menu = screen.downcast_ref::<super::PlayerScreenHandler>()?;
-        Some((menu.selected_recipe_id()?, menu.crafting_payment_input()?))
+        let input = menu.crafting_payment_input()?;
+        Some((menu.selected_recipe_id()?, input))
     }
+}
+
+struct Claim {
+    recipe: String,
+    input: Arc<dyn RecipeInputInventory>,
+    before: Vec<ItemStack>,
+}
+
+fn visible_claim(menu: &dyn ScreenHandler, action: &SlotActionType, button: i32) -> Option<Claim> {
+    if matches!((action, button), (SlotActionType::Pickup, 1))
+        && pumpkin_inventory::crafting::crafting_screen_handler::recipe_result_cycling_enabled()
+        && menu.get_behaviour().cursor_stack.lock().ok()?.is_empty()
+    {
+        return None;
+    }
+    let (recipe, input) = native_menu(menu)?;
+    if !any_recipe_registered(&recipe) {
+        return None;
+    }
+    let before = grid_image(input.as_ref());
+    Some(Claim {
+        recipe,
+        input,
+        before,
+    })
 }
 
 fn take_result(
@@ -202,16 +403,15 @@ fn take_result(
     action: &SlotActionType,
     button: i32,
 ) -> bool {
-    let found = screen.lock().ok().and_then(|menu| {
-        if matches!((action, button), (SlotActionType::Pickup, 1))
-            && pumpkin_inventory::crafting::crafting_screen_handler::recipe_result_cycling_enabled()
-            && menu.get_behaviour().cursor_stack.lock().ok()?.is_empty()
-        {
-            return None;
-        }
-        native_menu(&*menu)
-    });
-    let Some((recipe, input)) = found.filter(|(recipe, _)| recipe_registered(recipe)) else {
+    let Some(Claim {
+        recipe,
+        input,
+        before,
+    }) = screen
+        .lock()
+        .ok()
+        .and_then(|menu| visible_claim(&*menu, action, button))
+    else {
         return false;
     };
     let Some(server) = player.world().server.upgrade() else {
@@ -261,22 +461,15 @@ fn take_result(
                         expected,
                         shift,
                         plan: |current: &[ItemStack], archive: Option<&[u8]>| {
-                            let next = route(&recipe, current)?;
-                            if next.owner != selected.owner || next.archive != selected.archive {
-                                return None;
-                            }
-                            let step = plan_take(
+                            plan_claimed_step(
                                 player,
                                 &recipe,
-                                grid.width,
-                                grid.height,
+                                (grid.width, grid.height),
+                                &selected,
+                                &before,
                                 current,
                                 archive,
-                                next.take,
-                            )?;
-                            player
-                                .can_take_recipe_result(current, &step.output)
-                                .then_some(step)
+                            )
                         },
                     },
                 )
@@ -300,6 +493,45 @@ fn take_result(
         live.sync_state();
     }
     true
+}
+
+fn plan_claimed_step(
+    player: &Player,
+    recipe: &str,
+    dimensions: (u8, u8),
+    selected: &Route,
+    before: &[ItemStack],
+    current: &[ItemStack],
+    archive: Option<&[u8]>,
+) -> Option<paid_crafting::Step> {
+    let next = route(recipe, current)?;
+    let result = selected.preview.result_id();
+    if next.owner != selected.owner
+        || next.archive != selected.archive
+        || next.preview.result_id() != result
+        || result.is_some() && !same_grid(current, before)
+    {
+        return None;
+    }
+    let step = plan_take(
+        player,
+        recipe,
+        dimensions.0,
+        dimensions.1,
+        current,
+        archive,
+        next.take,
+    )?;
+    (result.is_none_or(|id| expected_result(&step.output, id))
+        && player.can_take_recipe_result(current, &step.output))
+    .then_some(step)
+}
+
+fn same_grid(a: &[ItemStack], b: &[ItemStack]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(left, right)| crate::player_transactions::same(left, right))
 }
 
 struct PaidResult {

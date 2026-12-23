@@ -937,7 +937,7 @@ pub(crate) fn validate_group_data(id: &str, data: &[Compound]) -> bool {
 /// destination tier's upgrade slots, just like a carried column.
 pub(crate) fn retier_portable(data: &Compound, target: &str) -> Option<Compound> {
     let mut tank = Tank::read(&fastnbt::to_bytes(data).ok()?)?;
-    if columns::grouped(&tank.data) {
+    if columns::grouped(&tank.data) || linked_marker_shell(&tank.data) {
         return None;
     }
     tank.retier(tier(target)?)?;
@@ -1676,6 +1676,46 @@ pub(crate) struct LinkedTier {
     pub(crate) data: Vec<u8>,
 }
 
+/// Retier only the canonical linked Tank contents, independent of placement.
+pub(crate) fn retier_linked_bank(
+    profile: &str,
+    canonical: &[u8],
+    target: &str,
+    height: usize,
+) -> Option<Vec<u8>> {
+    let mut tank = Tank::read_bank(canonical)?;
+    if tank.tier.id != profile
+        || tank.bank_height.unwrap_or(1) != height
+        || columns::grouped(&tank.data)
+    {
+        return None;
+    }
+    let target = tier(target)?;
+    if tank.amount > effective_capacity(target, height, &tank.data) {
+        return None;
+    }
+    tank.retier(target)?;
+    tank.encode()
+}
+
+pub(crate) fn linked_marker_shell(data: &Compound) -> bool {
+    filters::compound(data, FLUID)
+        .is_some_and(|fluid| fluid.contains_key("Group") || fluid.contains_key("Member"))
+}
+
+pub(crate) fn retier_linked_shell(shell: &mut Compound, profile: &str, target: &str) -> Option<()> {
+    if filters::item_id(shell)? != profile || !linked_marker_shell(shell) {
+        return None;
+    }
+    let target = tier(target)?;
+    shell.insert("id".into(), Value::String(target.id.into()));
+    shell.insert(
+        UPGRADE_SLOTS.into(),
+        Value::Byte(target.config().upgrade_slots as i8),
+    );
+    Some(())
+}
+
 pub(crate) fn linked_tier(
     cells: &[(Pos, EntitySnapshot)],
     profile: &str,
@@ -1684,19 +1724,9 @@ pub(crate) fn linked_tier(
     kit: &str,
 ) -> Option<LinkedTier> {
     let height = cells.len();
-    let mut tank = Tank::read_bank(canonical)?;
-    let current = tank.tier;
-    if current.id != profile
-        || tank.bank_height.unwrap_or(1) != height
-        || columns::grouped(&tank.data)
-    {
-        return None;
-    }
+    let current = tier(profile)?;
     let target = tier_at(target_state)?;
-    if tank.amount > effective_capacity(target, height, &tank.data) {
-        return None;
-    }
-    tank.retier(target)?;
+    let canonical = retier_linked_bank(profile, canonical, target.id, height)?;
     let replacements = cells
         .iter()
         .map(|(_, cell)| {
@@ -1712,17 +1742,13 @@ pub(crate) fn linked_tier(
                 return None;
             }
             let state = upgraded_state(kit, current, cell.state)?;
-            shell.insert("id".into(), Value::String(target.id.into()));
-            shell.insert(
-                UPGRADE_SLOTS.into(),
-                Value::Byte(target.config().upgrade_slots as i8),
-            );
+            retier_linked_shell(&mut shell, profile, target.id)?;
             Some((state, fastnbt::to_bytes(&shell).ok()?))
         })
         .collect::<Option<Vec<_>>>()?;
     Some(LinkedTier {
         id: target.id,
-        data: tank.encode()?,
+        data: canonical,
         cells: replacements,
     })
 }
