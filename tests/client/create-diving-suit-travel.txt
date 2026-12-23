@@ -26,8 +26,10 @@ tick 5
 client camera {"pos":[8.5,150,0.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":16,SuitMark:83}]
 tick 40
-cmd execute if entity @a[name=TestClient,nbt={Health:20.0f,Fire:0s}] if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":14,SuitMark:83} run say Complete paid suit protected actual lava
+cmd execute if entity @a[name=TestClient,nbt={Health:20.0f}] if data entity TestClient equipment.chest.components."minecraft:custom_data"{"create:banktank_air":14,SuitMark:83} run say Complete paid suit protected actual lava
 expect ^.*Complete paid suit protected actual lava$
+cmd data get entity TestClient Fire
+expect data: (?:0|-\d+)s$
 client assert_hud_text {"pattern":"^0+:13$","from_center":106,"from_bottom":39}
 client-step 8 jump {"ticks":5}
 cmd data get entity TestClient Pos[1]
