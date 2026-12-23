@@ -18,7 +18,7 @@ cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
 cmd data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]}
 cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
 cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
-cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}},{Slot:8b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}]}
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}},{Slot:8b,id:"minecraft:spruce_log",count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}]}
 cmd execute in minecraft:the_nether run setblock 1026 150 1028 storagenetwork:filter_kabel[south=inventory]
 cmd execute in minecraft:the_nether run data merge block 1026 150 1028 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:lapis_lazuli",count:1}]}}
 cmd execute in minecraft:the_nether run setblock 1026 150 1029 minecraft:barrel
