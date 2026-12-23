@@ -755,12 +755,12 @@ pub struct ArchivePair {
     pub after: Vec<u8>,
     pub cursor: ItemStack,
     pub slot: ItemStack,
-    pub output: Option<ItemStack>,
+    pub outputs: [Option<ItemStack>; 2],
 }
 
 pub struct SecondaryArchiveCommit {
-    /// Any added equipment view not already synchronized by the original click.
-    pub delivery_equipment_slot: Option<usize>,
+    /// Added equipment projections not already synchronized by the native click.
+    pub delivery_equipment_slots: Vec<usize>,
 }
 
 /// The fork lends the actual, checked ordinary inventory gesture with its cursor/save locked.
@@ -777,28 +777,45 @@ pub fn settle_secondary_pair(
 ) -> Option<SecondaryArchiveCommit> {
     let cursor = Some((press.cursor.clone(), pair.cursor));
     let clicked = Edit::new(press.physical_slot, press.clicked.clone(), pair.slot);
-    let (slots, publications, delivery_equipment_slot) = if let Some(output) = &pair.output {
-        let mut projected = Image::from_nbt(player.gameprofile.id, &press.save.nbt)?;
-        let slot = projected.slots.get_mut(clicked.slot)?;
-        if !same(slot, &clicked.expected) {
-            return None;
-        }
-        // In the released gesture the source participants pay before ordinary add/drop.
-        // A singleton payer in this physical slot can therefore free its own destination.
-        *slot = clicked.replacement.clone();
-        let (mut edits, publications) = plan_give(world, player, &projected, output, true)?;
-        let delivery_equipment_slot = edits.first().map(|edit| edit.slot).filter(|&slot| {
-            slot != clicked.slot && (slot < 9 || slot == PlayerInventory::OFF_HAND_SLOT)
-        });
-        if let Some(filled) = edits.iter_mut().find(|edit| edit.slot == clicked.slot) {
-            filled.expected = clicked.expected;
+    let (slots, publications, delivery_equipment_slots) =
+        if pair.outputs.iter().any(Option::is_some) {
+            let mut projected = Image::from_nbt(player.gameprofile.id, &press.save.nbt)?;
+            let slot = projected.slots.get_mut(clicked.slot)?;
+            if !same(slot, &clicked.expected) {
+                return None;
+            }
+            // In the released gesture the source participants pay before ordinary add/drop.
+            // A singleton payer in this physical slot can therefore free its own destination.
+            *slot = clicked.replacement.clone();
+            let mut publications = Vec::new();
+            let mut edits = give_batch(
+                &projected,
+                pair.outputs.iter().flatten(),
+                |output, remaining| {
+                    publications.push(player_drop(
+                        world,
+                        player,
+                        output.copy_with_count(remaining),
+                    )?);
+                    Some(())
+                },
+            )?;
+            let delivery_equipment_slots = edits
+                .iter()
+                .map(|edit| edit.slot)
+                .filter(|&slot| {
+                    slot != clicked.slot && (slot < 9 || slot == PlayerInventory::OFF_HAND_SLOT)
+                })
+                .collect();
+            if let Some(filled) = edits.iter_mut().find(|edit| edit.slot == clicked.slot) {
+                filled.expected = clicked.expected;
+            } else {
+                edits.push(clicked);
+            }
+            (edits, publications, delivery_equipment_slots)
         } else {
-            edits.push(clicked);
-        }
-        (edits, publications, delivery_equipment_slot)
-    } else {
-        (vec![clicked], Vec::new(), None)
-    };
+            (vec![clicked], Vec::new(), Vec::new())
+        };
     commit_archive_items(
         world,
         player,
@@ -818,7 +835,7 @@ pub fn settle_secondary_pair(
         None,
     )?;
     Some(SecondaryArchiveCommit {
-        delivery_equipment_slot,
+        delivery_equipment_slots,
     })
 }
 
