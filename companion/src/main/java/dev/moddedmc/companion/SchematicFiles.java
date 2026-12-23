@@ -80,7 +80,7 @@ final class SchematicFiles {
     }
 
     private static boolean fileName(String name) {
-        return !name.startsWith(".") && name.length() <= 100 && name.matches("[A-Za-z0-9_. -]+\\.nbt");
+        return !name.startsWith(".") && name.length() <= 100 && name.matches("(?i)[A-Za-z0-9_. -]+\\.nbt");
     }
 
     static JsonArray localFiles(Minecraft client, int max) {
@@ -119,6 +119,7 @@ final class SchematicFiles {
 
     private static String writeNewFile(Path directory, String name, byte[] bytes) throws IOException {
         String stem = (name.isBlank() ? "My Schematic" : name).toLowerCase(Locale.ROOT).replaceAll("\\W+", "_");
+        if (stem.matches("con|prn|aux|nul|com[1-9]|lpt[1-9]")) stem = "_" + stem;
         Files.createDirectories(directory);
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return null;
         for (int i = 0; i < 10_000; i++) {

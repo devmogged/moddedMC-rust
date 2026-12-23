@@ -388,8 +388,11 @@ fn install(world: World<'_>, ticket: &Ticket, filename: &str, hex: &str) -> Opti
         .take(CELL_TEMPLATE_BYTES as u64 + 1)
         .read_to_end(&mut data)
         .ok()?;
-    let label = filename.strip_suffix(".nbt")?;
-    if data.len() > CELL_TEMPLATE_BYTES || label.trim().is_empty() {
+    let (label, extension) = filename.rsplit_once('.')?;
+    if data.len() > CELL_TEMPLATE_BYTES
+        || label.trim().is_empty()
+        || !extension.eq_ignore_ascii_case("nbt")
+    {
         return None;
     }
     let template = super::template::Template::read(&data)?;

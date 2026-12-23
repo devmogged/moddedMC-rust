@@ -26,6 +26,7 @@ const MAX_OPEN: usize = 256 * 1024;
 const MAX_FILE: usize = 256 * 1024;
 const MAX_FILE_PART: usize = 32_000;
 const FILE_IDLE: Duration = Duration::from_secs(30);
+const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 static OPEN: LazyLock<Mutex<HashMap<i32, Session>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -98,7 +99,9 @@ fn valid_id(id: &str) -> bool {
 fn valid_file_label(file: &str) -> bool {
     file.len() <= 100
         && !file.starts_with('.')
-        && file.ends_with(".nbt")
+        && std::path::Path::new(file)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("nbt"))
         && file
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_.- ".contains(&b))
@@ -259,12 +262,11 @@ fn upload_part(session: &mut Session, part: &[u8], now: Instant) -> Option<(Stri
     if upload.bytes.len() != upload.expected {
         return None;
     }
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut action = format!("{}/{}/", spec.action, upload.file);
     action.reserve(upload.bytes.len() * 2);
     for &byte in &upload.bytes {
-        action.push(char::from(DIGITS[usize::from(byte >> 4)]));
-        action.push(char::from(DIGITS[usize::from(byte & 15)]));
+        action.push(char::from(HEX_DIGITS[usize::from(byte >> 4)]));
+        action.push(char::from(HEX_DIGITS[usize::from(byte & 15)]));
     }
     Some((spec.action.split_once(':')?.0.to_owned(), action))
 }
@@ -387,5 +389,39 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
             lock(&CLIENTS).remove(&event.player.entity_id());
             invalidate(&event.player);
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_local_file_keeps_its_name_and_completes_once() {
+        let now = Instant::now();
+        let spec = UploadDefinition {
+            action: "create:schematic_table/7/load".into(),
+            max_bytes: 10,
+            part_bytes: 2,
+        };
+        assert!(valid_upload("create:schematic_table_files", &spec));
+        let mut session = Session {
+            token: "1".into(),
+            actions: HashMap::new(),
+            free_text_actions: HashSet::new(),
+            close_action: None,
+            upload: Some(spec),
+            pending_upload: None,
+        };
+        assert!(begin_upload(&mut session, b"\0\0\0\x03rail_workshop.nbt", now).is_some());
+        assert_eq!(upload_part(&mut session, &[0x11, 0x22], now), None);
+        assert_eq!(
+            upload_part(&mut session, &[0x33], now),
+            Some((
+                "create".into(),
+                "create:schematic_table/7/load/rail_workshop.nbt/112233".into()
+            ))
+        );
+        assert_eq!(upload_part(&mut session, &[0x44], now), None);
     }
 }

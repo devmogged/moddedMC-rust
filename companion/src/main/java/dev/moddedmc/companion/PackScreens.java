@@ -59,9 +59,9 @@ final class PackScreens {
                     if (!Companion.negotiated() || context.client().getConnection() == null) return;
                     if (SchematicFiles.TABLE_SCREEN.equals(id) && upload != null && upload.isJsonObject()) {
                         var settings = upload.getAsJsonObject();
-                        int max = settings.get("max_bytes").getAsInt();
-                        int part = settings.get("part_bytes").getAsInt();
-                        if (max < 1 || max > SchematicFiles.MAX_FILE || part < 1 || part > 32_000) {
+                        int max = uploadLimit(settings, "max_bytes", SchematicFiles.MAX_FILE);
+                        int part = uploadLimit(settings, "part_bytes", 32_000);
+                        if (max == 0 || part == 0) {
                             close(token);
                             return;
                         }
@@ -156,7 +156,12 @@ final class PackScreens {
         var connection = Minecraft.getInstance().getConnection();
         if (!Companion.negotiated() || connection == null || !token.matches("[0-9]{1,20}")
                 || data.length == 0 || data.length > SchematicFiles.MAX_FILE || part <= 0 || part > 32_000) return false;
-        long key = Long.parseUnsignedLong(token);
+        final long key;
+        try {
+            key = Long.parseUnsignedLong(token);
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
         byte[] label = file.getBytes(StandardCharsets.US_ASCII);
         if (label.length == 0 || label.length > 100) return false;
         var start = ByteBuffer.allocate(14 + label.length);
@@ -169,6 +174,17 @@ final class PackScreens {
             connection.send(new ServerboundCustomPayloadPacket(new Packet(packet.array())));
         }
         return true;
+    }
+
+    private static int uploadLimit(JsonObject settings, String field, int maximum) {
+        var value = settings.get(field);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) return 0;
+        try {
+            int limit = value.getAsBigDecimal().intValueExact();
+            return limit > 0 && limit <= maximum ? limit : 0;
+        } catch (ArithmeticException | NumberFormatException ignored) {
+            return 0;
+        }
     }
 
     private static void send(int opcode, JsonObject body) {
