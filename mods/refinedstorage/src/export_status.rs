@@ -87,8 +87,7 @@ fn resources(policy: &Port) -> impl Iterator<Item = Option<Resource>> + '_ {
 impl History {
     fn reconcile(&mut self, incarnation: u64, policy: &Port) {
         let mut index = 0;
-        let mut current = resources(policy).flatten();
-        while let Some(resource) = current.next() {
+        for resource in resources(policy).flatten() {
             if let Some((prior, status)) = self.tasks.get_mut(index) {
                 if incarnation != self.incarnation || *prior != resource {
                     *prior = resource;
