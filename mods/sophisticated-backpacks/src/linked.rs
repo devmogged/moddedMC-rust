@@ -500,8 +500,8 @@ impl Store {
     }
 
     // A linked endpoint can be held loose, placed, or kept in one physical
-    // item slot of an ordinary Inception bag. The reference never becomes a
-    // second endpoint and must not put one shared bank inside another.
+    // item slot of an Inception bag. The slot does not add an endpoint or
+    // grant access to the parent bank through an independent child carrier.
     fn valid_linked_member_location(&self, endpoint: u64, tier: u8) -> bool {
         let mut holders = self.bags.iter().flat_map(|(&id, bag)| {
             bag.references()
@@ -525,8 +525,8 @@ impl Store {
     }
 
     // The primary owns the inventory and upgrade images. A linked Inception
-    // primary can retain ordinary physical children, but can't point into
-    // another canonical bank (or back into itself).
+    // primary can retain a leaf child in a distinct bank, but cannot make a
+    // copy of that child, contain its own alias, or nest another parent.
     fn valid_linked_primary(&self, id: u64, bag: &Bag) -> bool {
         if bag.has_inception() && self.nested(id) {
             return false;
@@ -545,7 +545,7 @@ impl Store {
                 Some((_, Identity::Fresh)) => true,
                 Some((tier, Identity::Existing(child))) => {
                     child != id
-                        && self.group_view(child, tier).is_none()
+                        && self.linked_child_allowed(child, id)
                         && self.record_lockout(child, tier).is_none()
                         && self.unique_nested_reference(child)
                         && self.bags.get(&child).is_some_and(|child| {
@@ -639,7 +639,7 @@ impl Store {
         let backing = self.canonical(endpoint);
         let bag = self.bags.get(&backing).ok_or("Missing backpack storage.")?;
         if self.nested(endpoint) || !self.valid_linked_primary(backing, bag) {
-            return Err("A linked Inception primary can only own distinct ordinary children.");
+            return Err("A linked Inception primary can only own distinct, non-nesting children.");
         }
         let state = linker(raw).ok_or("Use one valid Ender Linker.")?;
         match (self.group_view(endpoint, 0), state) {
@@ -770,7 +770,7 @@ mod tests {
     }
 
     #[test]
-    fn primary_group_keeps_its_ordinary_child_without_accepting_a_second_group() {
+    fn primary_group_keeps_distinct_leaf_banks_and_rejects_its_own_alias() {
         let mut store = Store::default();
         let parent = store.reserve(2).unwrap();
         let child = store.reserve(1).unwrap();
@@ -803,7 +803,19 @@ mod tests {
         );
         crossed.bags.get_mut(&parent).unwrap().items[1] =
             Some(with_new_identity(&raw, linked_child).unwrap());
-        assert!(Store::decode(&crossed.encode().unwrap()).is_none());
+        let two_banks = Store::decode(&crossed.encode().unwrap()).unwrap();
+        assert_eq!(two_banks.canonical(linked_child), linked_child);
+        assert!(two_banks.unique_nested_reference(linked_child));
+
+        let mut deep = two_banks.clone();
+        deep.bags.get_mut(&linked_child).unwrap().upgrades[0] = marker(INCEPTION);
+        assert!(Store::decode(&deep.encode().unwrap()).is_none());
+
+        let mut cycle = two_banks;
+        let own_alias = marker("sophisticatedbackpacks:backpack").unwrap();
+        cycle.bags.get_mut(&parent).unwrap().items[1] =
+            Some(with_new_identity(&own_alias, alias).unwrap());
+        assert!(Store::decode(&cycle.encode().unwrap()).is_none());
     }
 
     #[test]

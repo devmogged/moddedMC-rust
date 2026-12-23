@@ -104,7 +104,127 @@ bot inventory-click 42 left
 bot inventory-click 2 left
 bot inventory-click 37 left
 await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{ParentKey:950}}}].components."minecraft:custom_data"."moddedmc:data" if data entity wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampShell:930}}}].components."minecraft:custom_data"."moddedmc:data"
+# Pay a second physical alias for the parent without changing the separate child bank.
+cmd item replace entity wearer hotbar.6 with sophisticatedbackpacks:backpack[minecraft:custom_data={ParentAlias:951}]
+bot expect inventory-within 8 slot 42 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 42 .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 1 .*ender_linker 1
+bot inventory-click 43 left
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:backpack 1
+await 10 expect inventory ok slot 0 .*backpack 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:backpack 1
+await 10 expect inventory ok cursor .*backpack 1
+bot inventory-click 43 left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:6b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{ParentAlias:951}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity wearer Inventory[{Slot:5b}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot inventory-click 42 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:backpack 1
+await 10 expect inventory ok cursor .*backpack 1
+bot inventory-click 6 left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:102b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{ParentAlias:951}}}] if data entity wearer Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{CampRemote:935}}}]
+cmd tp wearer 1028.5 100 1026.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+botstart guest
+await 20 \[bot\] joined as guest
+cmd gamemode survival guest
+cmd tp guest 1028.5 100 1024.5 0 0
+await 10 \[bot\] teleported to .*1028\.5.*1024\.5
+bot expect entity-within 10 minecraft:player near 1028.5 100 1026.5 within 1 count 1
+await 12 expect entity ok .*player.*1 visible
+bot use-entity player 1028.5 100 1026.5 main 0 1.15 -0.22
+bot expect inventory-within 8 slot 47 minecraft:bundle 1
+await 10 expect inventory ok slot 47 bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:copper_backpack 1
+await 10 expect inventory ok slot 0 .*copper_backpack 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:gold_ingot 7
+await 10 expect inventory ok slot 0 gold_ingot 7
+# Both different aliases must leave the paid guest's exact current view intact.
+botselect wearer
+bot hotbar 0
+bot use-item main
+wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot hotbar 4
+bot use-item main
+wait 0.5
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+botselect guest
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor minecraft:gold_ingot 4
+await 10 expect inventory ok cursor gold_ingot 4
+bot inventory-click 81 left
+await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{CampCargo:933}}}]
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 47 minecraft:bundle 1
+await 10 expect inventory ok slot 47 bundle 1
 bot inventory-close
 await 10 \[bot\] did: inventory-close
 bot quit
+botselect wearer
+bot quit
+stop
+
+# Place the same paid parent alias after cold; it accesses the same independent bank.
+start
+await 25 sophisticated_backpacks ready
+botstart wearer
+await 20 \[bot\] joined as wearer
+cmd tp wearer 1031.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1031\.5
+bot inventory-click 6 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:backpack 1
+await 10 expect inventory ok cursor .*backpack 1
+bot inventory-click 42 left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:6b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{ParentAlias:951}}}] unless data entity wearer Inventory[{Slot:102b}]
+bot hotbar 6
+bot input sneak
+await 10 did: input sneak
+bot place 1032 99 1027 up
+await 10 did: place 1032 99 1027 up
+await-cmd 15 ^Test passed$ && execute if block 1032 100 1027 sophisticatedbackpacks:backpack_block unless data entity wearer Inventory[{Slot:6b}]
+bot input none
+await 10 did: input none
+botstart guest
+await 20 \[bot\] joined as guest
+cmd tp guest 1032.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1032\.5
+bot hotbar 8
+bot use 1032 100 1027 north
+bot expect inventory-within 8 slot 47 minecraft:bundle 1
+await 10 expect inventory ok slot 47 bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 minecraft:gold_ingot 3
+await 10 expect inventory ok slot 0 gold_ingot 3
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+botselect wearer
+bot hotbar 4
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:gold_ingot 3
+await 10 expect inventory ok slot 0 gold_ingot 3
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:gold_ingot 3
+await 10 expect inventory ok cursor gold_ingot 3
+bot inventory-click 84 left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{CampCargo:933}}}] if data entity guest Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{CampCargo:933}}}]
+bot inventory-close
+bot quit
+botselect guest
+bot quit
+reject-log (?i)panicked|failed to register
 stop

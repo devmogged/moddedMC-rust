@@ -773,12 +773,8 @@ impl Store {
         self.nested(id)
             .then_some("Backpack storage is referenced by another stored carrier.")
     }
-    fn viewed_bank(&self, ctx: Context) -> u64 {
-        self.canonical(if ctx.parent.is_some() && ctx.link.is_some() {
-            ctx.bag
-        } else {
-            ctx.root().0
-        })
+    fn view_uses_bank(&self, ctx: Context, bank: u64) -> bool {
+        self.canonical(ctx.root().0) == bank || ctx.link.is_some_and(|link| link.canonical == bank)
     }
 
     fn idle_upgrade_root(&self, id: u64) -> bool {
@@ -786,14 +782,13 @@ impl Store {
             && ACTIVE.try_lock().is_ok_and(|views| {
                 views
                     .values()
-                    .all(|view| self.viewed_bank(view.context) != id)
+                    .all(|view| !self.view_uses_bank(view.context, id))
             })
     }
 
     fn linked_child_allowed(&self, child: u64, parent: u64) -> bool {
         let canonical = self.canonical(child);
-        canonical != parent
-            && self.group_view(parent, 0).is_none()
+        canonical != self.canonical(parent)
             && self
                 .bags
                 .get(&canonical)
@@ -858,9 +853,7 @@ impl Store {
             return Some("Nested backpack carrier changed or is missing.");
         }
         if self.group_view(id, tier).is_some()
-            && (parent.link.is_some()
-                || !inception::active(root)
-                || !self.linked_child_allowed(id, parent.bag))
+            && (!inception::active(root) || !self.linked_child_allowed(id, parent.bag))
         {
             return Some("This linked child no longer has an eligible Inception parent.");
         }
@@ -1127,7 +1120,7 @@ impl Store {
                     || child == bank
                     || self.placed.contains_key(&child)
                     || (self.group_view(child, child_tier).is_some()
-                        && (ctx.link.is_some() || !self.linked_child_allowed(child, bank)))
+                        && !self.linked_child_allowed(child, bank))
                     || proposed.items.iter().enumerate().any(|(other, raw)| {
                         other != index
                             && raw
@@ -3437,7 +3430,7 @@ fn open(
             || context.guest_holder.is_some()
             || (context.placed.is_some() && context.parent.is_some() && context.link.is_some()))
             && (context.root().0 == root_id
-                || store.viewed_bank(context) == store.canonical(root_id))
+                || store.view_uses_bank(context, store.canonical(root_id)))
             && context.owner != owner
     }) {
         return false;
@@ -4000,15 +3993,20 @@ fn open(
         return false;
     }
     let link = store.group_view(bag_id, tier);
-    if let Some(link) = link {
+    let parent_link = parent.and_then(|parent| parent.link);
+    if link.is_some() || parent_link.is_some() {
         let Ok(views) = ACTIVE.lock() else {
             return false;
         };
         if views.values().any(|view| {
-            view.context.root().0 != root_id
-                && store.viewed_bank(view.context) == link.canonical
-                && store.valid_context(view.context)
-                && (linked_live_page(page) || linked_live_page(view.context.page))
+            let context = view.context;
+            [link, parent_link].into_iter().flatten().any(|bank| {
+                store.view_uses_bank(context, bank.canonical)
+                    && store.valid_context(context)
+                    && ((context.owner != owner && parent.is_some() && link.is_some())
+                        || (context.root().0 != root_id
+                            && (linked_live_page(page) || linked_live_page(context.page))))
+            })
         }) {
             return false;
         }
@@ -6952,7 +6950,7 @@ fn exclusive_linked_cooking_view(
 ) -> bool {
     let mut matching = contexts
         .into_iter()
-        .filter(|ctx| store.viewed_bank(*ctx) == link.canonical);
+        .filter(|ctx| store.view_uses_bank(*ctx, link.canonical));
     matching.next().is_some_and(|ctx| {
         ctx.bag == id
             && cooking_view_of(ctx, owner)
@@ -7491,7 +7489,7 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
         let active_page = active_context.map(|ctx| ctx.page);
         if linked.is_some()
             && views.values().any(|view| {
-                view.context.root().0 != id && store.viewed_bank(view.context) == canonical
+                view.context.root().0 != id && store.view_uses_bank(view.context, canonical)
             })
         {
             continue;
