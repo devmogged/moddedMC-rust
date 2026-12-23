@@ -89,6 +89,7 @@ cmd data merge block 1024 100 1026 {refinedstorage_storage_block:{tier:"64b",flu
 bot expect inventory-within 8 slot 9 minecraft:orange_stained_glass_pane 1
 await 8 expect inventory ok slot 9 orange_stained_glass_pane 1
 await-cmd 8 ^Test passed$ && execute if data block 1024 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+cmd data merge block 1025 100 1025 {stored:90000L}
 cmd setblock 1025 100 1028 minecraft:cauldron
 await-cmd 8 ^Test passed$ && execute if block 1025 100 1028 minecraft:water_cauldron[level=3] unless data block 1024 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1024 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:999L}]
 bot expect inventory-within 8 slot 9 minecraft:red_stained_glass_pane 1
