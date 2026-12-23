@@ -3456,7 +3456,7 @@ impl PaletteEntry {
             .map(|face| face as u8)
     }
 
-    fn brittle_attachment_face(&self) -> Option<u8> {
+    pub(crate) fn brittle_attachment_face(&self) -> Option<u8> {
         if self.name == crate::steam_whistle::ID {
             return if self
                 .properties
