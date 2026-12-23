@@ -44,6 +44,7 @@ use crate::{
 
 pub mod actor_hopper;
 mod archive_insert;
+pub mod campfire;
 mod ground_insert;
 pub mod jukebox;
 pub mod mixed;

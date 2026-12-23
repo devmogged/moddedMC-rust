@@ -86,6 +86,47 @@ mod offer_admission_tests {
 }
 
 #[derive(Clone, Copy)]
+pub struct CampfireInputs(&'static abi::CampfireInputsV1);
+
+pub fn require_campfire_inputs() -> Result<CampfireInputs, InterfaceUnavailable> {
+    // SAFETY: this is the complete typed native Campfire interface.
+    unsafe { crate::require_interface(abi::CAMPFIRE_INPUTS, 1) }.map(CampfireInputs)
+}
+
+impl CampfireInputs {
+    pub fn matches(self, state: u32) -> bool {
+        // SAFETY: the host validates the runtime state.
+        unsafe { (self.0.matches)(state) }
+    }
+
+    pub fn accepts(self, world: World<'_>, pos: Pos, state: u32, ingredient: &[u8]) -> bool {
+        // SAFETY: the borrowed world and exact stack live through the call.
+        unsafe { (self.0.accepts)(world.raw(), pos, state, abi::Str::new(ingredient)) }
+    }
+
+    pub fn insert(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        state: u32,
+        ingredient: &[u8],
+        payment: crate::multi_entity_cas::Participant<'_>,
+    ) -> bool {
+        let payment = payment.raw();
+        // SAFETY: the world, stack and exact owned cell descriptor are borrowed until return.
+        unsafe {
+            (self.0.insert)(
+                world.raw(),
+                pos,
+                state,
+                abi::Str::new(ingredient),
+                &raw const payment,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct JukeboxRecords(&'static abi::JukeboxRecordsV1);
 
 pub fn require_jukebox() -> Result<JukeboxRecords, InterfaceUnavailable> {
