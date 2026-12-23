@@ -33,6 +33,7 @@ const DROP: u64 = 1871;
 pub const AUTOCRAFTING_UPGRADE: &str = "refinedstorage:autocrafting_upgrade";
 const ACTOR: &str =
     "com.refinedmods.refinedstorage.common.constructordestructor.ConstructorNetworkNode";
+const ROCKET: &str = "minecraft:firework_rocket";
 const SPEED: &str = "refinedstorage:speed_upgrade";
 const STACK: &str = "refinedstorage:stack_upgrade";
 
@@ -797,6 +798,52 @@ fn place(
     DropResult::Missing
 }
 
+/// Fabric's Fireworks strategy uses the actual one paid stack, even when
+/// the facing cell is occupied. Do not route it through ordinary block placement.
+fn launch_firework(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    (site, face): (Pos, u8),
+    filter: &Stack,
+) -> DropResult {
+    let Ok(launch) = moddedmc_api::projectile_world::require_machine_fireworks() else {
+        return DropResult::Skipped;
+    };
+    let (Some(machine), Some(sources), Some(rocket)) = (
+        world.entity_snapshot(site),
+        storage_policy::targets(api, world, net, false),
+        filter.with_count(1),
+    ) else {
+        return DropResult::Skipped;
+    };
+    for source in sources {
+        let Some((before, replacement, paid)) = source.prepare_move(world, filter, 1, false) else {
+            continue;
+        };
+        let payment = [
+            Participant {
+                position: site,
+                expected: &machine,
+                replacement: &machine.nbt,
+            },
+            Participant {
+                position: source.site,
+                expected: &before,
+                replacement: &replacement,
+            },
+        ];
+        return if paid.accepted == 1
+            && launch.place(world, (site, machine.state, face), &payment, &rocket)
+        {
+            DropResult::Success
+        } else {
+            DropResult::Skipped
+        };
+    }
+    DropResult::Missing
+}
+
 /// Refined Storage's Fabric placement strategy requires one whole source.
 /// The host couples every planned debit to native placement and flow; no
 /// preimage is changed if either the destination or any source disagrees.
@@ -940,6 +987,8 @@ pub fn work(
             Filter::Item(filter) => {
                 if drop_items {
                     dispense(api, world, net, &mut motion, filter, quota)
+                } else if filter.id == ROCKET {
+                    launch_firework(api, world, net, (site, face), filter)
                 } else {
                     place(api, world, net, target, face, filter)
                 }

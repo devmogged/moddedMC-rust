@@ -206,6 +206,7 @@ fn closest_face(normal: [f64; 3]) -> usize {
 
 enum Action {
     Ordinary,
+    Firework,
     EmptyBucket,
     Bottle,
     FilledBucket(String),
@@ -215,6 +216,7 @@ impl Action {
     fn dispenser(item: &Value) -> Option<Self> {
         let id = item_id(item)?;
         Some(match id {
+            "minecraft:firework_rocket" => Self::Firework,
             "minecraft:bucket" => Self::EmptyBucket,
             "minecraft:glass_bottle" => Self::Bottle,
             "minecraft:water_bucket" => Self::FilledBucket("minecraft:water".into()),
@@ -541,12 +543,16 @@ fn visit(
         normal,
         motion,
     } = outlet;
-    let Some((slot_id, raw, action)) = select_stack(world, body, index, dropper, changed) else {
+    let Some((slot_id, raw, action)) = select_stack(world, body, index, dropper, false, changed)
+    else {
         sound(world, origin, "minecraft:block.dispenser.fail");
         return Some(());
     };
     let paid = stack_without_slot(&raw, 1);
     match action {
+        // Non-rail actors do not yet have native projectile settlement. They
+        // must not turn fireworks into loose items or debit an unpaid slot.
+        Action::Firework => return Some(()),
         Action::Ordinary => {
             let item = fastnbt::to_bytes(&paid).ok()?;
             if !deliver(world, origin, normal, motion, &item) {
@@ -616,6 +622,7 @@ fn select_stack(
     body: &mut Blocks,
     index: usize,
     dropper: bool,
+    archive_rocket: bool,
     changed: &mut bool,
 ) -> Option<(usize, Value, Action)> {
     let stacks = STACKS.get()?;
@@ -636,7 +643,10 @@ fn select_stack(
         }) else {
             continue;
         };
-        if amount <= 0 || (matches!(action, Action::FilledBucket(_)) && amount != 1) {
+        if amount <= 0
+            || (!archive_rocket && matches!(action, Action::Firework))
+            || (matches!(action, Action::FilledBucket(_)) && amount != 1)
+        {
             continue;
         }
         let info = stacks.info(&fastnbt::to_bytes(&sample).ok()?)?;
@@ -719,6 +729,10 @@ fn ejection(
 
 fn dispense_cue(world: World<'_>, pos: Pos, normal: [f64; 3]) {
     sound(world, pos, "minecraft:block.dispenser.dispense");
+    dispense_particles(world, pos, normal);
+}
+
+fn dispense_particles(world: World<'_>, pos: Pos, normal: [f64; 3]) {
     if let Some(effects) = EFFECTS.get() {
         let center = [pos.x, pos.y, pos.z].map(|n| f64::from(n) + 0.5);
         let mouth = std::array::from_fn(|i| center[i] + normal[i]);

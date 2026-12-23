@@ -62,6 +62,7 @@ mod living_knockback;
 mod load_order;
 mod loaded_volume;
 mod loaded_worlds;
+mod machine_fireworks;
 mod menu_checkpoint;
 mod merchant_screen;
 mod mmc_archive;

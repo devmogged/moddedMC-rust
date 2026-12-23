@@ -1419,6 +1419,15 @@ pub fn settle_content_entities(
     settle_content_entities_with_archive(world, cells, None)
 }
 
+/// Commit one prepared native publication with its exact owned content debit.
+pub fn settle_content_entities_with_output(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    output: Edit,
+) -> Result<(), ReplayError> {
+    settle_content_entities_with(world, cells, [output], None, Settlement::Normal, || {})
+}
+
 pub fn settle_content_entities_with_archive(
     world: &World,
     cells: &[ContentEntitySettlement],

@@ -27,6 +27,11 @@ pub(crate) enum Effect {
         offered: Vec<u8>,
     },
     Spawn(SpawnPlan),
+    Firework {
+        activation: Pos,
+        normal: [f64; 3],
+        offered: Vec<u8>,
+    },
     Hive {
         target: (Pos, u32),
         overflow: Option<SpawnPlan>,
@@ -88,14 +93,15 @@ impl Visit {
         let mut changed = std::mem::replace(&mut actor.first_movement, false);
         let fallback = |changed: bool| changed.then_some((Effect::Internal, false));
         let Some((slot, raw, action)) =
-            select_stack(world, body, self.block, self.dropper, &mut changed)
+            select_stack(world, body, self.block, self.dropper, true, &mut changed)
         else {
             return fallback(changed);
         };
         let paid = stack_without_slot(&raw, 1);
+        let firework = matches!(action, Action::Firework);
         let effect = match action {
-            Action::Ordinary => {
-                let Some(effect) = self.delivery(world, &paid) else {
+            Action::Ordinary | Action::Firework => {
+                let Some(effect) = self.delivery(world, &paid, firework) else {
                     return fallback(changed);
                 };
                 effect
@@ -155,7 +161,9 @@ impl Visit {
             }
         };
         debit(body, self.block, slot, &raw)?;
-        Some((effect, true))
+        // DefaultMountedDispenseBehavior has no animation or sound on a direct
+        // Firework transfer to a receiver. Its special cue belongs to firing.
+        Some((effect, !firework))
     }
 
     fn place(self, world: World<'_>, fluid: &str) -> Option<BucketPlacement> {
@@ -252,7 +260,7 @@ impl Visit {
         })
     }
 
-    fn delivery(self, world: World<'_>, item: &Value) -> Option<Effect> {
+    fn delivery(self, world: World<'_>, item: &Value, firework: bool) -> Option<Effect> {
         let target = self.outlet.target();
         let state = world.block_state(target)?;
         let containers = CONTAINERS.get()?;
@@ -268,7 +276,15 @@ impl Visit {
             {
                 return None;
             }
-            return self.spawn(world, item).map(Effect::Spawn);
+            return if firework {
+                Some(Effect::Firework {
+                    activation: self.outlet.origin,
+                    normal: self.outlet.normal,
+                    offered: fastnbt::to_bytes(item).ok()?,
+                })
+            } else {
+                self.spawn(world, item).map(Effect::Spawn)
+            };
         }
         if !other_half_admitted(journal, world, target, face, state) {
             return None;
@@ -359,6 +375,23 @@ impl Effect {
                     }) && journal.insert_at(world, (target, face, slot), &expected, &offered, edit)
                 }),
             Self::Spawn(spawn) => spawn.commit(world, edit),
+            Self::Firework {
+                activation,
+                normal,
+                offered,
+            } => {
+                let committed = edit.expected.is_some_and(|before| {
+                    moddedmc_api::projectile_world::require_machine_fireworks().is_ok_and(|api| {
+                        saved_data::flush_funded(world, edit.key, before)
+                            && api.mounted(world, activation, normal, &offered, edit)
+                    })
+                });
+                if committed {
+                    sound(world, activation, "minecraft:entity.firework_rocket.shoot");
+                    dispense_particles(world, activation, normal);
+                }
+                committed
+            }
             Self::Hive {
                 target: (position, expected),
                 overflow,
