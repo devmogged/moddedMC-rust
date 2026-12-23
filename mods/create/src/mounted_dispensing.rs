@@ -237,13 +237,14 @@ impl Action {
                 {
                     return Some(Self::FilledBucket(identity.source));
                 }
-                // A registered vanilla-special item must not silently eject
-                // through the ordinary path merely because it is unsupported.
-                if !id.strip_prefix("minecraft:").is_some_and(|path| {
-                    ["_hoe", "_pickaxe", "_axe", "_shovel"]
-                        .iter()
-                        .any(|suffix| path.ends_with(suffix))
-                }) {
+                // DispenserMovementBehaviour uses the same default as a
+                // mounted Dropper for vanilla items without a registered mounted
+                // action. Keep the remaining typed families out of loose output;
+                // an external mod may also contribute its own mounted behavior.
+                if !id
+                    .strip_prefix("minecraft:")
+                    .is_some_and(|path| !path.ends_with("_spawn_egg") && !path.ends_with("_bucket"))
+                {
                     return None;
                 }
                 Self::Ordinary
