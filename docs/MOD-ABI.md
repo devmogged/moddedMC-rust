@@ -10319,6 +10319,23 @@ callback receives `MENU_CATALOGUE_INSERT_ENTIRE` (left) or
 `MENU_CATALOGUE_INSERT_SINGLE` (right), and decides whether the real carried
 item can deposit. An unsuccessful insertion never asks the Host to extract.
 
+V5 adds `native_screen::physical_search_input::<T>` for filtering real cargo
+slots without changing the native display class or the server slot map. Opt in
+after opening the authorized managed menu and, if used, attaching its native
+layout. Supply only the current physical cargo-slot bits, never player or
+control slots. It has a separate companion handshake and cannot coexist with
+another text field on that same view. On older clients, leave the regular menu
+usable.
+
+The companion filters by displayed item name, `@namespace`, and `#tooltip`
+with every term required. It arranges the matching faces on the same page
+but keeps each physical index and native operation. An empty phrase restores
+unfiltered positions. `PhysicalSearch::submit` receives only the approved
+view's copied native context and borrowed current viewer, world and checked
+text; the callback may save preferences but must not interpret a search as a
+paid transfer. Server-side catalogue searches and their result controls use
+the earlier interface unchanged.
+
 ### Managed crafting transfers (`moddedmc:managed_recipe_transfer` v1)
 
 A mod calls `managed_recipe_transfer::require()` at startup and
