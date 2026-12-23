@@ -70,7 +70,7 @@ impl Client {
         #[cfg(target_os = "linux")]
         let mut command = {
             let mut guard = Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
-            guard.args([moddedmc_harness::linux_client::MODE, "pwsh"]);
+            guard.arg(moddedmc_harness::linux_client::STOCK_MODE);
             guard
         };
         #[cfg(not(target_os = "linux"))]

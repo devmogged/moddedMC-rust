@@ -13,7 +13,7 @@ fn closing_the_owner_pipe_reaps_a_detached_daemon() -> io::Result<()> {
     let pid_file = directory.path().join("daemon.pid");
     let mut owner = Command::new(env!("CARGO_BIN_EXE_moddedmc-harness"))
         .args([
-            moddedmc_harness::linux_client::MODE,
+            "__owned-linux-client",
             "sh",
             "-c",
             r#"setsid -f sh -c 'printf %s "$$" > "$1"; exec sleep 30' sh "$1"; exec sleep 30"#,
@@ -24,9 +24,11 @@ fn closing_the_owner_pipe_reaps_a_detached_daemon() -> io::Result<()> {
         .spawn()?;
 
     let detached = wait_for_pid(&pid_file);
+    let was_live = detached.as_ref().is_ok_and(|process| process.exists());
     drop(owner.stdin.take());
     let status = wait_for_owner(&mut owner);
     let detached = detached?;
+    assert!(was_live, "the detached JVM stand-in was not alive before teardown");
     assert!(!status?.success(), "the long-lived foreground client was not stopped");
     assert!(!detached.exists(), "the detached JVM stand-in was not collected");
     Ok(())
