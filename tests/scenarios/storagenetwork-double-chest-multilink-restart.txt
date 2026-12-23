@@ -54,12 +54,7 @@ bot inventory-close
 # Importing from the already-linked opposite half must never self-transfer.
 cmd setblock 1026 100 1026 storagenetwork:import_kabel[east=inventory]
 wait 5
-cmd data get block 1027 100 1026 Items[0].count
-wait 0.5
-expect 9
-cmd data get block 1028 100 1026 Items[0].count
-wait 0.5
-expect 7
+await-cmd 10 ^Test passed$ && execute if data block 1027 100 1026 Items[{Slot:0b,id:"minecraft:diamond",count:9}] if data block 1028 100 1026 Items[{Slot:0b,id:"minecraft:emerald",count:7}]
 reject (?i)panicked|failed to return undelivered items|\[bot\] error:
 bot quit
 stop
