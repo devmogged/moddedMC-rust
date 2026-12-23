@@ -1495,7 +1495,6 @@ pub(super) fn monitor_withdraw(
             let dest = after[..36].iter().position(Vec::is_empty);
             use moddedmc_api::containers::{self, LinkedItemEnd, PlayerBucket};
             if (native_payment.is_some() || cells.len() > 1)
-                && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
                 && cells
                     .iter()
                     .all(|cell| crate::blocks::kind(api.content, cell.before.state).is_some())
