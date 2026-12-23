@@ -58,14 +58,14 @@ expect data: 15[0-2](?:\.\d+)?d$
 client camera {"pos":[4.5,150,5.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient armor.feet with minecraft:leather_boots
 tick 5
-client camera {"pos":[0.5,154,0.5],"yaw":0,"pitch":0}
+cmd tp TestClient 0.5 154 0.5
 tick 8
 cmd data get entity TestClient Pos[1]
 expect data: 15[3-4](?:\.\d+)?d$
 client camera {"pos":[4.5,150,5.5],"yaw":0,"pitch":0}
 cmd item replace entity TestClient armor.feet with create:copper_diving_boots
 tick 5
-client camera {"pos":[0.5,154,0.5],"yaw":0,"pitch":0}
+cmd tp TestClient 0.5 154 0.5
 tick 8
 cmd data get entity TestClient Pos[1]
 expect data: 15[0-2](?:\.\d+)?d$
