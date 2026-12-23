@@ -18,6 +18,7 @@ cmd execute in minecraft:the_nether run fill 1022 149 1021 1033 156 1033 minecra
 cmd setblock 1026 151 1027 refinedstorage:network_transmitter
 cmd execute in minecraft:the_nether run setblock 1026 150 1027 refinedstorage:network_receiver
 cmd execute in minecraft:the_nether run setblock 1026 150 1026 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1025 150 1026 refinedstorage:grid[facing=south]
 cmd execute in minecraft:the_nether run setblock 1026 150 1025 refinedstorage:importer[facing=north]
 cmd execute in minecraft:the_nether run setblock 1026 150 1024 sophisticatedstorage:tank[facing=north]
 cmd execute in minecraft:the_nether run data merge block 1026 150 1025 {refinedstorage_port:{allow:1b,signal:1b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}],fluid_edit:1b}}
@@ -120,6 +121,8 @@ cmd execute in minecraft:the_nether run setblock 1026 151 1025 minecraft:redston
 wait 1
 await-cmd 10 \bRF_RECEIPT_CUT$ && execute if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{OutputRed:439}}}] if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:500L,item:{fluid:"railways:paint",components:{Color:"red"}}}] if data block 1026 150 1024 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:875}} in minecraft:the_nether if data block 1026 150 1024 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:500}} run say RF_RECEIPT_CUT
 cmd execute in minecraft:the_nether run setblock 1026 150 1026 refinedstorage:cable
+await-cmd 12 \bRF_RECEIPT_LIVE_REPAIRED$ && execute if data block 1026 151 1027 refinedstorage_network_transmitter.card in minecraft:the_nether if block 1025 150 1026 refinedstorage:grid[active=true] run say RF_RECEIPT_LIVE_REPAIRED
+await-cmd 12 \bRF_RECEIPT_PAID_RED_BANK$ && execute if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] in minecraft:the_nether unless data block 1026 150 1024 tankFluid run say RF_RECEIPT_PAID_RED_BANK
 await-cmd 14 \bRF_RECEIPT_PAID_TYPED$ && execute if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:63500L}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:stick"}}] unless data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"railways:paint"}}] in minecraft:the_nether unless data block 1026 150 1024 tankFluid run say RF_RECEIPT_PAID_TYPED
 bot quit
 stop
