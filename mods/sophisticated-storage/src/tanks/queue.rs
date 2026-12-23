@@ -49,7 +49,7 @@ impl<'a> Contents<'a> {
         })
     }
 
-    fn item_fluid(self) -> Option<item_fluid::Fluid> {
+    pub(super) fn item_fluid(self) -> Option<item_fluid::Fluid> {
         let components = match self.components.filter(|patch| !patch.is_empty()) {
             Some(patch) => fastnbt::to_bytes(patch).ok()?,
             None => Vec::new(),
@@ -61,7 +61,7 @@ impl<'a> Contents<'a> {
     }
 }
 
-fn component_image(fluid: &item_fluid::Fluid) -> Option<Compound> {
+pub(super) fn component_image(fluid: &item_fluid::Fluid) -> Option<Compound> {
     if fluid.components.is_empty() {
         Some(Compound::new())
     } else {
