@@ -1459,7 +1459,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   In [stock Survival](../tests/client/sophisticated-backpacks-stock-linked-placement.txt), a player picks up the paid secondary with an empty hand, uses it while crouching into air, closes the carried menu and presses use against the floor. The accepted block placement is not displaced by a fallback use packet, and after restart both original linked blocks and the three marked diamonds remain with no extra carried bag.
 - [ ] A placed Backpack Battery exchanges Forge Energy directly with external producers and wired receivers on the released sides. Verify finite payments in each direction and restart preservation; a working item charger does not prove the external exchange.
 
-- [ ] The released `noInteractionBlocks` list refuses configured targets before Backpack inventory interaction upgrades access them, and the automated Sleeping Bag excludes those blocks from its terrain search.
+- [x] The released `noInteractionBlocks` list refuses configured targets before Backpack inventory interaction upgrades access them, and the automated Sleeping Bag excludes those blocks from its terrain search.
+  [Stock Survival](../tests/client/sophisticated-backpacks-guarded-interaction.txt) leaves the configured barrel and terracotta unchanged, deposits seven marked diamonds into the allowed Copper Barrel, and deploys over allowed grass. The blacklist does not prevent rolling the existing linked bed halves again after restart.
+- [x] The Inventory Interaction key deploys a paid carried Backpack with its installed Sleeping Bag on eligible vanilla terrain and rolls it again after restart without picking up the Backpack.
+  The [native camp](../tests/scenarios/sophisticated-backpacks-guarded-interaction.txt) also exercises dirt and checks the deposit and physical backpack through a cold restart. The ordinary upgrade-button deployment, blocked layout refusal and paid pickup still work.
+- [ ] Modded plain-block terrain eligible for the original Sleeping Bag can start the carried deployment without an explicit native terrain tag.
 
 ## Sophisticated Storage
 - [ ] The shared item-enabled setting controls the availability of cross-mod storage/backpack upgrade recipes independently of whether the other package is installed.
