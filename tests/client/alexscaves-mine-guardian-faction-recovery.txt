@@ -1,0 +1,138 @@
+# The actual Survival player earns enough reputation by killing a Mine
+# Guardian to reach Neutral after precisely four paid Pearl trades post-restart.
+seed 12345
+area 1025 198 1023 1055 207 1040
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+tick 35
+cmd fill 1025 199 1023 1055 205 1040 minecraft:stone
+cmd fill 1026 200 1024 1054 204 1039 minecraft:air
+cmd setblock 1043 201 1030 minecraft:dispenser[facing=down]
+cmd item replace block 1043 201 1030 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1043 202 1030 minecraft:redstone_block
+tick 8
+cmd execute if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[type=alexscaves:deep_one,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd setblock 1043 202 1030 minecraft:air
+cmd setblock 1043 201 1030 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1043.5 200 1028.8
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.1 with minecraft:stone_sword[minecraft:custom_data={ReputationStrike:1}]
+client hotbar_select {"slot":1}
+client look_at {"pos":[1043.5,201.2,1030.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{ReputationStrike:1}}}]
+expect ^Test passed$
+tick 24
+cmd tp TestClient 1043.5 200 1028.8
+cmd tp @e[type=alexscaves:deep_one,limit=1] 1043.5 200 1030.5
+client look_at {"pos":[1043.5,201.2,1030.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone_sword",components:{"minecraft:damage":2,"minecraft:custom_data":{ReputationStrike:1}}}] if entity @e[type=alexscaves:deep_one]
+expect ^Test passed\. Count: 1$
+
+cmd setblock 1049 201 1030 minecraft:dispenser[facing=down]
+cmd item replace block 1049 201 1030 container.0 with alexscaves:spawn_egg_mine_guardian
+cmd setblock 1049 202 1030 minecraft:redstone_block
+tick 8
+cmd execute if entity @e[type=alexscaves:mine_guardian]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[type=alexscaves:mine_guardian,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:1f}
+cmd setblock 1049 202 1030 minecraft:air
+cmd setblock 1049 201 1030 minecraft:air
+cmd tp @e[type=alexscaves:mine_guardian,limit=1] 1049.5 200 1030.5
+cmd tp TestClient 1049.5 200 1028.8
+client wait_position {"pos":[1049.5,200,1028.8],"tolerance":0.3}
+tick 18
+client look_at {"pos":[1049.5,200.56,1030.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client-step 4 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stone_sword",components:{"minecraft:damage":3,"minecraft:custom_data":{ReputationStrike:1}}}]
+expect ^Test passed$
+tick 26
+cmd execute unless entity @e[type=alexscaves:mine_guardian] unless entity @e[type=alexscaves:mine_guardian_anchor]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+
+cmd setblock 1031 200 1026 alexscaves:abyssal_altar[active=false,waterlogged=false]
+cmd setblock 1032 200 1024 minecraft:dispenser[facing=south]
+cmd item replace block 1032 200 1024 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 1032 201 1024 minecraft:redstone_block
+tick 8
+cmd data merge entity @e[type=alexscaves:deep_one_mage,limit=1] {NoAI:1b,PersistenceRequired:1b}
+cmd tp TestClient 1031.5 200 1028.5
+client wait_position {"pos":[1031.5,200,1028.5],"tolerance":0.35}
+client look_at {"pos":[1031.5,200.82,1026.96]}
+client assert_result {"pointer":"/target/block_pos","equals":[1031,200,1026]}
+cmd item replace entity TestClient hotbar.0 with alexscaves:pearl[minecraft:custom_data={RescuedOffer:202}] 4
+cmd item replace entity TestClient hotbar.2 with minecraft:stick
+client hotbar_select {"slot":0}
+client-step 8 use {"phase":"tap"}
+tick 165
+cmd execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:pearl",count:3,components:{"minecraft:custom_data":{RescuedOffer:202}}}]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/deep_ones_become_neutral=false}]
+expect ^Test passed\. Count: 1$
+client hotbar_select {"slot":2}
+client-step 15 use {"phase":"tap"}
+cmd execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client-step 8 use {"phase":"tap"}
+tick 165
+cmd execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:pearl",count:2,components:{"minecraft:custom_data":{RescuedOffer:202}}}]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/deep_ones_become_neutral=false}]
+expect ^Test passed\. Count: 1$
+client hotbar_select {"slot":2}
+client-step 15 use {"phase":"tap"}
+cmd execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client-step 8 use {"phase":"tap"}
+tick 165
+cmd execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{RescuedOffer:202}}}]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/deep_ones_become_neutral=false}]
+expect ^Test passed\. Count: 1$
+client hotbar_select {"slot":2}
+client-step 15 use {"phase":"tap"}
+cmd execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client-step 8 use {"phase":"tap"}
+tick 165
+cmd execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
+expect ^Test passed$
+cmd execute unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/deep_ones_become_neutral=true}]
+expect ^Test passed\. Count: 1$
+client hotbar_select {"slot":2}
+client-step 15 use {"phase":"tap"}
+cmd execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
+expect ^Test passed$
+client assert_no_render_errors {}
+stop

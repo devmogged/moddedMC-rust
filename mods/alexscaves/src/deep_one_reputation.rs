@@ -121,13 +121,25 @@ impl DonorCredit {
     }
 
     fn prepare_delta(world: World<'_>, uuid: [u8; 16], amount: i32) -> Option<Self> {
+        Self::prepare_if(world, uuid, |_| Some(amount))
+    }
+
+    fn prepare_if(
+        world: World<'_>,
+        uuid: [u8; 16],
+        amount: impl FnOnce(i32) -> Option<i32>,
+    ) -> Option<Self> {
         let key = *KEY.get()?;
         let before = saved_data::require().ok()?.read(&world, key);
         let mut balances: Balances = match &before {
             None => Balances::new(),
             Some(data) => serde_json::from_slice(data).ok()?,
         };
-        let change = adjust(&mut balances, uuid, amount);
+        let prior = balances
+            .get(&format!("{:032x}", u128::from_be_bytes(uuid)))
+            .copied()
+            .unwrap_or_default();
+        let change = adjust(&mut balances, uuid, amount(prior)?);
         let after = serde_json::to_vec(&balances).ok()?;
         Some(Self {
             key,
@@ -388,6 +400,29 @@ pub(crate) fn apply_delta(world: World<'_>, at: [f64; 3], uuid: [u8; 16], amount
     if output.spawn(world, at, &[], change.archive(), None) {
         change.notify(world);
     }
+}
+
+/// 2.0.2 adjusts only a negative balance on a sourced Guardian death. The
+/// released WorldData write does not show the Deep One trade/attack message.
+pub(crate) fn recover_from_guardian(
+    world: World<'_>,
+    guardian: entities::Entity<'_>,
+    at: [f64; 3],
+    uuid: [u8; 16],
+) {
+    let (Ok(output), Some(credit)) = (
+        block_output::require_archive_drops(),
+        DonorCredit::prepare_if(world, uuid, |prior| {
+            if prior < 0 {
+                guardian.combat_random_int(3).map(|roll| roll + 1)
+            } else {
+                None
+            }
+        }),
+    ) else {
+        return;
+    };
+    let _ = output.spawn(world, at, &[], credit.archive(), None);
 }
 
 #[cfg(test)]
