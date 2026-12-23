@@ -1215,6 +1215,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Network Crafting Table and Crafting Remote with a private 3×3 grid, single or full-stack crafting, refill and clear
 - [x] Exchange hopper input, output and comparator updates
 - [x] Processing cable input and output samples, machine filter import, queue controls and furnace restart recovery
+- [x] A local Processing Cable waits for the full count of each input and output sample before moving it through its actual machine and linked storage.
+  [Stock Survival](../tests/client/storagenetwork-processing-whole-quantities.txt) and [native play](../tests/scenarios/storagenetwork-processing-whole-quantities.txt) split two paid ore across native and registered Barrels. One ore, a blocked input and one completed ingot all wait. After restart both ingots stay in the Furnace while the return filters refuse them, then move exactly once when the player allows that stock. This does not extend the whole-count rule through a Receiver.
 - [x] [Shaped Crafter feeding across crashes](../tests/scenarios/storagenetwork-crafter-feeder-crash.txt) with disabled slots and native redstone crafting
 - [x] [Cable removal](../tests/scenarios/storagenetwork-cable-contents.txt) returns installed upgrades and items in transit
 - [x] [Processing grids](../tests/client/storagenetwork-processing-menu.txt) with scroll counts, [saved sample positions and cycle reset](../tests/scenarios/storagenetwork-processing-slots.txt)
