@@ -102,16 +102,18 @@ client hotbar_select {"slot":1}
 client-step 12 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.CatalogueScreen"}
 client assert_result {"pointer":"/title","equals":"Crafting Remote"}
-client-step 12 slot_click {"slot":43,"button":0,"mode":"pickup"}
-client read_screen
-client assert_result {"pointer":"/slots/43/item","equals":"minecraft:crafting_table"}
 client-step 16 screen_click {"managed_recipe":"minecraft:oak_planks"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
 client assert_result {"pointer":"/slots/41/item","equals":"minecraft:oak_planks"}
 cmd execute in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 2 150 0 Items[{Slot:9b,id:"minecraft:oak_log",count:2}]
 expect ^Test passed$
-client-step 16 slot_click {"slot":41,"button":0,"mode":"quick_move"}
+# Ordinary result pickup pays just one recipe even with full-stack Shift mode on.
+client-step 16 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/cursor/count","equals":4}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
 cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 2 150 0 Items[{Slot:9b,id:"minecraft:oak_log",count:1}]
 expect ^Test passed$
 client read_screen
