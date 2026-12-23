@@ -1,0 +1,11 @@
+{
+  "alexscaves:deep_one": {
+    "weight": 10000
+  },
+  "alexscaves:deep_one_knight": {
+    "weight": 10000
+  },
+  "alexscaves:deep_one_mage": {
+    "weight": 10000
+  }
+}

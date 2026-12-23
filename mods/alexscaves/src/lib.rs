@@ -1,4 +1,5 @@
 mod abyssal_altar;
+mod abyssal_spawns;
 mod abyssal_water_bolt;
 mod abyssal_waves;
 mod abyssmarine;
@@ -222,6 +223,7 @@ impl Mod for AlexsCaves {
         nuclear_bomb::require(content)?;
         remote_detonator::require(content)?;
         mob_catalog::require(content)?;
+        abyssal_spawns::require(content)?;
         magnetron::require(content)?;
         canopy_foragers::require(content)?;
         volcanic_core::require(content)?;

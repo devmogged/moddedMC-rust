@@ -1,0 +1,105 @@
+# A stock Survival diver finds genuine wild members of the released Abyssal
+# Chasm pools. No collector command manufactures any of the admitted mobs.
+seed 12345
+area 3392 -62 2368 3471 76 2447
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/alexscaves-abyssal-encounter-focus.json alexscaves/spawns.json
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd forceload add 3392 2368 3471 2447
+tick 40
+cmd execute if biome 3424 -32 2400 alexscaves:abyssal_chasm if loaded 3392 -36 2368 if loaded 3455 -36 2431
+expect ^Test passed$
+cmd fill 3392 -62 2368 3455 -62 2431 minecraft:stone
+cmd fill 3392 -61 2368 3423 -34 2399 minecraft:water
+cmd fill 3392 -61 2400 3423 -34 2431 minecraft:water
+cmd fill 3424 -61 2368 3455 -34 2399 minecraft:water
+cmd fill 3424 -61 2400 3455 -34 2431 minecraft:water
+cmd fill 3424 -33 2384 3439 72 2399 minecraft:air
+cmd fill 3424 -33 2400 3439 72 2415 minecraft:air
+cmd fill 3419 -36 2439 3429 -36 2447 minecraft:stone
+cmd fill 3419 -35 2439 3429 -31 2447 minecraft:air
+cmd execute if block 3432 -46 2400 minecraft:water[level=0] if block 3446 -52 2400 minecraft:water[level=0]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[3424.5,-35,2443.5]}
+client wait_chunks
+cmd item replace entity TestClient armor.head with alexscaves:diving_helmet
+cmd effect give TestClient minecraft:water_breathing 300 0 true
+cmd execute unless entity @e[type=alexscaves:hullbreaker] unless entity @e[type=alexscaves:deep_one] if entity @a[name=TestClient,gamemode=survival]
+expect ^Test passed\. Count: 1$
+# Stock turns only the four pool weights up. Native tests also exercise
+# the released Hullbreaker weight and the actual habitat tests for all types.
+cmd gamerule minecraft:spawn_mobs true
+live 95000
+# Preserve observed wild individuals if they swim past the diver after discovery.
+client wait_ticks {"ticks":100}
+cmd execute if entity @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_hullbreaker] run tag @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_hullbreaker
+cmd execute if entity @e[tag=stock_hullbreaker] as @e[tag=stock_hullbreaker,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one] run tag @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one
+cmd execute if entity @e[tag=stock_deep_one] as @e[tag=stock_deep_one,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_knight] run tag @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_knight
+cmd execute if entity @e[tag=stock_deep_one_knight] as @e[tag=stock_deep_one_knight,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_mage] run tag @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_mage
+cmd execute if entity @e[tag=stock_deep_one_mage] as @e[tag=stock_deep_one_mage,limit=1] run data merge entity @s {PersistenceRequired:1b}
+client wait_ticks {"ticks":100}
+cmd execute if entity @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_hullbreaker] run tag @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_hullbreaker
+cmd execute if entity @e[tag=stock_hullbreaker] as @e[tag=stock_hullbreaker,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one] run tag @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one
+cmd execute if entity @e[tag=stock_deep_one] as @e[tag=stock_deep_one,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_knight] run tag @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_knight
+cmd execute if entity @e[tag=stock_deep_one_knight] as @e[tag=stock_deep_one_knight,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_mage] run tag @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_mage
+cmd execute if entity @e[tag=stock_deep_one_mage] as @e[tag=stock_deep_one_mage,limit=1] run data merge entity @s {PersistenceRequired:1b}
+client wait_ticks {"ticks":100}
+cmd execute if entity @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_hullbreaker] run tag @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_hullbreaker
+cmd execute if entity @e[tag=stock_hullbreaker] as @e[tag=stock_hullbreaker,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one] run tag @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one
+cmd execute if entity @e[tag=stock_deep_one] as @e[tag=stock_deep_one,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_knight] run tag @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_knight
+cmd execute if entity @e[tag=stock_deep_one_knight] as @e[tag=stock_deep_one_knight,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_mage] run tag @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_mage
+cmd execute if entity @e[tag=stock_deep_one_mage] as @e[tag=stock_deep_one_mage,limit=1] run data merge entity @s {PersistenceRequired:1b}
+client wait_ticks {"ticks":100}
+cmd execute if entity @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_hullbreaker] run tag @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_hullbreaker
+cmd execute if entity @e[tag=stock_hullbreaker] as @e[tag=stock_hullbreaker,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one] run tag @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one
+cmd execute if entity @e[tag=stock_deep_one] as @e[tag=stock_deep_one,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_knight] run tag @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_knight
+cmd execute if entity @e[tag=stock_deep_one_knight] as @e[tag=stock_deep_one_knight,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_mage] run tag @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_mage
+cmd execute if entity @e[tag=stock_deep_one_mage] as @e[tag=stock_deep_one_mage,limit=1] run data merge entity @s {PersistenceRequired:1b}
+client wait_ticks {"ticks":100}
+cmd execute if entity @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_hullbreaker] run tag @e[type=alexscaves:hullbreaker,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_hullbreaker
+cmd execute if entity @e[tag=stock_hullbreaker] as @e[tag=stock_hullbreaker,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one] run tag @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one
+cmd execute if entity @e[tag=stock_deep_one] as @e[tag=stock_deep_one,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_knight] run tag @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_knight
+cmd execute if entity @e[tag=stock_deep_one_knight] as @e[tag=stock_deep_one_knight,limit=1] run data merge entity @s {PersistenceRequired:1b}
+cmd execute if entity @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] unless entity @e[tag=stock_deep_one_mage] run tag @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add stock_deep_one_mage
+cmd execute if entity @e[tag=stock_deep_one_mage] as @e[tag=stock_deep_one_mage,limit=1] run data merge entity @s {PersistenceRequired:1b}
+freeze
+cmd gamerule minecraft:spawn_mobs false
+cmd execute if entity @e[type=alexscaves:lanternfish]
+expect ^Test passed\. Count: [1-9][0-9]*$
+cmd data get entity @e[type=alexscaves:hullbreaker,tag=stock_hullbreaker,limit=1] Pos
+expect ^Guardian has the following entity data: \[
+cmd data get entity @e[type=alexscaves:deep_one,tag=stock_deep_one,limit=1] Pos
+expect ^Drowned has the following entity data: \[
+cmd data get entity @e[type=alexscaves:deep_one_knight,tag=stock_deep_one_knight,limit=1] Pos
+expect ^Drowned has the following entity data: \[
+cmd data get entity @e[type=alexscaves:deep_one_mage,tag=stock_deep_one_mage,limit=1] Pos
+expect ^Drowned has the following entity data: \[
+cmd gamemode spectator TestClient
+cmd effect give TestClient minecraft:night_vision 90 0 true
+cmd execute as @e[type=alexscaves:hullbreaker,tag=stock_hullbreaker,limit=1] at @s run tp TestClient ~ ~1.5 ~-8 facing entity @s eyes
+client wait_chunks
+client screenshot {"name":"a-wild-abyssal-hullbreaker"}
+client assert_no_render_errors
+stop

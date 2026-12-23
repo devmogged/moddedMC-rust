@@ -5,6 +5,7 @@
   "alexscaves:nucleeper": { "from_release": true },
   "alexscaves:ferrouslime": { "from_release": true },
   "alexscaves:lanternfish": { "from_release": true },
+  "alexscaves:hullbreaker": { "from_release": true },
   "alexscaves:trilocaris": {
     "location": "in_water", "carrier_rules": false,
     "fluid_tag": "minecraft:water", "full_water": true,
