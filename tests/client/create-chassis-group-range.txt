@@ -4,7 +4,7 @@ area -8 145 -8 14 159 11
 properties gamemode=survival
 properties save-player-data=true
 gamerules deterministic
-config-file ../fixtures/create-contraption-reach/server.toml create/server.toml
+config-file ../fixtures/create-chassis-group-reach/server.toml create/server.toml
 start
 cmd difficulty peaceful
 cmd forceload add -8 -8 14 11
@@ -66,6 +66,8 @@ client screenshot {"name":"chassis-single-four"}
 client set_control_key {"down":true}
 client-step 5 wait_ticks {"ticks":5}
 client screenshot {"name":"chassis-group-four"}
+client assert_screenshot_pixels {"names":["chassis-single-four"],"x":270,"y":174,"width":283,"height":59,"rgb":"fefefe","min":0,"max":0}
+client assert_screenshot_pixels {"names":["chassis-group-four"],"x":270,"y":174,"width":283,"height":59,"rgb":"fefefe","min":10,"max":1200}
 cmd execute if data block 0 152 0 {ScrollValue:1} if data block 0 152 -1 {ScrollValue:2} if data block 0 152 -2 {ScrollValue:2} if block 4 152 -2 minecraft:gold_block
 expect ^Test passed$
 client-step 8 use {"phase":"release"}
