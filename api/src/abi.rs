@@ -6382,6 +6382,42 @@ const _: () = {
     assert!(size_of::<CrossWorldPlayerPairSlotsV1>() == 2 * size_of::<usize>());
 };
 
+/// One real managed control can pay a same-save owned task edit with a physical device slot.
+pub const LINKED_MANAGED_SLOT_EDIT: &str = "moddedmc:linked_managed_slot_edit";
+
+#[repr(C)]
+pub struct LinkedManagedSlotEdit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub control: u8,
+    pub reserved: [u8; 7],
+    pub device: PlayerSlotEdit,
+    /// Two exact, unchanged local cells.
+    pub local: *const ContentEntityEdit,
+    /// Two exact, unchanged remote cells followed by one changed remote cell.
+    pub remote: *const ContentEntityEdit,
+}
+
+/// Version 1 table for a bounded control/slot/cell payment.
+#[repr(C)]
+pub struct LinkedManagedSlotEditV1 {
+    pub size: usize,
+    /// Opt in ordinary read-only controls of the player's actual open view.
+    pub allow: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    /// Pay the live device and one remote cell under the actual left Pickup.
+    pub compare: unsafe extern "C" fn(
+        PlayerRef,
+        WorldRef,
+        WorldRef,
+        *const LinkedManagedSlotEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(LinkedManagedSlotEditV1, compare) == 2 * size_of::<usize>());
+    assert!(size_of::<LinkedManagedSlotEditV1>() == 3 * size_of::<usize>());
+};
+
 /// Before native item pickup or a survival block pick with no matching slot.
 pub const ITEM_TRANSFER_HOOKS: &str = "moddedmc:item_transfer_hooks";
 pub type ItemPickupFn = unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool;
