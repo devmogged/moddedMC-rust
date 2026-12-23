@@ -23,7 +23,6 @@ cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"1k",items:[{i
 cmd setblock 0 150 1 refinedstorage:pattern_grid[facing=south]
 cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
 cmd execute in minecraft:the_nether run setblock 0 150 0 refinedstorage:network_receiver
-cmd execute in minecraft:the_nether run setblock 1 150 0 minecraft:air
 cmd execute in minecraft:the_nether run setblock -1 150 0 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{WrongWorld:95}}}]}
 cmd setworldspawn 0 150 3
 client join {"timeout_ms":120000}
@@ -111,10 +110,11 @@ client assert_result {"pointer":"/target/block_pos","equals":[1,150,-1]}
 client-step 10 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:oak_planks",count:1}] in minecraft:the_nether if data block 1 150 -1 refinedstorage_port.filters[{id:"minecraft:oak_planks"}]
 expect ^Test passed$
-cmd item replace entity TestClient hotbar.0 with refinedstorage:autocrafting_upgrade 2
+cmd item replace entity TestClient hotbar.0 with refinedstorage:autocrafting_upgrade
 client-step 10 use {"ticks":1}
-cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:autocrafting_upgrade",count:1}] in minecraft:the_nether if data block 1 150 -1 refinedstorage_port.upgrades[{id:"refinedstorage:autocrafting_upgrade"}]
+cmd execute unless data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:autocrafting_upgrade"}] in minecraft:the_nether if data block 1 150 -1 refinedstorage_port.upgrades[{id:"refinedstorage:autocrafting_upgrade"}]
 expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with refinedstorage:autocrafting_upgrade
 client look_at {"pos":[1.8,150.55,1.45]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,1]}
 client-step 10 use {"ticks":1}
