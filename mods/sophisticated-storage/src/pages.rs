@@ -590,7 +590,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
 
 fn apply_compression_action(
     world: World<'_>,
-    player: &Player<'_>,
+    player: &moddedmc_api::Player<'_>,
     actor: moddedmc_api::entities::Entity<'_>,
     id: u64,
     tag: u64,
