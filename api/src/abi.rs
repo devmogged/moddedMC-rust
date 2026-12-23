@@ -2999,6 +2999,14 @@ pub struct FluidWorldV1Placement {
     ) -> bool,
 }
 
+/// Append-only registration for exact source-bearing solid block states.
+#[repr(C)]
+pub struct FluidWorldV1RetainedSources {
+    pub base: FluidWorldV1Placement,
+    /// Declare an owner's dry/wet state pair and its canonical still fluid.
+    pub register_retained_source: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+}
+
 pub const ENTITIES: &str = "moddedmc:entities";
 
 pub type FluidResidentAfterUpdate = unsafe extern "C" fn(WorldRef, Pos);

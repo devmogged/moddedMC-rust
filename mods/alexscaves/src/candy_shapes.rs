@@ -217,6 +217,16 @@ pub(crate) fn register(
             },
         )?;
         content.set_block_entityless(registry, &id)?;
+        for face in 0..FACES.len() {
+            for floating in [false, true] {
+                crate::retained_terrain::register(
+                    registry,
+                    &id,
+                    crate::retained_terrain::SODA,
+                    |liquid| ring_properties(face, floating, liquid),
+                )?;
+            }
+        }
         place.set(registry, &id, crate::native_place, crate::can_replace, true)?;
         for (variant, shape) in variants.iter().zip(shapes) {
             let key = format!("{id}[{}]", variant.properties);
@@ -255,7 +265,13 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
             content.state(&format!("{id}[rotation={rotation},waterlogged={wet}]"))
         }
         BERRY => Some(UNLOADED_STATE),
-        id if id.starts_with(RING) => ring_state(id, world, pos, face, u8::from(wet)),
+        id if id.starts_with(RING) => ring_state(
+            id,
+            world,
+            pos,
+            face,
+            crate::retained_terrain::placing(context, crate::retained_terrain::SODA),
+        ),
         _ => None,
     }
 }
