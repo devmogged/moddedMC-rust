@@ -208,6 +208,19 @@ pub(super) fn advance(world: World<'_>, head: Entity<'_>, view: EntityView) -> O
     let rider = if let Some(rider) = rider {
         rider
     } else {
+        // The original rider reference outlives its mounted input for the
+        // short riding grace. Only ordinary forward travel continues; a
+        // dismounted rider cannot extend, steer or arm that tail of the goal.
+        if let Some(state) = drives.get_mut(&uuid)
+            && now.saturating_sub(state.hooked_at) < RIDE_GRACE
+        {
+            state.last = now;
+            state.leap = None;
+            state.held_jump = 0;
+            state.mouth_until = 0;
+            drop(drives);
+            return Some(steer(world, view, 0.));
+        }
         drives.remove(&uuid);
         return None;
     };
