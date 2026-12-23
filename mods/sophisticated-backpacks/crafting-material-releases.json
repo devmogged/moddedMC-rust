@@ -1,0 +1,17 @@
+{
+  "alexscaves": {
+    "source_jar": "alexscaves-2.0.2.jar",
+    "source_sha256": "131e205ce3eed384d701b336d8a0d4a671108ed56b6eff6014f0e407db2997f0",
+    "recipes": ["amber_from_pewen_sap"]
+  },
+  "create": {
+    "source_jar": "create-1.21.1-6.0.10.jar",
+    "source_sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+    "recipes": ["crafting/kinetics/shaft"]
+  },
+  "farmersdelight": {
+    "source_jar": "FarmersDelight-1.21.1-1.3.4.jar",
+    "source_sha256": "139ad7696462c89c03eea463f805abffa552526c5dadaadae221dd9624cb197c",
+    "recipes": ["canvas"]
+  }
+}

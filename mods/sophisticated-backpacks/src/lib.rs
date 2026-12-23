@@ -26,6 +26,7 @@ mod pump;
 mod recipe_output;
 mod recovery;
 mod release_admission;
+mod release_crafting_materials;
 mod release_factories;
 mod release_finishers;
 mod release_ground_routes;
