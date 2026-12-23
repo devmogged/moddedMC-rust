@@ -34,9 +34,9 @@ bot look 0 0
 bot use-item main
 wait 1.3
 bot release-item
+await 7 \[bot\] sound: entity\.tnt\.primed
 await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @a[name=archer,nbt={Inventory:[{Slot:1b,id:"minecraft:arrow",count:1,components:{"minecraft:custom_data":{PrimingWitness:"paid"}}},{Slot:0b,components:{"minecraft:damage":1}}]}]
 await-cmd 6 ^Test passed\. Count: 1$ && execute if block 1032 106 1033 minecraft:air if entity @e[type=alexscaves:nuclear_bomb,x=1032.5,y=106,z=1033.5,distance=..2]
-await 7 \[bot\] sound: entity\.tnt\.primed
 # Use a native arrow with a known actual non-player owner. Its collision
 # still takes place under no-grief, but it cannot mutate the hit cell.
 cmd summon minecraft:skeleton 1040.5 105 1027.5 {UUID:[I;9100,2,3,4],NoAI:1b,PersistenceRequired:1b}

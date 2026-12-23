@@ -70,7 +70,7 @@ unsafe extern "C" fn cell_contact(
     // is absent. A burning player or other non-projectile is not a contact.
     if actor.is_removed()
         || projectile.get_projectile_owner().is_none()
-        || !ptr::eq(world, &**actor.world.load())
+        || !ptr::eq(world, &raw const **actor.world.load())
         || !world.is_loaded(&position)
     {
         return false;
