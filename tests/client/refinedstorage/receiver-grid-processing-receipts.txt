@@ -6,7 +6,6 @@ properties save-player-data=true
 config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
 gamerules deterministic
 start
-await 30 moddedmc: loaded refinedstorage
 cmd difficulty peaceful
 cmd forceload add 1023 1023 1033 1033
 cmd execute in minecraft:the_nether run forceload add 1023 1023 1033 1033
