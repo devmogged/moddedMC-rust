@@ -160,6 +160,8 @@ const RADIUS: f64 = 6.;
 const STEP: f64 = 7.5;
 const SAMPLES: u32 = 20;
 const BODY_ORIGIN: f64 = 7.5;
+const ADVANCEMENT_THRESHOLD: u32 = 20;
+const KILL_BEAM_TRIGGER: &str = "alexscaves:tremorzilla_kill_beam";
 const STUNNED: &str = "alexscaves:stunned";
 const START: &str = "alexscaves:tremorzilla_beam_start";
 const END: &str = "alexscaves:tremorzilla_beam_end";
@@ -172,6 +174,7 @@ struct Active {
     phase: Phase,
     advanced: Option<i64>,
     aim: Option<Pos>,
+    enemy_kills: u32,
 }
 
 static BODY: LazyLock<Mutex<HashMap<Key, Active>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -193,11 +196,17 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     let ents = entities::require()?;
     ents.require_extension(EntitiesExtension::Data)?;
     ents.require_extension(EntitiesExtension::Carriers)?;
+    ents.require_extension(EntitiesExtension::Player)?;
+    ents.require_extension(EntitiesExtension::EnemyClass)?;
+    mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
     player_actions::require()?;
     effects::require()?.require_entity_sound()
 }
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    mobs::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .register_criterion_trigger(reg, KILL_BEAM_TRIGGER)?;
     player_actions::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .add(
@@ -272,7 +281,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
             .flatten()
     });
     let stunned = fx.has_effect(mob, STUNNED) == Some(true);
-    let (event, aim) = {
+    let (event, aim, prior_kills) = {
         let mut lock = BODY.lock().unwrap_or_else(PoisonError::into_inner);
         if now.rem_euclid(32) == 0 {
             lock.retain(|&(dimension, _, _), action| {
@@ -301,6 +310,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
                         .and_then(|draw| u32::try_from(draw).ok())
                 },
             );
+            if event == Event::Fire {
+                state.enemy_kills = 0;
+            }
             let phase_has_beam = matches!(state.phase, Phase::Firing { .. });
             if phase_has_beam
                 && !stunned
@@ -314,16 +326,17 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
                 }));
             }
             let aim = state.aim;
+            let kills = state.enemy_kills;
             if !state.phase.committed() && !power.pending {
                 lock.remove(&key);
             }
-            (event, aim)
+            (event, aim, kills)
         } else {
             // No rider action or active projectile lives in the normal
             // recharge path. Saturated idle adults do not rewrite state.
             power.charge = (power.charge + 1).min(CHARGE_MAX);
             power.spikes = (power.spikes - SPIKE_RELEASE).max(0.);
-            (Event::None, None)
+            (Event::None, None, 0)
         }
     };
     if old != power && !write(mob, power) {
@@ -334,14 +347,33 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
             fx.play_entity_sound(world, mob.id(), START, SOUND_NEUTRAL, 8., 1.);
         }
         Event::Finish { last_pulse } => {
-            if last_pulse && let Some(aim) = aim {
-                pulse(world, mob, view, aim);
+            let last = if last_pulse {
+                aim.map_or(0, |at| pulse(world, mob, view, at))
+            } else {
+                0
+            };
+            if prior_kills.saturating_add(last) > ADVANCEMENT_THRESHOLD {
+                for id in api.passengers(mob) {
+                    es.with_entity(world, id, |passenger| {
+                        if passenger.as_player().is_some() {
+                            api.fire_criterion_trigger(passenger, KILL_BEAM_TRIGGER, "{}");
+                        }
+                    });
+                }
             }
             fx.play_entity_sound(world, mob.id(), END, SOUND_NEUTRAL, 8., 1.);
         }
         Event::Pulse => {
-            if let Some(aim) = aim {
-                pulse(world, mob, view, aim);
+            if let Some(aim) = aim
+                && let killed = pulse(world, mob, view, aim)
+                && killed != 0
+                && let Some(state) = BODY
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .get_mut(&key)
+                && state.advanced == Some(now)
+            {
+                state.enemy_kills = state.enemy_kills.saturating_add(killed);
             }
         }
         Event::None | Event::Fire => {}
@@ -379,29 +411,30 @@ fn living_samples(start: Pos, unit: Pos, visible_end: Pos) -> Vec<Pos> {
     points
 }
 
-fn pulse(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Pos) {
+fn pulse(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Pos) -> u32 {
     let start = muzzle(view);
     let length = distance_sq(start, target).sqrt();
     if length <= 0.001 {
-        return;
+        return 0;
     }
     let unit = std::array::from_fn(|axis| (target[axis] - start[axis]) / length);
     let ray = toward(start, unit, REACH);
     let Some(clip) = world.clip_colliders(start, ray) else {
-        return;
+        return 0;
     };
     // This implements the living hit slice; the default release's separate
     // terrain sweep and vehicle-free continuation remain in the ledger.
     let end = if clip.hit { clip.location.0 } else { ray };
     let (Ok(es), Ok(api), Ok(fx)) = (entities::require(), mobs::require(), effects::require())
     else {
-        return;
+        return 0;
     };
     let points = living_samples(start, unit, end);
     let sampled_end = *points.get(SAMPLES as usize - 1).unwrap_or(&end);
     let owner = api.pet_owner(mob);
     let lo = std::array::from_fn(|axis| start[axis].min(sampled_end[axis]) - RADIUS);
     let hi = std::array::from_fn(|axis| start[axis].max(sampled_end[axis]) + RADIUS);
+    let mut enemy_kills = 0;
     for id in es.entities_matching(world, lo, hi, mob.id(), ENTITY_NON_LIVING) {
         es.with_entity(world, id, |other| {
             let (Some(other_view), Some(body)) = (other.view(), other.body()) else {
@@ -435,6 +468,11 @@ fn pulse(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Pos) {
             if other.hurt_by(mob.id(), "alexscaves:tremorzilla_beam", 20.) != Some(true) {
                 return;
             }
+            if crate::mob_catalog::released_enemy(other, kind)
+                && api.health(other).is_some_and(|(health, _)| health <= 0.)
+            {
+                enemy_kills += 1;
+            }
             if let Some(motion) = combat::knockback(view, feet, strength) {
                 other.change(&EntityChange {
                     mask: SET_MOTION,
@@ -460,6 +498,7 @@ fn pulse(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Pos) {
             3,
         );
     }
+    enemy_kills
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseMob, UseResult},
-    mobs::{self, Mobs},
+    mobs::{self, Mobs, MobsExtension},
 };
 
 pub(crate) const ID: &str = "alexscaves:tremorzilla";
@@ -48,6 +48,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         entities.require_extension(field)?;
     }
     mobs::require_lifecycle()?;
+    mobs::require()?.require_extension(MobsExtension::Advancements)?;
     riding::require()?;
     combat::require()?;
     beam::require(content)?;
@@ -207,6 +208,11 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         && api.update_native_pet(mob, feeder, false);
     if tamed {
         api.make_persistent(mob);
+        if let (Ok(entities), Some(player)) = (entities::require(), api.by_uuid(world, &feeder)) {
+            entities.with_entity(world, player, |owner| {
+                api.award_advancement(owner, "alexscaves:alexscaves/tame_tremorzilla", "killed");
+            });
+        }
     }
     api.tame_effect(world, mob, tamed);
 }
