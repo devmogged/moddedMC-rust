@@ -106,9 +106,9 @@
         "resources/assets/create/moddedmc/display_parts.json": "c6d11222de7c10af891a4e0c32ccb266817c14fa2d391fa6df0df1fc38383465"
       },
       "rules": {
-        "parts-rules.json": "1a34e19aa4fa4eaef2601ece5281249d10e0d316a647585286b63f732b9606d8"
+        "parts-rules.json": "64c4daec923a7f29019393e1c6ec661bf714d2eb0fb5ae37da7bd8e1553be613"
       },
-      "sha256": "fc8ae510f13a0ac3f3cea6dda39907c54069f04f2eae2cf9bc717f130ae5bf15"
+      "sha256": "d3553fe79afa0805c5e134ab89e4d3f8306d2b815a3b8a4cb236b9ab57404133"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",

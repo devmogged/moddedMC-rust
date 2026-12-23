@@ -28,12 +28,11 @@ await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:ite
 # Freeze the live connected position before a full accumulator lets the servo leave.
 cmd tick freeze
 await 8 The game is frozen
-cmd data get entity @e[type=minecraft:item_display,x=1029,y=101.5,z=1025.5,distance=..2,sort=nearest,limit=1,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] Pos
 await-cmd 5 stationary-top-extended$ && execute if entity @e[type=minecraft:item_display,x=1029,y=101.5,z=1025.5,distance=..0.17,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] run say stationary-top-extended
 cmd setblock 1029 102 1025 minecraft:redstone_block
 cmd tick step 1
 wait 0.35
-await-cmd 5 stationary-top-intermediate$ && execute if entity @e[type=minecraft:item_display,x=1029.22,y=101.5,z=1025.5,distance=..0.14,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=1029.5,y=101.5,z=1025.5,distance=..0.03,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] run say stationary-top-intermediate
+await-cmd 5 stationary-top-intermediate$ && execute if entity @e[type=minecraft:item_display,x=1029.21875,y=101.5,z=1025.5,distance=..0.012,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] unless entity @e[type=minecraft:item_display,x=1029.5,y=101.5,z=1025.5,distance=..0.03,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] run say stationary-top-intermediate
 cmd tick step 6
 wait 0.55
 await-cmd 8 stationary-top-retracted$ && execute if entity @e[type=minecraft:item_display,x=1029.5,y=101.5,z=1025.5,distance=..0.03,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/top"}}}] run say stationary-top-retracted

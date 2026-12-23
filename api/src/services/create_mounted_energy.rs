@@ -58,6 +58,37 @@ pub struct VisualEventsTable {
     pub events: unsafe extern "C" fn(abi::WorldRef, *const ContentEvent, usize),
 }
 
+/// Released presentation parameters. This does not alter the paid docking window.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CollarProfile {
+    pub ramp: u32,
+    pub exponent: f64,
+    pub divisor: f64,
+    pub step: f64,
+    pub scale: f64,
+    pub offset: f64,
+}
+
+impl CollarProfile {
+    #[must_use]
+    pub fn is_bounded(self) -> bool {
+        (1..=32).contains(&self.ramp)
+            && (0.25..=4.).contains(&self.exponent)
+            && (0.25..=8.).contains(&self.divisor)
+            && (0.015625..=2.).contains(&self.step)
+            && (0.0..=2.).contains(&self.scale)
+            && (0.0..=2.).contains(&self.offset)
+    }
+}
+
+/// Optional v1 suffix to opt into a released charging collar without changing settlement.
+#[repr(C)]
+pub struct CollarProfileTable {
+    pub base: VisualEventsTable,
+    pub declare_profile: unsafe extern "C" fn(abi::Str, CollarProfile) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(SettlementTable, base) == 0);
     assert!(std::mem::offset_of!(SettlementTable, settle) == size_of::<IdentifiedTable>());
@@ -68,6 +99,11 @@ const _: () = {
     assert!(std::mem::offset_of!(VisualEventsTable, base) == 0);
     assert!(std::mem::offset_of!(VisualEventsTable, events) == size_of::<GroupTable>());
     assert!(size_of::<VisualEventsTable>() == size_of::<GroupTable>() + size_of::<usize>());
+    assert!(std::mem::offset_of!(CollarProfileTable, base) == 0);
+    assert!(
+        std::mem::offset_of!(CollarProfileTable, declare_profile) == size_of::<VisualEventsTable>()
+    );
+    assert!(size_of::<CollarProfileTable>() == size_of::<VisualEventsTable>() + size_of::<usize>());
 };
 
 #[derive(Clone, Copy)]
@@ -81,6 +117,16 @@ pub fn require() -> Result<MountedEnergy, InterfaceUnavailable> {
 }
 
 impl MountedEnergy {
+    /// False only when the current owner rejects a supplied profile. Older owners
+    /// continue to serve the original interface without this presentation suffix.
+    pub fn declare_collar_profile(self, block: &str, profile: CollarProfile) -> bool {
+        let Ok(table) = (unsafe { services::require::<CollarProfileTable>(NAME, VERSION) }) else {
+            return true;
+        };
+        // SAFETY: the owner borrows the initialized ID bytes through this call only.
+        unsafe { (table.declare_profile)(abi::Str::new(block.as_bytes()), profile) }
+    }
+
     /// Refresh the portable display for owner-scoped position events. Old providers
     /// without the optional suffix still serve energy normally.
     pub fn visual_events(self, world: World<'_>, events: &[ContentEvent]) {

@@ -2,4 +2,13 @@
 
 pub(crate) mod portable_energy_interface {
     pub(crate) const BLOCK: &str = "createaddition:portable_energy_interface";
+    pub(crate) const MOTION: moddedmc_api::services::create_mounted_energy::CollarProfile =
+        moddedmc_api::services::create_mounted_energy::CollarProfile {
+            ramp: 4,
+            exponent: 2.0,
+            divisor: 2.0,
+            step: 0.25,
+            scale: 0.5,
+            offset: 0.375,
+        };
 }

@@ -1201,6 +1201,16 @@ python scripts/port_batch.py $jar --port-dir mods/refinedstorage --modules
 python scripts/port_batch.py $jar --port-dir mods/refinedstorage --verify-art target/mods --select 'refinedstorage:*controller'
 ```
 
+For portable interfaces, `port_state_models.py <jar> --parts --port mods/<port> --check`
+reproduces the reviewed display bindings. A collar policy verifies the released
+timer window, stationary extension expression, paired linear moving chases,
+and middle/top translation before emitting Rust presentation parameters. Create
+uses its generated table for item and fluid ports. Crafts & Additions declares
+its own table through the optional mounted-energy suffix. Steam 'n' Rails'
+published 1.7.3 Forge fuel port substitutes its own released parts in Create's
+renderer, so its independently pinned model binding inherits Create's motion
+instead of claiming a separate curve. None of these bindings grants access to cargo.
+
 For a new binding, compare the suggested `rules` with the states the port
 registers. Put the reviewed entries in the port's `models-rules.json`.
 Each key is a block ID with at most one `*` in its path. Its value lists all

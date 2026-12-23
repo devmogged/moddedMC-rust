@@ -42,6 +42,47 @@ class StateModels(unittest.TestCase):
                 z.writestr("assets/demo/textures/block/glass.png", b"\x89PNG\r\n\x1a\n")
         return str(jar)
 
+    def test_portable_collar_extracts_released_shapes_and_refuses_a_different_curve(self):
+        controller, renderer, movement = "example/Owner", "example/Renderer", "example/Movement"
+        lerp, chaser = models._LERP, models._CHASER
+        signature = f"L{lerp};"
+        timer = ("GETFIELD", controller, "transferTimer", "I")
+        chase = ("INVOKEVIRTUAL", lerp, "chase", f"(DDL{chaser};){signature}")
+        aim = (("DOUBLE", "0.125"), ("GETSTATIC", chaser, "LINEAR", f"L{chaser};"), chase, ("POP",))
+        motion = {(controller, "isConnected", "()Z"): [
+            ("INSTANCE",), ("LOAD", "0"),
+            ("INVOKEVIRTUAL", controller, "getTransferTimeout", "()Ljava/lang/Integer;"),
+            ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I"),
+            ("STORE", "1"), ("LOAD", "0"), timer, ("INT", "6"), ("IF_ICMPLT", "16"),
+            ("LOAD", "0"), timer, ("LOAD", "1"), ("INT", "6"), ("IADD",),
+            ("IF_ICMPGT", "16"), ("INT", "1"), ("GOTO", "17"), ("INT", "0"), ("IRETURN",)],
+            (controller, "getExtensionDistance", "(F)F"): [
+                ("INSTANCE",), ("LOAD", "0"),
+                ("GETFIELD", controller, "connectionAnimation", signature), ("LOAD", "1"),
+                ("INVOKEVIRTUAL", lerp, "getValue", "(F)F"), ("F2D",), ("DOUBLE", "3.0"),
+                ("INVOKESTATIC", "java/lang/Math", "pow", "(DD)D"), ("LOAD", "0"),
+                ("GETFIELD", controller, "distance", "F"), ("F2D",), ("DMUL",),
+                ("DOUBLE", "4.0"), ("DDIV",), ("D2F",), ("FRETURN",)],
+            (movement, "findInterface", "(Ljava/lang/Object;)Z"): [
+                ("INVOKEVIRTUAL", controller, "getConnectionDistance", "()F"),
+                ("FLOAT", "4.0"), ("FDIV",), ("F2D",), *aim],
+            (movement, "reset", "(Ljava/lang/Object;)V"): [
+                ("PUTFIELD", "example/Context", "stall", "Z"), ("LOAD", "1"),
+                ("INVOKESTATIC", movement, "getAnimation", f"(Ljava/lang/Object;){signature}"),
+                ("DOUBLE", "0.0"), *aim],
+            (renderer, "render", "(Lnet/minecraft/world/level/block/state/BlockState;ZF)V"): [
+                ("LOAD", "5"), ("FLOAT", "0.0"), ("LOAD", "2"), ("FLOAT", "0.625"),
+                ("FMUL",), ("FLOAT", "0.25"), ("FADD",), ("FLOAT", "0.0"), models._TRANSLATE,
+                ("POP",), ("LOAD", "6"), ("FLOAT", "0.0"), ("LOAD", "2"), ("FLOAT", "0.0"),
+                models._TRANSLATE, ("POP",)],
+        }
+        self.assertEqual(models.collar_motion(motion, controller, renderer, movement), {
+            "ramp": 6, "exponent": 3.0, "divisor": 4.0, "step": 0.125, "scale": 0.625, "offset": 0.25,
+        })
+        motion[controller, "getExtensionDistance", "(F)F"][7] = ("INVOKESTATIC", "example/Curve", "custom", "(DD)D")
+        with self.assertRaisesRegex(ValueError, "unverified portable collar motion"):
+            models.collar_motion(motion, controller, renderer, movement)
+
     def test_partial_id_uses_literal_factory_and_leaves_unowned_display_aliases(self):
         owner = "example/models/Parts"
         names = "example/mod/Example"

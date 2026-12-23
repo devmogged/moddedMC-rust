@@ -23,27 +23,58 @@ use crate::{
 type Tag = HashMap<String, Value>;
 type Placements = HashMap<Pos, (u32, Vec<u8>)>;
 type PlacementPlan = Vec<(Pos, String, Tag, bool, bool)>;
-static TABLE: VisualEventsTable = VisualEventsTable {
-    base: GroupTable {
-        base: SettlementTable {
-            base: IdentifiedTable {
-                base: Table {
-                    size: size_of::<VisualEventsTable>(),
-                    declare_storage,
-                    declare_interface,
-                    transfer,
+static TABLE: CollarProfileTable = CollarProfileTable {
+    base: VisualEventsTable {
+        base: GroupTable {
+            base: SettlementTable {
+                base: IdentifiedTable {
+                    base: Table {
+                        size: size_of::<CollarProfileTable>(),
+                        declare_storage,
+                        declare_interface,
+                        transfer,
+                    },
+                    quote,
+                    extract_to,
                 },
-                quote,
-                extract_to,
+                settle,
             },
-            settle,
+            settle_group: settlement::group::dispatch::<crate::addon_bearings::BearingGroup>,
         },
-        settle_group: settlement::group::dispatch::<crate::addon_bearings::BearingGroup>,
+        events: visual_events,
     },
-    events: visual_events,
+    declare_profile,
 };
 static STORAGE: Mutex<Option<HashMap<String, StorageSpec>>> = Mutex::new(None);
 static INTERFACES: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
+static PROFILES: Mutex<Option<HashMap<&'static str, CollarProfile>>> = Mutex::new(None);
+
+unsafe extern "C" fn declare_profile(id: abi::Str, profile: CollarProfile) -> bool {
+    if id.len > 256 || !profile.is_bounded() {
+        return false;
+    }
+    // SAFETY: the provider receives the borrowed key for this call.
+    let Some(kind) = interface_id(unsafe { id.str() }) else {
+        return false;
+    };
+    let mut profiles = PROFILES.lock().unwrap_or_else(PoisonError::into_inner);
+    match profiles.get_or_insert_with(HashMap::new).entry(kind) {
+        Entry::Vacant(entry) => {
+            entry.insert(profile);
+            true
+        }
+        Entry::Occupied(entry) => *entry.get() == profile,
+    }
+}
+
+pub(crate) fn collar_profile(id: &str) -> Option<CollarProfile> {
+    PROFILES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()?
+        .get(id)
+        .copied()
+}
 
 unsafe extern "C" fn visual_events(
     world: abi::WorldRef,
@@ -141,7 +172,12 @@ impl Dock {
                         snapshot.state == self.state
                     }
             }))
-        .then_some((self.target, self.distance * 0.5))
+        .then(|| {
+            (
+                self.target,
+                self.distance / crate::portable_interface::collar_profile(self.state).divisor,
+            )
+        })
     }
 
     pub(crate) fn fluid_port(&self) -> Option<crate::portable_interface::FluidPort> {
