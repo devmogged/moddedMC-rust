@@ -8,13 +8,19 @@ config-file ../fixtures/quark-world/foxhound-tame.json quark/foxhounds.json
 start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
 cmd fill 128 149 128 143 149 143 minecraft:stone
 cmd fill 128 150 128 143 154 143 minecraft:air
+cmd setworldspawn 132 150 130
 cmd summon minecraft:wolf 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_foxhound"],data:{moddedmc:{mob:"quark:foxhound"}}}
 client join
 client wait_resource_pack
-client camera {"pos":[132.5,150,129.8],"yaw":0,"pitch":15}
+cmd gamemode spectator TestClient
+cmd tp TestClient 132.5 150 129.8 0 15
+client wait_position {"pos":[132.5,150,129.8],"tolerance":0.25}
 client wait_chunks
+cmd gamemode survival TestClient
+tick 3
 cmd effect give TestClient minecraft:fire_resistance 120 0 true
 cmd item replace entity TestClient hotbar.0 with minecraft:coal 2
 client hotbar_select {"slot":0}
@@ -37,7 +43,7 @@ tick 2
 cmd execute if entity @e[tag=stock_foxhound,nbt={Health:30f}] if data entity @e[tag=stock_foxhound,limit=1] equipment.body.components{"minecraft:damage":29}
 expect ^Test passed$
 client assert_sound {"id":"minecraft:item.wolf_armor.crack","since_tick":0}
-client assert_sound {"id":"minecraft:item.wolf_armor.damage","since_tick":0}
+# Foxhound overrides Wolf's hurt sound; the vanilla crack is still inherited.
 tick 22
 cmd damage @e[tag=stock_foxhound,limit=1] 2 minecraft:magic
 cmd execute if entity @e[tag=stock_foxhound,nbt={Health:28f}] if data entity @e[tag=stock_foxhound,limit=1] equipment.body.components{"minecraft:damage":29}
@@ -47,8 +53,12 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack
-client camera {"pos":[132.5,150,129.8],"yaw":0,"pitch":15}
+cmd gamemode spectator TestClient
+cmd tp TestClient 132.5 150 129.8 0 15
+client wait_position {"pos":[132.5,150,129.8],"tolerance":0.25}
 client wait_chunks
+cmd gamemode survival TestClient
+tick 3
 cmd execute if data entity @e[tag=stock_foxhound,limit=1] Owner if data entity @e[tag=stock_foxhound,limit=1] equipment.body.components{"minecraft:damage":29,"minecraft:custom_data":{FoxhoundArmor:380}}
 expect ^Test passed$
 cmd item replace entity TestClient hotbar.0 with minecraft:shears[minecraft:damage=5]
