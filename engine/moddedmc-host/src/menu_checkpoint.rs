@@ -1105,6 +1105,33 @@ impl Pending {
         Some(())
     }
 
+    /// A cell-backed payout uses one actual native extraction, not input edits,
+    /// a converted token, displaced outputs or a presentation-only callback.
+    pub fn plan_result_experience(&self, world: &World, amount: u32) -> Option<Vec<DropPlan>> {
+        let trial = &self.trial;
+        if trial.wide.is_some()
+            || trial.converted.is_some()
+            || !trial.overflow.is_empty()
+            || !trial.drops.is_empty()
+        {
+            return None;
+        }
+        let mut changes = trial
+            .before
+            .iter()
+            .zip(&trial.after)
+            .filter(|(a, b)| !same_stack(a, b));
+        let (before, after) = changes.next()?;
+        if changes.next().is_some()
+            || before.is_empty()
+            || before.item_count <= after.item_count
+            || (!after.is_empty() && !before.are_items_and_components_equal(after))
+        {
+            return None;
+        }
+        self.plan_experience(world, amount)
+    }
+
     pub fn plan_experience(&self, world: &World, amount: u32) -> Option<Vec<DropPlan>> {
         if amount == 0 || !self.trial.container_changed() {
             return None;

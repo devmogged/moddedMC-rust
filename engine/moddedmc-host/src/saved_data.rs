@@ -417,7 +417,7 @@ impl Transaction {
         {
             return false;
         }
-        let Some(plans) = pending.plan_experience(world, edit.amount) else {
+        let Some(plans) = pending.plan_result_experience(world, edit.amount) else {
             return false;
         };
         let Some(mut outputs) = plans
