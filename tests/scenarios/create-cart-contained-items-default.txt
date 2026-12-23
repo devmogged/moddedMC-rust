@@ -23,6 +23,34 @@ bot inventory-click 55 left
 bot inventory-click 0 left
 bot inventory-close
 await-cmd 8 ^Test passed$ && execute if data block 2579 101 2574 Items[{Slot:0b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] unless data entity tester Inventory[{id:"create:minecart_contraption"}]
+# Seed the same already-paid saved Bundle image a player can have from a world
+# that permitted nesting before the default was restored. Do not mint a cart.
+cmd item replace block 2579 101 2574 container.1 with minecraft:bundle
+cmd data modify block 2579 101 2574 Items[{Slot:1b}].components."minecraft:bundle_contents" set value []
+cmd data modify block 2579 101 2574 Items[{Slot:1b}].components."minecraft:bundle_contents" append from block 2579 101 2574 Items[{Slot:0b}]
+await-cmd 8 ^Test passed$ && execute if data block 2579 101 2574 Items[{Slot:1b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[{id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}]
+cmd data remove block 2579 101 2574 Items[{Slot:0b}]
+cmd item replace entity tester hotbar.2 with minecraft:air
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 1 left
+bot inventory-click 56 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[{id:"create:minecart_contraption",count:1}]
+cmd setblock 2579 101 2574 minecraft:shulker_box[facing=up]
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 56 left
+bot inventory-click 0 right
+bot inventory-click 56 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute unless data block 2579 101 2574 Items[0] if data entity tester Inventory[{Slot:2b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[{id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}]
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 56 right
+bot inventory-click 55 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] unless data entity tester Inventory[{Slot:2b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[0]
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
 bot quit
 stop
