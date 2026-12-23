@@ -10,7 +10,7 @@ fn unchanged(cell: &ContentEntitySettlement) -> bool {
     cell.expected.entity.as_ref() == Some(&cell.replacement)
 }
 
-fn adjacent(a: &ContentEntitySettlement, b: &ContentEntitySettlement) -> bool {
+const fn adjacent(a: &ContentEntitySettlement, b: &ContentEntitySettlement) -> bool {
     let (a, b) = (a.position.0, b.position.0);
     a.x.abs_diff(b.x)
         .saturating_add(a.y.abs_diff(b.y))
@@ -92,6 +92,7 @@ pub(super) unsafe extern "C" fn transfer(
     };
     if moved.is_empty()
         || moved.item_count > moved.get_max_stack_size()
+        || !player.can_interact_with_block_at(&local[0].position, 1.0)
         || !distinct(&local)
         || !admitted(&local, &relay)
     {
