@@ -1099,7 +1099,7 @@ def released_armor_lines(methods, namespace, policy):
             stats, _ = bound_configured_armor(methods, owner, namespace, field, row["type"], row["config_member"])
         if lines:
             lines.append("")
-        profile = "moddedmc_api::items::ArmorDefaults"
+        profile = "ArmorDefaults"
         wear = "None" if stats.durability is None else f"Some({list(stats.durability)})"
         lines.extend([
             f"pub(crate) const {name.upper()}_PROFILE: {profile} = {profile} {{",
@@ -1137,6 +1137,8 @@ def released_tool_module(jar, rules):
     if release.sha256 != rules["sha256"]:
         raise ValueError("tool registrations require the exact gameplay release")
     output = ["// Generated from original registered item properties by scripts/port_factories.py --tools.", ""]
+    if "armor" in rules:
+        output.extend(["use moddedmc_api::items::ArmorDefaults;", ""])
     symbols = set()
     with zipfile.ZipFile(jar) as archive:
         methods = release_methods(release, archive)
