@@ -1,0 +1,78 @@
+# Exact paid two-tank Backpack and released Fluid Grid first extractable resource.
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd forceload add 0 0
+await-cmd 25 \bRF_HELD_TANKS_WORLD$ && execute if loaded 0 150 0 run say RF_HELD_TANKS_WORLD
+cmd difficulty peaceful
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:625L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 0.5 150 3.5
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={MixedPhysicalTanks:4785}]
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={FirstPaid:101}]
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={SecondPaid:102}]
+cmd item replace entity tester hotbar.3 with minecraft:water_bucket
+cmd item replace entity tester hotbar.4 with minecraft:lava_bucket
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+bot expect inventory-within 10 slot 10 minecraft:bucket 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 10 slot 1 minecraft:paper 1
+bot expect inventory-within 10 slot 11 minecraft:bucket 1
+await-cmd 8 \bRF_HELD_TANKS_PAID$ && execute unless data entity tester Inventory[{id:"sophisticatedbackpacks:tank_upgrade"}] if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{MixedPhysicalTanks:4785}}}].components."minecraft:custom_data"."moddedmc:data" run say RF_HELD_TANKS_PAID
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:glass_bottle 1
+bot inventory-click 84 left
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 12 slot 2 minecraft:bucket 1
+await 12 expect inventory ok slot 2 bucket 1
+bot inventory-click 2 left
+bot inventory-click 84 left
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 11 minecraft:bucket 1
+bot inventory-click 11 left
+bot expect inventory-within 10 slot 13 minecraft:glass_bottle 1
+bot inventory-click 85 left
+bot expect inventory-within 10 cursor minecraft:lava_bucket 1
+bot inventory-click 0 left
+bot expect inventory-within 12 slot 2 minecraft:bucket 1
+await 12 expect inventory ok slot 2 bucket 1
+bot inventory-click 2 left
+bot inventory-click 85 left
+bot inventory-close
+await-cmd 8 \bRF_HELD_TANKS_BOTH_LOADED$ && execute if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{MixedPhysicalTanks:4785}}}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] unless data entity tester Inventory[{id:"minecraft:lava_bucket"}] run say RF_HELD_TANKS_BOTH_LOADED
+# Test the normal physical-carrier Quick Move. Tank order starts with water; lava must stay held.
+cmd item replace entity tester hotbar.2 with minecraft:water_bucket
+bot hotbar 8
+bot use 0 150 1 south
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:lava_bucket 1
+await 8 expect inventory ok slot 0 lava_bucket 1
+bot expect inventory-within 10 slot 83 minecraft:water_bucket 1
+await 10 expect inventory ok slot 83 water_bucket 1
+bot inventory-click 83 shift-left
+await-cmd 10 \bRF_HELD_TANKS_GRID_CONTROL$ && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] unless data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket"}] run say RF_HELD_TANKS_GRID_CONTROL
+bot expect inventory-within 10 slot 81 sophisticatedbackpacks:netherite_backpack 1
+bot inventory-click 81 shift-left
+await-cmd 9 \bRF_HELD_TANKS_FIRST$ && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:625L}] if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{MixedPhysicalTanks:4785}}}] run say RF_HELD_TANKS_FIRST
+bot inventory-click 81 shift-left
+await-cmd 9 \bRF_HELD_TANKS_SECOND$ && execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1625L}] if data entity tester Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{MixedPhysicalTanks:4785}}}] run say RF_HELD_TANKS_SECOND
+bot inventory-close
+bot quit
+stop
