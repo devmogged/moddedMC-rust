@@ -67,6 +67,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn preserves_live_search_phrase_and_context() {
+        let mut bag = super::super::Bag::new(0);
+        bag.settings = serde_json::from_value(serde_json::json!({
+            "search": {"phrase": "@minecraft #field Pocket", "context": "container"}
+        }))
+        .unwrap();
+        let snbt = export_settings(&bag).unwrap();
+        assert!(snbt.contains(r#""searchPhrase":"@minecraft #field Pocket""#));
+        assert!(snbt.contains(r#""mainSettingsContext":"container""#));
+    }
+
+    #[test]
     fn a_public_no_sort_preset_does_not_change_the_bags_other_settings() {
         let mut bag = super::super::Bag::new(0);
         bag.settings.another_player_can_open = false;
@@ -148,6 +160,7 @@ const PREV: u64 = 7602;
 const NEXT: u64 = 7603;
 const APPLY: u64 = 7604;
 const EXPORT: u64 = 7605;
+const MAIN_CONTEXT: u64 = 7606;
 const LOAD: u64 = 7620;
 const SAVE: u64 = 7680;
 const NAMED_PER_PAGE: usize = 18;
@@ -177,10 +190,9 @@ enum Key {
     Pack(PackChoice, String),
 }
 
-fn export_settings(bag: &super::Bag, player_inventory: bool) -> Option<String> {
+fn export_settings(bag: &super::Bag) -> Option<String> {
     use sophisticated_template_data::{
-        DisplaySide, DisplaySlot, ItemDisplay, MainSettingsContext, Memory, Template,
-        encode_settings_snbt,
+        DisplaySide, DisplaySlot, ItemDisplay, Memory, Template, encode_settings_snbt,
     };
     let settings = fit(bag.settings.clone(), bag.items.len());
     let display = settings
@@ -205,12 +217,12 @@ fn export_settings(bag: &super::Bag, player_inventory: bool) -> Option<String> {
             side: DisplaySide::Front,
         }),
     };
-    let context = if player_inventory {
-        MainSettingsContext::Player
-    } else {
-        MainSettingsContext::Container
-    };
-    encode_settings_snbt(&template, 14, context, "")
+    encode_settings_snbt(
+        &template,
+        14,
+        settings.search.context,
+        &settings.search.phrase,
+    )
 }
 
 fn pack_settings(
@@ -259,6 +271,7 @@ pub(super) struct Screen {
     rows: Vec<Option<(Key, Settings)>>,
     next: bool,
     capacity: usize,
+    main_context: sophisticated_template_data::MainSettingsContext,
 }
 
 impl Screen {
@@ -324,6 +337,7 @@ impl Screen {
             rows,
             next: total.saturating_sub(offset) > NAMED_PER_PAGE,
             capacity,
+            main_context: bag.settings.search.context,
         })
     }
 
@@ -413,6 +427,12 @@ impl Screen {
                     );
                 }
                 control(
+                    48,
+                    MAIN_CONTEXT,
+                    "minecraft:compass",
+                    self.main_context.label(),
+                );
+                control(
                     49,
                     BACK,
                     "minecraft:name_tag",
@@ -486,6 +506,7 @@ enum Edit<'a> {
     Number(usize),
     Name(&'a str),
     Apply(&'a Key, &'a Settings),
+    ToggleMainContext,
 }
 
 fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<()> {
@@ -530,6 +551,9 @@ fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<
                 return None;
             }
         }
+        Edit::ToggleMainContext => {
+            bag.settings.search.context = bag.settings.search.context.toggled();
+        }
         Edit::Apply(key, settings) => {
             let current = match key {
                 Key::Number(n) => store.templates.get(&player)?.numbered().get(*n)?.clone(),
@@ -572,7 +596,7 @@ fn current_export(world: super::World<'_>, ctx: super::Context) -> Option<String
     }
     let bag = store.bags.get(&store.canonical(ctx.bag))?;
     (bag.settings == expected).then_some(())?;
-    export_settings(bag, ctx.placed.is_none())
+    export_settings(bag)
 }
 
 pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
@@ -614,6 +638,11 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
         }
         (View::List(list), tag) if (SAVE..SAVE + NUMBERED_SLOTS as u64).contains(&tag) => {
             if edit(world, ctx, Edit::Number((tag - SAVE) as usize)).is_some() {
+                navigate(world, ctx, View::List(list));
+            }
+        }
+        (View::List(list), MAIN_CONTEXT) if ctx.guest_holder.is_none() => {
+            if edit(world, ctx, Edit::ToggleMainContext).is_some() {
                 navigate(world, ctx, View::List(list));
             }
         }
