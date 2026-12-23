@@ -59,11 +59,14 @@ bot expect inventory-within 10 slot 36 minecraft:stick 1
 await 10 expect inventory ok slot 36 stick 1
 bot inventory-click 38 right
 await-cmd 10 ^Test passed$ && execute if data entity Binder Inventory[{Slot:2b,count:1,components:{"minecraft:custom_data":{KeyMark:19}}}] unless data entity Binder Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity Binder Inventory[{Slot:3b,count:2,components:{"minecraft:custom_data":{KeyMark:19}}}].components."minecraft:custom_data"."moddedmc:data"
-cmd item replace entity Binder hotbar.0 with minecraft:air
-bot expect inventory-within 10 slot 36 minecraft:air 0
-await 10 expect inventory ok slot 36 air 0
-bot inventory-click 36 left
-await-cmd 10 ^Test passed$ && execute if data entity Binder Inventory[{Slot:0b,components:{"minecraft:custom_data":{BagMark:17}}}]
+bot expect inventory-within 12 cursor sophisticatedbackpacks:netherite_backpack 1
+await 12 expect inventory ok cursor .*netherite_backpack 1
+bot expect inventory-within 10 slot 40 minecraft:air 0
+await 10 expect inventory ok slot 40 air 0
+bot inventory-click 40 left
+bot expect inventory-within 10 slot 40 sophisticatedbackpacks:netherite_backpack 1
+await 10 expect inventory ok slot 40 .*netherite_backpack 1
+await-cmd 10 ^Test passed$ && execute if data entity Binder Inventory[{Slot:4b,components:{"minecraft:custom_data":{BagMark:17}}}]
 
 # Spend one charged key on the already initialized, empty physical Courier, not on an enrolled bag.
 bot inventory-click 39 left
@@ -91,7 +94,7 @@ bot inventory-click 0 shift-left
 await-cmd 10 ^Test passed$ && execute if data entity Binder Inventory[{id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{BankCargo:20}}}]
 bot inventory-close
 await 10 did: inventory-close
-bot hotbar 0
+bot hotbar 4
 bot use-item main
 bot expect inventory-within 10 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0

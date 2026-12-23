@@ -50,8 +50,11 @@ cmd item replace entity TestClient hotbar.0 with minecraft:stick
 client-step 16 slot_click {"slot":38,"button":1}
 cmd execute if data entity TestClient Inventory[{Slot:2b,count:1,components:{"minecraft:custom_data":{KeyMark:19}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,count:2,components:{"minecraft:custom_data":{KeyMark:19}}}].components."minecraft:custom_data"."moddedmc:data"
 expect ^Test passed$
-cmd item replace entity TestClient hotbar.0 with minecraft:air
-client-step 14 slot_click {"slot":36,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Depot"}
+client-step 14 slot_click {"slot":40,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/properties/name","equals":"Depot"}
 client-step 14 slot_click {"slot":39,"button":0}
 client-step 16 slot_click {"slot":37,"button":1}
 client read_screen
@@ -77,7 +80,7 @@ client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client close_screen
 cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{BankCargo:20}}}] if data entity TestClient Inventory[{Slot:2b,count:1,components:{"minecraft:custom_data":{KeyMark:19}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data"
 expect ^Test passed$
-client hotbar_select {"slot":0}
+client hotbar_select {"slot":4}
 client-step 16 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
