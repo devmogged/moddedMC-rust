@@ -109,6 +109,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     projectile_world::require_named()?;
     let native = mobs::require()?;
     native.require_extension(mobs::MobsExtension::DeathTicks)?;
+    native.require_extension(mobs::MobsExtension::ControlledProjectiles)?;
     native.require_extension(mobs::MobsExtension::SuccessfulSpawns)?;
     mobs::require_lifecycle()?;
     mobs::require_physics()?;
@@ -699,12 +700,12 @@ pub(crate) fn hurt(event: &DamageEvent<'_>) -> Option<bool> {
         let mobs = mobs::require().ok()?;
         let uuid = mobs.uuid(event.actor)?;
         let damage = event.registry_key?;
-        let attacker = event
-            .source
-            .filter(|source| source.id() != event.actor.id());
+        let valid_source = |source: &Entity<'_>| source.id() != event.actor.id();
+        let direct = event.source.filter(valid_source);
+        let causing = event.cause.filter(valid_source);
         linked_head(event.world, &spec, uuid, |head| {
             if head.flags() & ENTITY_ALIVE == 0
-                || attacker.is_some_and(|source| {
+                || direct.into_iter().chain(causing).any(|source| {
                     source.id() == head.id()
                         || actors
                             .data(source)
@@ -714,10 +715,15 @@ pub(crate) fn hurt(event: &DamageEvent<'_>) -> Option<bool> {
             {
                 return None;
             }
-            if let Some(attacker) = attacker {
-                head.hurt_by(attacker.id(), damage, event.amount)
-            } else {
-                Some(head.hurt(damage, event.amount))
+            match (direct, causing) {
+                // A paid arrow contacting the body still remembers its shooter.
+                (Some(direct), Some(causing)) => {
+                    mobs.hurt_from(head, direct, causing, damage, event.amount)
+                }
+                (Some(attacker), None) | (None, Some(attacker)) => {
+                    head.hurt_by(attacker.id(), damage, event.amount)
+                }
+                (None, None) => Some(head.hurt(damage, event.amount)),
             }
         })
     };

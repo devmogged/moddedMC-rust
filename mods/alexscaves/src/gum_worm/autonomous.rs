@@ -21,7 +21,6 @@ struct Defense {
     target: i32,
     last_tick: i64,
     wait_until: i64,
-    leap_after: i64,
     biting: bool,
     jump: Option<Jump>,
     leap_height: f32,
@@ -29,6 +28,7 @@ struct Defense {
 }
 
 struct Jump {
+    active: bool,
     ticks: u8,
     duration: u8,
 }
@@ -45,10 +45,6 @@ fn target(world: World<'_>, worm: Entity<'_>) -> Option<(i32, [f64; 3], f64)> {
         let body = entity.body()?;
         Some((id, entity.view()?.position, body.max[0] - body.min[0]))
     })?
-}
-
-fn underground(world: World<'_>, view: EntityView) -> bool {
-    world.block_solid(Pos::from_coords(view.position)) == Some(true)
 }
 
 fn safe_dig(world: World<'_>, pos: Pos) -> bool {
@@ -115,33 +111,38 @@ pub(super) fn defend(world: World<'_>, worm: Entity<'_>, view: EntityView) -> Op
     if now < state.wait_until {
         return None;
     }
-    if distance > 13.
-        && state.jump.is_none()
-        && (underground(world, view) || view.on_ground)
-        && now >= state.leap_after
-    {
+    let buried = worm.in_wall() == Some(true);
+    // 2.0.2 tests leapAttackCooldown >= 0, but initializes it at zero
+    // and decrements only positive values. Its separate attack recovery
+    // above is effective. OnGround arms a leap; entering material starts it.
+    if distance > 13. && state.jump.is_none() && (buried || view.on_ground) {
         state.jump = Some(Jump {
+            active: false,
             ticks: 0,
             duration: 15 + u8::try_from(worm.combat_random_int(8)?).ok()?,
         });
-        state.leap_after = now + 330;
     }
     state.idle = None;
-    let leaping = state.jump.is_some();
     let motion = if let Some(jump) = &mut state.jump {
-        jump.ticks += 1;
-        let height =
-            (1. - f32::from(jump.ticks) / f32::from(jump.duration)) * 8. * state.leap_height;
-        if jump.ticks > jump.duration {
+        jump.active |= buried;
+        if !jump.active {
+            view.motion
+        } else if jump.ticks > jump.duration {
             state.jump = None;
-            state.leap_after = now + 300;
+            view.motion
+        } else {
+            jump.ticks += 1;
+            let height =
+                (1. - f32::from(jump.ticks) / f32::from(jump.duration)) * 8. * state.leap_height;
+            let mut motion =
+                std::array::from_fn(|i| (toward[i] + view.motion[i]) * f64::from(0.1_f32));
+            motion[1] += f64::from(height);
+            motion
         }
-        let mut motion = std::array::from_fn(|i| (toward[i] + view.motion[i]) * f64::from(0.1_f32));
-        motion[1] += f64::from(height);
-        motion
     } else {
         move_toward(world, view, destination, 1.)
     };
+    let leaping = state.jump.as_ref().is_some_and(|jump| jump.active);
     let was_biting = state.biting;
     state.biting = distance < 15. + width;
     drop(defenses);
@@ -152,7 +153,7 @@ pub(super) fn defend(world: World<'_>, worm: Entity<'_>, view: EntityView) -> Op
             .get_mut(&uuid)
         {
             current.wait_until = now + if leaping { 100 } else { 20 };
-            current.leap_after = now + 300;
+            current.target = -1;
             current.jump = None;
             current.biting = false;
         }
@@ -167,6 +168,7 @@ pub(super) fn idle(world: World<'_>, head: Entity<'_>, view: EntityView) -> Opti
     }
     let uuid = mobs::require().ok()?.uuid(head)?;
     let now = world.game_time()?;
+    let toward = target(world, head).map(|(_, position, _)| position);
     let mut defenses = DEFENSES.lock().unwrap_or_else(PoisonError::into_inner);
     if defenses.len() > 64 {
         defenses.retain(|_, state| now.saturating_sub(state.last_tick) < 700);
@@ -177,12 +179,16 @@ pub(super) fn idle(world: World<'_>, head: Entity<'_>, view: EntityView) -> Opti
         state.jump = None;
     }
     state.last_tick = now;
+    if toward.is_none() {
+        state.target = -1;
+        state.jump = None;
+        state.biting = false;
+    }
     if state.idle.is_none() {
         // Goal admission uses the ordinary selector cadence, not a search on every travel tick.
         if now % 2 != 0 {
             return None;
         }
-        let toward = target(world, head).map(|(_, position, _)| position);
         state.idle = idle::Idle::pick(world, head, view, toward);
     }
     let motion = state.idle.as_mut()?.motion(world, head, view);
@@ -201,7 +207,8 @@ pub(super) fn jumping(world: World<'_>, worm: Entity<'_>) -> bool {
         .unwrap_or_else(PoisonError::into_inner)
         .get(&uuid)
         .is_some_and(|state| {
-            (state.jump.is_some() || state.idle.as_ref().is_some_and(idle::Idle::leaping))
+            (state.jump.as_ref().is_some_and(|jump| jump.active)
+                || state.idle.as_ref().is_some_and(idle::Idle::leaping))
                 && world
                     .game_time()
                     .is_some_and(|now| now.saturating_sub(state.last_tick) <= 1)

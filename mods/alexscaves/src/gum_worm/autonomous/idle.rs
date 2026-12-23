@@ -7,7 +7,7 @@ use moddedmc_api::{
     tags,
 };
 
-use super::{delta, move_toward, safe_dig, squared, underground};
+use super::{delta, move_toward, safe_dig, squared};
 use crate::gum_worm::is_air;
 
 const FAVORED: &str = "alexscaves:gum_worm_favored_digging";
@@ -99,7 +99,7 @@ impl Idle {
         view: EntityView,
         target: Option<[f64; 3]>,
     ) -> Option<Self> {
-        if target.is_none() && underground(world, view) {
+        if target.is_none() && head.in_wall() == Some(true) {
             // The release's nextInt(1) predicate always admits an attempt.
             let _ = head.combat_random_int(1)?;
             let from = Pos::from_coords(view.position);
@@ -165,7 +165,7 @@ impl Idle {
                 forward,
                 yaw,
             } => {
-                if *remaining == 0 && underground(world, view) {
+                if *remaining == 0 && head.in_wall() == Some(true) {
                     return None;
                 }
                 let ratio = f32::from(*remaining) / f32::from(*duration);
