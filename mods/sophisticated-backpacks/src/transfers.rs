@@ -774,28 +774,24 @@ pub(super) fn initialize_slot(
     initialize(world, player, raw, tier, |_| Some(slot))
 }
 
+fn pickup_response_filter(bag: &Bag, slot: usize) -> Option<filters::Filter> {
+    let upgrade = bag.upgrades.get(slot)?.as_deref()?;
+    let (kind, _, _) = filters::kind(upgrade)?;
+    if !matches!(kind, filters::Kind::Pickup | filters::Kind::Magnet) {
+        return None;
+    }
+    let filter = filters::Filter::read(upgrade)?;
+    (filter.enabled && (kind != filters::Kind::Magnet || filter.magnet.items)).then_some(filter)
+}
+
 fn pickup_response_allowed(
     bag: &Bag,
     slot: usize,
     raw: &[u8],
     native: &impl filters::Native,
 ) -> bool {
-    bag.upgrades
-        .get(slot)
-        .and_then(Option::as_deref)
-        .is_some_and(|upgrade| {
-            let Some((kind, _, _)) = filters::kind(upgrade) else {
-                return false;
-            };
-            if !matches!(kind, filters::Kind::Pickup | filters::Kind::Magnet) {
-                return false;
-            }
-            filters::Filter::read(upgrade).is_some_and(|filter| {
-                filter.enabled
-                    && (kind != filters::Kind::Magnet || filter.magnet.items)
-                    && filter.matches(raw, &bag.items, &bag.settings, native) == Some(true)
-            })
-        })
+    pickup_response_filter(bag, slot)
+        .is_some_and(|filter| filter.matches(raw, &bag.items, &bag.settings, native) == Some(true))
 }
 
 fn pickup_responses(
@@ -1843,81 +1839,155 @@ fn magnet_xp_take(
     })
 }
 
-fn placed_magnet_take(
+#[derive(Clone, Copy)]
+enum PlacedPickup {
+    Magnet { bag: u64, slot: usize },
+    Contact,
+}
+
+fn contact_bounds(position: [i32; 3]) -> ([f64; 3], [f64; 3]) {
+    let min = position.map(f64::from);
+    let max = [min[0] + 1.0, min[1] + 1.000_1, min[2] + 1.0];
+    (min, max)
+}
+
+fn placed_pickup_take(
     world: World<'_>,
     host: &Host,
     entity: Entity<'_>,
     root: u64,
-    target: (u64, usize),
+    route: PlacedPickup,
 ) -> Option<bool> {
-    let (id, slot) = target;
+    if entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0 {
+        return Some(false);
+    }
     let _lock = STORE_LOCK.try_lock().ok()?;
     let key = *KEY.get()?;
     let before = host.transfers.read(world, key)??;
     let mut store = Store::decode(&before)?;
     let (members, position, cell) = placed_magnet_members(world, &store, root)?;
-    if !inception::upgrade_bags(&members).any(|member| member == id)
-        || entity.flags() & moddedmc_api::entities::ENTITY_ALIVE == 0
-        || host.ground.pickup_delay(entity)? == i32::from(i16::MAX)
-        || !machine_remote_allowed(entity)
-    {
-        return Some(false);
-    }
-    let bag = store.bags.get(&id)?;
-    let range = magnet_range(bag, slot)?;
-    let (min, max) = magnet_bounds(store.placed.get(&root)?.position.map(f64::from), range);
+    let (min, max) = match route {
+        PlacedPickup::Magnet { bag, slot } => {
+            if !inception::upgrade_bags(&members).any(|member| member == bag)
+                || host.ground.pickup_delay(entity)? == i32::from(i16::MAX)
+                || !machine_remote_allowed(entity)
+            {
+                return Some(false);
+            }
+            let range = magnet_range(store.bags.get(&bag)?, slot)?;
+            magnet_bounds(store.placed.get(&root)?.position.map(f64::from), range)
+        }
+        PlacedPickup::Contact => contact_bounds([position.x, position.y, position.z]),
+    };
     let body = entity.body()?;
     if !(0..3).all(|i| body.max[i] > min[i] && body.min[i] < max[i]) {
         return Some(false);
     }
     let raw = host.stacks.entity_stack(entity)?;
-    if !admissible(&raw) || !pickup_response_allowed(bag, slot, &raw, &host.stacks) {
+    if !admissible(&raw) {
         return Some(false);
     }
     let count = amount(&raw)?;
     let limit = host.stacks.info(&raw)?.max_count;
-    let mut remaining = count;
-    for target in inception::ordered(&store, id, &members, inception::inventories_enabled()) {
-        let bag = store.bags.get_mut(&target)?;
-        if !filters::processing_allowed(bag, target != id, &raw, true, &host.stacks) {
-            continue;
+    let mut changed = false;
+    let mut insert_response = |store: &mut Store, id, mut remaining| {
+        for target in inception::ordered(store, id, &members, inception::inventories_enabled()) {
+            let bag = store.bags.get_mut(&target)?;
+            if !filters::processing_allowed(bag, target != id, &raw, true, &host.stacks) {
+                continue;
+            }
+            let before_items = bag.items.clone();
+            remaining = insert_pickup(bag, &raw, remaining, limit, &host.stacks)?;
+            if bag.items != before_items {
+                changed = true;
+                processing::schedule_insert_compaction(bag, &before_items);
+                processing::automatic_compaction(world, bag);
+            }
+            if remaining == 0 {
+                break;
+            }
         }
-        let previous = remaining;
-        let before_items = bag.items.clone();
-        remaining = insert_pickup(bag, &raw, remaining, limit, &host.stacks)?;
-        if remaining < previous {
-            processing::schedule_insert_compaction(bag, &before_items);
-            processing::automatic_compaction(world, bag);
+        Some(remaining)
+    };
+    let remaining = match route {
+        PlacedPickup::Magnet { bag, slot } => {
+            if !pickup_response_allowed(store.bags.get(&bag)?, slot, &raw, &host.stacks) {
+                return Some(false);
+            }
+            insert_response(&mut store, bag, count)?
         }
-        if remaining == 0 {
-            break;
+        PlacedPickup::Contact => {
+            let mut remaining = count;
+            for id in inception::upgrade_bags(&members) {
+                remaining = pickup_responses(
+                    &mut store,
+                    id,
+                    &raw,
+                    remaining,
+                    &host.stacks,
+                    |store, remaining| insert_response(store, id, remaining),
+                )?;
+                if remaining == 0 {
+                    break;
+                }
+            }
+            remaining
         }
-    }
-    if count == remaining {
+    };
+    let moved = count.checked_sub(remaining)?;
+    if moved == 0 {
         return Some(false);
     }
+    let member = moddedmc_api::multi_entity_cas::Participant {
+        position,
+        expected: &cell,
+        replacement: &cell.nbt,
+    };
+    if !changed {
+        let witness = match route {
+            PlacedPickup::Magnet { .. } => moddedmc_api::stacks::require_ground_archive_debit(),
+            PlacedPickup::Contact => moddedmc_api::stacks::require_ground_contact_archive_debit(),
+        }
+        .ok()?;
+        return Some(witness.compare(
+            world,
+            entity,
+            &member,
+            &raw,
+            moved,
+            moddedmc_api::containers::ArchiveWitness {
+                key,
+                expected: &before,
+            },
+        ));
+    }
     let after = store.encode()?;
-    Some(host.ground_placed.compare_item(
-        world,
-        entity,
-        BlockEntityEdit {
-            position,
-            expected: &cell,
-            replacement: &cell.nbt,
-        },
-        key,
-        &raw,
-        count - remaining,
-        &before,
-        &after,
-    ))
+    Some(match route {
+        PlacedPickup::Magnet { .. } => host.ground_placed.compare_item(
+            world,
+            entity,
+            BlockEntityEdit {
+                position,
+                expected: &cell,
+                replacement: &cell.nbt,
+            },
+            key,
+            &raw,
+            moved,
+            &before,
+            &after,
+        ),
+        PlacedPickup::Contact => moddedmc_api::stacks::require_ground_item_contact()
+            .ok()?
+            .compare(world, entity, &[member], key, &raw, moved, &before, &after),
+    })
 }
 
 type MagnetCooldownKey = (usize, u64, u64, usize);
 static PLACED_MAGNET_COOLDOWNS: LazyLock<Mutex<HashMap<MagnetCooldownKey, u64>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
+pub(super) fn tick_placed_pickups(world: World<'_>, host: &Host, now: u64) {
     let Some(store) = read_shared(world) else {
         return;
     };
@@ -1934,6 +2004,24 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
             continue;
         };
         let mut changed = false;
+        // The released BackpackBlock resolves a primary and runs the normal
+        // pickup responders on physical contact, not the finite Magnet scan.
+        if inception::upgrade_bags(&members).any(|id| {
+            store.bags.get(&id).is_some_and(|bag| {
+                (0..bag.upgrades.len()).any(|slot| pickup_response_filter(bag, slot).is_some())
+            })
+        }) {
+            let (min, max) = contact_bounds(placement.position);
+            for item in host.ground.query(world, min, max, false) {
+                changed |= host
+                    .entities
+                    .with_entity(world, item, |entity| {
+                        placed_pickup_take(world, host, entity, root, PlacedPickup::Contact)
+                            == Some(true)
+                    })
+                    .unwrap_or(false);
+            }
+        }
         for id in inception::upgrade_bags(&members) {
             let Some(bag) = store.bags.get(&id) else {
                 continue;
@@ -1959,8 +2047,13 @@ pub(super) fn tick_placed_magnets(world: World<'_>, host: &Host, now: u64) {
                         collected |= host
                             .entities
                             .with_entity(world, entity, |entity| {
-                                placed_magnet_take(world, host, entity, root, (id, slot))
-                                    == Some(true)
+                                placed_pickup_take(
+                                    world,
+                                    host,
+                                    entity,
+                                    root,
+                                    PlacedPickup::Magnet { bag: id, slot },
+                                ) == Some(true)
                             })
                             .unwrap_or(false);
                     }
