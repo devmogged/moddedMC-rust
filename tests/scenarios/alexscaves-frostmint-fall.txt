@@ -46,6 +46,28 @@ cmd setblock 32 238 0 alexscaves:frostmint[type=top,waterlogged=false]
 cmd tick step 55
 wait 3
 await-cmd 8 ^Test passed$ && execute if block 32 220 0 alexscaves:frostmint[type=double] if block 32 221 0 alexscaves:frostmint[type=bottom] unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
+# Remove a temporary support with the native strict flag, which deliberately
+# sends no neighbor update. A shot at the upper half must schedule the base.
+cmd setblock 12 224 0 minecraft:bedrock
+cmd setblock 12 225 0 alexscaves:frostmint[type=double]
+cmd setblock 12 226 0 alexscaves:frostmint[type=double]
+cmd tick step 8
+wait 0.6
+cmd setblock 12 224 0 minecraft:air strict
+cmd tick step 6
+wait 0.6
+await-cmd 8 ^Test passed$ && execute if block 12 224 0 minecraft:air if block 12 225 0 alexscaves:frostmint[type=double] if block 12 226 0 alexscaves:frostmint[type=double]
+cmd summon minecraft:arrow 10.5 226.65 0.5 {Motion:[2d,0d,0d],NoGravity:1b,Tags:["frost_column_shot"]}
+cmd tick step 1
+await 8 \[bot\] sound: entity\.arrow\.hit
+cmd data get entity @e[tag=frost_column_shot,limit=1] Pos
+await 8 following entity data: \[(?:11|12)\.[0-9]+d, 226\.[0-9]+d, 0\.5d\]
+cmd tick step 4
+wait 0.6
+await-cmd 8 ^Test passed\. Count: [12]$ && execute if block 12 225 0 minecraft:air if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint",Properties:{type:"double",waterlogged:"false"}}}]
+cmd tick step 45
+wait 2.5
+await-cmd 8 ^Test passed$ && execute if block 12 220 0 alexscaves:frostmint[type=double] if block 12 221 0 alexscaves:frostmint[type=double] unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
 # Real falling contact above the bottom, not a horizontal neighbor reaction
 # or substitution of Soda during ordinary settlement.
 cmd fill 26 220 0 26 224 0 minecraft:bedrock
