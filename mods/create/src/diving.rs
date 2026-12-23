@@ -5,7 +5,7 @@ use moddedmc_api::{
     carried_item_ticks::{self, CarriedItem, InventoryTick},
     effects,
     entities::{self, EntitiesExtension},
-    mobs, player_transactions,
+    mobs, player_transactions, worn_armor,
 };
 
 const COPPER_HELMET: &str = "create:copper_diving_helmet";
@@ -28,7 +28,17 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     for helmet in [COPPER_HELMET, NETHERITE_HELMET] {
         ticks.register::<DivingHelmet>(registry, helmet)?;
     }
+    if let Ok(protection) = worn_armor::require_fire_immunity() {
+        protection.qualify(registry, NETHERITE_HELMET, netherite_suit_qualifies)?;
+    }
     Ok(())
+}
+
+fn netherite_suit_qualifies(armor: worn_armor::ArmorSet<'_>) -> bool {
+    crate::release_armor::fire_resistant(armor.head)
+        && crate::backtank::charged_fire_resistant_source(armor.chest)
+        && crate::release_armor::protective_fire_armor(armor.legs, "legs")
+        && crate::release_armor::protective_fire_armor(armor.feet, "feet")
 }
 
 struct DivingHelmet;

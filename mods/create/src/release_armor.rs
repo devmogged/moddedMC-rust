@@ -179,6 +179,38 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     Ok(())
 }
 
+/// A matching protective armor piece, not an arbitrary fire-resistant item in a slot.
+pub(crate) fn protective_fire_armor(bytes: &[u8], expected_slot: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Component<T> {
+        value: T,
+    }
+    #[derive(Deserialize)]
+    struct Equippable {
+        slot: String,
+    }
+    #[derive(Deserialize)]
+    struct Attribute {
+        #[serde(rename = "type")]
+        kind: String,
+    }
+    if !fire_resistant(bytes) {
+        return false;
+    }
+    let Some(stacks) = crate::STACKS.get() else {
+        return false;
+    };
+    let matches_slot = stacks
+        .component(bytes, "minecraft:equippable")
+        .and_then(|raw| fastnbt::from_bytes::<Component<Equippable>>(&raw).ok())
+        .is_some_and(|item| item.value.slot == expected_slot);
+    matches_slot
+        && stacks
+            .component(bytes, "minecraft:attribute_modifiers")
+            .and_then(|raw| fastnbt::from_bytes::<Component<Vec<Attribute>>>(&raw).ok())
+            .is_some_and(|item| item.value.iter().any(|attr| attr.kind == "minecraft:armor"))
+}
+
 /// Native fire-resistant component shared by armor, air sources and fan processing.
 pub(crate) fn fire_resistant(bytes: &[u8]) -> bool {
     #[derive(Deserialize)]

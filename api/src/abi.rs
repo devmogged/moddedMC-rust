@@ -10465,6 +10465,28 @@ pub struct PlayerDamageV1 {
     pub on_pre_damage_with_source: unsafe extern "C" fn(Reg, PlayerPreDamageWithSourceFn) -> i32,
 }
 
+pub const ARMOR_SET_FIRE_IMMUNITY: &str = "moddedmc:armor_set_fire_immunity";
+
+/// Canonical, read-only stack NBT for the four actually worn armor slots.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WornArmorSet {
+    pub head: Str,
+    pub chest: Str,
+    pub legs: Str,
+    pub feet: Str,
+}
+
+pub type ArmorSetFireImmunityFn = unsafe extern "C" fn(WornArmorSet) -> bool;
+
+/// A complete armor set can opt in to native fire immunity while its parts qualify.
+#[repr(C)]
+pub struct ArmorSetFireImmunityV1 {
+    pub size: usize,
+    /// Scope this read-only offer to the given worn head item's registry ID.
+    pub qualify: unsafe extern "C" fn(Reg, Str, ArmorSetFireImmunityFn) -> i32,
+}
+
 pub const LIVING_KNOCKBACK: &str = "moddedmc:living_knockback";
 
 /// Borrowed world, living victim, optional credited attacker, original and current strength.
