@@ -1489,11 +1489,13 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Network Root inspection uses the original translated, color-coded chat presentation.
 - [x] [Storage Remote tooltips](../tests/client/storagenetwork-remote-tooltips.txt) report the active bound address after binding or re-binding, the Builder Remote's selected block and the Collector Remote's on/off state, and retain these values after reconnect.
 - [ ] Previously saved Storage Network Remotes that lack tooltip lines show their saved binding and selection without needing to use or rebind them.
-- [ ] [Drawer attack withdrawals](../tests/scenarios/storagenetwork-drawer-attack-custody.txt): tap for one, sneak-tap for up to one stack of the imprinted item, six-tick cooldown per player, and no instant creative break while imprinted.
+- [x] [Drawer attack withdrawals](../tests/scenarios/storagenetwork-drawer-attack-custody.txt): tap for one, sneak-tap for up to one stack of the imprinted item, six-tick cooldown per player, and no instant creative break while imprinted.
 - [x] Drawer right-click deposits: deposit the matching held stack, or double-click within ten ticks to deposit matching inventory stacks.
   - [Native timing and linked targets](../tests/scenarios/storagenetwork-drawer-bulk.txt); [stock Survival and cold reconnect](../tests/client/storagenetwork-drawer-bulk.txt).
 - [x] A Drawer can tap and sneak-tap exact linked stock from an ordinary registered Sophisticated Barrel and return it via ordinary held right-click.
   [Stock Survival](../tests/client/storagenetwork-drawer-registered-stock.txt) and the [native case](../tests/scenarios/storagenetwork-drawer-registered-stock.txt) pay one marked emerald, return that item without changing the imprint, then collect 64 matching marked emeralds through a cold restart without touching the other variant.
+- [x] A Root-side Drawer shows the live count of an opted-in registered Link behind a paid Network Receiver in another dimension, and its normal left and right gestures use that stock.
+  [Native Survival](../tests/scenarios/storagenetwork-drawer-far-registered.txt) and [stock Java](../tests/client/storagenetwork-drawer-far-registered.txt) pay and return one marked item, refuse the cut, and withdraw one exact stack after restart. The front shows the total change from 73 to 74 to 10 without touching the other variant or the equal-position decoy. Native also refuses the second same-tick tap. A Drawer located across the Receiver from its Root is not covered by this case.
 - [x] An ordinary empty-hand right-click on a Drawer leaves the imprint alone and opens no inventory screen.
 - [x] Setting or clearing a Drawer imprint plays the released high-pitched note block cue without consuming the sample.
   - [Stock Survival gestures](../tests/client/storagenetwork-drawer-imprint-gestures.txt): sneak-use changes the ghost only; a normal first deposit still pays from the hand.
