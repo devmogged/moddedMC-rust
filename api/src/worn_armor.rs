@@ -92,6 +92,8 @@ unsafe extern "C" fn dispatch_fluid(feet: abi::Str, frame: *mut abi::WornFluidFr
         let Some(frame) = (unsafe { frame.as_mut() }) else {
             return false;
         };
-        rule(unsafe { feet.str() }, frame)
+        // SAFETY: the host lends the UTF-8 footwear identifier for this call.
+        let feet = unsafe { feet.str() };
+        rule(feet, frame)
     })
 }
