@@ -42,6 +42,15 @@ start
 botstart ink_caver
 await 20 \[bot\] joined as ink_caver
 await-cmd 8 ^Test passed$ && execute if data entity ink_caver Inventory[{Slot:0b,id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:77}}}] if data entity ink_caver Inventory[{id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:88}}}]
+# A real Creative throw launches the marked native flight item without debiting it.
+bot physics on
+cmd gamemode creative ink_caver
+cmd tp ink_caver 1036.5 200.1 1034.5 0 -45
+await 15 \[bot\] teleported to .*1036\.5.*1034\.5
+bot hotbar 1
+bot look 0 -45
+bot use-item off
+await-cmd 5 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:snowball,nbt={Item:{id:"alexscaves:glow_ink_bomb",count:1}}] if data entity ink_caver Inventory[{id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{InkPaid:88}}}]
 bot quit
 reject-log (?i)panicked|failed to register|\[bot\] error
 stop
