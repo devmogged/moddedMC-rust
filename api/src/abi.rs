@@ -10552,6 +10552,7 @@ const _: () = {
 /// Initialize one prepared child synchronously, before it is visible in the world.
 pub type SlimeChildInit = unsafe extern "C" fn(*mut c_void, EntityRef) -> bool;
 
+/// Slime transformations with prepared native offspring for registered species.
 #[repr(C)]
 pub struct SlimeSplitsV2 {
     pub size: usize,
