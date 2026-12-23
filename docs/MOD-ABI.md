@@ -4203,6 +4203,15 @@ player result or input and the charge; the opening device cannot fund the item
 gesture. Far-only actions keep their earlier route. No spill, foreign provider,
 archive, or uncharged fallback is admitted.
 
+Version 19 appends `containers::require_linked_catalogue_bucket_device_split()`.
+The actual typed plain-bucket gesture settles a complete measure against
+owned digital cells in both loaded worlds, plus the real opening-device
+charge. Each world must contribute at least one changed cell and two
+unchanged route witnesses. The host requires the same genuine one-use bucket
+and charged frames, exact carried payer/cursor or physical Shift slot, and
+device slot preimage. The operation cannot pay from the device slot, spill,
+borrow a registered provider, or fall back to an uncharged gesture.
+
 ### Ordinary relayed catalogue payments (`moddedmc:native_inventory_transfer` v20)
 
 `containers::require_relayed_catalogue()` pays one genuine uncharged catalogue
@@ -4213,15 +4222,6 @@ pair with an adjacent bank, and the two unchanged adjacent relay entities in
 the other loaded world of the same save. The active owner and gesture are
 revalidated before settlement. The relay receives no edits, and no archive,
 device charge, foreign provider or third world is admitted.
-
-Version 19 appends `containers::require_linked_catalogue_bucket_device_split()`.
-The actual typed plain-bucket gesture settles a complete measure against
-owned digital cells in both loaded worlds, plus the real opening-device
-charge. Each world must contribute at least one changed cell and two
-unchanged route witnesses. The host requires the same genuine one-use bucket
-and charged frames, exact carried payer/cursor or physical Shift slot, and
-device slot preimage. The operation cannot pay from the device slot, spill,
-borrow a registered provider, or fall back to an uncharged gesture.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 
