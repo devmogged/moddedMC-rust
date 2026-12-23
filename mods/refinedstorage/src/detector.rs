@@ -225,17 +225,10 @@ impl Detector {
                 ) {
                     KnownFluidVariants::Loaded { bank, tanks } => {
                         let known = variant_banks.entry((world.id(), bank)).or_default();
-                        for (resource, amount) in admitted_variants(tanks, wanted, policy)? {
-                            match known.iter().find(|(old, _)| *old == resource) {
-                                // The same measured variant from another face is the same stock.
-                                Some((_, existing)) if *existing == amount => {}
-                                Some(_) => return None,
-                                None => {
-                                    known.push((resource, amount));
-                                    total = total.saturating_add(amount);
-                                }
-                            }
-                        }
+                        total = total.saturating_add(new_bank_amount(
+                            known,
+                            admitted_variants(tanks, wanted, policy)?,
+                        )?);
                         return Some(());
                     }
                     KnownFluidVariants::Refused => return None,
@@ -254,7 +247,11 @@ impl Detector {
                 &typed,
             ) {
                 KnownFluidStock::Loaded { bank, amount } => {
-                    if seen.insert((world.id(), bank)) {
+                    if variant_view.is_some() && amount != 0 {
+                        let known = variant_banks.entry((world.id(), bank)).or_default();
+                        let exact = [(wanted.clone(), u64::from(amount))];
+                        total = total.saturating_add(new_bank_amount(known, exact)?);
+                    } else if variant_view.is_none() && seen.insert((world.id(), bank)) {
                         total = total.saturating_add(u64::from(amount));
                     }
                 }
@@ -434,6 +431,26 @@ impl Settings for Detector {
         root.insert(KEY.into(), Value::Compound(saved));
         Some(())
     }
+}
+
+/// A second allowed face or a legacy exact view may confirm the same bank
+/// balance, but never contributes that exact variant a second time.
+fn new_bank_amount(
+    bank: &mut Vec<(Resource, u64)>,
+    readings: impl IntoIterator<Item = (Resource, u64)>,
+) -> Option<u64> {
+    let mut added = 0u64;
+    for (resource, amount) in readings {
+        match bank.iter().find(|(old, _)| *old == resource) {
+            Some((_, existing)) if *existing == amount => {}
+            Some(_) => return None,
+            None => {
+                bank.push((resource, amount));
+                added = added.saturating_add(amount);
+            }
+        }
+    }
+    Some(added)
 }
 
 /// Preserve real typed admission before collapsing aliases or normalizing the
