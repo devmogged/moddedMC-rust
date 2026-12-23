@@ -32,7 +32,7 @@ use crate::{
     rolling_mill::{MISSING_RECIPE_RETRY, OUTPUT_SLOTS, RollingMill},
 };
 
-pub const ID: &str = "createaddition:rolling_mill";
+pub const ID: &str = crate::release_machine_owners::ROLLING_MILL[0];
 const FACES: [&str; 4] = ["north", "south", "west", "east"];
 const HALF: f32 = std::f32::consts::FRAC_1_SQRT_2;
 type Compound = HashMap<String, Value>;

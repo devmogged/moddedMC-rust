@@ -27,7 +27,7 @@ pub(crate) use outlet::wrench as wrench_outlet;
 mod visual;
 pub(crate) use visual::Visuals;
 
-pub const ID: &str = "create:basin";
+pub const ID: &str = crate::release_machine_owners::BASIN[0];
 pub const FACINGS: [&str; 5] = ["down", "north", "south", "west", "east"];
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
