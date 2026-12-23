@@ -1361,6 +1361,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [native Survival case](../tests/scenarios/sophisticated-backpacks-stateful-quick-stash.txt) stashes five loose flint into a Basic wrapper and nineteen copper ingots into the linked Advanced wrapper. Three boots preserve two shells, two copper blocks, both exact one-item remainders, and the separate marked copper sample without a second payout. The [stock Java case](../tests/client/sophisticated-backpacks-stateful-quick-stash.txt) checks the same two outputs, loose remainders and exact marked sample after restart, then finds the canonical view empty after withdrawal.
 - [ ] The placed primary's open Backpack screen updates when another player quick-stashes through its carried Ender-linked alias.
   In the same native case a second player watches the placed primary become stocked without closing its screen or supplying the offered inputs.
+- [ ] A stock client can place an already-linked held Backpack on the targeted floor after closing its carried inventory.
+  Native Survival places the physical primary. A stock Java run retained it in hand instead, despite visibly crouching and targeting the intended floor; the stock placement step is not qualified.
 
 ## Sophisticated Storage
 - [ ] The shared item-enabled setting controls the availability of cross-mod storage/backpack upgrade recipes independently of whether the other package is installed.
