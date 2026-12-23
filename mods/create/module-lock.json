@@ -123,6 +123,13 @@
         "stress-rules.json": "fb97a3441cc24461842cc8e80c9c72338ba86aaf2610600d77bf5eb3936aa73f"
       },
       "sha256": "1fcb381260cc1d78f0b3966ce94f6f0bf5af3603ffc1db8866e198c23bf8ba37"
+    },
+    "support": {
+      "path": "src/release_support.rs",
+      "rules": {
+        "support-rules.json": "01b10ee1d64168b5c650e9645a08d322f10445a72f979ba3eef836bb10bf2ebb"
+      },
+      "sha256": "bbdca2a1ff09f30c9120a5ddb0cb1d0f4209879b3fedaa72d1a56956738faced"
     }
   },
   "package": "create",

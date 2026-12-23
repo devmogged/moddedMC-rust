@@ -1,0 +1,10 @@
+{
+  "archive": {
+    "file": "Quark-4.1-489.jar",
+    "sha256": "bd7e38bc3ea20b9643b93868bfd1b0dac7673974e7f698395a6183a9c8af651b"
+  },
+  "bindings": {
+    "bamboo_mat": "org/violetmoon/quark/content/building/block/BambooMatCarpetBlock",
+    "leaf_carpet": "org/violetmoon/quark/content/building/block/LeafCarpetBlock"
+  }
+}

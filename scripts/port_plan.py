@@ -107,6 +107,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                           "unresolved": [ident for ident, flag in values.items() if flag is None]}
                     for key, values in chosen.items()
                 })
+            elif name == "support":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, supports = port_blocks.support_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_support=supports)
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)

@@ -128,6 +128,7 @@ mod release_repair;
 mod release_saved_fields;
 mod release_settings;
 mod release_stress;
+mod release_support;
 mod release_tool_properties;
 mod sequenced_gearshift;
 mod server_settings;

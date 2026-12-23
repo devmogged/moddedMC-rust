@@ -53,6 +53,13 @@
       },
       "sha256": "b388e25a328e87740988974b17bffa6d02761c3062a7e734b0c3e5f2c18b0a84"
     },
+    "support": {
+      "path": "src/release_support.rs",
+      "rules": {
+        "support-rules.json": "469f6161cef76d1b10049f6d95db0a5a1fa6f8bade8895c3ed8e88a6328b49ab"
+      },
+      "sha256": "b8768876ff6c57b3197bdfceda6e869da3da6e0c067112359a33248ec9fe7c7b"
+    },
     "trade": {
       "path": "src/release_trades.rs",
       "rules": {
