@@ -3752,6 +3752,24 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = fluids::runtime::use_smart_pipe(context) {
         return result;
     }
+    // The vanilla interaction has a distinct empty-hand phase. The bearing
+    // and rope controls use it to assemble/disassemble, not just the
+    // item-use phase exercised by the protocol bot's explicit block use.
+    if let Some(states) = states() {
+        match states.kind(context.state) {
+            Some(Kind::Bearing(_) | Kind::Windmill(_) | Kind::Clockwork(_)) => {
+                return with_world(context.world, |kinetics| {
+                    bearing::use_item_on(kinetics, &states.contraption_blocks, context)
+                });
+            }
+            Some(Kind::Pulley(_) | Kind::Elevator(_)) => {
+                return with_world(context.world, |kinetics| {
+                    pulley::use_item_on(kinetics, context)
+                });
+            }
+            _ => {}
+        }
+    }
     if !context.with_item {
         if let Some(states) = states()
             && states
@@ -3843,11 +3861,6 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         Some(Kind::Crafter(block)) => with_world(context.world, |kinetics| {
             crafter::use_item_on(kinetics, states, block, context)
         }),
-        Some(Kind::Bearing(_) | Kind::Windmill(_) | Kind::Clockwork(_)) => {
-            with_world(context.world, |kinetics| {
-                bearing::use_item_on(kinetics, &states.contraption_blocks, context)
-            })
-        }
         Some(Kind::Piston(block)) => with_world(context.world, |kinetics| {
             piston::use_item_on(kinetics, block, context)
         }),
@@ -3856,9 +3869,6 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }),
         Some(Kind::GantryCarriage(_)) => with_world(context.world, |kinetics| {
             gantry::use_item_on(kinetics, context)
-        }),
-        Some(Kind::Pulley(_) | Kind::Elevator(_)) => with_world(context.world, |kinetics| {
-            pulley::use_item_on(kinetics, context)
         }),
         _ => BlockUseResult::TryEmptyHand,
     }
