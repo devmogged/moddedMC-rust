@@ -1,11 +1,16 @@
 # Stock Survival: buy a released enchantment at a real table, then combine
 # all three on a second marked spear and test its paid combat and return.
+# Restrict the table's random test offer pool, not the mod's item, costs
+# or definitions. The same three IDs are in the built-in offer tag.
 seed 12345
 area 0 146 0 31 218 19
 properties gamemode=survival
 properties save-player-data=true
 gamerules deterministic
+world-file ../fixtures/alexscaves-extinction-enchants/pack.mcmeta datapacks/extinction-offers/pack.mcmeta
+world-file ../fixtures/alexscaves-extinction-enchants/in_enchanting_table.json datapacks/extinction-offers/data/minecraft/tags/enchantment/in_enchanting_table.json
 start
+cmd datapack enable "file/extinction-offers" last
 cmd difficulty normal
 cmd time set midnight
 cmd gamerule minecraft:spawn_mobs false
