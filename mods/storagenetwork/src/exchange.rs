@@ -13,7 +13,7 @@ use moddedmc_api::{
     item_input::{ItemInput, OutputQuery, Take},
 };
 
-pub const ID: &str = "storagenetwork:exchange";
+pub const ID: &str = crate::release_machine_owners::EXCHANGE[0];
 /// `moddedmc:item_input.add_output` admits at most 256 logical hopper slots.
 const HOPPER_SLOTS: u32 = 256;
 
@@ -25,10 +25,11 @@ pub fn require(input: ItemInput) -> Result<(), moddedmc_api::InterfaceUnavailabl
 }
 
 pub fn register(input: ItemInput, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    input.register_output(registry, ID, HOPPER_SLOTS, take)?;
-    input.register_output_candidates(registry, &[ID], candidates)?;
-    input.register_output_view(registry, &[ID], page, limit)?;
-    input.register_stack_access(registry, ID, insert, extract)
+    let ports = &crate::release_machine_owners::EXCHANGE_ITEM_PORTS;
+    input.register_output(registry, ports[0], HOPPER_SLOTS, take)?;
+    input.register_output_candidates(registry, ports, candidates)?;
+    input.register_output_view(registry, ports, page, limit)?;
+    input.register_stack_access(registry, ports[0], insert, extract)
 }
 
 /// The network behind one loaded exchange and its handler slots, in a stable order.

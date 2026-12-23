@@ -21,6 +21,43 @@ from port_jar import Release
 from port_test_fixture import JavaFixture
 
 
+class IndependentGameplayModules(unittest.TestCase):
+    def test_adopt_independent_owner_without_replacing_existing_port_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            port = Path(tmp) / "trial"
+            (port / "src").mkdir(parents=True)
+            (port / "Cargo.toml").write_text("[package]\nname = 'trial'\n", encoding="utf-8")
+            data = b'pub(crate) const FIRST: [&str; 1] = ["trial:first"];\n'
+            mod = port_modules.OUTPUTS["machine_owners"]
+            (port / mod).write_bytes(data)
+            jar = port / "gameplay.jar"
+            sha = "a" * 64
+            rules = port / "machine_owners-rules.json"
+            rules.write_text(json.dumps(dict(archive=dict(file=jar.name, sha256=sha))), encoding="utf-8")
+            old = dict(format=1, package="trial", mods=["trial"], sha256="b" * 64,
+                       modules=dict(settings=dict(path=port_modules.OUTPUTS["settings"], sha256="c" * 64)))
+            record = port / port_modules.LOCK
+            record.write_text(json.dumps(old), encoding="utf-8")
+            current = dict(port=str(port), jar=jar, sha256=sha)
+
+            def render(entry, names):
+                self.assertEqual(names, {"machine_owners"})
+                return ({**old, "sha256": sha, "modules": {"machine_owners": dict(path=mod)}},
+                        {"machine_owners": data})
+
+            with patch.object(port_modules, "render", side_effect=render):
+                _, writes, lock = port_modules.prepare(port, current, None, ["machine_owners"])
+                self.assertEqual(set(writes), {record})
+                self.assertEqual(lock["sha256"], old["sha256"])
+                self.assertEqual(lock["modules"]["settings"], old["modules"]["settings"])
+                self.assertIn("machine_owners", lock["modules"])
+                (port / mod).write_bytes(b"locally changed")
+                with self.assertRaisesRegex(ValueError, "adoption requires an exact generated match"):
+                    port_modules.prepare(port, current, None, ["machine_owners"])
+            with self.assertRaises(ValueError):
+                port_modules.prepare(port, {**current, "sha256": "d" * 64}, None, ["machine_owners"])
+
+
 class ReleasedMachineBooks(unittest.TestCase):
     def test_two_books_share_only_stable_data_and_keep_exact_types(self):
         with tempfile.TemporaryDirectory() as tmp:

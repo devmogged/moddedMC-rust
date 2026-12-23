@@ -11,5 +11,26 @@
     "INCUBATOR",
     "INVENTORY_VIEWER"
   ],
-  "registration": "deferred"
+  "registration": "deferred",
+  "capabilities": [
+    {
+      "groups": [
+        "AUTO_TRADER",
+        "BREEDER",
+        "FARMER",
+        "CONVERTER",
+        "INCUBATOR",
+        "IRON_FARM",
+        "INVENTORY_VIEWER"
+      ],
+      "kinds": [
+        "item"
+      ],
+      "listener": "de/maxhenkel/easyvillagers/EasyVillagersMod",
+      "site": [
+        "de/maxhenkel/easyvillagers/blocks/tileentity/ModTileEntities",
+        "onRegisterCapabilities"
+      ]
+    }
+  ]
 }

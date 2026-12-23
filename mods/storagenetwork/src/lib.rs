@@ -230,8 +230,8 @@ impl Mod for StorageNetwork {
                 "storagenetwork:request_expanded",
                 "storagenetwork:inventory",
                 release_machine_owners::MASTER[0],
-                "storagenetwork:collector",
-                exchange::ID,
+                release_machine_owners::COLLECTOR_ITEM_PORTS[0],
+                release_machine_owners::EXCHANGE_ITEM_PORTS[0],
             ],
             receive_hopper,
         )?;

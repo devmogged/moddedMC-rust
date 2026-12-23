@@ -1421,6 +1421,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [stock Java viewer](../tests/client/sophisticated-backpacks-peer-quick-stash.txt) keeps the exact placed primary open while another player buys and pays through a carried alias. The visible copper block arrives without reopening, is recovered once by the viewer, and never returns to the paying player's inventory. The [native viewer](../tests/scenarios/sophisticated-backpacks-stateful-quick-stash.txt) also sees the open view update.
 - [ ] A stock client can place an already-linked held Backpack on the targeted floor after closing its carried inventory.
   Native Survival places the physical primary. A stock Java run retained it in hand instead, despite visibly crouching and targeting the intended floor; the stock placement step is not qualified.
+- [ ] A placed Backpack Battery exchanges Forge Energy directly with external producers and wired receivers on the released sides. Verify finite payments in each direction and restart preservation; a working item charger does not prove the external exchange.
 
 ## Sophisticated Storage
 - [ ] The shared item-enabled setting controls the availability of cross-mod storage/backpack upgrade recipes independently of whether the other package is installed.
