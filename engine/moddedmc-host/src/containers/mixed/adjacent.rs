@@ -19,7 +19,9 @@ use crate::{
     content::{block_pos, in_world_tick, world},
     menu_checkpoint::transfer::{
         Edit,
-        block::{MixedDestination, decode_participant, with_mixed_destination},
+        block::{
+            ContentEntitySettlement, MixedDestination, decode_participant, with_mixed_destination,
+        },
     },
     stacks::read_exact_stack,
 };
@@ -257,10 +259,30 @@ unsafe extern "C" fn compare_adjacent_archive(
     }
 }
 
+#[derive(Clone, Copy)]
 enum AdjacentArchive<'a> {
     None,
     Edit(&'a abi::OutputArchiveEdit),
     Witness(&'a abi::GuardedArchiveWitness),
+}
+
+impl<'a> AdjacentArchive<'a> {
+    fn prepare(
+        self,
+        world: WorldRef,
+        cells: &[ContentEntitySettlement],
+    ) -> Option<(Option<Edit>, Option<crate::saved_data::ArchiveWitness<'a>>)> {
+        match self {
+            Self::None => Some((None, None)),
+            Self::Edit(archive) => {
+                Some((Some(owned_guarded_archive(world, cells, archive)?), None))
+            }
+            Self::Witness(archive) => Some((
+                None,
+                Some(owned_guarded_archive_witness(world, cells, archive)?),
+            )),
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -351,21 +373,13 @@ unsafe fn compare_adjacent_inner(
     let Some((entity, port)) = vehicle_at(world, position, selection) else {
         return false;
     };
-    let guards = MixedDestination::GuardedEntities(&cells);
-    let (archive, witness, destination) = match archive {
-        AdjacentArchive::None => (None, None, MixedDestination::Entities(&cells)),
-        AdjacentArchive::Edit(archive) => {
-            let Some(edit) = owned_guarded_archive(raw, &cells, archive) else {
-                return false;
-            };
-            (Some(edit), None, guards)
-        }
-        AdjacentArchive::Witness(archive) => {
-            let Some(witness) = owned_guarded_archive_witness(raw, &cells, archive) else {
-                return false;
-            };
-            (None, Some(witness), guards)
-        }
+    let Some((archive, witness)) = archive.prepare(raw, &cells) else {
+        return false;
+    };
+    let destination = if archive.is_some() || witness.is_some() {
+        MixedDestination::GuardedEntities(&cells)
+    } else {
+        MixedDestination::Entities(&cells)
     };
     let actor = entity.get_entity();
     let bounds = BoundingBox::from_block(&target);
