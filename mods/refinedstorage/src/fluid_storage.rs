@@ -1882,15 +1882,15 @@ impl Grid {
                 return;
             }
             if !cursor.is_empty() {
-                if !ctx.quick_move {
-                    self.container_click(
-                        api,
-                        ctx,
-                        record,
-                        ContainerSource::cursor_container(&cursor),
-                        gesture,
-                    );
-                }
+                // Fabric tries the actual cursor first, even for Shift extraction.
+                // Shift routes the result only when it uses a carried container.
+                self.container_click(
+                    api,
+                    ctx,
+                    record,
+                    ContainerSource::cursor_container(&cursor),
+                    gesture,
+                );
                 return;
             }
         }
@@ -2039,12 +2039,8 @@ impl ContainerMove {
         gesture: FluidClick,
     ) -> Option<Self> {
         let mut item = Stack::parse(raw)?;
-        if item.count != 1 {
-            // Extraction must return the new variant to the cursor. If the old
-            // stack would still occupy it, the released transaction refuses.
-            if clicked.is_some() && !gesture.deposit_only() {
-                return None;
-            }
+        let stacked = item.count != 1;
+        if stacked {
             // Player-slot and cursor insertion transform one real container at
             // a time; the untouched part remains at the original location.
             item = Stack::parse(&item.with_count(1)?)?;
@@ -2066,14 +2062,15 @@ impl ContainerMove {
                 limit: offered,
                 into_grid: false,
             };
-            // A container that can accept this selected resource is an
-            // extraction, even if this particular half is too small. Don't
-            // respond to an unaffordable withdrawal by draining it instead.
+            // The selected fluid wins if the cursor could accept it. A
+            // compatible stacked cursor cannot hold the transformed variant;
+            // like an unaffordable half, this refuses without draining instead.
             if fill
                 .item_after(FluidClick::Entire.available(record.amount))
                 .is_some()
             {
-                return (offered > 0 && fill.item_after(offered).is_some()).then_some(fill);
+                return (!stacked && offered > 0 && fill.item_after(offered).is_some())
+                    .then_some(fill);
             }
             return Self::drain(fill.item, provider, gesture);
         }

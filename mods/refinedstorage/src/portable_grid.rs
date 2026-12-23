@@ -902,8 +902,7 @@ impl Grid {
             return None;
         }
         if self.container_fluid() && !cursor.is_empty() {
-            if !ctx.quick_move
-                && let Some(index) = ctx.tag.checked_sub(CONTENT).map(|index| index as usize)
+            if let Some(index) = ctx.tag.checked_sub(CONTENT).map(|index| index as usize)
                 && index < catalogue::CAPACITY
             {
                 let record = match self.entries.get(index) {
