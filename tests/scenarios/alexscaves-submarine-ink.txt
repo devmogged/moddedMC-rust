@@ -35,10 +35,11 @@ await 25 \[bot\] joined as thrower
 bot physics manual
 cmd gamemode survival thrower
 cmd item replace entity thrower armor.head with alexscaves:diving_helmet
-cmd tp thrower 1027.25 205.5 1028.5 -90 37
-await 15 \[bot\] teleported to .*1027\.25.*205\.5.*1028\.5
+# Keep the same straight real shot independent of the hull's natural float height.
+cmd execute at @e[tag=ink_hull,limit=1] run tp thrower ~-2.25 ~0.65 ~ -90 20
+await 15 \[bot\] teleported to
 cmd item replace entity thrower weapon.offhand with alexscaves:glow_ink_bomb[minecraft:custom_data={HullInk:901}] 2
-bot look -90 37
+bot look -90 20
 bot use-item off
 await-cmd 12 ^Test passed$ && execute if data entity thrower Inventory[{id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{HullInk:901}}}]
 await-cmd 10 ^Test passed$ && execute if data entity pilot active_effects[{id:"minecraft:blindness"}] if data entity pilot active_effects[{id:"minecraft:glowing"}] unless data entity pilot active_effects[{id:"minecraft:night_vision"}] unless data entity pilot active_effects[{id:"minecraft:conduit_power"}]

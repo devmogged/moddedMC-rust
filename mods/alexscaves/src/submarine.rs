@@ -828,9 +828,9 @@ pub(crate) fn rider_lights(world: World<'_>, rider: Entity<'_>) -> bool {
 /// blackout against the current payload, so it cannot replace a paid repair.
 pub(crate) fn ink_blackout(hull: Entity<'_>) -> Option<i32> {
     let api = API.get()?;
-    if hull.registry_id() != ID || Hull::read(&api.actors.data(hull)?).is_none() {
-        return None;
-    }
+    // Native named actors still use the Interaction carrier's registry ID.
+    // Read the same exact type/version-checked hull payload as its own helm.
+    Hull::read(&api.actors.data(hull)?)?;
     let uuid = api.mobs.uuid(hull)?;
     DRIVING
         .lock()
