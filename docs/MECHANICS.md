@@ -1386,7 +1386,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Import and export cables align their tick phases to the shared world clock as in the release.
   The [phase scenario](../tests/scenarios/storagenetwork-cable-phase.txt) checks a newly placed cable, shared game time and an installed Speed upgrade before and after its new phase.
 - [x] The Exchange item-handler view obeys the configured exchangeBufferSize; a hopper cannot take a compatible stack beyond the visible slots.
-- [ ] Native hopper output can enumerate Exchange slots above its current 256-slot limit.
+- [x] Native hopper output can enumerate Exchange slots above its current 256-slot limit.
+  [Native Survival](../tests/scenarios/storagenetwork-exchange-wide-output.txt) and [stock Java](../tests/client/storagenetwork-exchange-wide-output.txt) use the released 258-slot window: one Hopper can take its exact marked quartz from slot 257 after 257 incompatible variants, but refuses slot 258. The player collects all 64 marked quartz after restart; the other stock stays in the network.
   Set these options in the same [storagenetwork] table as the Drawer interval. The [network settings scenario](../tests/scenarios/storagenetwork-network-settings.txt) exercises the restricted remote, an actual hopper and timed cable transfers.
 - [x] Cables treat blocks named in NotallowedBlocks as non-inventory. The [stock Survival case](../tests/client/storagenetwork-link-admission.txt) places both links, hides the excluded stock from the Request Table and leaves it untouched after restart.
 - [x] Receiver registration and routine cable and Receiver ticket refresh use chunkLoaderRefreshTicks. The [native cross-dimension case](../tests/scenarios/storagenetwork-link-admission.txt) observes an 80-tick interval and retrieves only the admitted remote stock.
