@@ -1225,42 +1225,65 @@ fn graph(api: Runtime, world: World<'_>, start: Pos) -> Result<Network, network:
     energy::usable(api, world, raw_graph(api, world, start)?, start)
 }
 
-/// The released wireless items save a live network-device position, not the
-/// current Controller. Resolve its exact loaded graph at use and on every paid
-/// action, so a disconnected Grid cannot keep reaching a still-powered root.
-fn wireless_root(
+/// A wireless view lives next to the player: usually at its local Controller,
+/// or at the particular in-range antenna backed by a paid remote Receiver.
+#[derive(Clone, Copy)]
+struct WirelessSite {
+    site: Pos,
+    wired: Option<bridge::WiredGrid>,
+}
+
+/// Refined 3.2.1 resolves the item's saved network device in its own world,
+/// then requires one live transmitter on that network near the user.
+fn wireless_site(
     api: Runtime,
     world: World<'_>,
     player: &Player<'_>,
     anchor: Pos,
     foreign: Option<bridge::WorldKey>,
-) -> Option<Pos> {
+) -> Option<WirelessSite> {
     if world.dimension_id() != Some(player.dimension()) {
         return None;
     }
-    let net = if let Some(foreign) = foreign {
-        bridge::local_access_network(api, world, foreign, anchor)?
+    let network = if let Some(foreign) = foreign {
+        bridge::local_access_network(api, world, foreign, anchor)
     } else {
         let snapshot = world.entity_snapshot(anchor)?;
         blocks::node(api.content, snapshot.state)?;
         let net = raw_graph(api, world, anchor).ok()?;
         let controller = net.controller;
-        energy::usable(api, world, net, controller).ok()?
+        energy::usable(api, world, net, controller).ok()
     };
-    let root = net.controller;
-    let position = player.position();
-    net.transmitters
-        .into_iter()
-        .any(|at| {
-            wireless::load(world, at).is_some_and(|transmitter| {
-                wireless::in_range(
-                    [position.x, position.y, position.z],
-                    at,
-                    transmitter.range(),
-                )
-            })
+    let player = player.position();
+    let player = [player.x, player.y, player.z];
+    if let Some(net) = network
+        && net.transmitters.into_iter().any(|at| {
+            wireless::load(world, at)
+                .is_some_and(|transmitter| wireless::in_range(player, at, transmitter.range()))
         })
-        .then_some(root)
+    {
+        return Some(WirelessSite {
+            site: net.controller,
+            wired: None,
+        });
+    }
+    let (site, link) = bridge::receiver_wireless(api, world, foreign?, anchor, player)?;
+    Some(WirelessSite {
+        site,
+        wired: Some(link),
+    })
+}
+
+fn current_wireless_site(
+    api: Runtime,
+    world: World<'_>,
+    player: &Player<'_>,
+    opened: Opened,
+) -> Option<WirelessSite> {
+    let (remote, _) = opened.remote()?;
+    let access = wireless_site(api, world, player, remote.anchor?, remote.foreign)?;
+    // The paired antenna route currently belongs only to Wireless Grids.
+    (access.wired.is_none() || !opened.monitor()).then_some(access)
 }
 
 /// Visit the network in its authoritative world without changing the world
@@ -1273,6 +1296,14 @@ fn with_grid_network<R>(
     visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
 ) -> Option<R> {
     match wired {
+        Some(link) if link.wireless() => bridge::with_receiver_device(
+            api,
+            local,
+            site,
+            Role::Wireless,
+            Some(link),
+            |world, net, _| visit(world, net),
+        ),
         Some(link) => bridge::with_wired_grid(api, local, site, Some(link), |world, net, _| {
             visit(world, net)
         }),
@@ -1290,10 +1321,7 @@ fn wireless_access(
     root: Pos,
     opened: Opened,
 ) -> bool {
-    opened
-        .remote()
-        .and_then(|(remote, _)| wireless_root(api, world, player, remote.anchor?, remote.foreign))
-        == Some(root)
+    current_wireless_site(api, world, player, opened).is_some_and(|access| access.site == root)
         && security_manager::allowed(api, world, root, player, security_manager::Permission::Open)
 }
 /// Match each physical container at most once, even if two external storage
@@ -1520,36 +1548,49 @@ fn show_view_scoped(
     let Some(dim) = world.dimension_id() else {
         return false;
     };
-    if !(if opened.wireless() {
-        wireless_access(api, world, player, site, opened)
+    let wireless = if opened.wireless() {
+        let Some(access) =
+            current_wireless_site(api, world, player, opened).filter(|access| access.site == site)
+        else {
+            return false;
+        };
+        Some(access)
     } else {
-        within_reach(player, dim, site)
-    }) {
-        return false;
-    }
+        if !within_reach(player, dim, site) {
+            return false;
+        }
+        None
+    };
     let Some(snapshot) = world.entity_snapshot(site) else {
         return false;
     };
     let Some((definition, _)) = blocks::kind(api.content, snapshot.state) else {
         return false;
     };
-    if opened.wireless() && definition.role != Role::Controller {
+    let wireless_wired = wireless.and_then(|access| access.wired);
+    if opened.wireless()
+        && definition.role != wireless_wired.map_or(Role::Controller, |_| Role::Wireless)
+    {
         return false;
     }
     let role = if opened.monitor() {
         Role::Monitor
+    } else if wireless_wired.is_some() {
+        Role::Controller
     } else {
         definition.role
     };
-    let wired_grid = (role == Role::Grid
-        && opened == Opened::AtBlock
-        && matches!(
-            raw_graph(api, world, site),
-            Err(network::Error::MissingController)
-        ))
-    .then(|| bridge::with_wired_grid(api, world, site, expected_wired, |_, _, link| Some(link)))
-    .flatten();
-    if expected_wired.is_some() && wired_grid.is_none() {
+    let wired_grid = wireless_wired.or_else(|| {
+        (role == Role::Grid
+            && opened == Opened::AtBlock
+            && matches!(
+                raw_graph(api, world, site),
+                Err(network::Error::MissingController)
+            ))
+        .then(|| bridge::with_wired_grid(api, world, site, expected_wired, |_, _, link| Some(link)))
+        .flatten()
+    });
+    if expected_wired.is_some_and(|expected| wired_grid != Some(expected)) {
         return false;
     }
     if !security_manager::can_open(api, world, site, definition.role, player)
@@ -2469,7 +2510,7 @@ fn show_view_scoped(
                 grid_search::StockScope::Local
             };
             if matches!(role, Role::Grid | Role::CraftingGrid)
-                || (role == Role::Controller && opened.wireless())
+                || (role == Role::Controller && opened.wireless() && wireless_wired.is_none())
             {
                 // The crafting matrix uses slots 36..44 and its stack-craft
                 // control owns 48. Reserve the last catalogue cell instead.
@@ -2489,7 +2530,7 @@ fn show_view_scoped(
                 return false;
             };
             grid_preferences::buttons(preferences, &mut slots, &mut controls, [50, 51, 52]);
-            if opened.wireless() {
+            if opened.wireless() && wireless_wired.is_none() {
                 slots[49] = Stack::of("minecraft:hopper")
                     .and_then(|icon| decorated(&icon, Some("Deposit from inventory"), &[], false));
                 controls.push(Control {
@@ -3873,13 +3914,23 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
             None
         }
         Some((_, anchor)) => {
-            let root = wireless_root(api, ctx.world, &player, anchor, foreign);
-            if let Some(root) = root {
-                if !security_manager::can_open(api, ctx.world, root, Role::Controller, &player) {
+            let access = wireless_site(api, ctx.world, &player, anchor, foreign)
+                .filter(|access| access.wired.is_none() || !opened.monitor());
+            if let Some(access) = access {
+                if with_grid_network(api, ctx.world, access.site, access.wired, |source, net| {
+                    Some(security_manager::can_open(
+                        api,
+                        source,
+                        net.controller,
+                        Role::Controller,
+                        &player,
+                    ))
+                }) != Some(true)
+                {
                     player.action_bar("No permission to open this network device");
                     return ItemUseResult::Handled;
                 }
-                Some(root)
+                Some(access)
             } else {
                 moddedmc_api::info(
                     "refinedstorage: controller unavailable or outside powered transmitter range",
@@ -3897,9 +3948,17 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
     let active = wireless_energy::active(&after, ctx.item, energy::required());
     if ctx.stack.write(&after) {
         let shown = match root {
-            Some(root) if active || opened.monitor() => {
-                remote.opening(active, || show(&player, ctx.world, root, 0, opened))
-            }
+            Some(access) if active || opened.monitor() => remote.opening(active, || {
+                show_view_scoped(
+                    &player,
+                    ctx.world,
+                    access.site,
+                    0,
+                    opened,
+                    ViewMode::Overview,
+                    access.wired,
+                )
+            }),
             _ => show_inactive_wireless(api, &player, ctx.world, opened),
         };
         if !shown {

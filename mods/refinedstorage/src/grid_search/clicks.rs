@@ -237,13 +237,13 @@ impl Gesture {
             return;
         };
         let local_external = match session.wired_grid {
-            Some(link) => {
+            Some(link) if !link.wireless() => {
                 let Some(providers) = link.receiver_external(api, ctx.world) else {
                     return;
                 };
                 providers
             }
-            None => Vec::new(),
+            _ => Vec::new(),
         };
         let key = autocrafting::Resource::Item(self.item.clone());
         let mut moved = 0;
@@ -466,7 +466,10 @@ impl Gesture {
             cursor,
         };
         if backend.remote {
-            return linked_delivery(backend.world, view, change, &moved, end, count);
+            // The old paired item route cannot include a wireless device. It
+            // must never become a free extract/deposit fallback for an antenna.
+            return charge.is_none()
+                && linked_delivery(backend.world, view, change, &moved, end, count);
         }
         let accepted = backend.api.catalogue_transfer.transfer(
             ctx.world,
