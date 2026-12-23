@@ -1,6 +1,8 @@
 //! Catalogue actions query registered providers on the owner's serial world
 //! tick. The held item, player, and exact view still belong to their live world.
-use crate::{Runtime, apply_action, craft, drawer, remote, search, show_catalogue, within_reach};
+use crate::{
+    Runtime, apply_action, builder, craft, drawer, remote, search, show_catalogue, within_reach,
+};
 use moddedmc_api::{
     Player, Pos,
     abi::MAX_STACK_BYTES,
@@ -35,6 +37,7 @@ enum Intent {
         query: String,
     },
     Drawer(drawer::Deferred),
+    Builder(builder::Deferred),
     Action {
         inventory: u64,
         tag: u64,
@@ -103,6 +106,21 @@ pub(crate) fn drawer(
     request: drawer::Deferred,
 ) -> Option<()> {
     enqueue(player, world, site, None, Intent::Drawer(request))
+}
+
+pub(crate) fn builder(
+    player: &Player<'_>,
+    world: World<'_>,
+    root: Pos,
+    request: builder::Deferred,
+) -> Option<()> {
+    enqueue(
+        player,
+        world,
+        root,
+        world.dimension_id(),
+        Intent::Builder(request),
+    )
 }
 
 pub(crate) fn action(
@@ -217,6 +235,9 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
             let id = crate::blocks::kind(api.content, request.state)?.0.id;
             match &request.intent {
                 Intent::Drawer(gesture) if id == drawer::ID => {
+                    gesture.run(api, world, request.site, actor)?;
+                }
+                Intent::Builder(gesture) if id == "storagenetwork:master" => {
                     gesture.run(api, world, request.site, actor)?;
                 }
                 Intent::Open if id == "storagenetwork:inventory" => {
