@@ -78,9 +78,9 @@ client look_at {"pos":[1023.5,100.5,1024.05]}
 client assert_result {"pointer":"/target/block_pos","equals":[1023,100,1024]}
 client-step 12 use {"ticks":1}
 client read_screen
-client assert_result {"pointer":"/slots/54/item","equals":"minecraft:diamond"}
-client assert_result {"pointer":"/slots/54/count","equals":6}
-client-step 12 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+client assert_result {"pointer":"/slots/63/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/63/count","equals":6}
+client-step 12 slot_click {"slot":63,"button":0,"mode":"quick_move"}
 client close_screen
 tick 45
 cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data block 1023 100 1024 Items[{Slot:0b,id:"minecraft:diamond",count:6,components:{"minecraft:custom_data":{DetectorRelease:62}}}] if block 1023 100 1025 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1027 100 1023 minecraft:redstone_lamp[lit=true]
