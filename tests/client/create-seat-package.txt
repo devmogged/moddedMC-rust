@@ -37,7 +37,8 @@ tick 135
 cmd execute unless data entity Builder Inventory[{id:"create:cardboard_package_12x10"}] as @e[type=minecraft:interaction,x=0.5,y=151.15625,z=1.5,distance=..0.08,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=0.5,y=151.15625,z=1.5,distance=..0.01,nbt={data:{"create:seat":{}}}]
 expect ^Test passed\. Count: 1$
 # The throwing Builder must not stand in front of the Package during the
-# actual filled-hand refusal gesture.
+# actual filled-hand refusal gesture. Vanilla tries the offhand after a main-hand
+# pass, so both hands must be occupied to prove that no hand receives the parcel.
 cmd tp Builder 5.5 151 4.5
 bot Builder await-teleport
 tick 3
@@ -45,8 +46,9 @@ client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":25}
 client look_at {"pos":[0.5,151.65,1.5]}
 client assert_pick {"expected":{"type":"entity"}}
 client hotbar_select {"slot":0}
+cmd item replace entity TestClient weapon.offhand with minecraft:stick 2
 client-step 8 use {"ticks":1}
-cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}] as @e[type=minecraft:interaction,x=0.5,y=151.15625,z=1.5,distance=..0.08,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}] if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:stick",count:2}] unless data entity TestClient Inventory[{id:"create:cardboard_package_12x10"}] as @e[type=minecraft:interaction,x=0.5,y=151.15625,z=1.5,distance=..0.08,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
 expect ^Test passed\. Count: 1$
 client disconnect
 restart

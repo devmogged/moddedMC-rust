@@ -96,14 +96,17 @@ cmd data get entity @e[tag=seat_cat,limit=1] Pos[1]
 expect following entity data: 151\.14583333581686d$
 cmd execute if block 8 151 1 create:red_seat if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}] unless entity @e[type=minecraft:item_display,x=8.5,y=151.0625,z=1.5,distance=..0.25,nbt={data:{"create:seat":{}}}]
 expect ^Test passed$
-# The actual Seat is removed through a real tool gesture beneath the Wolf.
-cmd item replace entity TestClient hotbar.1 with minecraft:shears
-client hotbar_select {"slot":1}
-client camera {"pos":[0.05,151,3.05],"yaw":180,"pitch":55}
-client look_at {"pos":[0.07,151.10,1.95]}
-client-step 8 wait_ticks {"ticks":8}
-client assert_pick {"expected":{"type":"block","block_pos":[0,151,1]}}
-client-step 72 attack {"ticks":65}
+# A second Survival player removes the actual support by starting and finishing
+# a real Shears dig; the observing Java client must show the Wolf standing.
+bot join Builder
+cmd tp Builder 0.05 151 3.05 180 55
+bot Builder await-teleport
+cmd item replace entity Builder hotbar.1 with minecraft:shears
+bot Builder hotbar 1
+bot Builder look-at 0.07 151.10 1.95
+bot Builder dig start 0 151 1 south
+tick 35
+bot Builder dig finish
 tick 12
 cmd execute if block 0 151 1 minecraft:air
 expect ^Test passed$
