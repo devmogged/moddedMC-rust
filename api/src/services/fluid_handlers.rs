@@ -385,6 +385,45 @@ impl LinkedPlanTable {
     }
 }
 
+/// An owner-published insertion plan that submits only fluid actually retained.
+#[repr(C)]
+pub struct RetainedPlanTable {
+    pub size: usize,
+    pub retained: LiveFluidCallback,
+}
+
+impl RetainedPlanTable {
+    pub const fn exact<P: LiveExactFluidPlan>() -> Self {
+        Self {
+            size: size_of::<Self>(),
+            retained: invoke_live::<P>,
+        }
+    }
+}
+
+/// Publish an ordinary same-world retained-only insertion plan in this package's namespace.
+///
+/// The quote may submit a nonzero retained prefix. Compare must replan the exact offered
+/// quantity against the current physical cells. Always/overflow acceptance is not retained
+/// stock; submit no archive, no discarded amount, and no mutation before the decision.
+pub fn register_retained_plan<P: LiveExactFluidPlan>(
+    registry: &mut crate::Registry<'_>,
+    namespace: &str,
+) -> Result<(), crate::RegistrationError> {
+    let table: &'static RetainedPlanTable = const { &RetainedPlanTable::exact::<P>() };
+    let services =
+        services::require_host().map_err(|_| crate::RegistrationError::InvalidDefinition)?;
+    // SAFETY: the promoted table is immutable, process-lifetime, and has the published layout.
+    unsafe {
+        services.publish(
+            registry,
+            &format!("{namespace}:fluid_retained_plan"),
+            PLAN_VERSION,
+            std::ptr::from_ref(table).cast(),
+        )
+    }
+}
+
 pub struct LivePlanRequest<'a> {
     pub position: Pos,
     pub face: u8,

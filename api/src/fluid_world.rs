@@ -796,6 +796,75 @@ pub(crate) fn provider_edit(
     }
 }
 
+fn live_fluid_quote(quote: abi::LiveFluidQuote, limit: u32) -> LiveFluidQuote {
+    match quote.status {
+        abi::LIVE_FLUID_UNSUPPORTED => LiveFluidQuote::Unsupported,
+        abi::LIVE_FLUID_ADMITTED
+            if (1..=limit).contains(&quote.amount)
+                && (1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+                    .contains(&usize::from(quote.provider_cells)) =>
+        {
+            LiveFluidQuote::Amount {
+                amount: quote.amount,
+                provider_cells: usize::from(quote.provider_cells),
+            }
+        }
+        _ => LiveFluidQuote::Refused,
+    }
+}
+
+/// Same-world opted-in typed refund insertion; never reports accepted Void as stock.
+#[derive(Clone, Copy)]
+pub struct LiveRetainedProviderTransfer(&'static abi::MixedFluidTransferV7);
+
+/// Negotiate the retained-only suffix without changing ordinary provider transfers.
+pub fn require_live_retained_provider_transfer()
+-> Result<LiveRetainedProviderTransfer, InterfaceUnavailable> {
+    // SAFETY: v7 has both complete retained-only calls after the prior prefixes.
+    unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 7) }.map(LiveRetainedProviderTransfer)
+}
+
+impl LiveRetainedProviderTransfer {
+    /// Quote only the exact positive retained prefix and its physical participant count.
+    pub fn quote(
+        self,
+        world: World<'_>,
+        target: ProviderCell<'_>,
+        fluid: &crate::services::item_fluid::Fluid,
+        limit: u32,
+    ) -> LiveFluidQuote {
+        let edit = provider_edit(target, fluid, limit, true);
+        // SAFETY: the exact descriptor and world borrow last until return.
+        live_fluid_quote(
+            unsafe { (self.0.quote_retained)(world.raw(), &raw const edit) },
+            limit,
+        )
+    }
+
+    /// Replan the exact quoted retained amount and settle with caller-owned loaded cells.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        target: ProviderCell<'_>,
+        fluid: &crate::services::item_fluid::Fluid,
+        amount: u32,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> LiveFluidOutcome {
+        let Some(edits) = crate::multi_entity_cas::encode_participants(participants) else {
+            return LiveFluidOutcome::Refused;
+        };
+        let edit = provider_edit(target, fluid, amount, true);
+        // SAFETY: the typed descriptor and exact settlement images are borrowed to return.
+        match unsafe {
+            (self.0.compare_retained)(world.raw(), &raw const edit, edits.as_ptr(), edits.len())
+        } {
+            abi::LIVE_FLUID_UNSUPPORTED => LiveFluidOutcome::Unsupported,
+            abi::LIVE_FLUID_ADMITTED => LiveFluidOutcome::Applied,
+            _ => LiveFluidOutcome::Refused,
+        }
+    }
+}
+
 impl LiveProviderTransfer {
     /// Read only: quotes at most `limit` and the exact number of provider cell
     /// participants (including its touched alias). An optional archive does
@@ -811,20 +880,7 @@ impl LiveProviderTransfer {
         let edit = provider_edit(target, fluid, limit, insert);
         // SAFETY: the world and typed resource descriptor are borrowed to return.
         let quote = unsafe { (self.0.quote_live)(world.raw(), &raw const edit) };
-        match quote.status {
-            abi::LIVE_FLUID_UNSUPPORTED => LiveFluidQuote::Unsupported,
-            abi::LIVE_FLUID_ADMITTED
-                if (1..=limit).contains(&quote.amount)
-                    && (1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
-                        .contains(&usize::from(quote.provider_cells)) =>
-            {
-                LiveFluidQuote::Amount {
-                    amount: quote.amount,
-                    provider_cells: usize::from(quote.provider_cells),
-                }
-            }
-            _ => LiveFluidQuote::Refused,
-        }
+        live_fluid_quote(quote, limit)
     }
 
     /// Re-plan this exact resource and amount jointly with the consumer-owned
