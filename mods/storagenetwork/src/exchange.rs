@@ -13,9 +13,40 @@ use moddedmc_api::{
     item_input::{ItemInput, OutputQuery, Take},
 };
 
+use std::cell::RefCell;
+
 pub const ID: &str = crate::release_machine_owners::EXCHANGE[0];
-/// `moddedmc:item_input.add_output` admits at most 256 logical hopper slots.
-const HOPPER_SLOTS: u32 = 256;
+// The base callback's dense slot count is limited. The required sparse
+// callback supplies the actual configured Exchange window, up to 5,000.
+const DENSE_OUTPUT_SLOTS: u32 = moddedmc_api::abi::MAX_CONTAINER_PAGE_SLOTS;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct ScanKey {
+    world: usize,
+    pos: Pos,
+    state: u32,
+    face: u8,
+    tick: i64,
+}
+
+impl ScanKey {
+    fn at(world: World<'_>, pos: Pos, state: u32, face: u8) -> Option<Self> {
+        Some(Self {
+            world: world.id(),
+            pos,
+            state,
+            face,
+            tick: world.game_time()?,
+        })
+    }
+}
+
+thread_local! {
+    // The native Hopper invokes candidates once, then peeks those slots in
+    // the same call. This is only a read projection; no cached key is ever
+    // authority to remove stock or even to reuse a scan from another cell.
+    static SCAN: RefCell<Option<(ScanKey, Vec<Request>)>> = const { RefCell::new(None) };
+}
 
 pub fn require(input: ItemInput) -> Result<(), moddedmc_api::InterfaceUnavailable> {
     input.require_output()?;
@@ -26,7 +57,7 @@ pub fn require(input: ItemInput) -> Result<(), moddedmc_api::InterfaceUnavailabl
 
 pub fn register(input: ItemInput, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ports = &crate::release_machine_owners::EXCHANGE_ITEM_PORTS;
-    input.register_output(registry, ports[0], HOPPER_SLOTS, take)?;
+    input.register_output(registry, ports[0], DENSE_OUTPUT_SLOTS, take)?;
     input.register_output_candidates(registry, ports, candidates)?;
     input.register_output_view(registry, ports, page, limit)?;
     input.register_stack_access(registry, ports[0], insert, extract)
@@ -103,6 +134,19 @@ fn request(api: Runtime, world: World<'_>, net: &Network, item: &Stack, amount: 
 fn take(take: Take<'_>) -> Option<Vec<u8>> {
     let api = RUNTIME.get().copied()?;
     let _guard = OPERATIONS.try_lock().ok()?;
+    if take.expected.is_none()
+        && let Some(key) = ScanKey::at(take.world, take.position, take.state, take.face)
+        && let Some(found) = SCAN.with_borrow(|scan| {
+            let (_, entries) = scan.as_ref().filter(|(cert, _)| *cert == key)?;
+            Some(
+                entries
+                    .get(take.slot as usize)
+                    .and_then(|row| row.sample.with_count(1)),
+            )
+        })
+    {
+        return found;
+    }
     let (net, entries) = slots(api, take.world, take.position)?;
     let shown = entries.get(usize::try_from(take.slot).ok()?)?;
     let one = shown.sample.with_count(1)?;
@@ -117,6 +161,7 @@ fn take(take: Take<'_>) -> Option<Vec<u8>> {
 }
 
 fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
+    SCAN.with_borrow_mut(|scan| *scan = None);
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
@@ -126,8 +171,14 @@ fn candidates(query: OutputQuery<'_>, emit: &mut dyn FnMut(u32)) {
     let Some((_, entries)) = slots(api, query.world, query.position) else {
         return;
     };
-    for slot in 0..entries.len().min(HOPPER_SLOTS as usize) {
-        emit(slot as u32);
+    // slots() already applies the released exchangeBufferSize, before any
+    // candidate can reach a real Hopper. Do not widen the registered view.
+    let count = entries.len() as u32;
+    if let Some(key) = ScanKey::at(query.world, query.position, query.state, query.face) {
+        SCAN.with_borrow_mut(|scan| *scan = Some((key, entries)));
+    }
+    for slot in 0..count {
+        emit(slot);
     }
 }
 
