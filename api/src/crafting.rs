@@ -114,6 +114,19 @@ pub struct CookingRecipe {
     pub experience: f32,
 }
 
+/// Round the actual cooking take's fractional experience and retain any unpaid fraction.
+pub fn take_cooking_experience(stored: &mut f32) -> u32 {
+    use std::hash::{BuildHasher, RandomState};
+    let draw = RandomState::new().hash_one(0u8) >> 11;
+    let unit = draw as f64 / (1u64 << 53) as f64;
+    let mut paid = stored.floor() as u32;
+    if unit < f64::from(stored.fract()) {
+        paid = paid.saturating_add(1);
+    }
+    *stored = (*stored - paid as f32).max(0.0);
+    paid
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AnvilResult {
     pub result: Vec<u8>,

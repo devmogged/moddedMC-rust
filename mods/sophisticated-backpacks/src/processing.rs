@@ -1757,18 +1757,11 @@ impl Smelting {
                 }
             }
         }
-        let mut xp = 0;
-        if !same_stack(&before[2], &slots[2]) {
-            // Match vanilla's fractional XP rounding when a player takes output.
-            use std::hash::{BuildHasher, RandomState};
-            let random = RandomState::new().hash_one(0u8) >> 11;
-            let fraction = random as f64 / (1u64 << 53) as f64;
-            xp = self.experience.floor() as u32;
-            if fraction < f64::from(self.experience.fract()) {
-                xp = xp.saturating_add(1);
-            }
-            self.experience = (self.experience - xp as f32).max(0.0);
-        }
+        let xp = if same_stack(&before[2], &slots[2]) {
+            0
+        } else {
+            crafting::take_cooking_experience(&mut self.experience)
+        };
         self.slots.clone_from_slice(slots);
         Some(xp)
     }

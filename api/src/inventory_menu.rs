@@ -386,6 +386,45 @@ impl<'a> Change<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ManagedContentExperience(&'static abi::InventoryMenuExperienceV2);
+
+/// Negotiate XP publication coupled to a physical managed menu's owned backing.
+pub fn require_managed_content_experience() -> Result<ManagedContentExperience, InterfaceUnavailable>
+{
+    // SAFETY: v2 includes the exact cell-backed XP suffix.
+    unsafe { require_interface(abi::INVENTORY_MENU_EXPERIENCE, 2) }.map(ManagedContentExperience)
+}
+
+impl ManagedContentExperience {
+    /// Commit the current managed result, its actual backing, and the visit's native XP orbs.
+    pub fn commit(
+        self,
+        change: &mut ManagedChange<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+        amount: u32,
+    ) -> bool {
+        if amount == 0 || !(1..=2).contains(&cells.len()) {
+            return false;
+        }
+        let Some(cells) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        let archive = archive.map(crate::block_output::raw_archive);
+        let raw = abi::ManagedContentExperience {
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            archive: archive
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+            amount,
+        };
+        // SAFETY: the actual managed trial owns its transaction; the descriptors are borrowed.
+        unsafe { (self.0.commit_content)(change.change.raw.transaction, &raw const raw) }
+    }
+}
+
 pub struct ManagedChange<'a> {
     pub change: Change<'a>,
     pub context: &'a [u8],

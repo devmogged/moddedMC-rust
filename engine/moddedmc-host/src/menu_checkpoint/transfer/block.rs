@@ -1617,6 +1617,16 @@ pub fn settle_menu_result(
     )
 }
 
+/// The active managed trial already holds its player; use its external checkpoint,
+/// not a second simulated click or another acquisition of the player fence.
+pub fn settle_managed_menu_experience(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    outputs: Vec<Edit>,
+) -> bool {
+    settle_content_entities_with(world, cells, outputs, None, Settlement::MenuResult, || {}).is_ok()
+}
+
 /// Commit a physical menu debit with an owned archive as a read witness only.
 pub fn settle_menu_archive_debit(
     world: &World,

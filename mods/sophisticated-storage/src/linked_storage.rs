@@ -1345,6 +1345,26 @@ impl SharedBank {
         })
     }
 
+    pub(crate) fn commit_workshop_experience(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        inventory: Inventory,
+        capability: moddedmc_api::inventory_menu::ManagedContentExperience,
+        change: &mut moddedmc_api::inventory_menu::ManagedChange<'_>,
+        amount: u32,
+    ) -> bool {
+        self.commit_using(world, container.position, inventory, |edit| {
+            Some(capability.commit(
+                change,
+                &container.unchanged_participants(),
+                Some(edit),
+                amount,
+            ))
+        })
+        .unwrap_or(false)
+    }
+
     fn commit_using(
         &self,
         world: World<'_>,
