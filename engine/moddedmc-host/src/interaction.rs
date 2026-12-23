@@ -2439,9 +2439,15 @@ unsafe extern "C" fn entity_use_hit(
     let Some(relative) = crate::native_entity::clicked_hit_for(entity.entity_id) else {
         return false;
     };
-    // Player tracking uses the replicated player yaw; nonplayers have explicitly
-    // controlled body rotation separate from their look direction.
-    let target_yaw = if target.get_player().is_some() {
+    // A standing or walking Java player's torso is sampled from accepted native motion and look.
+    // Preserve the existing look sample for mounts and non-Java player controls.
+    let target_yaw = if target.get_player().is_some_and(|player| {
+        entity.has_vehicle()
+            || !matches!(
+                player.client.as_ref(),
+                pumpkin_core::net::ClientPlatform::Java(_)
+            )
+    }) {
         entity.yaw.load()
     } else {
         entity.body_yaw.load()
