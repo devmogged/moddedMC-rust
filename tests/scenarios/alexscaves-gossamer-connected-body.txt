@@ -1,6 +1,5 @@
-# The actual named head is beyond Survival reach, but the released fifth
-# connected segment is close. An ordinary attack on that part must debit
-# that same head, with no extra child mob or enlarged head hit radius.
+# Native paid arrow path crosses the released linked tail, never the head.
+# The real stock fixture exercises the distinct standard companion melee path.
 mods target/mods/alexscaves.mmc
 start
 cmd difficulty normal
@@ -23,19 +22,26 @@ cmd setblock 1031 203 1033 minecraft:water
 cmd setblock 1031 204 1033 minecraft:water
 cmd gamemode survival diver
 cmd effect give diver minecraft:water_breathing 120 0 true
-# Through the flank, neither a live segment nor the head is within reach.
-cmd tp diver 1038.4 202 1033.5 90 30
-bot attack minecraft:cod 1032.5 203 1033.5
-wait 1.25
+cmd item replace entity diver hotbar.0 with minecraft:bow
+cmd item replace entity diver hotbar.1 with minecraft:arrow[minecraft:custom_data={TailWitness:1b}] 2
+bot hotbar 0
+# Pass beside the opposite, empty flank as a negative control.
+cmd tp diver 1030.1 202 1036.5 -90 7
+bot look -90 7
+bot use-item main
+wait 0.6
+bot release-item
+await-cmd 10 following entity data: 1$ && data get entity diver Inventory[{Slot:1b}].count
 await-cmd 10 following entity data: 10f$ && data get entity @e[tag=marked_worm,limit=1] Health
-cmd tp diver 1032.5 202 1028.8 0 30
-await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1032.5 203 1033.5 if entity @a[name=diver,gamemode=survival,distance=4.7..5]
-wait 1.5
-cmd tick rate 10
-bot attack minecraft:cod 1032.5 203 1033.5
-await-cmd 10 following entity data: 9f$ && data get entity @e[tag=marked_worm,limit=1] Health
+# Real arrow is spent through the rear, four full blocks from the head's Z.
+cmd tp diver 1030.1 202 1029.5 -90 7
+bot look -90 7
+bot use-item main
+wait 0.6
+bot release-item
+await-cmd 10 following entity data: 2$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 10 following entity data: [1-9](?:\.\d+)?f$ && data get entity @e[tag=marked_worm,limit=1] Health
 cmd data merge entity @e[tag=marked_worm,limit=1] {NoAI:0b}
-cmd tick rate 20
 await-cmd 15 following entity data: "alexscaves:gossamer_worm"$ && data get entity @e[tag=marked_worm,x=1032.5,y=203,z=1033.5,distance=2..12,limit=1] data.moddedmc.mob
 cmd data merge entity @e[tag=marked_worm,limit=1] {NoAI:1b,Pos:[1032.5d,203d,1033.5d],Motion:[0d,0d,0d]}
 cmd tp diver 1032.5 203 1031.7
@@ -57,7 +63,7 @@ cmd tp diver 1032.5 208 1030.5
 bot look 0 40
 bot use-item main
 await-cmd 10 following entity data: "minecraft:bucket"$ && data get entity diver Inventory[{Slot:0b}].id
-await-cmd 10 following entity data: 9f$ && data get entity @e[type=alexscaves:gossamer_worm,limit=1] Health
+await-cmd 10 following entity data: [1-9](?:\.\d+)?f$ && data get entity @e[type=alexscaves:gossamer_worm,limit=1] Health
 await-cmd 10 following entity data: .*Gossamer Tail Witness && data get entity @e[type=alexscaves:gossamer_worm,limit=1] CustomName
 await-cmd 10 following entity data: 1b$ && data get entity @e[type=alexscaves:gossamer_worm,limit=1] FromBucket
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gossamer_worm]

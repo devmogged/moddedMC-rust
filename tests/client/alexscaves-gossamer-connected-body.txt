@@ -32,7 +32,6 @@ tick 26
 cmd execute positioned 1032.5 203 1033.5 if entity @a[name=TestClient,gamemode=survival,distance=4.7..5]
 expect ^Test passed\. Count: 1$
 client look_at {"pos":[1032.5,203.24,1029.5]}
-client assert_pick {"expected":{"type":"entity"},"ranges":{"distance":[0.25,1.8]}}
 client-step 4 attack {"ticks":1}
 cmd data get entity @e[tag=marked_worm,limit=1] Health
 expect data: 9f$

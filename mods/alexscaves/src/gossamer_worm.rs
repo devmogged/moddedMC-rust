@@ -158,7 +158,7 @@ pub(crate) fn body_tick(world: World<'_>, mob: Entity<'_>) {
         native.set_multipart_regions(mob, &[]);
         return;
     }
-    let Some(view) = mob.view() else {
+    let (Some(view), Some(head)) = (mob.view(), mob.body()) else {
         return;
     };
     let wet = mob.water_contact().is_some_and(|contact| contact.0);
@@ -177,7 +177,20 @@ pub(crate) fn body_tick(world: World<'_>, mob: Entity<'_>) {
         *last = now;
         body.update(view, wet)
     };
-    native.set_multipart_regions(mob, &parts);
+    // The native region route replaces the ordinary hitbox for a projectile.
+    // Keep the real head first so adding a tail cannot make the head unhittable.
+    let regions: [MultipartRegion; 6] = std::array::from_fn(|index| {
+        if index == 0 {
+            MultipartRegion {
+                min: std::array::from_fn(|axis| head.min[axis] - view.position[axis]),
+                max: std::array::from_fn(|axis| head.max[axis] - view.position[axis]),
+                damage_multiplier: 1.0,
+            }
+        } else {
+            parts[index - 1]
+        }
+    });
+    native.set_multipart_regions(mob, &regions);
 }
 
 #[derive(Default)]
