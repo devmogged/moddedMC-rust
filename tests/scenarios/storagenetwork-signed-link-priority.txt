@@ -23,7 +23,7 @@ cmd execute in minecraft:the_nether run setblock 1026 150 1029 minecraft:barrel
 cmd execute in minecraft:the_nether run item replace block 1026 150 1029 container.0 with minecraft:lapis_lazuli 2
 cmd setblock 1026 150 1026 storagenetwork:filter_kabel[north=inventory]
 cmd setblock 1026 150 1025 minecraft:barrel[facing=south]
-cmd data merge block 1026 150 1026 {storagenetwork_filter:{priority:1}}
+cmd data merge block 1026 150 1026 {storagenetwork_filter:{priority:1,allowlist:0b,nbt:1b,patterns:[]}}
 cmd item replace block 1026 150 1025 container.0 with minecraft:oak_log[minecraft:custom_data={PaidNether:57}] 4
 botstart tester
 await 25 \[bot\] joined as tester
@@ -56,7 +56,7 @@ await-cmd 12 \bLOW_PRIORITY_CREDIT_FIRST$ && execute if data block 1026 150 1025
 bot inventory-close
 # Demotion/promote is tested with the real controls in stock Java. Both
 # signed sides of zero must select the same route after an actual restart.
-cmd data merge block 1026 150 1026 {storagenetwork_filter:{priority:-1}}
+cmd data merge block 1026 150 1026 {storagenetwork_filter:{priority:-1,allowlist:0b,nbt:1b,patterns:[]}}
 bot quit
 stop
 
