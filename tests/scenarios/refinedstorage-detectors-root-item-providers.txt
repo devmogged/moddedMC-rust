@@ -49,7 +49,7 @@ cmd execute in minecraft:the_nether run data merge block 1027 100 1024 {refineds
 await-cmd 10 rs-detector-network-seven$ && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1027 100 1023 minecraft:redstone_lamp[lit=true] run say rs-detector-network-seven
 # First prove a released Root-connected external exact item contribution.
 cmd setblock 1024 100 1024 refinedstorage:external_storage[facing=west]
-cmd data merge block 1024 100 1024 {refinedstorage_external:{priority:10,allow:0b,insert:1b,extract:1b,signal:0b,filters:[],fluid_filters:[]}}
+cmd data merge block 1024 100 1024 {refinedstorage_external:{priority:10,allow:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
 cmd setblock 1023 100 1024 sophisticatedstorage:barrel[facing=east]
 cmd data merge block 1023 100 1024 {Items:[{Slot:7b,id:"minecraft:diamond",count:6,components:{"minecraft:custom_data":{DetectorRelease:62}}},{Slot:8b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{Unrelated:75}}}]}
 cmd execute in minecraft:the_nether run setblock 1023 100 1024 sophisticatedstorage:barrel[facing=east]
