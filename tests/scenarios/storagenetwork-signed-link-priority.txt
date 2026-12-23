@@ -67,8 +67,9 @@ await-cmd 30 \bLOW_PRIORITY_COLD$ && execute if data block 1026 150 1026 storage
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
-cmd tp tester 1025.5 150 1025.5
+cmd tp tester 1025.5 150 1025.5 0 25
 await 10 \[bot\] teleported to
+wait 2
 bot hotbar 8
 bot use 1025 150 1027 north
 bot expect inventory-within 8 slot 1 minecraft:oak_log 14
