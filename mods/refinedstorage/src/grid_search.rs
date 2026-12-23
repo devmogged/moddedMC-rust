@@ -21,6 +21,7 @@ pub(super) enum StockScope {
     Local,
     Source,
     Receiver(crate::bridge::WiredGrid),
+    PaidWireless,
 }
 
 impl StockScope {
@@ -31,7 +32,7 @@ impl StockScope {
         net: &Network,
     ) -> Option<crate::bridge::OutboundStock> {
         match self {
-            Self::Local => Some(crate::bridge::OutboundStock::default()),
+            Self::Local | Self::PaidWireless => Some(crate::bridge::OutboundStock::default()),
             Self::Source => crate::bridge::outbound_grid_stock(api, world, net),
             Self::Receiver(link) => Some(crate::bridge::OutboundStock {
                 digital: link.receiver_targets(api)?,
@@ -156,7 +157,26 @@ pub(super) fn resources(
     input: &str,
     scope: StockScope,
 ) -> Option<(Vec<Request>, bool)> {
-    let mut stacks = visible_stacks(api, world, net)?;
+    let paid_wireless = matches!(scope, StockScope::PaidWireless);
+    let mut stacks = if paid_wireless {
+        // Only owned digital cells may compete in the paired, charged path.
+        // Do not borrow a foreign handler even to advertise a stock row.
+        let mut entries = Vec::new();
+        for target in storage_policy::targets(api, world, net, false)? {
+            if target.is_interface() {
+                continue;
+            }
+            for record in target.records(world)? {
+                if entries.len() >= 5000 {
+                    return None;
+                }
+                entries.push((record.sample, record.count));
+            }
+        }
+        entries
+    } else {
+        visible_stacks(api, world, net)?
+    };
     if let StockScope::Receiver(link) = scope {
         link.observe_receiver(|local| {
             let external = link.receiver_external(api, local)?;
@@ -209,7 +229,11 @@ pub(super) fn resources(
     }
     let mut requests = stack::aggregate_counts(stacks);
     // The Grid also lists what the network's patterns make, stored or not.
-    let craftable = craftable(api, world, net);
+    let craftable = if paid_wireless {
+        Vec::new()
+    } else {
+        craftable(api, world, net)
+    };
     for output in &craftable {
         if !requests
             .iter()

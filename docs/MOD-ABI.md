@@ -285,7 +285,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11 | `exchange_linked_provider_bucket` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12 | `transfer_linked_catalogue_device` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
@@ -3949,6 +3949,16 @@ unchanged physical alias witnesses, and the real menu payer before publishing.
 Stale images, overlap, an incomplete group, an unpersisted archive or a
 combined cell count above eight fail without moving either side.
 An absent optional interface does not change versions 6-9.
+
+
+Version 12 adds `containers::require_linked_catalogue_device()`. One authenticated
+Survival pickup, cursor insert, real Shift result or exactly clicked Shift source
+settles against one changed remote cell owned by the current catalogue, in the
+same save. The owning mod resolves the live link and supplies exact cell and device
+images. The host compares the real hotbar or offhand device, preserves its item and
+count, and journals its charge with the exact moved stack and cell. Preview and
+duplicate actions, overflows, foreign/native providers, no-device fallback and a
+device slot overlapping the physical payer are refused.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

@@ -858,6 +858,52 @@ impl CatalogueTransfer {
     }
 }
 
+/// A charged item gesture on a live linked catalogue, paid by one remote owned cell.
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueDevice(&'static abi::NativeInventoryTransferV12);
+
+pub fn require_linked_catalogue_device() -> Result<LinkedCatalogueDevice, InterfaceUnavailable> {
+    // SAFETY: the whole version-twelve table is required.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 12) }
+        .map(LinkedCatalogueDevice)
+}
+
+impl LinkedCatalogueDevice {
+    /// Settle exactly one remote owned cell with the actual open catalogue gesture
+    /// and the independently compared physical device. No spill or uncharged fallback.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        storage: crate::multi_entity_cas::Participant<'_>,
+        moved: &[u8],
+        player: CatalogueEnd<'_>,
+        device: crate::player_transactions::SlotEdit<'_>,
+    ) -> bool {
+        let (end, expected) = match player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        // SAFETY: all descriptions, exact images and live handles are borrowed through the call.
+        unsafe {
+            (self.0.transfer_linked_catalogue_device)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &storage.raw(),
+                abi::Str::new(moved),
+                end,
+                expected,
+                &device.raw(),
+            )
+        }
+    }
+}
+
 /// A native empty bucket, measured storage debit and the current result click are one payment.
 #[derive(Clone, Copy)]
 pub struct CatalogueBucketTransfer(&'static abi::NativeInventoryTransferV4);

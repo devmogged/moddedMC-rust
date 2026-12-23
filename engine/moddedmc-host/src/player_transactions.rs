@@ -4657,8 +4657,10 @@ pub fn transfer_menu<const REMOTE: bool>(
     target: crate::containers::MenuTarget<'_>,
     device: Option<&abi::PlayerSlotEdit>,
 ) -> bool {
+    let linked_device = matches!(target, crate::containers::MenuTarget::LinkedDevice(_));
     if crate::interaction::has_staged_hand_use(player)
         || (menu.is_none() && !matches!(player_end, crate::containers::PlayerEnd::Inventory))
+        || (linked_device && (device.is_none() || menu.is_none()))
     {
         return false;
     }
@@ -4819,6 +4821,26 @@ fn authorized_menu_transfer_view(
             },
         );
     }
+    if let MenuTarget::LinkedDevice(cell) = target {
+        use crate::inventory_menu::CatalogueDeviceGesture::{
+            Cursor, CursorInsert, QuickPlayer, QuickResult,
+        };
+        let gesture = match *player_end {
+            PlayerEnd::Cursor => Cursor,
+            PlayerEnd::ExactInventory => QuickResult,
+            PlayerEnd::Deposit { slot: None, .. } => CursorInsert,
+            PlayerEnd::Deposit {
+                slot: Some(slot), ..
+            } => QuickPlayer(slot),
+            _ => return None,
+        };
+        return crate::inventory_menu::linked_catalogue_device_view(
+            player,
+            menu,
+            gesture,
+            |owner| crate::content::block_owner(cell.expected.state.to_block()) == Some(owner),
+        );
+    }
     let result = matches!(player_end, crate::containers::PlayerEnd::Result { .. });
     crate::inventory_menu::withdrawal_view(player, menu, result)
 }
@@ -4842,17 +4864,20 @@ fn inventory_transfer_actor_current(
     destination: &World,
     remote: bool,
     player_end: &crate::containers::PlayerEnd,
+    paid_device: bool,
 ) -> bool {
     std::ptr::eq(destination, player.world().as_ref())
         && !player.get_entity().is_removed()
-        && (!matches!(
-            player_end,
-            crate::containers::PlayerEnd::LinkedBucketResult { .. }
-                | crate::containers::PlayerEnd::LinkedCarriedDeposit { .. }
-                | crate::containers::PlayerEnd::LinkedFluidContainer { .. }
-        ) || (remote
-            && player.gamemode.load() == pumpkin_util::GameMode::Survival
-            && player.living_entity.is_alive()))
+        && (!(paid_device
+            || matches!(
+                player_end,
+                crate::containers::PlayerEnd::LinkedBucketResult { .. }
+                    | crate::containers::PlayerEnd::LinkedCarriedDeposit { .. }
+                    | crate::containers::PlayerEnd::LinkedFluidContainer { .. }
+            ))
+            || (remote
+                && player.gamemode.load() == pumpkin_util::GameMode::Survival
+                && player.living_entity.is_alive()))
 }
 
 fn commit_inventory_transfer(
@@ -4902,6 +4927,7 @@ fn settle_inventory<const REMOTE: bool>(
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
+    let paid_device = matches!(target, crate::containers::MenuTarget::LinkedDevice(_));
     // A block use lends a detached hand. Compare it before committing and
     // mirror the debit so the caller cannot restore the pre-transfer stack.
     let Ok(staged @ (TransactionAccess::Live | TransactionAccess::Block(_))) =
@@ -4920,7 +4946,13 @@ fn settle_inventory<const REMOTE: bool>(
         .player_data_storage
         .with_transfer_cursor(player, |save, live_cursor, _| {
             if *server.player_data_storage.save_root()? != world.level.level_folder.root_folder
-                || !inventory_transfer_actor_current(player, &destination, remote, player_end)
+                || !inventory_transfer_actor_current(
+                    player,
+                    &destination,
+                    remote,
+                    player_end,
+                    paid_device,
+                )
             {
                 return None;
             }

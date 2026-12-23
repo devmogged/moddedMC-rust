@@ -283,6 +283,7 @@ pub static LINKED_INVENTORY_TRANSFER: abi::LinkedInventoryTransferV1 =
 pub enum MenuTarget<'a> {
     Native(&'a NativeMenuTransfer),
     Cell(ContentEntitySettlement),
+    LinkedDevice(ContentEntitySettlement),
     Cells(&'a [ContentEntitySettlement]),
     LinkedProvider {
         owned: &'a [ContentEntitySettlement],
@@ -622,10 +623,20 @@ pub static NATIVE_INVENTORY_TRANSFER_V10: abi::NativeInventoryTransferV10 =
     native_inventory_transfer_v10(size_of::<abi::NativeInventoryTransferV10>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V11: abi::NativeInventoryTransferV11 =
-    abi::NativeInventoryTransferV11 {
-        base: native_inventory_transfer_v10(size_of::<abi::NativeInventoryTransferV11>()),
-        exchange_linked_provider_bucket,
+    native_inventory_transfer_v11(size_of::<abi::NativeInventoryTransferV11>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V12: abi::NativeInventoryTransferV12 =
+    abi::NativeInventoryTransferV12 {
+        base: native_inventory_transfer_v11(size_of::<abi::NativeInventoryTransferV12>()),
+        transfer_linked_catalogue_device,
     };
+
+const fn native_inventory_transfer_v11(size: usize) -> abi::NativeInventoryTransferV11 {
+    abi::NativeInventoryTransferV11 {
+        base: native_inventory_transfer_v10(size),
+        exchange_linked_provider_bucket,
+    }
+}
 
 const fn native_inventory_transfer_v10(size: usize) -> abi::NativeInventoryTransferV10 {
     abi::NativeInventoryTransferV10 {
@@ -1450,6 +1461,63 @@ fn matching_linked_fluid(
     }
 }
 
+unsafe extern "C" fn transfer_linked_catalogue_device(
+    raw: WorldRef,
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cell: *const abi::ContentEntityEdit,
+    moved: Str,
+    end: i32,
+    expected_slot: Str,
+    device: *const abi::PlayerSlotEdit,
+) -> bool {
+    // SAFETY: the caller lends all live handles and descriptors for this call.
+    let (Some(remote), Some(player), Some(cell), Some(device)) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(player),
+            cell.as_ref(),
+            device.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if !matches!(device.slot, 0..=8 | 40) {
+        return false;
+    }
+    let (Some(cursor), Some(moved), Some(cell)) = (
+        stack_or_empty(cursor),
+        read_exact_stack(moved),
+        decode_participant(cell),
+    ) else {
+        return false;
+    };
+    if moved.is_empty()
+        || moved.item_count > moved.get_max_stack_size()
+        || cell
+            .expected
+            .entity
+            .as_ref()
+            .is_none_or(|before| before == &cell.replacement)
+    {
+        return false;
+    }
+    let Some(player_end) = catalogue_end(&cursor, &moved, end, expected_slot) else {
+        return false;
+    };
+    crate::player_transactions::transfer_menu::<true>(
+        remote,
+        player,
+        Some(((kind, inventory), &cursor)),
+        &moved,
+        &player_end,
+        MenuTarget::LinkedDevice(cell),
+        Some(device),
+    )
+}
+
 unsafe extern "C" fn transfer_menu(
     raw: WorldRef,
     player: abi::PlayerRef,
@@ -1841,7 +1909,7 @@ pub fn settle_menu_transfer(
             });
         }
         MenuTarget::Native(change) => change,
-        MenuTarget::Cell(cell) => {
+        MenuTarget::Cell(cell) | MenuTarget::LinkedDevice(cell) => {
             return settle_content_cell(world, server, gate, cell, other, |edit, store| {
                 commit(vec![edit], store)
             });

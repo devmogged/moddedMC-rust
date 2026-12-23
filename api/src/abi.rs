@@ -7124,6 +7124,36 @@ const _: () = {
     );
 };
 
+/// A live remote catalogue item operation with one exact owned cell and charged player slot.
+#[repr(C)]
+pub struct NativeInventoryTransferV12 {
+    pub base: NativeInventoryTransferV11,
+    pub transfer_linked_catalogue_device: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const ContentEntityEdit,
+        Str,
+        i32,
+        Str,
+        *const PlayerSlotEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV12, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV12, transfer_linked_catalogue_device)
+            == size_of::<NativeInventoryTransferV11>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV12>()
+            == size_of::<NativeInventoryTransferV11>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
