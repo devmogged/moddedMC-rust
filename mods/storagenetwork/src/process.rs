@@ -289,10 +289,64 @@ pub fn feed_crafter(
     step
 }
 
+/// The released cable visits the current phase's samples in order until one
+/// cannot settle. Keep the existing paired custody writes, but do not put a
+/// full cable interval between the debit, delivery, or successfully paid rows.
+pub(crate) fn run_phase(
+    store: &Live<'_>,
+    net: &Network,
+    cable: Endpoint,
+    mut policy: Filter,
+    block: &str,
+    incarnation: u64,
+) -> bool {
+    let phase = policy.process.phase;
+    let pending = policy.process.pending;
+    let samples = match phase {
+        ProcessPhase::Exporting => &policy.patterns,
+        ProcessPhase::Importing => &policy.process.outputs,
+    };
+    // Every successful leg moves at least one unit; each admitted unit can
+    // make at most one debit and one delivery in this phase.
+    let legs = 2 * samples
+        .iter()
+        .skip(policy.process.index)
+        .map(|sample| sample.count)
+        .sum::<u32>();
+    let mut changed = false;
+    for _ in 0..legs {
+        if step(store, net, cable, &policy) == 0 {
+            break;
+        }
+        changed = true;
+        let Some((next, snapshot)) = crate::filter::load_snapshot(store.world, cable.cable, block)
+        else {
+            break;
+        };
+        if snapshot.incarnation != incarnation
+            || next.process.phase != phase
+            || next.process.pending != pending
+            || !next.process.crafting_grid.is_empty()
+            || !next.enabled(store.world.has_neighbor_signal(cable.cable))
+        {
+            break;
+        }
+        // A paid partial sample must settle before checking the operation
+        // threshold again. It must not authorize starting a different row.
+        if next.process.index != policy.process.index
+            && !inventory::operation_allows(store, net, &next)
+        {
+            break;
+        }
+        policy = next;
+    }
+    changed
+}
+
 /// Move one processing stack through the persisted cable escrow. The source
 /// debit and escrow write share one journal transaction; destination insertion,
 /// escrow clearing and stage progress share the next one.
-pub fn step(store: &Live<'_>, net: &Network, cable: Endpoint, policy: &Filter) -> u32 {
+fn step(store: &Live<'_>, net: &Network, cable: Endpoint, policy: &Filter) -> u32 {
     if cable.role != Role::Process
         || policy.patterns.is_empty()
         || policy.process.outputs.is_empty()
