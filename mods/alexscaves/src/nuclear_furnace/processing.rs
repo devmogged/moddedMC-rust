@@ -328,9 +328,23 @@ pub(crate) fn menu_change(mut event: ManagedChange<'_>) {
             None
         };
         let bytes = machine.bytes()?;
-        event
-            .commit_block_entity(pos, &snapshot, &bytes)
-            .then_some((world, pos, experience))
+        if !event.commit_block_entity(pos, &snapshot, &bytes) {
+            return None;
+        }
+        if paid {
+            let recipe_ids = experience.as_ref().map_or_else(Vec::new, |(_, claims)| {
+                claims
+                    .iter()
+                    .filter_map(|(id, count)| {
+                        (matches!(count, Value::Int(n) if *n > 0)
+                            && recipes::experience(world, id).is_some())
+                        .then_some(id.as_str())
+                    })
+                    .collect()
+            });
+            event.record_cooking_result(&[OUTPUT as u8, WASTE as u8], &recipe_ids);
+        }
+        Some((world, pos, experience))
     })();
     if let Some((world, pos, earned)) = result {
         if let Some((player, claims)) = earned {

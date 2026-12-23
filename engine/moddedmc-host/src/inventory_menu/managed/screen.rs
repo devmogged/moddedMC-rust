@@ -33,7 +33,10 @@ use pumpkin_inventory::{
 };
 use pumpkin_protocol::java::server::play::SlotActionType;
 
-use crate::inventory_menu::presentation::{Layout, Presentation, Search, Status};
+use crate::inventory_menu::{
+    cooking_awards::{self, Award},
+    presentation::{Layout, Presentation, Search, Status},
+};
 use crate::lock;
 
 mod recipe_book;
@@ -436,6 +439,7 @@ pub(super) type PersistManaged = dyn Fn(
         &MenuTransfer<'_>,
         Option<(&[WideStack], &[WideStack])>,
         Operation,
+        &mut Option<Award>,
     ) -> bool
     + Send
     + Sync;
@@ -753,6 +757,7 @@ impl ManagedScreen {
                             slot: index,
                             ground,
                         },
+                        &mut None,
                     )
                 },
             ) {
@@ -1161,7 +1166,13 @@ impl ScreenHandler for ManagedScreen {
             &self.trial_player,
             &self.inner.behaviour.cursor_stack,
             &move |player, transfer| {
-                persist(player, transfer, None, Operation::Edit { converted: None })
+                persist(
+                    player,
+                    transfer,
+                    None,
+                    Operation::Edit { converted: None },
+                    &mut None,
+                )
             },
         );
         self.return_inputs(player);
@@ -1399,6 +1410,7 @@ impl ScreenHandler for ManagedScreen {
         let save = (changed || player_changed)
             .then(|| player.prepare_menu_save(&old_cursor))
             .flatten();
+        let mut cooking_award = None;
         let committed =
             after.commit_with_inventory_event(&self.player_inventory, &before, player, |after| {
                 (!changed && !player_changed)
@@ -1423,6 +1435,7 @@ impl ScreenHandler for ManagedScreen {
                                 (before.slots.as_slice(), after.slots.as_slice())
                             }),
                         Operation::Edit { converted },
+                        &mut cooking_award,
                     )
             });
         if committed {
@@ -1438,6 +1451,17 @@ impl ScreenHandler for ManagedScreen {
         drop(projected);
         drop(view);
         if committed {
+            if let Some(award) = cooking_award {
+                let previous = self.pending_action.take();
+                self.pending_action = Some(Arc::new(move |player| {
+                    if let Some(player) = player.as_any().downcast_ref::<super::super::Player>() {
+                        cooking_awards::publish(player, &award);
+                    }
+                    if let Some(previous) = &previous {
+                        previous(player);
+                    }
+                }));
+            }
             for effect in effects {
                 if save.is_some()
                     && let SlotClickEffect::Drop(stack, _) = &effect

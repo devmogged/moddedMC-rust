@@ -279,6 +279,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:machine_fireworks](#paid-machine-fireworks-moddedmcmachine_fireworks-v1) | v1 | `place`, `mounted` |
+| [moddedmc:managed_cooking_awards](#moddedmcmanaged_cooking_awards-v1) | v1 | `record` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1, v2 | `pick_up_one`, `settle_cell` |
 | [moddedmc:managed_recipe_book](#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
 | [moddedmc:managed_recipe_transfer](#managed-crafting-transfers-moddedmcmanaged_recipe_transfer-v1) | v1 | `attach` |
@@ -11098,3 +11099,11 @@ Snapshot and disabled-ID outputs are synchronous. The host borrows their bytes
 only for the call, validates bounded length, valid local recipe IDs and exact
 subset membership, and retains owned immutable views so an older datapack
 generation can continue using its own resources during the next reload.
+
+### `moddedmc:managed_cooking_awards` (V1)
+
+Records explicit recipe IDs for an actual manual managed cooking result take. The
+Host dispatches the record only after the corresponding physical menu change has
+committed. Automated extraction does not attribute an award to a player. The
+ID-only crafting event cannot satisfy criteria requiring unobserved ingredients
+or a player predicate; it is not general recipe-discovery persistence.
