@@ -225,10 +225,16 @@ impl Gesture {
         if session.opened.wireless() && charge.is_none() {
             return;
         }
-        let Some(targets) = storage_policy::targets(api, world, net, insert) else {
+        let paid_wireless = session.wired_grid.is_some_and(|wire| wire.wireless());
+        let Some(mut targets) = storage_policy::targets(api, world, net, insert) else {
             return;
         };
-        let external = transfer::external_connections(world, net);
+        let external = if paid_wireless {
+            targets.retain(|target| !target.is_interface());
+            Vec::new()
+        } else {
+            transfer::external_connections(world, net)
+        };
         let providers = transfer::providers(&external, &targets, insert);
         let Some(other_bank) = session.grid.as_ref().map_or_else(
             || Some(crate::bridge::OutboundStock::default()),
@@ -237,19 +243,20 @@ impl Gesture {
             return;
         };
         let local_external = match session.wired_grid {
-            Some(link) => {
+            Some(link) if !link.wireless() => {
                 let Some(providers) = link.receiver_external(api, ctx.world) else {
                     return;
                 };
                 providers
             }
-            None => Vec::new(),
+            _ => Vec::new(),
         };
         let key = autocrafting::Resource::Item(self.item.clone());
         let mut moved = 0;
         let mut stored = 0;
         let mut voided = 0;
         let ready = !insert
+            || paid_wireless
             || claim_outputs(
                 world,
                 net,
@@ -466,6 +473,32 @@ impl Gesture {
             cursor,
         };
         if backend.remote {
+            if let Some(device_charge) = charge.as_ref() {
+                // One exact owned cell and the physical device must pay together.
+                // Do not partially pay a multi-bank gesture or use the free route
+                // if this host does not admit the charged transaction.
+                let (Ok(transfer), containers::LinkedItemEnd::Content(cell)) = (
+                    containers::require_linked_catalogue_device(),
+                    change.storage(),
+                ) else {
+                    return false;
+                };
+                if previous != 0
+                    || count != self.amount
+                    || !transfer.transfer(
+                        backend.world,
+                        view,
+                        cell,
+                        &moved,
+                        end,
+                        player_storage::device(device_charge),
+                    )
+                {
+                    return false;
+                }
+                player_storage::paid(charge);
+                return true;
+            }
             return linked_delivery(backend.world, view, change, &moved, end, count);
         }
         let accepted = backend.api.catalogue_transfer.transfer(

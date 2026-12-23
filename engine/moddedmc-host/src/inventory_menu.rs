@@ -115,6 +115,14 @@ pub type ScreenView = Arc<Mutex<dyn ScreenHandler>>;
 
 type CataloguePayment = (Option<usize>, &'static pumpkin_data::item::Item);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CatalogueDeviceGesture {
+    Cursor,
+    CursorInsert,
+    QuickResult,
+    QuickPlayer(usize),
+}
+
 #[derive(Clone, Copy)]
 struct CatalogueDispatch {
     id: InventoryId,
@@ -125,6 +133,7 @@ struct CatalogueDispatch {
     bucket_quick: Option<bool>,
     bucket_deposit: Option<CataloguePayment>,
     fluid_container: Option<CataloguePayment>,
+    device_gesture: Option<CatalogueDeviceGesture>,
 }
 
 thread_local! {
@@ -166,6 +175,7 @@ impl BucketResultGuard {
                     bucket_quick: None,
                     bucket_deposit: None,
                     fluid_container: None,
+                    device_gesture: None,
                 },
                 quick,
             )));
@@ -215,28 +225,11 @@ pub fn bucket_result_view(
 struct CatalogueDispatchGuard;
 
 impl CatalogueDispatchGuard {
-    fn enter(
-        id: InventoryId,
-        registered_owner: usize,
-        player: &Player,
-        screen: &ScreenView,
-        bucket_quick: Option<bool>,
-        bucket_deposit: Option<CataloguePayment>,
-        fluid_container: Option<CataloguePayment>,
-    ) -> Option<Self> {
+    fn enter(scope: CatalogueDispatch) -> Option<Self> {
         if CATALOGUE_DISPATCH.get().is_some() {
             return None;
         }
-        CATALOGUE_DISPATCH.set(Some(CatalogueDispatch {
-            id,
-            registered_owner,
-            player: player.gameprofile.id,
-            screen: Arc::as_ptr(screen),
-            used: false,
-            bucket_quick,
-            bucket_deposit,
-            fluid_container,
-        }));
+        CATALOGUE_DISPATCH.set(Some(scope));
         Some(Self)
     }
 }
@@ -1325,6 +1318,27 @@ pub fn linked_fluid_container_view(
     )
 }
 
+/// Consume the exact typed click once; a catalogue preview does not lend this scope.
+pub fn linked_catalogue_device_view(
+    player: &Player,
+    menu: (u64, u64),
+    requested: CatalogueDeviceGesture,
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    consume_catalogue_result(
+        player,
+        menu,
+        |scope| {
+            scope.device_gesture.is_some_and(|captured| {
+                captured == requested
+                    || (captured == CatalogueDeviceGesture::Cursor
+                        && requested == CatalogueDeviceGesture::CursorInsert)
+            })
+        },
+        owns,
+    )
+}
+
 fn consume_catalogue_result(
     player: &Player,
     (kind, inventory): (u64, u64),
@@ -1451,6 +1465,28 @@ fn linked_bucket_deposit_click(
     crate::player_transactions::same(payment, &ItemStack::new(1, item)).then_some((slot, item))
 }
 
+const fn catalogue_device_gesture(
+    click: &pumpkin_inventory::native_menu::GhostClick,
+) -> Option<CatalogueDeviceGesture> {
+    use CatalogueDeviceGesture::{Cursor, CursorInsert, QuickPlayer, QuickResult};
+    match (click.kind, click.slot, click.player_slot, click.button) {
+        (GhostClickKind::Pickup, Some(_), None, 0 | 1) => Some(Cursor),
+        (
+            GhostClickKind::Pickup,
+            Some(_),
+            None,
+            abi::MENU_CATALOGUE_INSERT_ENTIRE | abi::MENU_CATALOGUE_INSERT_SINGLE,
+        ) => Some(CursorInsert),
+        (GhostClickKind::QuickMove, Some(_), None, 0 | 1) => Some(QuickResult),
+        (GhostClickKind::QuickMove, Some(_), Some(slot @ 0..=35), 0 | 1)
+            if click.cursor.is_empty() =>
+        {
+            Some(QuickPlayer(slot))
+        }
+        _ => None,
+    }
+}
+
 unsafe extern "C" fn allow_managed_catalogue(
     raw: abi::PlayerRef,
     kind: u64,
@@ -1514,15 +1550,17 @@ unsafe extern "C" fn allow_managed_catalogue(
                 })
                 .flatten();
         let payment = linked_catalogue_payment(click);
-        let Some(_scope) = CatalogueDispatchGuard::enter(
+        let Some(_scope) = CatalogueDispatchGuard::enter(CatalogueDispatch {
             id,
             registered_owner,
-            player,
-            &screen,
+            player: player.gameprofile.id,
+            screen: Arc::as_ptr(&screen),
+            used: false,
             bucket_quick,
-            linked_bucket_deposit_click(payment),
-            payment.map(|(slot, stack)| (slot, stack.item)),
-        ) else {
+            bucket_deposit: linked_bucket_deposit_click(payment),
+            fluid_container: payment.map(|(slot, stack)| (slot, stack.item)),
+            device_gesture: catalogue_device_gesture(click),
+        }) else {
             return;
         };
         callback(actor, click);

@@ -151,7 +151,7 @@ enum LeafStorage {
 impl LeafStorage {
     fn for_device(role: Role) -> Self {
         match role {
-            Role::Grid | Role::CraftingGrid | Role::Detector => Self::ItemGrid,
+            Role::Grid | Role::CraftingGrid | Role::Wireless | Role::Detector => Self::ItemGrid,
             // Source placement initially draws from the linked root only.
             // Do not omit the physical balance of a possible local bank.
             Role::Constructor | Role::Destructor => Self::None,
@@ -177,6 +177,7 @@ fn receiver_leaf(
                     Role::Grid
                         | Role::CraftingGrid
                         | Role::PatternGrid
+                        | Role::Wireless
                         | Role::Cable
                         | Role::Importer
                         | Role::Exporter
@@ -231,6 +232,10 @@ pub(crate) struct WiredGrid {
 }
 
 impl WiredGrid {
+    pub(crate) fn wireless(self) -> bool {
+        self.device_role == Role::Wireless
+    }
+
     pub(crate) fn source_guards(self) -> [Pos; 2] {
         [self.sender, self.controller]
     }
@@ -364,6 +369,7 @@ pub(crate) fn with_receiver_device<R>(
             | Role::Constructor
             | Role::Detector
             | Role::Destructor
+            | Role::Wireless
     ) {
         return None;
     }
@@ -798,6 +804,68 @@ pub fn local_access_network(
         }
     }
     root
+}
+
+/// A paid Receiver can lend a real local Wireless Transmitter to its remote
+/// Controller. Start from the item's bound anchor in the actual named world;
+/// only a direct, unambiguous sender of that anchor's powered root can fund it.
+pub(crate) fn receiver_wireless(
+    api: Runtime,
+    local: World<'_>,
+    foreign: WorldKey,
+    anchor: Pos,
+    player: [f64; 3],
+) -> Option<(Pos, WiredGrid)> {
+    let local_name = local.dimension_id()?;
+    let source_name = foreign.name()?;
+    if local_name == source_name {
+        return None;
+    }
+    let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
+    let (controller, mut candidates) = worlds.with_world(&source_name, |source| {
+        // Resolve an actual network device, not an unloaded/equal-coordinate
+        // placeholder or a stale position elsewhere on the old root.
+        let root = crate::graph(api, source, anchor).ok()?;
+        let mut candidates = Vec::new();
+        for (&sender, _) in root
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role == Role::NetworkTransmitter)
+        {
+            let Some(target) =
+                live_target(api, source, sender).filter(|t| t.dimension == local_name)
+            else {
+                continue;
+            };
+            let Some(nodes) = receiver_leaf(api, local, target.position, LeafStorage::ItemGrid)
+            else {
+                continue;
+            };
+            candidates.extend(nodes.into_iter().filter_map(|(at, node)| {
+                (node.role == Role::Wireless
+                    && crate::wireless::load(local, at).is_some_and(|antenna| {
+                        crate::wireless::in_range(player, at, antenna.range())
+                    }))
+                .then_some(at)
+            }));
+        }
+        Some((root.controller, candidates))
+    })??;
+    candidates.sort_by_key(|p| (p.x, p.y, p.z));
+    candidates.dedup();
+    candidates.into_iter().find_map(|site| {
+        with_receiver_device(
+            api,
+            local,
+            site,
+            Role::Wireless,
+            None,
+            |source, root, link| {
+                (foreign.matches(source.dimension_id()?) && root.controller == controller)
+                    .then_some((site, link))
+            },
+        )
+    })
 }
 
 /// Budget the attached devices on the paying Controller, not on an

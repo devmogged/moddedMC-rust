@@ -1,0 +1,128 @@
+# Refined 3.2.1 paid handheld Grid, real Nether antenna, and independently owned Overworld Storage Block.
+seed 46
+area 1020 95 1020 1033 109 1033
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+tick 55
+cmd execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021 run say RF_WIRELESS_LOADED
+expect RF_WIRELESS_LOADED$
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]}
+cmd setworldspawn 1026 100 1022
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 21
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,100.5,1025.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 21
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,100.5,1025.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}] run say WIRE_STOCK_CARD
+expect WIRE_STOCK_CARD$
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":25L,AnchorMark:4673}]
+client hotbar_select {"slot":1}
+client look_at {"pos":[1025.5,100.5,1025.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":25L,AnchorMark:4673}}}].components."minecraft:custom_data"."moddedmc:data" run say WIRE_STOCK_BOUND
+expect WIRE_STOCK_BOUND$
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 21
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+tick 35
+cmd execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say WIRE_STOCK_WIRED
+expect WIRE_STOCK_WIRED$
+cmd execute in minecraft:the_nether run setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+tick 40
+cmd execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say WIRE_STOCK_ANTENNA
+expect WIRE_STOCK_ANTENNA$
+client look_at {"yaw":0,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 15 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":20L,AnchorMark:4673}}}] run say WIRE_STOCK_OPEN
+expect WIRE_STOCK_OPEN$
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":20L,AnchorMark:4673}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:5L}] run say WIRE_STOCK_KEEP_PAYER
+expect WIRE_STOCK_KEEP_PAYER$
+client-step 14 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":15L,AnchorMark:4673}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:3L}] run say WIRE_STOCK_HALF_PAID
+expect WIRE_STOCK_HALF_PAID$
+client-step 10 slot_click {"slot":81,"button":0,"mode":"pickup"}
+cmd execute in minecraft:the_nether run setblock 1025 100 1026 minecraft:air
+tick 30
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":15L,AnchorMark:4673}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:3L}] run say WIRE_STOCK_CUT
+expect WIRE_STOCK_CUT$
+# The antenna removal already closed the old view.
+cmd execute in minecraft:the_nether run setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 21
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd data merge block 1025 100 1025 {stored:90000L}
+tick 40
+client hotbar_select {"slot":1}
+client-step 10 key_press {"mapping":"key.swapOffhand","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":15L,AnchorMark:4673}}}] unless data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid"}] run say WIRE_STOCK_COLD_OFFHAND
+expect WIRE_STOCK_COLD_OFFHAND$
+client hotbar_select {"slot":8}
+client look_at {"yaw":0,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,AnchorMark:4673}}}] run say WIRE_STOCK_COLD_OPEN
+expect WIRE_STOCK_COLD_OPEN$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] if data entity TestClient Inventory[{Slot:-106b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":5L,AnchorMark:4673}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] run say WIRE_STOCK_COLD_SHIFT
+expect WIRE_STOCK_COLD_SHIFT$
+client-step 12 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data entity TestClient Inventory[{Slot:-106b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":0L,AnchorMark:4673}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}] run say WIRE_STOCK_LAST_PAID
+expect WIRE_STOCK_LAST_PAID$
+client assert_no_render_errors
+client disconnect
+stop
