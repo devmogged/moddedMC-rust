@@ -1924,9 +1924,10 @@ fn exchange_creative(
 fn visit_provider_tanks(
     world: World<'_>,
     pos: Pos,
+    saved: EntitySnapshot,
     mut visit: impl FnMut(&str, Option<&Compound>, u32, u32) -> Option<()>,
 ) -> Option<()> {
-    let tanks = targets(world, pos, world.entity_snapshot(pos)?);
+    let tanks = targets(world, pos, saved);
     for column in &tanks {
         if let Some((fluid, amount, capacity)) = column.total() {
             visit(
@@ -1954,13 +1955,18 @@ unsafe extern "C" fn query(
         // SAFETY: the world and visitor are borrowed for this synchronous query.
         unsafe {
             services::with_borrowed_world(raw, |world| {
-                visit_provider_tanks(world, pos, |id, components, amount, capacity| {
-                    // Never advertise a component-bearing fluid through the ID-only API.
-                    if components.is_none() {
-                        visit(context, abi::Str::from(id), amount, capacity);
-                    }
-                    Some(())
-                })
+                visit_provider_tanks(
+                    world,
+                    pos,
+                    world.entity_snapshot(pos)?,
+                    |id, components, amount, capacity| {
+                        // Never advertise a component-bearing fluid through the ID-only API.
+                        if components.is_none() {
+                            visit(context, abi::Str::from(id), amount, capacity);
+                        }
+                        Some(())
+                    },
+                )
             })
         }
         .flatten()
@@ -2021,7 +2027,7 @@ unsafe extern "C" fn query_resources(
                         tank.capacity(1),
                     )
                 } else {
-                    visit_provider_tanks(world, pos, publish)
+                    visit_provider_tanks(world, pos, saved, publish)
                 }
             })
         }
