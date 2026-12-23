@@ -1,0 +1,18 @@
+{
+  "owner": "com/lothrazar/storagenetwork/registry/ConfigRegistry",
+  "startup_id_lists": {
+    "excluded_blocks": {
+      "field": "IGNORELIST",
+      "key": "NotallowedBlocks",
+      "kind": "id",
+      "path": [
+        "storagenetwork",
+        "NotallowedBlocks"
+      ]
+    }
+  },
+  "archive": {
+    "sha256": "e2cc496e00f68a8f9633f7661be81813cb3468534df8a9ec232d23864f4373f2",
+    "file": "storagenetwork-26.1.2-1.13.2.jar"
+  }
+}

@@ -30,7 +30,8 @@ from port_trial import ROOT
 LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
-            settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
+            settings=port_settings.OUTPUT, startup_id_lists=port_settings.LISTS_OUTPUT,
+            layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
             factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
             trade=port_trades.OUTPUT,
             models=port_state_models.OUTPUT, parts=port_state_models.PARTS_MODULE,
@@ -134,7 +135,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-INDEPENDENT_FAMILIES = {"admission", "ground", "machine_owners"}
+INDEPENDENT_FAMILIES = {"admission", "ground", "machine_owners", "startup_id_lists"}
 
 
 def pinned_gameplay_adoption(port, current, old, inputs, adopt):

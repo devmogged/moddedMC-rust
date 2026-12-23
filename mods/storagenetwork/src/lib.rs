@@ -28,6 +28,7 @@ mod release_admission;
 mod release_layouts;
 mod release_machine_owners;
 mod release_settings;
+mod release_startup_id_lists;
 mod remote;
 mod scheduler;
 mod search;

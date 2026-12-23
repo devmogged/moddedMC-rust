@@ -29,6 +29,7 @@ import port_modules
 import port_motion
 import port_recipes
 import port_recipe_shapes
+import port_probe
 import port_registry
 import port_settings
 import port_spawns
@@ -204,6 +205,18 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(chosen)
                 if products is not None:
                     products["layouts_source"] = chosen
+            elif name == "startup_id_lists":
+                policy, _ = decode(rules.read_bytes(), rules)
+                if not isinstance(policy, dict) or policy.keys() != {"archive", "owner", "startup_id_lists"}:
+                    raise ValueError("expected a pinned release and reviewed ID list fields")
+                source, digest = port_hooks.reviewed_gameplay_archive(entry["jar"], policy["archive"])
+                if port_probe.java_ids(source) != port_probe.java_ids(entry["jar"]):
+                    raise ValueError("startup ID list archive changed the owning mod")
+                evidence = port_settings.scan(source, expected=digest)
+                chosen = port_settings.select(evidence, {k: policy[k] for k in ("owner", "startup_id_lists")})
+                expected = port_settings.module(chosen)
+                row.update(owner=policy["owner"], fields=len(chosen),
+                           defaults=sum(len(s["defaults"][0]) for s in chosen.values()))
             elif name == "settings":
                 policy, _ = decode(rules.read_bytes(), rules)
                 evidence = port_settings.scan(entry["jar"], expected=entry["sha256"])

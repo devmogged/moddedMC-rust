@@ -61,7 +61,7 @@ def render_lists(name, profile):
     return f"{declaration}{gap}{title};"
 
 
-def supplied_strings(methods, owner, default, sample, predicate):
+def supplied_strings(methods, owner, default, sample, predicate, *, check=strings):
     """Prove only the primary list. The example and validator are not defaults."""
     def local(op, name, interface, descriptor):
         return (len(op) == 7 and op[:5] == ("LAMBDA", name, "()" + interface, "STATIC", owner)
@@ -70,7 +70,11 @@ def supplied_strings(methods, owner, default, sample, predicate):
     if (not local(sample, "get", SUPPLIER, "()" + STRING)
             or not local(predicate, "test", PREDICATE, "(Ljava/lang/Object;)Z")):
         raise ValueError(f"{owner}: expected unbound sample and validator")
-    if default == ("LAMBDA", "get", "()" + SUPPLIER, "INTERFACE_STATIC", "java/util/List", "of", "()" + LIST):
+    empty = {
+        ("LAMBDA", "get", "()" + SUPPLIER, "INTERFACE_STATIC", "java/util/List", "of", "()" + LIST),
+        ("LAMBDA", "get", "()" + SUPPLIER, "CONSTRUCTOR", "java/util/ArrayList", "<init>", "()V"),
+    }
+    if default in empty:
         return []
     if not local(default, "get", SUPPLIER, "()" + LIST):
         raise ValueError(f"{owner}: expected local list supplier")
@@ -81,7 +85,7 @@ def supplied_strings(methods, owner, default, sample, predicate):
             or any(len(op) != 2 or op[0] != "STRING" for op in body[1:-2])):
         raise ValueError(f"{owner}: expected a literal List.of")
     values = [op[1] for op in body[1:-2]]
-    if not strings(values):
+    if not check(values):
         raise ValueError(f"{owner}: unsupported list literal")
     return values
 

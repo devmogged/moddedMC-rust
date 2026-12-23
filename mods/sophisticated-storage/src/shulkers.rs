@@ -49,7 +49,11 @@ struct Admission {
 impl Default for Admission {
     fn default() -> Self {
         Self {
-            disallowed: HashSet::new(),
+            disallowed: crate::release_startup_id_lists::DISALLOWED_ITEMS
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
             container_items_disallowed: crate::release_settings::CONTAINER_ITEMS_DISALLOWED,
         }
     }

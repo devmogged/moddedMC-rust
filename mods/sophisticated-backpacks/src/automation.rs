@@ -49,7 +49,11 @@ impl Default for Connections {
     fn default() -> Self {
         Self {
             all_block_connections_disallowed: release_settings::ALL_BLOCK_CONNECTIONS_DISALLOWED,
-            no_connection_blocks: Vec::new(),
+            no_connection_blocks: crate::release_startup_id_lists::NO_CONNECTION_BLOCKS
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
         }
     }
 }

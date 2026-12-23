@@ -1000,7 +1000,8 @@ class ReadRegistrations {
                 case ConstantInstruction c when typedTests && c.constantValue() instanceof ClassDesc literal ->
                     "CLASS " + symbol(literal.descriptorString());
                 case ConstantInstruction c when settings && c.constantValue() instanceof String s ->
-                        s.length() <= 256 && s.matches("[a-zA-Z0-9_./-]+( [a-zA-Z0-9_./-]+)*") ? "STRING " + s : "TEXT";
+                        s.length() <= 256 && (s.matches("[a-zA-Z0-9_./-]+( [a-zA-Z0-9_./-]+)*")
+                                || s.matches("#?[a-z0-9_.-]+:[a-z0-9_./-]+")) ? "STRING " + s : "TEXT";
                 case ConstantInstruction c when c.constantValue() instanceof String s ->
                         s.length() > 256 ? "?" : s.matches("([a-zA-Z0-9_./-]|%s)+") ? "STRING " + s : "TEXT";
                 default -> describe(op, true);

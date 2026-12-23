@@ -72,6 +72,21 @@ before calculating a cost. The Potato Cannon and Caves weapons read only the
 requested entry; an absent or explicitly removed component never activates it.
 Machine and combat thresholds stay with their original consumer.
 
+## Released startup exclusion lists
+
+For literal server defaults, `startup_id_lists-rules.json` pins an exact gameplay archive and selects the
+owner field, exact key and `id` or `id_or_tag` semantics. The reader finds the actual
+builder, generic destination, and literal list or fresh collection. The example entry
+and the validation callback are not defaults. It follows the private startup helper
+only when the same verified static builder publishes its finished spec. It never
+rewrites a wildcard as a concrete ID or guesses a default from a field name.
+
+Easy Villagers tests the real crop tag; Backpacks distinguishes refused items from
+forbidden neighbors; Simple Storage Network retains exact block names, independent
+of its separate facade wildcard patterns. Generated defaults replace only those
+initial literals. A port still owns configuration overrides, the live tag lookup,
+authority, and the refusal/payment order.
+
 ## Prepare releases from Modrinth
 
 ```sh
