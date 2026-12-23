@@ -115,19 +115,19 @@ pub(super) fn pay(
             expected: &policy,
             replacement: &policy.nbt,
         };
-        containers::require_linked_secured_catalogue_device()
-            .ok()?
-            .transfer(
-                backend.world,
-                view,
-                LinkedCatalogueCharge {
-                    local_guards: &[antenna, receiver, policy],
-                    remote_cells: &remote,
-                    moved: &stack,
-                    player: end,
-                    device,
-                },
-            )
+        // The established cohort already fences every unchanged local
+        // witness. This is the guarded path, not a lower-authority retry.
+        transfer.transfer(
+            backend.world,
+            view,
+            LinkedCatalogueCharge {
+                local_guards: &[antenna, receiver, policy],
+                remote_cells: &remote,
+                moved: &stack,
+                player: end,
+                device,
+            },
+        )
     } else if plan.local.is_empty() {
         transfer.transfer(
             backend.world,

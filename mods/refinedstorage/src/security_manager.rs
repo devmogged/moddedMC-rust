@@ -274,7 +274,7 @@ pub fn allowed_uuid(
                     crate::bridge::ReceiverSecurity::Unmanaged => true,
                     crate::bridge::ReceiverSecurity::Refused => false,
                     crate::bridge::ReceiverSecurity::Connected(policy) => {
-                        decide(std::slice::from_ref(&policy), uuid, permission)
+                        decide(std::slice::from_ref(policy.as_ref()), uuid, permission)
                     }
                 };
         }

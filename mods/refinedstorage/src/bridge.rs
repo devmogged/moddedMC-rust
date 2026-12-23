@@ -1001,7 +1001,7 @@ pub(crate) fn receiver_wireless(
 }
 
 pub(crate) fn secured_wireless_available() -> bool {
-    moddedmc_api::containers::require_linked_secured_catalogue_device().is_ok()
+    moddedmc_api::containers::require_linked_catalogue_cohort().is_ok()
 }
 
 pub(crate) fn forwarded_security(
@@ -1015,7 +1015,7 @@ pub(crate) fn forwarded_security(
 pub(crate) enum ReceiverSecurity {
     Unmanaged,
     Refused,
-    Connected(crate::security_manager::Manager),
+    Connected(Box<crate::security_manager::Manager>),
 }
 
 pub(crate) fn receiver_security(api: Runtime, world: World<'_>, site: Pos) -> ReceiverSecurity {
@@ -1049,7 +1049,9 @@ pub(crate) fn receiver_security(api: Runtime, world: World<'_>, site: Pos) -> Re
         None,
         |_, _, bound| bound.security?.policy(api, world),
     )
-    .map_or(ReceiverSecurity::Refused, ReceiverSecurity::Connected)
+    .map_or(ReceiverSecurity::Refused, |manager| {
+        ReceiverSecurity::Connected(Box::new(manager))
+    })
 }
 
 /// Budget the attached devices on the paying Controller, not on an
