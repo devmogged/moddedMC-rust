@@ -76,9 +76,9 @@ client look_at {"pos":[1.95,150.5,2.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,2]}
 client-step 12 use {"ticks":1}
 client read_screen
-client assert_result {"pointer":"/slots/54/item","equals":"minecraft:diamond"}
-client assert_result {"pointer":"/slots/54/count","equals":7}
-client-step 12 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+client assert_result {"pointer":"/slots/62/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/62/count","equals":7}
+client-step 12 slot_click {"slot":62,"button":0,"mode":"quick_move"}
 client close_screen
 cmd setblock 1 150 1 storagenetwork:import_kabel[south=inventory]
 tick 260
