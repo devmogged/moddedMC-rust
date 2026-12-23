@@ -264,6 +264,22 @@ mod tests {
     }
 
     #[test]
+    fn accepts_only_typed_cart_assembler_configuration() {
+        let palette = nbt!([{"Name": "create:cart_assembler"}]);
+        let blocks = nbt!([
+            {"state": 0, "pos": [0_i32, 0_i32, 0_i32],
+             "nbt": {"id": "create:cart_assembler", "ScrollValue": 2}}
+        ]);
+        let template = Template::read(&pack(palette.clone(), blocks, nbt!([]))).unwrap();
+        assert_eq!(template.cells[0].assembler_mode, Some(2));
+        let foreign = nbt!([
+            {"state": 0, "pos": [0_i32, 0_i32, 0_i32],
+             "nbt": {"id": "minecraft:chest", "ScrollValue": 2}}
+        ]);
+        assert!(Template::read(&pack(palette, foreign, nbt!([]))).is_none());
+    }
+
+    #[test]
     fn deployed_position_centers_x_and_z_and_keeps_the_selected_floor_height() {
         let plan = Template {
             size: [3, 7, 4],

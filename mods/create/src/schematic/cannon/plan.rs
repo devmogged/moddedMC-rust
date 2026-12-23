@@ -377,7 +377,7 @@ mod tests {
                 &block("create:cart_assembler", &[("rail_type", "powered_rail")]),
                 "create:cart_assembler"
             ),
-            None
+            Some(("create:cart_assembler", 1))
         );
         assert_eq!(
             material(
