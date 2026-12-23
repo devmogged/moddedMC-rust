@@ -31,7 +31,7 @@ const GRAVITY: f64 = 0.100_000_001_490_116_12;
 #[derive(Serialize, Deserialize)]
 struct Flight {
     kind: String,
-    owner: Option<[u8; 16]>,
+    owner: Option<[i8; 16]>,
     motion: [f64; 3],
     #[serde(rename = "MaxScale")]
     max_scale: f32,
@@ -68,7 +68,8 @@ impl Factory {
     ) -> Option<Vec<u8>> {
         let flight = Flight {
             kind: kind.to_owned(),
-            owner,
+            // NBT list bytes are signed on disk, including high UUID bits.
+            owner: owner.map(|uuid| uuid.map(u8::cast_signed)),
             motion,
             max_scale,
             age: 0,
@@ -235,7 +236,9 @@ fn tick(event: &Event<'_>, key: Key, from: [f64; 3], mut flight: Flight) {
     }
     let to = std::array::from_fn(|i| from[i] + flight.motion[i]);
     let at = |fraction| std::array::from_fn(|i| from[i] + flight.motion[i] * fraction);
-    let owner = flight.owner.and_then(|uuid| mobs.by_uuid(world, &uuid));
+    let owner = flight
+        .owner
+        .and_then(|uuid| mobs.by_uuid(world, &uuid.map(i8::cast_unsigned)));
     let block = contact.sweep(world, from, to);
     if block.as_ref().is_some_and(|hit| !hit.loaded) {
         return;
@@ -421,5 +424,25 @@ fn apply_impact(
                 ..Default::default()
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_owner_round_trips_all_uuid_byte_values() {
+        let owner = [
+            0, 127, 128, 255, 5, 100, 205, 250, 91, 0, 255, 11, 12, 13, 14, 15,
+        ];
+        let raw = Factory::payload(ID, Some(owner), [1.2, -4.1, 0.7], 2.5)
+            .expect("valid authored launch");
+        let decoded: Flight = fastnbt::from_bytes(&raw).expect("cold owner/trajectory");
+        assert_eq!(
+            decoded.owner.map(|uuid| uuid.map(i8::cast_unsigned)),
+            Some(owner)
+        );
+        assert_eq!(decoded.motion, [1.2, -4.1, 0.7]);
     }
 }

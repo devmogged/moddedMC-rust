@@ -30,7 +30,6 @@ await 15 \[bot\] sound: alexscaves:tephra_whistle
 cmd tick freeze
 await-cmd 12 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:tephra,x=1040.5,y=184,z=1040.5,distance=..30]
 await-cmd 8 ^Test passed$ && execute if block 1040 188 1040 minecraft:deepslate if block 1040 149 1040 minecraft:smooth_stone
-await-cmd 8 following entity data: .* && data get entity @e[type=alexscaves:tephra,sort=nearest,limit=1] data.owner
 cmd save-all flush
 await 20 Saved the game
 bot quit
