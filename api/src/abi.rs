@@ -7635,6 +7635,7 @@ pub const FLUID_STOCK_UNSUPPORTED: u8 = 0;
 pub const FLUID_STOCK_REFUSED: u8 = 1;
 pub const FLUID_STOCK_LOADED: u8 = 2;
 
+/// The exact typed resource and observed physical cell for a read-only measure.
 #[repr(C)]
 pub struct FluidStockRequest {
     pub position: Pos,
@@ -7647,6 +7648,7 @@ pub struct FluidStockRequest {
     pub components: Str,
 }
 
+/// Loaded quantity and canonical physical bank, or a distinct refusal status.
 #[repr(C)]
 pub struct FluidStockAmount {
     pub status: u8,
@@ -7655,6 +7657,7 @@ pub struct FluidStockAmount {
     pub amount: u32,
 }
 
+/// Pure exact stock reads from loaded native cells or explicitly opted-in providers.
 #[repr(C)]
 pub struct FluidStockViewV1 {
     pub size: usize,
