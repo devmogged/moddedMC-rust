@@ -20,10 +20,13 @@ use moddedmc_api::{
     containers::{self, Container},
     content::{UNLOADED_STATE, World},
     entities::{ENTITY_ALIVE, ENTITY_ITEM},
+    fluid_world::{self, LinkedNativeSourceDrain},
     multi_entity_cas::Participant,
 };
 
 const KEY: &str = "refinedstorage_destructor";
+const ACTOR: &str =
+    "com.refinedmods.refinedstorage.common.constructordestructor.DestructorNetworkNode";
 /// `ConstructorDestructorConstants.DEFAULT_WORK_TICK_RATE`.
 const DEFAULT_WORK_TICK_RATE: u64 = 20;
 /// The upgrade container's size.
@@ -418,9 +421,92 @@ pub fn work_receiver(api: Runtime, world: World<'_>, site: Pos, face: u8, config
             return;
         }
     }
-    if config.pickup {
+    if !drain_receiver(api, world, site, target, face ^ 1, config) && config.pickup {
         pickup_receiver(api, world, site, target, config);
     }
+}
+
+fn drain_receiver(
+    api: Runtime,
+    local: World<'_>,
+    site: Pos,
+    target: Pos,
+    face: u8,
+    config: &Destructor,
+) -> bool {
+    let Some(cell) = api
+        .fluid_world
+        .inspect(local, target)
+        .filter(|cell| cell.source && cell.liquid_block && !cell.waterlogged)
+    else {
+        return false;
+    };
+    let Some(id) = cell.fluid else { return false };
+    let resource = Resource::vanilla(&id);
+    if !matches!(id.as_str(), "minecraft:water" | "minecraft:lava")
+        || !config.allows_fluid(&resource)
+    {
+        return false;
+    }
+    let Ok(drain) = fluid_world::require_linked_machine_source_drain() else {
+        return false;
+    };
+    let applied = bridge::with_receiver_device(
+        api,
+        local,
+        site,
+        Role::Destructor,
+        None,
+        |remote, root, link| {
+            let targets = storage_policy::targets(api, remote, root, true)?;
+            if targets.iter().any(storage_policy::Target::is_interface)
+                || transfer::external_connections(remote, root)
+                    .iter()
+                    .any(|(_, policy)| policy.can_insert)
+            {
+                return None;
+            }
+            let edits = fluid_storage::BucketTargets::digital(targets).prepare(
+                remote,
+                &resource,
+                true,
+                Some(ACTOR),
+            )?;
+            let local_route = bridge::route_witnesses(local, [site, link.receiver_guard()])?;
+            let remote_route = bridge::route_witnesses(remote, link.source_guards())?;
+            let local_guards = bridge::route_participants(&local_route);
+            let banks: Vec<_> = edits
+                .iter()
+                .map(|edit| Participant {
+                    position: edit.site,
+                    expected: &edit.before,
+                    replacement: &edit.replacement,
+                })
+                .collect();
+            let remote_cells = bridge::with_route(&banks, &remote_route);
+            if 1 + local_guards.len() + remote_cells.len()
+                > moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+            {
+                return None;
+            }
+            Some(drain.compare(
+                local,
+                LinkedNativeSourceDrain {
+                    position: target,
+                    face,
+                    expected_state: cell.state,
+                    fluid: &id,
+                },
+                &local_guards,
+                remote,
+                &remote_cells,
+            ))
+        },
+    ) == Some(true);
+    if applied {
+        emit_source_drain(api, local, target, &id);
+    }
+    applied
 }
 
 fn with_linked<R>(
@@ -532,12 +618,7 @@ fn drain_source(
         return false;
     };
     // The released NetworkNodeActor names its node by the Java class name.
-    let Some(edits) = targets.prepare(
-        world,
-        &resource,
-        true,
-        Some("com.refinedmods.refinedstorage.common.constructordestructor.DestructorNetworkNode"),
-    ) else {
+    let Some(edits) = targets.prepare(world, &resource, true, Some(ACTOR)) else {
         return false;
     };
     let participants: Vec<_> = edits
@@ -562,7 +643,12 @@ fn drain_source(
     ) {
         return false;
     }
-    if let Some(sound) = match id.as_str() {
+    emit_source_drain(api, world, target, &id);
+    true
+}
+
+fn emit_source_drain(api: Runtime, world: World<'_>, target: Pos, id: &str) {
+    if let Some(sound) = match id {
         "minecraft:water" => Some("minecraft:item.bucket.fill"),
         "minecraft:lava" => Some("minecraft:item.bucket.fill_lava"),
         _ => None,
@@ -578,7 +664,6 @@ fn drain_source(
     }
     api.effects
         .emit_game_event(world, "minecraft:fluid_pickup", center(target), None);
-    true
 }
 
 /// Current Root Storage output routes for harvest and loose-item pickup.

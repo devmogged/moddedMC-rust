@@ -9,9 +9,10 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
-    content::{self, ContentEvent, World},
+    content::{self, ContentEvent, EntitySnapshot, World},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock, UseItem, UseOnBlock, UseResult},
     inventory_menu::{Action, Control},
+    multi_entity_cas::Participant,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -284,6 +285,41 @@ impl WiredGrid {
             collect_leaf_targets(api, local, self.receiver_nodes(api, local)?, link)
         })?
     }
+}
+
+pub(crate) fn route_witnesses(
+    world: World<'_>,
+    [a, b]: [Pos; 2],
+) -> Option<[(Pos, EntitySnapshot); 2]> {
+    Some([
+        (a, world.entity_snapshot(a)?),
+        (b, world.entity_snapshot(b)?),
+    ])
+}
+
+pub(crate) fn route_participants(witnesses: &[(Pos, EntitySnapshot); 2]) -> [Participant<'_>; 2] {
+    witnesses
+        .each_ref()
+        .map(|(position, expected)| Participant {
+            position: *position,
+            expected,
+            replacement: &expected.nbt,
+        })
+}
+
+pub(crate) fn with_route<'a>(
+    banks: &'a [Participant<'_>],
+    route: &'a [(Pos, EntitySnapshot); 2],
+) -> Vec<Participant<'a>> {
+    banks
+        .iter()
+        .map(|bank| Participant {
+            position: bank.position,
+            expected: bank.expected,
+            replacement: bank.replacement,
+        })
+        .chain(route_participants(route))
+        .collect()
 }
 
 /// Resolve a receiver-only Grid branch from its loaded, powered sender.

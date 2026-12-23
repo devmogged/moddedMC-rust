@@ -18,12 +18,26 @@ use crate::{
 
 use super::{LAVA, WATER, exact_world_transfer, linked_plain_machine_source};
 
-pub static LINKED_FLUID_TRANSFER: abi::LinkedFluidTransferV2 = abi::LinkedFluidTransferV2 {
-    base: abi::LinkedFluidTransferV1 {
-        size: size_of::<abi::LinkedFluidTransferV2>(),
-        compare_native_cell: compare_linked_cell::<false>,
-    },
-    compare_machine_source: compare_linked_cell::<true>,
+const CAULDRON: u8 = 0;
+const PLACE_SOURCE: u8 = 1;
+const DRAIN_SOURCE: u8 = 2;
+
+const fn linked_fluid_prefix(size: usize) -> abi::LinkedFluidTransferV2 {
+    abi::LinkedFluidTransferV2 {
+        base: abi::LinkedFluidTransferV1 {
+            size,
+            compare_native_cell: compare_linked_cell::<CAULDRON>,
+        },
+        compare_machine_source: compare_linked_cell::<PLACE_SOURCE>,
+    }
+}
+
+pub static LINKED_FLUID_TRANSFER: abi::LinkedFluidTransferV2 =
+    linked_fluid_prefix(size_of::<abi::LinkedFluidTransferV2>());
+
+pub static LINKED_FLUID_TRANSFER_V3: abi::LinkedFluidTransferV3 = abi::LinkedFluidTransferV3 {
+    base: linked_fluid_prefix(size_of::<abi::LinkedFluidTransferV3>()),
+    compare_machine_drain: compare_linked_cell::<DRAIN_SOURCE>,
 };
 
 /// The touched face is on the cauldron, pointing toward its paying machine.
@@ -50,7 +64,7 @@ fn unchanged(cell: &ContentEntitySettlement) -> bool {
 
 // Keeping the two checkpoint scopes together makes the single commit boundary explicit.
 #[allow(clippy::too_many_lines)]
-unsafe extern "C" fn compare_linked_cell<const SOURCE: bool>(
+unsafe extern "C" fn compare_linked_cell<const KIND: u8>(
     local: WorldRef,
     tank: *const abi::LinkedNativeFluidEdit,
     local_guards: *const abi::ContentEntityEdit,
@@ -81,7 +95,8 @@ unsafe extern "C" fn compare_linked_cell<const SOURCE: bool>(
     };
     if std::ptr::eq(native_world, stock_world)
         || tank.amount == 0
-        || (SOURCE && (!tank.insert || tank.amount != 1000))
+        || (KIND == PLACE_SOURCE && (!tank.insert || tank.amount != 1000))
+        || (KIND == DRAIN_SOURCE && (tank.insert || tank.amount != 1000))
         || tank.fluid.ptr.is_null()
         || !(1..=1024).contains(&tank.fluid.len)
         || linked_world_server(native_world, stock_world).is_none()
@@ -131,15 +146,20 @@ unsafe extern "C" fn compare_linked_cell<const SOURCE: bool>(
     if before.as_u32() != tank.expected_state {
         return false;
     }
-    let after = if SOURCE {
-        linked_plain_machine_source(before, fluid)
-    } else if matches!(
-        before.to_block().name,
-        "cauldron" | "water_cauldron" | "lava_cauldron"
-    ) {
-        exact_world_transfer(before, fluid, tank.amount, tank.insert)
-    } else {
-        None
+    let after = match KIND {
+        PLACE_SOURCE => linked_plain_machine_source(before, fluid),
+        DRAIN_SOURCE if matches!(before.to_block().name, "water" | "lava") => {
+            exact_world_transfer(before, fluid, tank.amount, false)
+        }
+        CAULDRON
+            if matches!(
+                before.to_block().name,
+                "cauldron" | "water_cauldron" | "lava_cauldron"
+            ) =>
+        {
+            exact_world_transfer(before, fluid, tank.amount, tank.insert)
+        }
+        _ => None,
     };
     let Some(after) = after else {
         return false;
@@ -157,7 +177,7 @@ unsafe extern "C" fn compare_linked_cell<const SOURCE: bool>(
         &[],
         &remote_cells,
         |_, _, _, _, mut edits, stock| {
-            if SOURCE {
+            if KIND == PLACE_SOURCE {
                 let placement = pumpkin_core::block::registry::JournaledPlacementCell {
                     position,
                     before,
@@ -230,7 +250,7 @@ unsafe extern "C" fn compare_linked_cell<const SOURCE: bool>(
     );
     drop((local_gate, remote_gate));
     if committed {
-        if SOURCE {
+        if KIND == PLACE_SOURCE {
             native_world
                 .level
                 .chunks_with_scheduled_ticks

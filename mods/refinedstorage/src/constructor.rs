@@ -990,9 +990,9 @@ pub fn work_linked(
                 return None;
             }
             let sources = BucketTargets::digital(targets);
-            let local_route = route_witnesses(local, [site, link.receiver_guard()])?;
-            let local_guards = route_participants(&local_route);
-            let remote_route = route_witnesses(remote, link.source_guards())?;
+            let local_route = bridge::route_witnesses(local, [site, link.receiver_guard()])?;
+            let local_guards = bridge::route_participants(&local_route);
+            let remote_route = bridge::route_witnesses(remote, link.source_guards())?;
             run_schedule(local, site, state, work_seed(site, now), |filter| {
                 let Filter::Fluid(fluid) = filter else {
                     return (DropResult::Skipped, ResultIndicator::None);
@@ -1011,7 +1011,7 @@ pub fn work_linked(
                             },
                             &local_guards,
                             remote,
-                            &with_route(banks, &remote_route),
+                            &bridge::with_route(banks, &remote_route),
                         )
                     });
                 let indicator = if result == DropResult::Missing {
@@ -1024,38 +1024,6 @@ pub fn work_linked(
             Some(())
         },
     );
-}
-
-fn route_witnesses(world: World<'_>, [a, b]: [Pos; 2]) -> Option<[(Pos, EntitySnapshot); 2]> {
-    Some([
-        (a, world.entity_snapshot(a)?),
-        (b, world.entity_snapshot(b)?),
-    ])
-}
-
-fn route_participants(witnesses: &[(Pos, EntitySnapshot); 2]) -> [Participant<'_>; 2] {
-    witnesses
-        .each_ref()
-        .map(|(position, expected)| Participant {
-            position: *position,
-            expected,
-            replacement: &expected.nbt,
-        })
-}
-
-fn with_route<'a>(
-    banks: &'a [Participant<'_>],
-    route: &'a [(Pos, EntitySnapshot); 2],
-) -> Vec<Participant<'a>> {
-    banks
-        .iter()
-        .map(|bank| Participant {
-            position: bank.position,
-            expected: bank.expected,
-            replacement: bank.replacement,
-        })
-        .chain(route_participants(route))
-        .collect()
 }
 
 fn run_schedule(
