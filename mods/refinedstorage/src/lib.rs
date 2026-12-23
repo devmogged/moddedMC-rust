@@ -13,6 +13,7 @@ mod detector;
 mod disk;
 mod disk_interface;
 mod energy;
+mod export_status;
 mod fluid_processing;
 mod fluid_storage;
 mod grid_preferences;
@@ -1849,6 +1850,7 @@ fn show_view_scoped(
             });
             slots[53] = indicator("minecraft:barrier");
             if role == Role::Exporter {
+                export_status::render(world, site, snapshot.incarnation, &policy, &mut slots);
                 slots[47] = Stack::of("minecraft:clock")
                     .and_then(|icon| decorated(&icon, Some(policy.scheduling.name()), &[], false));
                 controls.push(Control {
@@ -2894,7 +2896,7 @@ fn show_view_scoped(
         deposit: shown_deposit,
         tasks,
         monitor_selected,
-        shown: if searchable || is_monitor {
+        shown: if searchable || is_monitor || role == Role::Exporter {
             slots.clone()
         } else {
             Vec::new()
@@ -2941,7 +2943,7 @@ fn show_view_scoped(
         || pattern_buttons != 0
         || is_monitor
         || is_manager
-        || role == Role::Interface
+        || matches!(role, Role::Interface | Role::Exporter)
         || edit_amount.is_some()
     {
         let access = if is_matrix {
@@ -6668,6 +6670,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
         }
         bridge::index(api, dim, events);
         constructor::observe_events(api, dim, events);
+        export_status::observe_events(api, dim, events);
     }
     tick_work(api, world, dim, now, events);
     energy::tick(api, world, dim, now, events);
@@ -6702,6 +6705,7 @@ fn work_receiver_port(
     };
     let insert = role == Role::Importer;
     let prior = policy.index;
+    let mut results = [None; transfer::FILTER_SLOTS];
     let done = bridge::with_receiver_device(api, world, site, role, None, |source, net, link| {
         let targets = storage_policy::targets(api, source, net, insert)?;
         let nearby = link.receiver_targets(api)?;
@@ -6759,15 +6763,26 @@ fn work_receiver_port(
                     if !transfer::has_unplanned_external(source, net)
                         && network_amount(api, source, net, filter, policy_fuzzy) == Some(0)
                     {
-                        request::ensure(api, source, net.controller, net, filter, amount);
+                        export_status::Status::from_request(request::ensure(
+                            api,
+                            source,
+                            net.controller,
+                            net,
+                            filter,
+                            amount,
+                        ))
+                    } else {
+                        export_status::Status::Neutral
                     }
                 },
+                &mut results,
             );
         }
         Some(())
     });
     if !insert && done.is_some() {
         save_export_schedule(world, site, prior, policy);
+        export_status::publish(api, world, site, results);
     }
 }
 
@@ -7144,9 +7159,13 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
             let index = policy.index;
             let seed = transfer_seed(now, site);
             let fuzzy = policy.fuzzy;
+            use export_status::Status;
+            let mut results = [None; transfer::FILTER_SLOTS];
             let missing = |filter: &Stack, amount| {
                 if distant.is_some() && network_amount(api, world, net, filter, fuzzy) == Some(0) {
-                    request::ensure(api, world, site, net, filter, amount);
+                    Status::from_request(request::ensure(api, world, site, net, filter, amount))
+                } else {
+                    Status::Neutral
                 }
             };
             if digital.is_empty() && linked.is_empty() {
@@ -7157,6 +7176,7 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     &mut policy,
                     seed,
                     missing,
+                    &mut results,
                 );
             } else {
                 let sources = transfer::machine_providers(&external, &digital, linked, false);
@@ -7175,8 +7195,8 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                             &digital,
                             policy,
                             filter,
-                            |key, amount| {
-                                if distant.is_some()
+                            |key, amount, autocraft, refused| {
+                                let absent = distant.is_some()
                                     && !transfer::has_unplanned_external(world, net)
                                     && digital.iter().all(|cell| {
                                         mixed_fluid::fluid_absent(world, cell, key, policy.fuzzy)
@@ -7190,24 +7210,43 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                                                 policy.fuzzy,
                                             )
                                         }) == Some(true)
-                                    })
-                                {
-                                    request::ensure_resource(
-                                        api,
-                                        world,
-                                        site,
-                                        net,
-                                        &autocrafting::Resource::Fluid(key.clone()),
-                                        amount,
-                                    );
+                                    });
+                                if absent {
+                                    return Some(if autocraft {
+                                        Status::from_request(request::ensure_resource(
+                                            api,
+                                            world,
+                                            site,
+                                            net,
+                                            &autocrafting::Resource::Fluid(key.clone()),
+                                            amount,
+                                        ))
+                                    } else {
+                                        Status::Missing
+                                    });
                                 }
+                                let present = digital.iter().any(|cell| {
+                                    mixed_fluid::fluid_present(world, cell, key, policy.fuzzy)
+                                }) || linked.iter().any(|cell| {
+                                    cell.link.observe(|remote| {
+                                        mixed_fluid::fluid_present(
+                                            remote,
+                                            &cell.target,
+                                            key,
+                                            policy.fuzzy,
+                                        )
+                                    }) == Some(true)
+                                });
+                                (present && refused).then_some(Status::Refused)
                             },
                         )
                     },
                     missing,
+                    &mut results,
                 );
             }
             save_export_schedule(world, site, index, &policy);
+            export_status::publish(api, world, site, results);
         }
     }
 }

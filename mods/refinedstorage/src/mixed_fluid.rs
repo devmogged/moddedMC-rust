@@ -581,10 +581,8 @@ impl LinkedBanks<'_, '_> {
         endpoint: Endpoint,
         port: &Port,
         filter: Option<&Resource>,
-    ) -> bool {
-        let Some(target) = Sided::open(api, world, endpoint) else {
-            return false;
-        };
+    ) -> Option<crate::export_status::Status> {
+        let target = Sided::open(api, world, endpoint)?;
         export_to(
             &target,
             self.world,
@@ -592,28 +590,45 @@ impl LinkedBanks<'_, '_> {
             port,
             filter,
             |key, limit| target.exchange_linked(self, key, limit, false),
-            |key, needed| {
-                if target.link_admits(key)
-                    && fluid_world::require_linked_fluid_transfer().is_ok()
-                    && !transfer::has_unplanned_external(self.world, self.network)
-                    && self
-                        .digital
-                        .iter()
-                        .all(|cell| fluid_absent(self.world, cell, key, port.fuzzy))
+            |key, needed, autocraft, refused| {
+                use crate::export_status::Status;
+                if !target.link_admits(key)
+                    || fluid_world::require_linked_fluid_transfer().is_err()
+                    || transfer::has_unplanned_external(self.world, self.network)
+                {
+                    return None;
+                }
+                let missing = self
+                    .digital
+                    .iter()
+                    .all(|cell| fluid_absent(self.world, cell, key, port.fuzzy))
                     && self
                         .nearby
                         .iter()
-                        .all(|cell| fluid_absent(world, &cell.target, key, port.fuzzy))
-                {
-                    request::ensure_resource(
-                        api,
-                        self.world,
-                        self.network.controller,
-                        self.network,
-                        &autocrafting::Resource::Fluid(key.clone()),
-                        needed,
-                    );
+                        .all(|cell| fluid_absent(world, &cell.target, key, port.fuzzy));
+                if missing {
+                    return Some(if autocraft {
+                        Status::from_request(request::ensure_resource(
+                            api,
+                            self.world,
+                            self.network.controller,
+                            self.network,
+                            &autocrafting::Resource::Fluid(key.clone()),
+                            needed,
+                        ))
+                    } else {
+                        Status::Missing
+                    });
                 }
+                let available = self
+                    .digital
+                    .iter()
+                    .any(|cell| fluid_present(self.world, cell, key, port.fuzzy))
+                    || self
+                        .nearby
+                        .iter()
+                        .any(|cell| fluid_present(world, &cell.target, key, port.fuzzy));
+                (available && refused).then_some(Status::Refused)
             },
         )
     }
@@ -727,11 +742,9 @@ pub(crate) fn export(
     digital: &[Target],
     port: &Port,
     filter: Option<&Resource>,
-    missing: impl FnOnce(&Resource, u64),
-) -> bool {
-    let Some(target) = Sided::open(api, world, target) else {
-        return false;
-    };
+    observe: impl FnOnce(&Resource, u64, bool, bool) -> Option<crate::export_status::Status>,
+) -> Option<crate::export_status::Status> {
+    let target = Sided::open(api, world, target)?;
     export_to(
         &target,
         world,
@@ -739,7 +752,7 @@ pub(crate) fn export(
         port,
         filter,
         |key, limit| target.exchange(digital, key, limit, false, None),
-        missing,
+        observe,
     )
 }
 
@@ -758,6 +771,19 @@ pub(crate) fn fluid_absent(world: World<'_>, cell: &Target, key: &Resource, fuzz
     })
 }
 
+pub(crate) fn fluid_present(world: World<'_>, cell: &Target, key: &Resource, fuzzy: bool) -> bool {
+    cell.fluid_records(world).is_some_and(|records| {
+        records.iter().any(|record| {
+            record.amount > 0
+                && if fuzzy {
+                    record.resource.id == key.id
+                } else {
+                    record.resource == *key
+                }
+        })
+    })
+}
+
 fn export_to(
     target: &Sided<'_>,
     bank_world: World<'_>,
@@ -765,8 +791,9 @@ fn export_to(
     port: &Port,
     filter: Option<&Resource>,
     mut exchange: impl FnMut(&Resource, u32) -> bool,
-    missing: impl FnOnce(&Resource, u64),
-) -> bool {
+    observe: impl FnOnce(&Resource, u64, bool, bool) -> Option<crate::export_status::Status>,
+) -> Option<crate::export_status::Status> {
+    use crate::export_status::Status;
     let quota = BUCKET * u64::from(port.rate());
     let needed = |resource: &Resource| {
         let desired = regulator::desired_fluid(&port.upgrades, resource);
@@ -801,18 +828,20 @@ fn export_to(
                 sent
             })
     };
-    if !sent
-        && let Some(filter) = filter.filter(|key| key.valid())
-        && port
-            .upgrades
-            .iter()
-            .any(|item| item.id == Upgrade::Autocrafting.id())
-        && let amount = needed(filter)
-        && amount > 0
-    {
-        missing(filter, amount);
+    if sent {
+        return Some(Status::Exported);
     }
-    sent
+    let filter = filter.filter(|key| key.valid())?;
+    let needed = needed(filter);
+    if needed == 0 {
+        return Some(Status::Neutral);
+    }
+    let autocraft = port
+        .upgrades
+        .iter()
+        .any(|item| item.id == Upgrade::Autocrafting.id());
+    let refused = !port.fuzzy && target.quote(filter, 1, false) == 0;
+    observe(filter, needed, autocraft, refused)
 }
 
 fn record_void(data: &[u8], amount: u64) -> Option<Vec<u8>> {
