@@ -164,6 +164,32 @@ impl LivePlanTable {
     }
 }
 
+/// Explicit opt-in to the same pure proposal on a linked catalogue thread.
+#[repr(C)]
+pub struct LinkedPlanTable {
+    pub base: LivePlanTable,
+    pub linked: LiveFluidCallback,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(LinkedPlanTable, base) == 0);
+    assert!(std::mem::offset_of!(LinkedPlanTable, linked) == size_of::<LivePlanTable>());
+};
+
+impl LinkedPlanTable {
+    /// Opt in only if every proposal path can run against borrowed loaded state
+    /// without tick ownership or changing live state before payment. Presentation
+    /// may refresh from committed data only after the one-shot decision succeeds.
+    pub const fn exact<Ordinary: ExactFluidPlan, Live: LiveExactFluidPlan>() -> Self {
+        let mut base = LivePlanTable::exact::<Ordinary, Live>();
+        base.base.size = size_of::<Self>();
+        Self {
+            base,
+            linked: invoke_live::<Live>,
+        }
+    }
+}
+
 pub struct LivePlanRequest<'a> {
     pub position: Pos,
     pub face: u8,

@@ -4643,8 +4643,10 @@ fn authorized_menu_transfer_view(
         );
     }
     if let PlayerEnd::LinkedFluidContainer { slot, fill, .. } = player_end {
-        let MenuTarget::Cells(cells) = target else {
-            return None;
+        let (cells, provider) = match target {
+            MenuTarget::Cells(cells) => (*cells, None),
+            MenuTarget::LinkedProvider { owned, group } => (*owned, Some(group.owner)),
+            _ => return None,
         };
         return crate::inventory_menu::linked_fluid_container_view(
             player,
@@ -4653,9 +4655,10 @@ fn authorized_menu_transfer_view(
             source.item,
             *fill,
             |owner| {
-                cells.iter().all(|cell| {
-                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
-                })
+                provider != Some(owner)
+                    && cells.iter().all(|cell| {
+                        crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                    })
             },
         );
     }
@@ -4705,6 +4708,40 @@ fn inventory_transfer_actor_current(
         ) || (remote
             && player.gamemode.load() == pumpkin_util::GameMode::Survival
             && player.living_entity.is_alive()))
+}
+
+fn commit_inventory_transfer(
+    path: &std::path::Path,
+    transfer: &Transfer,
+    world: &World,
+    server: &pumpkin_core::server::Server,
+    storage: &mut dyn Storage,
+) -> bool {
+    let outcome = if transfer
+        .edits
+        .iter()
+        .any(|edit| matches!(edit.target, Target::Archive(_)))
+    {
+        saved_data::commit_persisted_archive_transfer(
+            path,
+            transfer,
+            &mut PublicationStorage {
+                world,
+                server,
+                edits: &transfer.edits,
+                inner: storage,
+            },
+        )
+    } else {
+        commit_with_publications(path, transfer, world, server, storage)
+    };
+    match outcome {
+        TransferOutcome::Rejected(_) => false,
+        TransferOutcome::Applied => true,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("catalogue transfer requires recovery")
+        }
+    }
 }
 
 fn settle_inventory<const REMOTE: bool>(
@@ -4797,13 +4834,7 @@ fn settle_inventory<const REMOTE: bool>(
                     let mut transfer = player_block_transfer(id, before, after, None);
                     transfer.edits.extend(cells);
                     transfer.edits.extend(publications);
-                    match commit_with_publications(&path, &transfer, world, &server, storage) {
-                        TransferOutcome::Rejected(_) => false,
-                        TransferOutcome::Applied => true,
-                        TransferOutcome::CommittedPending(_) => {
-                            saved_data::fail_stop("catalogue transfer requires recovery")
-                        }
-                    }
+                    commit_inventory_transfer(&path, &transfer, world, &server, storage)
                 },
             );
             if !committed {

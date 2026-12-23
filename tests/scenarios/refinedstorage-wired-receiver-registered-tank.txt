@@ -1,0 +1,216 @@
+# Real painted storage sits behind an upper-face External Storage in another dimension.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+mods target/mods/refinedstorage.mmc target/mods/create.mmc target/mods/railways.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 30 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021
+cmd fill 1021 99 1021 1030 99 1030 minecraft:smooth_stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1},amount:5L}]}}
+cmd setblock 1025 100 1026 refinedstorage:cable
+cmd setblock 1025 101 1026 refinedstorage:cable
+cmd setblock 1025 100 1027 refinedstorage:grid[facing=south]
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1023 100 1026 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:8081}}}]}
+botstart FarPaint
+await 30 \[bot\] joined as FarPaint
+cmd gamemode survival FarPaint
+cmd tp FarPaint 1023.5 100 1028.5 180 30
+await 10 Teleported FarPaint
+cmd item replace entity FarPaint hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1023 99 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1023 100 1026 sophisticatedstorage:tank
+bot place 1023 100 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1023 100 1026 sophisticatedstorage:tank[form=bottom] if block 1023 101 1026 sophisticatedstorage:tank[form=top] unless data entity FarPaint Inventory[{id:"sophisticatedstorage:tank"}]
+
+# The actual painted Pitcher pays first into a local Grid, then a real Exporter fills both Tank cells.
+cmd tp FarPaint 1025.5 100 1029.5 180 25
+await 10 Teleported FarPaint
+cmd item replace entity FarPaint hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:30,Source:8082}]
+bot hotbar 8
+bot use 1025 100 1027 south
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+await 10 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 10 slot 82 railways:red_paint_pitcher 1
+await 10 \[bot\] expect inventory ok slot 82 railways:red_paint_pitcher 1
+wait 0.8
+bot inventory-click 82 shift-left
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}] if data entity FarPaint Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Source:8082}}}]
+bot inventory-close
+cmd setblock 1024 101 1026 refinedstorage:exporter[facing=west]
+cmd data merge block 1024 101 1026 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute if data block 1023 100 1026 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1023 101 1026 {tankFluid:{id:"railways:paint",amount:750,components:{Color:"red"}}} unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+cmd setblock 1024 101 1026 minecraft:air
+
+# Put a separately measured 125 mB in the less-prioritized exact digital resource.
+cmd item replace entity FarPaint hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:1,Digital:8083}]
+bot use 1025 100 1027 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 10 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 82 railways:red_paint_pitcher 1
+await 10 \[bot\] expect inventory ok slot 82 railways:red_paint_pitcher 1
+wait 0.8
+bot inventory-click 82 shift-left
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:125L}] if data entity FarPaint Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Digital:8083}}}]
+bot inventory-close
+cmd setblock 1024 101 1026 refinedstorage:external_storage[facing=west]
+cmd data merge block 1024 101 1026 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+
+# A paid link across both real dimensions, then a genuine cursor click in the remote Grid.
+cmd execute in minecraft:the_nether run tp FarPaint 1026.5 100 1023.5
+await 10 Teleported FarPaint
+wait 1
+cmd item replace entity FarPaint hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025
+await 8 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp FarPaint 1026.5 100 1023.5
+await 10 Teleported FarPaint
+wait 1
+bot use 1026 100 1025
+await 8 Network Card installed
+await-cmd 8 ^Test passed && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity FarPaint Inventory[{id:"refinedstorage:network_card"}]
+cmd execute in minecraft:the_nether run tp FarPaint 1027.5 100 1023.5
+await 10 Teleported FarPaint
+wait 1
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 \[bot\] expect inventory ok slot 0 diamond 5
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+cmd item replace entity FarPaint hotbar.1 with railways:empty_paint_pitcher[minecraft:custom_data={ReceiverProbe:8084}]
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+await 8 \[bot\] expect inventory ok slot 0 bucket 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor railways:empty_paint_pitcher 1
+# Half of 3,875 mB rounds down to 1,875 in whole 125 mB steps. The prioritized grouped provider, not the digital decoy, pays it.
+bot inventory-click 0 right
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 10 \[bot\] expect inventory ok cursor railways:red_paint_pitcher 1
+bot inventory-click 82 left
+await-cmd 12 ^Test passed$ && execute if data entity FarPaint Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:15,ReceiverProbe:8084}}}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"railways:paint",amount:1875,components:{Color:"red"}}} unless data block 1023 101 1026 tankFluid.amount if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:125L}] in minecraft:the_nether if data block 1023 100 1026 Items[{id:"minecraft:diamond",count:9}]
+cmd item replace entity FarPaint hotbar.2 with railways:empty_paint_pitcher[minecraft:custom_data={MixedProbe:8085}]
+# The disconnected link closes the view without spending the physical hotbar source.
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+await-cmd 8 ^Test passed$ && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=false]
+await-cmd 8 ^Test passed$ && execute if data entity FarPaint Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:15,ReceiverProbe:8084}}}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"railways:paint",amount:1875}}
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd data merge block 1025 100 1025 {stored:90000L}
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+await 8 \[bot\] expect inventory ok slot 0 bucket 1
+bot inventory-click 82 shift-left
+await 8 Stored 1875 mB in fluid storage
+await-cmd 8 ^Test passed$ && execute if data entity FarPaint Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{ReceiverProbe:8084}}}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1023 101 1026 {tankFluid:{id:"railways:paint",amount:750,components:{Color:"red"}}} if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:125L,components:{Color:"red"}}]
+bot inventory-close
+bot quit
+stop
+
+# Cold payment proves the remote grouped preimage and lower-priority bank settle together exactly once.
+start
+await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021
+botstart FarPaint
+await 30 \[bot\] joined as FarPaint
+bot hotbar 8
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+await 8 \[bot\] expect inventory ok slot 0 bucket 1
+bot inventory-click 82 left
+bot inventory-click 0 right
+await 8 Extracted 1875 mB from fluid storage
+bot inventory-click 82 left
+bot inventory-click 83 left
+bot inventory-click 0 left
+await 8 Extracted 2000 mB from fluid storage
+bot inventory-click 83 left
+await-cmd 10 ^Test passed$ && execute if data entity FarPaint Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:15,ReceiverProbe:8084}}}] if data entity FarPaint Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:16,MixedProbe:8085}}}] in minecraft:overworld unless data block 1023 100 1026 tankFluid.amount unless data block 1023 101 1026 tankFluid.amount unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"}}] in minecraft:the_nether if data block 1023 100 1026 Items[{id:"minecraft:diamond",count:9}]
+# Refill the real group, then pay a genuine Linker to move that exact balance into one saved archive.
+bot inventory-click 82 shift-left
+await 8 Stored 1875 mB in fluid storage
+await-cmd 8 ^Test passed$ && execute if data entity FarPaint Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{ReceiverProbe:8084}}}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"railways:paint",amount:1875,components:{Color:"red"}}}
+bot inventory-close
+cmd execute in minecraft:overworld run tp FarPaint 1028.5 100 1028.5 180 20
+await 10 Teleported FarPaint
+wait 1
+cmd item replace entity FarPaint hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1026 sophisticatedstorage:tank
+bot place 1028 100 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1026 sophisticatedstorage:tank[form=bottom] if block 1028 101 1026 sophisticatedstorage:tank[form=top] unless data entity FarPaint Inventory[{id:"sophisticatedstorage:tank"}]
+cmd item replace entity FarPaint hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Receiver paint bank"]
+cmd tp FarPaint 1023.5 100 1028.5 180 20
+await 10 Teleported FarPaint
+bot use 1023 101 1026 south
+await-cmd 10 ^Test passed$ && execute if data entity FarPaint Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" if data block 1023 101 1026 tankFluid.Member unless data block 1023 100 1026 tankFluid.amount
+cmd tp FarPaint 1028.5 100 1028.5 180 20
+await 10 Teleported FarPaint
+bot use 1028 101 1026 south
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1026 tankFluid.Member if data block 1028 101 1026 tankFluid.Member unless data entity FarPaint Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}]
+cmd setblock 1024 101 1026 minecraft:air
+cmd setblock 1026 101 1026 refinedstorage:cable
+cmd setblock 1027 101 1026 refinedstorage:external_storage[facing=east]
+cmd data merge block 1027 101 1026 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+cmd execute in minecraft:the_nether run tp FarPaint 1027.5 100 1023.5
+await 10 Teleported FarPaint
+# A graceful stop persists the owner archive and the physical aliases.
+bot quit
+stop
+
+# Both physical aliases are exact unchanged witnesses. The cold archived balance pays once.
+start
+await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021
+botstart FarPaint
+await 30 \[bot\] joined as FarPaint
+bot hotbar 8
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 0 minecraft:bucket 1
+await 8 \[bot\] expect inventory ok slot 0 bucket 1
+bot inventory-click 82 left
+bot inventory-click 0 left
+await 8 Extracted 1875 mB from fluid storage
+bot inventory-click 82 left
+cmd item replace entity FarPaint hotbar.3 with railways:empty_paint_pitcher[minecraft:custom_data={NoSecondPayment:8086}]
+bot expect inventory-within 8 slot 84 railways:empty_paint_pitcher 1
+await 8 \[bot\] expect inventory ok slot 84 .*empty_paint_pitcher 1
+bot inventory-click 84 left
+bot inventory-click 0 left
+bot inventory-click 84 left
+await-cmd 10 ^Test passed$ && execute if data entity FarPaint Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:15,ReceiverProbe:8084}}}] if data entity FarPaint Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:16,MixedProbe:8085}}}] if data entity FarPaint Inventory[{Slot:3b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{NoSecondPayment:8086}}}] in minecraft:overworld if data block 1023 101 1026 tankFluid.Member if data block 1028 101 1026 tankFluid.Member unless data block 1023 100 1026 tankFluid.amount unless data block 1028 100 1026 tankFluid.amount unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"}}] in minecraft:the_nether if data block 1023 100 1026 Items[{id:"minecraft:diamond",count:9}]
+bot inventory-close
+bot quit
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop

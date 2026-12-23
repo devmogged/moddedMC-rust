@@ -2,7 +2,7 @@
 
 pub mod archive_bucket;
 mod linked_cauldron;
-mod live_provider;
+pub mod live_provider;
 pub use linked_cauldron::LINKED_FLUID_TRANSFER;
 pub use live_provider::TABLE as LIVE_PROVIDER_TRANSFER;
 

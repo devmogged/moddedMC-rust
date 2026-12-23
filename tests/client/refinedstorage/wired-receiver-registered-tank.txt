@@ -1,0 +1,169 @@
+# The actual 26.3 client sees and pays a foreign grouped Tank through its wired Fluid Grid.
+seed 20261222
+area 1020 95 1020 1031 107 1031
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+config-file ../../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+tick 65
+cmd execute in minecraft:the_nether if loaded 1020 99 1020 if loaded 1031 106 1031
+expect ^Test passed$
+cmd fill 1021 99 1021 1030 99 1030 minecraft:smooth_stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1},amount:5L}]}}
+cmd setblock 1025 100 1026 refinedstorage:cable
+cmd setblock 1025 101 1026 refinedstorage:cable
+cmd setblock 1025 100 1027 refinedstorage:grid[facing=south]
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1023 100 1026 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:8081}}}]}
+cmd setworldspawn 1025 100 1029
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+# The long stock login consumes real Controller FE while the world runs.
+cmd data merge block 1025 100 1025 {stored:90000L}
+tick 24
+cmd execute if block 1025 100 1027 refinedstorage:grid[active=true]
+expect ^Test passed$
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
+client hotbar_select {"slot":0}
+client camera {"pos":[1023.5,100,1028.5],"yaw":180,"pitch":35}
+client look_at {"pos":[1023.5,99.999,1026.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 1023 100 1026 sophisticatedstorage:tank
+expect ^Test passed$
+client look_at {"pos":[1023.5,100.874,1026.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 1023 100 1026 sophisticatedstorage:tank[form=bottom] if block 1023 101 1026 sophisticatedstorage:tank[form=top] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
+expect ^Test passed$
+client camera {"pos":[1025.5,100,1029.5],"yaw":180,"pitch":30}
+client look_at {"pos":[1025.5,100.5,1027.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1027]}
+client hotbar_select {"slot":8}
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:30,Source:8082}]
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+cmd execute if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}] if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Source:8082}}}]
+expect ^Test passed$
+client close_screen
+cmd setblock 1024 101 1026 refinedstorage:exporter[facing=west]
+cmd data merge block 1024 101 1026 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+tick 160
+cmd execute if data block 1023 100 1026 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1023 101 1026 {tankFluid:{id:"railways:paint",amount:750,components:{Color:"red"}}} unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+expect ^Test passed$
+cmd setblock 1024 101 1026 minecraft:air
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:1,Digital:8083}]
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+cmd execute if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:125L}]
+expect ^Test passed$
+client close_screen
+cmd setblock 1024 101 1026 refinedstorage:external_storage[facing=west]
+cmd data merge block 1024 101 1026 {refinedstorage_external:{priority:50,allow:1b,insert:1b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 24
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,100.5,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 16 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 24
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,100.5,1025.01]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 24
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+cmd item replace entity TestClient hotbar.1 with railways:empty_paint_pitcher[minecraft:custom_data={ReceiverProbe:8084}]
+cmd item replace entity TestClient hotbar.2 with railways:empty_paint_pitcher[minecraft:custom_data={MixedProbe:8085}]
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 3875 mB"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 2000 mB"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:15,ReceiverProbe:8084}}}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"railways:paint",amount:1875,components:{Color:"red"}}} unless data block 1023 101 1026 tankFluid.amount if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",amount:125L}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+tick 20
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:15,ReceiverProbe:8084}}}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd data merge block 1025 100 1025 {stored:90000L}
+tick 24
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=red]: 3875 mB"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{ReceiverProbe:8084}}}] in minecraft:overworld if data block 1023 100 1026 {tankFluid:{id:"railways:paint",amount:3000}} if data block 1023 101 1026 {tankFluid:{id:"railways:paint",amount:750}}
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data merge block 1025 100 1025 {stored:90000L}
+tick 24
+cmd execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.5,1025.01]}
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/83/properties/model","equals":"railways:red_paint_pitcher"}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:15,ReceiverProbe:8084}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:16,MixedProbe:8085}}}] in minecraft:overworld unless data block 1023 100 1026 tankFluid.amount unless data block 1023 101 1026 tankFluid.amount unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"}}] in minecraft:the_nether if data block 1023 100 1026 Items[{id:"minecraft:diamond",count:9}]
+expect ^Test passed$
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop
