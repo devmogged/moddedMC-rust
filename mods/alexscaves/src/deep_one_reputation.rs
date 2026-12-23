@@ -65,7 +65,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         target.register_active_filter(registry, id, proactive_target)?;
     }
     target.register_active_filter(registry, crate::watcher::ID, proactive_target)?;
-    target.register(registry, retaliation_target)
+    target.register(registry, native_target_change)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -260,12 +260,23 @@ pub(crate) fn friendly_to(
 /// The nearest-target selector's filter does not run when a revenge goal
 /// attempts its native target change. Route both direct and family revenge
 /// reasons through the existing target-change veto, without filtering peers.
-fn retaliation_target(
+fn native_target_change(
     world: World<'_>,
     mob: entities::Entity<'_>,
     candidate: entities::Entity<'_>,
     reason: u32,
 ) -> bool {
+    // The released proactive attack goal belongs to Oven-born actors. A Town
+    // resident still retaliates, but its Husk carrier must not hunt peaceful visitors.
+    if matches!(
+        reason,
+        target_reason::CLOSEST_PLAYER
+            | target_reason::CLOSEST_ENTITY
+            | target_reason::RANDOM_TARGET
+    ) && crate::mob_catalog::logical_entity_id(mob) == crate::confection_oven::MAN
+    {
+        return crate::confection_oven::oven_born(mob);
+    }
     if !matches!(
         reason,
         target_reason::RETALIATION | target_reason::ALLY_RETALIATION

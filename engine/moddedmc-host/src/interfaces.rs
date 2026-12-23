@@ -818,6 +818,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_MINECARTS, 1) => ptr::from_ref(&crate::native_minecarts::TABLE).cast(),
         (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
             native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE.base).cast()
+        }
+        (abi::MANAGED_MOB_TRANSACTIONS, 2) => {
+            native::request_pre_world();
             ptr::from_ref(&crate::player_transactions::managed_mob::TABLE).cast()
         }
         (abi::STAGED_ACTOR_SPAWN, 1) => {
