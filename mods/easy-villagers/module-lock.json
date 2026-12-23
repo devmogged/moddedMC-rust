@@ -7,9 +7,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "efc4b6584f98725e67e18094f839d851fd704060c83528e859a941be80447c83"
+        "machine_owners-rules.json": "06d537de8b86900882d08b23ed7c6ec53e5c553cbef0234765c48e6064345ae0"
       },
-      "sha256": "219d4f36b80d542eeeab055210fa52837727d209a3200a753657d6232573534d"
+      "sha256": "2fc05068bc38df6fb865d6aab33ec359c8defcf8d559a1e85b81519a30f577c2"
     }
   },
   "package": "easy-villagers",

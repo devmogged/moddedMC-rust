@@ -9,7 +9,25 @@
     "FILTER_KABEL",
     "EXPORT_KABEL",
     "PROCESS_KABEL",
-    "RECEIVER"
+    "RECEIVER",
+    "COLLECTOR",
+    "EXCHANGE"
   ],
-  "registration": "deferred"
+  "registration": "deferred",
+  "capabilities": [
+    {
+      "groups": [
+        "COLLECTOR",
+        "EXCHANGE"
+      ],
+      "kinds": [
+        "item"
+      ],
+      "listener": "com/lothrazar/storagenetwork/StorageNetworkMod",
+      "site": [
+        "com/lothrazar/storagenetwork/registry/StorageNetworkCapabilities",
+        "registerCapabilities"
+      ]
+    }
+  ]
 }
