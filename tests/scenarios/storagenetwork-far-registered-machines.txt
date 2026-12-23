@@ -59,5 +59,15 @@ cmd setblock 1026 150 1025 minecraft:barrel[facing=north]
 cmd setblock 1026 150 1026 storagenetwork:export_kabel[north=inventory]
 cmd data merge block 1026 150 1026 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{NativeMachine:103}}}]}}
 await-cmd 16 ssn-far-machine-proof-11$ && execute if data block 1026 150 1025 Items[{id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{NativeMachine:103}}}] if data block 1028 150 1027 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Decoy:91}}}] in minecraft:the_nether unless data block 1028 150 1027 Items[0] run say ssn-far-machine-proof-11
+# The Operation Upgrade reads the real foreign stock, not an empty legacy view.
+cmd item replace block 1026 150 1025 container.0 with minecraft:air
+cmd data merge block 1026 150 1026 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{OperationSource:104}}}],upgrades:["storagenetwork:operation_upgrade"],operation:{compare:"greater",limit:5,item:{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{OperationSource:104}}}}}}
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{OperationSource:104}}}]}
+wait 4
+await-cmd 6 ssn-far-machine-proof-12$ && execute unless data block 1026 150 1025 Items[0] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:5,components:{"minecraft:custom_data":{OperationSource:104}}}] run say ssn-far-machine-proof-12
+cmd data modify block 1026 150 1026 storagenetwork_filter.operation.limit set value 4
+await-cmd 16 ssn-far-machine-proof-13$ && execute if data block 1026 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{OperationSource:104}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{OperationSource:104}}}] run say ssn-far-machine-proof-13
+wait 4
+await-cmd 6 ssn-far-machine-proof-14$ && execute if data block 1026 150 1025 Items[{Slot:0b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{OperationSource:104}}}] if data block 1028 150 1027 Items[{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{Decoy:91}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{OperationSource:104}}}] run say ssn-far-machine-proof-14
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
