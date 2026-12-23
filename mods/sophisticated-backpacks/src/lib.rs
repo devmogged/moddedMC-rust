@@ -616,6 +616,7 @@ impl Store {
                     bag: id,
                     tier: source_tier,
                     slot,
+                    link: None,
                 };
                 if self.child_lockout(child, child_tier, parent).is_some() {
                     return None;
@@ -740,6 +741,14 @@ impl Store {
             .values()
             .any(|bag| bag.references().any(|child| child == id))
     }
+    fn unique_nested_reference(&self, id: u64) -> bool {
+        let mut references = self
+            .bags
+            .values()
+            .flat_map(Bag::references)
+            .filter(|&child| child == id);
+        references.next().is_some() && references.next().is_none()
+    }
     fn record_lockout(&self, id: u64, tier: u8) -> Option<&'static str> {
         let Some(bag) = self.bags.get(&id) else {
             return Some("Backpack storage record is missing or unavailable.");
@@ -818,6 +827,9 @@ impl Store {
         parent: Parent,
         placed: bool,
     ) -> Option<&'static str> {
+        if self.group_view(parent.bag, parent.tier) != parent.link {
+            return Some("Nested backpack parent link changed. Reopen the backpack.");
+        }
         let valid_parent = if placed {
             self.placed
                 .get(&parent.bag)
@@ -827,11 +839,13 @@ impl Store {
         } else {
             self.root_lockout(parent.bag, parent.tier).is_none()
         };
-        if id == parent.bag || !valid_parent {
+        if id == parent.bag || id == parent.backing() || !valid_parent {
             return Some("Nested backpack parent storage is inaccessible.");
         }
-        let root = &self.bags[&parent.bag];
-        if root.tier != parent.tier || !root.has_inception() {
+        let Some(root) = self.bags.get(&parent.backing()) else {
+            return Some("Nested backpack parent storage is inaccessible.");
+        };
+        if (parent.link.is_none() && root.tier != parent.tier) || !root.has_inception() {
             return Some("Nested backpack parent tier or Inception upgrade changed.");
         }
         if root
@@ -844,7 +858,9 @@ impl Store {
             return Some("Nested backpack carrier changed or is missing.");
         }
         if self.group_view(id, tier).is_some()
-            && (!inception::active(root) || !self.linked_child_allowed(id, parent.bag))
+            && (parent.link.is_some()
+                || !inception::active(root)
+                || !self.linked_child_allowed(id, parent.bag))
         {
             return Some("This linked child no longer has an eligible Inception parent.");
         }
@@ -853,13 +869,7 @@ impl Store {
         }
         // A nested view is tied to a single parent slot; duplicated carriers
         // must never expose independent editable views of the same contents.
-        (self
-            .bags
-            .values()
-            .flat_map(Bag::references)
-            .filter(|&child| child == id)
-            .count()
-            != 1)
+        (!self.unique_nested_reference(id))
             .then_some("Nested backpack storage is referenced by multiple stored carriers.")
     }
     fn valid_context(&self, ctx: Context) -> bool {
@@ -894,7 +904,7 @@ impl Store {
     fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
         let (root, carrier_tier) = ctx.root();
         if let Some(cell) = ctx.placed {
-            let root_link = ctx.parent.is_none().then_some(ctx.link).flatten();
+            let root_link = ctx.parent.map_or(ctx.link, |parent| parent.link);
             if !placed_page_supported(ctx.page)
                 || !self.placed.get(&root).is_some_and(|p| {
                     p.position == cell.position
@@ -949,10 +959,14 @@ impl Store {
         }
         let parent = Parent {
             bag: ctx.bag,
-            tier: ctx.tier,
+            tier: ctx.carrier_tier(),
             slot: usize::from(page) * PAGE_SIZE + slot,
+            link: ctx.link,
         };
-        let root = &self.bags[&parent.bag];
+        let root = self
+            .bags
+            .get(&parent.backing())
+            .ok_or("Nested backpack parent storage is inaccessible.")?;
         if !root.has_inception() {
             return Err("Nested backpack parent no longer has Inception.");
         }
@@ -978,7 +992,7 @@ impl Store {
             .bind_fresh(&raw, tier)
             .ok_or("Nested backpack carrier could not be initialized.")?;
         self.bags
-            .get_mut(&parent.bag)
+            .get_mut(&parent.backing())
             .ok_or("Nested backpack parent storage is inaccessible.")?
             .items[parent.slot] = Some(replacement);
         Ok((id, tier, parent, true))
@@ -1083,6 +1097,7 @@ impl Store {
                 }
             }
         }
+        let bank = self.canonical(ctx.bag);
         let mut proposed = bag.clone();
         if !proposed.replace_page(ctx.page, slots) {
             return false;
@@ -1109,9 +1124,10 @@ impl Store {
             // distinct, backed by saved data, and not itself an Inception bag.
             if let Identity::Existing(child) = identity
                 && (child == ctx.bag
+                    || child == bank
                     || self.placed.contains_key(&child)
                     || (self.group_view(child, child_tier).is_some()
-                        && !self.linked_child_allowed(child, ctx.bag))
+                        && (ctx.link.is_some() || !self.linked_child_allowed(child, bank)))
                     || proposed.items.iter().enumerate().any(|(other, raw)| {
                         other != index
                             && raw
@@ -1127,9 +1143,10 @@ impl Store {
                         .iter()
                         .flatten()
                         .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == child))
-                    || self.bags.iter().any(|(&id, b)| {
-                        id != ctx.bag && b.references().any(|nested| nested == child)
-                    }))
+                    || self
+                        .bags
+                        .iter()
+                        .any(|(&id, b)| id != bank && b.references().any(|nested| nested == child)))
             {
                 return false;
             }
@@ -1139,9 +1156,18 @@ impl Store {
 }
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 struct Parent {
+    // Physical carrier of the menu. Its own tier can differ from the shared bank.
     bag: u64,
     tier: u8,
     slot: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link: Option<linked::View>,
+}
+
+impl Parent {
+    fn backing(self) -> u64 {
+        self.link.map_or(self.bag, |link| link.canonical)
+    }
 }
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 struct Owner {
@@ -1553,7 +1579,7 @@ fn rename_from_screen(world: World<'_>, ctx: Context, name: &str) {
 }
 
 fn guest_can_select_child(ctx: Context) -> bool {
-    ctx.parent.is_none() && ctx.link.is_none() && ctx.inception && ctx.child_page().is_some()
+    ctx.parent.is_none() && ctx.inception && ctx.child_page().is_some()
 }
 
 fn workstation_page(page: u8) -> bool {

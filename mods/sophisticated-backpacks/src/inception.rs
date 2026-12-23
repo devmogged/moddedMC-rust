@@ -193,6 +193,7 @@ pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
                         bag: root,
                         tier: bag.tier,
                         slot,
+                        link: None,
                     },
                     placed,
                 )
