@@ -45,7 +45,7 @@ await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:4b,i
 # Both original slots remain occupied. The only free inventory cell gets the
 # charged key, and the paid linked endpoint must become one ordinary pickup.
 cmd item replace entity Binder hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_data={BlankTrial:33}] 3
-cmd item replace entity Binder hotbar.7 with sophisticatedstorage:iron_shulker_box[minecraft:custom_data={ShellTrial:33}] 2
+cmd item replace entity Binder hotbar.7 with sophisticatedstorage:iron_barrel[minecraft:custom_data={ShellTrial:33}] 2
 cmd give Binder minecraft:cobblestone 1792
 bot expect inventory-within 10 slot 44 minecraft:cobblestone 64
 await 10 expect inventory ok slot 44 cobblestone 64
@@ -57,8 +57,8 @@ cmd item replace entity Binder hotbar.6 with minecraft:cobblestone 64
 bot inventory-click 43 right
 bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 2
 await 10 expect inventory ok cursor .*ender_linker 2
-await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:7b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{ShellTrial:33}}}] unless data entity Binder Inventory[{Slot:7b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity Binder Inventory[{Slot:8b,count:1,components:{"minecraft:custom_data":{BlankTrial:33}}}].components."minecraft:custom_data"."moddedmc:data"
-await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{ShellTrial:33,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:3L,Member:1L}}}}}}]
+await-cmd 12 ^Test passed$ && execute if data entity Binder Inventory[{Slot:7b,id:"sophisticatedstorage:iron_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:33}}}] unless data entity Binder Inventory[{Slot:7b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity Binder Inventory[{Slot:8b,count:1,components:{"minecraft:custom_data":{BlankTrial:33}}}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:33,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:3L,Member:1L}}}}}}]
 cmd item replace entity Binder hotbar.6 with minecraft:air
 bot inventory-click 42 left
 await-cmd 10 ^Test passed$ && execute if data entity Binder Inventory[{Slot:6b,count:2,components:{"minecraft:custom_data":{BlankTrial:33}}}] unless data entity Binder Inventory[{Slot:6b}].components."minecraft:custom_data"."moddedmc:data"
@@ -69,10 +69,10 @@ start
 await 25 moddedmc: loaded sophisticated-storage
 botstart Binder
 await 25 \[bot\] joined as Binder
-await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{ShellTrial:33}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute positioned 1028.5 100 1025.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:33}}}}]
 cmd item replace entity Binder inventory.0 with minecraft:air
-cmd execute positioned 1028.5 100 1025.5 at @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",components:{"minecraft:custom_data":{ShellTrial:33}}}}] run tp Binder ~ ~ ~
-await-cmd 20 ^Test passed$ && execute if data entity Binder Inventory[{Slot:9b,id:"sophisticatedstorage:iron_shulker_box",count:1,components:{"minecraft:custom_data":{ShellTrial:33,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:3L,Member:1L}}}}}] positioned 1028.5 100 1025.5 unless entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_shulker_box",components:{"minecraft:custom_data":{ShellTrial:33}}}}]
+cmd execute positioned 1028.5 100 1025.5 at @e[type=minecraft:item,distance=..4,limit=1,nbt={Item:{id:"sophisticatedstorage:iron_barrel",components:{"minecraft:custom_data":{ShellTrial:33}}}}] run tp Binder ~ ~ ~
+await-cmd 20 ^Test passed$ && execute if data entity Binder Inventory[{Slot:9b,id:"sophisticatedstorage:iron_barrel",count:1,components:{"minecraft:custom_data":{ShellTrial:33,"pumpkin:portable_block_entity":{"sophisticatedstorage:shared_bank":{Group:3L,Member:1L}}}}}] positioned 1028.5 100 1025.5 unless entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"sophisticatedstorage:iron_barrel",components:{"minecraft:custom_data":{ShellTrial:33}}}}]
 cmd clear Binder minecraft:cobblestone
 cmd tp Binder 1028.5 100 1025.5 0 25
 await 10 \[bot\] teleported to .*1028\.5.*1025\.5
@@ -87,8 +87,8 @@ await-cmd 10 ^Test passed$ && execute if data block 1029 100 1028 {"sophisticate
 cmd tp Binder 1030.5 100 1025.5 0 25
 await 10 \[bot\] teleported to .*1030\.5.*1025\.5
 bot inventory-click 9 swap-2
-bot expect inventory-within 10 slot 38 sophisticatedstorage:iron_shulker_box 1
-await 10 expect inventory ok slot 38 .*iron_shulker_box 1
+bot expect inventory-within 10 slot 38 sophisticatedstorage:iron_barrel 1
+await 10 expect inventory ok slot 38 .*iron_barrel 1
 bot hotbar 2
 bot place 1030 99 1028 up
 await-cmd 10 ^Test passed$ && execute if data block 1030 100 1028 {"sophisticatedstorage:shared_bank":{Group:3L,Member:1L}} unless data entity Binder Inventory[{Slot:2b}]
