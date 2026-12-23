@@ -285,6 +285,10 @@ pub enum PlayerEnd {
     LinkedCarriedBucket {
         quick: bool,
     },
+    LinkedCarriedDeposit {
+        slot: Option<usize>,
+        filled: &'static pumpkin_data::item::Item,
+    },
     Cursor,
     Result {
         into_inventory: bool,
@@ -582,13 +586,23 @@ pub static NATIVE_INVENTORY_TRANSFER_V5: abi::NativeInventoryTransferV5 =
     };
 
 pub static NATIVE_INVENTORY_TRANSFER_V6: abi::NativeInventoryTransferV6 =
+    native_inventory_transfer_v6(size_of::<abi::NativeInventoryTransferV6>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V7: abi::NativeInventoryTransferV7 =
+    abi::NativeInventoryTransferV7 {
+        base: native_inventory_transfer_v6(size_of::<abi::NativeInventoryTransferV7>()),
+        deposit_linked_carried_catalogue_bucket,
+    };
+
+const fn native_inventory_transfer_v6(size: usize) -> abi::NativeInventoryTransferV6 {
     abi::NativeInventoryTransferV6 {
         base: abi::NativeInventoryTransferV5 {
-            base: native_inventory_transfer_v4(size_of::<abi::NativeInventoryTransferV6>()),
+            base: native_inventory_transfer_v4(size),
             fill_player_bucket,
         },
         fill_linked_carried_catalogue_bucket,
-    };
+    }
+}
 
 const fn native_inventory_transfer_v4(size: usize) -> abi::NativeInventoryTransferV4 {
     abi::NativeInventoryTransferV4 {
@@ -964,6 +978,80 @@ unsafe extern "C" fn fill_linked_carried_catalogue_bucket(
         Some(((kind, inventory), ItemStack::EMPTY)),
         &filled,
         &PlayerEnd::LinkedCarriedBucket { quick },
+        MenuTarget::Cells(&cells),
+        None,
+    )
+}
+
+/// Debit one genuine plain bucket, returning the empty item atomically.
+unsafe extern "C" fn deposit_linked_carried_catalogue_bucket(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    fluid: Str,
+    source_slot: i32,
+    expected_slot: Str,
+) -> bool {
+    use pumpkin_data::item::Item;
+    if cells.is_null()
+        || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
+        || fluid.ptr.is_null()
+        || !(1..=1024).contains(&fluid.len)
+    {
+        return false;
+    }
+    // SAFETY: world, player, bounded descriptors and fluid ID live through this call.
+    let (Some(destination), Some(player), Some(cells), Some(filled)) = (unsafe {
+        (
+            world(raw),
+            crate::native::player(actor),
+            std::slice::from_raw_parts(cells, count)
+                .iter()
+                .map(decode_participant)
+                .collect::<Option<Vec<_>>>(),
+            match fluid.str() {
+                "minecraft:water" => Some(&Item::WATER_BUCKET),
+                "minecraft:lava" => Some(&Item::LAVA_BUCKET),
+                _ => None,
+            },
+        )
+    }) else {
+        return false;
+    };
+    if std::ptr::eq(destination, player.world().as_ref())
+        || !cells
+            .iter()
+            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
+    {
+        return false;
+    }
+    let Some(cursor) = stack_or_empty(cursor) else {
+        return false;
+    };
+    let (slot, source) = match source_slot {
+        -1 if expected_slot.len == 0 => (None, cursor.clone()),
+        0..=35 if cursor.is_empty() => {
+            let Some(source) = read_exact_stack(expected_slot) else {
+                return false;
+            };
+            (Some(source_slot as usize), source)
+        }
+        _ => return false,
+    };
+    let native = ItemStack::new(1, filled);
+    if !crate::player_transactions::same(&source, &native) {
+        return false;
+    }
+    crate::player_transactions::transfer_menu::<true>(
+        destination,
+        player,
+        Some(((kind, inventory), cursor)),
+        &native,
+        &PlayerEnd::LinkedCarriedDeposit { slot, filled },
         MenuTarget::Cells(&cells),
         None,
     )
@@ -1365,7 +1453,8 @@ pub fn settle_menu_transfer(
         }
         PlayerEnd::Result { .. }
         | PlayerEnd::PlayerBucket { .. }
-        | PlayerEnd::LinkedCarriedBucket { .. } => return false,
+        | PlayerEnd::LinkedCarriedBucket { .. }
+        | PlayerEnd::LinkedCarriedDeposit { .. } => return false,
     };
     let applied = port.with_checkpoint(
         world,
