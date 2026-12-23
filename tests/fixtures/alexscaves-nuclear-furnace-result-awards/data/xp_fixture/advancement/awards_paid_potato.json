@@ -1,0 +1,26 @@
+{
+  "criteria": {
+    "unlocked": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "xp_fixture:paid_potato"
+      }
+    },
+    "crafted": {
+      "trigger": "minecraft:recipe_crafted",
+      "conditions": {
+        "recipe": "xp_fixture:paid_potato",
+        "recipe_id": "xp_fixture:paid_potato"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "unlocked"
+    ],
+    [
+      "crafted"
+    ]
+  ],
+  "sends_telemetry_event": false
+}
