@@ -1,0 +1,73 @@
+# Genuine Magnetic Caves natural pool wakes a held-bow player's first hunt.
+seed 12345
+area 6992 -33 -2336 7087 -18 -2241
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty hard
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 6992 -2336 7087 -2241
+tick 45
+cmd execute if biome 7036 -32 -2288 alexscaves:magnetic_caves if loaded 6992 -32 -2336 if loaded 7087 -32 -2241
+expect ^Test passed$
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:stone
+cmd fill 6992 -32 -2336 7039 -28 -2241 minecraft:air
+cmd fill 7040 -32 -2336 7087 -28 -2241 minecraft:air
+cmd fill 6992 -27 -2336 7087 -27 -2241 minecraft:stone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 7036.5 -31 -2287.5 0 0
+client wait_position {"pos":[7036.5,-31,-2287.5],"tolerance":0.2}
+client wait_chunks
+cmd tp TestClient 7036.5 -32 -2287.5 0 0
+cmd gamemode creative TestClient
+cmd gamerule minecraft:spawn_mobs true
+tick 300
+tick 300
+tick 300
+tick 300
+cmd execute if entity @e[type=alexscaves:magnetron,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95]
+expect ^Test passed\. Count: [1-9][0-9]*$
+cmd gamerule minecraft:spawn_mobs false
+cmd tag @e[type=alexscaves:magnetron,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95,limit=1] add stock_natural_magnetron
+cmd data merge entity @e[tag=stock_natural_magnetron,limit=1] {PersistenceRequired:1b}
+cmd attribute @e[tag=stock_natural_magnetron,limit=1] minecraft:max_health base get
+expect 30(?:\.0)?$
+# Reposition the naturally spawned individual on the sheltered test floor.
+cmd fill 7030 -25 -2297 7052 -25 -2277 minecraft:stone
+cmd fill 7030 -24 -2297 7052 -18 -2277 minecraft:air
+cmd setblock 7040 -24 -2281 minecraft:anvil[facing=east]
+cmd setblock 7041 -23 -2281 minecraft:stonecutter[facing=west]
+cmd fill 7037 -22 -2280 7044 -22 -2280 alexscaves:scrap_metal
+cmd tp @e[tag=stock_natural_magnetron,limit=1] 7040.5 -24 -2282.5 180 0
+cmd attribute @e[tag=stock_natural_magnetron,limit=1] minecraft:movement_speed base set 0
+cmd tp TestClient 7040.5 -24 -2291.5 0 0
+client wait_position {"pos":[7040.5,-24,-2291.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd effect give TestClient minecraft:resistance 30 2 true
+cmd item replace entity TestClient hotbar.0 with minecraft:bow
+cmd item replace entity TestClient hotbar.1 with minecraft:arrow[minecraft:custom_data={WildStock:80}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[7040.5,-22.75,-2282.5]}
+client-step 24 use {"phase":"hold","ticks":22}
+client-step 6 use {"phase":"release"}
+cmd attribute @e[tag=stock_natural_magnetron,limit=1] minecraft:movement_speed base set 0.2
+tick 65
+cmd execute if block 7040 -24 -2281 minecraft:air if block 7041 -23 -2281 minecraft:air unless data entity TestClient Inventory[{id:"minecraft:arrow",components:{"minecraft:custom_data":{WildStock:80}}}]
+expect ^Test passed$
+cmd attribute @e[tag=stock_natural_magnetron,limit=1] minecraft:max_health base get
+expect 80(?:\.0)?$
+client assert_sound {"id":"alexscaves:magnetron_assemble","since_tick":0}
+client screenshot {"name":"naturally-encountered-magnetron"}
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd attribute @e[tag=stock_natural_magnetron,limit=1] minecraft:max_health base get
+expect 80(?:\.0)?$
+client assert_no_render_errors
+client disconnect
+stop
