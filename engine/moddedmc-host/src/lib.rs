@@ -9,6 +9,7 @@
 mod actor_controls;
 mod actor_leashes;
 mod actor_prediction;
+mod actor_tool_mining;
 mod actor_visual;
 #[cfg(feature = "perf-allocations")]
 mod allocations;

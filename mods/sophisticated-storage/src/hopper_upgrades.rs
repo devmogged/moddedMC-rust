@@ -492,8 +492,12 @@ fn transfer(
                     insert: push,
                 };
                 if transfer.voided {
-                    return matches!(&target, Endpoint::Block(_))
-                        && bank.commit_native_debit(world, &container, movement);
+                    return match &target {
+                        Endpoint::Block(_) => bank.commit_native_debit(world, &container, movement),
+                        Endpoint::Vehicle(vehicle) => {
+                            bank.commit_adjacent_debit(&container, vehicle, movement)
+                        }
+                    };
                 }
                 return match &target {
                     Endpoint::Block(_) => {

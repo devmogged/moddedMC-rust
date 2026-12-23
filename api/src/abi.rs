@@ -7345,6 +7345,25 @@ pub struct MixedItemTransferV5 {
     ) -> bool,
 }
 
+/// Debit a selected native vehicle while only reading the owning placed archive.
+#[repr(C)]
+pub struct MixedItemTransferV6 {
+    pub base: MixedItemTransferV5,
+    /// Debit exactly one sided vehicle slot under unchanged owned cells and an archive witness.
+    pub compare_adjacent_archive_debit: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        *const AdjacentItemInventory,
+        u32,
+        Str,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+        *const GuardedArchiveWitness,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MixedItemTransferV4, base) == 0);
     assert!(
@@ -7357,6 +7376,14 @@ const _: () = {
     );
     assert!(
         size_of::<MixedItemTransferV5>() == size_of::<MixedItemTransferV4>() + size_of::<usize>()
+    );
+    assert!(std::mem::offset_of!(MixedItemTransferV6, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedItemTransferV6, compare_adjacent_archive_debit)
+            == size_of::<MixedItemTransferV5>()
+    );
+    assert!(
+        size_of::<MixedItemTransferV6>() == size_of::<MixedItemTransferV5>() + size_of::<usize>()
     );
 };
 /// Credit several real slots of a single passive inventory from its contacting face.
@@ -11379,6 +11406,37 @@ pub type PlayerBlockMinedObserver = unsafe extern "C" fn(WorldRef, EntityRef, Po
 pub struct PlayerBlockMiningV1 {
     pub size: usize,
     pub observe: unsafe extern "C" fn(Reg, PlayerBlockMinedObserver) -> i32,
+}
+
+pub const ACTOR_TOOL_MINING: &str = "moddedmc:actor_tool_mining";
+
+/// Native loaded block and the selected remote tool's speed under the owner's effects.
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct ActorToolMiningView {
+    pub state: u32,
+    pub hardness: f32,
+    pub speed: f32,
+    pub sound_volume: f32,
+    pub sound_pitch: f32,
+}
+
+/// Inspect and settle the exact stack of an active player's world-bound ability.
+#[repr(C)]
+pub struct ActorToolMiningV1 {
+    pub size: usize,
+    /// Inspect an animation step without consuming the tool or initializing a chunk.
+    pub inspect: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        EntityRef,
+        Pos,
+        Str,
+        *mut ActorToolMiningView,
+    ) -> bool,
+    /// Complete a mod-admitted dig against the same block state, with native player
+    /// permission and loot. Returns the actual worn tool, or empty if it broke.
+    pub mine: unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, Str, Sink) -> bool,
 }
 
 #[test]

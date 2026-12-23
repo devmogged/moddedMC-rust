@@ -135,6 +135,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
 | [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
+| [moddedmc:actor_tool_mining](#actor-owned-tool-mining-moddedmcactor_tool_mining-v1) | v1 | `inspect`, `mine` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2, v3 | `place_plain` |
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
@@ -262,7 +263,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
 | [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3, v4, v5, v6 | `quote_live`, `compare_live` |
 | [moddedmc:mixed_item_batch](#mixed-processing-inputs-moddedmcmixed_item_batch-v1) | v1 | `compare` |
-| `moddedmc:mixed_item_transfer` | v1, v2, v3, v4, v5 | `compare_adjacent_archive` |
+| `moddedmc:mixed_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_adjacent_archive_debit` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing`, `random_ground_away`, `active_wooden_door`, `random_ground_toward`, `eye_visibility` |
 | [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release` |
 | [moddedmc:mob_death_rules](#mob-death-rules-moddedmcmob_death_rules-v1) | v1 | `vexes_die_with_owner`, `guaranteed_villager_infection` |
@@ -1370,6 +1371,7 @@ the effective value when a recipe needs it.
 | `moddedmc:mixed_item_transfer` v3 | Same complete v2 layout and arguments | Require `containers::require_crafter_mixed_item_transfer()`. Also admits a loaded Crafter. A transfer takes the tick and crafting guards, checks the exact slot and the Crafter's disabled slots and placement rules, then journals the machine and the content changes together. The selected recipe, disabled slots, trigger and remaining crafting ticks survive recovery. A busy machine rejects the transfer without moving items. Crafting and redstone still run in the native tick. |
 | `moddedmc:mixed_item_transfer` v4 | Complete v3 prefix and optional adjacent vehicle lookup, simulation and settlement | `containers::require_adjacent_item_transfer()` exposes a scoped alternative for the serial content tick of the same world. A loaded sided block handler, even full or empty, takes precedence. Lookup selects one intersecting vanilla chest/hopper minecart or chest boat/raft with an ordinary loaded inventory. Passengers, private/deferred loot, registered actors, players and arbitrary living inventories are not admitted. Settlement revalidates the selected UUID, cell, face and full native slot; a content participant must be on that face. The existing native root and content cell checkpoints share one decision; callers cannot debit or credit separately. Older hosts retain block-only interactions. |
 | `moddedmc:mixed_item_transfer` v5 | One adjacent vehicle slot and an existing owned archive | Use `containers::require_adjacent_archive_transfer()` with the vehicle selection from v4. Only the owning mod's serial world tick can change its existing archive. All supplied content cells must remain loaded, owned and unchanged (at least one on the selected face). The block handler still takes precedence. The exact sided vehicle preimage and archive payment settle together; refusal does not fall back to another vehicle or separately debit a source. |
+| `moddedmc:mixed_item_transfer` v6 | Complete v5 prefix and one adjacent vehicle debit with an unchanged archive witness | `containers::require_adjacent_archive_debit()` uses the existing v4 vehicle selection and v5 owned serial tick, physical adjacency and unchanged live member checks. It separately compares the exact current and durable owning archive under the same native debit decision. The witnessed archive is never rewritten; only the selected exact native slot is debited. A blocking owned or native provider, busy vehicle, mismatched slot or stale archive refuses without a second route. |
 | `moddedmc:mixed_fluid_transfer` v1 | `compare(world, position, face, expected_state, incarnation, expected_entity, fluid, components, amount, insert, entities, count)` | Exact durable millibucket transfer with digital participants. Cauldron fills/drains and source drains require zero incarnation, empty entity image and empty components; the entire requested quantity must be representable. Source fills requiring unreplayable fluid placement callbacks reject. Registered content tanks require a complete exact provider entity snapshot and an owner-published pure `<package ID>:fluid_transfer_plan` v1 table. It receives state, side, expected NBT, exact fluid ID/components, quantity and direction, and emits a complete replacement NBT at key zero or rejects. No mutation or host calls in the planner. The provider and 1–7 digital entities settle together; plain cells allow 1–8 digital entities. No-op and stale edits, unregistered planners, unsupported resources or partial acceptance reject. Require `fluid_world::require_mixed_transfer()`. Existing live fluid handlers are unchanged. |
 | `moddedmc:container_archive_insert` v1 | `insert(world, destination, face, slot, expected, offered, archive)` | Opt-in durable insertion of the entire nonempty saved stack into an exact slot preimage (empty bytes mean an empty slot), paired with the registered archive's expected/replacement bytes. The caller accounts for the debit in the opaque archive. The host flushes the native block entity preimage, journals both participants, and settles before returning true. Supported participants are loaded chests, trapped chests, barrels, shulker boxes, dispensers and droppers without deferred loot or external block entity data. A logical double-chest slot resolves to one physical half. Unsupported, stale, contended or insufficient capacity returns false before settlement. Require `containers::require_archive_insert()`. |
 | `moddedmc:container_archive_insert` v2 | `checkpointable`, `extract` | Query whether a logical slot is backed by a supported checkpoint participant, then settle an exact slot debit and the caller's archive credit on the serial world tick. Support is advisory and the host revalidates the endpoint, complete native stack and archive preimages under the transaction. The caller checks permissions and accounts for items. A pending committed decision recovers on restart. Require `containers::require_archive_slot_transfer()`. |
@@ -2677,7 +2679,27 @@ been released. The caller may still perform ordinary tool-wear bookkeeping.
 Instant and progressive mining use the same callback; aborted starts, vetoes,
 secondary cells (e.g. the other half of a door), ordinary replacement and
 non-player destruction do not invoke it. Observing
-does not cancel the break or substitute for its native drops.
+does not cancel the break or substitute for its native drops. For a committed
+actor-owned dig, the pre-break stack is the explicit tool rather than the
+owner's current main hand.
+
+### Actor-owned tool mining (`moddedmc:actor_tool_mining` v1)
+
+`player_block_mining::require_actor_tool()` lets a player-directed ability use
+its own exact saved tool without temporarily replacing the owner's hand.
+`inspect` reads a loaded cell, the effective legacy dig speed, hardness and
+native material sound profile. The controlling player supplies Efficiency,
+effect and equipment state; the moving actor supplies submerged and grounded
+state. Inspection does not start a dig, load a chunk or settle any payment.
+
+`mine` takes the state ID seen by inspection and the same single canonical
+stack. The ability remains responsible for its actor lease, targeting, range
+and progress. The engine applies the player's native permissions and the
+expected-cell comparison, uses the explicit tool for native harvest and loot,
+and returns the worn stack. An empty successful post-image means that the tool
+broke; a refusal does not spend the tool. Registered custom break handlers
+which require a real equipped hand are not invoked for these explicit-tool
+requests.
 
 ### Automated block-item placement
 
