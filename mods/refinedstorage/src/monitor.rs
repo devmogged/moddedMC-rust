@@ -76,12 +76,15 @@ pub(super) fn with_receiver<R>(
             let [provider] = providers.as_slice() else {
                 return None;
             };
+            // Inspect the unbudgeted root too: a shut-off Manager is not permission
+            // to borrow an unguarded charged route, and no second paid card joins it.
+            let raw = super::raw_graph(api, source, controller).ok()?;
             if !adjacent(sender, controller)
                 || !adjacent(*provider, controller)
-                || net
-                    .nodes
-                    .values()
-                    .any(|node| node.role == Role::SecurityManager)
+                || raw.nodes.iter().any(|(at, node)| {
+                    node.role == Role::SecurityManager
+                        || (node.role == Role::NetworkTransmitter && *at != sender)
+                })
             {
                 return None;
             }
@@ -449,19 +452,19 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
             api.entities.players(world).into_iter().any(|id| {
                 api.entities
                     .with_entity(world, id, |entity| {
-                        entity
-                            .as_player()
-                            .is_some_and(|player| player.name() == session.owner)
-                            && crate::wireless_energy::charge(
-                                entity,
-                                remote,
-                                item,
-                                dimension,
-                                session.site,
-                                crate::energy::required(),
-                                None,
-                            )
-                            .is_some()
+                        entity.as_player().is_some_and(|player| {
+                            player.name() == session.owner
+                                && session.monitor_route_matches(api, world, &player)
+                        }) && crate::wireless_energy::charge(
+                            entity,
+                            remote,
+                            item,
+                            dimension,
+                            session.site,
+                            crate::energy::required(),
+                            None,
+                        )
+                        .is_some()
                     })
                     .unwrap_or(false)
             })

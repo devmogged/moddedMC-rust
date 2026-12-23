@@ -305,6 +305,17 @@ struct Session {
 }
 
 impl Session {
+    /// Do not let a stale charged Monitor inherit a different antenna route
+    /// or a new same-coordinate card after a Receiver is cut or replaced.
+    fn monitor_route_matches(&self, api: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
+        self.wired_grid
+            .filter(|_| self.opened.monitor())
+            .is_none_or(|bound| {
+                current_wireless_site(api, world, player, self.opened)
+                    .is_some_and(|access| access.site == self.site && access.wired == Some(bound))
+            })
+    }
+
     fn can_interact(&self, api: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
         self.owner == player.name()
             && self.owner_uuid == security_manager::player_uuid(player)
@@ -320,6 +331,7 @@ impl Session {
                                 |access| access.site == self.site && access.wired == Some(bound),
                             )
                         })
+                    && self.monitor_route_matches(api, world, player)
                     && self.opened.valid(player, &self.dimension, self.site)
             } else {
                 within_reach(player, &self.dimension, self.site)
