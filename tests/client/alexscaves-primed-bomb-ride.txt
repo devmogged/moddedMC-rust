@@ -1,0 +1,78 @@
+# Original primed actor from a real Flint-and-Steel wear: mount it empty
+# handed, ride the physical fall, dismount, and pay the released defuse.
+seed 12345
+area 1024 148 1024 1053 167 1039
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1055 1039
+cmd fill 1024 149 1024 1053 149 1039 minecraft:bedrock
+cmd fill 1024 150 1024 1053 167 1039 minecraft:air
+cmd setblock 1030 155 1033 minecraft:smooth_stone
+cmd setblock 1030 155 1030 minecraft:smooth_stone
+cmd setblock 1030 156 1030 alexscaves:nuclear_bomb
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 1030 156 1033
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1030.5,156,1033.1],"yaw":180,"pitch":23}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:flint_and_steel
+client hotbar_select {"slot":0}
+client look_at {"pos":[1030.5,156.7,1030.999]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,156,1030]}
+client-step 8 use {"phase":"tap"}
+cmd execute if block 1030 156 1030 minecraft:air if entity @e[type=alexscaves:nuclear_bomb] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:entity.tnt.primed","since_tick":0}
+cmd tag @e[type=alexscaves:nuclear_bomb,limit=1] add stock_ride_bomb
+client hotbar_select {"slot":2}
+client look_at {"pos":[1030.5,156.67,1030.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"phase":"tap"}
+cmd execute as TestClient on vehicle if entity @s[tag=stock_ride_bomb]
+expect ^Test passed\. Count: 1$
+cmd effect give TestClient minecraft:instant_health 1 0 true
+tick 24
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0+)?f$
+cmd setblock 1030 155 1030 minecraft:air
+tick 37
+cmd execute as TestClient on vehicle if entity @s[tag=stock_ride_bomb,x=1030.5,y=150,z=1030.5,distance=..1.5]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Pos
+cmd data get entity @e[tag=stock_ride_bomb,limit=1] Pos
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0+)?f$
+client key_press {"mapping":"key.sneak","ticks":3}
+client-step 6 wait_ticks {"ticks":6}
+cmd execute unless data entity @e[tag=stock_ride_bomb,limit=1] Passengers
+expect ^Test passed$
+cmd execute at @e[tag=stock_ride_bomb,limit=1] run tp TestClient ~ ~ ~2.25 180 29
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:shears
+client hotbar_select {"slot":1}
+client look_at {"pos":[1030.5,150.55,1030.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client screenshot {"name":"stock-primed-bomb-after-paid-ride"}
+client-step 8 use {"phase":"tap"}
+client assert_sound {"id":"alexscaves:nuclear_bomb_defuse","since_tick":0}
+cmd execute unless entity @e[tag=stock_ride_bomb] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_bomb",count:1}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shears",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+# Separately observe the paid position-constructor branch from the front of
+# a real Dispenser, not the stationary actor produced by the player's Flint.
+cmd setblock 1043 154 1030 minecraft:dispenser[facing=east]
+cmd item replace block 1043 154 1030 container.0 with alexscaves:nuclear_bomb 2
+cmd setblock 1043 154 1031 minecraft:redstone_block
+tick 4
+cmd execute if data block 1043 154 1030 Items[{Slot:0b,id:"alexscaves:nuclear_bomb",count:1}] unless entity @e[type=minecraft:item,x=1044.5,y=154,z=1030.5,distance=..1] if entity @e[type=alexscaves:nuclear_bomb,x=1044.5,y=154,z=1030.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nuclear_bomb,x=1044.5,y=154,z=1030.5,distance=..1,limit=1] Motion[1]
+expect entity data: 0\.[12][0-9]*d$
+client assert_no_render_errors
+stop
