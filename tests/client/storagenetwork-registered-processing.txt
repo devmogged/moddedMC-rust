@@ -53,6 +53,11 @@ client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/39/properties/model","equals":"create:dough"}
 client assert_result {"pointer":"/cursor/count","equals":1}
+# Put the borrowed sample back in its real inventory slot before starting.
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"create:dough"}
 client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
 client close_screen
 cmd execute if data entity TestClient Inventory[{id:"create:dough",count:1}]
