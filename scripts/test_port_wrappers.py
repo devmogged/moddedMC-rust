@@ -13,6 +13,44 @@ from test_port_native import SOURCES
 
 
 class RegistrationTest(JavaFixture):
+    def test_registrate_terrain_accepts_exact_constructor_not_item_or_opaque_builder(self):
+        import port_registrate as r
+
+        owner = "demo/Blocks"
+        root = "demo/Root"
+        rs = f"L{r.REGISTRATE};"
+        field = ("GETSTATIC", root, "REGISTER", rs)
+        prefix = [("STATIC",), ("STRING", "demo"),
+                  ("INVOKESTATIC", r.REGISTRATE, "create", "(Ljava/lang/String;)" + rs),
+                  ("PUTSTATIC", *field[1:]), ("RETURN",)]
+        callback = ("LAMBDA", "apply", f"()L{r.API}/util/nullness/NonNullFunction;", "CONSTRUCTOR",
+                    port_blocks.BLOCK, "<init>", f"(L{port_blocks.SETTINGS};)V")
+        method = ("INVOKEVIRTUAL", r.REGISTRATE, "block",
+                  f"(Ljava/lang/String;L{r.API}/util/nullness/NonNullFunction;)L{r.BLOCK_BUILDER};")
+        entries = [("STATIC",), field, ("STRING", "stone"), callback, method]
+        tail = [r.BLOCK_REGISTER, ("PUTSTATIC", owner, "STONE", r.BLOCK_ENTRY), ("RETURN",)]
+        get = ("INVOKESTATIC", owner, "other", f"()L{r.API}/util/nullness/NonNullFunction;")
+        after = [get, r.BLOCK_TRANSFORM, ("CHECKCAST", r.BLOCK_BUILDER)]
+        def found(body, declared=("demo",)):
+            methods = {(root, "<clinit>", "()V"): prefix, (owner, "<clinit>", "()V"): body}
+            return list(r.plain_terrain_registrations(methods, [owner], declared))
+
+        self.assertEqual(found(entries + tail), ["demo:stone"])
+
+        exact = found(entries + tail)
+        pin = "a" * 64
+        tag = json.loads(port_blocks.simple_terrain_output(exact, pin))
+        self.assertEqual(tag, {"replace": False, "values": [{"id": "demo:stone", "required": False}]})
+        native = port_blocks.simple_terrain_output(exact, pin, entityless_rust=True).decode()
+        self.assertIn(f"Released source SHA-256: {pin}", native)
+        self.assertTrue(native.endswith('pub(crate) const ENTITYLESS: &[&str] = &["demo:stone"];\n'))
+        self.assertEqual(found(entries + tail, ("unowned",)), [])
+        self.assertEqual(found(entries + after + tail), [])
+        self.assertEqual(found(entries[:3] + [callback[:4] + ("demo/CustomStone", *callback[5:]), method] + tail), [])
+        self.assertEqual(found(entries + [("GOTO", "8")] + tail), [])
+        self.assertEqual(found(entries + [("POP",)] + tail), [])
+        self.assertEqual(found(entries + tail[:-1] + entries[1:] + tail), [])
+
     def test_follow_exact_holders_and_ignore_mutable_custom_and_conditional_wrappers(self):
         neo = "net/neoforged/neoforge/registries/"
         self.compile_fixture({

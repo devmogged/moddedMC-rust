@@ -185,6 +185,7 @@ mod pulley;
 mod release_display_parts;
 mod release_materials;
 mod release_models;
+mod release_simple_terrain;
 mod sail;
 mod sandpaper;
 mod saw;
@@ -545,6 +546,9 @@ impl Mod for Create {
         release_armor::register(registry)?;
         diving::register(registry)?;
         release_catalog::register(*content, registry)?;
+        for &id in release_simple_terrain::ENTITYLESS {
+            content.set_block_entityless(registry, id)?;
+        }
         cart_assembler_mounted::register(registry)?;
         fluids::world_liquids::register(registry)?;
         metal_ladder::register(*content, registry)?;

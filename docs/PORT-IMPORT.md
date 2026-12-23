@@ -2649,6 +2649,22 @@ The JSON keeps each selector's ordered model choices, default or declared weight
 
 For NeoForge helpers that register a block and its item together, the reader follows comparisons between known, distinct final block fields. It requires a plain block item on the matching branch. A slab or wall can copy a known cube's material even when that cube needs a custom item. Check separate hooks such as fire spread and stripping, which constructors alone cannot establish.
 
+`port_blocks.py RELEASE.jar --simple-terrain SHA256 --check TAG.json` emits optional
+camp-terrain members from exact base `Block` or `GrassBlock` factories. The reader
+also follows a real Registrate block holder and direct properties constructor;
+the item factory is deliberately independent. Only proven tag/item-model
+builder transforms and typed data-generation callbacks can be traversed. An
+add-on that calls the core Create transform implementation can pass
+`--registrate-provider CREATE.jar SHA256` for the explicitly pinned sibling JAR.
+Unknown transforms, multiple candidates and subclasses are not published. The
+Backpack camp still refuses an accessible-looking surface with a native block
+entity or inventory; a release class identity alone cannot grant that bypass.
+Use `--entityless-rust` with the same release pin to emit the owning port's
+registration constants. Create, Crafts & Additions and New Age publish their
+exact base blocks as entityless, not as Host's lazy default block entity.
+Review every consuming port's runtime callbacks before adopting this output.
+Their generated camp tags are combined with the existing Forge sources.
+
 For Puzzles Lib v3 families, the reader can also follow a NeoForge loader through `ModConstructor` to the registration loop. It expands finite enum tables, captured suppliers, vanilla replacements and supported material helpers without loading Java classes. It requires an unambiguous entry point and a corresponding ordinary block item for every generated holder. An unknown branch, mutable field, unsupported supplier or size limit leaves the table under review. Labels, models, supported block states and self-drop loot still have to pass the per-block checks. Inspect custom callbacks and configuration separately.
 
 Forge registries sometimes choose a block item by an integer switch. The reader follows the selected arm, including its captured holder, and accepts plain block items and Citadel's ordinary supplier form. It also reads supported Forge 1.20.1 property names, shared builders, single-assignment strength defaults and constant light functions. A state-dependent light function, a builder with unaccounted reads or a custom item on the selected branch stays under review. Check whether other mods or configuration change those defaults.
