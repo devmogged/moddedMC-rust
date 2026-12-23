@@ -426,27 +426,61 @@ pub enum ReplayError {
     Stale,
 }
 
-/// The larger budget is exclusively one changed, already funded archive
-/// and physical structure cells in the same dimension. No other edits.
+/// The existing grouped-cell subset has only one external participant:
+/// an already funded cargo archive, or a new actor taking plain terrain.
 fn mounted_shape(edits: &[Edit]) -> bool {
+    let [owner, first, rest @ ..] = edits else {
+        return false;
+    };
+    let Target::MountedCell { dimension, .. } = &first.target else {
+        return false;
+    };
+    let cells = std::iter::once(first).chain(rest);
+    match (&owner.target, &owner.before, &owner.after) {
+        (Target::Archive(_), Some(_), Some(_)) => cells.into_iter().all(|edit| {
+            matches!(&edit.target, Target::MountedCell { dimension: key, .. } if key == dimension)
+        }),
+        (Target::Publication(id), None, Some(bytes)) => {
+            edits.len() <= moddedmc_api::abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS + 1
+                && super::DropPlan::decode(*id, bytes)
+                    .is_some_and(|plan| plan.dimension == *dimension)
+                && cells.into_iter().all(|edit| {
+                    matches!(&edit.target, Target::MountedCell { dimension: key, .. } if key == dimension)
+                        && block::valid_terrain_capture_edit(edit)
+                })
+        }
+        _ => false,
+    }
+}
+
+fn large_terrain_landing(edits: &[Edit]) -> bool {
     let [
         Edit {
-            target: Target::Archive(_),
-            before: Some(_),
-            after: Some(_),
+            target: Target::Entity(source),
+            before: Some(before),
+            after: None,
         },
-        Edit {
-            target: Target::MountedCell { dimension, .. },
-            ..
-        },
-        rest @ ..,
+        drops @ ..,
     ] = edits
     else {
         return false;
     };
-    rest.iter().all(|edit| {
-        matches!(&edit.target, Target::MountedCell { dimension: key, .. } if key == dimension)
-    })
+    let Some((dimension, source)) = entity::decode(*source, before) else {
+        return false;
+    };
+    crate::native_entity::is_terrain_capture(&source)
+        && drops.len() <= moddedmc_api::abi::MAX_NATIVE_TERRAIN_LANDING_DROPS
+        && drops.iter().all(|edit| {
+            let (Target::Publication(id), None, Some(bytes)) =
+                (&edit.target, &edit.before, &edit.after)
+            else {
+                return false;
+            };
+            super::DropPlan::decode(*id, bytes).is_some_and(|plan| {
+                plan.dimension == dimension
+                    && plan.record.get_string("id") == Some("minecraft:item")
+            })
+        })
 }
 
 impl Transfer {
@@ -455,10 +489,12 @@ impl Transfer {
             .edits
             .iter()
             .any(|edit| matches!(edit.target, Target::MountedCell { .. }));
+        let terrain_landing =
+            self.edits.len() > MAX_PROJECTILE_BATCH && large_terrain_landing(&self.edits);
         if if mounted {
             self.edits.len() > MAX_MOUNTED_PARTICIPANTS || !mounted_shape(&self.edits)
         } else {
-            !(1..=MAX_PARTICIPANTS).contains(&self.edits.len())
+            !terrain_landing && !(1..=MAX_PARTICIPANTS).contains(&self.edits.len())
         } {
             return None;
         }
@@ -499,7 +535,7 @@ impl Transfer {
             }
             if let Target::Publication(id) = &edit.target {
                 publications += 1;
-                if publications > MAX_PROJECTILE_BATCH
+                if (!terrain_landing && publications > MAX_PROJECTILE_BATCH)
                     || edit.before.is_some()
                     || edit
                         .after

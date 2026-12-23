@@ -57,7 +57,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::gossamer_worm::ID) => crate::gossamer_worm::body_tick(world, mob),
         Some(crate::hullbreaker::ID) => crate::hullbreaker::tick(world, mob),
-        Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(mob),
+        Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(world, mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(mob),
         Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
@@ -249,6 +249,9 @@ pub(crate) fn interact(
     ctx: &mut moddedmc_api::interaction::UseMob<'_>,
 ) -> moddedmc_api::interaction::UseResult {
     match ctx.mob.map(logical_entity_id) {
+        Some(crate::relicheirus::PREDATOR) => {
+            crate::relicheirus::meal(ctx).unwrap_or_else(|| crate::pet_commands::feed(ctx))
+        }
         Some(crate::atlatitan::ID) => crate::atlatitan::interact(ctx),
         Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
         Some(crate::gumbeeper::ID) => crate::gumbeeper::ignite(ctx),
