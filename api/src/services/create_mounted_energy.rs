@@ -120,6 +120,7 @@ impl MountedEnergy {
     /// False only when the current owner rejects a supplied profile. Older owners
     /// continue to serve the original interface without this presentation suffix.
     pub fn declare_collar_profile(self, block: &str, profile: CollarProfile) -> bool {
+        // SAFETY: request the size-checked immutable profile suffix for NAME v1.
         let Ok(table) = (unsafe { services::require::<CollarProfileTable>(NAME, VERSION) }) else {
             return true;
         };
