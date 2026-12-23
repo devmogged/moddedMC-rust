@@ -1730,8 +1730,10 @@ pub fn settle_placement(
 }
 
 pub(super) fn valid_archive_bucket(edits: &[Edit]) -> bool {
-    let [funds, cell] = edits else { return false };
-    let Target::BucketCell { pos, .. } = &cell.target else {
+    let [funds, cell, outputs @ ..] = edits else {
+        return false;
+    };
+    let Target::BucketCell { pos, dimension } = &cell.target else {
         return false;
     };
     if !matches!(funds.target, Target::Archive(_))
@@ -1749,7 +1751,45 @@ pub(super) fn valid_archive_bucket(edits: &[Edit]) -> bool {
     else {
         return false;
     };
-    crate::fluid_world::archive_bucket::admitted(before, after)
+    if !crate::fluid_world::archive_bucket::admitted(before, after) {
+        return false;
+    }
+    match outputs {
+        [] => true,
+        [output] => valid_bucket_overflow(output, dimension, before, after),
+        _ => false,
+    }
+}
+
+fn valid_bucket_overflow(
+    output: &Edit,
+    dimension: &str,
+    before: BlockStateId,
+    after: BlockStateId,
+) -> bool {
+    let (Target::Publication(id), Some(item)) = (
+        &output.target,
+        crate::fluid_world::archive_bucket::pickup_result(before, after),
+    ) else {
+        return false;
+    };
+    output.before.is_none()
+        && output
+            .after
+            .as_deref()
+            .and_then(|data| crate::menu_checkpoint::DropPlan::decode(*id, data))
+            .is_some_and(|drop| {
+                drop.dimension == dimension
+                    && drop.record.get_string("id") == Some("minecraft:item")
+                    && drop
+                        .record
+                        .get_compound("Item")
+                        .and_then(ItemStack::read_item_stack)
+                        .is_some_and(|stack| {
+                            stack.item_count == 1
+                                && stack.are_items_and_components_equal(&ItemStack::new(1, item))
+                        })
+            })
 }
 
 #[cfg(test)]
@@ -1833,15 +1873,15 @@ mod archive_bucket_receipt_tests {
     }
 }
 
-/// Accept one changed native bucket cell and an already funded archive, no
-/// other participant or publication. The archive is flushed/compared by the
-/// existing persisted-archive transaction, never by a second terrain write.
+/// Settle one native bucket cell, its already funded archive and at most one
+/// filled pickup overflow using the existing persisted-archive and drop path.
 pub fn settle_archive_bucket(
     world: &World,
     position: BlockPos,
     before: BlockStateId,
     after: BlockStateId,
     archive: Edit,
+    overflow: Option<crate::menu_checkpoint::DropPlan>,
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     if !crate::fluid_world::archive_bucket::admitted(before, after)
         || !matches!(archive.target, Target::Archive(_))
@@ -1885,14 +1925,27 @@ pub fn settle_archive_bucket(
         ),
     };
     let water_fill = after == Block::WATER.default_state.id || after.is_waterlogged();
+    let mut edits = vec![archive, cell];
+    let publishes_return = overflow.is_some();
+    if let Some(output) = overflow {
+        let publication =
+            crate::player_transactions::publication(&output).ok_or(ReplayError::Stale)?;
+        if !valid_bucket_overflow(&publication, &dimension, before, after) {
+            return Err(ReplayError::Stale);
+        }
+        edits.push(publication);
+    }
     settle_cells(
         world,
         &dimension,
         &cells,
-        vec![archive, cell],
+        edits,
         false,
         None,
-        Settlement::ArchiveBucket { water_fill },
+        Settlement::ArchiveBucket {
+            water_fill,
+            publishes_return,
+        },
         || {},
     )
 }
@@ -2264,6 +2317,7 @@ enum Settlement<'a> {
     CatalogueOverflow,
     ArchiveBucket {
         water_fill: bool,
+        publishes_return: bool,
     },
     CampfireWaterlog {
         position: BlockPos,
@@ -2344,7 +2398,7 @@ fn with_settlement_checkpoints(
                 )
             } else if let Settlement::PlayerBreak(hand) = mode {
                 hand.with_current(world, positions, commit)?
-            } else if let Settlement::ArchiveBucket { water_fill } = mode {
+            } else if let Settlement::ArchiveBucket { water_fill, .. } = mode {
                 let border = world
                     .worldborder
                     .try_lock()
@@ -2564,6 +2618,10 @@ fn settle_cells(
                     | Settlement::PlayerBreak(_)
                     | Settlement::MenuResult
                     | Settlement::CatalogueOverflow
+                    | Settlement::ArchiveBucket {
+                        publishes_return: true,
+                        ..
+                    }
             ) {
                 // Like single-cell block output, an absent archive preimage
                 // may be created as part of this decision. The publication
