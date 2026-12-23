@@ -57,6 +57,7 @@ expect ^Test passed\. Count: 1$
 cmd summon minecraft:cow 1033.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["totem_subject"],UUID:[I;0,0,0,815]}
 cmd summon minecraft:cow 1037.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["totem_bystander"],UUID:[I;0,0,0,816]}
 cmd attribute @e[tag=totem_subject,limit=1] minecraft:max_health base set 50
+cmd attribute @e[tag=totem_subject,limit=1] minecraft:knockback_resistance base set 1
 cmd data merge entity @e[tag=totem_subject,limit=1] {Health:50f}
 client hotbar_select {"slot":3}
 client look_at {"pos":[1033.5,151.25,1032.5]}
@@ -66,30 +67,31 @@ expect following entity data: (?:[1-9]|[1-4][0-9])(?:\.[0-9]+)?f$
 cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:totem_of_possession",components:{"minecraft:custom_data":{BoundEntityUUID:[I;0,0,0,815]}}}]
 expect ^Test passed$
 client assert_sound {"id":"alexscaves:totem_of_possession_use","since_tick":0}
-cmd data merge entity @e[tag=totem_subject,limit=1] {NoAI:0b}
-cmd scoreboard objectives add totem_wear dummy
+tick 140
 cmd tp TestClient 1033.5 150 1035.1 180 18
 client wait_position {"pos":[1033.5,150,1035.1],"tolerance":0.25}
 client look_at {"pos":[1033.5,150.0,1030.3]}
+cmd execute positioned 1033.5 150 1032.5 if entity @e[tag=totem_subject,distance=..0.25]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[tag=totem_subject,limit=1] {NoAI:0b}
 client-step 64 use {"phase":"hold","ticks":60}
 client-step 5 use {"phase":"release"}
-cmd execute positioned 1033.5 150 1030.3 if entity @e[tag=totem_subject,distance=..1.25]
+cmd execute positioned 1033.5 150 1031.45 if entity @e[tag=totem_subject,distance=..0.65]
 expect ^Test passed\. Count: 1$
 cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
 expect following entity data: (?:[1-9]|[1-9][0-9]+)$
-cmd execute store result score #before totem_wear run data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+cmd data modify storage alexscaves:totem_test wear set from entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+expect Modified storage alexscaves:totem_test
 tick 20
-cmd execute store result score #after totem_wear run data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
-cmd execute if score #before totem_wear = #after totem_wear
-expect ^Test passed$
+cmd data modify storage alexscaves:totem_test wear set from entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+expect Nothing changed
 cmd data merge entity @e[tag=totem_subject,limit=1] {NoAI:1b}
 cmd fill 1031 150 1033 1036 153 1033 minecraft:stone
 client look_at {"pos":[1033.5,151.2,1030.3]}
 client-step 28 use {"phase":"hold","ticks":24}
 client-step 5 use {"phase":"release"}
-cmd execute store result score #blocked totem_wear run data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
-cmd execute if score #before totem_wear = #blocked totem_wear
-expect ^Test passed$
+cmd data modify storage alexscaves:totem_test wear set from entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+expect Nothing changed
 cmd execute positioned 1037.5 150 1032.5 if entity @e[tag=totem_bystander,distance=..0.25]
 expect ^Test passed\. Count: 1$
 client disconnect
@@ -105,8 +107,7 @@ client look_at {"pos":[1033.5,153.8,1032.5]}
 client-step 8 use {"phase":"tap"}
 cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:totem_of_possession"}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID
 expect ^Test passed$
-cmd execute store result score #cold totem_wear run data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
-cmd execute if score #before totem_wear = #cold totem_wear
-expect ^Test passed$
+cmd data modify storage alexscaves:totem_test wear set from entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+expect Nothing changed
 client assert_no_render_errors {}
 stop

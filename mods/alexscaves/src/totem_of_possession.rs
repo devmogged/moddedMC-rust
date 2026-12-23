@@ -47,7 +47,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     player_transactions::require()?;
     mob_ai::require()?;
     mobs::require()?;
-    stacks::require()?;
+    stacks::require()?.require_damage()?;
     tags::require()?;
     effects::require()?.require_entity_sound()
 }
@@ -351,10 +351,15 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -
     outcome.unwrap_or_else(|| {
         if bind(&mut archive, None).is_some()
             && let Ok(cleared) = fastnbt::to_bytes(&archive)
+            && ctx.stack.write(&cleared)
+            && ctx.phase == ItemUseStagePhase::Start
         {
-            ctx.stack.write(&cleared);
+            // A Pass discards local changes to the active hand. Clearing an
+            // invalid binding consumes the interaction, never durability.
+            ItemUseControl::Handled
+        } else {
+            pass
         }
-        pass
     })
 }
 
