@@ -38,7 +38,7 @@ impl Mate {
     }
 }
 
-fn offset_along(origin: Pos, at: Pos, axis: u8) -> Option<[i32; 2]> {
+fn offset_along(origin: Pos, at: Pos, axis: u8, maximum: u32) -> Option<[i32; 2]> {
     let dx = at.x.checked_sub(origin.x)?;
     let dz = at.z.checked_sub(origin.z)?;
     let distance = if axis == 0 {
@@ -46,10 +46,7 @@ fn offset_along(origin: Pos, at: Pos, axis: u8) -> Option<[i32; 2]> {
     } else {
         (dx == 0).then_some(dz)?
     };
-    (origin.y == at.y
-        && (2..=crate::cart_couplings::max_length().unsigned_abs())
-            .contains(&distance.unsigned_abs()))
-    .then_some([dx, dz])
+    (origin.y == at.y && (2..=maximum).contains(&distance.unsigned_abs())).then_some([dx, dz])
 }
 
 pub(super) fn aligned_shell(
@@ -57,7 +54,12 @@ pub(super) fn aligned_shell(
     departure: Passage,
     at: Pos,
 ) -> Option<([i32; 2], PassageRail)> {
-    let offset = offset_along(departure.pos, at, departure.axis)?;
+    let offset = offset_along(
+        departure.pos,
+        at,
+        departure.axis,
+        crate::cart_couplings::max_length().unsigned_abs(),
+    )?;
     let rail = cart_assembler_rail::passage_rail(world.entity_snapshot(at)?.state)?;
     (rail.axis() == departure.axis).then_some((offset, rail))
 }
@@ -145,9 +147,16 @@ mod tests {
             y: 64,
             z: 12,
         };
-        assert_eq!(offset_along(here, Pos { x: 6, ..here }, 0), Some([-4, 0]));
-        assert_eq!(offset_along(here, Pos { z: 14, ..here }, 1), Some([0, 2]));
-        assert_eq!(offset_along(here, Pos { z: 13, ..here }, 1), None);
+        assert_eq!(
+            offset_along(here, Pos { x: 6, ..here }, 0, 32),
+            Some([-4, 0])
+        );
+        assert_eq!(
+            offset_along(here, Pos { z: 14, ..here }, 1, 32),
+            Some([0, 2])
+        );
+        assert_eq!(offset_along(here, Pos { z: 13, ..here }, 1, 32), None);
+        assert_eq!(offset_along(here, Pos { x: 43, ..here }, 0, 32), None);
         assert_eq!(
             offset_along(
                 here,
@@ -156,7 +165,8 @@ mod tests {
                     y: 65,
                     ..here
                 },
-                0
+                0,
+                32
             ),
             None
         );
