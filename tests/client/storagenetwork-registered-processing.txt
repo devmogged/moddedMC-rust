@@ -52,9 +52,11 @@ client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 12 slot_click {"slot":39,"button":0,"mode":"pickup"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/39/properties/model","equals":"create:dough"}
-client assert_result {"pointer":"/cursor/properties/model","equals":"create:dough"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 10 slot_click {"slot":41,"button":0,"mode":"pickup"}
 client close_screen
+cmd execute if data entity TestClient Inventory[{id:"create:dough",count:1}]
+expect ^Test passed$
 tick 100
 cmd execute if data block -3 150 0 Items[{id:"create:wheat_flour",count:3}] if data block 0 150 1 InputItems.Items[{id:"minecraft:cobblestone",count:64}] if data block 0 150 0 storagenetwork_filter.process{phase:"exporting",pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
 expect ^Test passed$
