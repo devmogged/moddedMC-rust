@@ -266,17 +266,6 @@ impl Driver {
         let (Some(effects), Some(time)) = (crate::EFFECTS.get(), world.game_time()) else {
             return;
         };
-        if let Some(horn) = self
-            .horn
-            .as_mut()
-            .filter(|horn| horn.actor == self.seat && time < horn.until)
-        {
-            if horn.pulse_at.is_some_and(|next| time >= next) {
-                horn.pulse_at = Some(time.saturating_add(5));
-                self.honk_pulse(world, false);
-            }
-            return;
-        }
         let Some((low, semitones)) = train.horn() else {
             self.stop_horn(world);
             return;
@@ -293,6 +282,20 @@ impl Driver {
             )
         };
         let pitch = 2.0_f32.powf(semitones as f32 / 12.0);
+        // The previous wireless path also rechecks the carried whistle.
+        // Do not keep a stale sound if a different pitch or carriage wins.
+        if let Some(horn) = self.horn.as_mut().filter(|horn| {
+            horn.actor == self.seat
+                && horn.sound == sound
+                && horn.pitch == pitch
+                && time < horn.until
+        }) {
+            if horn.pulse_at.is_some_and(|next| time >= next) {
+                horn.pulse_at = Some(time.saturating_add(5));
+                self.honk_pulse(world, false);
+            }
+            return;
+        }
         self.stop_horn(world);
         const DURATION: u32 = 12_000;
         if effects.start_entity_audio(
