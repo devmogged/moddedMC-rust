@@ -228,6 +228,15 @@ impl Gesture {
         ) else {
             return;
         };
+        let local_external = match session.wired_grid {
+            Some(link) => {
+                let Some(providers) = link.receiver_external(api, ctx.world) else {
+                    return;
+                };
+                providers
+            }
+            None => Vec::new(),
+        };
         let key = autocrafting::Resource::Item(self.item.clone());
         let mut moved = 0;
         let mut stored = 0;
@@ -278,41 +287,58 @@ impl Gesture {
         let local_skip = (!remote).then_some(session.site);
         let completed = if !ready {
             false
-        } else if other_bank.is_empty() {
+        } else if other_bank.is_empty() && local_external.is_empty() {
             apply(backend, local_skip, &providers)
         } else {
+            enum Location {
+                Controller,
+                Player,
+                Linked(crate::bridge::Outbound),
+            }
             let mut scoped = providers
                 .into_iter()
-                .map(|provider| (None, provider))
+                .map(|provider| (Location::Controller, provider))
                 .chain(other_bank.iter().map(|target| {
                     (
-                        Some(target.link),
+                        Location::Linked(target.link),
                         transfer::Provider::Digital(&target.target),
                     )
+                }))
+                .chain(local_external.iter().map(|(at, policy)| {
+                    (Location::Player, transfer::Provider::Physical(*at, policy))
                 }))
                 .collect::<Vec<_>>();
             // Stable ties preserve source order within the same provider kind.
             scoped.sort_by_key(|(_, provider)| provider.order(insert));
-            scoped.into_iter().all(|(link, provider)| {
+            scoped.into_iter().all(|(location, provider)| {
                 let one = &[provider];
-                if let (Some(link), [transfer::Provider::Digital(target)]) = (link, one.as_slice())
-                {
-                    link.with_target(api, world, target.site, |source| {
-                        Some(apply(
-                            Backend {
-                                world: source,
-                                // On a receiver-side Grid the added bank is
-                                // beside the player, not beside the Controller.
-                                remote: !remote,
-                                ..backend
-                            },
-                            None,
-                            one,
-                        ))
-                    })
-                    .unwrap_or(true)
-                } else {
-                    apply(backend, local_skip, one)
+                match (location, one.as_slice()) {
+                    (Location::Player, _) => apply(
+                        Backend {
+                            world: ctx.world,
+                            remote: false,
+                            ..backend
+                        },
+                        Some(session.site),
+                        one,
+                    ),
+                    (Location::Linked(link), [transfer::Provider::Digital(target)]) => link
+                        .with_target(api, world, target.site, |source| {
+                            Some(apply(
+                                Backend {
+                                    world: source,
+                                    // On a receiver-side Grid the added bank is
+                                    // beside the player, not beside the Controller.
+                                    remote: !remote,
+                                    ..backend
+                                },
+                                None,
+                                one,
+                            ))
+                        })
+                        .unwrap_or(true),
+                    (Location::Controller, _) => apply(backend, local_skip, one),
+                    (Location::Linked(_), _) => false,
                 }
             })
         };

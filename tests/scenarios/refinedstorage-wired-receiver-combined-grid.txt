@@ -4,6 +4,7 @@ config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/ref
 mods target/mods/refinedstorage.mmc
 start
 await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
 cmd forceload add 1020 1020 1031 1031
 cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
 await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021
@@ -98,6 +99,58 @@ bot expect inventory-within 8 slot 0 minecraft:emerald 3
 await 8 \[bot\] expect inventory ok slot 0 emerald 3
 bot inventory-click 0 shift-left
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{ReceiverDisk:4454}}}] in minecraft:the_nether unless data block 1026 100 1026 refinedstorage_disks.disks[0].items[0]
+bot inventory-close
+# The receiver's ordinary face-attached External Storage belongs to the same paid network.
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:lapis_lazuli",count:1,components:{"minecraft:custom_data":{WiredExternal:4582}}},amount:4L}]}}
+cmd execute in minecraft:the_nether run setblock 1026 100 1024 refinedstorage:external_storage[facing=north]
+cmd execute in minecraft:the_nether run setblock 1026 100 1023 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:lapis_lazuli",count:3,components:{"minecraft:custom_data":{WiredExternal:4582}}},{Slot:1b,id:"minecraft:amethyst_shard",count:2}]}
+cmd execute in minecraft:the_nether run data merge block 1026 100 1024 {refinedstorage_external:{priority:30,allow:0b,insert:1b,extract:1b,signal:0b,filters:[]}}
+await-cmd 12 ^Test passed$ && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=active]
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 1 minecraft:lapis_lazuli 7
+await 8 \[bot\] expect inventory ok slot 1 lapis_lazuli 7
+bot expect slot 0 minecraft:amethyst_shard 2
+# One normal click combines the actual Barrel and the other world's storage cell.
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:lapis_lazuli 7
+await 8 \[bot\] expect inventory ok cursor lapis_lazuli 7
+bot inventory-click 84 left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:lapis_lazuli",count:7,components:{"minecraft:custom_data":{WiredExternal:4582}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] in minecraft:the_nether unless data block 1026 100 1023 Items[{id:"minecraft:lapis_lazuli"}] if data block 1026 100 1023 Items[{id:"minecraft:amethyst_shard",count:2}]
+bot inventory-click 84 shift-left
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:lapis_lazuli"}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] in minecraft:the_nether if data block 1026 100 1023 Items[{id:"minecraft:lapis_lazuli",count:7,components:{"minecraft:custom_data":{WiredExternal:4582}}}]
+# 32 Transmitter + 8 Receiver + 10 Grid + 14 occupied Drive + 6 External + 2 source Store.
+cmd tick freeze
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd tick step 1
+await-cmd 8 following block data: 89928L$ && data get block 1025 100 1025 stored
+cmd tick unfreeze
+cmd data merge block 1025 100 1025 {stored:0L}
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=false]
+bot inventory-click 1 shift-left
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:lapis_lazuli"}] in minecraft:the_nether if data block 1026 100 1023 Items[{id:"minecraft:lapis_lazuli",count:7}]
+cmd data merge block 1025 100 1025 {stored:90000L}
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=false]
+bot inventory-click 1 shift-left
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:lapis_lazuli"}] in minecraft:the_nether if data block 1026 100 1023 Items[{id:"minecraft:lapis_lazuli",count:7}]
+bot inventory-close
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd data merge block 1025 100 1025 {stored:90000L}
+bot quit
+stop
+start
+await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true]
+bot hotbar 8
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 1 minecraft:lapis_lazuli 7
+await 8 \[bot\] expect inventory ok slot 1 lapis_lazuli 7
+bot inventory-click 1 shift-left
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:lapis_lazuli",count:7,components:{"minecraft:custom_data":{WiredExternal:4582}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0] in minecraft:the_nether unless data block 1026 100 1023 Items[{id:"minecraft:lapis_lazuli"}] if data block 1026 100 1023 Items[{id:"minecraft:amethyst_shard",count:2}]
 bot inventory-close
 bot quit
 stop

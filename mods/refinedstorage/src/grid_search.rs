@@ -150,6 +150,21 @@ pub(super) fn resources(
     scope: StockScope,
 ) -> Option<Vec<Request>> {
     let mut stacks = visible_stacks(api, world, net)?;
+    if let StockScope::Receiver(link) = scope {
+        link.observe_receiver(|local| {
+            let external = link.receiver_external(api, local)?;
+            let mut complete = true;
+            super::visit_external_stock(api, local, &external, |sample, count| {
+                if stacks.len() >= 5000 {
+                    complete = false;
+                    return false;
+                }
+                stacks.push((sample.clone(), count));
+                true
+            })?;
+            complete.then_some(())
+        })??;
+    }
     let mut history = Vec::new();
     for remote in scope.targets(api, world, net)? {
         remote.link.observe(|source| {
