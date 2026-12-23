@@ -113,6 +113,17 @@ await 12 expect inventory ok cursor air 0
 cmd item replace entity Carrier hotbar.3 with minecraft:honeycomb_block 5
 bot expect inventory-within 10 slot 84 minecraft:honeycomb_block 5
 await 12 expect inventory ok slot 84 honeycomb_block 5
+# A real occupied cursor does not lend a hotbar receipt, even when the installed Void filter matches.
+bot inventory-click 87 left
+bot expect inventory-within 10 cursor minecraft:honeycomb_block 2
+await 12 expect inventory ok cursor honeycomb_block 2
+bot inventory-click 0 swap-3
+await-cmd 12 ^Test passed$ && execute if data entity Carrier Inventory[{Slot:3b,id:"minecraft:honeycomb_block",count:5}]
+bot expect inventory-within 10 cursor minecraft:honeycomb_block 2
+await 12 expect inventory ok cursor honeycomb_block 2
+bot inventory-click 87 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
 bot inventory-click 0 swap-3
 await-cmd 12 \bLINKED_FULL_VOID$ && execute unless data entity Carrier Inventory[{Slot:3b}] if data block 1034 100 1028 "sophisticatedstorage:shared_bank" unless data block 1034 100 1028 Items[0] run say LINKED_FULL_VOID
 botselect Viewer

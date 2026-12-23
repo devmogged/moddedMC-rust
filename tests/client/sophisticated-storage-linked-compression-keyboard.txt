@@ -112,6 +112,12 @@ client assert_result {"pointer":"/slots/0/count","equals":64}
 client assert_result {"pointer":"/cursor/count","equals":0}
 cmd item replace entity TestClient hotbar.3 with minecraft:honeycomb_block 5
 tick 10
+client-step 12 slot_click {"slot":87,"button":0}
+client-step 18 screen_key {"key":"key.keyboard.4","slot":0}
+client assert_result {"pointer":"/cursor/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honeycomb_block",count:5}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":87,"button":0}
 client-step 18 screen_key {"key":"key.keyboard.4","slot":0}
 client assert_result {"pointer":"/slots/0/count","equals":64}
 bot Builder expect slot 0 minecraft:honeycomb_block 64
