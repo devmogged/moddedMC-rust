@@ -1534,9 +1534,45 @@ pub(super) fn monitor_withdraw(
                     MonitorPayout::Refused
                 });
             }
-            if native_payment.is_some() || (dest.is_none() && cells.len() > 1) {
-                // Older hosts, foreign cells and custom bucket pairs lack this settlement.
+            if native_payment.is_some() {
+                // An unhandled native slot cannot be replaced as a content cell.
                 return Some(MonitorPayout::Refused);
+            }
+            if dest.is_none() && cells.len() > 1 {
+                // The monitor's actual front strike may drop an otherwise valid
+                // paid bucket. Check the entire physical inventory: a newly
+                // freed main slot or a newly acquired first bucket must cause
+                // this overflow quote to refuse, not be consumed separately.
+                let output = moddedmc_api::multi_entity_cas::require_player_output().ok()?;
+                let slots = snap
+                    .slots
+                    .iter()
+                    .zip(&after)
+                    .enumerate()
+                    .map(|(i, (expected, replacement))| SlotEdit {
+                        slot: i as u32,
+                        expected,
+                        replacement,
+                    })
+                    .collect::<Vec<_>>();
+                let edits = cells
+                    .iter()
+                    .map(|cell| moddedmc_api::block_output::CellEdit {
+                        position: cell.site,
+                        state: cell.before.state,
+                        incarnation: cell.before.incarnation,
+                        expected: Some(&cell.before.nbt),
+                        replacement_state: cell.before.state,
+                        replacement: Some(&cell.replacement),
+                    })
+                    .collect::<Vec<_>>();
+                return Some(
+                    if output.compare(world, entity, &slots, &edits, &[&filled.raw]) {
+                        MonitorPayout::Paid
+                    } else {
+                        MonitorPayout::Refused
+                    },
+                );
             }
             if let Some(i) = dest {
                 after[i].clone_from(&filled.raw);
@@ -1591,8 +1627,7 @@ pub(super) fn monitor_withdraw(
                     false
                 }
             } else {
-                // Multi-record output needs an atomic content-cell and player drop
-                // operation. Never pay a partial source or echo the output on refusal.
+                // A ground payout always needs at least one actual paid cell.
                 false
             };
             Some(if ok {
