@@ -2195,10 +2195,10 @@ impl Anvil {
             }
             _ => return None,
         };
-        (state.slots.iter().all(|stack| {
-            stack
-                .as_deref()
-                .is_none_or(|raw| processing_stack(raw, true, true) && amount(raw).is_some())
+        (state.slots.iter().enumerate().all(|(slot, stack)| {
+            stack.as_deref().is_none_or(|raw| {
+                processing_stack(raw, StackPolicy::anvil(slot)) && amount(raw).is_some()
+            })
         }) && state.name.as_deref().is_none_or(valid_anvil_name)
             && (state.slots[0].is_some() || state.name.is_none()))
         .then_some(state)
@@ -2415,14 +2415,14 @@ pub fn icon(id: &str, label: &str) -> Stack {
 /// finishers and container stacks until their complete transaction contracts
 /// are available. Native ordinary vanilla recipes are still datapack driven.
 pub(super) fn safe_stack(raw: &[u8]) -> bool {
-    processing_stack(raw, false, false)
+    processing_stack(raw, StackPolicy::Vanilla)
 }
 
 /// The released slots delegate to the native AnvilMenu. Inert custom data
 /// stays on the base and on any unspent material. Other processing keeps its
 /// stricter recipe policy.
 pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
-    if slot >= 2 || !processing_stack(raw, true, true) {
+    if slot >= 2 || !processing_stack(raw, StackPolicy::anvil(slot)) {
         return false;
     }
     let Some(id) = item_id(raw) else {
@@ -2497,7 +2497,7 @@ fn same_anvil_equipment(base: &[u8], result: &[u8], rename: bool) -> bool {
 /// Ordinary vanilla annotations may travel through it; private carrier data and
 /// inline inventories must never become ordinary crafting or recipe stock.
 pub(super) fn workstation_vanilla_stack(raw: &[u8]) -> bool {
-    processing_stack(raw, false, true)
+    processing_stack(raw, StackPolicy::AnnotatedVanilla)
 }
 
 /// Native input and fuel providers may match the item regardless of a player
@@ -2508,19 +2508,60 @@ pub(super) fn cooking_cargo_stack(raw: &[u8]) -> bool {
 
 /// A vanilla dose can carry inert owner labels without becoming a container.
 pub(super) fn alchemy_stack(raw: &[u8]) -> bool {
-    processing_stack(raw, false, true)
+    processing_stack(raw, StackPolicy::AnnotatedVanilla)
 }
 
-fn processing_stack(raw: &[u8], registered_equipment: bool, annotations: bool) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StackPolicy {
+    Vanilla,
+    AnnotatedVanilla,
+    AnvilBase,
+    AnvilAddition,
+}
+
+impl StackPolicy {
+    fn anvil(slot: usize) -> Self {
+        if slot == 0 {
+            Self::AnvilBase
+        } else {
+            Self::AnvilAddition
+        }
+    }
+
+    fn is_anvil(self) -> bool {
+        matches!(self, Self::AnvilBase | Self::AnvilAddition)
+    }
+
+    fn keeps_annotation(self, namespace: &str, key: &str) -> bool {
+        if self == Self::Vanilla || key.starts_with("moddedmc:") || key.starts_with("pumpkin:") {
+            return false;
+        }
+        if self.is_anvil() && namespace == "minecraft" {
+            return true;
+        }
+        let Some((owner, _)) = key.split_once(':') else {
+            return true;
+        };
+        // Only the retained base may have data belonging to the equipped
+        // mod. The paid result must preserve it exactly; nothing may copy
+        // opaque data from a consumed donor or take an archive carrier.
+        self == Self::AnvilBase && owner == namespace
+    }
+}
+
+fn processing_stack(raw: &[u8], policy: StackPolicy) -> bool {
     let Some(fields) = stack_fields(raw) else {
         return false;
     };
     let Some(Value::String(id)) = fields.get("id") else {
         return false;
     };
-    if (!registered_equipment && !id.starts_with("minecraft:"))
-        || id.ends_with("shulker_box")
-        || id.ends_with("bundle")
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    if (namespace != "minecraft" && !policy.is_anvil())
+        || path.ends_with("shulker_box")
+        || path.ends_with("bundle")
     {
         return false;
     }
@@ -2538,7 +2579,7 @@ fn processing_stack(raw: &[u8], registered_equipment: bool, annotations: bool) -
                         | "minecraft:charged_projectiles"
                 )
                 && (key != "minecraft:custom_data"
-                    || matches!(value, Value::Compound(data) if data.is_empty() || annotations && data.keys().all(|k| !k.starts_with("moddedmc:") && !k.starts_with("pumpkin:") && (registered_equipment && id.starts_with("minecraft:") || !k.contains(':')))))
+                    || matches!(value, Value::Compound(data) if data.keys().all(|key| policy.keeps_annotation(namespace, key))))
         }),
         _ => false,
     }

@@ -101,6 +101,17 @@ await 10 expect inventory ok slot 1 air 0
 bot inventory-click 87 left
 await-cmd 8 \bBOTH_TOOLS_RETURNED$ && execute if data entity smith Inventory[{Slot:6b,id:"create:copper_diving_boots",count:2,components:{"minecraft:custom_data":{DonorStack:2}}}] run say BOTH_TOOLS_RETURNED
 cmd item replace entity smith hotbar.6 with minecraft:air
+# A donor carrying private owning-mod state cannot be destroyed by combining gear.
+cmd item replace entity smith hotbar.6 with create:copper_diving_boots[minecraft:damage=80,minecraft:custom_data={"create:dive_fit":{Serial:430,calibrated:1b}}]
+bot inventory-click 87 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot expect inventory-within 8 slot 1 minecraft:air 0
+await 10 expect inventory ok slot 1 air 0
+bot inventory-click 87 left
+await-cmd 8 \bSEALED_DONOR_UNSPENT$ && execute if data entity smith Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":80,"minecraft:custom_data":{"create:dive_fit":{Serial:430,calibrated:1b}}}}] run say SEALED_DONOR_UNSPENT
+cmd item replace entity smith hotbar.6 with minecraft:air
 # Both inputs can also be genuine registered equipment. The native same-item recipe
 # adds only the donor's remaining durability and its repair bonus, not a second pair.
 cmd item replace entity smith hotbar.4 with create:copper_diving_boots[minecraft:damage=80]
