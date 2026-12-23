@@ -84,10 +84,11 @@ bot look -90 0
 bot use-item main
 await-cmd 7 away-actor-funded$ && execute if data entity away_owner Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{AwayGlove:23}}}] unless entity @a[name=away_owner,nbt={equipment:{offhand:{id:"alexscaves:scrap_metal"}}}] if entity @e[type=alexscaves:magnetic_weapon,x=1030,y=147,z=1047,dx=23,dy=8,dz=3] run say away-actor-funded
 wait 1.2
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 1035.5 150 1048.5 if entity @e[type=alexscaves:magnetic_weapon,distance=5..20]
 bot quit
 botselect pickup_witness
 wait 2.5
-await-cmd 10 left-controller-native-item$ && execute unless entity @a[name=away_owner] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}] run say left-controller-native-item
+await-cmd 10 left-controller-native-item$ && execute positioned 1035.5 150 1048.5 unless entity @a[name=away_owner] if entity @e[type=minecraft:item,distance=4..22,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}] run say left-controller-native-item
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:magnetic_weapon]
 bot quit
 botselect packed_owner
