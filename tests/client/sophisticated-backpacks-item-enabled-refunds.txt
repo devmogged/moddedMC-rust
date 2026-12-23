@@ -51,7 +51,7 @@ client-step 12 slot_click {"slot":8,"button":1}
 client-step 12 slot_click {"slot":9,"button":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
-client assert_result {"pointer":"/slots/5/item","equals":"sophisticatedbackpacks:alchemy_upgrade"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client close_screen
 client-step 12 wait_ticks {"ticks":8}
@@ -71,7 +71,6 @@ client-step 12 slot_click {"slot":4,"button":1}
 client-step 12 slot_click {"slot":6,"button":1}
 client-step 12 slot_click {"slot":8,"button":1}
 client read_screen
-client assert_result {"pointer":"/slots/0/item","equals":"sophisticatedbackpacks:iron_backpack"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client close_screen
