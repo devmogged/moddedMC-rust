@@ -2929,7 +2929,7 @@ fn show_view_scoped(
             let (title, listed, selected) = monitor::build(
                 api,
                 world,
-                site,
+                (site, wired_grid),
                 active.then_some(player.name()),
                 &mut page,
                 &mut slots,
@@ -4749,7 +4749,8 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                     session.page
                 }
                 monitor::CANCEL => {
-                    let active = monitor::listed(api, ctx.world, session.site);
+                    let active =
+                        monitor::listed(api, ctx.world, (session.site, session.wired_grid));
                     if let Some(current) = session
                         .monitor_selected
                         .filter(|current| active.contains(current))
@@ -4773,7 +4774,7 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                     session.page
                 }
                 monitor::CANCEL_ALL => {
-                    let all = monitor::listed(api, ctx.world, session.site);
+                    let all = monitor::listed(api, ctx.world, (session.site, session.wired_grid));
                     let charge = session.opened.charge(
                         &ctx.player,
                         &session.dimension,
@@ -4797,7 +4798,9 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                     let Some(target) = session.tasks.get(index) else {
                         return;
                     };
-                    if !monitor::listed(api, ctx.world, session.site).contains(target) {
+                    if !monitor::listed(api, ctx.world, (session.site, session.wired_grid))
+                        .contains(target)
+                    {
                         return;
                     }
                     monitor::select(ctx.player.name(), target.1);

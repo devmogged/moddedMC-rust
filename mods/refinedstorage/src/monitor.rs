@@ -3,7 +3,7 @@
 
 use super::{
     MENU_SLOTS, OPERATIONS, Role, Runtime, SESSION_TTL, SESSIONS, Stack, autocrafters,
-    autocrafting, current_block, decorated, graph, indicator, task,
+    autocrafting, bridge, current_block, decorated, graph, indicator, network, task,
 };
 use moddedmc_api::{
     Player, Pos,
@@ -45,25 +45,76 @@ static CURRENT: LazyLock<Mutex<HashMap<String, Selection>>> =
 /// A task the menu listed: the Autocrafter running it and its id.
 pub type Listed = (Pos, u64);
 
-/// `AutocraftingNetworkComponentImpl.getStatuses`: every provider's tasks in order.
-fn tasks(
+type TaskRows = Vec<(Pos, task::Task<autocrafting::Resource>)>;
+type Route = (Pos, Option<bridge::WiredGrid>);
+
+fn adjacent(a: Pos, b: Pos) -> bool {
+    (0..6).any(|side| network::neighbor(a, side) == Some(b))
+}
+
+/// The first charged Receiver monitor is a direct ordinary antenna on one
+/// live root, with one owned Autocrafter directly beside that Controller.
+pub(super) fn with_receiver<R>(
     api: Runtime,
-    world: World<'_>,
-    site: Pos,
-) -> Vec<(Pos, task::Task<autocrafting::Resource>)> {
-    let Ok(net) = graph(api, world, site) else {
-        return Vec::new();
-    };
-    autocrafters(&net)
+    local: World<'_>,
+    antenna: Pos,
+    link: bridge::WiredGrid,
+    visit: impl FnOnce(World<'_>, &network::Network, Pos) -> Option<R>,
+) -> Option<R> {
+    if link.secured() || !adjacent(antenna, link.receiver_guard()) {
+        return None;
+    }
+    bridge::with_receiver_device(
+        api,
+        local,
+        antenna,
+        Role::Wireless,
+        Some(link),
+        |source, net, _| {
+            let [sender, controller] = link.source_guards();
+            let providers = autocrafters(net);
+            let [provider] = providers.as_slice() else {
+                return None;
+            };
+            if !adjacent(sender, controller)
+                || !adjacent(*provider, controller)
+                || net
+                    .nodes
+                    .values()
+                    .any(|node| node.role == Role::SecurityManager)
+            {
+                return None;
+            }
+            visit(source, net, *provider)
+        },
+    )
+}
+
+fn load_tasks(world: World<'_>, providers: impl IntoIterator<Item = Pos>) -> TaskRows {
+    providers
         .into_iter()
         .filter_map(|provider| Some((provider, autocrafting::load(world, provider)?)))
         .flat_map(|(provider, state)| state.tasks.into_iter().map(move |task| (provider, task)))
         .collect()
 }
 
+/// Released Monitor and Wireless Monitor both list the connected network's
+/// running task statuses; a Receiver view reads the actual remote owner.
+fn tasks(api: Runtime, world: World<'_>, (site, link): Route) -> TaskRows {
+    if let Some(link) = link {
+        return with_receiver(api, world, site, link, |source, _, provider| {
+            Some(load_tasks(source, [provider]))
+        })
+        .unwrap_or_default();
+    }
+    graph(api, world, site)
+        .map(|net| load_tasks(world, autocrafters(&net)))
+        .unwrap_or_default()
+}
+
 /// The network's tasks now, for Cancel all.
-pub fn listed(api: Runtime, world: World<'_>, site: Pos) -> Vec<Listed> {
-    tasks(api, world, site)
+pub fn listed(api: Runtime, world: World<'_>, route: Route) -> Vec<Listed> {
+    tasks(api, world, route)
         .iter()
         .map(|(provider, task)| (*provider, task.id))
         .collect()
@@ -166,14 +217,14 @@ fn button(id: &str, name: &str) -> Option<Vec<u8>> {
 pub fn build(
     api: Runtime,
     world: World<'_>,
-    site: Pos,
+    route: Route,
     active_player: Option<&str>,
     page: &mut usize,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> (String, Vec<Listed>, Option<Listed>) {
     let tasks = if active_player.is_some() {
-        tasks(api, world, site)
+        tasks(api, world, route)
     } else {
         Vec::new()
     };
@@ -416,7 +467,7 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
             })
         });
         let tasks = if active {
-            tasks(api, world, session.site)
+            tasks(api, world, (session.site, session.wired_grid))
         } else {
             Vec::new()
         };
