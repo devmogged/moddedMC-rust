@@ -8,7 +8,6 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{ENTITY_ALIVE, PLAYER_INPUT_JUMP, PLAYER_INPUT_LEFT, PLAYER_INPUT_RIGHT},
     content::World,
-    effects,
     entities::{self, Entity, EntityView},
     mobs, native_entity,
     player_actions::{self, ACTION_PRESSED},
@@ -118,15 +117,8 @@ fn bite(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
                 state.sound_until = now + BITE_SOUND_TICKS;
             }
             drop(drives);
-            if sound && let Ok(fx) = effects::require() {
-                fx.play_sound(
-                    world,
-                    head.view()?.position,
-                    super::CHEW,
-                    super::SOUND_HOSTILE,
-                    1.,
-                    1.,
-                );
+            if sound {
+                super::play_chew(world, head, head.view()?.position);
             }
             Some(())
         })?
