@@ -5258,14 +5258,14 @@ fn settle_inventory<const REMOTE: bool>(
 
 type WorldFence<'a, 'g> = (&'a World, Option<&'a tokio::sync::MutexGuard<'g, ()>>);
 
-struct SplitBucketStorage<'a> {
+struct SplitCatalogueStorage<'a> {
     local_dimension: &'a str,
     remote_dimension: &'a str,
     local: &'a mut dyn Storage,
     remote: &'a mut dyn Storage,
 }
 
-impl SplitBucketStorage<'_> {
+impl SplitCatalogueStorage<'_> {
     fn for_target(&mut self, target: &Target) -> Result<&mut dyn Storage, ReplayError> {
         if matches!(target, Target::Player(_)) {
             return Ok(&mut *self.local);
@@ -5283,7 +5283,7 @@ impl SplitBucketStorage<'_> {
     }
 }
 
-impl Storage for SplitBucketStorage<'_> {
+impl Storage for SplitCatalogueStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
         self.for_target(target)?.read(target)
     }
@@ -5298,16 +5298,14 @@ impl Storage for SplitBucketStorage<'_> {
     }
 }
 
-fn commit_split_bucket(
+fn commit_split_catalogue(
     (remote, remote_gate): (&World, &tokio::sync::MutexGuard<'_, ()>),
     (local, local_gate): WorldFence<'_, '_>,
-    (local_cells, remote_cells): (
-        &[menu_checkpoint::transfer::block::ContentEntitySettlement],
-        &[menu_checkpoint::transfer::block::ContentEntitySettlement],
-    ),
+    local_cells: &[menu_checkpoint::transfer::block::ContentEntitySettlement],
+    remote_cells: menu_checkpoint::transfer::block::MixedDestination<'_>,
     mut transfer: Transfer,
 ) -> bool {
-    use menu_checkpoint::transfer::block::with_fenced_content;
+    use menu_checkpoint::transfer::block::{with_fenced_content, with_fenced_destination};
     let Some(local_gate) = local_gate else {
         return false;
     };
@@ -5317,7 +5315,7 @@ fn commit_split_bucket(
         &[],
         local_cells,
         |server, local_dimension, _, _, here, local_storage| {
-            with_fenced_content(
+            with_fenced_destination(
                 remote,
                 remote_gate,
                 &[],
@@ -5333,7 +5331,7 @@ fn commit_split_bucket(
                         &transfer,
                         remote,
                         server,
-                        &mut SplitBucketStorage {
+                        &mut SplitCatalogueStorage {
                             local_dimension,
                             remote_dimension,
                             local: local_storage,
@@ -5342,6 +5340,10 @@ fn commit_split_bucket(
                     )
                 },
             )
+            .is_some_and(|(paid, changes)| {
+                debug_assert!(changes.is_empty());
+                paid
+            })
         },
     )
 }
@@ -5355,10 +5357,26 @@ fn commit_catalogue_peer(
     mut transfer: Transfer,
     publications: Vec<TransferEdit>,
 ) -> bool {
+    use crate::containers::MenuTarget;
     use menu_checkpoint::transfer::block::{MixedDestination, with_fenced_destination};
-    if let crate::containers::MenuTarget::LinkedBucketCohort { local, remote } = target {
+    let split = match &target {
+        MenuTarget::LinkedBucketCohort { local, remote } => {
+            Some((*local, MixedDestination::Entities(remote)))
+        }
+        MenuTarget::LinkedDeviceSplit { local, remote } => {
+            // The v18 boundary requires exactly two unchanged cells on each side.
+            let peer = if remote.len() == 2 {
+                MixedDestination::GuardedEntities(remote)
+            } else {
+                MixedDestination::Entities(remote)
+            };
+            Some((*local, peer))
+        }
+        _ => None,
+    };
+    if let Some((local, remote)) = split {
         return publications.is_empty()
-            && commit_split_bucket((world, gate), destination, (local, remote), transfer);
+            && commit_split_catalogue((world, gate), destination, local, remote, transfer);
     }
     let path = saved_data::world_save_path(world);
     let player_data = menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);

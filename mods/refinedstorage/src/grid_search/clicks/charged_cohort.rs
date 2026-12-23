@@ -3,7 +3,10 @@
 use moddedmc_api::{
     Pos,
     abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS,
-    containers::{CatalogueEnd, CatalogueView, LinkedCatalogueCharge, LinkedCatalogueCohort},
+    containers::{
+        self, CatalogueEnd, CatalogueView, LinkedCatalogueCharge, LinkedCatalogueCohort,
+        LinkedCatalogueDeviceSplitPayment,
+    },
     content::{EntitySnapshot, World},
     multi_entity_cas::Participant,
 };
@@ -42,8 +45,32 @@ pub(super) fn pay(
     let local = bridge::route_witnesses(ctx.world, [session.site, link.receiver_guard()])?;
     let remote = bridge::route_witnesses(backend.world, link.source_guards())?;
     let insert = matches!(gesture.direction, Direction::Deposit { .. });
-    let (banks, quantity) = plan(backend.world, ctx.player.name(), gesture, insert, providers)?;
-    let stack = native_stack(&gesture.item, quantity)?;
+    let split = containers::require_linked_catalogue_device_split().ok();
+    let receivers = match split.as_ref() {
+        Some(_) => link.receiver_targets(backend.api)?,
+        None => Vec::new(),
+    };
+    let mut candidates = providers
+        .iter()
+        .map(|provider| (false, provider))
+        .collect::<Vec<_>>();
+    let local_providers = receivers
+        .iter()
+        .map(|entry| transfer::Provider::Digital(&entry.target))
+        .collect::<Vec<_>>();
+    candidates.extend(local_providers.iter().map(|provider| (true, provider)));
+    // The normal order spans both sides, with Controller providers first on a
+    // true tie. Same coordinates in the two actual dimensions are distinct.
+    candidates.sort_by_key(|(_, provider)| provider.order(insert));
+    let plan = plan(
+        backend.world,
+        ctx.world,
+        ctx.player.name(),
+        gesture,
+        insert,
+        candidates,
+    )?;
+    let stack = native_stack(&gesture.item, plan.quantity)?;
     let carried;
     let end = match gesture.direction {
         Direction::Withdraw { quick: true } => CatalogueEnd::ToInventory,
@@ -55,37 +82,65 @@ pub(super) fn pay(
         Direction::Deposit { slot: None } => CatalogueEnd::FromCursor,
         Direction::Deposit { .. } => return None,
     };
-    let edits = banks.iter().map(Bank::participant).collect::<Vec<_>>();
-    let changes = bridge::with_route(&edits, &remote);
-    transfer
-        .transfer(
+    let edits = plan
+        .remote
+        .iter()
+        .map(Bank::participant)
+        .collect::<Vec<_>>();
+    let remote = bridge::with_route(&edits, &remote);
+    let view = CatalogueView {
+        player: &ctx.player,
+        menu: (backend.api.matrix_kind, ctx.inventory),
+        cursor: ctx.cursor.unwrap_or_default(),
+    };
+    let device = player_storage::device(charge);
+    let accepted = if plan.local.is_empty() {
+        transfer.transfer(
             backend.world,
-            CatalogueView {
-                player: &ctx.player,
-                menu: (backend.api.matrix_kind, ctx.inventory),
-                cursor: ctx.cursor.unwrap_or_default(),
-            },
+            view,
             LinkedCatalogueCharge {
                 local_guards: &bridge::route_participants(&local),
-                remote_cells: &changes,
+                remote_cells: &remote,
                 moved: &stack,
                 player: end,
-                device: player_storage::device(charge),
+                device,
             },
         )
-        .then_some(quantity)
+    } else {
+        let edits = plan.local.iter().map(Bank::participant).collect::<Vec<_>>();
+        split?.transfer(
+            backend.world,
+            view,
+            LinkedCatalogueDeviceSplitPayment {
+                local_cells: &bridge::with_route(&edits, &local),
+                remote_cells: &remote,
+                moved: &stack,
+                player: end,
+                device,
+            },
+        )
+    };
+    accepted.then_some(plan.quantity)
 }
 
-fn plan(
+#[derive(Default)]
+struct Plan {
+    local: Vec<Bank>,
+    remote: Vec<Bank>,
+    quantity: u32,
+}
+
+fn plan<'a>(
     remote: World<'_>,
+    actor_world: World<'_>,
     actor: &str,
     gesture: &Gesture,
     insert: bool,
-    providers: &[transfer::Provider<'_>],
-) -> Option<(Vec<Bank>, u32)> {
-    let mut edits = Vec::<Bank>::new();
+    providers: impl IntoIterator<Item = (bool, &'a transfer::Provider<'a>)>,
+) -> Option<Plan> {
+    let mut plan = Plan::default();
     let mut remaining = gesture.amount;
-    for provider in providers {
+    for (local, provider) in providers {
         if remaining == 0 {
             break;
         }
@@ -95,17 +150,24 @@ fn plan(
         if target.is_interface() {
             return None;
         }
+        let cell_count = plan.local.len() + plan.remote.len();
+        let edits = if local {
+            &mut plan.local
+        } else {
+            &mut plan.remote
+        };
+        let world = if local { actor_world } else { remote };
         if edits.iter().any(|p| p.position == target.site) {
             continue;
         }
         let Some((before, after, part)) =
-            target.prepare_move_as(remote, &gesture.item, remaining, insert, Some(actor))
+            target.prepare_move_as(world, &gesture.item, remaining, insert, Some(actor))
         else {
             continue;
         };
         if part.accepted != part.stored
             || part.accepted > remaining
-            || edits.len() + 4 >= MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+            || cell_count + 4 >= MAX_MULTI_ENTITY_CAS_PARTICIPANTS
         {
             // Do not reinterpret a requested Void policy or an unbounded plan
             // as a paid partial transfer to some lower-priority stock.
@@ -118,5 +180,6 @@ fn plan(
             after,
         });
     }
-    (!edits.is_empty()).then_some((edits, gesture.amount - remaining))
+    plan.quantity = gesture.amount - remaining;
+    (plan.quantity != 0).then_some(plan)
 }

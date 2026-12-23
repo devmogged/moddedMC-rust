@@ -288,6 +288,10 @@ pub enum MenuTarget<'a> {
         local: &'a [ContentEntitySettlement],
         remote: &'a [ContentEntitySettlement],
     },
+    LinkedDeviceSplit {
+        local: &'a [ContentEntitySettlement],
+        remote: &'a [ContentEntitySettlement],
+    },
     LinkedBucketCohort {
         local: &'a [ContentEntitySettlement],
         remote: &'a [ContentEntitySettlement],
@@ -311,7 +315,8 @@ impl MenuTarget<'_> {
     ) -> Option<(&[ContentEntitySettlement], &[ContentEntitySettlement])> {
         match self {
             Self::LinkedDevice(cell) => Some((&[], std::slice::from_ref(cell))),
-            Self::LinkedDeviceCohort { local, remote } => Some((local, remote)),
+            Self::LinkedDeviceCohort { local, remote }
+            | Self::LinkedDeviceSplit { local, remote } => Some((local, remote)),
             _ => None,
         }
     }
@@ -656,6 +661,7 @@ pub static NATIVE_INVENTORY_TRANSFER_V12: abi::NativeInventoryTransferV12 =
 mod catalogue_bucket_cohort;
 mod catalogue_bucket_device;
 mod catalogue_cohort;
+mod catalogue_device_split;
 mod player_bucket_provider;
 mod registered_bucket;
 
@@ -672,10 +678,20 @@ pub static NATIVE_INVENTORY_TRANSFER_V16: abi::NativeInventoryTransferV16 =
     native_inventory_transfer_v16(size_of::<abi::NativeInventoryTransferV16>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V17: abi::NativeInventoryTransferV17 =
-    abi::NativeInventoryTransferV17 {
-        base: native_inventory_transfer_v16(size_of::<abi::NativeInventoryTransferV17>()),
-        transfer_linked_catalogue_bucket_cohort: catalogue_bucket_cohort::transfer,
+    native_inventory_transfer_v17(size_of::<abi::NativeInventoryTransferV17>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V18: abi::NativeInventoryTransferV18 =
+    abi::NativeInventoryTransferV18 {
+        base: native_inventory_transfer_v17(size_of::<abi::NativeInventoryTransferV18>()),
+        transfer_linked_catalogue_device_split: catalogue_device_split::transfer,
     };
+
+const fn native_inventory_transfer_v17(size: usize) -> abi::NativeInventoryTransferV17 {
+    abi::NativeInventoryTransferV17 {
+        base: native_inventory_transfer_v16(size),
+        transfer_linked_catalogue_bucket_cohort: catalogue_bucket_cohort::transfer,
+    }
+}
 
 const fn native_inventory_transfer_v16(size: usize) -> abi::NativeInventoryTransferV16 {
     abi::NativeInventoryTransferV16 {
@@ -1962,7 +1978,9 @@ pub fn settle_menu_transfer(
             );
         }
         // Coordinate both writable world fences and the player record in the same decision.
-        MenuTarget::LinkedBucketCohort { .. } => return false,
+        MenuTarget::LinkedBucketCohort { .. } | MenuTarget::LinkedDeviceSplit { .. } => {
+            return false;
+        }
         MenuTarget::LinkedRegisteredBucket { remote, payer, .. } => {
             return registered_bucket::settle(world, gate, remote, payer, commit);
         }
