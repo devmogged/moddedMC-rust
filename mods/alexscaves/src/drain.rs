@@ -137,7 +137,7 @@ impl Reservoir<'_> {
             return true;
         };
 
-        let units = self.drain(top, family);
+        let units = self.drain(top, &cell);
         if units == 0 {
             return true;
         }
@@ -204,38 +204,45 @@ impl Reservoir<'_> {
         highest
     }
 
-    fn drain(&self, top: Pos, family: &str) -> usize {
-        let mut units = 0;
+    fn drain(&self, top: Pos, root: &FluidCell) -> usize {
+        let mut units = match root.fluid.as_deref() {
+            // The release schedules an outlet write of exactly this flowing
+            // state, even when the root's BucketPickup refuses to remove it.
+            // It never promotes that flowing level to a bucketable source.
+            Some(_) if root.liquid_block && !root.source => 1,
+            Some(family) => usize::from(self.remove(top, root, Some(family)) == Some(true)),
+            None => 0,
+        };
+        // The original root is handled separately. Its family selects the
+        // outlet block, not the inlet walk: the first actual wet neighbour
+        // fixes that family for the remaining breadth-first work.
+        let mut family = None;
         let mut removed = 0;
         let mut visited = HashSet::from([top]);
         let mut queue = VecDeque::from([(top, 0)]);
-        if let Some(cell) = self.cell(top)
-            && self.remove(top, &cell, family).is_some()
-        {
-            units += usize::from(cell.source);
-            removed += 1;
-        }
         while let Some((position, depth)) = queue.pop_front() {
-            if removed >= MAX_REMOVED {
-                break;
-            }
             for face in HORIZONTAL {
                 let next = relative(position, face);
                 if !visited.insert(next) {
                     continue;
                 }
                 if let Some(cell) = self.cell(next)
-                    && let Some(source) = self.remove(next, &cell, family)
+                    && let Some(source) = self.remove(next, &cell, family.as_deref())
                 {
+                    if family.is_none() {
+                        family = cell.fluid;
+                    }
                     units += usize::from(source);
                     removed += 1;
-                    if removed >= MAX_REMOVED {
-                        break;
-                    }
                     if depth < INLET_DEPTH {
                         queue.push_back((next, depth + 1));
                     }
                 }
+            }
+            // It finishes all four neighbours of the current dequeued cell
+            // and stops only after strictly more than 64 neighbour changes.
+            if removed > MAX_REMOVED {
+                break;
             }
         }
         units
@@ -243,8 +250,10 @@ impl Reservoir<'_> {
 
     /// Work on actual wet/replaceable cells. A dry waterloggable state or a
     /// flowing extension must not fund an extra paid source on the outlet.
-    fn remove(&self, pos: Pos, cell: &FluidCell, family: &str) -> Option<bool> {
-        if cell.fluid.as_deref().is_some_and(|id| id != family) {
+    fn remove(&self, pos: Pos, cell: &FluidCell, family: Option<&str>) -> Option<bool> {
+        if let (Some(fluid), Some(family)) = (cell.fluid.as_deref(), family)
+            && fluid != family
+        {
             return None;
         }
         let state = self.content.describe_state(cell.state)?;
