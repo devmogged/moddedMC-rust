@@ -11394,6 +11394,7 @@ pub struct ActorToolMiningView {
     pub sound_pitch: f32,
 }
 
+/// Inspect and settle the exact stack of an active player's world-bound ability.
 #[repr(C)]
 pub struct ActorToolMiningV1 {
     pub size: usize,
