@@ -1,0 +1,87 @@
+# A physically paid re-placed Monolith uses the vanilla Creature list in a
+# loaded Plains, not an empty Primordial-only pool or a fabricated species.
+mods target/mods/alexscaves.mmc
+config-file ../fixtures/alexscaves-amber-monolith-short.toml alexscaves-general.toml
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd time set noon
+cmd forceload add 3392 3376 3439 3423
+await-cmd 30 ^Test passed$ && execute if loaded 3412 181 3400
+cmd fillbiome 3400 175 3387 3423 190 3413 minecraft:plains
+cmd fill 3400 180 3387 3423 180 3413 minecraft:grass_block
+cmd fill 3400 181 3387 3423 192 3413 minecraft:air
+cmd execute if biome 3412 181 3400 minecraft:plains run say paid-monolith-real-plains
+await 8 paid-monolith-real-plains$
+botstart ranger
+await 22 \[bot\] joined as ranger
+bot physics manual
+cmd gamemode spectator ranger
+cmd tp ranger 3412.5 181 3403.5 180 23
+await 14 \[bot\] teleported to .*3412\.5.*3403\.5
+cmd gamemode survival ranger
+cmd item replace entity ranger hotbar.0 with alexscaves:amber_monolith[minecraft:custom_data={RelocatedMonolith:1}]
+bot hotbar 0
+bot use 3412 180 3400 up
+await 10 \[bot\] did: use 3412 180 3400
+await-cmd 8 native-monolith-was-paid$ && execute if block 3412 181 3400 alexscaves:amber_monolith unless data entity ranger Inventory[{id:"alexscaves:amber_monolith",components:{"minecraft:custom_data":{RelocatedMonolith:1}}}] run say native-monolith-was-paid
+await-cmd 8 following block data: "(?:minecraft:)(?:sheep|pig|chicken|cow|horse|donkey)"$ && data get block 3412 181 3400 EntityType
+
+# Queue and preserve the actual random cycle before shortening only the wait.
+await-cmd 8 following block data: (?:[5-9][0-9]{2}|1[0-4][0-9]{2})$ && data get block 3412 181 3400 SpawnMobsIn
+cmd forceload add 3488 3376 3535 3423
+await-cmd 28 ^Test passed$ && execute if loaded 3512 181 3400
+cmd fillbiome 3500 175 3387 3523 191 3413 alexscaves:candy_cavity
+cmd fill 3500 180 3387 3523 180 3413 alexscaves:block_of_frosted_chocolate
+cmd fill 3500 181 3387 3523 192 3413 minecraft:air
+cmd tp ranger 3512.5 181 3403.5 180 23
+await 12 [bot] teleported to .*3512.5.*3403.5
+cmd item replace entity ranger hotbar.0 with alexscaves:amber_monolith[minecraft:custom_data={CaveMonolith:1}]
+bot use 3512 180 3400 up
+await 10 [bot] did: use 3512 180 3400
+await-cmd 8 candy-paid-and-biome$ && execute if biome 3512 181 3400 alexscaves:candy_cavity if block 3512 181 3400 alexscaves:amber_monolith unless data entity ranger Inventory[{id:"alexscaves:amber_monolith",components:{"minecraft:custom_data":{CaveMonolith:1}}}] run say candy-paid-and-biome
+await-cmd 8 following block data: "alexscaves:(?:candicorn|gummy_bear)"$ && data get block 3512 181 3400 EntityType
+cmd data merge block 3512 181 3400 {SpawnMobsIn:1}
+wait 0.8
+await-cmd 8 sky-still-refuses-cave-birth$ && execute if data block 3512 181 3400 {SpawnMobsIn:0} unless entity @e[type=alexscaves:candicorn] unless entity @e[type=alexscaves:gummy_bear] run say sky-still-refuses-cave-birth
+cmd gamemode spectator ranger
+cmd fill 3500 190 3387 3523 190 3413 minecraft:stone
+wait 0.8
+await-cmd 8 spectator-still-refuses-cave-birth$ && execute if data block 3512 181 3400 {SpawnMobsIn:0} unless entity @e[type=alexscaves:candicorn] unless entity @e[type=alexscaves:gummy_bear] run say spectator-still-refuses-cave-birth
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 3412 181 3400 if loaded 3512 181 3400
+await-cmd 12 following block data: "(?:minecraft:)(?:sheep|pig|chicken|cow|horse|donkey)"$ && data get block 3412 181 3400 EntityType
+await-cmd 12 following block data: "alexscaves:(?:candicorn|gummy_bear)"$ && data get block 3512 181 3400 EntityType
+botstart ranger
+await 22 [bot] joined as ranger
+bot physics manual
+cmd gamemode spectator ranger
+cmd tp ranger 3412.5 181 3403.5
+await 12 [bot] teleported to .*3412.5.*3403.5
+cmd data merge block 3412 181 3400 {SpawnMobsIn:1}
+wait 0.6
+await-cmd 8 ^Test passed$ && execute if data block 3412 181 3400 {SpawnMobsIn:0}
+cmd gamemode survival ranger
+await-cmd 15 native-monolith-rearmed-from-real-vanilla-birth$ && execute unless data block 3412 181 3400 {SpawnMobsIn:0} if data block 3412 181 3400 EntityType run say native-monolith-rearmed-from-real-vanilla-birth
+cmd tag @e[type=minecraft:sheep,x=3412,y=181,z=3400,distance=..20] add amber_vanilla_newborn
+cmd tag @e[type=minecraft:pig,x=3412,y=181,z=3400,distance=..20] add amber_vanilla_newborn
+cmd tag @e[type=minecraft:chicken,x=3412,y=181,z=3400,distance=..20] add amber_vanilla_newborn
+cmd tag @e[type=minecraft:cow,x=3412,y=181,z=3400,distance=..20] add amber_vanilla_newborn
+cmd tag @e[type=minecraft:horse,x=3412,y=181,z=3400,distance=..20] add amber_vanilla_newborn
+cmd tag @e[type=minecraft:donkey,x=3412,y=181,z=3400,distance=..20] add amber_vanilla_newborn
+await-cmd 10 real-native-vanilla-cohort$ && execute if entity @e[tag=amber_vanilla_newborn] run say real-native-vanilla-cohort
+cmd tp ranger 3512.5 181 3403.5
+await 12 [bot] teleported to .*3512.5.*3403.5
+await-cmd 15 native-monolith-rearmed-from-real-cave-birth$ && execute unless data block 3512 181 3400 {SpawnMobsIn:0} if data block 3512 181 3400 EntityType run say native-monolith-rearmed-from-real-cave-birth
+cmd tag @e[type=alexscaves:candicorn,x=3512,y=181,z=3400,distance=..20] add amber_cave_newborn
+cmd tag @e[type=alexscaves:gummy_bear,x=3512,y=181,z=3400,distance=..20] add amber_cave_newborn
+await-cmd 10 real-native-named-cohort$ && execute if entity @e[tag=amber_cave_newborn] run say real-native-named-cohort
+reject-log (?i)panicked|[bot] error
+bot quit
+stop

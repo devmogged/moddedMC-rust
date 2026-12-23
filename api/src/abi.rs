@@ -10736,6 +10736,13 @@ pub struct MobsV1 {
     pub controlling_passenger: unsafe extern "C" fn(EntityRef) -> i32,
     /// Check a stateless falling block type and optionally an exact loaded, empty source cell.
     pub can_spawn_falling_block: unsafe extern "C" fn(WorldRef, u32, *const Pos) -> bool,
+    /// Emit ordered positive entries from one actually loaded biome category.
+    /// A successful empty list is different from an unloaded position/category.
+    pub biome_spawn_entries:
+        unsafe extern "C" fn(WorldRef, Pos, Str, *mut c_void, BiomeSpawnEntrySink) -> bool,
+    /// Validate the same owned candidate's native placement and spawner check
+    /// at a loaded destination without doing a natural spawn or publishing it.
+    pub biome_spawner_position: unsafe extern "C" fn(WorldRef, Pos, Pos, Str, Str) -> bool,
 }
 
 pub mod villager_poi_kind {
@@ -10813,6 +10820,18 @@ pub mod spawn_location {
     /// ON_GROUND with the default terrain rules of a newly registered, non-immune type.
     pub const ON_GROUND_DEFAULT_MOB: u8 = 4;
 }
+
+/// A row from the active biome's native registered spawn list.
+#[repr(C)]
+pub struct BiomeSpawnEntry {
+    pub kind: Str,
+    pub weight: i32,
+    pub minimum: i32,
+    pub maximum: i32,
+    pub dimensions: [f32; 2],
+}
+
+pub type BiomeSpawnEntrySink = unsafe extern "C" fn(*mut c_void, *const BiomeSpawnEntry);
 
 /// One entry of the biome spawn pools.
 #[repr(C)]

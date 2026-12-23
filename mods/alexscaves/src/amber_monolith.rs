@@ -11,7 +11,8 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension, state_properties},
     effects,
     entities::{self, EntitiesExtension, Entity},
-    lifecycle, mobs,
+    lifecycle,
+    mobs::{self, BiomeSpawnEntry},
     saved_data::{self, Key},
     tags,
 };
@@ -23,22 +24,25 @@ const CAVE: &str = "alexscaves:primordial_caves";
 const ATL: &str = "alexscaves:atlatitan";
 const SUB: &str = "alexscaves:subterranodon";
 const FROG: &str = "minecraft:frog";
+const CAVE_CATEGORY: &str = "alexscaves:cave_creature";
 const PENDING: &str = "EntityType";
 const COUNT: &str = "SpawnCount";
 const TIMER: &str = "SpawnMobsIn";
 const MIGRATED: &str = "PostBossSpawn";
-const MEAN: i32 = 32_000;
+static MEAN: OnceLock<i32> = OnceLock::new();
 const MIGRATION_TICKS: i64 = 24_000;
 static DEFEAT: OnceLock<Key> = OnceLock::new();
 
-struct Species {
-    id: &'static str,
+#[derive(Clone, Copy)]
+struct Species<'a> {
+    id: &'a str,
     weight: i32,
     count: [i32; 2],
     size: [f64; 2],
+    pool: Option<&'static str>,
 }
 
-const POOL: &[Species] = &[
+const PRIMORDIAL_POOL: &[Species<'static>] = &[
     species(SUB, 6, [3, 5], [1.75, 1.2]),
     species("alexscaves:vallumraptor", 6, [6, 7], [0.8, 1.5]),
     species("alexscaves:grottoceratops", 27, [2, 4], [2.3, 2.5]),
@@ -48,12 +52,68 @@ const POOL: &[Species] = &[
     species(ATL, 10, [2, 3], [5.0, 8.0]),
 ];
 
-const fn species(id: &'static str, weight: i32, count: [i32; 2], size: [f64; 2]) -> Species {
+const fn species(
+    id: &'static str,
+    weight: i32,
+    count: [i32; 2],
+    size: [f64; 2],
+) -> Species<'static> {
     Species {
         id,
         weight,
         count,
         size,
+        pool: None,
+    }
+}
+
+enum Candidates {
+    Primordial,
+    Live(&'static str, Vec<BiomeSpawnEntry>),
+}
+
+impl Candidates {
+    fn current(world: World<'_>, at: Pos) -> Option<Self> {
+        let api = mobs::require().ok()?;
+        let cave = api.biome_spawn_entries(world, at, CAVE_CATEGORY)?;
+        if !cave.is_empty() {
+            return Some(Self::Live(CAVE_CATEGORY, cave));
+        }
+        // Preserve the authored migration cohort without making its dinosaurs
+        // part of ordinary wild spawning simply because the block reads it.
+        if world.in_biome(at, CAVE) == Some(true) {
+            return Some(Self::Primordial);
+        }
+        let ordinary = "creature";
+        Some(Self::Live(
+            ordinary,
+            api.biome_spawn_entries(world, at, ordinary)?,
+        ))
+    }
+
+    fn rows(&self) -> Vec<Species<'_>> {
+        match self {
+            Self::Primordial => PRIMORDIAL_POOL.to_vec(),
+            Self::Live(category, rows) => rows
+                .iter()
+                .map(|row| Species {
+                    id: &row.kind,
+                    weight: row.weight,
+                    count: [row.minimum, row.maximum],
+                    size: row.dimensions.map(f64::from),
+                    pool: Some(*category),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl Species<'_> {
+    fn cave_bound(self) -> bool {
+        match self.pool {
+            None => self.id != FROG,
+            Some(category) => category == CAVE_CATEGORY && !self.id.starts_with("minecraft:"),
+        }
     }
 }
 
@@ -81,8 +141,16 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     state_properties::require()?;
     lifecycle::require()?.require_components()?;
     // The TravelRelationships tail includes the earlier native kill_credit field.
-    mobs::require()?.require_extension(mobs::MobsExtension::SpawnContext)?;
-    mobs::require()?.require_extension(mobs::MobsExtension::TravelRelationships)?;
+    for extension in [
+        mobs::MobsExtension::SpawnContext,
+        mobs::MobsExtension::TravelRelationships,
+        mobs::MobsExtension::BiomeSpawner,
+    ] {
+        mobs::require()?.require_extension(extension)?;
+    }
+    MEAN.get_or_init(|| {
+        crate::discovery::startup_setting(crate::release_settings::AMBER_MONOLITH_MEAN_TIME)
+    });
     saved_data::require()?;
     tags::require()?;
     effects::require()?;
@@ -148,9 +216,6 @@ pub(crate) fn tick(world: World<'_>, now: i64, pos: Pos, state: u32, incarnation
 }
 
 fn advance(world: World<'_>, now: i64, pos: Pos, state: u32, incarnation: u64) -> Option<()> {
-    if world.in_biome(pos, CAVE) != Some(true) {
-        return None;
-    }
     let snapshot = world.entity_snapshot(pos)?;
     if snapshot.state != state || snapshot.incarnation != incarnation {
         return None;
@@ -160,21 +225,30 @@ fn advance(world: World<'_>, now: i64, pos: Pos, state: u32, incarnation: u64) -
     let first = first_defeat(world);
     let defeated = first.is_some();
     let preempt = migration_active(now, first) && nbt.get(MIGRATED) != Some(&Value::Byte(1));
-    if preempt || pending(&nbt).is_none() {
+    if preempt || (wait == 0 && pending(&nbt).is_none()) {
+        let pool = Candidates::current(world, pos)?;
         wait = prepare(
             world,
             &mut nbt,
-            select(world, pos, defeated, preempt)?,
+            select(world, pos, &pool, defeated, preempt),
             preempt,
         )?;
     }
-    if wait > 0 {
-        nbt.insert(TIMER.into(), Value::Int(wait - 1));
-    } else if let Some(row) = pending(&nbt)
-        && (row.id != ATL || defeated)
-        && let Some(player) = witness(world, pos)
-        && publish(world, pos, row, integer(&nbt, COUNT), player)
-    {
+    if wait == 0 {
+        let player = witness(world, pos)?;
+        let pool = Candidates::current(world, pos)?;
+        let id = pending(&nbt)?;
+        let Some(row) = pool.rows().into_iter().find(|row| row.id == id) else {
+            // Do not spawn a removed pool entry after a live biome/data change.
+            nbt.remove(PENDING);
+            nbt.remove(COUNT);
+            let updated = fastnbt::to_bytes(&nbt).ok()?;
+            return world.compare_entity(pos, &snapshot, &updated).then_some(());
+        };
+        if (row.id == ATL && !defeated) || !publish(world, pos, &row, integer(&nbt, COUNT), player)
+        {
+            return None;
+        }
         if let Ok(effects) = effects::require() {
             effects.play_sound(
                 world,
@@ -185,12 +259,14 @@ fn advance(world: World<'_>, now: i64, pos: Pos, state: u32, incarnation: u64) -
                 1.,
             );
         }
-        prepare(world, &mut nbt, select(world, pos, defeated, false)?, false)?;
-        let next = integer(&nbt, TIMER);
-        nbt.insert(TIMER.into(), Value::Int(next - 1));
-    } else {
-        return None;
+        wait = prepare(
+            world,
+            &mut nbt,
+            select(world, pos, &pool, defeated, false),
+            false,
+        )?;
     }
+    nbt.insert(TIMER.into(), Value::Int(wait - 1));
     let updated = fastnbt::to_bytes(&nbt).ok()?;
     world.compare_entity(pos, &snapshot, &updated).then_some(())
 }
@@ -201,44 +277,66 @@ fn integer(nbt: &Nbt, key: &str) -> i32 {
     }
 }
 
-fn pending(nbt: &Nbt) -> Option<&'static Species> {
+fn pending(nbt: &Nbt) -> Option<&str> {
     let Value::String(id) = nbt.get(PENDING)? else {
         return None;
     };
-    POOL.iter().find(|row| row.id == id)
+    Some(id)
 }
 
-fn prepare(world: World<'_>, nbt: &mut Nbt, row: &Species, migration: bool) -> Option<i32> {
-    let count = row.count[0]
-        + if row.count[1] > row.count[0] {
-            world.random_int(row.count[1] - row.count[0])?
+fn prepare(
+    world: World<'_>,
+    nbt: &mut Nbt,
+    row: Option<Species<'_>>,
+    migration: bool,
+) -> Option<i32> {
+    let mean = *MEAN.get()?;
+    let count = if let Some(row) = row {
+        if row.count[1] > row.count[0] {
+            Some(row.count[0] + world.random_int(row.count[1] - row.count[0])?)
         } else {
-            0
-        };
-    let wait = MEAN / 2 + world.random_int(MEAN)?;
+            Some(row.count[0])
+        }
+    } else {
+        None
+    };
+    let wait = (mean / 2).saturating_add(world.random_int(mean)?);
     let wait = if migration {
-        (wait + 3) / 4 + 100
+        (wait.saturating_add(3) / 4).saturating_add(100)
     } else {
         wait
     };
-    nbt.insert(PENDING.into(), Value::String(row.id.into()));
-    nbt.insert(COUNT.into(), Value::Int(count));
-    nbt.insert(TIMER.into(), Value::Int(wait));
+    if let (Some(row), Some(count)) = (row, count) {
+        nbt.insert(PENDING.into(), Value::String(row.id.into()));
+        nbt.insert(COUNT.into(), Value::Int(count));
+    } else {
+        nbt.remove(PENDING);
+        nbt.remove(COUNT);
+    }
     if migration {
         nbt.insert(MIGRATED.into(), Value::Byte(1));
     }
     Some(wait)
 }
 
-fn select(world: World<'_>, pos: Pos, defeated: bool, migration: bool) -> Option<&'static Species> {
-    if migration {
-        // The 2.0.2 migration filter leaves only the Atlatitan row. Its
-        // attempts eventually fall back to their last sample, also Atlatitan.
-        return POOL.iter().find(|row| row.id == ATL);
+fn select<'a>(
+    world: World<'_>,
+    pos: Pos,
+    pool: &'a Candidates,
+    defeated: bool,
+    migration: bool,
+) -> Option<Species<'a>> {
+    let mut entries = pool.rows();
+    if migration && entries.iter().any(|row| row.id == ATL) {
+        entries.retain(|row| row.id == ATL);
     }
-    let entries = POOL.iter();
-    let total = entries.clone().map(|row| row.weight).sum();
-    let mut last = None;
+    let total = entries
+        .iter()
+        .try_fold(0_i32, |sum, row| sum.checked_add(row.weight))?;
+    if total <= 0 {
+        return None;
+    }
+    let mut last: Option<Species<'_>> = None;
     let tries = 4 + world.random_int(8)?;
     let es = entities::require().ok()?;
     let tags = tags::require().ok()?;
@@ -252,28 +350,25 @@ fn select(world: World<'_>, pos: Pos, defeated: bool, migration: bool) -> Option
     );
     for _ in 0..tries {
         if let Some(row) = last
-            && (row != ATL || defeated)
-            && !tags.contains("entity_type", "alexscaves:amber_monolith_skips", row)
+            && (row.id != ATL || defeated)
+            && !tags.contains("entity_type", "alexscaves:amber_monolith_skips", row.id)
             && !nearby.iter().any(|id| {
                 es.with_entity(world, *id, |mob| {
-                    crate::mob_catalog::logical_entity_id(mob) == row
+                    mob.flags() & ENTITY_ALIVE != 0
+                        && crate::mob_catalog::logical_entity_id(mob) == row.id
                 }) == Some(true)
             })
         {
-            return POOL.iter().find(|entry| entry.id == row);
+            return Some(row);
         }
         let mut roll = world.random_int(total)?;
-        last = entries
-            .clone()
-            .find(|row| {
-                roll -= row.weight;
-                roll < 0
-            })
-            .map(|row| row.id);
+        last = entries.iter().copied().find(|row| {
+            roll -= row.weight;
+            roll < 0
+        });
     }
-    POOL.iter().find(|row| Some(row.id) == last)
+    last
 }
-
 fn center(pos: Pos) -> [f64; 3] {
     [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5)
 }
@@ -298,7 +393,7 @@ fn witness(world: World<'_>, pos: Pos) -> Option<i32> {
     })
 }
 
-fn publish(world: World<'_>, origin: Pos, row: &Species, count: i32, witness: i32) -> bool {
+fn publish(world: World<'_>, origin: Pos, row: &Species<'_>, count: i32, witness: i32) -> bool {
     let (Ok(native), Ok(entities)) = (mobs::require(), entities::require()) else {
         return false;
     };
@@ -308,7 +403,11 @@ fn publish(world: World<'_>, origin: Pos, row: &Species, count: i32, witness: i3
             let Some(pos) = sample(world, origin, row) else {
                 continue;
             };
-            if !ground(world, pos, row) {
+            let ground = row.pool.map_or_else(
+                || ground(world, pos, row),
+                |category| native.biome_spawner_position(world, origin, pos, category, row.id),
+            );
+            if !ground {
                 continue;
             }
             let [x, _, z] = center(pos);
@@ -347,7 +446,7 @@ fn publish(world: World<'_>, origin: Pos, row: &Species, count: i32, witness: i3
     released
 }
 
-fn sample(world: World<'_>, pos: Pos, row: &Species) -> Option<Pos> {
+fn sample(world: World<'_>, pos: Pos, row: &Species<'_>) -> Option<Pos> {
     for _ in 0..20 {
         let mut candidate = Pos {
             x: pos.x + world.random_int(20)? - 10,
@@ -361,7 +460,7 @@ fn sample(world: World<'_>, pos: Pos, row: &Species) -> Option<Pos> {
             continue;
         }
         candidate.y += 1;
-        if row.id == FROG || !world.can_see_sky(candidate) {
+        if !row.cave_bound() || !world.can_see_sky(candidate) {
             return Some(candidate);
         }
     }
@@ -377,7 +476,7 @@ fn replaceable(world: World<'_>, pos: Pos) -> Option<bool> {
     )
 }
 
-fn ground(world: World<'_>, feet: Pos, row: &Species) -> bool {
+fn ground(world: World<'_>, feet: Pos, row: &Species<'_>) -> bool {
     let floor = Pos {
         y: feet.y - 1,
         ..feet

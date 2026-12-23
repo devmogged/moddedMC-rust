@@ -1,0 +1,66 @@
+# A paid Monolith placed outside the Primordial Caves uses the current active
+# biome roster. The original wait is observed before accelerating one cycle.
+seed 12345
+area 3400 178 3387 3423 194 3413
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/alexscaves-amber-monolith-short.toml alexscaves-general.toml
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+cmd forceload add 3392 3376 3439 3423
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd fillbiome 3400 175 3387 3423 190 3413 minecraft:plains
+cmd fill 3400 180 3387 3423 180 3413 minecraft:grass_block
+cmd fill 3400 181 3387 3423 192 3413 minecraft:air
+cmd gamemode spectator TestClient
+client camera {"pos":[3412.5,181,3403.5],"yaw":180,"pitch":30}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with alexscaves:amber_monolith[minecraft:custom_data={AmberPlains:1}]
+client-step 6 wait_ticks {"ticks":4}
+client hotbar_select {"slot":0}
+client look_at {"pos":[3412.5,180.99,3400.5]}
+live 12000
+client use {"phase":"hold","ticks":2}
+client use {"phase":"release"}
+client wait_ticks {"ticks":6}
+freeze
+cmd execute if biome 3412 181 3400 minecraft:plains if block 3412 181 3400 alexscaves:amber_monolith unless data entity TestClient Inventory[{id:"alexscaves:amber_monolith",components:{"minecraft:custom_data":{AmberPlains:1}}}] run say stock-relocated-monolith-paid
+expect stock-relocated-monolith-paid$
+cmd data get block 3412 181 3400 EntityType
+expect following block data: "minecraft:(?:sheep|pig|chicken|cow|horse|donkey)"$
+cmd data get block 3412 181 3400 SpawnMobsIn
+expect following block data: (?:[4-9][0-9]{2}|1[0-4][0-9]{2})$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get block 3412 181 3400 EntityType
+expect following block data: "minecraft:(?:sheep|pig|chicken|cow|horse|donkey)"$
+cmd gamemode spectator TestClient
+cmd data merge block 3412 181 3400 {SpawnMobsIn:1}
+tick 10
+cmd execute if data block 3412 181 3400 {SpawnMobsIn:0} run say spectator-held-real-roster
+expect spectator-held-real-roster$
+cmd gamemode survival TestClient
+client-step 25 assert_sound {"id":"alexscaves:amber_monolith_summon","timeout_ms":15000}
+cmd tag @e[type=minecraft:sheep,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
+cmd tag @e[type=minecraft:pig,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
+cmd tag @e[type=minecraft:chicken,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
+cmd tag @e[type=minecraft:cow,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
+cmd tag @e[type=minecraft:horse,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
+cmd tag @e[type=minecraft:donkey,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
+cmd execute if entity @e[tag=amber_java_birth] unless data block 3412 181 3400 {SpawnMobsIn:0} run say amber-emitted-real-biome-animals
+expect amber-emitted-real-biome-animals$
+client assert_no_render_errors
+client disconnect
+stop

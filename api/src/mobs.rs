@@ -2088,6 +2088,7 @@ pub enum MobsExtension {
     TravelRelationships,
     /// Native stateless falling blocks, including lazy presentation-only content.
     FallingBlockPreflight,
+    BiomeSpawner,
 }
 
 /// A native villager's remembered point of interest.
@@ -2266,6 +2267,33 @@ impl SpawnCategory {
             Self::WaterAmbient => "water_ambient",
         }
     }
+}
+
+/// An owned row inspected from the live native biome pool, without spawning.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BiomeSpawnEntry {
+    pub kind: String,
+    pub weight: i32,
+    pub minimum: i32,
+    pub maximum: i32,
+    pub dimensions: [f32; 2],
+}
+
+unsafe extern "C" fn collect_biome_spawn_entry(
+    list: *mut std::ffi::c_void,
+    entry: *const abi::BiomeSpawnEntry,
+) {
+    // SAFETY: the host invokes our callback synchronously with a valid row.
+    let (list, entry) = unsafe { (&mut *list.cast::<Vec<BiomeSpawnEntry>>(), &*entry) };
+    // SAFETY: the kind is borrowed from the host only through this callback.
+    let kind = unsafe { entry.kind.str() }.to_owned();
+    list.push(BiomeSpawnEntry {
+        kind,
+        weight: entry.weight,
+        minimum: entry.minimum,
+        maximum: entry.maximum,
+        dimensions: entry.dimensions,
+    });
 }
 
 /// A biome spawn pool entry for a mob type this mod registered.
@@ -2850,6 +2878,10 @@ impl Mobs {
                 std::mem::offset_of!(abi::MobsV1, can_spawn_falling_block),
                 "moddedmc:mobs.falling_block_preflight",
             ),
+            MobsExtension::BiomeSpawner => (
+                std::mem::offset_of!(abi::MobsV1, biome_spawner_position),
+                "moddedmc:mobs.biome_spawner",
+            ),
         };
         if self.0.size >= end + size_of::<usize>() {
             Ok(())
@@ -2882,6 +2914,57 @@ impl Mobs {
             )
         };
         (weight >= 0).then_some(weight)
+    }
+
+    /// Read authored, positive rows from an actually loaded biome. No chunks
+    /// are generated; an unavailable query is distinct from an empty table.
+    pub fn biome_spawn_entries(
+        self,
+        world: World<'_>,
+        origin: crate::Pos,
+        category: &str,
+    ) -> Option<Vec<BiomeSpawnEntry>> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobsV1, biome_spawn_entries))?;
+        let mut list = Vec::new();
+        // SAFETY: the field is checked, and the world and row sink are borrowed.
+        unsafe {
+            ((&raw const (*api).biome_spawn_entries).read())(
+                world.raw(),
+                origin,
+                s(category),
+                (&raw mut list).cast(),
+                collect_biome_spawn_entry,
+            )
+        }
+        .then_some(list)
+    }
+
+    /// Check one active biome row at a different loaded destination using its
+    /// native spawner rules, without charging its natural cap or creating a mob.
+    pub fn biome_spawner_position(
+        self,
+        world: World<'_>,
+        origin: crate::Pos,
+        destination: crate::Pos,
+        category: &str,
+        kind: &str,
+    ) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobsV1, biome_spawner_position))
+            .is_some_and(|api| {
+                // SAFETY: the table field is checked and all inputs are borrowed.
+                unsafe {
+                    ((&raw const (*api).biome_spawner_position).read())(
+                        world.raw(),
+                        origin,
+                        destination,
+                        s(category),
+                        s(kind),
+                    )
+                }
+            })
     }
 
     /// Add `spawn` to the biome spawn pools, with `rule` deciding each position. Needs
