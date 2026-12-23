@@ -29,19 +29,19 @@ await-cmd 5 following entity data: -[1-9][0-9]?s$ && data get entity diver Air
 cmd effect clear diver alexscaves:bubbled
 await-cmd 7 following entity data: 300s?$ && data get entity diver Air
 # Unaffected Survival air still depletes naturally in water and recovers on land.
+cmd fill 3587 137 3587 3590 142 3590 minecraft:stone hollow
 cmd fill 3588 137 3588 3589 141 3589 minecraft:water
 cmd tp diver 3588.5 137 3588.5
 await-cmd 7 following entity data: 2[0-9]{2}s$ && data get entity diver Air
-cmd tp diver 3590.5 137 3589.5
+cmd tp diver 3592.5 137 3589.5
 await-cmd 7 following entity data: 300s?$ && data get entity diver Air
 # From a full even 300, dry Bubbled alone would only reach even values.
-# In water, the ordinary unit combines with Bubbled's two and reaches odd air.
+# The combined wet cycle reaches an odd, negative native air count.
 cmd effect give diver alexscaves:bubbled 30
 cmd tp diver 3588.5 137 3588.5
-wait 2
-await-cmd 2 following entity data: 1[0-9][13579]s$ && data get entity diver Air
+await-cmd 10 following entity data: -(?:[13579]|1[13579])s$ && data get entity diver Air
 cmd effect clear diver alexscaves:bubbled
-cmd tp diver 3590.5 137 3589.5
+cmd tp diver 3592.5 137 3589.5
 await-cmd 6 following entity data: 300s?$ && data get entity diver Air
 cmd gamemode creative diver
 cmd effect give diver minecraft:instant_health 1 2
@@ -77,6 +77,33 @@ await-cmd 3 ^Test passed(?:\. Count: 1)?$ && execute if data entity diver active
 cmd effect clear diver alexscaves:bubbled
 cmd tick unfreeze
 await-cmd 8 following entity data: 300s?$ && data get entity diver Air
+# A physically paid enchanted staff also applies it on a live accepted bolt.
+cmd forceload add 3712 3712 3743 3743
+await-cmd 30 ^Test passed$ && execute if loaded 3720 129 3720 if loaded 3720 129 3729
+cmd fill 3714 128 3714 3740 128 3737 minecraft:stone
+cmd fill 3714 129 3714 3740 138 3737 minecraft:air
+cmd fill 3714 129 3729 3740 138 3729 minecraft:stone
+cmd summon minecraft:cow 3720.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,attributes:[{id:"minecraft:max_health",base:100d}],Health:100f,Tags:["paid_bolt"]}
+cmd tp diver 3720.5 129 3720.5 0 0
+await 10 \[bot\] teleported to .*3720\.5.*3720\.5
+cmd item replace entity diver hotbar.0 with alexscaves:sea_staff[minecraft:enchantments={"alexscaves:enveloping_bubble":1,"alexscaves:soak_seeking":3},minecraft:custom_data={Marker:202}]
+bot hotbar 0
+bot look 0 0
+bot use-item main
+await-cmd 6 following entity data: 1$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+wait 1
+bot use-item main
+wait 1
+bot use-item main
+wait 1
+bot use-item main
+wait 1
+bot use-item main
+wait 1
+bot use-item main
+await-cmd 8 following entity data: 6$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:damage"
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=paid_bolt,limit=1] active_effects[{id:"alexscaves:bubbled"}]
+await-cmd 5 following entity data: 202$ && data get entity diver Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

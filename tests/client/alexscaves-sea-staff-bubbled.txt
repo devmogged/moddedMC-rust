@@ -43,7 +43,10 @@ cmd summon minecraft:cow 3720.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequire
 cmd summon minecraft:cow 3728.5 129 3727.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["dry_control"]}
 cmd tp TestClient 3720.5 129 3720.5 0 0
 client wait_position {"pos":[3720.5,129,3720.5],"tolerance":0.3}
-client-step 5 hotbar_select {"slot":6}
+client-step 7 hotbar_select {"slot":6}
+client-step 6 wait_ticks {"ticks":4}
+cmd data get entity TestClient SelectedItemSlot
+expect following entity data: 6$
 client look_at {"pos":[3720.5,130.62,3728.95]}
 client-step 4 use {"ticks":1}
 tick 18
