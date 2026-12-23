@@ -116,9 +116,16 @@ bot inventory-click 0 left
 bot expect inventory-within 10 cursor minecraft:honeycomb_block 3
 await 12 expect inventory ok cursor honeycomb_block 3
 bot inventory-click 86 left
+bot expect inventory-within 10 slot 86 minecraft:honeycomb_block 3
+await 12 expect inventory ok slot 86 honeycomb_block 3
 bot expect inventory-within 10 slot 3 minecraft:gold_ingot 7
 await 12 expect inventory ok slot 3 gold_ingot 7
-bot inventory-click 3 swap-6
+bot inventory-click 3 left
+bot expect inventory-within 10 cursor minecraft:gold_ingot 7
+await 12 expect inventory ok cursor gold_ingot 7
+bot inventory-click 87 left
+bot expect inventory-within 10 slot 87 minecraft:gold_ingot 7
+await 12 expect inventory ok slot 87 gold_ingot 7
 await-cmd 12 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:3}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PaidCombo:953}}}] unless data entity Hauler Inventory[{id:"minecraft:honeycomb"}] unless data block 1032 100 1028 Items[0]
 reject-log (?i)panicked|failed to commit|\[bot\] error:
 bot quit

@@ -479,7 +479,7 @@ fn transfer(
         transfer.storage_slot,
         |inventory| {
             if let Some(bank) = container.shared_bank() {
-                if !container.ticks_hopper_upgrade() {
+                if transfer.voided || !container.ticks_hopper_upgrade() {
                     return false;
                 }
                 let movement = crate::linked_storage::NativeMove {
@@ -503,6 +503,19 @@ fn transfer(
                 };
             }
             container.commit_with(inventory, |participants| match &target {
+                Endpoint::Block(block) if transfer.voided => {
+                    containers::require_guarded_item_debit().is_ok_and(|debit| {
+                        debit.compare(
+                            block,
+                            transfer.native_slot,
+                            state[0],
+                            &transfer.expected,
+                            &transfer.moved,
+                            false,
+                            participants,
+                        )
+                    })
+                }
                 Endpoint::Block(block) => api.transfer.compare(
                     block,
                     transfer.native_slot,
@@ -512,13 +525,16 @@ fn transfer(
                     push,
                     participants,
                 ),
-                Endpoint::Vehicle(vehicle) => vehicle.compare(
-                    transfer.native_slot,
-                    &transfer.expected,
-                    &transfer.moved,
-                    push,
-                    participants,
-                ),
+                Endpoint::Vehicle(vehicle) => {
+                    !transfer.voided
+                        && vehicle.compare(
+                            transfer.native_slot,
+                            &transfer.expected,
+                            &transfer.moved,
+                            push,
+                            participants,
+                        )
+                }
             })
         },
     ) == Some(true)
@@ -576,6 +592,7 @@ struct Transfer {
     expected: Vec<u8>,
     moved: Vec<u8>,
     inventory: Inventory,
+    voided: bool,
 }
 
 /// Native vehicle quotes and payment both require the exact stack encoding;
@@ -673,6 +690,7 @@ fn plan_push(
                     expected: target.stack(slot).unwrap_or_default(),
                     moved,
                     inventory: shadow,
+                    voided: false,
                 });
             }
         }
@@ -744,6 +762,7 @@ fn plan_pull(
                 expected,
                 moved: limited::remainder(&offered, moved as i32)?,
                 inventory: shadow,
+                voided: quote.stored.is_none(),
             });
         }
         if compressed {
@@ -761,6 +780,7 @@ fn plan_pull(
                     expected,
                     moved: limited::remainder(&offered, count as i32)?,
                     inventory: shadow,
+                    voided: false,
                 });
             }
         }
@@ -768,18 +788,20 @@ fn plan_pull(
         for count in (1..=limit).rev() {
             let moved = limited::remainder(&offered, count as i32)?;
             let mut shadow = inventory.clone();
-            let storage_slot = if compressed {
+            let insertion = if compressed {
                 compression::insert_ordinary(&mut shadow, &moved, max)
+                    .map(crate::voiding::Insertion::Stored)
             } else {
-                crate::voiding::insert(&mut shadow, storage, &moved, max).map(|edit| edit.slot())
+                crate::voiding::insert(&mut shadow, storage, &moved, max)
             };
-            if let Some(storage_slot) = storage_slot {
+            if let Some(insertion) = insertion {
                 return Some(Transfer {
                     native_slot: slot,
-                    storage_slot,
+                    storage_slot: insertion.slot(),
                     expected,
                     moved,
                     inventory: shadow,
+                    voided: matches!(insertion, crate::voiding::Insertion::Voided),
                 });
             }
         }
