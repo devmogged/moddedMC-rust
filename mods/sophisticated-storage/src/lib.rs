@@ -750,10 +750,18 @@ fn open_view(
         {
             actions.allow(player, menu, view.menu_id(), mask);
         }
-        return opened
+        let ready = opened
             && (mask == 0
                 || inventory_menu::require_result_actions()
                     .is_ok_and(|actions| actions.allow(player, menu, view.menu_id(), mask)));
+        if ready
+            && mask != 0
+            && container.shared_bank().is_some()
+            && let Ok(debit) = moddedmc_api::multi_entity_cas::require_menu_cursor_debit()
+        {
+            debit.allow(player, menu, view.menu_id(), mask);
+        }
+        return ready;
     }
     if opened
         && let Some(slot) = page.filter_slot()

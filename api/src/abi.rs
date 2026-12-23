@@ -8605,7 +8605,39 @@ pub struct MultiEntityCasV11 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const MenuHotbarArchiveDebit) -> bool,
 }
 
+/// One ordinary primary-button cursor debit at an opted-in managed control.
+#[repr(C)]
+pub struct MenuCursorArchiveDebit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub ticket: u64,
+    pub cursor: StackCompare,
+    pub selected: u8,
+    pub selected_stack: Str,
+    pub guards: *const OutputCellGuard,
+    pub guard_count: usize,
+    pub archive: GuardedArchiveWitness,
+}
+
+/// Append the native cursor route while preserving the SWAP and legacy prefixes.
+#[repr(C)]
+pub struct MultiEntityCasV12 {
+    pub base: MultiEntityCasV11,
+    pub allow_menu_cursor_debit: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub action_cursor_debit_ticket: unsafe extern "C" fn(*const InventoryMenuAction) -> u64,
+    pub compare_menu_cursor_debit:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCursorArchiveDebit) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV12, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV12, allow_menu_cursor_debit)
+            == size_of::<MultiEntityCasV11>()
+    );
+    assert!(
+        size_of::<MultiEntityCasV12>() == size_of::<MultiEntityCasV11>() + 3 * size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(MultiEntityCasV11, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV11, action_hotbar_debit_ticket)

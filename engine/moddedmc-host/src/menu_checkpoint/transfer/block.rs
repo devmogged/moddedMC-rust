@@ -390,11 +390,23 @@ pub static MULTI_ENTITY_CAS_V9: abi::MultiEntityCasV9 =
 pub static MULTI_ENTITY_CAS_V10: abi::MultiEntityCasV10 =
     multi_entity_cas_v10(size_of::<abi::MultiEntityCasV10>());
 
-pub static MULTI_ENTITY_CAS_V11: abi::MultiEntityCasV11 = abi::MultiEntityCasV11 {
-    base: multi_entity_cas_v10(size_of::<abi::MultiEntityCasV11>()),
-    action_hotbar_debit_ticket: crate::inventory_menu::action_hotbar_debit_ticket,
-    compare_menu_hotbar_debit: crate::player_transactions::menu_cells::compare_menu_hotbar_debit,
+pub static MULTI_ENTITY_CAS_V11: abi::MultiEntityCasV11 =
+    multi_entity_cas_v11(size_of::<abi::MultiEntityCasV11>());
+pub static MULTI_ENTITY_CAS_V12: abi::MultiEntityCasV12 = abi::MultiEntityCasV12 {
+    base: multi_entity_cas_v11(size_of::<abi::MultiEntityCasV12>()),
+    allow_menu_cursor_debit: crate::inventory_menu::allow_menu_cursor_debit,
+    action_cursor_debit_ticket: crate::inventory_menu::action_cursor_debit_ticket,
+    compare_menu_cursor_debit: crate::player_transactions::menu_cells::compare_menu_cursor_debit,
 };
+
+const fn multi_entity_cas_v11(size: usize) -> abi::MultiEntityCasV11 {
+    abi::MultiEntityCasV11 {
+        base: multi_entity_cas_v10(size),
+        action_hotbar_debit_ticket: crate::inventory_menu::action_hotbar_debit_ticket,
+        compare_menu_hotbar_debit:
+            crate::player_transactions::menu_cells::compare_menu_hotbar_debit,
+    }
+}
 
 const fn multi_entity_cas_v10(size: usize) -> abi::MultiEntityCasV10 {
     abi::MultiEntityCasV10 {
@@ -1536,7 +1548,7 @@ pub fn settle_menu_result(
 }
 
 /// Commit a physical menu debit with an owned archive as a read witness only.
-pub fn settle_menu_hotbar_debit(
+pub fn settle_menu_archive_debit(
     world: &World,
     cells: &[ContentEntitySettlement],
     archive: &crate::saved_data::ArchiveWitness<'_>,
@@ -1549,7 +1561,7 @@ pub fn settle_menu_hotbar_debit(
         cells,
         [],
         Some((player, checkpoint)),
-        Settlement::MenuHotbarDebit(archive),
+        Settlement::MenuArchiveDebit(archive),
         publish,
     )
 }
@@ -2714,7 +2726,7 @@ enum Settlement<'a> {
     BreakOutput,
     PlayerBreak(MiningHand<'a>),
     MenuResult,
-    MenuHotbarDebit(&'a crate::saved_data::ArchiveWitness<'a>),
+    MenuArchiveDebit(&'a crate::saved_data::ArchiveWitness<'a>),
     CatalogueOverflow,
     ArchiveBucket {
         water_fill: bool,
@@ -3028,7 +3040,7 @@ fn settle_cells(
                 fluid,
                 mounted,
             };
-            let outcome = if let Settlement::MenuHotbarDebit(witness) = mode {
+            let outcome = if let Settlement::MenuArchiveDebit(witness) = mode {
                 saved_data::commit_archive_witness_transfer(&path, &transfer, &mut storage, witness)
             } else if matches!(
                 mode,

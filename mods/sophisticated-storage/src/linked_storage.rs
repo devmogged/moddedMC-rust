@@ -41,10 +41,16 @@ pub(crate) use fluid::{
     split_secondary_column, tier_tank, use_tank, valid_column_shells as valid_fluid_column_shells,
 };
 
-pub(crate) struct MenuHotbarOffer<'a> {
-    pub ticket: moddedmc_api::inventory_menu::HotbarDebitTicket,
-    pub payer: SlotEdit<'a>,
-    pub selected_stack: &'a [u8],
+pub(crate) enum MenuDebitOffer<'a> {
+    Hotbar {
+        ticket: moddedmc_api::inventory_menu::HotbarDebitTicket,
+        payer: SlotEdit<'a>,
+        selected_stack: &'a [u8],
+    },
+    Cursor {
+        ticket: moddedmc_api::inventory_menu::CursorDebitTicket,
+        selected_stack: &'a [u8],
+    },
 }
 
 enum BankSettlement<'a> {
@@ -1122,7 +1128,7 @@ impl SharedBank {
         container: &Container,
         inventory: Inventory,
         edit: multi_entity_cas::MenuEdit<'_>,
-        debit: Option<MenuHotbarOffer<'_>>,
+        debit: Option<MenuDebitOffer<'_>>,
     ) -> Option<bool> {
         self.commit_using_or(world, container.position, inventory, |settlement| {
             let cells = container.unchanged_participants();
@@ -1138,26 +1144,42 @@ impl SharedBank {
                         },
                     ))
                 }
-                BankSettlement::Unchanged(archive) => {
-                    let (Some(debit), Ok(api)) =
-                        (debit, multi_entity_cas::require_menu_hotbar_debit())
-                    else {
-                        return Some(false);
-                    };
-                    Some(api.compare(
+                BankSettlement::Unchanged(archive) => Some(match debit {
+                    Some(MenuDebitOffer::Hotbar {
+                        ticket,
+                        payer,
+                        selected_stack,
+                    }) => multi_entity_cas::require_menu_hotbar_debit().ok()?.compare(
                         world,
                         actor,
                         multi_entity_cas::MenuHotbarDebitRequest {
                             menu: edit.menu,
-                            ticket: debit.ticket,
-                            payer: debit.payer,
+                            ticket,
+                            payer,
                             selected: edit.selected,
-                            selected_stack: debit.selected_stack,
+                            selected_stack,
                             members: &cells,
                             archive,
                         },
-                    ))
-                }
+                    ),
+                    Some(MenuDebitOffer::Cursor {
+                        ticket,
+                        selected_stack,
+                    }) => multi_entity_cas::require_menu_cursor_debit().ok()?.compare(
+                        world,
+                        actor,
+                        multi_entity_cas::MenuCursorDebitRequest {
+                            menu: edit.menu,
+                            ticket,
+                            cursor: edit.cursor,
+                            selected: edit.selected,
+                            selected_stack,
+                            members: &cells,
+                            archive,
+                        },
+                    ),
+                    None => false,
+                }),
             }
         })
     }
