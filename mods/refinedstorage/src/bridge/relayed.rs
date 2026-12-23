@@ -134,6 +134,10 @@ fn root(api: Runtime, world: World<'_>, transmitter: Pos) -> Option<(Network, Po
     let &[storage] = topology.storage_blocks.as_slice() else {
         return None;
     };
+    let bank = crate::storage_block_tier(api, world, storage)?;
+    if bank.fluid() || bank.unlimited() {
+        return None;
+    }
     let controller = world.entity_snapshot(topology.controller)?;
     let (definition, _) = crate::blocks::kind(api.content, controller.state)?;
     (definition.base() == "refinedstorage:controller"
