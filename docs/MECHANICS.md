@@ -863,7 +863,9 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Mob pathfinding classifies a placed Create Seat as a rail.
   The [native Survival corridor](../tests/scenarios/create-seat-ground-path.txt) uses a real rail as a control and proves the same chaser will not cross a paid Seat before or after a cold boot, even with hostile boarding disabled. Digging the paid Seat lets it reach the player without treating the Seat as a cart track.
 - [ ] A stationary Seat removes its empty carrier on the next tick, or removes it if the supporting Seat is no longer present.
+  The [native Survival case](../tests/scenarios/create-seat-lifetime.txt) pays for and boards a Seat twice. Sneaking removes the spent carrier without removing the Seat, unused Seat item or unrelated Item Display. A real break after reloading dismounts only the supported Cat. The same route carries a paid Seat through a Bearing's quarter-turn with the original Cat; the [cold train service](../tests/scenarios/create-train-leashed-conductor.txt) still finishes and returns one itinerary with its original conductor.
 - [ ] Create uses released rider heights for seated Cats, Parrots, Wolves, Skeletons, Frogs, Spiders and Packages, on placed and mounted seats.
+  The [native two-boot run](../tests/scenarios/create-seat-lifetime.txt) measures the actual Cat and Wolf feet at the stationary Seat origin plus their released offsets. The Cat regains its fixed height on the moved Seat after a horizontal bearing settles. Tilted moving origins and the logical Package carrier are not qualified.
 - [ ] On a placed Seat, turning the passenger updates their head yaw to their actual facing.
 - [ ] Dismounting a placed Create Seat adds half a block upward to the released vanilla dismount location.
 - [x] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
