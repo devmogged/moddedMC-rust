@@ -123,6 +123,7 @@ struct Drive {
     down: u8,
     floodlight_cooldown: u8,
     floodlight_input: Option<i32>,
+    ink_blackout: bool,
     motion: [f64; 3],
 }
 
@@ -638,16 +639,25 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             .unwrap_or(false),
         Phase::Used => true,
         Phase::Tick => {
-            let light = DRIVING
-                .lock()
-                .unwrap()
-                .get_mut(&actor.uuid)
-                .and_then(|drive| drive.floodlight_input.take())
-                .is_some_and(|rider| actor.entity.seat_occupant(HELM) == Some(rider));
+            let (light, blocked_by_ink) =
+                DRIVING
+                    .lock()
+                    .unwrap()
+                    .get_mut(&actor.uuid)
+                    .map_or((false, false), |drive| {
+                        let light = drive
+                            .floodlight_input
+                            .take()
+                            .is_some_and(|rider| actor.entity.seat_occupant(HELM) == Some(rider));
+                        (light, std::mem::take(&mut drive.ink_blackout))
+                    });
             if light {
                 hull.lights = !hull.lights;
             }
-            if (hull.age(actor.entity) || light)
+            if blocked_by_ink {
+                hull.lights = false;
+            }
+            if (hull.age(actor.entity) || light || blocked_by_ink)
                 && !serde_json::to_vec(&hull).is_ok_and(|data| actor.set_data(&data))
             {
                 return false;
@@ -812,6 +822,23 @@ pub(crate) fn is_helm_rider(world: World<'_>, rider: Entity<'_>) -> bool {
 
 pub(crate) fn rider_lights(world: World<'_>, rider: Entity<'_>) -> bool {
     ridden_hull(world, rider).is_some_and(|hull| hull.lights)
+}
+
+/// A real projectile hit belongs to this hull. Its tick settles the
+/// blackout against the current payload, so it cannot replace a paid repair.
+pub(crate) fn ink_blackout(hull: Entity<'_>) -> Option<i32> {
+    let api = API.get()?;
+    if hull.registry_id() != ID || Hull::read(&api.actors.data(hull)?).is_none() {
+        return None;
+    }
+    let uuid = api.mobs.uuid(hull)?;
+    DRIVING
+        .lock()
+        .unwrap()
+        .entry(uuid)
+        .or_default()
+        .ink_blackout = true;
+    hull.seat_occupant(HELM)
 }
 
 fn ridden_hull(world: World<'_>, rider: Entity<'_>) -> Option<Hull> {
