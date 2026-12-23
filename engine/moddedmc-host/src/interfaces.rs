@@ -467,6 +467,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::NATIVE_SPLASH).cast()
         }
+        (abi::PROJECTILE_WORLD, 5) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::projectile_world::PROJECTILE_CELLS).cast()
+        }
         (abi::ACTOR_PROJECTILE_CONTACT, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::projectile_world::ACTOR_CONTACT).cast()

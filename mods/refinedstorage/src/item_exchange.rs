@@ -397,6 +397,54 @@ impl<'w> ExternalSlots<'w> {
         }
     }
 
+    /// Credit the exact retained prefix of a harvest or loose item. A pure
+    /// owner's acceptance alone does not prove retention: require its observable
+    /// saved slot credit or the existing exact inverse before paying the offer.
+    pub fn retained_return(
+        &self,
+        api: Runtime,
+        item: &Stack,
+        amount: u32,
+    ) -> Option<(u32, EntitySnapshot, Vec<u8>)> {
+        let before = self.world.entity_snapshot(self.endpoint.pos)?;
+        let one = native_stack(item, 1)?;
+        let max = api.stacks.info(&one)?.max_count;
+        if amount == 0 || max == 0 || !self.container.insert_stacked(&one, true)?.is_empty() {
+            return None;
+        }
+        let plans = containers::require_item_plans().ok()?;
+        let mut staged = before.clone();
+        let mut remaining = amount;
+        for _ in 0..self.size {
+            let initial = inventory_image(&staged.nbt)?;
+            let Some((moved, next)) =
+                containers::OfferAdmission::Prefix.plan(remaining.min(max), |count| {
+                    let after =
+                        plans.insert(&self.container, &staged, &native_stack(item, count)?)?;
+                    let result = inventory_image(&after)?;
+                    if inventory_count(&result, item)
+                        .zip(inventory_count(&initial, item))
+                        .and_then(|(after, before)| after.checked_sub(before))
+                        == Some(u64::from(count))
+                    {
+                        return Some(after);
+                    }
+                    // Opaque owners may use another saved schema. Their existing
+                    // exact reverse quote can still prove a non-void credit.
+                    self.propose_items(&staged, item, count, true)
+                })
+            else {
+                break;
+            };
+            staged.nbt = next;
+            remaining -= moved;
+            if remaining == 0 {
+                break;
+            }
+        }
+        (remaining < amount).then_some((amount - remaining, before, staged.nbt))
+    }
+
     /// Fabric's StoragePatternProviderExternalPatternSink issues one transaction
     /// for the whole recipe input vector. Each registered owner's pure proposal
     /// sees the previous proposal, never a half-committed machine.
@@ -562,6 +610,33 @@ fn inventory_image(raw: &[u8]) -> Option<crate::settings::Compound> {
         image.remove("Items");
     }
     Some(image)
+}
+
+/// An owner with ordinary saved slots can prove retention even when its
+/// output side refuses to take the inserted stack. Ignore slot addresses,
+/// but never treat another item or component patch as the paid variant.
+fn inventory_count(image: &crate::settings::Compound, sample: &Stack) -> Option<u64> {
+    let Some(items) = image.get("Items") else {
+        return Some(0);
+    };
+    let fastnbt::Value::List(items) = items else {
+        return None;
+    };
+    let mut count = 0u64;
+    for raw in items {
+        let fastnbt::Value::Compound(raw) = raw else {
+            return None;
+        };
+        let mut fields = raw.clone();
+        if !matches!(fields.remove("Slot"), Some(fastnbt::Value::Byte(_))) {
+            return None;
+        }
+        let item = Stack::parse(&fastnbt::to_bytes(&fields).ok()?)?;
+        if item.same_item(sample) {
+            count = count.checked_add(u64::from(item.count))?;
+        }
+    }
+    Some(count)
 }
 
 /// Visit the same ordered providers for a catalogue gesture and a Grid refill.

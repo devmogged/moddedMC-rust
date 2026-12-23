@@ -172,6 +172,7 @@ const WATER: &str = "minecraft:water";
 fn projectile_impact(event: moddedmc_api::mobs::ProjectileImpact<'_>) -> bool {
     tesla_bulb::projectile_hit(&event);
     frostmint::projectile_hit(&event);
+    nuclear_bomb::projectile_hit(&event);
     false
 }
 
