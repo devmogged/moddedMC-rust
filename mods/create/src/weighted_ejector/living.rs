@@ -19,8 +19,14 @@ use moddedmc_api::{
 
 use super::{Lid, Target};
 
-type Landings = HashMap<Pos, u64>;
+type Landings = HashMap<Pos, Landing>;
 static LANDINGS: LazyLock<Mutex<HashMap<usize, Landings>>> = LazyLock::new(Mutex::default);
+
+#[derive(Clone, Copy)]
+pub(super) struct Landing {
+    incarnation: u64,
+    centering: Option<(i32, u8)>,
+}
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     block_physics::require()?.require_land()?;
@@ -63,30 +69,55 @@ pub(crate) fn on_landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'
     // The midpoint adjustment belongs only to the released saved H=0 route.
     // A normal aimed pad launches outright and centers in the deferred launch.
     if saved.target.horizontal == 0 && view.on_ground {
-        let centre = [
-            f64::from(pos.x) + 0.5,
-            f64::from(pos.y) + 0.9375,
-            f64::from(pos.z) + 0.5,
-        ];
-        let delta: [f64; 3] = std::array::from_fn(|i| centre[i] - view.position[i]);
         entity.change(&EntityChange {
             mask: SET_MOTION | SET_ON_GROUND,
             motion: [0.0, -0.125, 0.0],
             ..EntityChange::default()
         });
-        if delta.iter().map(|d| d * d).sum::<f64>() > 0.25_f64.powi(2) {
-            entity.set_position(std::array::from_fn(|i| view.position[i] + 0.5 * delta[i]));
+        if let Some(midpoint) = midpoint(pos, view.position) {
+            entity.set_position(midpoint);
+            // Pumpkin's first fall callback resets fall distance. The next
+            // downward movement may be blocked without another fall callback,
+            // so revisit the still-live contact on the machine tick instead.
+            queue_landing(world, pos, snapshot.incarnation, Some((entity.id(), 2)));
             return;
         }
     }
+    queue_landing(world, pos, snapshot.incarnation, None);
+}
+
+fn midpoint(pos: Pos, from: [f64; 3]) -> Option<[f64; 3]> {
+    let centre = [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.9375,
+        f64::from(pos.z) + 0.5,
+    ];
+    let dist = centre.into_iter().zip(from).map(|(a, b)| (a - b).powi(2));
+    (dist.sum::<f64>() > 0.25_f64.powi(2))
+        .then(|| std::array::from_fn(|i| (centre[i] + from[i]) * 0.5))
+}
+
+fn queue_landing(world: World<'_>, pos: Pos, incarnation: u64, centering: Option<(i32, u8)>) {
     // The movement callback may re-enter while a Create world tick holds
-    // its machine state. Only queue this cell's current native incarnation.
+    // its machine state. A ready landing supersedes another occupant's nudge.
     LANDINGS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .entry(world.id())
         .or_default()
-        .insert(pos, snapshot.incarnation);
+        .entry(pos)
+        .and_modify(|existing| {
+            if existing.incarnation != incarnation || centering.is_none() {
+                *existing = Landing {
+                    incarnation,
+                    centering,
+                };
+            }
+        })
+        .or_insert(Landing {
+            incarnation,
+            centering,
+        });
 }
 
 pub(super) fn take_landings(world: World<'_>) -> Landings {
@@ -95,6 +126,45 @@ pub(super) fn take_landings(world: World<'_>) -> Landings {
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&world.id())
         .unwrap_or_default()
+}
+
+impl Landing {
+    pub(super) fn ready(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        incarnation: u64,
+        target: Target,
+    ) -> bool {
+        if self.incarnation != incarnation {
+            return false;
+        }
+        let Some((id, attempts)) = self.centering else {
+            return true;
+        };
+        crate::ENTITIES.get().is_some_and(|entities| {
+            entities.with_entity(world, id, |entity| {
+                let Some(view) = actor_view(entity) else {
+                    return false;
+                };
+                if entity.flags() & ENTITY_SNEAKING != 0
+                    || view.position.map(|part| part.floor() as i32) != [pos.x, pos.y, pos.z]
+                {
+                    return false;
+                }
+                if target.horizontal == 0
+                    && let Some(midpoint) = midpoint(pos, view.position)
+                {
+                    if attempts != 0 {
+                        entity.set_position(midpoint);
+                        queue_landing(world, pos, incarnation, Some((id, attempts - 1)));
+                    }
+                    return false;
+                }
+                true
+            }) == Some(true)
+        })
+    }
 }
 
 pub(super) fn occupants(world: World<'_>, pos: Pos) -> Vec<i32> {

@@ -13,10 +13,13 @@ cmd setblock 0 101 9 create:creative_motor[facing=south]
 cmd setblock 0 101 10 create:weighted_ejector[facing=east]
 cmd setblock 0 101 19 create:creative_motor[facing=south]
 cmd setblock 0 101 20 create:weighted_ejector[facing=east]
+cmd setblock 0 101 24 create:creative_motor[facing=south]
+cmd setblock 0 101 25 create:weighted_ejector[facing=east]
 tick 18
 cmd data merge block 0 101 0 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
 cmd data merge block 0 101 10 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
 cmd data merge block 0 101 20 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
+cmd data merge block 0 101 25 {WeightedEjector:{Target:{horizontal:0,vertical:8,facing:5b}}}
 cmd setworldspawn 4 101 6
 live 120000
 client join {"timeout_ms":120000}
@@ -82,5 +85,13 @@ client-step 24 wait_ticks {"ticks":24}
 cmd execute if entity @a[name=TestClient,x=4,y=101,z=-1,dx=18,dy=13,dz=2]
 expect ^Test passed\. Count: 1$
 client-step 4 key_press {"mapping":"key.sneak","phase":"release"}
+
+# A restored vertical launcher centers the off-axis landing before it fires.
+cmd tp TestClient 0.5 104.4 25.12 25 15
+client-step 22 wait_ticks {"ticks":22}
+cmd execute if entity @a[name=TestClient,x=0,y=106,z=25,dx=1,dy=10,dz=1]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Pos[2]
+expect entity data: 25\.5(0+)?d$
 client assert_no_render_errors
 stop

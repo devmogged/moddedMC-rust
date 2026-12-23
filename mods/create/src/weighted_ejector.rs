@@ -700,7 +700,11 @@ pub(crate) fn tick(
             continue;
         };
         let powered = world.has_neighbor_signal(pos);
-        let landed = !powered && contacts.get(&pos) == Some(&before.incarnation);
+        let landed = !powered
+            && next.state == Lid::Charged
+            && contacts
+                .get(&pos)
+                .is_some_and(|land| land.ready(world, pos, before.incarnation, next.target));
         if !landed
             && next.powered == powered
             && next.state == Lid::Charged
