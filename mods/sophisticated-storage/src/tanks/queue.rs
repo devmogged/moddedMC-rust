@@ -324,9 +324,20 @@ fn plan(item: &Compound, lane: usize, contents: Contents<'_>) -> Option<Transfer
         contents.item_fluid()?
     };
     let components = component_image(&fluid)?;
-    fluid_world::require_registry()
-        .ok()?
-        .registry_id(&fluid.id)?;
+    // An item provider can own logical fluids that have no placeable world
+    // state. Only that same namespace may introduce an unregistered typed
+    // resource; a withdrawal must pay the exact saved variant back to a
+    // provider that actually accepts it. Ordinary buckets still use the
+    // world registry, never a fabricated placeable fluid.
+    let world_fluid = fluid_world::require_registry()
+        .is_ok_and(|registry| registry.registry_id(&fluid.id).is_some());
+    let owned_typed = !components.is_empty()
+        && (lane == 1
+            || id.split_once(':').map(|(namespace, _)| namespace)
+                == fluid.id.split_once(':').map(|(namespace, _)| namespace));
+    if !valid_fluid(&fluid.id) || !(world_fluid || owned_typed) {
+        return None;
+    }
     let (moved, replacement) = provider.plan(&raw, &fluid, limit, lane == 1)?;
     let result = decode_stack(&replacement)?;
     if moved == 0 || moved > limit || count(&result)? != 1 {
