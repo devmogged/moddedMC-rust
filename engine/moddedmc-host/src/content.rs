@@ -14768,6 +14768,7 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     set_player_look: crate::entities::set_player_look,
     try_start_player_glide: crate::entities::try_start_player_glide,
     incoming_hit_region: crate::mob_ai::incoming_hit_region,
+    rider_geometry: crate::entities::rider_geometry,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {

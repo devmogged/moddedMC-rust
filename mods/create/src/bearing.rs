@@ -351,6 +351,17 @@ impl MechanicalBearing {
             contraption: Some(contraption),
             clockwork,
         };
+        if let Some(contraption) = &mut saved.contraption {
+            contraption.blocks.capture_seats(world, origin);
+        }
+        if let Some(minute) = saved
+            .clockwork
+            .as_mut()
+            .and_then(|clock| clock.minute_hand.as_mut())
+            && let Some(anchor) = minute.anchor()
+        {
+            minute.blocks.capture_seats(world, anchor);
+        }
         if !fastnbt::to_bytes(&saved).is_ok_and(|bytes| bytes.len() <= MAX_ASSEMBLY_DATA_BYTES)
             || world.write(&remove) != remove.len()
         {

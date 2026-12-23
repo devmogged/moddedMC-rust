@@ -11,7 +11,7 @@ use moddedmc_api::{
     mobs::{self, MonsterCategory},
 };
 
-use crate::{CONTENT, ENTITIES, StateIds, TAGS};
+use crate::{CONTENT, ENTITIES, StateIds, TAGS, collider::Frame};
 
 const KEY: &str = "create:seat";
 const TRAIN_KEY: &str = "create:train_seat";
@@ -111,6 +111,8 @@ struct FixedSeat {
     rider_bias: f64,
     #[serde(default)]
     allow_actor_pickup: bool,
+    #[serde(default)]
+    dismount_lift: f64,
 }
 
 fn fixed_rider_bias(rider: Entity<'_>) -> f64 {
@@ -146,6 +148,10 @@ fn set_fixed(entity: Entity<'_>, base: [f64; 3], bias: f64) -> bool {
         support_tag: "create:seats".into(),
         rider_bias: bias,
         allow_actor_pickup: true,
+        // The released SeatEntity centers its 0.35-tall box on the block
+        // and adds half a block to its top. Our zero-sized carrier instead
+        // sits at the visible riding height, so compensate for that shift.
+        dismount_lift: 0.5 + f64::from(0.35_f32 / 2.0) - RIDING_HEIGHT - bias,
     };
     if !fastnbt::to_bytes(&rule).is_ok_and(|tag| entity.set_data(STATIONARY_KEY, &tag)) {
         return false;
@@ -178,7 +184,12 @@ fn current_rider_bias(world: World<'_>, seat: Entity<'_>) -> f64 {
         .unwrap_or(0.0)
 }
 
-pub(crate) fn mark_train_carrier(world: World<'_>, entity: Entity<'_>, active: bool) -> bool {
+pub(crate) fn mark_train_carrier(
+    world: World<'_>,
+    entity: Entity<'_>,
+    active: bool,
+    restored_at: Option<[f64; 3]>,
+) -> bool {
     if entity.type_id() != "item_display" || entity.data(KEY).is_none() {
         return false;
     }
@@ -196,7 +207,11 @@ pub(crate) fn mark_train_carrier(world: World<'_>, entity: Entity<'_>, active: b
     let set = if active {
         set_moving(entity, base)
     } else {
-        set_fixed(entity, base, current_rider_bias(world, entity))
+        set_fixed(
+            entity,
+            restored_at.unwrap_or(base),
+            current_rider_bias(world, entity),
+        )
     };
     if !set {
         entity.set_data(TRAIN_KEY, before.as_deref().unwrap_or_default());
@@ -384,35 +399,109 @@ pub fn carrier_at(world: World<'_>, position: [f64; 3], range: f64) -> Option<i3
         })
 }
 
-pub fn move_carrier(world: World<'_>, before: [f64; 3], after: [f64; 3]) {
-    if before != after
-        && let Some(id) = carrier_at(world, before, 0.1)
-        && let Some(entities) = ENTITIES.get()
-    {
-        entities.with_entity(world, id, |entity| {
-            entity.set_position(fixed_position(after, carrier_bias(entity)));
+/// Identifies a real passenger carrier independently of its projected feet position.
+#[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize)]
+pub(crate) struct MountedSeat {
+    pub(crate) local: [i32; 3],
+    pub(crate) carrier: [i8; 16],
+}
+
+impl MountedSeat {
+    pub(crate) fn carrier_id(self, world: World<'_>) -> Option<i32> {
+        mobs::require()
+            .ok()?
+            .by_uuid(world, &self.carrier.map(i8::cast_unsigned))
+    }
+
+    pub(crate) fn cell(self) -> Pos {
+        let [x, y, z] = self.local;
+        Pos { x, y, z }
+    }
+}
+
+/// Project the released passenger foot point, then invert the native carrier's
+/// attachment. Both the server and a stock client consume the same raw carrier.
+pub(crate) fn moving_position(
+    world: World<'_>,
+    carrier: i32,
+    seat: Entity<'_>,
+    local: Pos,
+    frame: Frame,
+) -> [f64; 3] {
+    let geometry = (|| {
+        let rider = *mobs::require().ok()?.passengers(seat).first()?;
+        ENTITIES.get()?.with_entity(world, rider, |rider| {
+            Some((rider.rider_geometry(carrier)?, fixed_rider_bias(rider)))
+        })?
+    })();
+    let Some((rider, bias)) = geometry else {
+        return frame.to_world(position(local));
+    };
+    let mut local_feet = position(local);
+    let feet_height = rider.height + 0.125 - bias;
+    local_feet[1] += feet_height - rider.attachment[1] - RIDING_HEIGHT;
+    let mut feet = frame.to_world(local_feet);
+    feet[1] -= feet_height;
+    std::array::from_fn(|axis| feet[axis] - rider.feet_offset[axis])
+}
+
+pub(crate) fn move_seat(
+    world: World<'_>,
+    carrier: i32,
+    seat: Entity<'_>,
+    local: Pos,
+    frame: Frame,
+) {
+    let projected = moving_position(world, carrier, seat, local, frame);
+    if seat.view().is_some_and(|view| view.position != projected) {
+        seat.set_position(projected);
+    }
+}
+
+/// Capture or adopt the one previously rigidly positioned physical carrier.
+/// Once captured, subsequent progress must use its UUID rather than ray proximity.
+pub(crate) fn capture_moving_seat(
+    world: World<'_>,
+    local: Pos,
+    base: [f64; 3],
+) -> Option<MountedSeat> {
+    let id = carrier_at(world, base, 0.1)?;
+    ENTITIES.get()?.with_entity(world, id, |entity| {
+        if !ordinary_moving_carrier(entity) {
+            return None;
+        }
+        Some(MountedSeat {
+            local: [local.x, local.y, local.z],
+            carrier: mobs::require().ok()?.uuid(entity)?.map(u8::cast_signed),
+        })
+    })?
+}
+
+pub(crate) fn detach_moving_seat(world: World<'_>, carrier: i32, cell: Pos) {
+    if let Some(entities) = ENTITIES.get() {
+        entities.with_entity(world, carrier, |entity| {
+            if entity.type_id() == "item_display"
+                && entity.data(KEY).is_some()
+                && !is_train_carrier(entity)
+            {
+                set_moving(entity, position(cell));
+            }
         });
     }
 }
 
-/// Ordinary linear/rotating contraptions move physical seat carriers rather
-/// than retaining a train UUID. Only marked, non-train Create carriers cross
-/// between the two lifetimes, and only after the associated block move commits.
-pub(crate) fn set_contraption_seat(
-    world: World<'_>,
-    before: [f64; 3],
-    placed_at: Option<[f64; 3]>,
-) {
-    if let Some(id) = carrier_at(world, before, 0.1)
-        && let Some(entities) = ENTITIES.get()
-    {
-        entities.with_entity(world, id, |entity| {
-            if !is_train_carrier(entity) {
-                if let Some(base) = placed_at {
-                    set_fixed(entity, base, current_rider_bias(world, entity));
-                } else {
-                    set_moving(entity, before);
-                }
+pub(crate) fn ordinary_moving_carrier(entity: Entity<'_>) -> bool {
+    entity.type_id() == "item_display"
+        && entity.data(KEY).is_some()
+        && !is_train_carrier(entity)
+        && entity.data(STATIONARY_KEY).is_none()
+}
+
+pub(crate) fn settle_moving_seat(world: World<'_>, carrier: i32, cell: Pos) {
+    if let Some(entities) = ENTITIES.get() {
+        entities.with_entity(world, carrier, |entity| {
+            if ordinary_moving_carrier(entity) {
+                set_fixed(entity, position(cell), current_rider_bias(world, entity));
             }
         });
     }
@@ -538,7 +627,7 @@ pub(crate) fn board_train(
         let uuid = entities
             .with_entity(world, id, |entity| {
                 let uuid = mobs.uuid(entity)?;
-                mark_train_carrier(world, entity, true).then_some(uuid)
+                mark_train_carrier(world, entity, true, None).then_some(uuid)
             })
             .flatten();
         if uuid.is_none() {

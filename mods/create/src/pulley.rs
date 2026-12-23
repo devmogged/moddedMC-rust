@@ -415,6 +415,7 @@ impl RopePulley {
                 .map(|m| [m.owner.x, m.owner.y, m.owner.z])
                 .collect(),
         };
+        data.blocks.capture_seats(world, anchor);
         if !fastnbt::to_bytes(&data).is_ok_and(|bytes| bytes.len() <= MAX_ASSEMBLY_DATA_BYTES)
             || (!remove.is_empty() && world.write(&remove) != remove.len())
         {

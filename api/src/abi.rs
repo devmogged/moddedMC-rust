@@ -3068,6 +3068,18 @@ pub struct EntityBody {
     pub input: [f64; 3],
 }
 
+/// Native dimensions and relative offsets for a currently attached direct rider.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RiderGeometry {
+    /// Current height, including the rider's pose and scale.
+    pub height: f64,
+    /// The rider's own attachment to its mount, rotated to the rider's live yaw.
+    pub attachment: [f64; 3],
+    /// The native offset added to the mount origin to position the rider's feet.
+    pub feet_offset: [f64; 3],
+}
+
 pub const SET_MOTION: u32 = 1;
 pub const SET_YAW: u32 = 2;
 pub const SET_HEAD_YAW: u32 = 4;
@@ -3460,6 +3472,9 @@ pub struct EntitiesV1 {
     pub try_start_player_glide: unsafe extern "C" fn(EntityRef) -> bool,
     /// Native validated hit-region index for this exact hurt callback target, or -1.
     pub incoming_hit_region: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Current direct passenger's native geometry on the expected vehicle.
+    pub rider_geometry:
+        unsafe extern "C" fn(rider: EntityRef, vehicle: i32, out: *mut RiderGeometry) -> bool,
 }
 
 #[repr(C)]

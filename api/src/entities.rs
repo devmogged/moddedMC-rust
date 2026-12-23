@@ -223,6 +223,8 @@ pub enum EntitiesExtension {
     PlayerFloatingTicks,
     FireImmunity,
     IncomingHitRegion,
+    /// Read current native rider data without mutating the ride.
+    RiderGeometry,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -955,6 +957,10 @@ impl Entities {
             EntitiesExtension::FireImmunity => (
                 std::mem::offset_of!(abi::EntitiesV1, fire_immune),
                 "moddedmc:entities.fire_immune",
+            ),
+            EntitiesExtension::RiderGeometry => (
+                std::mem::offset_of!(abi::EntitiesV1, rider_geometry),
+                "moddedmc:entities.rider_geometry",
             ),
         };
         if self.0.size >= end + size_of::<usize>() {
@@ -2074,6 +2080,17 @@ impl Entity<'_> {
         // SAFETY: the entity is live for this callback.
         let id = unsafe { ((&raw const (*api).vehicle).read())(self.raw) };
         (id != 0).then_some(id)
+    }
+
+    /// Read the exact native offsets for the current direct relationship only.
+    pub fn rider_geometry(self, vehicle: i32) -> Option<abi::RiderGeometry> {
+        let api = self
+            .api
+            .upto(std::mem::offset_of!(abi::EntitiesV1, rider_geometry))?;
+        let mut geometry = abi::RiderGeometry::default();
+        // SAFETY: the entity is borrowed for the call and the output is a writable local.
+        unsafe { ((&raw const (*api).rider_geometry).read())(self.raw, vehicle, &raw mut geometry) }
+            .then_some(geometry)
     }
 }
 

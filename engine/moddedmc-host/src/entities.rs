@@ -3954,6 +3954,39 @@ pub unsafe extern "C" fn vehicle(raw: abi::EntityRef) -> i32 {
         .map_or(0, |vehicle| vehicle.get_entity().entity_id)
 }
 
+pub unsafe extern "C" fn rider_geometry(
+    raw: abi::EntityRef,
+    vehicle: i32,
+    out: *mut abi::RiderGeometry,
+) -> bool {
+    // SAFETY: the entity is borrowed for the callback; the output is checked below.
+    let (Some(rider), false) = (unsafe { entity(raw) }, out.is_null()) else {
+        return false;
+    };
+    let base = rider.get_entity();
+    let Some(mount) = base.get_vehicle().filter(|mount| {
+        let entity = mount.get_entity();
+        entity.entity_id == vehicle && !entity.is_removed()
+    }) else {
+        return false;
+    };
+    let Some(offsets) = pumpkin_core::entity::rider_offsets(mount.as_ref(), rider) else {
+        return false;
+    };
+    let geometry = abi::RiderGeometry {
+        height: f64::from(base.height()),
+        attachment: [
+            offsets.attachment.x,
+            offsets.attachment.y,
+            offsets.attachment.z,
+        ],
+        feet_offset: [offsets.feet.x, offsets.feet.y, offsets.feet.z],
+    };
+    // SAFETY: the caller supplied one writable geometry record.
+    unsafe { out.write(geometry) };
+    true
+}
+
 pub unsafe extern "C" fn has_indirect_passenger(raw: abi::EntityRef, other: i32) -> bool {
     // SAFETY: the entity is live for the callback.
     let Some(base) = (unsafe { entity(raw) }) else {

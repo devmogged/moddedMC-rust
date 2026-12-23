@@ -26,6 +26,7 @@ use crate::{
     },
     kinetics::{FACES, face_axis},
     offset,
+    seat::MountedSeat as TrainSeat,
 };
 
 // The station state and every captured block must fit one block-world write.
@@ -174,36 +175,10 @@ pub(super) struct MountedWorldChanges {
     pub(super) visits: Vec<crate::mounted_dispensing::Visit>,
 }
 
-/// The saved physical seat carrier follows its carriage through movement and coupling.
-#[derive(Clone, Deserialize, Serialize)]
-struct TrainSeat {
-    local: [i32; 3],
-    carrier: [i8; 16],
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct MountedCab {
     local: [i32; 3],
     pub(super) reversed: bool,
-}
-
-impl TrainSeat {
-    fn carrier_id(&self, world: World<'_>) -> Option<i32> {
-        moddedmc_api::mobs::require()
-            .ok()?
-            .by_uuid(world, &self.carrier.map(i8::cast_unsigned))
-    }
-
-    fn mark(&self, world: World<'_>, active: bool) -> bool {
-        let Some(id) = self.carrier_id(world) else {
-            return !active;
-        };
-        crate::ENTITIES.get().is_some_and(|entities| {
-            entities.with_entity(world, id, |entity| {
-                crate::seat::mark_train_carrier(world, entity, active)
-            }) == Some(true)
-        })
-    }
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
@@ -631,9 +606,23 @@ impl Train {
     }
 
     pub(super) fn mark_train_seats(&self, world: World<'_>, active: bool) -> bool {
+        let Some(entities) = crate::ENTITIES.get() else {
+            return false;
+        };
         let mut ok = true;
-        for seat in self.carriages.iter().flat_map(|carriage| &carriage.seats) {
-            ok &= seat.mark(world, active);
+        for carriage in &self.carriages {
+            let (transform, _) = carriage.transform();
+            for seat in &carriage.seats {
+                let Some(carrier) = seat.carrier_id(world) else {
+                    ok &= !active;
+                    continue;
+                };
+                let restored_at =
+                    (!active).then(|| crate::seat::position(transform.apply(seat.local)));
+                ok &= entities.with_entity(world, carrier, |entity| {
+                    crate::seat::mark_train_carrier(world, entity, active, restored_at)
+                }) == Some(true);
+            }
         }
         ok
     }
@@ -1187,11 +1176,12 @@ impl Carriage {
         let Some(entities) = crate::ENTITIES.get() else {
             return;
         };
+        let frame = self.collision_frame();
         for seat in &self.seats {
             if let Some(carrier) = seat.carrier_id(world) {
                 entities.with_entity(world, carrier, |entity| {
                     if crate::seat::is_train_carrier(entity) {
-                        entity.set_position(self.seat_position(seat.local));
+                        crate::seat::move_seat(world, carrier, entity, seat.cell(), frame);
                     }
                 });
             }
@@ -1206,8 +1196,9 @@ impl Carriage {
             .seats
             .iter()
             .find(|seat| seat.carrier_id(world) == Some(carrier))?;
-        let position = self.seat_position(seat.local);
+        let frame = self.collision_frame();
         if entities.with_entity(world, carrier, |entity| {
+            let position = crate::seat::moving_position(world, carrier, entity, seat.cell(), frame);
             crate::seat::is_train_carrier(entity)
                 && entity.view().is_some_and(|view| {
                     (0..3).all(|i| (view.position[i] - position[i]).abs() <= 0.25)

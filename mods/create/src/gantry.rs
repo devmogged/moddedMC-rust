@@ -640,6 +640,9 @@ fn try_assemble(
         displays: ContraptionDisplays::default(),
         age: 0,
     });
+    if let Some(gantry) = be.gantries.last_mut() {
+        gantry.blocks.capture_seats(world, pos);
+    }
     if !fastnbt::to_bytes(&GantrySave {
         gantries: &be.gantries,
     })

@@ -11,7 +11,7 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{ENTITIES, contraption::Blocks, seat};
+use crate::{ENTITIES, contraption::Blocks};
 
 const ENTITY_BOUNDS_EPSILON: f64 = 1.0e-7;
 const SEPARATION_EPSILON: f64 = 1.0e-4;
@@ -556,10 +556,7 @@ pub fn collide_rotating(
 fn collide(world: World<'_>, blocks: &mut Blocks, before: Frame, after: Frame) {
     blocks.harvest(world, before, after);
     blocks.tick_dispensing(world, before, after);
-    for local in blocks.seats() {
-        let point = seat::position(local);
-        seat::move_carrier(world, before.to_world(point), after.to_world(point));
-    }
+    blocks.move_seats(world, before, after);
     let Some(entities) = ENTITIES.get() else {
         return;
     };

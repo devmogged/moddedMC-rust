@@ -484,6 +484,8 @@ pub struct Blocks {
         skip_serializing_if = "crate::contraption_controls::DisabledActors::is_empty"
     )]
     pub(crate) disabled_actors: crate::contraption_controls::DisabledActors,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    mounted_seats: Vec<seat::MountedSeat>,
 }
 
 /// The owned bytes behind one borrowed native cell comparison. Vanilla block
@@ -2111,19 +2113,65 @@ impl Blocks {
 
     pub fn settle_seats(&self, world: World<'_>, transform: StructureTransform, previous: Frame) {
         for local in self.seats() {
-            let destination = transform.apply([local.x, local.y, local.z]);
-            seat::set_contraption_seat(
-                world,
-                previous.to_world(seat::position(local)),
-                Some(seat::position(destination)),
-            );
+            let saved = self.mounted_seats.iter().find(|seat| seat.cell() == local);
+            let carrier = if let Some(seat) = saved {
+                seat.carrier_id(world)
+            } else {
+                // Legacy moving saves only know the seat's uncorrected position.
+                seat::carrier_at(world, previous.to_world(seat::position(local)), 0.1)
+            };
+            if let Some(id) = carrier {
+                let destination = transform.apply([local.x, local.y, local.z]);
+                seat::settle_moving_seat(world, id, destination);
+            }
         }
     }
 
+    /// Capture before the existing size/admission check. Actual seat ownership
+    /// does not change until the exact structure removal succeeds.
+    pub(crate) fn capture_seats(&mut self, world: World<'_>, anchor: Pos) {
+        self.mounted_seats = self
+            .seats()
+            .filter_map(|local| {
+                let key = [local.x, local.y, local.z];
+                let carrier = seat::mounted_carrier(world, offset(anchor, key))?;
+                Some(seat::MountedSeat {
+                    local: key,
+                    carrier: carrier.map(u8::cast_signed),
+                })
+            })
+            .collect();
+    }
+
     pub fn detach_seats(&self, world: World<'_>, anchor: Pos) {
-        for local in self.seats() {
-            let cell = offset(anchor, [local.x, local.y, local.z]);
-            seat::set_contraption_seat(world, seat::position(cell), None);
+        for seat in &self.mounted_seats {
+            if let Some(carrier) = seat.carrier_id(world) {
+                seat::detach_moving_seat(world, carrier, offset(anchor, seat.local));
+            }
+        }
+    }
+
+    pub(crate) fn move_seats(&mut self, world: World<'_>, before: Frame, after: Frame) {
+        if let Some(entities) = crate::ENTITIES.get() {
+            // Older captures had no UUID. Adopt their previous uncorrected seat
+            // position only once, before moving the native carrier away from it.
+            let adopted: Vec<_> = self
+                .seats()
+                .filter(|&local| !self.mounted_seats.iter().any(|seat| seat.cell() == local))
+                .filter_map(|local| {
+                    seat::capture_moving_seat(world, local, before.to_world(seat::position(local)))
+                })
+                .collect();
+            self.mounted_seats.extend(adopted);
+            for saved in &self.mounted_seats {
+                if let Some(carrier) = saved.carrier_id(world) {
+                    entities.with_entity(world, carrier, |entity| {
+                        if seat::ordinary_moving_carrier(entity) {
+                            seat::move_seat(world, carrier, entity, saved.cell(), after);
+                        }
+                    });
+                }
+            }
         }
     }
 

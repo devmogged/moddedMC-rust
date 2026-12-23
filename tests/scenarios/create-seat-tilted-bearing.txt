@@ -20,6 +20,20 @@ cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with create:blue_seat 2
 bot use 2521 100 2518 up
 await-cmd 8 ^Test passed$ && execute if block 2521 101 2518 create:blue_seat if data entity tester Inventory[{Slot:0b,id:"create:blue_seat",count:1}]
+# Exact SeatEntity centers its 0.35-block box at the block origin and
+# adds 0.5 to its vanilla top. Freeze and verify the actual dismount packet
+# position without leaving just the later fall back onto the seat to measure.
+bot hotbar 1
+bot use 2521 101 2518 north
+await-cmd 8 TiltPlayerBoarded$ && execute as tester on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say TiltPlayerBoarded
+cmd tick freeze
+await 8 The game is frozen
+bot physics off
+bot input sneak
+await-cmd 8 ExactSeatDismount$ && execute if entity @e[name=tester,x=2521.5,y=101.675,z=2518.5,distance=..0.01] run say ExactSeatDismount
+bot input none
+cmd tick unfreeze
+await 8 The game is running normally
 cmd summon minecraft:cat 2521.5 104 2518.5 {Owner:[I;1,2,3,4],Sitting:0b,PersistenceRequired:1b,Tags:["seat_tilt_cat"]}
 await-cmd 10 TiltCatBoarded$ && execute as @e[tag=seat_tilt_cat,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say TiltCatBoarded
 cmd tick freeze
@@ -32,6 +46,25 @@ await-cmd 6 following entity data: \[[0-9.]+d, [0-9.]+d, [0-9.]+d\] && data get 
 # The exact released Cat attachment uses its 0.7-block body and 1/12 bias
 # through the carriage rotation, then restores the vertical offsets in world space.
 await-cmd 6 TiltCatReleaseHeight$ && execute if entity @e[tag=seat_tilt_cat,x=2521.5,y=102.03403,z=2518.94084,distance=..0.025] run say TiltCatReleaseHeight
+# Advance further than the old 0.1-block search radius, then place the
+# original bearing and carrier at a quarter turn, without borrowing a seat.
+cmd tick sprint 18t
+await 8 \[bot\].*commands.tick.sprint.report
+await-cmd 6 TiltCatSecondPhase$ && execute if entity @e[tag=seat_tilt_cat,x=2521.5,y=102.67088,z=2519.86711,distance=..0.025] run say TiltCatSecondPhase
+cmd tick sprint 14t
+await 8 \[bot\].*commands.tick.sprint.report
+cmd kinetics 2519 101 2520 0
+cmd tick sprint 2t
+await 8 \[bot\].*commands.tick.sprint.report
+await-cmd 8 TiltCatSettled$ && execute if block 2521 103 2520 create:blue_seat as @e[tag=seat_tilt_cat,limit=1] on vehicle if entity @s[x=2521.5,y=103.14583333581686,z=2520.5,distance=..0.015,nbt={data:{"create:seat":{}}}] run say TiltCatSettled
+bot quit
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 2521.5 101 2516.5
+await 8 \[bot\] teleported to .*2521\.5.*2516\.5
+await-cmd 8 TiltCatRestored$ && execute if block 2521 103 2520 create:blue_seat as @e[tag=seat_tilt_cat,limit=1] on vehicle if entity @s[x=2521.5,y=103.14583333581686,z=2520.5,distance=..0.015,nbt={data:{"create:seat":{}}}] run say TiltCatRestored
 reject-log (?i)\bpanicked\b|\btrapped\b|failed to save|\[bot\] error:
 bot quit
 stop

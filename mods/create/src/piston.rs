@@ -719,6 +719,9 @@ impl MechanicalPiston {
             sequenced_offset_limit: self.data.sequenced_offset_limit,
             contraption: Some(contraption),
         };
+        if let Some(contraption) = &mut data.contraption {
+            contraption.blocks.capture_seats(world, anchor);
+        }
         if !fastnbt::to_bytes(&data).is_ok_and(|bytes| bytes.len() <= MAX_ASSEMBLY_DATA_BYTES)
             || world.write(&remove) != remove.len()
         {
