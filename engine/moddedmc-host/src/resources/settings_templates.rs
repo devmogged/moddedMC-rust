@@ -61,13 +61,13 @@ fn player_namespace(name: &str) -> Option<String> {
 fn supported_settings(tag: &NbtCompound) -> bool {
     tag.child_tags.keys().all(|key| {
         matches!(
-            key.as_str(),
+            &**key,
             "categories" | "mainSettingsContext" | "searchPhrase"
         )
     }) && tag.get_compound("categories").is_some_and(|categories| {
         !categories.child_tags.is_empty()
             && categories.child_tags.keys().all(|key| {
-                matches!(key.as_str(), "memory" | "no_sort" | "item_display")
+                matches!(&**key, "memory" | "no_sort" | "item_display")
                     && categories.get_compound(key).is_some()
             })
     }) && matches!(
@@ -266,7 +266,10 @@ fn publish_file(world: &Path, namespace: &str, name: &str, source: &[u8]) -> io:
 
 pub(super) fn extend_ids(ids: &mut BTreeSet<String>) {
     if let Some(server) = SERVER.get() {
-        let _ = catalogue(server, |state| ids.extend(state.exports.keys().cloned()));
+        let remaining = super::MAX_LISTED.saturating_sub(ids.len());
+        let _ = catalogue(server, |state| {
+            ids.extend(state.exports.keys().take(remaining).cloned())
+        });
     }
 }
 
