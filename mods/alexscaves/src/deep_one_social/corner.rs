@@ -3,7 +3,7 @@
 use moddedmc_api::{
     InterfaceUnavailable,
     content::World,
-    effects::{self, RegisteredCloudSpec, SOUND_HOSTILE},
+    effects::{self, CloudParticle, CloudTimedEffect, RegisteredCloudGroup, SOUND_HOSTILE},
     entities::{self, EntitiesExtension, Entity},
     mob_ai::MobAi,
     mobs::{self, ProjectileImpact},
@@ -14,21 +14,24 @@ use crate::{abyssal_water_bolt, deep_one_mage, deep_one_reputation, mob_catalog}
 const INK: &str = "alexscaves:deep_one_ink";
 const BLINDNESS: &str = "minecraft:blindness";
 const VANILLA_THROW: &str = "minecraft:entity.witch.throw";
-const INK_CLOUD: RegisteredCloudSpec = RegisteredCloudSpec {
-    color: 0,
-    effect_ticks: 100,
-    lifetime: 60,
-    radius: 2.,
-    wait: 0,
-    reapply: 20,
-    amplifier: 0,
-};
+const INK_EFFECTS: [CloudTimedEffect<'_>; 2] = [
+    CloudTimedEffect {
+        id: BLINDNESS,
+        ticks: 100,
+        amplifier: 0,
+    },
+    CloudTimedEffect {
+        id: "minecraft:glowing",
+        ticks: 300,
+        amplifier: 0,
+    },
+];
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Projectiles)?;
     entities.require_opaque_data()?;
-    effects::require()?.require_registered_cloud()
+    crate::ink_bombs::require()
 }
 
 pub(super) struct Cornered {
@@ -138,13 +141,30 @@ fn throw_ink(world: World<'_>, mob: Entity<'_>, player: Entity<'_>) -> bool {
 }
 
 pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
-    if event.projectile.opaque_data(INK).as_deref() != Some(&[1]) {
+    let original_ink = event.projectile.opaque_data(INK).as_deref() == Some(&[1]);
+    let glowing = if original_ink {
+        false
+    } else if let Some(payload) = crate::ink_bombs::payload(event.projectile) {
+        payload.glowing
+    } else {
         return false;
-    }
+    };
     // Resolve an actual contact and remove the marked carrier once; never
     // let the native Snowball path add unrelated damage or a second impact.
     if !event.projectile.discard() || event.world_border {
         return true;
+    }
+    if let Some(rider) = event.target.and_then(crate::submarine::ink_blackout)
+        && let Ok(api) = entities::require()
+    {
+        api.with_entity(event.world, rider, |player| {
+            if player.as_player().is_some() {
+                apply_ink(player);
+                if glowing {
+                    player.add_effect("minecraft:glowing", 300, 0, false, true);
+                }
+            }
+        });
     }
     if let Some(target) = event.target
         && (target.as_player().is_some()
@@ -152,18 +172,15 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
                 .view()
                 .is_some_and(|at| at.kind & entities::ENTITY_LIVING != 0))
     {
-        target.add_effect(BLINDNESS, 100, 0, false, true);
-        let creative = target.as_player().is_some()
-            && mobs::require().is_ok_and(|api| api.game_mode(target) == Some(1));
-        if !creative {
-            target.remove_effect("minecraft:night_vision");
-            target.remove_effect("minecraft:conduit_power");
-        }
+        apply_ink(target);
     }
     if let Ok(fx) = effects::require() {
-        if let Ok(shards) =
-            fastnbt::to_bytes(&fastnbt::nbt!({ "id": "alexscaves:ink_bomb", "count": 1_i32 }))
-        {
+        let item = if glowing {
+            crate::ink_bombs::GLOW_ID
+        } else {
+            crate::ink_bombs::ID
+        };
+        if let Ok(shards) = fastnbt::to_bytes(&fastnbt::nbt!({ "id": item, "count": 1_i32 })) {
             fx.item_stack_particles(
                 event.world,
                 &shards,
@@ -175,12 +192,34 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
             );
         }
         let [x, y, z] = event.position;
-        fx.spawn_registered_cloud(
+        let (particle, len) = if glowing {
+            (CloudParticle::GlowSquidInk, 2)
+        } else {
+            (CloudParticle::SquidInk, 1)
+        };
+        fx.spawn_registered_cloud_group(
             event.world,
             [x, y + f64::from(0.2_f32), z],
-            BLINDNESS,
-            &INK_CLOUD,
+            &RegisteredCloudGroup {
+                effects: &INK_EFFECTS[..len],
+                particle,
+                color: 0,
+                lifetime: 60,
+                radius: 2.,
+                wait: 0,
+                reapply: 20,
+            },
         );
     }
     true
+}
+
+fn apply_ink(target: Entity<'_>) {
+    target.add_effect(BLINDNESS, 100, 0, false, true);
+    let creative = target.as_player().is_some()
+        && mobs::require().is_ok_and(|api| api.game_mode(target) == Some(1));
+    if !creative {
+        target.remove_effect("minecraft:night_vision");
+        target.remove_effect("minecraft:conduit_power");
+    }
 }

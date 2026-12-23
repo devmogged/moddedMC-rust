@@ -73,6 +73,7 @@ mod grottoceratops;
 mod gumbeeper;
 mod heart;
 mod hullbreaker;
+mod ink_bombs;
 mod lanternfish_school;
 mod licoroot_growth;
 mod licowitch;
@@ -491,6 +492,9 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
 }
 
 fn use_item(args: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    if matches!(args.item, ink_bombs::ID | ink_bombs::GLOW_ID) {
+        return ink_bombs::use_item(args);
+    }
     if args.item == remote_detonator::ID {
         return remote_detonator::request(args);
     }

@@ -439,6 +439,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::JOURNALED_PROJECTILE_LAUNCH, 2) => {
             ptr::from_ref(&crate::journaled_projectiles::VANILLA_LAUNCH).cast()
         }
+        (abi::JOURNALED_PROJECTILE_LAUNCH, 3) => {
+            ptr::from_ref(&crate::journaled_projectiles::ITEM_LAUNCH).cast()
+        }
         (abi::NATIVE_MOB_LIFECYCLE, 1) => ptr::from_ref(&crate::native_mobs::TABLE).cast(),
         (abi::PROJECTILE_STATE, 1) => ptr::from_ref(&crate::projectile_world::STATE).cast(),
         (abi::MOB_REPLACEMENT, 1) => {

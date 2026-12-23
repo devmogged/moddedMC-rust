@@ -826,6 +826,56 @@ pub struct VanillaSpawn<'a> {
     pub data: Option<(&'a str, &'a [u8])>,
 }
 
+impl VanillaSpawn<'_> {
+    fn raw(&self) -> abi::VanillaProjectileSpawn {
+        let (key, data) = self.data.unwrap_or(("", &[]));
+        abi::VanillaProjectileSpawn {
+            kind: s(self.kind),
+            position: abi::Vec3(self.position),
+            velocity: abi::Vec3(self.velocity),
+            data_key: s(key),
+            data: abi::Str::new(data),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct JournaledItemLaunch(&'static abi::JournaledProjectileLaunchV3);
+
+pub fn require_journaled_item_launch() -> Result<JournaledItemLaunch, InterfaceUnavailable> {
+    // SAFETY: this is the published v3 table, including the selected-hand appearance.
+    unsafe { require_interface(abi::JOURNALED_PROJECTILE_LAUNCH, 3) }.map(JournaledItemLaunch)
+}
+
+impl JournaledItemLaunch {
+    /// Pay from the selected hand as before and render its exact one-count item in
+    /// flight. Only the Snowball carrier supports this; the visual is never an item drop.
+    pub fn consume_hand(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &mut Stack<'_>,
+        count: u8,
+        shot: &VanillaSpawn<'_>,
+    ) -> bool {
+        let Some(expected) = stack.read() else {
+            return false;
+        };
+        let shot = shot.raw();
+        // SAFETY: the staged hand and descriptor borrows last through settlement.
+        unsafe {
+            (self.0.consume_hand_with_display)(
+                world.raw(),
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(&expected),
+                count,
+                &raw const shot,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct JournaledVanillaLaunch(&'static abi::JournaledProjectileLaunchV2);
 
@@ -848,14 +898,7 @@ impl JournaledVanillaLaunch {
         let Some(expected) = stack.read() else {
             return false;
         };
-        let (key, data) = shot.data.unwrap_or(("", &[]));
-        let shot = abi::VanillaProjectileSpawn {
-            kind: s(shot.kind),
-            position: abi::Vec3(shot.position),
-            velocity: abi::Vec3(shot.velocity),
-            data_key: s(key),
-            data: abi::Str::new(data),
-        };
+        let shot = shot.raw();
         // SAFETY: all handles and descriptors remain borrowed throughout settlement.
         unsafe {
             (self.0.consume_hand)(

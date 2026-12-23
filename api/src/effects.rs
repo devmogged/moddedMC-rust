@@ -139,7 +139,85 @@ pub struct ExplosionSound<'a> {
 
 pub use abi::RegisteredCloudSpec;
 
+#[derive(Clone, Copy)]
+#[repr(u8)]
+pub enum CloudParticle {
+    ColoredEffect = abi::CLOUD_PARTICLE_COLORED_EFFECT,
+    SquidInk = abi::CLOUD_PARTICLE_SQUID_INK,
+    GlowSquidInk = abi::CLOUD_PARTICLE_GLOW_SQUID_INK,
+}
+
+pub struct CloudTimedEffect<'a> {
+    pub id: &'a str,
+    pub ticks: i32,
+    pub amplifier: u8,
+}
+
+pub struct RegisteredCloudGroup<'a> {
+    pub effects: &'a [CloudTimedEffect<'a>],
+    pub particle: CloudParticle,
+    pub color: u32,
+    pub lifetime: i32,
+    pub radius: f32,
+    pub wait: i32,
+    pub reapply: i32,
+}
+
 impl Effects {
+    pub fn require_registered_cloud_group(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud_group))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:effects.spawn_registered_cloud_group",
+                version: 1,
+            })
+    }
+
+    /// Publish one loaded-chunk cloud, using one collision footprint and
+    /// reapplication interval for the entire group of named effects.
+    pub fn spawn_registered_cloud_group(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        spec: &RegisteredCloudGroup<'_>,
+    ) -> bool {
+        if !(1..=abi::MAX_CLOUD_EFFECTS).contains(&spec.effects.len()) {
+            return false;
+        }
+        let entries: Vec<_> = spec
+            .effects
+            .iter()
+            .map(|effect| abi::CloudTimedEffect {
+                id: s(effect.id),
+                ticks: effect.ticks,
+                amplifier: effect.amplifier,
+            })
+            .collect();
+        let raw_spec = abi::RegisteredCloudGroupSpec {
+            color: spec.color,
+            lifetime: spec.lifetime,
+            radius: spec.radius,
+            wait: spec.wait,
+            reapply: spec.reapply,
+            particle: spec.particle as u8,
+        };
+        self.0
+            .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud_group))
+            .is_some_and(|api| {
+                // SAFETY: the suffix field was checked; all arrays and names live through this call.
+                unsafe {
+                    ((&raw const (*api).spawn_registered_cloud_group).read())(
+                        world.raw(),
+                        abi::Vec3(position),
+                        &raw const raw_spec,
+                        entries.as_ptr(),
+                        entries.len(),
+                    )
+                }
+            })
+    }
+
     pub fn require_registered_cloud(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(offset_of!(abi::EffectsV1, spawn_registered_cloud))

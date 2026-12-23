@@ -4863,6 +4863,14 @@ pub struct EffectsV1 {
     /// The same blast with one positional, Blocks-category sound in place of the generic cue.
     pub fluid_transparent_mob_explosion_sound:
         unsafe extern "C" fn(EntityRef, f32, Str, *const ExplosionSound) -> bool,
+    /// Publish one native cloud with bounded timed effects and a stock particle family.
+    pub spawn_registered_cloud_group: unsafe extern "C" fn(
+        WorldRef,
+        Vec3,
+        *const RegisteredCloudGroupSpec,
+        *const CloudTimedEffect,
+        usize,
+    ) -> bool,
 }
 
 /// A positional explosion's audio only. The pitch is
@@ -4885,6 +4893,30 @@ pub struct RegisteredCloudSpec {
     pub wait: i32,
     pub reapply: i32,
     pub amplifier: u8,
+}
+
+/// Timed status in a native cloud; the ID is borrowed only during publication.
+#[repr(C)]
+pub struct CloudTimedEffect {
+    pub id: Str,
+    pub ticks: i32,
+    pub amplifier: u8,
+}
+
+pub const CLOUD_PARTICLE_COLORED_EFFECT: u8 = 0;
+pub const CLOUD_PARTICLE_SQUID_INK: u8 = 1;
+pub const CLOUD_PARTICLE_GLOW_SQUID_INK: u8 = 2;
+pub const MAX_CLOUD_EFFECTS: usize = 8;
+
+/// One shared stock actor, lifetime, horizontal radius and reapplication interval.
+#[repr(C)]
+pub struct RegisteredCloudGroupSpec {
+    pub color: u32,
+    pub lifetime: i32,
+    pub radius: f32,
+    pub wait: i32,
+    pub reapply: i32,
+    pub particle: u8,
 }
 
 /// A null pointer with zero length inherits the carrier or ordinary hurt cue.
@@ -8961,6 +8993,21 @@ pub struct JournaledProjectileLaunchV2 {
     pub v1: JournaledProjectileLaunchV1,
     /// Compare the staged hand and debit the requested count outside creative mode.
     pub consume_hand: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        StackRef,
+        Str,
+        u8,
+        *const VanillaProjectileSpawn,
+    ) -> bool,
+}
+
+/// Adds a plain Snowball carrier that renders one exact selected-hand item.
+#[repr(C)]
+pub struct JournaledProjectileLaunchV3 {
+    pub v2: JournaledProjectileLaunchV2,
+    /// Pay like v2, preserving the hand preimage as one non-collectable flight item.
+    pub consume_hand_with_display: unsafe extern "C" fn(
         WorldRef,
         EntityRef,
         StackRef,
