@@ -42,5 +42,32 @@ cmd data get entity TestClient Health
 expect following entity data: 11f$
 cmd gamemode creative TestClient
 client assert_sound {"id":"alexscaves:gum_worm_attack","since_tick":0}
+
+# An actual arrow out of normal mouth range must trigger a buried launch
+# toward the living shooter: not the projectile entity, and not a random leap.
+cmd kill @e[tag=paid_worm]
+cmd forceload add 112 80 175 143
+tick 35
+cmd execute if loaded 128 142 96 if loaded 159 142 127
+expect ^Test passed$
+cmd fill 128 116 96 159 142 127 alexscaves:block_of_polished_chocolate
+cmd fill 128 143 96 159 168 127 minecraft:air
+client teleport {"pos":[133.5,143,120.5]}
+client wait_position {"pos":[133.5,143,120.5],"tolerance":0.25}
+cmd summon alexscaves:gum_worm 154.5 141.8 120.5 {PersistenceRequired:1b,NoAI:1b,NoGravity:1b,Tags:["far_paid_worm"]}
+client entity_bounds {"entity":{"pos":[154.5,141.8,120.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:gum_worm","pickable":true}}
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:bow
+cmd item replace entity TestClient hotbar.1 with minecraft:arrow[minecraft:custom_data={WormDefense:7}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[154.5,144.05,120.5]}
+client-step 27 use {"phase":"hold","ticks":24}
+cmd data merge entity @e[tag=far_paid_worm,limit=1] {NoAI:0b}
+client-step 5 use {"phase":"release"}
+client-step 12 wait_ticks {"ticks":10}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:bow",components:{"minecraft:damage":1}}] unless data entity TestClient Inventory[{id:"minecraft:arrow"}] if entity @e[tag=far_paid_worm] unless entity @e[tag=far_paid_worm,nbt={Health:150f}] run say true-ranged-provocation
+expect true-ranged-provocation$
+cmd execute if entity @e[tag=far_paid_worm,x=131,y=144,z=117,dx=21,dy=21,dz=6] if block 145 142 120 alexscaves:block_of_polished_chocolate run say stock-far-defense-breach
+expect stock-far-defense-breach$
 client assert_no_render_errors
 stop
