@@ -42,6 +42,7 @@ await-cmd 8 \bsuit_wrong_gear_burns$ && execute if entity @a[name=suite_diver] u
 await-cmd 8 data: [1-9][0-9]+s$ && data get entity suite_diver Fire
 
 # Heal away from lava before admitting a new burn with all four valid types.
+cmd setblock 1034 201 1030 minecraft:water
 cmd tp suite_diver 1034.5 201 1030.5
 await 15 \[bot\] teleported to .*1034\.5.*1030\.5
 cmd effect give suite_diver minecraft:instant_health 1 5 true

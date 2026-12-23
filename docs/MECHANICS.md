@@ -370,6 +370,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] The Extendo Grip extends entity targeting and interactions and applies the released extra knockback to eligible player attacks.
 - [ ] A charged Netherite Backtank with Netherite Diving Helmet, qualifying Netherite leggings and boots grants the released immunity until any piece or the usable pressure is gone.
 - [ ] Worn Copper and Netherite Diving Boots reproduce the released sinking, grounded jump and horizontal movement while in water without changing swimming or flying.
+- [ ] Worn diving boots prevent a new underwater swim start on the client without imposing heavy movement on an existing swimming pose or flying actor.
 - [ ] The released Netherite diving movement multipliers preserve the lava floor, sprint and jump transitions and distinguish eye-submerged from surface movement.
 - [x] The Cardboard and train-track acquisition advancements use the released material and live tracks tag on the changed item stack, not a later unrelated pickup.
 - [x] Survival crafting consumes the Honey or Chocolate Bucket's contents and leaves one empty iron bucket in that ingredient slot.

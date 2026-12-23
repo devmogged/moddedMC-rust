@@ -639,6 +639,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::player_damage::PLAYER_DAMAGE).cast()
         }
+        (abi::WORN_FLUID_MOTION, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::worn_armor::FLUID_MOTION).cast()
+        }
         (abi::ARMOR_SET_FIRE_IMMUNITY, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::worn_armor::TABLE).cast()

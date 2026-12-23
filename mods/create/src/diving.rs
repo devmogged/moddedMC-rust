@@ -1,7 +1,7 @@
 //! Create 6.0.10 worn diving helmets using the native water/air state.
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    abi::ENTITY_ALIVE,
+    abi::{self, ENTITY_ALIVE},
     carried_item_ticks::{self, CarriedItem, InventoryTick},
     effects,
     entities::{self, EntitiesExtension},
@@ -31,6 +31,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     if let Ok(protection) = worn_armor::require_fire_immunity() {
         protection.qualify(registry, NETHERITE_HELMET, netherite_suit_qualifies)?;
     }
+    if let Ok(motion) = worn_armor::require_fluid_motion() {
+        motion.adjust(registry, adjust_boots)?;
+    }
     Ok(())
 }
 
@@ -39,6 +42,72 @@ fn netherite_suit_qualifies(armor: worn_armor::ArmorSet<'_>) -> bool {
         && crate::backtank::charged_fire_resistant_source(armor.chest)
         && crate::release_armor::protective_fire_armor(armor.legs, "legs")
         && crate::release_armor::protective_fire_armor(armor.feet, "feet")
+}
+
+fn adjust_boots(feet: &str, frame: &mut abi::WornFluidFrame) -> bool {
+    const COPPER_BOOTS: &str = "create:copper_diving_boots";
+    const NETHERITE_BOOTS: &str = "create:netherite_diving_boots";
+    let flags = frame.flags;
+    let has = |flag| flags & flag != 0;
+    let [mut x, mut y, mut z] = frame.velocity;
+    match frame.phase {
+        abi::WORN_FLUID_WATER_BEFORE_TRAVEL
+            if matches!(feet, COPPER_BOOTS | NETHERITE_BOOTS)
+                && !has(abi::WORN_FLUID_SWIMMING | abi::WORN_FLUID_FLYING) =>
+        {
+            let supported = has(abi::WORN_FLUID_GROUND | abi::WORN_FLUID_VERTICAL_COLLISION);
+            if has(abi::WORN_FLUID_JUMP) && supported {
+                y += 0.5;
+                frame.flags &= !abi::WORN_FLUID_GROUND;
+            } else {
+                y -= f64::from(0.05_f32);
+                if supported {
+                    frame.flags |= abi::WORN_FLUID_GROUND;
+                }
+            }
+            if (x * x + z * z).sqrt() < f64::from(0.145_f32)
+                && (frame.forward > 0.0 || frame.strafe != 0.0)
+                && !has(abi::WORN_FLUID_CROUCH)
+            {
+                x *= f64::from(1.3_f32);
+                z *= f64::from(1.3_f32);
+            }
+        }
+        abi::WORN_FLUID_LAVA_AFTER_MOVE if feet == NETHERITE_BOOTS => {
+            let ground = has(abi::WORN_FLUID_GROUND);
+            let base_scale = if y < 0.0 {
+                (2.5 - 2.0 * y.abs()).max(0.0)
+            } else {
+                1.0
+            };
+            let vertical = if ground {
+                base_scale
+            } else if has(abi::WORN_FLUID_JUMP) && has(abi::WORN_FLUID_PREVIOUS_LAVA_FLOOR) {
+                if y == 0.0 {
+                    0.0
+                } else if has(abi::WORN_FLUID_EYES_IN_LAVA) {
+                    1.0 / y
+                } else {
+                    0.5 / y
+                }
+            } else if y > 0.0 {
+                1.3
+            } else {
+                base_scale
+            };
+            let horizontal = if ground && has(abi::WORN_FLUID_SPRINT) {
+                1.85
+            } else {
+                1.75
+            };
+            x *= horizontal;
+            y *= vertical;
+            z *= horizontal;
+        }
+        _ => return false,
+    }
+    frame.velocity = [x, y, z];
+    true
 }
 
 struct DivingHelmet;
@@ -123,5 +192,65 @@ impl CarriedItem for DivingHelmet {
         if paid || air != LIVING_MAX_AIR {
             mobs.award_advancement(player, "create:diving_suit", "0");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::adjust_boots;
+    use moddedmc_api::abi::*;
+
+    fn frame(phase: u32, flags: u32) -> WornFluidFrame {
+        WornFluidFrame {
+            phase,
+            flags,
+            velocity: [0.1, 0.25, 0.0],
+            strafe: 0.0,
+            forward: 1.0,
+        }
+    }
+
+    #[test]
+    fn water_boots_prefer_floor_jump_and_do_not_override_swimming_or_flight() {
+        let mut motion = frame(
+            WORN_FLUID_WATER_BEFORE_TRAVEL,
+            WORN_FLUID_VERTICAL_COLLISION | WORN_FLUID_JUMP,
+        );
+        assert!(adjust_boots("create:copper_diving_boots", &mut motion));
+        assert_eq!(motion.velocity, [0.1 * f64::from(1.3_f32), 0.75, 0.0]);
+        assert_eq!(motion.flags & WORN_FLUID_GROUND, 0);
+        let mut crouching = frame(WORN_FLUID_WATER_BEFORE_TRAVEL, WORN_FLUID_CROUCH);
+        assert!(adjust_boots(
+            "create:netherite_diving_boots",
+            &mut crouching
+        ));
+        assert_eq!(crouching.velocity, [0.1, 0.25 - f64::from(0.05_f32), 0.0]);
+        for excluded in [WORN_FLUID_SWIMMING, WORN_FLUID_FLYING] {
+            let mut ordinary = frame(WORN_FLUID_WATER_BEFORE_TRAVEL, excluded);
+            assert!(!adjust_boots("create:copper_diving_boots", &mut ordinary));
+            assert_eq!(ordinary.velocity, [0.1, 0.25, 0.0]);
+        }
+    }
+
+    #[test]
+    fn netherite_lava_boots_distinguish_surface_jump_rising_and_grounded_sprint() {
+        let mut sprint = frame(
+            WORN_FLUID_LAVA_AFTER_MOVE,
+            WORN_FLUID_GROUND | WORN_FLUID_SPRINT,
+        );
+        assert!(adjust_boots("create:netherite_diving_boots", &mut sprint));
+        assert_eq!(sprint.velocity, [0.1 * 1.85, 0.25, 0.0]);
+        for (flag, ascent) in [(0, 0.5), (WORN_FLUID_EYES_IN_LAVA, 1.0)] {
+            let mut jump = frame(
+                WORN_FLUID_LAVA_AFTER_MOVE,
+                WORN_FLUID_PREVIOUS_LAVA_FLOOR | WORN_FLUID_JUMP | flag,
+            );
+            assert!(adjust_boots("create:netherite_diving_boots", &mut jump));
+            assert_eq!(jump.velocity, [0.1 * 1.75, ascent, 0.0]);
+        }
+        let mut rising = frame(WORN_FLUID_LAVA_AFTER_MOVE, 0);
+        assert!(!adjust_boots("create:copper_diving_boots", &mut rising));
+        assert!(adjust_boots("create:netherite_diving_boots", &mut rising));
+        assert_eq!(rising.velocity, [0.1 * 1.75, 0.25 * 1.3, 0.0]);
     }
 }

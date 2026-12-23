@@ -254,6 +254,7 @@ pub struct Staging<'a> {
     player_damage: Option<player_damage::Veto>,
     living_knockback: Option<abi::LivingKnockbackFn>,
     armor_fire_immunity: Option<worn_armor::Rule>,
+    worn_fluid_motion: Option<abi::WornFluidMotionFn>,
     brewed_potion: Option<abi::BrewedPotionFn>,
     pre_actions: interaction::PreActions,
     projectile_impact: Option<abi::ProjectileImpactFn>,
@@ -867,6 +868,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         player_damage_callback,
         living_knockback_callback,
         armor_fire_immunity,
+        worn_fluid_motion,
         brewed_potion_callback,
         pre_actions,
         projectile_impact_callback,
@@ -955,6 +957,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             player_damage: None,
             living_knockback: None,
             armor_fire_immunity: None,
+            worn_fluid_motion: None,
             brewed_potion: None,
             pre_actions: interaction::PreActions::default(),
             projectile_impact: None,
@@ -1038,6 +1041,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.player_damage,
             staging.living_knockback,
             staging.armor_fire_immunity,
+            staging.worn_fluid_motion,
             staging.brewed_potion,
             staging.pre_actions,
             staging.projectile_impact,
@@ -1152,6 +1156,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     player_damage::register(player_damage_callback);
     living_knockback::register(living_knockback_callback);
     worn_armor::register(armor_fire_immunity);
+    worn_armor::register_motion(worn_fluid_motion);
     interaction::register_brewed_potion(brewed_potion_callback);
     interaction::register_pre_actions(&pre_actions);
     entities::register_projectile_impact(projectile_impact_callback);
