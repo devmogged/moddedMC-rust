@@ -8944,9 +8944,10 @@ pub struct BlockFireV1 {
     pub set: unsafe extern "C" fn(Reg, Str, u16, u16, bool, bool) -> i32,
 }
 
-/// Paid native Firework Rocket publication. Never an uncharged world spawn.
+/// Exact native entities from the paid outlet of a mounted dispenser.
 pub const MOUNTED_NATIVE_DISPENSING: &str = "moddedmc:mounted_native_dispensing";
 
+/// The visited rail activation cell, transformed outlet normal and measured carrier motion.
 #[repr(C)]
 pub struct MountedDispenseSite {
     pub activation: Pos,
@@ -8954,6 +8955,7 @@ pub struct MountedDispenseSite {
     pub carrier_motion: Vec3,
 }
 
+/// Paid publication of one exact native potion, fire charge or primed TNT.
 #[repr(C)]
 pub struct MountedNativeDispensingV1 {
     pub size: usize,
