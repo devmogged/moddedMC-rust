@@ -322,6 +322,7 @@ pub static WORLD: abi::BlockWorldV1 = abi::BlockWorldV1 {
     ring_bell,
     entity_ticking,
     state_light_emission,
+    bottle_full_beehive,
 };
 
 unsafe extern "C" fn random_int(raw: WorldRef, bound: i32) -> i32 {
@@ -1955,6 +1956,72 @@ unsafe extern "C" fn generation_seed(raw: WorldRef, output: *mut u64) -> bool {
     };
     *output = world.level.world_gen().seed();
     true
+}
+
+unsafe extern "C" fn bottle_full_beehive(
+    raw: WorldRef,
+    position: Pos,
+    expected: u32,
+    payment: abi::HiveBottlePayment,
+    ctx: *mut std::ffi::c_void,
+) -> bool {
+    use pumpkin_core::block::entities::beehive::BeehiveBlockEntity;
+    use pumpkin_data::block_properties::BeeNestLikeProperties;
+
+    // SAFETY: the synchronous mod visit lends the world and payment context.
+    let Some(world) = (unsafe { world(raw) }).and_then(shared) else {
+        return false;
+    };
+    let pos = block_pos(position);
+    let Some(state) = world
+        .get_block_state_id_if_loaded(&pos)
+        .filter(|s| s.as_u32() == expected)
+    else {
+        return false;
+    };
+    let block = state.to_block();
+    if !world.is_in_build_limit(&pos)
+        || (block.id != Block::BEEHIVE.id && block.id != Block::BEE_NEST.id)
+    {
+        return false;
+    }
+    let mut properties = BeeNestLikeProperties::from_state_id(state);
+    if properties.honey_level != 5 {
+        return false;
+    }
+    let Some(native) = world.get_block_entity(&pos) else {
+        return false;
+    };
+    let Some(hive) = native.as_any().downcast_ref::<BeehiveBlockEntity>() else {
+        return false;
+    };
+    properties.honey_level = 0;
+    let empty = properties.to_state_id(block);
+    if world
+        .set_block_state_if(&pos, empty, BlockFlags::NOTIFY_ALL, |live| live == state)
+        .is_none()
+    {
+        return false;
+    }
+    // The caller can settle storage or a loaded native item output. It cannot
+    // alter this hive or keep the callback context. Do not release bees on refusal.
+    // SAFETY: the callback borrows the still-live context for this one call.
+    let paid = unsafe { payment(ctx) };
+    let same_hive = world
+        .get_block_entity(&pos)
+        .is_some_and(|live| std::sync::Arc::ptr_eq(&native, &live));
+    if same_hive {
+        if paid {
+            if world.get_block_state_id_if_loaded(&pos) == Some(empty) {
+                hive.release_neutrally(&world, empty);
+            }
+            world.update_neighbour_for_output_signal(&pos, block);
+        } else {
+            // An intervening replacement is not this payment's preimage.
+            world.set_block_state_if(&pos, state, BlockFlags::NOTIFY_ALL, |live| live == empty);
+        }
+    }
+    paid
 }
 
 unsafe extern "C" fn harvest_beehive(

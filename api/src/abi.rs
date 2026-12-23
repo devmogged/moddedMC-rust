@@ -2546,7 +2546,14 @@ pub struct BlockWorldV1 {
     /// Light emitted by the registered logical block state, before any propagation.
     /// Returns 0..=15, or -1 for an invalid or unavailable state id.
     pub state_light_emission: unsafe extern "C" fn(u32) -> i32,
+    /// Bottle one full native hive only if the caller's synchronous cargo payment commits.
+    /// Its existing occupants are released normally without a raider after payment.
+    pub bottle_full_beehive:
+        unsafe extern "C" fn(WorldRef, Pos, u32, HiveBottlePayment, *mut std::ffi::c_void) -> bool,
 }
+
+/// Synchronous local container payment; false refuses the world action.
+pub type HiveBottlePayment = unsafe extern "C" fn(*mut std::ffi::c_void) -> bool;
 
 #[test]
 fn block_world_entity_ticking_layout() {
