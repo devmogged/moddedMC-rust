@@ -3502,6 +3502,8 @@ pub struct EntitiesV1 {
     pub try_start_player_glide: unsafe extern "C" fn(EntityRef) -> bool,
     /// Native validated hit-region index for this exact hurt callback target, or -1.
     pub incoming_hit_region: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Attack from a loaded entity after disabling only a genuinely blocking player item.
+    pub hurt_by_disabling_shield: unsafe extern "C" fn(EntityRef, i32, Str, f32, u32) -> bool,
 }
 
 #[repr(C)]
