@@ -1,0 +1,202 @@
+# A real Shift claim repeats only while a separate output pocket remains.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd difficulty peaceful
+cmd forceload add 2316 2316 2323 2323
+await-cmd 35 ^Test passed$ && execute if loaded 2316 99 2316 if loaded 2323 100 2323
+cmd fill 2316 99 2316 2323 99 2323 minecraft:smooth_stone
+cmd fill 2316 100 2316 2323 105 2323 minecraft:air
+cmd setblock 2319 100 2319 minecraft:crafting_table
+botstart LinkCrafter
+await 30 \[bot\] joined as LinkCrafter
+cmd gamemode survival LinkCrafter
+cmd tp LinkCrafter 2319.5 100 2317.5 0 24
+await 10 Teleported LinkCrafter
+cmd item replace entity LinkCrafter hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Forge key",minecraft:custom_data={CraftKey:19}]
+cmd item replace entity LinkCrafter hotbar.1 with sophisticatedbackpacks:backpack[minecraft:custom_name="Forge primary",minecraft:custom_data={CraftBag:20}]
+cmd item replace entity LinkCrafter hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={CraftKey:21}] 3
+cmd item replace entity LinkCrafter hotbar.3 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={CraftBag:22}]
+cmd item replace entity LinkCrafter hotbar.4 with minecraft:emerald[minecraft:custom_data={CraftCargo:23}] 7
+cmd item replace entity LinkCrafter hotbar.5 with minecraft:stick
+bot hotbar 8
+bot use 2319 100 2319 north
+bot expect inventory-within 10 slot 37 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 37 .*ender_linker 1
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 1 .*ender_linker 1
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 2 sophisticatedbackpacks:backpack 1
+await 10 \[bot\] expect inventory ok slot 2 .*backpack 1
+# A third ingredient must not claim or pay the released two-ingredient recipe.
+bot inventory-click 42 left
+bot inventory-click 3 left
+bot expect inventory-within 10 slot 3 minecraft:stick 1
+await 10 \[bot\] expect inventory ok slot 3 stick 1
+bot expect inventory-within 10 slot 0 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 0 air 0
+bot inventory-click 3 left
+bot inventory-click 42 left
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 0 .*ender_linker 1
+# Refuse an incompatible occupied cursor with both paid inputs untouched.
+bot inventory-click 42 left
+bot expect inventory-within 10 cursor minecraft:stick 1
+await 10 \[bot\] expect inventory ok cursor stick 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:stick 1
+await 10 \[bot\] expect inventory ok cursor stick 1
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 1 .*ender_linker 1
+bot expect inventory-within 10 slot 2 sophisticatedbackpacks:backpack 1
+await 10 \[bot\] expect inventory ok slot 2 .*backpack 1
+bot inventory-click 42 left
+bot expect inventory-within 10 slot 42 minecraft:stick 1
+await 10 \[bot\] expect inventory ok slot 42 stick 1
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 \[bot\] expect inventory ok cursor air 0
+# Click the actual native result, not a resolver preview or direct archive command.
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok cursor .*ender_linker 1
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot inventory-click 38 left
+await-cmd 12 ^Test passed$ && execute if data entity LinkCrafter Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data"
+
+# The already paid primary is returned in the same matrix slot for each key.
+bot inventory-click 39 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 3
+await 10 \[bot\] expect inventory ok slot 1 .*ender_linker 3
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 shift-left
+bot expect inventory-within 12 slot 1 minecraft:air 0
+await 12 \[bot\] expect inventory ok slot 1 air 0
+await-cmd 12 SHIFT_THREE_PHYSICAL && execute if data entity LinkCrafter Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:21}}}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:7b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:21}}}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:21}}}].components."minecraft:custom_data"."moddedmc:data" run say SHIFT_THREE_PHYSICAL
+
+# Install a disjoint batch. Fill every physical item pocket, including the
+# now-empty input pockets, to prove zero admission with no result slot.
+cmd item replace entity LinkCrafter hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={CraftKey:31}] 2
+bot expect inventory-within 10 slot 39 sophisticatedcore:ender_linker 2
+await 10 \[bot\] expect inventory ok slot 39 .*ender_linker 2
+bot inventory-click 39 left
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 2
+await 10 \[bot\] expect inventory ok slot 1 .*ender_linker 2
+cmd item replace entity LinkCrafter hotbar.1 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter hotbar.2 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.0 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.1 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.2 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.3 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.4 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.5 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.6 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.7 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.8 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.9 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.10 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.11 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.12 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.13 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.14 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.15 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.16 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.17 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.18 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.19 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.20 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.21 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.22 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.23 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.24 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.25 with minecraft:cobblestone 64
+cmd item replace entity LinkCrafter inventory.26 with minecraft:cobblestone 64
+
+bot expect inventory-within 10 slot 36 minecraft:cobblestone 64
+await 10 \[bot\] expect inventory ok slot 36 cobblestone 64
+bot inventory-click 0 shift-left
+await 10 \[bot\] did: inventory-click 0 shift-left
+await-cmd 12 SHIFT_FULL_REFUSES && execute unless data entity LinkCrafter Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:31}}}] run say SHIFT_FULL_REFUSES
+
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 2
+await 10 \[bot\] expect inventory ok slot 1 .*ender_linker 2
+cmd item replace entity LinkCrafter hotbar.5 with minecraft:air
+bot expect inventory-within 10 slot 42 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 42 air 0
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 1 .*ender_linker 1
+await-cmd 12 SHIFT_ONLY_ONE_FITS && execute if data entity LinkCrafter Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:31}}}].components."minecraft:custom_data"."moddedmc:data" run say SHIFT_ONLY_ONE_FITS
+
+cmd item replace entity LinkCrafter hotbar.1 with minecraft:air
+cmd item replace entity LinkCrafter hotbar.2 with minecraft:air
+bot expect inventory-within 10 slot 39 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 39 air 0
+bot inventory-click 1 left
+bot inventory-click 39 left
+bot inventory-click 2 left
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 10 \[bot\] expect inventory ok cursor air 0
+await-cmd 12 SHIFT_BLANK_RETAINED && execute if data entity LinkCrafter Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:31}}}] unless data entity LinkCrafter Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" run say SHIFT_BLANK_RETAINED
+
+# One actual bulk result pays a distinct marked alias before the cold cargo test.
+bot inventory-click 40 left
+bot inventory-click 1 left
+bot inventory-click 45 left
+bot inventory-click 4 left
+bot expect inventory-within 10 slot 0 sophisticatedbackpacks:iron_backpack 1
+await 10 \[bot\] expect inventory ok slot 0 .*iron_backpack 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:iron_backpack 1
+await 10 \[bot\] expect inventory ok cursor .*iron_backpack 1
+bot inventory-click 40 left
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 10 \[bot\] expect inventory ok slot 4 air 0
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 ^Test passed$ && execute unless data entity LinkCrafter Inventory[{Slot:8b}] if data entity LinkCrafter Inventory[{Slot:3b,count:1,components:{"minecraft:custom_data":{CraftBag:22}}}].components."minecraft:custom_data"."moddedmc:data"
+
+# Pay real marked cargo through the newly made primary before cold recovery.
+bot hotbar 1
+bot use-item main
+wait 1
+bot inventory-click 0 swap-4
+bot expect inventory-within 12 slot 0 minecraft:emerald 7
+await 12 expect inventory ok slot 0 emerald 7
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 ^Test passed$ && execute unless data entity LinkCrafter Inventory[{id:"minecraft:emerald"}]
+bot quit
+stop
+start
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart LinkCrafter
+await 30 \[bot\] joined as LinkCrafter
+await-cmd 12 SHIFT_COLD_EXACT && execute if data entity LinkCrafter Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:31}}}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:21}}}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:7b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:21}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity LinkCrafter Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker"}] run say SHIFT_COLD_EXACT
+bot hotbar 3
+bot use-item main
+bot expect inventory-within 12 slot 0 minecraft:emerald 7
+await 12 expect inventory ok slot 0 emerald 7
+bot inventory-click 0 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity LinkCrafter Inventory[{id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{CraftCargo:23}}}]
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 1
+bot use-item main
+wait 1
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 12 expect inventory ok slot 0 air 0
+bot inventory-close
+await 10 did: inventory-close
+bot quit
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+stop
