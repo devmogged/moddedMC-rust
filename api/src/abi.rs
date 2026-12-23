@@ -7416,6 +7416,16 @@ pub struct LinkedNativeFluidEdit {
     pub insert: bool,
 }
 
+pub type LinkedNativeFluidFn = unsafe extern "C" fn(
+    local: WorldRef,
+    cell: *const LinkedNativeFluidEdit,
+    local_guards: *const ContentEntityEdit,
+    local_count: usize,
+    remote: WorldRef,
+    remote_cells: *const ContentEntityEdit,
+    remote_count: usize,
+) -> bool;
+
 /// One same-save native cauldron exchange through an owned linked machine.
 #[repr(C)]
 pub struct LinkedFluidTransferV1 {
@@ -7432,6 +7442,20 @@ pub struct LinkedFluidTransferV1 {
         remote_count: usize,
     ) -> bool,
 }
+
+/// Version 2 keeps the cauldron path and admits a real linked Constructor.
+#[repr(C)]
+pub struct LinkedFluidTransferV2 {
+    pub base: LinkedFluidTransferV1,
+    pub compare_machine_source: LinkedNativeFluidFn,
+}
+
+const _: () = {
+    assert!(
+        std::mem::offset_of!(LinkedFluidTransferV2, compare_machine_source)
+            == size_of::<LinkedFluidTransferV1>()
+    );
+};
 
 #[repr(C)]
 pub struct MultiEntityCasV1Archive {

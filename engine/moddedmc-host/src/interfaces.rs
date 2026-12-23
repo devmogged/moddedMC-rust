@@ -374,7 +374,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ARCHIVE_BUCKET, 1 | 2) => {
             ptr::from_ref(&crate::fluid_world::archive_bucket::TABLE).cast()
         }
-        (abi::LINKED_FLUID_TRANSFER, 1) => {
+        (abi::LINKED_FLUID_TRANSFER, 1 | 2) => {
             ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER).cast()
         }
         (abi::MIXED_FLUID_TRANSFER, 6) => {

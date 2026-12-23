@@ -143,10 +143,12 @@ enum LeafStorage {
 
 impl LeafStorage {
     fn for_device(role: Role) -> Self {
-        if role == Role::Grid {
-            Self::ItemGrid
-        } else {
-            Self::Digital
+        match role {
+            Role::Grid => Self::ItemGrid,
+            // Source placement initially draws from the linked root only.
+            // Do not omit the physical balance of a possible local bank.
+            Role::Constructor => Self::None,
+            _ => Self::Digital,
         }
     }
 }
@@ -171,6 +173,7 @@ fn receiver_leaf(
                         | Role::Cable
                         | Role::Importer
                         | Role::Exporter
+                        | Role::Constructor
                 )
                 || (!matches!(storage, LeafStorage::None)
                     && matches!(node.role, Role::Drive | Role::Storage))
@@ -301,7 +304,10 @@ pub(crate) fn with_receiver_device<R>(
     expected: Option<WiredGrid>,
     visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
 ) -> Option<R> {
-    if !matches!(role, Role::Grid | Role::Importer | Role::Exporter) {
+    if !matches!(
+        role,
+        Role::Grid | Role::Importer | Role::Exporter | Role::Constructor
+    ) {
         return None;
     }
     let dimension = local.dimension_id()?;
