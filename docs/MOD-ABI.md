@@ -270,6 +270,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
 | [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1, v2 | `collect_provider` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
+| [moddedmc:linked_managed_slot_edit](#paid-linked-managed-controls-moddedmclinked_managed_slot_edit-v1) | v1 | `allow`, `compare` |
 | [moddedmc:linked_overflow_debit](#linked-overflow-debit-moddedmclinked_overflow_debit-v1) | v1 | `compare` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1-v2) | v1, v2 | `charged_creeper_head` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
@@ -3968,6 +3969,20 @@ same server and save.
   destination must belong to the callback's mod. Its replacement must
   account for the accepted count. Refresh the entity image after a partial
   credit. A false result leaves the ground stack and destination unchanged.
+
+## Paid linked managed controls (`moddedmc:linked_managed_slot_edit` v1)
+
+A managed inventory can opt its actual read-only controls into `allow`.
+`compare` is available only synchronously during a real primary Pickup on the
+same open view, with an empty cursor and a living Survival player. The one-use
+proof is not lent to Shift, hotbar, presentation, or synthetic callbacks.
+
+Exactly two unchanged owned local cells and two unchanged owned remote cells
+fence the route. Exactly one further owned remote cell may change. Both worlds
+must share the player's server save. One actual hotbar or offhand owned device
+of unchanged identity and count pays with its proposed new component image;
+the player's physical slot and remote cell use the existing durable journal.
+The owner remains responsible for selecting the real route, device and fee.
 
 ## Linked inventory transfers (`moddedmc:linked_inventory_transfer` v1)
 

@@ -401,6 +401,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     result_actions: u64,
     hotbar_actions: u64,
     cursor_debit_mask: u64,
+    paid_control_mask: u64,
     pub(in crate::inventory_menu) hotbar_debit: Option<super::super::hotbar_debit::Capture>,
     catalogue: Option<Catalogue>,
     pending_action: Option<MenuAction>,
@@ -505,6 +506,8 @@ impl ManagedScreen {
             let cursor_offer = (actual_pickup && self.allows_cursor_debit(index))
                 .then(|| lock(&self.inner.behaviour.cursor_stack).clone())
                 .filter(|stack| !stack.is_empty());
+            let paid_view = (actual_pickup && self.is_paid_control(index, &self.results))
+                .then(|| Arc::clone(&self.results));
             let action: MenuAction = Arc::new(move |player| {
                 callback(
                     player,
@@ -512,11 +515,43 @@ impl ManagedScreen {
                         quick_move,
                         result: marker.as_deref(),
                         cursor_offer: cursor_offer.clone(),
+                        paid_view: paid_view.clone(),
                     },
                 );
             });
             action
         })
+    }
+
+    pub(in crate::inventory_menu) fn allow_paid_controls(&mut self, mask: u64) -> bool {
+        if mask == 0
+            || mask & (self.result_actions | self.hotbar_actions | self.cursor_debit_mask) != 0
+            || !self.has_controls(mask)
+            || !lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| state.controls & mask == mask && read_only_slots(state, mask))
+        {
+            return false;
+        }
+        self.paid_control_mask |= mask;
+        true
+    }
+
+    pub(in crate::inventory_menu) fn is_paid_control(
+        &self,
+        index: usize,
+        marker: &AtomicU64,
+    ) -> bool {
+        if !std::ptr::eq(self.results.as_ref(), marker) || index >= u64::BITS as usize {
+            return false;
+        }
+        let mask = 1 << index;
+        self.paid_control_mask & mask != 0
+            && (self.result_actions | self.hotbar_actions | self.cursor_debit_mask) & mask == 0
+            && lock(&self.inner.behaviour.cursor_stack).is_empty()
+            && lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| state.controls & mask == mask && read_only_slots(state, mask))
     }
 
     pub(in crate::inventory_menu) fn allows_hotbar_control(&self, index: usize) -> bool {
@@ -620,6 +655,7 @@ impl ManagedScreen {
             result_actions: 0,
             hotbar_actions: 0,
             cursor_debit_mask: 0,
+            paid_control_mask: 0,
             hotbar_debit: None,
             catalogue: None,
             pending_action: None,

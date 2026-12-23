@@ -305,6 +305,17 @@ struct Session {
 }
 
 impl Session {
+    /// Do not let a stale charged Monitor inherit a different antenna route
+    /// or a new same-coordinate card after a Receiver is cut or replaced.
+    fn monitor_route_matches(&self, api: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
+        self.wired_grid
+            .filter(|_| self.opened.monitor())
+            .is_none_or(|bound| {
+                current_wireless_site(api, world, player, self.opened)
+                    .is_some_and(|access| access.site == self.site && access.wired == Some(bound))
+            })
+    }
+
     fn can_interact(&self, api: Runtime, world: World<'_>, player: &Player<'_>) -> bool {
         self.owner == player.name()
             && self.owner_uuid == security_manager::player_uuid(player)
@@ -320,6 +331,7 @@ impl Session {
                                 |access| access.site == self.site && access.wired == Some(bound),
                             )
                         })
+                    && self.monitor_route_matches(api, world, player)
                     && self.opened.valid(player, &self.dimension, self.site)
             } else {
                 within_reach(player, &self.dimension, self.site)
@@ -1290,13 +1302,23 @@ fn current_wireless_site(
 ) -> Option<WirelessSite> {
     let (remote, _) = opened.remote()?;
     let access = wireless_site(api, world, player, remote.anchor?, remote.foreign)?;
-    // The paired antenna route currently belongs only to Wireless Grids.
-    receiver_wireless_item(access, opened).then_some(access)
+    receiver_wireless_item(api, world, access, opened).then_some(access)
 }
 
-fn receiver_wireless_item(access: WirelessSite, opened: Opened) -> bool {
-    access.wired.is_none_or(|wired| {
-        !opened.monitor() && (!wired.secured() || matches!(opened, Opened::WirelessGrid(_)))
+fn receiver_wireless_item(
+    api: Runtime,
+    world: World<'_>,
+    access: WirelessSite,
+    opened: Opened,
+) -> bool {
+    access.wired.is_none_or(|wired| match opened {
+        Opened::WirelessMonitor(_) => {
+            monitor::receiver_cancel_supported()
+                && monitor::with_receiver(api, world, access.site, wired, |_, _, _| Some(()))
+                    .is_some()
+        }
+        Opened::CreativeWirelessMonitor(_) => false,
+        _ => !wired.secured() || matches!(opened, Opened::WirelessGrid(_)),
     })
 }
 
@@ -2929,7 +2951,7 @@ fn show_view_scoped(
             let (title, listed, selected) = monitor::build(
                 api,
                 world,
-                site,
+                (site, wired_grid),
                 active.then_some(player.name()),
                 &mut page,
                 &mut slots,
@@ -2950,6 +2972,7 @@ fn show_view_scoped(
     let samples = grid.as_ref().map(grid_search::Grid::samples);
     let searchable = samples.is_some();
     let is_monitor = role == Role::Monitor;
+    let receiver_monitor = is_monitor && wired_grid.is_some();
     let is_manager = role == Role::AutocrafterManager;
     let manager_access = is_manager.then(|| manager::access(shown_manager.as_ref()));
     let edit_amount = request
@@ -3098,6 +3121,7 @@ fn show_view_scoped(
         )
     };
     if !opened
+        || (receiver_monitor && !monitor::allow_receiver_cancel(player, api.matrix_kind, id))
         || samples.is_some_and(|mask| {
             !api.catalogue
                 .allow(player, api.matrix_kind, id, mask, 0, true)
@@ -3975,7 +3999,7 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         }
         Some((_, anchor)) => {
             let access = wireless_site(api, ctx.world, &player, anchor, foreign)
-                .filter(|access| receiver_wireless_item(*access, opened));
+                .filter(|access| receiver_wireless_item(api, ctx.world, *access, opened));
             if let Some(access) = access {
                 if with_grid_network(api, ctx.world, access.site, access.wired, |source, net| {
                     Some(security_manager::can_open(
@@ -4748,8 +4772,15 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                     );
                     session.page
                 }
+                monitor::CANCEL | monitor::CANCEL_ALL if session.wired_grid.is_some() => {
+                    if !monitor::pay_receiver_cancel(api, &ctx, &session) {
+                        return;
+                    }
+                    session.page
+                }
                 monitor::CANCEL => {
-                    let active = monitor::listed(api, ctx.world, session.site);
+                    let active =
+                        monitor::listed(api, ctx.world, (session.site, session.wired_grid));
                     if let Some(current) = session
                         .monitor_selected
                         .filter(|current| active.contains(current))
@@ -4773,7 +4804,7 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                     session.page
                 }
                 monitor::CANCEL_ALL => {
-                    let all = monitor::listed(api, ctx.world, session.site);
+                    let all = monitor::listed(api, ctx.world, (session.site, session.wired_grid));
                     let charge = session.opened.charge(
                         &ctx.player,
                         &session.dimension,
@@ -4797,14 +4828,24 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                     let Some(target) = session.tasks.get(index) else {
                         return;
                     };
-                    if !monitor::listed(api, ctx.world, session.site).contains(target) {
+                    if !monitor::listed(api, ctx.world, (session.site, session.wired_grid))
+                        .contains(target)
+                    {
                         return;
                     }
                     monitor::select(ctx.player.name(), target.1);
                     session.page
                 }
             };
-            let _ = show(&ctx.player, ctx.world, session.site, page, session.opened);
+            let _ = show_view_scoped(
+                &ctx.player,
+                ctx.world,
+                session.site,
+                page,
+                session.opened,
+                ViewMode::Overview,
+                session.wired_grid,
+            );
         }
         Role::Drive | Role::Storage => {
             if storage_action(api, &ctx, session.site) {
