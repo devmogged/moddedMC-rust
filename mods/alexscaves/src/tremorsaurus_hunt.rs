@@ -287,7 +287,7 @@ fn jaw(view: EntityView, eyes: f64, animation_tick: u8, actor_tick: i32) -> [f64
 #[derive(Clone, Copy)]
 pub(crate) enum Roar {
     Tremorsaurus,
-    Luxtructosaurus,
+    LargeKaiju,
 }
 
 pub(crate) fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool, roar: Roar) {
@@ -301,15 +301,15 @@ pub(crate) fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool, r
     ) else {
         return;
     };
-    let (expand, flee_radius, tamed_lux) = match roar {
+    let (expand, flee_radius, tamed_kaiju) = match roar {
         Roar::Tremorsaurus => ([30.0, 10.0, 30.0], 15, false),
-        Roar::Luxtructosaurus => ([64.0, 20.0, 64.0], 30, mobs.pet_owner(mob).is_some()),
+        Roar::LargeKaiju => ([64.0, 20.0, 64.0], 30, mobs.pet_owner(mob).is_some()),
     };
     let min = std::array::from_fn(|i| body.min[i] - expand[i]);
     let max = std::array::from_fn(|i| body.max[i] + expand[i]);
     let candidates = match roar {
         Roar::Tremorsaurus => entities.entities_in(world, min, max, mob.id()),
-        Roar::Luxtructosaurus => {
+        Roar::LargeKaiju => {
             entities.entities_matching(world, min, max, mob.id(), abi::ENTITY_NON_LIVING)
         }
     };
@@ -325,13 +325,13 @@ pub(crate) fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool, r
             }
             let skips_flee = match roar {
                 Roar::Tremorsaurus => mobs.pet_owner(victim).is_some(),
-                Roar::Luxtructosaurus => mobs.ordered_to_sit(victim),
+                Roar::LargeKaiju => mobs.ordered_to_sit(victim),
             };
             if target.kind & abi::ENTITY_PLAYER == 0
                 && !skips_flee
-                && (matches!(roar, Roar::Luxtructosaurus) || ai.remember_attacker(victim, None))
+                && (matches!(roar, Roar::LargeKaiju) || ai.remember_attacker(victim, None))
             {
-                if matches!(roar, Roar::Luxtructosaurus) {
+                if matches!(roar, Roar::LargeKaiju) {
                     // Direct target and paths can clear on vanilla mobs too.
                     // The remembered-attacker SDK call presently covers logical mobs only.
                     ai.remember_attacker(victim, None);
@@ -340,14 +340,14 @@ pub(crate) fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool, r
                 if target.on_ground {
                     let jitter = || match roar {
                         Roar::Tremorsaurus => (world.random_double().unwrap_or(0.5) - 0.5) * 0.1,
-                        Roar::Luxtructosaurus => {
+                        Roar::LargeKaiju => {
                             f64::from(mob.combat_random_float().unwrap_or(0.5) - 0.5)
                                 * f64::from(0.1_f32)
                         }
                     };
                     let drag = match roar {
                         Roar::Tremorsaurus => 0.7,
-                        Roar::Luxtructosaurus => f64::from(0.7_f32),
+                        Roar::LargeKaiju => f64::from(0.7_f32),
                     };
                     set_motion(
                         victim,
@@ -368,7 +368,7 @@ pub(crate) fn scare(world: World<'_>, mob: Entity<'_>, ai: MobAi, reset: bool, r
                     ai.walk_to(victim, away, 2.0);
                 }
             }
-            if tamed_lux {
+            if tamed_kaiju {
                 victim.add_effect("minecraft:weakness", 200, 0, true, true);
             }
         });
