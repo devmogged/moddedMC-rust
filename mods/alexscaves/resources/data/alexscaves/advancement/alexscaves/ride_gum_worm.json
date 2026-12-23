@@ -1,0 +1,35 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:candy_cane_hook"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.ride_gum_worm.title",
+      "fallback": "Dessert Power"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.ride_gum_worm.desc",
+      "fallback": "By using two Candy Cane Hooks at the same time, quickly latch onto a Gum Worm and control the giant beast"
+    },
+    "frame": "challenge"
+  },
+  "parent": "alexscaves:alexscaves/gobthumper",
+  "criteria": {
+    "ride_gum_worm": {
+      "conditions": {
+        "player": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "vehicle": {
+                "type": "alexscaves:gum_worm_segment"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:started_riding"
+    }
+  }
+}
