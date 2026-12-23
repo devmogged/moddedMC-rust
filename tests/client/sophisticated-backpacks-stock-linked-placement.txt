@@ -103,8 +103,9 @@ client-step 16 use {"ticks":1,"sneaking":true}
 tick 10
 cmd execute if block 8 150 6 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1}].components."minecraft:custom_data"."moddedmc:data"
 expect ^Test passed$
+# A crouched use into empty air still opens the same carried view.
 client look_at {"pos":[8.5,156,6.5]}
-client-step 18 use {"ticks":1}
+client-step 18 use {"ticks":1,"sneaking":true}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
 client-step 12 close_screen
