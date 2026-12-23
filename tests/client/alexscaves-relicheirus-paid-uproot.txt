@@ -78,7 +78,7 @@ tick 24
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:pewen_log"}}]
 expect ^Test passed$
 cmd clear TestClient alexscaves:pewen_log 0
-expect Found 5 matching items
+expect ^Found 5 matching item\(s\) on player TestClient$
 cmd clear TestClient minecraft:bowl 0
 expect Found 1 matching item
 client assert_no_render_errors
