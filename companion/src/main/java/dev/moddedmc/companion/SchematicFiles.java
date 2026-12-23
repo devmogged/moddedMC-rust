@@ -2,6 +2,7 @@ package dev.moddedmc.companion;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.moddedmc.companion.mixin.StructureTemplateAccessor;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
@@ -19,7 +20,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /** A Quill file is created only by a local button press, in this game instance's schematics directory. */
 final class SchematicFiles {
@@ -51,9 +51,9 @@ final class SchematicFiles {
                     if (!level.hasChunk(x, z)) return null;
                 }
             }
-            var structure = new StructureTemplate();
-            // Create exports the player's ordinary local palette, rather than synthesizing one from server replies.
-            structure.fillFromWorld(level, min, new Vec3i(width, height, depth), true, List.of(Blocks.AIR));
+            var structure = StructureTemplateAccessor.moddedmc$create();
+            ((StructureTemplateAccessor) structure).moddedmc$fillFromWorld(
+                    level, min, new Vec3i(width, height, depth), true, List.of(Blocks.AIR));
             var exported = structure.save(new CompoundTag());
             for (var entry : exported.getListOrEmpty("palette")) {
                 if (entry instanceof CompoundTag tag && "minecraft:structure_void".equals(tag.getStringOr("Name", ""))) {
