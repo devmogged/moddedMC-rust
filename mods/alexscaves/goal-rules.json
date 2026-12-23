@@ -36,6 +36,14 @@
     ],
     "replace_carrier_goals": true
   },
+  "alexscaves:gum_worm": {
+    "class": "com/github/alexmodguy/alexscaves/server/entity/living/GumWormEntity",
+    "carrier": "minecraft:ravager",
+    "goals": [
+      "target/HurtByTargetGoal"
+    ],
+    "replace_carrier_goals": true
+  },
   "alexscaves:gummy_bear": {
     "class": "com/github/alexmodguy/alexscaves/server/entity/living/GummyBearEntity",
     "carrier": "minecraft:polar_bear",

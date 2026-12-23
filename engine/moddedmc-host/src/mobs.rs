@@ -175,6 +175,8 @@ pub static MOBS: abi::MobsV1 = abi::MobsV1 {
     ordered_to_sit,
     controlling_passenger,
     can_spawn_falling_block,
+    biome_spawn_entries,
+    biome_spawner_position,
 };
 
 static ADVANCEMENT_COMPLETED: Mutex<Vec<abi::AdvancementCompletedFn>> = Mutex::new(Vec::new());
@@ -4933,6 +4935,161 @@ unsafe extern "C" fn spawn_pool_weight(
             })
             .map(|entry| i64::from(entry.weight))
             .sum::<i64>()
+}
+
+fn active_spawn_category(name: &str) -> Option<&'static MobCategory> {
+    spawn_category(name).or_else(|| {
+        NAMED_POPULATIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+            .map(|(category, _)| *category)
+    })
+}
+
+/// Active biome data only: never use an absent quart's fallback while reading a
+/// spawner, and do not replace an empty mod-owned category with vanilla here.
+unsafe extern "C" fn biome_spawn_entries(
+    raw: WorldRef,
+    origin: abi::Pos,
+    category: Str,
+    context: *mut std::ffi::c_void,
+    emit: abi::BiomeSpawnEntrySink,
+) -> bool {
+    // SAFETY: the world, category and synchronous sink borrow this callback.
+    let (Some(world), Some(category)) =
+        (unsafe { (world(raw), active_spawn_category(category.str())) })
+    else {
+        return false;
+    };
+    let Some(biome) = world
+        .level
+        .get_biome_if_loaded(&crate::content::block_pos(origin))
+    else {
+        return false;
+    };
+    let row = |id: &str, weight, minimum, maximum, dimensions| {
+        let row = abi::BiomeSpawnEntry {
+            kind: Str::new(id.as_bytes()),
+            weight,
+            minimum,
+            maximum,
+            dimensions,
+        };
+        // SAFETY: the caller's sink copies the borrowed row before returning.
+        unsafe { emit(context, &raw const row) };
+    };
+    for entry in pool(biome, category)
+        .iter()
+        .filter(|entry| entry.weight > 0 && entry.max_count > 0)
+    {
+        let id = full_id(entry.r#type);
+        let Some(kind) = vanilla(&id) else {
+            continue;
+        };
+        row(
+            &id,
+            entry.weight,
+            entry.min_count,
+            entry.max_count,
+            kind.dimension,
+        );
+    }
+    for entry in spawn_entries(biome, category)
+        .iter()
+        .filter(|entry| entry.weight > 0 && entry.max_count > 0)
+    {
+        let size = entry
+            .dimensions
+            .map_or(entry.carrier.dimension, |dims| [dims.width, dims.height]);
+        row(
+            entry.id,
+            entry.weight,
+            entry.min_count,
+            entry.max_count,
+            size,
+        );
+    }
+    true
+}
+
+unsafe extern "C" fn biome_spawner_position(
+    raw: WorldRef,
+    origin: abi::Pos,
+    destination: abi::Pos,
+    category: Str,
+    kind: Str,
+) -> bool {
+    use pumpkin_core::{
+        entity::r#type::check_spawn_rules,
+        world::natural_spawner::{
+            is_on_ground_spawn_position_ok_loaded, is_spawn_position_ok, is_spawn_position_ok_at,
+        },
+    };
+    use pumpkin_util::math::boundingbox::EntityDimensions;
+
+    // SAFETY: the world and names are borrowed for this synchronous query.
+    let (Some(world), Some(category), kind) = (unsafe {
+        (
+            world(raw).and_then(shared),
+            active_spawn_category(category.str()),
+            kind.str(),
+        )
+    }) else {
+        return false;
+    };
+    let position = crate::content::block_pos(destination);
+    let Some(biome) = world
+        .level
+        .get_biome_if_loaded(&crate::content::block_pos(origin))
+    else {
+        return false;
+    };
+    if world.get_block_state_id_if_loaded(&position).is_none() || !world.is_in_build_limit(position)
+    {
+        return false;
+    }
+    let center = Vector3::new(
+        f64::from(destination.x) + 0.5,
+        f64::from(destination.y),
+        f64::from(destination.z) + 0.5,
+    );
+    let reason = EntitySpawnReason::Spawner;
+    if let Some(ty) = vanilla(kind) {
+        let id = ty.resource_name;
+        return pool(biome, category).iter().any(|row| {
+            row.weight > 0
+                && row.max_count > 0
+                && row.r#type.strip_prefix("minecraft:").unwrap_or(row.r#type)
+                    == id.strip_prefix("minecraft:").unwrap_or(id)
+        }) && is_spawn_position_ok(&world, &position, ty)
+            && check_spawn_rules(ty, &world, &position, world.is_thundering(), reason)
+            && spawn_bounds_clear(
+                &world,
+                center,
+                EntityDimensions::new(ty.dimension[0], ty.dimension[1], ty.eye_height),
+            );
+    }
+    let rows = spawn_entries(biome, category);
+    rows.iter()
+        .filter(|entry| entry.id == kind && entry.weight > 0 && entry.max_count > 0)
+        .any(|entry| {
+            let admitted = if entry.default_ground_placement {
+                is_on_ground_spawn_position_ok_loaded(&world, &position, entry.carrier)
+            } else {
+                is_spawn_position_ok_at(&world, &position, entry.carrier, entry.location)
+            };
+            admitted
+                && (!entry.carrier_rules
+                    || check_spawn_rules(
+                        entry.carrier,
+                        &world,
+                        &position,
+                        world.is_thundering(),
+                        reason,
+                    ))
+                && spawn_check(&world, entry, &position, reason)
+        })
 }
 
 static BIOME_FULL_IDS: OnceLock<std::sync::Mutex<HashMap<&'static str, &'static str>>> =

@@ -8,6 +8,18 @@ pub(crate) const ABYSSAL_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar 
     default: 0.4,
     bounds: Some((0.0, 1.0)),
 };
+pub(crate) const AMBER_MONOLITH_MEAN_TIME: StartupScalar<i32> = StartupScalar {
+    section: &["block-behavior"],
+    key: "amber_monolith_mean_time",
+    default: 32000,
+    bounds: Some((1000, 2147483647)),
+};
+pub(crate) const ATLATITAN_MAX_EXPLOSION_RESISTANCE: StartupScalar<i32> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "atlatitan_max_block_explosion_resistance",
+    default: 10,
+    bounds: Some((0, 2147483647)),
+};
 pub(crate) const CANDY_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     section: &["vanilla-changes"],
     key: "candy_cavity_loot_chance",

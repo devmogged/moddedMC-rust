@@ -1,0 +1,139 @@
+# The live stock guide must distinguish AND ingredients, OR alternatives and fluid mB.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+world-file ../fixtures/companion-measured-guide/pack.mcmeta datapacks/measured/pack.mcmeta
+world-file ../fixtures/companion-measured-guide/data/moddedmc/recipe/guide_fast_raw_iron.json datapacks/measured/data/moddedmc/recipe/guide_fast_raw_iron.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:respawn_radius 0
+cmd forceload add -8 -8 8 8
+cmd fill -8 149 -8 8 149 8 minecraft:stone
+cmd fill -8 150 -8 8 156 8 minecraft:air
+cmd setworldspawn 0 150 4
+cmd setblock 4 150 2 create:basin
+cmd setblock 4 152 2 create:mechanical_mixer
+cmd setblock 3 151 2 create:creative_motor[facing=up]
+cmd setblock 3 152 2 create:cogwheel[axis=y,waterlogged=false]
+cmd datapack enable "file/measured" last
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+freeze
+client-step 5 open_screen {"screen":"inventory"}
+client-step 20 screen_click {"label":"Machine recipes"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Machine recipes"}
+client-step 10 type_text {"text":"create:milling/wheat"}
+client read_screen {"button_label":"Wheat → Wheat Flour"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client screen_key {"key":"select_all"}
+client-step 10 type_text {"text":"create:mixing/chocolate"}
+client read_screen {"button_label":"Mixing: Chocolate","include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"create:mixing/chocolate"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_result {"pointer":"/button/tooltip","equals":"Mixing | Speed dependent\nMinimum heat: Heated\ncreate:mixing/chocolate\nInputs (all):\n1 x Sugar\n1 x Cocoa Beans\n250 mB Milk\nResults (independent rolls):\n250 mB Chocolate (100%)"}
+client-step 6 screen_click {"label":"Mixing: Chocolate"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Mixing: Chocolate"}
+client-step 6 screen_click {"label":"Back"}
+client screen_key {"key":"select_all"}
+client-step 10 type_text {"text":"create:mixing/chocolate_melting"}
+client read_screen {"button_label":"Mixing: Chocolate"}
+client assert_result {"pointer":"/button/tooltip","equals":"Mixing | Speed dependent\nMinimum heat: Heated\ncreate:mixing/chocolate_melting\nInputs (all):\n1 x Bar Of Chocolate\nResults (independent rolls):\n250 mB Chocolate (100%)"}
+client screen_key {"key":"select_all"}
+client-step 10 type_text {"text":"moddedmc:guide_fast_raw_iron"}
+client read_screen {"button_label":"Nuclear Furnace: Iron Ingot"}
+client assert_result {"pointer":"/button/tooltip","equals":"Nuclear Furnace | Blasting | 15 cook ticks\nmoddedmc:guide_fast_raw_iron\nInputs (all):\n1 x Raw Iron\nResults (independent rolls):\n1 x Iron Ingot (100%)"}
+client-step 6 screen_click {"label":"Back"}
+client close_screen
+# Pay the three displayed Chocolate inputs through actual player gestures.
+cmd kinetics 3 151 2 128
+cmd item replace entity TestClient hotbar.8 with minecraft:milk_bucket
+client-step 6 open_screen {"screen":"inventory"}
+client assert_result {"pointer":"/slots/44/item","equals":"minecraft:milk_bucket"}
+client close_screen
+client camera {"pos":[6.5,150,2.5],"yaw":90,"pitch":35}
+client-step 12 hotbar_select {"slot":8}
+# The centered upper side is the Basin's recipe-filter Value Box.
+client look_at {"pos":[4.9,150.50,2.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,150,2]}
+client assert_result {"pointer":"/target/face","equals":"east"}
+client-step 18 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:8b}]
+cmd data get block 4 150 2 InputTanks
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:bucket",count:1}] if data block 4 150 2 InputTanks[0].TankContent.Fluid{id:"minecraft:milk",amount:1000} run say GUIDE_MILK_PAID
+expect GUIDE_MILK_PAID$
+cmd tp TestClient 4.5 152 2.5 0 90
+client wait_position {"pos":[4.5,152,2.5],"tolerance":0.55}
+cmd item replace entity TestClient hotbar.0 with minecraft:sugar
+cmd item replace entity TestClient hotbar.1 with minecraft:cocoa_beans
+client-step 6 open_screen {"screen":"inventory"}
+client-step 5 slot_click {"slot":36,"button":1,"mode":"throw"}
+client-step 5 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 4.5 150 0.5 0 45
+tick 40
+cmd execute if data block 4 150 2 InputItems.Items[{id:"minecraft:sugar",count:1}] if data block 4 150 2 InputItems.Items[{id:"minecraft:cocoa_beans",count:1}] unless data block 4 150 2 OutputTanks[0].TankContent.Fluid run say GUIDE_COLD_HEAT_REFUSAL
+expect GUIDE_COLD_HEAT_REFUSAL$
+cmd setblock 4 149 2 create:blaze_burner[blaze=kindled,facing=north]
+tick 130
+cmd execute if data block 4 150 2 OutputTanks[0].TankContent.Fluid{id:"create:chocolate",amount:250} if data block 4 150 2 InputTanks[0].TankContent.Fluid{id:"minecraft:milk",amount:750} unless data block 4 150 2 InputItems.Items[0] run say GUIDE_CHOCOLATE_PAID
+expect GUIDE_CHOCOLATE_PAID$
+# Pay the currently selected live native recipe through the ordinary Furnace controls.
+cmd fill -6 150 -4 -5 151 -3 alexscaves:nuclear_furnace_component[active=false]
+cmd setblock -5 151 -3 minecraft:air
+client camera {"pos":[-4.5,150,-0.5],"yaw":180,"pitch":20}
+client look_at {"pos":[-4.5,151,-2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-5,150,-3]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+cmd item replace entity TestClient hotbar.0 with alexscaves:nuclear_furnace_component
+client-step 12 hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+cmd execute if block -6 150 -4 alexscaves:nuclear_furnace[facing=south] unless data entity TestClient Inventory[{Slot:0b}] run say GUIDE_FURNACE_PAID
+expect GUIDE_FURNACE_PAID$
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_iron
+cmd item replace entity TestClient hotbar.1 with alexscaves:uranium_rod
+client look_at {"pos":[-4.5,150.6,-2.05]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Nuclear Furnace"}
+client-step 5 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client-step 5 slot_click {"slot":37,"button":0,"mode":"quick_move"}
+tick 30
+cmd execute if data block -6 150 -4 {RecipesUsed:{"moddedmc:guide_fast_raw_iron":1}} if data block -6 150 -4 Items[{Slot:3b,id:"minecraft:iron_ingot",count:1}] unless data block -6 150 -4 Items[{Slot:1b}] run say GUIDE_FURNACE_COOKED
+expect GUIDE_FURNACE_COOKED$
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":120000}
+client wait_chunks
+freeze
+cmd execute if data block 4 150 2 OutputTanks[0].TankContent.Fluid{id:"create:chocolate",amount:250} if data block -6 150 -4 Items[{Slot:3b,id:"minecraft:iron_ingot",count:1}] run say GUIDE_COLD_PRODUCTS
+expect GUIDE_COLD_PRODUCTS$
+client camera {"pos":[-4.5,150,-0.5],"yaw":180,"pitch":25}
+client look_at {"pos":[-4.5,150.6,-2.05]}
+client-step 8 use {"ticks":1}
+client-step 5 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_ingot",count:1}] unless data block -6 150 -4 Items[{Slot:3b}] run say GUIDE_COLD_IRON_COLLECTED
+expect GUIDE_COLD_IRON_COLLECTED$
+cmd datapack disable "file/measured"
+tick 30
+client-step 5 open_screen {"screen":"inventory"}
+client-step 20 screen_click {"label":"Machine recipes"}
+client-step 10 type_text {"text":"moddedmc:guide_fast_raw_iron"}
+client read_screen {"button_label":"Nuclear Furnace: Iron Ingot"}
+client assert_result {"pointer":"/button","equals":null}
+client screen_key {"key":"select_all"}
+client-step 10 type_text {"text":"create:mixing/chocolate"}
+client read_screen {"button_label":"Mixing: Chocolate"}
+client assert_result {"pointer":"/button/clickable","equals":true}
+client assert_no_render_errors
+client disconnect
+stop

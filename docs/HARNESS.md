@@ -80,13 +80,19 @@ Install the mod's dedicated server and its dependencies outside `run/`. Place a 
 }
 ```
 
-`java` can be omitted to use the Java executable on PATH. The executable and source directories resolve relative to the descriptor. Launch arguments run from the new reference directory, and the harness appends `nogui`. Use the loader's `unix_args.txt` on Linux. The harness links `libraries` and `mods` into each scratch server directory and keeps its world, properties, configs and logs local to the run. On Windows this requires directory symlink permission.
+`java` can be omitted to use the Java executable on PATH. The executable and source directories resolve relative to the descriptor. Launch arguments run from the new reference directory, and the harness appends `nogui`. Use the loader's `unix_args.txt` on Linux. The harness links `libraries` and `mods` into each scratch server directory and keeps its world, properties, configs and logs local to the run. Windows uses a private copy when the account lacks permission to create directory symlinks.
 
 ```powershell
 engine/target/pack/moddedmc-harness.exe run tests/harness-oracle/oak-boat.txt --reference oracle:cache/harness-oracle/create-neoforge-1.21.1/oracle.json --subject engine/target/pack/pack-dev.exe
 ```
 
 Pass `--subject-mods <directory>` to link prebuilt `.mmc` packs into the subject's scratch `mods/` directory. Extraction and caches stay in that scratch directory. The oracle requires at least one console probe and rejects world, player and packet snapshots and bot steps. The two servers still freeze and verify exact tick deltas. Minecraft 1.20.1 lacks the required `/tick` controls, so the Saints Dragons reference needs a separately verified tick-control mechanism before it can run here. The runner uses the pre-1.21.11 gamerule names where applicable. [Minecraft 1.21.11 gamerule changes](https://www.minecraft.net/nl-nl/article/minecraft-java-edition-1-21-11)
+
+On Windows accounts without symbolic link privileges, the harness copies the
+oracle libraries and mods into each scratch run. Use ordinary files and
+directories in the installation. A junction or symlink in a copied tree
+stops staging. On every platform the harness checks that the scratch
+directory is outside both source trees before staging either of them.
 
 ### Reference client bootstrap (Create)
 

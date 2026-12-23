@@ -66,9 +66,9 @@
       "path": "src/release_goals.rs",
       "rules": {
         "goal-adapters.json": "459f5e348350800caad24d3dafd89b005087e3d2dc39f607e3b9378b42f8438a",
-        "goal-rules.json": "8ebcd42721858dbe5262a205f1510f9e113d391920fd4aecfff5808acf63034a"
+        "goal-rules.json": "13abe26d67cb368a10cc03fbe7772f1177bed119afeb7a05829bb254fea7e230"
       },
-      "sha256": "f4b42306c0eefd79764748c6c2adee028d27a2c31bd2d3a942136a704d84e301"
+      "sha256": "eaa3fc837790a5ead80b7c680346cb0901b73c545533e65e4a989e6c5e7b6832"
     },
     "ground": {
       "path": "src/release_ground_routes.rs",
@@ -115,9 +115,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "d55b37a6d0b100af6431d4c1952986a1d7279a0c49a74bf2f3f7bb13ac6b3f46"
+        "settings-rules.json": "afdc936f2715b6f94641bb181db7547c0691a8c66d0788b3654553dd9d6e25c8"
       },
-      "sha256": "fdc7feea3543b5bd8b93ee90c1b17d0c043bec9a4d007d5758cdf6bf2fce0ed9"
+      "sha256": "be0aecbf6b8146e7714c2a34b88d0296b4d4b046217ab1bd9dd59112b3857135"
     },
     "sound": {
       "path": "src/release_sounds.rs",

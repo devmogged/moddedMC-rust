@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
@@ -8,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
@@ -28,11 +30,13 @@ import net.minecraft.resources.Identifier;
 /** A read-only view of the server's admitted machine recipe generation. */
 public final class MachineRecipeGuide extends Screen {
     private static final byte VERSION = 1;
+    private static final byte TYPED_VERSION = 2;
     private static final int HEADER = 5;
     private static final int MAX_BYTES = 256 * 1024;
     private static int nextRequest;
     private final Screen parent;
     private final int request = ++nextRequest;
+    private final byte version = Companion.typedMachineRecipes() ? TYPED_VERSION : VERSION;
     private final List<Button> rows = new ArrayList<>();
     private List<Recipe> recipes = List.of();
     private List<Recipe> matches = List.of();
@@ -53,13 +57,60 @@ public final class MachineRecipeGuide extends Screen {
         }
     }
 
-    private record Recipe(String id, String machine, int ticks, List<String> inputs, List<Output> outputs) {
+    private static String quantity(String unit, int amount) {
+        return amount + ("mB".equals(unit) ? " mB " : " x ");
+    }
+
+    private record Ingredient(String unit, int amount, List<String> alternatives) {
+        String text() {
+            return quantity(unit, amount) + String.join(" or ", alternatives.stream().map(MachineRecipeGuide::name).toList());
+        }
+    }
+
+    private record Product(String id, String unit, int amount, float chance) {
+        String text() {
+            String percent = new BigDecimal(Float.toString(chance)).movePointRight(2)
+                    .stripTrailingZeros().toPlainString();
+            return quantity(unit, amount) + name(id) + " (" + percent + "%)";
+        }
+    }
+
+    private record Measured(String heat, String cooking, List<Ingredient> groups, List<Product> products) {
+        Component detail(String machine, String id, int ticks) {
+            var text = new StringBuilder(name(machine));
+            if (cooking == null) {
+                text.append(ticks == 0 ? " | Speed dependent" : " | " + ticks + " base ticks");
+                text.append("\nMinimum heat: ").append(heat);
+            } else {
+                text.append(" | ").append(cooking).append(" | ").append(ticks).append(" cook ticks");
+            }
+            text.append('\n').append(id).append("\nInputs (all):");
+            for (var ingredient : groups) text.append('\n').append(ingredient.text());
+            text.append("\nResults (independent rolls):");
+            for (var product : products) text.append('\n').append(product.text());
+            return Component.literal(text.toString());
+        }
+
+        void index(StringBuilder text) {
+            text.append(' ').append(heat);
+            if (cooking != null) text.append(' ').append(cooking);
+            for (var group : groups) {
+                for (String id : group.alternatives()) text.append(' ').append(id).append(' ').append(name(id));
+            }
+            for (var product : products) text.append(' ').append(product.id()).append(' ').append(name(product.id()));
+        }
+    }
+
+    private record Recipe(String id, String machine, int ticks, List<String> inputs, List<Output> outputs,
+                          Measured measured) {
         String label() {
+            if (measured != null) return name(machine) + ": " + name(measured.products().getFirst().id());
             return name(inputs.getFirst()) + (inputs.size() == 1 ? "" : " + alternatives")
                     + " → " + name(outputs.getFirst().item());
         }
 
         Component detail() {
+            if (measured != null) return measured.detail(machine, id, ticks);
             var text = new StringBuilder(name(machine)).append(" · ").append(ticks).append(" base ticks")
                     .append('\n').append(id).append("\nInput (one): ");
             text.append(String.join(", ", inputs.stream().map(MachineRecipeGuide::name).toList()));
@@ -72,6 +123,7 @@ public final class MachineRecipeGuide extends Screen {
             StringBuilder content = new StringBuilder(id).append(' ').append(machine).append(' ').append(name(machine));
             for (String s : inputs) content.append(' ').append(s).append(' ').append(name(s));
             for (Output out : outputs) content.append(' ').append(out.item()).append(' ').append(name(out.item()));
+            if (measured != null) measured.index(content);
             String index = content.toString().toLowerCase(Locale.ROOT);
             for (String word : filter.toLowerCase(Locale.ROOT).strip().split("\\s+")) {
                 if (!index.contains(word)) return false;
@@ -154,13 +206,13 @@ public final class MachineRecipeGuide extends Screen {
             var connection = minecraft.getConnection();
             if (connection != null && Companion.machineRecipes()) {
                 connection.send(new ServerboundCustomPayloadPacket(
-                        new Packet(ByteBuffer.allocate(HEADER).put(VERSION).putInt(request).array())));
+                        new Packet(ByteBuffer.allocate(HEADER).put(version).putInt(request).array())));
             }
         }
     }
 
     private void receive(byte[] data) {
-        if (data.length < HEADER || data[0] != VERSION || ByteBuffer.wrap(data).getInt(1) != request) return;
+        if (data.length < HEADER || data[0] != version || ByteBuffer.wrap(data).getInt(1) != request) return;
         received = true;
         try {
             recipes = decode(data);
@@ -178,10 +230,16 @@ public final class MachineRecipeGuide extends Screen {
         var entries = new ArrayList<Recipe>();
         for (var row : array) {
             var object = row.getAsJsonObject();
-            int ticks = object.get("ticks").getAsInt();
+            int ticks = object.get("ticks").getAsBigDecimal().intValueExact();
+            if (ticks < 0) throw new IllegalArgumentException("Invalid recipe duration");
+            if (object.has("measured") && bytes[0] == TYPED_VERSION) {
+                entries.add(new Recipe(id(object.get("id")), id(object.get("machine")), ticks,
+                        List.of(), List.of(), measured(object.getAsJsonObject("measured"))));
+                continue;
+            }
             var input = object.getAsJsonArray("inputs");
             var products = object.getAsJsonArray("outputs");
-            if (ticks < 0 || input.isEmpty() || input.size() > 32 || products.isEmpty() || products.size() > 12) {
+            if (input.isEmpty() || input.size() > 32 || products.isEmpty() || products.size() > 12) {
                 throw new IllegalArgumentException("Invalid machine recipe");
             }
             var inputs = new ArrayList<String>();
@@ -197,9 +255,55 @@ public final class MachineRecipeGuide extends Screen {
                 outputs.add(new Output(id(out.get("item")), count, chance));
             }
             entries.add(new Recipe(id(object.get("id")), id(object.get("machine")), ticks,
-                    List.copyOf(inputs), List.copyOf(outputs)));
+                    List.copyOf(inputs), List.copyOf(outputs), null));
         }
         return List.copyOf(entries);
+    }
+
+    private static Measured measured(JsonObject row) {
+        String heat = row.get("heat").getAsString();
+        if (!Set.of("None", "Heated", "Superheated", "Cooled", "Frozen").contains(heat)) {
+            throw new IllegalArgumentException("Unknown heat");
+        }
+        String cooking = row.get("cooking").isJsonNull() ? null : row.get("cooking").getAsString();
+        if (cooking != null && !Set.of("Smelting", "Blasting", "Smoking", "Campfire cooking").contains(cooking)) {
+            throw new IllegalArgumentException("Unknown cooking family");
+        }
+        var groups = row.getAsJsonArray("groups");
+        var products = row.getAsJsonArray("products");
+        if (groups.isEmpty() || groups.size() > 12 || products.isEmpty() || products.size() > 12) {
+            throw new IllegalArgumentException("Invalid measured recipe");
+        }
+        var inputs = new ArrayList<Ingredient>();
+        for (var entry : groups) {
+            var group = entry.getAsJsonObject();
+            String unit = group.get("unit").getAsString();
+            var ids = group.getAsJsonArray("alternatives");
+            if (ids.isEmpty() || ids.size() > 32) throw new IllegalArgumentException("Invalid choices");
+            var alternatives = new ArrayList<String>();
+            for (var value : ids) alternatives.add(id(value));
+            inputs.add(new Ingredient(unit, amount(group, unit), List.copyOf(alternatives)));
+        }
+        var outputs = new ArrayList<Product>();
+        for (var entry : products) {
+            var product = entry.getAsJsonObject();
+            String unit = product.get("unit").getAsString();
+            float chance = product.get("chance").getAsFloat();
+            if (!(chance >= 0 && chance <= 1)) throw new IllegalArgumentException("Invalid result roll");
+            outputs.add(new Product(id(product.get("id")), unit, amount(product, unit), chance));
+        }
+        return new Measured(heat, cooking, List.copyOf(inputs), List.copyOf(outputs));
+    }
+
+    private static int amount(JsonObject row, String unit) {
+        int result = row.get("amount").getAsBigDecimal().intValueExact();
+        int max = switch (unit) {
+            case "item" -> 65535;
+            case "mB" -> Integer.MAX_VALUE;
+            default -> 0;
+        };
+        if (result <= 0 || result > max) throw new IllegalArgumentException("Invalid measured amount");
+        return result;
     }
 
     private static String id(JsonElement value) {
@@ -227,7 +331,11 @@ public final class MachineRecipeGuide extends Screen {
     }
 
     private void filter() {
-        matches = recipes.stream().filter(row -> row.matches(search.getValue())).toList();
+        String query = search.getValue().strip().toLowerCase(Locale.ROOT);
+        // A complete recipe ID selects that recipe, not similarly prefixed IDs
+        // such as mixing/chocolate_melting. Broader text searches still show both.
+        matches = recipes.stream().filter(row -> row.id().equals(query)).toList();
+        if (matches.isEmpty()) matches = recipes.stream().filter(row -> row.matches(query)).toList();
         showPage();
     }
 

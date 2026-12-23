@@ -453,6 +453,7 @@ impl Mod for Create {
         worldgen::register(registry)?;
         processing_recipes::read_server_settings();
         processing_recipes::milling_guide::publish(registry)?;
+        processing_recipes::basin_guide::publish(registry)?;
         signal_displays::publish(registry)?;
         wireless_inputs::publish(registry)?;
         threshold_observables::publish(registry)?;
