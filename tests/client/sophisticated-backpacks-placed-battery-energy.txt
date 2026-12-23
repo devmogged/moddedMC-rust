@@ -27,7 +27,8 @@ client read_screen
 client assert_result {"pointer":"/slots/10/item","equals":"minecraft:redstone"}
 client-step 10 close_screen
 client camera {"pos":[6.5,150,4.7],"yaw":0,"pitch":25}
-client look_at {"pos":[6.5,149.99,7.5]}
+# Aim inside the forward half of the top face so the crouched eye ray stays on it.
+client look_at {"pos":[6.5,149.99,7.85]}
 client assert_result {"pointer":"/target/block_pos","equals":[6,149,7]}
 client-step 20 use {"ticks":1,"sneaking":true}
 cmd execute if block 6 150 7 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:battery_upgrade"}] unless data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack"}]
