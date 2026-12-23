@@ -41,7 +41,7 @@ bot hotbar 1
 bot look-at 2576.5 101.08 2570.5
 wait 0.4
 bot use 2576 101 2570 up main 0.5 0.13 0.5
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,name="Nested Crane",x=2576,y=101,z=2570,dx=1,dy=1,dz=1] unless data entity tester Inventory[{id:"create:minecart_contraption"}]
+await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:minecart,name="Nested Crane",x=2576,y=101,z=2570,dx=1,dy=1,dz=1] unless data entity tester Inventory[{id:"create:minecart_contraption"}]
 cmd data merge entity @e[type=minecraft:minecart,name="Nested Crane",limit=1] {Motion:[0.4d,0d,0d]}
 await-cmd 10 ^Test passed$ && execute if data block 2581 103 2570 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}]
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
