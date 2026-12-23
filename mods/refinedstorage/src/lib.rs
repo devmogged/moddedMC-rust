@@ -4292,7 +4292,12 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
     if !session.can_interact(api, ctx.world, &ctx.player) {
         return;
     }
-    if !serial && session.grid.as_ref().is_some_and(|grid| grid.serial) {
+    if !serial
+        && (session.grid.as_ref().is_some_and(|grid| grid.serial)
+            || (session.role == Role::CraftingGrid
+                && matches!(ctx.tag, CRAFT_RECIPE | CRAFT_STACK | CLEAR_PATTERN)
+                && grid_transfer::linked_sided_action(api, ctx.world, &session)))
+    {
         grid_search::deferred::action(&ctx, session.site);
         return;
     }
