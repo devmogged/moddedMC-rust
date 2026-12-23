@@ -223,16 +223,22 @@ fn lookup<'a>(book: &'a Presets, key: &Choice) -> Option<&'a PersonalPreset> {
     }
 }
 
-fn selected(book: &Presets, key: &Choice, inventory: &Inventory) -> Option<PersonalPreset> {
+fn selected(
+    world: World<'_>,
+    view: View,
+    book: &Presets,
+    key: &Choice,
+    inventory: &Inventory,
+) -> Option<PersonalPreset> {
     if let Choice::Pack {
         generation, index, ..
     } = key
     {
         let template = sophisticated_template_data::get(*generation, *index)?;
         template.has_slot_settings().then_some(())?;
-        PersonalPreset::from_datapack(inventory, &template)
+        PersonalPreset::from_datapack(world, view, inventory, &template)
     } else {
-        lookup(book, key).cloned()
+        lookup(book, key)?.matching_target(world, view, inventory)
     }
 }
 
@@ -264,6 +270,7 @@ pub(crate) fn open(
 
 type Stacks = Vec<Option<Vec<u8>>>;
 fn draw(
+    world: World<'_>,
     active: &mut Session,
     book: &Presets,
     inventory: &Inventory,
@@ -408,7 +415,7 @@ fn draw(
             key, preset, page, ..
         } => {
             if *page >= capacity.div_ceil(PAGE)
-                || selected(book, key, inventory).as_ref() != Some(preset)
+                || selected(world, active.target, book, key, inventory).as_ref() != Some(preset)
             {
                 return None;
             }
@@ -499,7 +506,7 @@ fn show(
     let inventory = container.inventory()?;
     let remember = memory::search_settings(inventory.entity_data())
         .remembers(|| player_remembers(world, owner));
-    let (title, stacks, controls) = draw(&mut active, book, &inventory, remember)?;
+    let (title, stacks, controls) = draw(world, &mut active, book, &inventory, remember)?;
     let &menu = MENU.get()?;
     let context = id.to_le_bytes();
     let preview = matches!(active.panel, Panel::Preview { .. });
@@ -601,7 +608,7 @@ pub(crate) fn action(
         (Panel::List(page), NEXT) if active.more => Panel::List(page + 1),
         (Panel::List(list), tag) if (PREVIEW..PREVIEW + NUMBERED + NAMED).contains(&tag) => {
             let key = active.choices.get(tag - PREVIEW)?.clone();
-            let preset = selected(book, &key, &container.inventory()?)?;
+            let preset = selected(world, target, book, &key, &container.inventory()?)?;
             Panel::Preview {
                 list,
                 key,
@@ -678,21 +685,23 @@ pub(crate) fn action(
         },
         (Panel::Preview { key, preset, .. }, APPLY) => {
             let mut inv = container.inventory()?;
+            if selected(world, target, book, &key, &inv).as_ref() != Some(&preset) {
+                return None;
+            }
             if let Choice::Pack {
                 generation, index, ..
             } = key
             {
                 let template = sophisticated_template_data::get(generation, index)?;
-                if PersonalPreset::from_datapack(&inv, &template).as_ref() != Some(&preset) {
-                    return None;
-                }
                 preset.apply_datapack(inv.entity_data_mut(), &template);
             } else {
-                if lookup(book, &key) != Some(&preset) {
-                    return None;
-                }
                 let capacity = inv.capacity();
                 preset.apply(inv.entity_data_mut(), capacity);
+            }
+            if target.compression {
+                // Refuse an inconsistent unformed family rather than closing
+                // the player's paid bank under a newly applied memory image.
+                crate::compression::memory_templates(world, &inv)?;
             }
             container.commit(world, inv).then_some(())?;
             crate::pages::schedule_refresh(world, target.position);

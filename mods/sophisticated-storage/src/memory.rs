@@ -321,27 +321,16 @@ impl PersonalPreset {
     }
 
     pub(crate) fn from_datapack(
+        world: World<'_>,
+        view: View,
         inventory: &Inventory,
         template: &sophisticated_template_data::Template,
     ) -> Option<Self> {
         let capacity = inventory.capacity();
         let mut preset = Self::capture(inventory.entity_data(), capacity);
         if let Some(memory) = &template.memory {
-            let stacks = crate::API.get()?.stacks;
             preset.exact = !memory.ignore_components;
-            preset.memory = memory
-                .applicable(capacity, stacks, |slot| {
-                    inventory.preview(slot).map(|(_, raw)| raw)
-                })
-                .map(|(slot, sample)| {
-                    let value = if memory.ignore_components {
-                        Value::String(sample.id.clone())
-                    } else {
-                        Value::Compound(decode_stack(&sample.raw)?)
-                    };
-                    Some((slot.to_string(), value))
-                })
-                .collect::<Option<_>>()?;
+            preset.memory = applicable_template_memory(world, view, inventory, memory)?;
         }
         if let Some(selection) = &template.no_sort {
             preset.no_sort_color = selection.color;
@@ -369,8 +358,8 @@ impl PersonalPreset {
         Value::Compound(data)
     }
 
-    pub(crate) fn export_settings(&self) -> Option<String> {
-        use sophisticated_template_data::{Memory, NoSort, Template, encode_settings_snbt};
+    fn settings_memory(&self) -> Option<sophisticated_template_data::Memory> {
+        use sophisticated_template_data::Memory;
         let samples = self
             .memory
             .iter()
@@ -386,8 +375,26 @@ impl PersonalPreset {
                 Some((slot, raw))
             })
             .collect::<Option<Vec<_>>>()?;
+        Memory::from_settings_samples(!self.exact, samples)
+    }
+
+    pub(crate) fn matching_target(
+        &self,
+        world: World<'_>,
+        view: View,
+        inventory: &Inventory,
+    ) -> Option<Self> {
+        let mut result = self.clone();
+        result.memory =
+            applicable_template_memory(world, view, inventory, &self.settings_memory()?)?;
+        result.no_sort.retain(|&slot| slot < inventory.capacity());
+        Some(result)
+    }
+
+    pub(crate) fn export_settings(&self) -> Option<String> {
+        use sophisticated_template_data::{NoSort, Template, encode_settings_snbt};
         let template = Template {
-            memory: Some(Memory::from_settings_samples(!self.exact, samples)?),
+            memory: Some(self.settings_memory()?),
             no_sort: Some(NoSort {
                 slots: self.no_sort.clone(),
                 color: self.no_sort_color,
@@ -444,6 +451,40 @@ impl PersonalPreset {
         set_search_settings(data, self.search);
     }
 }
+fn applicable_template_memory(
+    world: World<'_>,
+    view: View,
+    inventory: &Inventory,
+    memory: &sophisticated_template_data::Memory,
+) -> Option<Compound> {
+    let bank = if view.compression {
+        Some(crate::compression::template_admission(world, inventory)?)
+    } else {
+        None
+    };
+    memory
+        .applicable(inventory.capacity(), crate::API.get()?.stacks, |slot| {
+            if let Some(sample) = bank.as_ref().and_then(|bank| bank.samples.get(&slot)) {
+                return fastnbt::to_bytes(sample).ok();
+            }
+            inventory.preview(slot).map(|(_, raw)| raw)
+        })
+        .filter(|(slot, _)| {
+            !bank
+                .as_ref()
+                .is_some_and(|bank| bank.inaccessible.contains(slot))
+        })
+        .map(|(slot, sample)| {
+            let value = if memory.ignore_components {
+                Value::String(sample.id.clone())
+            } else {
+                Value::Compound(decode_stack(&sample.raw)?)
+            };
+            Some((slot.to_string(), value))
+        })
+        .collect()
+}
+
 type Open = HashMap<(usize, String), (View, bool)>;
 static OPEN: LazyLock<Mutex<Open>> = LazyLock::new(Mutex::default);
 
@@ -620,7 +661,7 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
     }
     let controls = (0..page.range().len())
         .chain((REMEMBER_ALL..=BACK).filter(|&slot| slot != MODE || !limited))
-        .chain((can_sort && page.item_count() <= TEMPLATES).then_some(TEMPLATES))
+        .chain((presentation.templates() && page.item_count() <= TEMPLATES).then_some(TEMPLATES))
         .chain(
             can_sort
                 .then_some(tab_slot(page))
@@ -697,6 +738,10 @@ struct Presentation<'a> {
 impl Presentation<'_> {
     fn auxiliary(self) -> bool {
         !self.limited && !self.compressed
+    }
+
+    fn templates(self) -> bool {
+        !self.limited
     }
 }
 
@@ -775,13 +820,13 @@ fn settings_stacks(
     )?);
     stacks[NEXT] = Some(control_stack(
         "minecraft:arrow",
-        if presentation.auxiliary() && page.item_count() > TEMPLATES {
+        if presentation.templates() && page.item_count() > TEMPLATES {
             "Next storage page (shift-click for personal templates)"
         } else {
             "Next storage page"
         },
     )?);
-    if presentation.auxiliary() && page.item_count() <= TEMPLATES {
+    if presentation.templates() && page.item_count() <= TEMPLATES {
         stacks[TEMPLATES] = Some(control_stack(
             "minecraft:bookshelf",
             "Personal storage templates",
@@ -951,7 +996,7 @@ pub(crate) fn action(
         filters: &filters,
     };
     let match_components = limited || exact(&inv);
-    if presentation.auxiliary()
+    if presentation.templates()
         && ((!quick && slot == TEMPLATES as u64 && page.item_count() <= TEMPLATES)
             || (quick && slot == NEXT as u64 && page.item_count() > TEMPLATES))
     {
