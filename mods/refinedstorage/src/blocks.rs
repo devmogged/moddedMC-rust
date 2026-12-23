@@ -212,7 +212,7 @@ pub const BLOCKS: &[Definition] = &[
         "minecraft:block/observer",
     ),
     Definition::new(
-        "refinedstorage:storage_monitor",
+        crate::release_machine_owners::STORAGE_MONITOR[0],
         "Storage Monitor",
         Role::StorageMonitor,
         "minecraft:block/observer",

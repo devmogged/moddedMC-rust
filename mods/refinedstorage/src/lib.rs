@@ -42,6 +42,7 @@ mod release_block_components;
 mod release_catalog;
 mod release_finishers;
 mod release_layouts;
+mod release_machine_owners;
 mod release_models;
 mod release_placement;
 mod release_saved_fields;
