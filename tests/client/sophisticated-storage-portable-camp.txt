@@ -1,0 +1,94 @@
+# Real mixed-upgrade Diamond Shulker still accepts paid manual packing while travelling.
+properties save-player-data=true
+seed 913
+area 1 145 -6 12 158 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compacting-shapes/compacting.json sophisticated-storage/compacting.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/pack.mcmeta datapacks/storage_shapes/pack.mcmeta
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/flint_horizontal.json datapacks/storage_shapes/data/storage_shapes/recipe/flint_horizontal.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/flint_vertical.json datapacks/storage_shapes/data/storage_shapes/recipe/flint_vertical.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/heart_reverse.json datapacks/storage_shapes/data/storage_shapes/recipe/heart_reverse.json
+world-file ../fixtures/sophisticated-storage-compacting-shapes/datapack/data/storage_shapes/recipe/shell_reverse.json datapacks/storage_shapes/data/storage_shapes/recipe/shell_reverse.json
+start
+cmd datapack enable "file/storage_shapes" last
+expect Enabling data pack|already enabled
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 1 149 -6 12 156 6 minecraft:air
+cmd fill 1 148 -6 12 148 6 minecraft:smooth_stone
+cmd setblock 6 149 0 sophisticatedstorage:diamond_shulker_box[facing=north]
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:compacting_upgrade[minecraft:custom_data={TravelCamp:301,"sophisticatedstorage:filter_settings":{compact_non_uncraftable:1b,should_work_in_gui:0b}}]
+cmd item replace entity TestClient hotbar.5 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={TravelCamp:302}]
+cmd item replace entity TestClient hotbar.6 with sophisticatedstorage:smelting_upgrade[minecraft:custom_data={TravelCamp:303}]
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:jukebox_upgrade[minecraft:custom_data={TravelCamp:304}]
+cmd item replace entity TestClient hotbar.8 with minecraft:netherite_pickaxe
+client camera {"pos":[6.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[6.5,149.52,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,0]}
+client hotbar_select {"slot":4}
+client-step 24 use {"ticks":1}
+client hotbar_select {"slot":5}
+client-step 24 use {"ticks":1}
+client hotbar_select {"slot":6}
+client-step 24 use {"ticks":1}
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute if data block 6 149 0 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",components:{"minecraft:custom_data":{TravelCamp:301}}}] if data block 6 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{TravelCamp:302}}}] if data block 6 149 0 UpgradeItems[{id:"sophisticatedstorage:smelting_upgrade",components:{"minecraft:custom_data":{TravelCamp:303}}}] if data block 6 149 0 UpgradeItems[{id:"sophisticatedstorage:jukebox_upgrade",components:{"minecraft:custom_data":{TravelCamp:304}}}] unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:6b}] unless data entity TestClient Inventory[{Slot:7b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 70 attack {"ticks":65}
+cmd execute if block 6 149 0 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:diamond_shulker_box"}}]
+expect ^Test passed\. Count: 1$
+cmd tp @e[type=minecraft:item,limit=1,nbt={Item:{id:"sophisticatedstorage:diamond_shulker_box"}}] TestClient
+tick 40
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:diamond_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[3]
+expect ^Test passed$
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+cmd item replace entity TestClient hotbar.1 with minecraft:flint 5
+client-step 14 slot_click {"slot":37,"button":0}
+client-step 20 slot_click {"slot":36,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:music_disc_13[minecraft:custom_data={TravelDisc:305}]
+client-step 14 slot_click {"slot":36,"button":0}
+client-step 20 slot_click {"slot":37,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/37/count","equals":0}
+client-step 14 slot_click {"slot":36,"button":0}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:flint"}] unless data entity TestClient Inventory[{id:"minecraft:music_disc_13"}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[8.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[8.5,148.99,0.5]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+cmd execute if data block 8 149 0 Items[{id:"minecraft:nautilus_shell",count:2}] if data block 8 149 0 Items[{id:"minecraft:flint",count:1}] if data block 8 149 0 Items[{id:"minecraft:music_disc_13",components:{"minecraft:custom_data":{TravelDisc:305}}}] if data block 8 149 0 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",components:{"minecraft:custom_data":{TravelCamp:301}}}] if data block 8 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{TravelCamp:302}}}] if data block 8 149 0 UpgradeItems[{id:"sophisticatedstorage:smelting_upgrade",components:{"minecraft:custom_data":{TravelCamp:303}}}] if data block 8 149 0 UpgradeItems[{id:"sophisticatedstorage:jukebox_upgrade",components:{"minecraft:custom_data":{TravelCamp:304}}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[8.5,149.4,0.5]}
+client-step 24 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:flint"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:nautilus_shell"}
+client assert_result {"pointer":"/slots/1/count","equals":2}
+client-step 20 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 20 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:nautilus_shell",count:2}] unless data block 8 149 0 Items[{id:"minecraft:nautilus_shell"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
