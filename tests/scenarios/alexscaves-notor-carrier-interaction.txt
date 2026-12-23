@@ -1,0 +1,30 @@
+# The Allay packet carrier may not acquire the current player's paid items.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 40 ^Test passed$ && execute if loaded 1031 151 1031
+cmd fill 1027 150 1024 1038 150 1034 minecraft:stone
+cmd fill 1027 151 1024 1038 156 1034 minecraft:air
+botstart carrierprobe
+await 30 \[bot\] joined as carrierprobe
+bot physics manual
+cmd gamemode survival carrierprobe
+cmd tp carrierprobe 1031.5 151 1028.5 0 0
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd summon alexscaves:notor 1031.5 151 1030.5 {NoAI:1b,NoGravity:1b,Tags:["notor_gameplay"]}
+cmd summon minecraft:allay 1034.5 151 1030.5 {NoAI:1b,NoGravity:1b,Tags:["ordinary_carrier_control"]}
+await-cmd 12 ^Test passed$ && execute if entity @e[tag=notor_gameplay,type=alexscaves:notor] if entity @e[tag=ordinary_carrier_control,type=minecraft:allay]
+cmd item replace entity carrierprobe hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={NotorIgnored:1}] 2
+bot hotbar 0
+wait 4
+bot use-entity minecraft:allay 1031.5 151 1030.5 main
+await-cmd 10 no-fake-allay-gift$ && execute if data entity carrierprobe Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:2,components:{"minecraft:custom_data":{NotorIgnored:1}}}] run say no-fake-allay-gift
+cmd tp carrierprobe 1034.5 151 1028.5 0 0
+await 12 \[bot\] teleported to .*1034\.5.*1028\.5
+bot use-entity minecraft:allay 1034.5 151 1030.5 main
+await-cmd 10 actual-allay-accepts$ && execute if data entity carrierprobe Inventory[{Slot:0b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{NotorIgnored:1}}}] run say actual-allay-accepts
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
