@@ -351,7 +351,7 @@ impl Resources {
     /// online player's save datapack. No filesystem location is accepted.
     pub fn publish_settings_template(
         self,
-        world: crate::World<'_>,
+        world: crate::content::World<'_>,
         player: &crate::Player<'_>,
         name: &str,
         source: &[u8],
@@ -365,7 +365,7 @@ impl Resources {
         // SAFETY: handles and both byte buffers are borrowed synchronously.
         unsafe {
             ((*table).publish_settings_template)(
-                world.raw,
+                world.raw(),
                 player.raw,
                 abi::Str::new(name.as_bytes()),
                 abi::Str::new(source),
