@@ -39,6 +39,7 @@ cmd effect give @e[tag=ordinary_ferrous_control,limit=1] alexscaves:magnetizing 
 await-cmd 8 ^Test passed$ && execute unless data entity @e[tag=hunted_notor,limit=1] active_effects[{id:"alexscaves:magnetizing"}] if data entity @e[tag=ordinary_ferrous_control,limit=1] active_effects[{id:"alexscaves:magnetizing"}]
 cmd item replace entity scavenger hotbar.0 with minecraft:netherite_sword[minecraft:custom_data={GizmoHunt:20}]
 bot hotbar 0
+await 18 \[bot\] entity dimensions allay
 wait 1.5
 bot attack minecraft:allay 7040.5 -24 -2282.5
 await-cmd 15 released-notor-gizmo$ && execute unless entity @e[tag=hunted_notor] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:notor_gizmo",count:1}}] if data entity scavenger Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{GizmoHunt:20}}}] run say released-notor-gizmo
