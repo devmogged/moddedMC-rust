@@ -481,6 +481,9 @@ fn voice_pitch(mob: Entity<'_>) -> f32 {
 }
 
 pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
+    if mob.flags() & ENTITY_ALIVE != 0 {
+        terrain::body_contact(world, mob);
+    }
     let (Some(key), Some(now)) = (key(world, mob), world.game_time()) else {
         return;
     };

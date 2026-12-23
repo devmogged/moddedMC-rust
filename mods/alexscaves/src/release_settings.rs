@@ -53,6 +53,12 @@ pub(crate) const LOOT_CHEST_IN_WITCH_HUTS: StartupScalar<bool> = StartupScalar {
     default: true,
     bounds: None,
 };
+pub(crate) const LUXTRUCTOSAURUS_BLOCK_DROP_CHANCE: StartupScalar<f64> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "luxtructosaurus_block_drop_chance",
+    default: 0.75,
+    bounds: Some((0.0, 1.0)),
+};
 pub(crate) const MAGNETIC_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     section: &["vanilla-changes"],
     key: "magnetic_tablet_loot_chance",
