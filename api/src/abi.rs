@@ -1313,6 +1313,48 @@ const _: () = {
     );
 };
 
+/// A verified archive gesture observed after its native source guards are gone.
+#[repr(C)]
+pub struct InventoryArchiveFeedback {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub key: u64,
+    pub actor_id: Str,
+    pub physical_slot: u32,
+    pub cursor_before: Str,
+    pub slot_before: Str,
+    pub registered_on_cursor: bool,
+    pub paid: bool,
+    pub archive_present: bool,
+    /// The exact image lent to the original proposal; never a new write authority.
+    pub archive_before: Str,
+}
+
+pub type InventoryArchiveFeedbackFn = unsafe extern "C" fn(*const InventoryArchiveFeedback);
+
+/// A reason-bearing refusal, distinct from invalid result/stale/panic no-ops.
+pub const INVENTORY_ARCHIVE_REFUSAL: u8 = 3;
+
+/// Opt-in presentation of actual archive gestures and separately granted peer domains.
+#[repr(C)]
+pub struct StackInteractionsV9 {
+    pub v8: StackInteractionsV8,
+    pub allow_additional_archive_binding: unsafe extern "C" fn(Reg, Str, Str, u32, u32) -> i32,
+    pub on_archive_feedback: unsafe extern "C" fn(Reg, u64, Str, InventoryArchiveFeedbackFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV9, v8) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV9, allow_additional_archive_binding)
+            == size_of::<StackInteractionsV8>()
+    );
+    assert!(
+        std::mem::offset_of!(StackInteractionsV9, on_archive_feedback)
+            == size_of::<StackInteractionsV8>() + size_of::<usize>()
+    );
+};
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);

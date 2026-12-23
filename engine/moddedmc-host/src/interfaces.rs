@@ -187,6 +187,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::STACK_INTERACTIONS, 8) => {
             ptr::from_ref(&crate::stack_interactions::archived::SPLIT_BINDING_TABLE).cast()
         }
+        (abi::STACK_INTERACTIONS, 9) => {
+            ptr::from_ref(&crate::stack_interactions::archived::FEEDBACK_TABLE).cast()
+        }
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
         (abi::STORED_ITEM_PLACEMENT, 1) => {
             ptr::from_ref(&crate::interaction::stored_placement::TABLE).cast()

@@ -256,7 +256,7 @@ fn emit_archive_decision(
 ) -> u8 {
     match decision {
         ArchiveDecision::Pass => 0,
-        ArchiveDecision::Refuse => 1,
+        ArchiveDecision::Refuse => abi::INVENTORY_ARCHIVE_REFUSAL,
         ArchiveDecision::Commit {
             cursor,
             slot,
@@ -399,6 +399,105 @@ unsafe extern "C" fn archive_committed<T: ArchiveCommitObserver>(
             });
         }
     });
+}
+
+/// Authenticated, read-only input pair from one finished physical archive gesture.
+pub struct ArchiveFeedback<'a> {
+    pub world: World<'a>,
+    pub player: Entity<'a>,
+    pub archive: crate::saved_data::Key,
+    pub press: ArchivePress<'a>,
+    /// False only for an explicit refusal, never a failed validation or save.
+    pub paid: bool,
+}
+
+pub trait ArchiveFeedbackObserver {
+    /// Runs after the outcome, without any inventory, cursor or archive guard.
+    fn present(event: ArchiveFeedback<'_>);
+}
+
+pub fn archive_feedback_available() -> bool {
+    // SAFETY: negotiate the complete V9 prefix.
+    unsafe { require_interface::<abi::StackInteractionsV9>(abi::STACK_INTERACTIONS, 9) }.is_ok()
+}
+
+/// Observe explicit refusals and actual payments to this archive with one exact opposing item.
+pub fn on_archive_feedback<T: ArchiveFeedbackObserver>(
+    reg: &mut Registry<'_>,
+    key: crate::saved_data::Key,
+    peer: &str,
+) -> Result<(), RegistrationError> {
+    // SAFETY: V9 publishes this complete append-only table and the callback is static.
+    let table: &abi::StackInteractionsV9 = unsafe { require_interface(abi::STACK_INTERACTIONS, 9) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    // SAFETY: the registrar handle is lent for registration only.
+    RegistrationError::from_code(unsafe {
+        (table.on_archive_feedback)(reg.reg, key.0, s(peer), archive_feedback::<T>)
+    })
+}
+
+unsafe extern "C" fn archive_feedback<T: ArchiveFeedbackObserver>(
+    raw: *const abi::InventoryArchiveFeedback,
+) {
+    guard("inventory archive gesture feedback", (), || {
+        // SAFETY: the authenticated event and borrowed slices live throughout this callback.
+        let raw = unsafe { raw.as_ref() };
+        let Some(raw) = raw else { return };
+        let (Some(world), Some(player)) =
+            (World::borrowed(raw.world), Entity::borrowed(raw.player))
+        else {
+            return;
+        };
+        // SAFETY: every image and the UUID are lent for this synchronous call.
+        let (actor, cursor, slot, archive) = unsafe {
+            (
+                raw.actor_id.bytes(),
+                raw.cursor_before.bytes(),
+                raw.slot_before.bytes(),
+                raw.archive_before.bytes(),
+            )
+        };
+        let Ok(player_id) = actor.try_into() else {
+            return;
+        };
+        T::present(ArchiveFeedback {
+            world,
+            player,
+            archive: crate::saved_data::Key(raw.key),
+            press: ArchivePress {
+                player: player_id,
+                physical_slot: raw.physical_slot,
+                cursor,
+                slot,
+                registered_on_cursor: raw.registered_on_cursor,
+                archive: raw.archive_present.then_some(archive),
+            },
+            paid: raw.paid,
+        });
+    });
+}
+
+/// Grant a distinct exact additional payload on this registrar's peer item.
+/// The first V4 grant is still required and no existing prefix can be widened.
+pub fn allow_additional_archive_binding(
+    reg: &mut Registry<'_>,
+    peer: &str,
+    archive_owner: &str,
+    prefix: [u8; 4],
+    payload_bytes: u32,
+) -> Result<(), RegistrationError> {
+    // SAFETY: V9 contains this suffix and all strings are borrowed for this call.
+    let table: &abi::StackInteractionsV9 = unsafe { require_interface(abi::STACK_INTERACTIONS, 9) }
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    RegistrationError::from_code(unsafe {
+        (table.allow_additional_archive_binding)(
+            reg.reg,
+            s(peer),
+            s(archive_owner),
+            u32::from_le_bytes(prefix),
+            payload_bytes,
+        )
+    })
 }
 
 /// Optional V4: an owned archive and singleton carrier can bind an explicitly granted peer.
@@ -654,7 +753,7 @@ unsafe extern "C" fn split_proposal<T: SplitArchiveInteraction>(
             archive: present.then_some(archive),
         }) {
             SplitArchiveDecision::Pass => 0,
-            SplitArchiveDecision::Refuse => 1,
+            SplitArchiveDecision::Refuse => abi::INVENTORY_ARCHIVE_REFUSAL,
             SplitArchiveDecision::Commit {
                 cursor,
                 slot,

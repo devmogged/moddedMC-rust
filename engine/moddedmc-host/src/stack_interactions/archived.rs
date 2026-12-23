@@ -68,6 +68,15 @@ pub struct CommitObserver {
 static RULES: native::HookList<Rule> = native::HookList::new();
 static GRANTS: native::HookList<PeerGrant> = native::HookList::new();
 static OBSERVERS: native::HookList<CommitObserver> = native::HookList::new();
+static FEEDBACK: native::HookList<FeedbackObserver> = native::HookList::new();
+
+#[derive(Clone)]
+pub struct FeedbackObserver {
+    owner: &'static str,
+    key: u64,
+    peer: String,
+    callback: abi::InventoryArchiveFeedbackFn,
+}
 
 pub static TABLE: abi::StackInteractionsV3 = table_v3(size_of::<abi::StackInteractionsV3>());
 pub static BINDING_TABLE: abi::StackInteractionsV4 =
@@ -76,10 +85,20 @@ pub static OBSERVER_TABLE: abi::StackInteractionsV5 =
     table_v5(size_of::<abi::StackInteractionsV5>());
 pub static SPLIT_TABLE: abi::StackInteractionsV6 = table_v6(size_of::<abi::StackInteractionsV6>());
 pub static WORLD_TABLE: abi::StackInteractionsV7 = table_v7(size_of::<abi::StackInteractionsV7>());
-pub static SPLIT_BINDING_TABLE: abi::StackInteractionsV8 = abi::StackInteractionsV8 {
-    v7: table_v7(size_of::<abi::StackInteractionsV8>()),
-    register_archive_split_binding: stage_split_binding,
+pub static SPLIT_BINDING_TABLE: abi::StackInteractionsV8 =
+    table_v8(size_of::<abi::StackInteractionsV8>());
+pub static FEEDBACK_TABLE: abi::StackInteractionsV9 = abi::StackInteractionsV9 {
+    v8: table_v8(size_of::<abi::StackInteractionsV9>()),
+    allow_additional_archive_binding: stage_additional_grant,
+    on_archive_feedback: stage_feedback,
 };
+
+const fn table_v8(size: usize) -> abi::StackInteractionsV8 {
+    abi::StackInteractionsV8 {
+        v7: table_v7(size),
+        register_archive_split_binding: stage_split_binding,
+    }
+}
 
 const fn table_v7(size: usize) -> abi::StackInteractionsV7 {
     abi::StackInteractionsV7 {
@@ -183,8 +202,30 @@ unsafe extern "C" fn stage_grant(
     payload_bytes: u32,
 ) -> i32 {
     // SAFETY: the registrar lends these exact ownership identifiers through registration.
-    let (staging, peer, archive_owner) =
-        unsafe { (native::staging(reg), peer.str(), archive_owner.str()) };
+    let (staging, peer, owner) = unsafe { (native::staging(reg), peer.str(), archive_owner.str()) };
+    add_grant(staging, peer, owner, prefix, payload_bytes, false)
+}
+
+unsafe extern "C" fn stage_additional_grant(
+    reg: Reg,
+    peer: Str,
+    archive_owner: Str,
+    prefix: u32,
+    payload_bytes: u32,
+) -> i32 {
+    // SAFETY: the registrar lends these exact ownership identifiers through registration.
+    let (staging, peer, owner) = unsafe { (native::staging(reg), peer.str(), archive_owner.str()) };
+    add_grant(staging, peer, owner, prefix, payload_bytes, true)
+}
+
+fn add_grant(
+    staging: &mut crate::Staging<'_>,
+    peer: &str,
+    archive_owner: &str,
+    prefix: u32,
+    payload_bytes: u32,
+    additional: bool,
+) -> i32 {
     let payload_bytes = payload_bytes as usize;
     if !(5..=abi::MAX_STACK_DATA).contains(&payload_bytes)
         || !crate::valid_mod_id(archive_owner)
@@ -192,20 +233,27 @@ unsafe extern "C" fn stage_grant(
     {
         return code::INVALID_DEFINITION;
     }
+    let domain = BindingDomain {
+        prefix: prefix.to_le_bytes().map(|byte| i8::from_ne_bytes([byte])),
+        payload_bytes,
+    };
     let grants = &mut staging.pre_actions.archive_binding_grants;
-    if grants
-        .iter()
-        .any(|g| g.item == peer && g.archive_owner == archive_owner)
-    {
+    let for_peer = || {
+        grants
+            .iter()
+            .filter(|g| g.item == peer && g.archive_owner == archive_owner)
+    };
+    if additional && for_peer().next().is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    // Alternative domains must be distinct, not a widened length on the same prefix.
+    if for_peer().any(|g| !additional || g.domain.prefix == domain.prefix) {
         return code::DUPLICATE_ID;
     }
     grants.push(PeerGrant {
         item: peer.to_owned(),
         archive_owner: archive_owner.to_owned(),
-        domain: BindingDomain {
-            prefix: prefix.to_le_bytes().map(|byte| i8::from_ne_bytes([byte])),
-            payload_bytes,
-        },
+        domain,
     });
     code::OK
 }
@@ -302,6 +350,38 @@ unsafe extern "C" fn stage_observer(
     code::OK
 }
 
+unsafe extern "C" fn stage_feedback(
+    reg: Reg,
+    key: u64,
+    peer: Str,
+    callback: abi::InventoryArchiveFeedbackFn,
+) -> i32 {
+    // SAFETY: the registrar and the exact opposing ID are lent for registration.
+    let (staging, peer) = unsafe { (native::staging(reg), peer.str()) };
+    let Some(owner) = crate::module(staging.mod_idx) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !crate::valid_resource_id(peer)
+        || !staging
+            .saved_keys
+            .iter()
+            .any(|(declared, _)| *declared == key)
+    {
+        return code::INVALID_DEFINITION;
+    }
+    let feedback = &mut staging.pre_actions.archive_feedback;
+    if feedback.iter().any(|effect| effect.key == key) {
+        return code::DUPLICATE_ID;
+    }
+    feedback.push(FeedbackObserver {
+        owner: owner.id,
+        key,
+        peer: peer.to_owned(),
+        callback,
+    });
+    code::OK
+}
+
 fn add(
     staging: &mut crate::Staging<'_>,
     item: &str,
@@ -331,7 +411,15 @@ fn add(
     code::OK
 }
 
-pub fn commit(rules: &[Rule], grants: &[PeerGrant], observers: &[CommitObserver]) {
+pub fn commit(
+    rules: &[Rule],
+    grants: &[PeerGrant],
+    observers: &[CommitObserver],
+    feedback: &[FeedbackObserver],
+) {
+    for effect in feedback {
+        FEEDBACK.push(effect.clone());
+    }
     for observer in observers {
         OBSERVERS.push(*observer);
     }
@@ -682,41 +770,12 @@ fn settle(
     let (Some(cursor), Some(slot)) = (saved_stack(press.cursor), saved_stack(press.clicked)) else {
         return SecondaryInventoryOutcome::Handled;
     };
-    let (cursor_item, slot_item) = (press.cursor.item, press.clicked.item);
-    let pair = rules.iter().filter_map(|r| {
-        matches!(&r.kind, Match::FreshPair(id) if cursor_item.has_id(&r.item) && slot_item.has_id(id))
-            .then_some((r, true, None))
-    });
-    let (cursor_binding, slot_binding) = (
-        BindingInput::from(&*press.cursor),
-        BindingInput::from(press.clicked),
-    );
-    let bindings = rules.iter().filter_map(|r| {
-        let (Match::Binding(peer) | Match::SplitBinding(peer)) = &r.kind else {
-            return None;
-        };
-        let on_cursor = binding_side(r, peer, cursor_binding, slot_binding)?;
-        let grants = GRANTS.snapshot()?;
-        let grant = grants
-            .iter()
-            .find(|g| g.item == *peer && g.archive_owner == r.owner)?;
-        Some((r, on_cursor, Some(grant.domain)))
-    });
-    let splits = rules.iter().filter_map(|r| {
-        let Match::Split(paid) = &r.kind else {
-            return None;
-        };
-        Some((r, split_side(r, paid, cursor_binding, slot_binding)?, None))
-    });
-    let singles = [(press.cursor.item, true), (press.clicked.item, false)]
-        .into_iter()
-        .flat_map(|(item, on_cursor)| {
-            rules
-                .iter()
-                .filter(move |r| matches!(r.kind, Match::Single) && item.has_id(&r.item))
-                .map(move |r| (r, on_cursor, None))
-        });
-    for (rule, on_cursor, domain) in pair.chain(bindings).chain(splits).chain(singles) {
+    let cursor_input = BindingInput::from(&*press.cursor);
+    let slot_input = BindingInput::from(press.clicked);
+    let grants = GRANTS.snapshot();
+    for (rule, on_cursor, peer) in
+        matching_rules(&rules, grants.as_deref(), cursor_input, slot_input)
+    {
         let world = player.world();
         let Some((key, prior)) = saved_data::owned_archive_image(&world, rule.owner, rule.key)
         else {
@@ -737,27 +796,51 @@ fn settle(
         if decision == 0 && result.is_none() {
             continue;
         }
-        let Some(change) = result.filter(|c| {
+        let other = if on_cursor {
+            slot_input.item
+        } else {
+            cursor_input.item
+        };
+        let feedback = feedback_for(rule, |peer| other.has_id(peer));
+        if decision == abi::INVENTORY_ARCHIVE_REFUSAL
+            && result.is_none()
+            && let Some(observer) = feedback
+        {
+            let effect = PendingFeedback::new(
+                observer,
+                [cursor, slot],
+                (on_cursor, physical_slot),
+                prior,
+                false,
+            );
+            return SecondaryInventoryOutcome::HandledWithEffect(Box::new(move |player| {
+                effect.deliver(&world, player);
+            }));
+        }
+        let Some(change) = result.filter(|change| {
             decision == 2
-                && prior.as_ref() != Some(&c.archive)
-                && valid_change(rule, domain, (press.cursor, press.clicked), c, on_cursor)
+                && prior.as_ref() != Some(&change.archive)
+                && valid_granted_change(
+                    rule,
+                    (&*press.cursor, press.clicked),
+                    change,
+                    on_cursor,
+                    peer.zip(grants.as_deref()),
+                )
         }) else {
             return SecondaryInventoryOutcome::Handled;
         };
-        let (cursor, slot, outputs) = if matches!(rule.kind, Match::SplitBinding(_)) {
-            let (cursor, cursor_output) = split_binding_unit(press.cursor, change.cursor);
-            let (slot, slot_output) = split_binding_unit(press.clicked, change.slot);
-            // The released gesture offers a split charged peer before the
-            // split linked endpoint, even when their click order is reversed.
-            let outputs = if on_cursor {
-                [slot_output, cursor_output]
-            } else {
-                [cursor_output, slot_output]
-            };
-            (cursor, slot, outputs)
-        } else {
-            (change.cursor, change.slot, [change.output, None])
-        };
+        let feedback = feedback.map(|observer| {
+            PendingFeedback::new(
+                observer,
+                [cursor, slot],
+                (on_cursor, physical_slot),
+                prior.clone(),
+                true,
+            )
+        });
+        let (archive, cursor, slot, outputs) =
+            plan_delivery(change, (&*press.cursor, press.clicked), rule, on_cursor);
         return finish(
             world,
             player,
@@ -767,14 +850,98 @@ fn settle(
             player_transactions::ArchivePair {
                 key,
                 before: prior,
-                after: change.archive,
+                after: archive,
                 cursor,
                 slot,
                 outputs,
             },
+            feedback,
         );
     }
     SecondaryInventoryOutcome::Pass
+}
+
+fn matching_rules<'a>(
+    rules: &'a [Rule],
+    grants: Option<&'a [PeerGrant]>,
+    cursor_binding: BindingInput,
+    slot_binding: BindingInput,
+) -> impl Iterator<Item = (&'a Rule, bool, Option<&'a str>)> {
+    let (cursor_item, slot_item) = (cursor_binding.item, slot_binding.item);
+    let pair = rules.iter().filter_map(move |r| {
+        matches!(&r.kind, Match::FreshPair(id) if cursor_item.has_id(&r.item) && slot_item.has_id(id))
+            .then_some((r, true, None))
+    });
+    let bindings = rules.iter().filter_map(move |r| {
+        let (Match::Binding(peer) | Match::SplitBinding(peer)) = &r.kind else {
+            return None;
+        };
+        let on_cursor = binding_side(r, peer, cursor_binding, slot_binding)?;
+        grants?
+            .iter()
+            .any(|g| g.item == *peer && g.archive_owner == r.owner)
+            .then_some((r, on_cursor, Some(peer.as_str())))
+    });
+    let splits = rules.iter().filter_map(move |r| {
+        let Match::Split(paid) = &r.kind else {
+            return None;
+        };
+        Some((r, split_side(r, paid, cursor_binding, slot_binding)?, None))
+    });
+    let singles = [(cursor_item, true), (slot_item, false)]
+        .into_iter()
+        .flat_map(move |(item, on_cursor)| {
+            rules
+                .iter()
+                .filter(move |r| matches!(r.kind, Match::Single) && item.has_id(&r.item))
+                .map(move |r| (r, on_cursor, None))
+        });
+    pair.chain(bindings).chain(splits).chain(singles)
+}
+
+fn valid_granted_change(
+    rule: &Rule,
+    before: (&ItemStack, &ItemStack),
+    change: &Change,
+    on_cursor: bool,
+    peer: Option<(&str, &[PeerGrant])>,
+) -> bool {
+    if let Some((peer, grants)) = peer {
+        grants
+            .iter()
+            .filter(|g| g.item == peer && g.archive_owner == rule.owner)
+            .any(|g| valid_change(rule, Some(g.domain), before, change, on_cursor))
+    } else {
+        valid_change(rule, None, before, change, on_cursor)
+    }
+}
+
+type Delivery = (Vec<u8>, ItemStack, ItemStack, [Option<ItemStack>; 2]);
+
+fn plan_delivery(
+    change: Change,
+    before: (&ItemStack, &ItemStack),
+    rule: &Rule,
+    on_cursor: bool,
+) -> Delivery {
+    if !matches!(rule.kind, Match::SplitBinding(_)) {
+        return (
+            change.archive,
+            change.cursor,
+            change.slot,
+            [change.output, None],
+        );
+    }
+    let (cursor, cursor_output) = split_binding_unit(before.0, change.cursor);
+    let (slot, slot_output) = split_binding_unit(before.1, change.slot);
+    // The released gesture offers a split charged peer before the split
+    // linked endpoint, even when their click order is reversed.
+    let outputs = if on_cursor {
+        [slot_output, cursor_output]
+    } else {
+        [cursor_output, slot_output]
+    };
+    (change.archive, cursor, slot, outputs)
 }
 
 fn split_binding_unit(before: &ItemStack, bound: ItemStack) -> (ItemStack, Option<ItemStack>) {
@@ -793,6 +960,7 @@ fn finish(
     rule: &Rule,
     on_cursor: bool,
     pair: player_transactions::ArchivePair,
+    feedback: Option<PendingFeedback>,
 ) -> SecondaryInventoryOutcome {
     let callback = if matches!(rule.kind, Match::Single) {
         OBSERVERS.snapshot().and_then(|observers| {
@@ -821,13 +989,17 @@ fn finish(
     else {
         return SecondaryInventoryOutcome::Handled;
     };
-    if notification.is_none() && completed.delivery_equipment_slots.is_empty() {
+    if notification.is_none() && feedback.is_none() && completed.delivery_equipment_slots.is_empty()
+    {
         return SecondaryInventoryOutcome::Handled;
     }
     let key = rule.key;
     SecondaryInventoryOutcome::Committed(Box::new(move |player| {
         for slot in completed.delivery_equipment_slots.iter().copied() {
             player_transactions::sync_delivered_equipment(player, slot);
+        }
+        if let Some(effect) = feedback {
+            effect.deliver(&world, player);
         }
         if let Some((notify, before, after)) = notification {
             let actor: &dyn EntityBase = player;
@@ -844,6 +1016,64 @@ fn finish(
             }
         }
     }))
+}
+
+fn feedback_for(rule: &Rule, is_peer: impl Fn(&str) -> bool) -> Option<FeedbackObserver> {
+    FEEDBACK
+        .snapshot()?
+        .iter()
+        .find(|effect| {
+            effect.key == rule.key && effect.owner == rule.owner && is_peer(&effect.peer)
+        })
+        .cloned()
+}
+
+struct PendingFeedback {
+    observer: FeedbackObserver,
+    pair: [Vec<u8>; 2],
+    on_cursor: bool,
+    physical_slot: u32,
+    prior: Option<Vec<u8>>,
+    paid: bool,
+}
+
+impl PendingFeedback {
+    const fn new(
+        observer: FeedbackObserver,
+        pair: [Vec<u8>; 2],
+        (on_cursor, physical_slot): (bool, u32),
+        prior: Option<Vec<u8>>,
+        paid: bool,
+    ) -> Self {
+        Self {
+            observer,
+            pair,
+            on_cursor,
+            physical_slot,
+            prior,
+            paid,
+        }
+    }
+
+    fn deliver(self, world: &World, player: &Player) {
+        let actor: &dyn EntityBase = player;
+        let event = abi::InventoryArchiveFeedback {
+            world: ptr::from_ref(world).cast(),
+            player: ptr::from_ref(&actor).cast(),
+            key: self.observer.key,
+            actor_id: Str::new(player.gameprofile.id.as_bytes()),
+            physical_slot: self.physical_slot,
+            cursor_before: Str::new(&self.pair[0]),
+            slot_before: Str::new(&self.pair[1]),
+            registered_on_cursor: self.on_cursor,
+            paid: self.paid,
+            archive_present: self.prior.is_some(),
+            archive_before: Str::new(self.prior.as_deref().unwrap_or_default()),
+        };
+        // SAFETY: this opt-in owner effect borrows the checked actor and captured images
+        // only after the native inventory and snapshot guards were released.
+        unsafe { (self.observer.callback)(&raw const event) };
+    }
 }
 
 #[cfg(test)]

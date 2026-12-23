@@ -239,6 +239,53 @@ pub(super) fn inventory_secondary(press: &ArchivePress<'_>) -> ArchiveDecision {
     plan().unwrap_or(ArchiveDecision::Refuse)
 }
 
+pub(super) struct InventoryPresentation;
+
+impl moddedmc_api::stack_interactions::ArchiveFeedbackObserver for InventoryPresentation {
+    fn present(event: moddedmc_api::stack_interactions::ArchiveFeedback<'_>) {
+        use linker_presentation::{InventoryFeedback, inventory};
+        // A cursor Backpack can stash a Linker first. Even a real stash debit
+        // must not be mistaken for the subsequent original enrollment gesture.
+        if !transfers::QuickStash::yields_to_linker(&event.press) {
+            return;
+        }
+        if event.paid {
+            inventory(&event, InventoryFeedback::Paid);
+        } else if let Some(reason) = enrollment_refusal(&event.press) {
+            inventory(&event, reason);
+        }
+    }
+}
+
+fn enrollment_refusal(press: &ArchivePress<'_>) -> Option<linker_presentation::InventoryFeedback> {
+    use linker_presentation::InventoryFeedback;
+    let (bag, peer) = participants(press);
+    let (_, paid) = held_single(peer)?;
+    let kind = linker(&paid)?;
+    let (tier, identity) = carrier(bag)?;
+    if stack_fields(&paid)
+        .is_some_and(|stack| linker_presentation::other_owner(&stack, &KEY_DOMAIN))
+    {
+        return Some(InventoryFeedback::Incompatible);
+    }
+    let Linker::Target(group) = kind else {
+        return None;
+    };
+    let Identity::Existing(id) = identity else {
+        return None;
+    };
+    let store = Store::decode(press.archive?)?;
+    if store.root_lockout(id, tier).is_some() {
+        return None;
+    }
+    if store.group_view(id, tier).is_some() {
+        return Some(InventoryFeedback::AlreadyLinked);
+    }
+    store.groups.get(&group)?;
+    let existing = store.bags.get(&id)?;
+    (!empty_except(existing, None)).then_some(InventoryFeedback::HasContents)
+}
+
 struct BoundImages {
     carrier: Vec<u8>,
     peer: Vec<u8>,

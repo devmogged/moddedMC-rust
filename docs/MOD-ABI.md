@@ -347,7 +347,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
-| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3, v4, v5, v6, v7, v8 | `register_archive_split_binding` |
+| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3, v4, v5, v6, v7, v8, v9 | `allow_additional_archive_binding`, `on_archive_feedback` |
 | [moddedmc:stack_text](#localized-stack-text-moddedmcstack_text-v1) | v1 | `resolve` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:state_landing](#exact-state-landings-moddedmcstate_landing-v1) | v1 | `set` |
@@ -981,6 +981,15 @@ delivery uses the post-debit image, including the newly freed clicked slot,
 or publishes one normal ground drop if it cannot fit. The inventory, archive
 and payout use one existing native commit; a stale or refused proposal pays
 nothing. Existing ordinary, binding, and commit-observation rules are unchanged.
+
+V9 can stage an additional exact prefix and payload length for the same
+peer and archive owner without changing its earlier grant. It also adds
+`on_archive_feedback` for one known own-archive/peer domain. Feedback uses
+the real actor and world after an accepted click, or after a matching
+refusal has passed the native live-screen and offered-stack checks.
+Not-handled, stale, unknown and failed settlements do not emit it. The
+observer is for presentation only: it is not another payment, and it
+does not replace the existing V5 commit observer.
 
 ### Stack data capacity (`moddedmc:stack_data_capacity` v1)
 

@@ -5,6 +5,221 @@ use moddedmc_api::crafting::{
     self, Finish, Finished, MatchedPaidCraftingRoute, MatchedPaidPreview, PaidCrafting,
     PaidCraftingResult,
 };
+use moddedmc_api::stack_interactions::{
+    self, ArchiveDecision, ArchiveFeedback, ArchiveFeedbackObserver, ArchiveInteraction,
+    ArchivePress, ArchiveSplitBindingDecision, SplitArchiveBinding, SplitArchiveDecision,
+    SplitArchiveInteraction,
+};
+
+/// A physical Tank item uses the same owned bank plan as a real crafting take.
+/// Old Hosts cannot accept the shared Linker's additional Tank-only domain.
+pub(in crate::linked_storage) fn register_inventory(
+    registry: &mut Registry<'_>,
+    archive: Key,
+) -> Result<(), RegistrationError> {
+    if !stack_interactions::archive_feedback_available() {
+        return Ok(());
+    }
+    for id in tanks::ids() {
+        stack_interactions::register_archive::<TankLinker>(registry, id, archive)?;
+        stack_interactions::register_archive_binding::<TankLinker>(registry, id, ITEM, archive)?;
+        stack_interactions::register_archive_split_binding::<TankLinker>(
+            registry, id, ITEM, archive,
+        )?;
+        stack_interactions::register_archive_split::<TankLinker>(registry, id, ITEM, archive)?;
+    }
+    stack_interactions::on_archive_feedback::<TankLinker>(registry, archive, ITEM)
+}
+
+struct TankLinker;
+
+impl ArchiveInteraction for TankLinker {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveDecision {
+        let Some(inputs) = InventoryPair::read(&press) else {
+            return ArchiveDecision::Pass;
+        };
+        let Some(kind) = inputs.kind() else {
+            return ArchiveDecision::Refuse;
+        };
+        let Some(edit) = inputs.edit(press.archive, kind) else {
+            return ArchiveDecision::Refuse;
+        };
+        let (cursor, slot) = inputs.orient(edit.body, edit.linker);
+        ArchiveDecision::Commit {
+            cursor,
+            slot,
+            archive: edit.archive,
+        }
+    }
+}
+
+impl SplitArchiveBinding for TankLinker {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveSplitBindingDecision {
+        let Some(inputs) = InventoryPair::read(&press) else {
+            return ArchiveSplitBindingDecision::Pass;
+        };
+        if !matches!(inputs.kind(), Some(Linker::Blank)) {
+            return ArchiveSplitBindingDecision::Pass;
+        }
+        let Some(Payment {
+            body,
+            linker,
+            archive,
+        }) = inputs.edit(press.archive, Linker::Blank)
+        else {
+            return ArchiveSplitBindingDecision::Refuse;
+        };
+        // Host retains the native old stacks and delivers each paid singleton.
+        ArchiveSplitBindingDecision::Commit {
+            carrier: body,
+            peer: linker,
+            archive,
+        }
+    }
+}
+
+impl SplitArchiveInteraction for TankLinker {
+    fn secondary(press: ArchivePress<'_>) -> SplitArchiveDecision {
+        let Some(inputs) = InventoryPair::read(&press) else {
+            return SplitArchiveDecision::Pass;
+        };
+        let Some(kind @ Linker::Bank(_)) = inputs.kind() else {
+            return SplitArchiveDecision::Pass;
+        };
+        let Some(edit) = inputs.edit(press.archive, kind) else {
+            return SplitArchiveDecision::Refuse;
+        };
+        let Some(left) = count(&inputs.body)
+            .and_then(|n| n.checked_sub(1))
+            .and_then(|n| counted(&inputs.body, n))
+        else {
+            return SplitArchiveDecision::Refuse;
+        };
+        let (cursor, slot) = inputs.orient(left, edit.linker);
+        SplitArchiveDecision::Commit {
+            cursor,
+            slot,
+            output: edit.body,
+            archive: edit.archive,
+        }
+    }
+}
+
+impl ArchiveFeedbackObserver for TankLinker {
+    fn present(event: ArchiveFeedback<'_>) {
+        use crate::linker_presentation::{InventoryFeedback, inventory};
+        if event.paid {
+            inventory(&event, InventoryFeedback::Paid);
+        } else if let Some(reason) =
+            InventoryPair::read(&event.press).and_then(|pair| pair.refusal(event.press.archive))
+        {
+            inventory(&event, reason);
+        }
+    }
+}
+
+struct InventoryPair {
+    body: Compound,
+    linker: Compound,
+    on_cursor: bool,
+}
+
+struct Payment {
+    body: Vec<u8>,
+    linker: Vec<u8>,
+    archive: Vec<u8>,
+}
+
+impl InventoryPair {
+    fn read(press: &ArchivePress<'_>) -> Option<Self> {
+        let (body, linker) = if press.registered_on_cursor {
+            (press.cursor, press.slot)
+        } else {
+            (press.slot, press.cursor)
+        };
+        let linker = decode_stack(linker)?;
+        (filters::item_id(&linker)? == ITEM).then_some(())?;
+        Some(Self {
+            body: decode_stack(body)?,
+            linker,
+            on_cursor: press.registered_on_cursor,
+        })
+    }
+
+    fn kind(&self) -> Option<Linker> {
+        linker_for(&self.linker, WIRE)
+    }
+
+    fn unit(&self) -> Option<(Compound, Carrier)> {
+        let units = count(&self.body)?;
+        let mut body = self.body.clone();
+        body.insert("count".into(), Value::Int(1));
+        let decoded = Carrier::read(&body)?;
+        // A packed column is not a bare release TankBlockItem. Splitting a
+        // stack may not copy an already paid member or inline fluid.
+        if !matches!(decoded.body, Body::Single(_))
+            || (units > 1 && (decoded.linked.is_some() || decoded.body.linkable(true).is_none()))
+        {
+            return None;
+        }
+        Some((body, decoded))
+    }
+
+    fn edit(&self, prior: Option<&[u8]>, kind: Linker) -> Option<Payment> {
+        let (body, _) = self.unit()?;
+        let n = count(&self.linker)?;
+        let mut single = self.linker.clone();
+        single.insert("count".into(), Value::Int(1));
+        // The Host's inventory peer grant accepts only SST1 on otherwise
+        // identical authored components. Craft may project extra name text.
+        let PaidCraftingResult {
+            mut finished,
+            archive,
+        } = take_carrier(0, &single, &body, prior, false)?;
+        let (body, linker) = match kind {
+            Linker::Blank => (finished.remainders.pop()?.1, finished.result),
+            Linker::Bank(_) => (finished.result, counted(&self.linker, n.checked_sub(1)?)?),
+        };
+        Some(Payment {
+            body,
+            linker,
+            archive,
+        })
+    }
+
+    fn orient(&self, body: Vec<u8>, linker: Vec<u8>) -> (Vec<u8>, Vec<u8>) {
+        if self.on_cursor {
+            (body, linker)
+        } else {
+            (linker, body)
+        }
+    }
+
+    fn refusal(
+        &self,
+        prior: Option<&[u8]>,
+    ) -> Option<crate::linker_presentation::InventoryFeedback> {
+        use crate::linker_presentation::{InventoryFeedback, other_owner};
+        let (body, carrier) = self.unit()?;
+        if other_owner(&self.linker, WIRE) {
+            return Some(InventoryFeedback::Incompatible);
+        }
+        let Linker::Bank(group) = self.kind()? else {
+            return None;
+        };
+        let archive = FluidArchive::decode(prior?)?;
+        if authorized_carrier(&archive, &body).is_some() {
+            return Some(InventoryFeedback::AlreadyLinked);
+        }
+        archive.banks.get(&group)?;
+        carrier.body.linkable(false)?;
+        carrier
+            .body
+            .linkable(true)
+            .is_none()
+            .then_some(InventoryFeedback::HasContents)
+    }
+}
 
 struct Carrier {
     profile: &'static str,
@@ -138,6 +353,17 @@ pub(in crate::linked_storage) fn take(
     item: &Compound,
     before: Option<&[u8]>,
 ) -> Option<PaidCraftingResult> {
+    take_carrier(slot, key, item, before, true)
+}
+
+fn take_carrier(
+    slot: usize,
+    key: &Compound,
+    item: &Compound,
+    before: Option<&[u8]>,
+    crafting_hint: bool,
+) -> Option<PaidCraftingResult> {
+    let hint = crafting_hint.then_some(item);
     let kind = linker_for(key, WIRE)?;
     let mut carrier = Carrier::read(item)?;
     let mut archive = match before {
@@ -151,13 +377,13 @@ pub(in crate::linked_storage) fn take(
             // A fresh paid binding gives the existing marker back unchanged.
             // The sequence makes this payment an archive CAS, not a free preview.
             archive.allocate()?;
-            blank_result(slot, key, item, counted(item, 1)?, marker)?
+            blank_result(slot, key, hint, counted(item, 1)?, marker)?
         }
         (Linker::Blank, None) => {
             let canonical = carrier.body.linkable(false)?;
             let marker =
                 archive.add(carrier.profile, canonical, unplaced(carrier.body.height()?))?;
-            blank_result(slot, key, item, carrier.new_shell(item, marker)?, marker)?
+            blank_result(slot, key, hint, carrier.new_shell(item, marker)?, marker)?
         }
         (Linker::Bank(group), None) => {
             carrier.body.linkable(true)?;
@@ -192,13 +418,15 @@ pub(in crate::linked_storage) fn take(
 fn blank_result(
     slot: usize,
     key: &Compound,
-    carrier: &Compound,
+    carrier: Option<&Compound>,
     shell: Vec<u8>,
     marker: Mark,
 ) -> Option<Finished> {
     let paid = pay(key, Linker::Blank, marker.group, WIRE)?.hand;
     Some(Finished {
-        result: if marker.group == marker.member {
+        result: if marker.group == marker.member
+            && let Some(carrier) = carrier
+        {
             crate::linker_presentation::named_target(paid, carrier)
         } else {
             paid
