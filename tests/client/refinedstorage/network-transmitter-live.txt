@@ -56,29 +56,35 @@ expect ^Test passed$
 
 client hotbar_select {"slot":8}
 client-step 12 use {"ticks":1}
-client read_screen
-client assert_result {"pointer":"/title","equals":"Transmitting to The Nether"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","tooltip_slot":4}
+client assert_result {"pointer":"/title","equals":"Network Transmitter"}
+client assert_result {"pointer":"/container_id","equals":1}
+client assert_result {"pointer":"/slots/4/tooltip/0","equals":"Transmitting to The Nether"}
 cmd execute in minecraft:the_nether run setblock 1025 100 1025 minecraft:air
 tick 45
 cmd execute if block 1026 100 1025 refinedstorage:network_transmitter[state=error] if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
 expect ^Test passed$
 client read_screen {"tooltip_slot":4}
+client assert_result {"pointer":"/container_id","equals":1}
 client assert_result {"pointer":"/slots/4/tooltip/0","equals":"Receiver unreachable"}
 cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
 tick 45
 cmd execute if block 1026 100 1025 refinedstorage:network_transmitter[state=active]
 expect ^Test passed$
 client read_screen {"tooltip_slot":4}
+client assert_result {"pointer":"/container_id","equals":1}
 client assert_result {"pointer":"/slots/4/tooltip/0","equals":"Transmitting to The Nether"}
 cmd data merge block 1025 100 1025 {stored:0L}
 tick 35
 cmd execute if block 1026 100 1025 refinedstorage:network_transmitter[state=inactive]
 expect ^Test passed$
 client read_screen {"tooltip_slot":4}
+client assert_result {"pointer":"/container_id","equals":1}
 client assert_result {"pointer":"/slots/4/tooltip/0","equals":"Inactive"}
 cmd data merge block 1025 100 1025 {stored:90000L}
 tick 45
 client read_screen {"tooltip_slot":4}
+client assert_result {"pointer":"/container_id","equals":1}
 client assert_result {"pointer":"/slots/4/tooltip/0","equals":"Transmitting to The Nether"}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client read_screen {"tooltip_slot":4}

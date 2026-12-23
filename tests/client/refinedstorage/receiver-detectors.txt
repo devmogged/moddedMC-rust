@@ -67,8 +67,9 @@ cmd execute if block 1023 100 1025 minecraft:redstone_lamp[lit=false] in minecra
 expect ^Test passed$
 client hotbar_select {"slot":8}
 client-step 12 use {"ticks":1}
-client read_screen
-client assert_result {"pointer":"/title","equals":"Transmitting to The Nether"}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","tooltip_slot":4}
+client assert_result {"pointer":"/title","equals":"Network Transmitter"}
+client assert_result {"pointer":"/slots/4/tooltip/0","equals":"Transmitting to The Nether"}
 client close_screen
 cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1029.5 180 21
 client wait_position {"pos":[1027.5,100,1029.5],"tolerance":0.35}
