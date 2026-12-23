@@ -3960,6 +3960,21 @@ pub struct InteractionV1 {
     pub entity_use_hit: unsafe extern "C" fn(EntityRef, StackRef, *mut EntityUseHit) -> bool,
     /// Read-only admission for direct player attacks and native arm swings.
     pub on_player_melee_action: unsafe extern "C" fn(Reg, PlayerMeleeActionFn) -> i32,
+    /// Pay one item from the authenticated use ray for one cell and an optional
+    /// dropped stack at the native point of contact, then emit plant growth.
+    pub settle_growth_at_use_ray:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const UseRayGrowth) -> bool,
+}
+
+/// A paid physical-hand growth attempt on the active native use ray.
+#[repr(C)]
+pub struct UseRayGrowth {
+    pub state: u32,
+    pub replacement_state: u32,
+    pub expected_hand: Str,
+    /// Empty when growth replaces the cell without dropping an item, or the
+    /// released duplication roll accepts the action without an output.
+    pub output: Str,
 }
 
 pub const HOTBAR_PLACEMENT: &str = "moddedmc:hotbar_placement";
@@ -4216,7 +4231,11 @@ fn player_melee_admission_extends_interaction_after_entity_hit() {
         std::mem::offset_of!(InteractionV1, on_player_melee_action),
         488
     );
-    assert_eq!(std::mem::size_of::<InteractionV1>(), 496);
+    assert_eq!(
+        std::mem::offset_of!(InteractionV1, settle_growth_at_use_ray),
+        496
+    );
+    assert_eq!(std::mem::size_of::<InteractionV1>(), 504);
 }
 
 /// Return false to veto the action. State is the intended placement or existing destruction

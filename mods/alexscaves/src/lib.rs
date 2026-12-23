@@ -203,7 +203,7 @@ impl Mod for AlexsCaves {
         cave_devices::require(content)?;
         barrels::require(content)?;
         cave_fluids::require()?;
-        marine_snow::require()?;
+        marine_snow::require(content)?;
         content.require_extension(WorldExtension::CollisionShape)?;
         content.require_potted_plant()?;
         content.require_block_material()?;
