@@ -18,7 +18,7 @@ bot physics manual
 cmd gamemode survival rider
 cmd tp rider 100.5 156 95.5 0 0
 await 20 \[bot\] teleported to .*100\.5.*95\.5
-cmd summon alexscaves:gum_worm 100.5 156 111.5 {PersistenceRequired:1b,Rotation:[0f,0f],Tags:["controlled"]}
+cmd summon alexscaves:gum_worm 100.5 156 111.5 {NoAI:1b,PersistenceRequired:1b,Rotation:[0f,0f],Tags:["controlled"]}
 await-cmd 12 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm,tag=controlled] if entity @e[type=alexscaves:gum_worm_segment]
 bot physics on
 cmd item replace entity rider hotbar.0 with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:1}]
@@ -35,6 +35,9 @@ bot look 180 60
 wait 0.2
 bot use-item off
 await-cmd 15 ^Test passed\. Count: 2$ && execute as rider on vehicle at @s positioned ~ ~2.25 ~ if entity @e[type=alexscaves:candy_cane_hook,distance=..0.9]
+# Resume ordinary simulation before any driven movement, attack or release.
+cmd data merge entity @e[tag=controlled,limit=1] {NoAI:0b}
+await-cmd 5 worm-ai-restored$ && execute if entity @e[tag=controlled] unless entity @e[tag=controlled,nbt={NoAI:1b}] run say worm-ai-restored
 wait 0.4
 cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~0.25 ~0.2 ~0.1 {NoAI:1b,Tags:["bite_target"]}
 bot action alexscaves:gum_worm_bite pressed
