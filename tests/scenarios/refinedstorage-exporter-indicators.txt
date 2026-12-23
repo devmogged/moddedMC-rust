@@ -46,7 +46,11 @@ bot use 1025 100 1024 north
 bot expect inventory-within 5 slot 82 minecraft:oak_log 1
 await 6 expect inventory ok slot 82 oak_log 1
 bot inventory-click 82 left
+bot expect inventory-within 6 cursor minecraft:oak_log 1
+await 7 expect inventory ok cursor oak_log 1
 bot inventory-click 36 left
+bot expect inventory-within 6 slot 49 minecraft:oak_planks 4
+await 7 expect inventory ok slot 49 oak_planks 4
 bot inventory-click 82 left
 bot inventory-close
 cmd item replace entity tester hotbar.0 with refinedstorage:pattern

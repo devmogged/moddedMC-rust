@@ -2925,6 +2925,10 @@ fn show_view_scoped(
         sessions.values().any(|s| s.role == Role::Monitor),
         Ordering::Release,
     );
+    export_status::HAS_VIEWS.store(
+        sessions.values().any(|s| s.role == Role::Exporter),
+        Ordering::Release,
+    );
     drop(sessions);
     // The released processing ghosts distinguish unmodified empty clicks
     // from Shift. Bind only their live controls, not the catalogue or a

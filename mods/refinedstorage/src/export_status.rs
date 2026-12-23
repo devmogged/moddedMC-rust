@@ -15,7 +15,10 @@ use moddedmc_api::{
 };
 use std::{
     collections::HashMap,
-    sync::{LazyLock, Mutex},
+    sync::{
+        LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,6 +64,7 @@ impl Status {
 }
 
 pub(crate) type Changes = [Option<Status>; FILTER_SLOTS];
+pub(crate) static HAS_VIEWS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct History {
@@ -168,19 +172,15 @@ pub(crate) fn publish(api: Runtime, world: World<'_>, site: Pos, changes: Change
     ) else {
         return;
     };
-    let changed = with_history(dim, site, |history| {
+    with_history(dim, site, |history| {
         history.reconcile(snapshot.incarnation, &port);
-        let mut changed = false;
         for ((_, prior), update) in history.tasks.iter_mut().zip(changes) {
             if let Some(status) = update {
-                changed |= *prior != status;
                 *prior = status;
             }
         }
-        changed
-    })
-    .unwrap_or(false);
-    if !changed {
+    });
+    if !HAS_VIEWS.load(Ordering::Acquire) {
         return;
     }
 
@@ -205,7 +205,26 @@ pub(crate) fn publish(api: Runtime, world: World<'_>, site: Pos, changes: Change
         })
         .unwrap_or_default();
     for (id, mut open) in sessions {
+        let prior = open.shown[9..18].to_vec();
         render(world, site, snapshot.incarnation, &port, &mut open.shown);
-        let _ = crate::grid_search::publish(api, world, id, open);
+        let unchanged = prior
+            .iter()
+            .zip(&open.shown[9..18])
+            .all(|(a, b)| match (a, b) {
+                (None, None) => true,
+                (Some(a), Some(b)) => {
+                    a == b
+                        || Stack::parse(a)
+                            .zip(Stack::parse(b))
+                            .is_some_and(|(a, b)| a.count == b.count && a.same_item(&b))
+                }
+                _ => false,
+            });
+        // Opening may race the machine tick or the audience may leave between
+        // selection and publication. The next eligible tick repairs the view,
+        // never reopens it and never sends a redundant status packet.
+        if !unchanged {
+            let _ = crate::grid_search::publish(api, world, id, open);
+        }
     }
 }
