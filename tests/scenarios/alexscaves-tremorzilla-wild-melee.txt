@@ -38,13 +38,13 @@ await-cmd 5 ^Test passed$ && execute if block 16 151 -3 minecraft:stone
 # A rear volume is outside all three ordinary front strike block
 # footprints. Compare its exact cells with a separately loaded reference.
 cmd fill 11 150 -8 22 153 -3 minecraft:stone
-cmd fill 26 150 -8 37 153 -3 minecraft:stone
+cmd fill 26 150 -28 37 153 -23 minecraft:stone
 cmd setblock 15 154 -3 minecraft:obsidian
 cmd setblock 38 151 -10 minecraft:stone
-await-cmd 5 ^Test passed && execute if blocks 11 150 -8 22 153 -3 26 150 -8 all
+await-cmd 5 ^Test passed && execute if blocks 11 150 -8 22 153 -3 26 150 -28 all
 cmd gamerule minecraft:mob_griefing true
 await 20 \[bot\] entity sound: alexscaves:tremorzilla_tail_attack
-await-cmd 16 ^Test passed$ && execute unless blocks 11 150 -8 22 153 -3 26 150 -8 all
+await-cmd 16 ^Test passed$ && execute unless blocks 11 150 -8 22 153 -3 26 150 -28 all
 await-cmd 5 ^Test passed$ && execute if block 15 154 -3 minecraft:obsidian if block 38 151 -10 minecraft:stone
 cmd gamerule minecraft:mob_griefing false
 cmd save-all flush
@@ -52,8 +52,8 @@ await 30 Saved the game
 bot quit
 stop
 start
-await-cmd 20 ^Test passed$ && execute if loaded 16 151 -3 if loaded 26 151 -3
-await-cmd 5 ^Test passed$ && execute unless blocks 11 150 -8 22 153 -3 26 150 -8 all
+await-cmd 20 ^Test passed$ && execute if loaded 16 151 -3 if loaded 26 151 -24
+await-cmd 5 ^Test passed$ && execute unless blocks 11 150 -8 22 153 -3 26 150 -28 all
 await-cmd 5 ^Test passed$ && execute if block 15 154 -3 minecraft:obsidian if block 38 151 -10 minecraft:stone
 reject-log (?i)panicked|\[bot\] error|tremorzilla_beam_start
 stop
