@@ -11,7 +11,9 @@ cmd fill 1 62 1 15 74 15 minecraft:smooth_stone
 cmd fill 1 75 1 15 81 15 minecraft:air
 cmd fill 7 76 10 11 76 12 minecraft:smooth_stone
 cmd setworldspawn 8 75 5
-client join
+live 120000
+client join {"timeout_ms":120000}
+freeze
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd gamemode survival TestClient
@@ -78,7 +80,9 @@ cmd setblock 9 76 7 refinedstorage:cable
 client disconnect
 restart
 
+live 120000
 client reconnect {"timeout_ms":120000}
+freeze
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd setblock 10 76 7 refinedstorage:importer[facing=south]
