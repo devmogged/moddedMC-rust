@@ -54,6 +54,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::gumbeeper::ID) => crate::gumbeeper::tick(world, mob),
         Some(crate::gum_worm::ID) => crate::gum_worm::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
+        Some(crate::gossamer_worm::ID) => crate::gossamer_worm::body_tick(world, mob),
         Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(mob),
         Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
@@ -90,6 +91,7 @@ pub(crate) fn move_control(
         crate::magnetron::ID => crate::magnetron::move_control(world, mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
+        crate::gossamer_worm::ID => crate::aquatic_goals::vertical_move(mob, wanted, 0.8, 4.),
         crate::deep_one_mage::ID => crate::deep_one_mage::move_control(mob, wanted),
         crate::underzealot::VESPER => crate::vesper::move_control(mob, wanted),
         crate::underzealot::GLOOMOTH => crate::gloomoth_light::steer(mob, wanted),
@@ -295,8 +297,8 @@ pub(crate) fn accepted_hurt(
         "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
             crate::deep_one_reputation::accepted_hit(world, mob, source, raw, health, absorbed)
         }
-        "alexscaves:tripodfish" => {
-            crate::tripodfish_perch::accepted_hit(world, mob, source, raw, health, absorbed)
+        "alexscaves:tripodfish" | crate::gossamer_worm::ID => {
+            crate::tripodfish_perch::accepted_hit(world, mob);
         }
         crate::gammaroach::ID => crate::gammaroach::accepted_hit(world, mob),
         crate::nucleeper::ID => crate::nucleeper::accepted_lightning(mob, source),

@@ -1,13 +1,17 @@
 //! Common straight- and curved-track targeting for ordered railway edge points.
 use super::{
-    curve_target::CurvePoint, graph::TrackEdge, math::Vec3, railway, runtime, save::RailwayData,
+    curve_target::{self, CurvePoint},
+    graph::TrackEdge,
+    math::Vec3,
+    railway, runtime,
+    save::RailwayData,
 };
 use fastnbt::IntArray;
 use moddedmc_api::{
     Pos,
     content::{self, BlockUpdate, Content, World},
     effects::SOUND_BLOCKS,
-    interaction::{Stack, UseOnBlock, UseResult},
+    interaction::{ItemUse, ItemUsePhase, ItemUseResult, Stack, UseOnBlock, UseResult},
 };
 use serde::{Deserialize, Serialize};
 
@@ -33,7 +37,7 @@ pub(super) fn same_track_window(left: &Selection, right: &Selection) -> bool {
     }
 }
 
-pub(super) fn select_curve(
+fn select_curve(
     world: World<'_>,
     selection: &Selection,
     stack: &mut Stack<'_>,
@@ -54,6 +58,49 @@ pub(super) fn select_curve(
         );
     }
     changed
+}
+
+/// The air and ordinary block packets can both point through a curved rail's
+/// virtual hitbox. Deliberately opt in only released curve-targeting items.
+pub(super) fn use_curve_item(
+    context: &mut ItemUse<'_>,
+    available: impl FnOnce(World<'_>, &Selection) -> bool,
+) -> ItemUseResult {
+    if context.phase != ItemUsePhase::Start || !context.main_hand {
+        return ItemUseResult::Pass;
+    }
+    let Some(player) = context.player else {
+        return ItemUseResult::Pass;
+    };
+    let world = context.world;
+    let Some(target) = curve_target::pick(world, player, context.creative) else {
+        return ItemUseResult::Pass;
+    };
+    select_curve(
+        world,
+        &target,
+        &mut context.stack,
+        player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0,
+        || available(world, &target),
+    );
+    ItemUseResult::Handled
+}
+
+pub(super) fn use_curve_on_block(
+    context: &mut UseOnBlock<'_>,
+    available: impl FnOnce(World<'_>, &Selection) -> bool,
+) -> Option<UseResult> {
+    let world = context.world;
+    let target = curve_target::pick(world, context.player?, context.creative)?;
+    Some(
+        if select_curve(world, &target, &mut context.stack, context.sneaking, || {
+            available(world, &target)
+        }) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        },
+    )
 }
 
 pub(super) fn pos([x, y, z]: [i32; 3]) -> Pos {
@@ -213,9 +260,8 @@ pub(super) fn placement(
     clicked: u32,
 ) -> Option<(Pos, u32, [i32; 3])> {
     const TARGET_PLACEMENT_RANGE: i64 = 16;
-    const DEFAULT_MAX_TRACK_PLACEMENT_LENGTH: i64 = 32;
     let range = if selection.curve.is_some() {
-        TARGET_PLACEMENT_RANGE + DEFAULT_MAX_TRACK_PLACEMENT_LENGTH
+        TARGET_PLACEMENT_RANGE + i64::from(super::build_limits::LIMITS.track)
     } else {
         TARGET_PLACEMENT_RANGE
     };
