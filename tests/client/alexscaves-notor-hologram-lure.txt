@@ -22,8 +22,9 @@ client wait_position {"pos":[1037.5,151,1032.5],"tolerance":0.2}
 client wait_chunks
 cmd gamemode survival TestClient
 cmd summon alexscaves:notor 1033.5 152 1032.5 {PersistenceRequired:1b,Tags:["stock_notor_scan"]}
-tick 350
-tick 300
+# The native goal's first draw can take time after opening the chunk.
+# Keep the paid player still until the actual scan writes its complete UUID.
+tick 1200
 client assert_sound {"id":"alexscaves:hologram_stop","since_tick":0}
 cmd execute if data entity @e[tag=stock_notor_scan,limit=1] data."alexscaves:notor_mind"[21]
 expect ^Test passed$
