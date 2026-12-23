@@ -297,7 +297,7 @@ pub(crate) fn register(
             defaults.set(registry, &id, &Food(nutrition, 0.1).defaults()?)?;
         }
     }
-    content.on_random_tick(registry, &["alexscaves:mussel"], random_mussel_tick)
+    Ok(())
 }
 
 fn property<'a>(properties: &'a str, key: &str) -> Option<&'a str> {
@@ -485,7 +485,7 @@ fn mature_spread(
     Some((target, before, marine_state(content, face, new_count, 1)?))
 }
 
-fn random_mussel_tick(world: World<'_>, at: Pos, state: u32) {
+pub(crate) fn random_mussel_tick(world: World<'_>, at: Pos, state: u32) {
     let (Some((species, face, count, waterlogged)), Some(content), Ok(tags)) =
         (describe(state), CONTENT.get().copied(), tags::require())
     else {
