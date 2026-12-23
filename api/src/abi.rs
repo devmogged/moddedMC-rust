@@ -12531,6 +12531,15 @@ pub struct WorldgenConfiguredFeaturesV1Collision {
     pub collision_full: unsafe extern "C" fn(*mut std::ffi::c_void, Pos) -> i32,
 }
 
+/// Fresh template block-entity initialization inside one configured placement.
+#[repr(C)]
+pub struct WorldgenConfiguredFeaturesV1Entities {
+    pub base: WorldgenConfiguredFeaturesV1Collision,
+    pub replace_with_block_entity:
+        unsafe extern "C" fn(*mut std::ffi::c_void, Pos, u32, u32, Str) -> bool,
+    pub next_i64: unsafe extern "C" fn(*mut std::ffi::c_void, *mut i64) -> bool,
+}
+
 const _: () = {
     assert!(
         std::mem::offset_of!(WorldgenConfiguredFeaturesV1Queries, fluid_at)
@@ -12545,6 +12554,12 @@ const _: () = {
     assert!(
         std::mem::offset_of!(WorldgenConfiguredFeaturesV1Collision, collision_full)
             == std::mem::size_of::<WorldgenConfiguredFeaturesV1Queries>()
+    );
+    assert!(
+        std::mem::offset_of!(
+            WorldgenConfiguredFeaturesV1Entities,
+            replace_with_block_entity
+        ) == std::mem::size_of::<WorldgenConfiguredFeaturesV1Collision>()
     );
 };
 

@@ -286,6 +286,7 @@ impl Mod for AlexsCaves {
         let configured = worldgen_configured_features::require()?;
         configured.require_region_queries()?;
         configured.require_region_collision()?;
+        configured.require_region_block_entities()?;
         let _ = CONFIGURED_FEATURES.set(configured);
         let structures = worldgen_procedural_structures::require()?;
         structures.require_biome_sections()?;

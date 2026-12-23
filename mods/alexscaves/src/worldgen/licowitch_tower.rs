@@ -307,11 +307,10 @@ fn rotated_face(face: &str, turn: Rotation) -> &str {
 
 fn runtime_state(state: &State, turn: Rotation) -> Option<u32> {
     let content = crate::CONTENT.get()?;
-    let name = match state.name.as_str() {
-        MARKER => return content.state("minecraft:air"),
-        "minecraft:chain" => "minecraft:iron_chain",
-        name => name,
-    };
+    if state.name == MARKER {
+        return content.state("minecraft:air");
+    }
+    let name = super::templates::release_block_name(&state.name);
     let native = name.starts_with("alexscaves:");
     let quarter = matches!(turn, Rotation::Clockwise90 | Rotation::CounterClockwise90);
     let mut selector = name.to_owned();
