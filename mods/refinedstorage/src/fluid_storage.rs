@@ -959,7 +959,8 @@ impl BucketTargets {
         resource: &Resource,
         amount: u32,
         actor: &str,
-    ) -> Option<(u32, Vec<BucketCell>)> {
+        simulate_storage_first: bool,
+    ) -> Option<BucketQuote> {
         let arrivals = crate::fluid_processing::ResourceReceipts::plan(
             world,
             net,
@@ -967,6 +968,18 @@ impl BucketTargets {
             amount,
         );
         let left = arrivals.unclaimed();
+        // Fabric TransferHelper first simulates the Root as ordinary storage.
+        // Its beforeInsert listeners intercept only execution, so a linked
+        // plain bucket that fails the whole native simulation pays nothing.
+        if simulate_storage_first
+            && left != amount
+            && self
+                .prepare_amount(world, resource, amount, true, None)?
+                .accepted
+                != amount
+        {
+            return None;
+        }
         let mut bank = if left == 0 {
             BucketQuote::default()
         } else {
@@ -980,14 +993,18 @@ impl BucketTargets {
             )
             .unwrap_or_default()
         };
-        let accepted = amount.checked_sub(left)?.checked_add(bank.accepted)?;
-        if accepted == 0 {
+        let intercepted = amount.checked_sub(left)?;
+        bank.accepted = intercepted.checked_add(bank.accepted)?;
+        if bank.accepted == 0 {
             return None;
         }
         let room =
             moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS.checked_sub(bank.cells.len())?;
         bank.cells.extend(arrivals.finish(bank.retained, room)?);
-        Some((accepted, bank.cells))
+        // A routed intermediate is retained by its task instead of a disk.
+        // Voided storage still does not count toward a paid fluid receipt.
+        bank.retained = intercepted.checked_add(bank.retained)?;
+        Some(bank)
     }
 }
 
@@ -2490,7 +2507,16 @@ fn linked_bucket_cells(
     actor: &str,
 ) -> Option<Vec<BucketCell>> {
     let targets = BucketTargets::digital(storage_policy::targets(api, world, net, insert)?);
-    let cells = targets.prepare(world, resource, insert, Some(actor))?;
+    let cells = if insert {
+        let quote =
+            targets.prepare_processing_return(world, net, resource, BUCKET as u32, actor, true)?;
+        if u64::from(quote.accepted) != BUCKET {
+            return None;
+        }
+        quote.cells
+    } else {
+        targets.prepare(world, resource, false, Some(actor))?
+    };
     fence_linked_cells(world, link, cells)
 }
 
@@ -3160,13 +3186,15 @@ impl Grid {
         let targets = BucketTargets::network(api, world, &net, movement.into_grid)?;
         let (amount, replacement, cells) = movement.prepare(|amount| {
             if movement.into_grid {
-                targets.prepare_processing_return(
+                let quote = targets.prepare_processing_return(
                     world,
                     &net,
                     &movement.resource,
                     amount,
                     ctx.player.name(),
-                )
+                    false,
+                )?;
+                Some((quote.accepted, quote.cells))
             } else {
                 let quote = targets.prepare_amount(
                     world,
