@@ -206,6 +206,25 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
             ) {
                 return None;
             }
+            if voiding::installed(&inventory) {
+                let insertion = compression::insert_processed(
+                    offer.world,
+                    storage,
+                    &mut inventory,
+                    offer.stack,
+                )?;
+                return Some(
+                    offer.simulate
+                        || persist_insert(
+                            offer.world,
+                            &container,
+                            inventory,
+                            insertion,
+                            offer.stack,
+                            hopper,
+                        )?,
+                );
+            }
             let base = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
             let slot = compression::quote_offer(offer.world, &mut inventory, base, offer.stack)
                 .map(|(slot, _)| slot)
@@ -574,6 +593,12 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             }
             let limit = stack_limit(base_limit, offer.stack, info.max_count);
             let insertion = match priority {
+                _ if compressed && voiding::installed(&inventory) => compression::insert_processed(
+                    offer.world,
+                    container.storage,
+                    &mut inventory,
+                    offer.stack,
+                ),
                 _ if compressed => {
                     compression::quote_offer(offer.world, &mut inventory, base_limit, offer.stack)
                         .map(|(slot, _)| Insertion::Stored(slot))

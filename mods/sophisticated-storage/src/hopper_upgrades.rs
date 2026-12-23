@@ -721,6 +721,31 @@ fn plan_pull(
             }
         }
         let limit = info.count.min(hopper.limit);
+        if compressed && crate::voiding::installed(inventory) {
+            let mut shadow = inventory.clone();
+            let bounded = limited::remainder(&offered, limit as i32)?;
+            let Some(quote) =
+                compression::offer_processed(world, storage, &mut shadow, &bounded, |_| true)
+            else {
+                continue;
+            };
+            let remaining = if quote.remainder.is_empty() {
+                0
+            } else {
+                stack_api.info(&quote.remainder)?.count
+            };
+            let moved = limit.checked_sub(remaining)?;
+            if moved == 0 {
+                continue;
+            }
+            return Some(Transfer {
+                native_slot: slot,
+                storage_slot: quote.stored.unwrap_or(0),
+                expected,
+                moved: limited::remainder(&offered, moved as i32)?,
+                inventory: shadow,
+            });
+        }
         if compressed {
             let mut shadow = inventory.clone();
             let bounded = limited::remainder(&offered, limit as i32)?;
