@@ -195,6 +195,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:dispense_target](#dispenser-target-interception-moddedmcdispense_target-v1) | v1 | `register` |
 | `moddedmc:displays` | v1 | `spawn_item`, `update`, `set_item`, `remove` |
 | [moddedmc:dragon_fight_drops](#dragon-fight-drops-moddedmcdragon_fight_drops-v1) | v1 | `add` |
+| [moddedmc:effect_breathing](#effect-breathing-policy-moddedmceffect_breathing-v1) | v1 | `configure`, `state`, `set_signed_air` |
 | `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles`, `block_explosion`, `enable_full_hunger_food_use`, `natural_regeneration`, `set_food_exhaustion`, `boat_acceleration`, `mounted_view`, `play_block_break_sound`, `status_effect_in_tag`, `private_custom_particle`, `offer_mounted_use`, `teams_allow_collision`, `queue_mob_explosion`, `mob_sound_profile`, `tracked_boss_bar`, `alternate_mob_sounds`, `entity_explosion_keep`, `play_block_hit_sound`, `held_item_animation`, `custom_effect_policy`, `set_living_health`, `spawn_registered_cloud`, `fluid_transparent_mob_explosion`, `fluid_transparent_mob_explosion_sound` |
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support`, `add_enchantment_tag_rule`, `apply_tagged` |
 | [moddedmc:energy_world](#world-energy-plans-moddedmcenergy_world-v1) | v1 | `plan` |
@@ -282,7 +283,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7 | `deposit_linked_carried_catalogue_bucket` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
@@ -2169,6 +2170,20 @@ jukebox playback and ejection. The host adds the referenced sound event and audi
 to the resource pack and resolves description keys from the song namespace's
 language files. Shipped definitions, audio and translations take precedence over
 the local release jar. Audio and event references can use a different namespace.
+
+### Effect breathing policy (`moddedmc:effect_breathing` v1)
+
+`effects::require_breathing()` configures an effect staged by the calling
+registry. `EFFECT_PREVENTS_AIR_RECOVERY` retains the signed native counter
+when the breathing phase would replenish it; submerged depletion still
+runs. `EFFECT_IMMUNE_TO_ORDINARY_CURES` preserves that effect through ordinary
+consumable cures, not expiration or explicit removal. Other effects and
+entities use their old breathing behavior.
+
+`state` reads the actual living entity's signed air, maximum and natural
+or effect-protected water breathing. `set_signed_air` accepts -20 through the
+borrowed entity's maximum and updates the native counter (Java player air is
+synchronized). No effect policy is attached to a vanilla or foreign definition.
 
 ## Native food and stuck movement
 
@@ -4389,12 +4404,22 @@ available. A native block entity uses exact NBT and zero incarnation. The same
 existing transfer settlement makes the cell and archive effects durable before it
 returns success. It does not pick a shape, replace an obstruction or invent cargo.
 
-The optional callback is only for marked ordinary rideable minecarts receiving
-an already-admitted damage removal, with native unmarked/other carts untouched.
+The optional callback is only for marked native cart cargo receiving an
+already-admitted damage removal, with unmarked/other carts untouched.
 It does not handle administrative discard or transfer the cart itself. If the
 cargo can no longer be verified or no safe loaded exit fits, keep this owned
 cart. A stale marker is not cargo; after successful release it is safe to drop
 the ordinary cart according to the engine's usual rules.
+
+The optional Furnace suffix also admits ordinary chest and furnace carriers.
+`Minecarts::supports_furnace_cargo` tests for the complete suffix without
+changing older hosts. On the registering owner's ordinary world tick,
+`furnace_state` reads a marked, live native Furnace Minecart's actual reservoir
+and the loaded rail at or beneath it. If it has fewer than five fuel ticks,
+`refill_furnace` applies the exact owner's before/after archive debit and adds
+3,600 fuel ticks to the matching native cart with its push direction retained.
+The owner chooses the eligible stack and computes its exact NBT remainder.
+If the fuel or archive preimage doesn't match, neither is replaced.
 
 The optional portable suffix binds an owner's Wrench and carried-item planner to
 its existing cargo archive. The Host checks the actual wielded tool, selected

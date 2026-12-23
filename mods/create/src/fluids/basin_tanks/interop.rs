@@ -1,6 +1,7 @@
 //! The released fluid capability is the same on all six faces. Its combined
 //! tanks drain outputs before inputs, but insertion may only fill an input.
 use super::{BasinTanks, FluidStack};
+use crate::release_machine_owners::BASIN_FLUID_PORTS;
 use fastnbt::Value;
 use moddedmc_api::{
     Pos, RegistrationError, Registry, abi,
@@ -40,6 +41,11 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         )
     }
 }
+fn exposes_fluid_port(state: u32) -> bool {
+    crate::states()
+        .and_then(|ids| ids.by_id.get(&state))
+        .is_some_and(|entry| BASIN_FLUID_PORTS.contains(&entry.block))
+}
 fn visit_tanks(
     world: World<'_>,
     pos: Pos,
@@ -47,7 +53,7 @@ fn visit_tanks(
     mut visit: impl FnMut(Option<&FluidStack>, u32),
 ) -> Option<()> {
     let before = world.entity_snapshot(pos)?;
-    if face >= 6 || !crate::basin::automation::matches(before.state) {
+    if face >= 6 || !exposes_fluid_port(before.state) {
         return None;
     }
     let tanks = BasinTanks::load(&fastnbt::from_bytes(&before.nbt).ok()?)?;
@@ -147,7 +153,7 @@ fn exchange(
     fluid: &FluidStack,
     insert: bool,
 ) -> Option<(u32, Vec<u8>)> {
-    if face >= 6 || !crate::basin::automation::matches(state) {
+    if face >= 6 || !exposes_fluid_port(state) {
         return None;
     }
     let mut data: HashMap<String, Value> = fastnbt::from_bytes(saved).ok()?;

@@ -1,6 +1,6 @@
 //! Released stationary FE capabilities, routed via Create's shared service.
 //! Leaf callbacks own physical stores; connectors compose sided receivers.
-use crate::{machines::BRUSH, release_machine_owners::ENERGISER};
+use crate::release_machine_owners::{CARBON_BRUSHES_ENERGY_PORTS, ENERGISER_ENERGY_PORTS};
 use std::sync::OnceLock;
 
 use moddedmc_api::{
@@ -14,13 +14,15 @@ use moddedmc_api::{
 static SERVICE: OnceLock<StationaryEnergy> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 
+const BRUSH: &str = CARBON_BRUSHES_ENERGY_PORTS[0];
+
 const ENDPOINTS: [&str; 9] = [
     "create_new_age:basic_motor",
     "create_new_age:advanced_motor",
     "create_new_age:reinforced_motor",
-    ENERGISER[0],
-    ENERGISER[1],
-    ENERGISER[2],
+    ENERGISER_ENERGY_PORTS[0],
+    ENERGISER_ENERGY_PORTS[1],
+    ENERGISER_ENERGY_PORTS[2],
     "create_new_age:street_light",
     BRUSH,
     "create_new_age:electrical_connector",
@@ -88,7 +90,9 @@ pub(crate) fn register() -> Result<(), RegistrationError> {
         {
             return Err(RegistrationError::InvalidDefinition);
         }
-        if (ENERGISER.contains(&id) || id == BRUSH) && !service.declare_extractor(id, extract_to) {
+        if (ENERGISER_ENERGY_PORTS.contains(&id) || id == BRUSH)
+            && !service.declare_extractor(id, extract_to)
+        {
             return Err(RegistrationError::InvalidDefinition);
         }
     }

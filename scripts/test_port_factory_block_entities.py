@@ -175,3 +175,96 @@ class RegistrateMachineChain(JavaFixture):
         methods = index.tables["--tables"]
         methods[key] = body[:3] + [("GOTO", "5")] + body[4:]
         self.assertIsNone(entities.machine_target(index, make))
+
+
+class RegistrateCapabilitySites(JavaFixture):
+    def test_direct_neoforge_capability_binds_type_kind_and_actual_provider(self):
+        cap = "net/neoforged/neoforge/capabilities"
+        event = cap + "/RegisterCapabilitiesEvent"
+        btype = f"L{entities.TYPE};"
+        callback = ("LAMBDA", "getCapability", f"()L{cap}/ICapabilityProvider;", "STATIC",
+                    "trial/Machine", "get", "(Ltrial/Machine;Lnet/minecraft/core/Direction;)Lnet/neoforged/neoforge/items/IItemHandler;")
+        holder = ("trial/Types", "MACHINE", entities.REG_ENTRY)
+        code = [
+            ("STATIC",), ("LOAD", "0"),
+            ("GETSTATIC", cap + "/Capabilities$ItemHandler", "BLOCK", f"L{cap}/BlockCapability;"),
+            ("GETSTATIC", *holder),
+            ("INVOKEVIRTUAL", entities.REG_ENTRY[1:-1], "get", "()Ljava/lang/Object;"),
+            ("CHECKCAST", entities.TYPE), callback,
+            ("INVOKEVIRTUAL", event, "registerBlockEntity",
+             f"(L{cap}/BlockCapability;{btype}L{cap}/ICapabilityProvider;)V"),
+            ("RETURN",),
+        ]
+        hits = entities.direct_capability_sites(code)
+        self.assertEqual(hits, [(holder, "item", callback[4:])])
+        self.assertFalse(entities.direct_capability_sites(code[:1] + [("LOAD", "1")] + code[2:]))
+        self.assertFalse(entities.direct_capability_sites(code[:5] + [("CHECKCAST", "trial/Other")] + code[6:]))
+        self.assertFalse(entities.direct_capability_sites(code[:6] + [(*callback[:2], "(Ltrial/Other;)" + callback[2][2:], *callback[3:])] + code[7:]))
+        self.assertFalse(entities.direct_capability_sites(code[:4] + [("IFNULL", "6")] + code[5:]))
+
+    def test_archive_local_helper_preserves_the_event_and_owner_reference(self):
+        cap = entities.CAP_PACKAGE
+        owner = "trial/Register"
+        field = ("trial/Types", "FIRST", entities.REG_ENTRY)
+        second = (field[0], "SECOND", field[2])
+        method = (owner, "registerEnergy", entities.CAP_HELPER_DESC)
+        provider = ("LAMBDA", "getCapability", "()" + entities.CAP_PROVIDER, "STATIC",
+                    owner, "provider", f"(L{entities.ENTITY};{entities.DIRECTION})Lnet/neoforged/neoforge/energy/IEnergyStorage;")
+        helper = [("INSTANCE",), ("LOAD", "1"),
+                  ("GETSTATIC", cap + "/Capabilities$EnergyStorage", "BLOCK", entities.CAP_TYPE),
+                  ("LOAD", "2"), provider, entities.CAP_PUT, ("RETURN",)]
+        call = ("INVOKEVIRTUAL", *method)
+
+        def invoke(holder):
+            return [("LOAD", "0"), ("LOAD", "1"), ("GETSTATIC", *holder), entities.ENTRY_GET,
+                    ("CHECKCAST", entities.TYPE), call]
+
+        body = [("INSTANCE",), *invoke(field), *invoke(second), ("RETURN",)]
+        private = (owner, "<private>", method[1] + method[2])
+        methods = {method: helper, private: []}
+        self.assertEqual(entities.propagated_capability_sites(body, owner, methods),
+                         [(field, "energy", provider[4:]), (second, "energy", provider[4:])])
+        self.assertFalse(entities.propagated_capability_sites(body, owner, {method: helper}))
+        self.assertFalse(entities.propagated_capability_sites(body[:3] + [("IFNULL", "9")] + body[4:], owner, methods))
+        self.assertFalse(entities.propagated_capability_sites(body[:-1] + [("IFNULL", "20"), call, ("RETURN",)], owner, methods))
+        self.assertFalse(entities.propagated_capability_sites(body, owner, {method: helper[:3] + [("LOAD", "1")] + helper[4:], private: []}))
+
+
+    def test_typed_hook_must_be_unconditional_and_on_the_injected_bus(self):
+        owner = "trial/Main"
+        entry = ("trial/Listener", "attach", entities.CAP_EVENT_DESC)
+        call = ("INVOKEINTERFACE", "net/neoforged/bus/api/IEventBus", "addListener",
+                "(Ljava/lang/Class;Ljava/util/function/Consumer;)V")
+        event = f"L{entities.CAP_EVENT};"
+        dynamic = ("LAMBDA", "accept", "()Ljava/util/function/Consumer;", "STATIC", *entry)
+        sites = [("INSTANCE",), ("LOAD", "0"), ("INVOKESPECIAL", "java/lang/Object", "<init>", "()V"),
+                 ("LOAD", "1"), ("CLASS", event), dynamic, call, ("RETURN",)]
+        self.assertEqual(entities.listener_registration(owner, sites, entry), call)
+        for swapped in [("LOAD", "2"), ("STORE", "1"), ("IFNULL", "9"), ("GOTO", "9")]:
+            stale = sites[:3] + [swapped] + sites[4:] if swapped == ("LOAD", "2") else sites[:3] + [swapped] + sites[3:]
+            self.assertIsNone(entities.listener_registration(owner, stale, entry))
+        self.assertIsNone(entities.listener_registration(owner, sites[:-1] + sites[3:], entry))
+        bound = (owner, "run", entities.CAP_EVENT_DESC)
+        bound_call = (*call[:3], "(Ljava/util/function/Consumer;)V")
+        body = sites[:4] + [("LOAD", "0"),
+                           ("LAMBDA", "accept", f"(L{owner};)Ljava/util/function/Consumer;", "VIRTUAL", *bound),
+                           bound_call, ("RETURN",)]
+        self.assertEqual(entities.listener_registration(owner, body, bound), bound_call)
+        self.assertIsNone(entities.listener_registration("trial/Other", body, bound))
+
+    def test_only_one_direct_event_forward_to_same_static_method(self):
+        site = ("trial/Machine", "attach", entities.CAP_EVENT_DESC)
+        call = ("INVOKESTATIC", *site)
+        code = [("STATIC",), ("LOAD", "0"), call, ("RETURN",)]
+        self.assertTrue(entities.forwards_capability_event(code, site))
+        self.assertTrue(entities.forwards_capability_event(code[:-1] + [("IFNULL", "6"), ("RETURN",)], site))
+        self.assertFalse(entities.forwards_capability_event(code[:1] + [("ACONST_NULL",)] + code[2:], site))
+        self.assertFalse(entities.forwards_capability_event(code[:-1] + code[1:], site))
+        self.assertFalse(entities.forwards_capability_event(code[:1] + [("GOTO", "9")] + code[1:], site))
+
+    def test_client_only_mod_entry_and_subscription_are_not_server_owners(self):
+        mod, sub = entities.NEO_MOD, entities.NEO_SUBSCRIBER
+        self.assertTrue(entities.server_event("trial/Common", [{"@": mod, "value": "trial"}]))
+        self.assertFalse(entities.server_event("trial/Client", [{"@": mod, "value": "trial", "dist": ["CLIENT"]}]))
+        self.assertFalse(entities.server_event("trial/Client", [{"@": sub, "value": ["CLIENT"]}]))
+        self.assertFalse(entities.server_event("net/minecraft/client/ClientMain", []))

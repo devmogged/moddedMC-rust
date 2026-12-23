@@ -12,6 +12,7 @@ mod attached_plants;
 mod barrels;
 mod bone;
 mod brainiac;
+mod bubbled;
 mod candicorn;
 mod candy_decor;
 mod candy_shapes;
@@ -213,6 +214,7 @@ impl Mod for AlexsCaves {
         canopy_foragers::require(content)?;
         volcanic_core::require(content)?;
         drain::require(content)?;
+        bubbled::require()?;
         sea_staff::require(content)?;
         raygun::require(content)?;
         dreadbow::require(content)?;
@@ -316,6 +318,7 @@ impl Mod for AlexsCaves {
         cave_foods::register(registry)?;
         cave_gear::register(registry)?;
         remote_detonator::register(registry)?;
+        bubbled::register(registry)?;
         sea_staff::register(registry)?;
         raygun::register(registry)?;
         dreadbow::register(registry)?;

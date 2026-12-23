@@ -540,6 +540,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::effects::BLOCK_BREAK_PROGRESS).cast()
         }
         (abi::EFFECTS, 1) => ptr::from_ref(&crate::effects::EFFECTS).cast(),
+        (abi::EFFECT_BREATHING, 1) => ptr::from_ref(&crate::custom_effects::BREATHING).cast(),
         (abi::WORLD_EXPLOSION, 1) => ptr::from_ref(&crate::effects::WORLD_EXPLOSION).cast(),
         (abi::PRIVATE_MESH, 1) => ptr::from_ref(&crate::private_mesh::TABLE).cast(),
         (abi::PLACEMENT_PRESENTATION, 1) => {

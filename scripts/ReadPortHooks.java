@@ -110,6 +110,7 @@ class ReadPortHooks {
             return !type.startsWith(MIXIN) && !type.startsWith(EXTRAS) && !SUBSCRIBE.contains(type)
                     && !type.equals(ZETA + "module/ZetaLoadModule;") && !type.equals(ZETA + "config/Config;")
                     && !type.endsWith("/EventBusSubscriber;") && !type.endsWith("$EventBusSubscriber;")
+                    && !type.equals("Lnet/neoforged/fml/common/Mod;")
                     && !type.endsWith("/OnlyIn;") && !type.equals("Lnet/fabricmc/api/Environment;");
         });
         return result;
