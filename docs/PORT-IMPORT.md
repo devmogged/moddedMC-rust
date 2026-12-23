@@ -927,6 +927,12 @@ Build the native library before packaging. Run the [isolated client](CLIENT-HARN
 
 The reader starts from local model JSON, display parts and explicit item definitions. It follows selectors, conditionals, range dispatch, composites, parents, named textures and animation metadata. Add `--model namespace:path` for a registration supplied by code. Local files win. Pass additional release JARs as positional arguments for missing assets. A missing file, conflicting providers, a parent cycle or an unsupported loader stops staging before writing the ZIP. For `minecraft:display_context`, the reader also rejects repeated or invalid contexts and missing fallbacks before the host can substitute the default icon.
 
+For a shipped display part, declare composite and selector leaves only in the
+actual item-model tree. The host gathers their models and textures for the
+served pack, including inactive cases and fallbacks. Do not add duplicate
+display keys solely to get a nested model into the pack. Selector values,
+tints, and custom renderer payloads are not asset paths.
+
 `--served` checks the display and item definitions against the final pack and follows their models and textures using that pack alone. A substituted model or placeholder texture fails even if the client logs no render error. Unused local models are excluded from this check. Exercise custom meshes, sound, poses and motion separately.
 
 Full-port audits also follow `moddedmc/fluid_sprites.json` to each virtual fluid's texture and animation metadata. Served audits look for the host's `block/moddedmc/fluid/` atlas alias when the source texture lives outside `block/`.
