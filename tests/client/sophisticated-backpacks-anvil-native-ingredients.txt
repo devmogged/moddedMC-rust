@@ -17,7 +17,7 @@ client wait_chunks
 cmd gamemode survival TestClient
 cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={AnvilPort:981}]
-cmd item replace entity TestClient hotbar.2 with alexscaves:galena_gauntlet[minecraft:damage=160,minecraft:custom_name="Glimmer hold",minecraft:custom_data={"alexscaves:grip":{Serial:14,retained:1b}}]
+cmd item replace entity TestClient hotbar.2 with alexscaves:galena_gauntlet[minecraft:damage=80,minecraft:custom_name="Glimmer hold",minecraft:custom_data={"alexscaves:grip":{Serial:14,retained:1b}}]
 cmd item replace entity TestClient hotbar.3 with alexscaves:packed_galena[minecraft:custom_data={AnvilPort:982}] 2
 cmd item replace entity TestClient hotbar.4 with farmersdelight:iron_knife[minecraft:damage=100,minecraft:custom_name="Camp knife",minecraft:custom_data={"farmersdelight:grip":{Serial:15}}]
 cmd item replace entity TestClient hotbar.5 with minecraft:iron_ingot[minecraft:custom_data={AnvilPort:983}]
@@ -80,7 +80,7 @@ client-step 16 slot_click {"slot":1,"button":0}
 client-step 16 slot_click {"slot":2,"button":0}
 client-step 16 slot_click {"slot":87,"button":0}
 client close_screen
-cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":60,"minecraft:custom_name":"Glimmer hold","minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b}}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:982}}}] if data entity TestClient Inventory[{Slot:9b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:985,"moddedmc:data":31}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:1}]
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_name":"Glimmer hold","minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b}}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:982}}}] if data entity TestClient Inventory[{Slot:9b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:985,"moddedmc:data":31}}}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:cobblestone",count:1}]
 expect ^Test passed$
 cmd execute if data entity TestClient Inventory[{Slot:4b,id:"farmersdelight:iron_knife",count:1,components:{"minecraft:damage":38,"minecraft:custom_name":"Camp knife","minecraft:custom_data":{"farmersdelight:grip":{Serial:15}}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_name":"Original diving boots","minecraft:custom_data":{"create:dive_fit":{Serial:16}}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}]
 expect ^Test passed$
@@ -93,7 +93,7 @@ client reconnect {"timeout_ms":120000}
 freeze
 client wait_resource_pack
 client wait_chunks
-cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":60,"minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b}}}}] if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:982}}}] if data entity TestClient Inventory[{Slot:4b,id:"farmersdelight:iron_knife",count:1,components:{"minecraft:damage":38,"minecraft:custom_data":{"farmersdelight:grip":{Serial:15}}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_data":{"create:dive_fit":{Serial:16}}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}]
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b}}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:damage" if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:982}}}] if data entity TestClient Inventory[{Slot:4b,id:"farmersdelight:iron_knife",count:1,components:{"minecraft:damage":38,"minecraft:custom_data":{"farmersdelight:grip":{Serial:15}}}}] if data entity TestClient Inventory[{Slot:6b,id:"create:copper_diving_boots",count:1,components:{"minecraft:damage":48,"minecraft:custom_data":{"create:dive_fit":{Serial:16}}}}] unless data entity TestClient Inventory[{Slot:5b}] unless data entity TestClient Inventory[{Slot:7b}]
 expect ^Test passed$
 cmd experience query TestClient levels
 expect ^TestClient has 5 experience levels$

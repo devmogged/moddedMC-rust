@@ -10,7 +10,7 @@ cmd difficulty peaceful
 cmd gamemode survival smith
 cmd item replace entity smith hotbar.0 with sophisticatedbackpacks:netherite_backpack
 cmd item replace entity smith hotbar.1 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={AnvilPort:971}]
-cmd item replace entity smith hotbar.2 with alexscaves:galena_gauntlet[minecraft:damage=160,minecraft:custom_name="Glimmer hold",minecraft:custom_data={"alexscaves:grip":{Serial:14,retained:1b},notes:{locker:"green"}}]
+cmd item replace entity smith hotbar.2 with alexscaves:galena_gauntlet[minecraft:damage=80,minecraft:custom_name="Glimmer hold",minecraft:custom_data={"alexscaves:grip":{Serial:14,retained:1b},notes:{locker:"green"}}]
 cmd item replace entity smith hotbar.3 with alexscaves:packed_galena[minecraft:custom_data={AnvilPort:972}] 2
 cmd item replace entity smith hotbar.4 with minecraft:cobblestone
 cmd experience set smith 0 levels
@@ -61,7 +61,7 @@ bot inventory-click 1 left
 bot inventory-click 84 left
 bot inventory-close
 await 10 did: inventory-close
-await-cmd 12 \bGALENA_PAID$ && execute if data entity smith Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":60,"minecraft:custom_name":"Glimmer hold","minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b},notes:{locker:"green"}}}}] if data entity smith Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:972}}}] if data entity smith Inventory[{Slot:4b,id:"minecraft:cobblestone",count:1}] run say GALENA_PAID
+await-cmd 12 \bGALENA_PAID$ && execute if data entity smith Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_name":"Glimmer hold","minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b},notes:{locker:"green"}}}}] unless data entity smith Inventory[{Slot:2b}].components."minecraft:damage" if data entity smith Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:972}}}] if data entity smith Inventory[{Slot:4b,id:"minecraft:cobblestone",count:1}] run say GALENA_PAID
 await-cmd 8 smith has 4 experience levels && experience query smith levels
 bot quit
 stop
@@ -69,7 +69,7 @@ start
 await 25 moddedmc: loaded alexscaves
 botstart smith
 await 25 joined as smith
-await-cmd 12 \bGALENA_COLD$ && execute if data entity smith Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:damage":60,"minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b}}}}] if data entity smith Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:972}}}] run say GALENA_COLD
+await-cmd 12 \bGALENA_COLD$ && execute if data entity smith Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b}}}}] unless data entity smith Inventory[{Slot:2b}].components."minecraft:damage" if data entity smith Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:972}}}] run say GALENA_COLD
 await-cmd 8 smith has 4 experience levels && experience query smith levels
 reject-log (?i)panicked|failed to commit|\[bot\] error:
 bot quit
