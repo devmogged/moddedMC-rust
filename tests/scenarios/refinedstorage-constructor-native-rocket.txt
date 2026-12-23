@@ -1,0 +1,73 @@
+# Fabric 3.2.1 PlaceFireworksConstructorStrategy: exact stored stack, not a dropped item.
+mods target/mods/refinedstorage.mmc
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+start
+await 25 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 25 ^Test passed$ && execute if loaded 1027 100 1025
+cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+cmd fill 1021 100 1021 1033 108 1031 minecraft:air
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 100 1025 refinedstorage:constructor[facing=east]
+cmd setblock 1025 100 1026 refinedstorage:constructor[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_constructor:{signal:0b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[{id:"minecraft:stone",count:1}],upgrades:[]}}
+cmd setblock 1027 100 1025 minecraft:stone
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}},amount:1L},{item:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:1,explosions:[{shape:"burst",colors:[I;16777215]}]}}},amount:3L},{item:{id:"minecraft:stone",count:1},amount:1L}]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 100 1022.5
+await 15 \[bot\] teleported to .*1026\.5.*1022\.5
+wait 0.5
+# Set the production ghost from the exact player sample; the sample is never spent.
+cmd item replace entity tester hotbar.1 with minecraft:firework_rocket[minecraft:fireworks={flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:true}]}] 1
+bot hotbar 8
+bot use 1026 100 1025 north
+wait 0.5
+bot inventory-click 82 left
+bot expect inventory-within 5 cursor minecraft:firework_rocket 1
+await 6 expect inventory ok cursor firework_rocket 1
+bot inventory-click 0 left
+bot expect inventory-within 5 slot 0 minecraft:firework_rocket 1
+await 6 expect inventory ok slot 0 firework_rocket 1
+bot inventory-click 82 left
+bot inventory-close
+cmd data modify block 1024 100 1025 refinedstorage_storage_block.items[0].item.components set from entity tester Inventory[{Slot:1b,id:"minecraft:firework_rocket"}].components
+await-cmd 8 ctor-rocket-armed$ && execute if data block 1026 100 1025 refinedstorage_constructor.filters[{id:"minecraft:firework_rocket"}].components."minecraft:fireworks"{flight_duration:3} if data entity tester Inventory[{Slot:1b,id:"minecraft:firework_rocket",count:1}] run say ctor-rocket-armed
+wait 1
+await-cmd 8 ctor-rocket-unpowered$ && execute unless entity @e[type=minecraft:firework_rocket,x=1027.5,y=100.5,z=1025.5,distance=..3] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:1L}].item.components."minecraft:fireworks"{flight_duration:3} run say ctor-rocket-unpowered
+# Calibrate the native selector with an actual second world actor, not a summoned imitation.
+cmd item replace entity tester hotbar.2 with minecraft:firework_rocket[minecraft:fireworks={flight_duration:3,explosions:[{shape:"burst",colors:[I;4321784]}]}] 1
+bot hotbar 2
+bot use 1025 99 1021 up
+await-cmd 6 ctor-rocket-vanilla-control$ && execute if entity @e[type=minecraft:firework_rocket,x=1025.5,y=100.5,z=1021.5,distance=..2] unless data entity tester Inventory[{Slot:2b,id:"minecraft:firework_rocket"}] run say ctor-rocket-vanilla-control
+await-cmd 6 Firework Rocket has the following entity data: .*Motion && data get entity @e[type=minecraft:firework_rocket,x=1025.5,y=100.5,z=1021.5,sort=nearest,limit=1,distance=..4]
+wait 5
+# The released firework strategy has work even with a solid facing block.
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+await-cmd 8 ctor-rocket-controller-pays-ordinary$ && execute if block 1025 100 1027 minecraft:stone unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:stone"}}] run say ctor-rocket-controller-pays-ordinary
+await-cmd 12 ctor-rocket-one-paid$ && execute if block 1027 100 1025 minecraft:stone unless data block 1024 100 1025 refinedstorage_storage_block.items[].item.components."minecraft:fireworks"{flight_duration:3} if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:3L}].item.components."minecraft:fireworks"{flight_duration:1} if data entity tester Inventory[{Slot:1b,id:"minecraft:firework_rocket",count:1}] run say ctor-rocket-one-paid
+
+# An open facing cell allows exact inspection even if the solid-cell actor collided immediately.
+wait 4
+cmd setblock 1027 100 1025 minecraft:air
+cmd data modify block 1024 100 1025 refinedstorage_storage_block.items append value {item:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}},amount:1L}
+await-cmd 12 ctor-rocket-exact-flight$ && execute if data entity @e[type=minecraft:firework_rocket,x=1027.5,y=100.5,z=1025.5,sort=nearest,limit=1,distance=..8] {FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}},ShotAtAngle:0b} unless data block 1024 100 1025 refinedstorage_storage_block.items[].item.components."minecraft:fireworks"{flight_duration:3} run say ctor-rocket-exact-flight
+wait 4
+# A separate upward outlet uses the released opposite strategy face and pays its own exact stack.
+cmd setblock 1025 101 1025 refinedstorage:constructor[facing=up]
+cmd data merge block 1025 101 1025 {refinedstorage_constructor:{signal:0b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:2,explosions:[{shape:"burst",colors:[I;4321784],fade_colors:[I;],has_trail:0b,has_twinkle:0b}]},"minecraft:custom_data":{UpPlacement:6}}}],upgrades:[]}}
+cmd data modify block 1024 100 1025 refinedstorage_storage_block.items append value {item:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:2,explosions:[{shape:"burst",colors:[I;4321784],fade_colors:[I;],has_trail:0b,has_twinkle:0b}]},"minecraft:custom_data":{UpPlacement:6}}},amount:1L}
+await-cmd 12 ctor-rocket-up-paid$ && execute if data entity @e[type=minecraft:firework_rocket,x=1025.5,y=102.45,z=1025.5,distance=..3,sort=nearest,limit=1] {FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:2,explosions:[{shape:"burst",colors:[I;4321784],fade_colors:[I;],has_trail:0b,has_twinkle:0b}]},"minecraft:custom_data":{UpPlacement:6}}},ShotAtAngle:0b} unless data block 1024 100 1025 refinedstorage_storage_block.items[].item.components."minecraft:custom_data"{UpPlacement:6} run say ctor-rocket-up-paid
+wait 4
+await-cmd 8 ctor-rocket-expires$ && execute unless entity @e[type=minecraft:firework_rocket] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:3L}].item.components."minecraft:fireworks"{flight_duration:1} run say ctor-rocket-expires
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 30 ctor-rocket-cold$ && execute if block 1025 100 1027 minecraft:stone unless data block 1024 100 1025 refinedstorage_storage_block.items[].item.components."minecraft:fireworks"{flight_duration:3} unless data block 1024 100 1025 refinedstorage_storage_block.items[].item.components."minecraft:custom_data"{UpPlacement:6} if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:3L}].item.components."minecraft:fireworks"{flight_duration:1} unless entity @e[type=minecraft:firework_rocket] run say ctor-rocket-cold
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

@@ -251,6 +251,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
+| [moddedmc:machine_fireworks](#paid-machine-fireworks-moddedmcmachine_fireworks-v1) | v1 | `place`, `mounted` |
 | [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
 | [moddedmc:managed_recipe_book](#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
 | [moddedmc:managed_recipe_transfer](#managed-crafting-transfers-moddedmcmanaged_recipe_transfer-v1) | v1 | `attach` |
@@ -10576,3 +10577,7 @@ rolls, tool capture hooks, XP-bearing blocks and unsupported edits refuse
 without publishing loot or charging the dig. On success the normal player
 mining path still owns tool wear and statistics. This does not put player
 statistics or post-break tool wear in the structural receipt.
+
+### Paid machine fireworks (`moddedmc:machine_fireworks` v1)
+
+The caller authorizes and accounts for one exact vanilla Firework Rocket. A stationary output borrows the unchanged tick-owned machine site and its same-world owned cell payment. Its physical face picks the launch cell; the rocket rises normally, including the original lower spawn offset above an upward outlet. A mounted output instead pays the exact registered disk archive in its owner's tick and uses the moved activation point and unit outlet vector for a native angled shot. It leaves attached container selection and the post-payment movement cue to the caller. Both paths stage the original item and native lifetime inside the same durable publication decision; there is no uncharged or generic projectile entry point.

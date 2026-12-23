@@ -870,6 +870,78 @@ impl JournaledVanillaLaunch {
     }
 }
 
+/// One exact native rocket from a real stationary or mounted item payment.
+#[derive(Clone, Copy)]
+pub struct MachineFireworks(&'static abi::MachineFireworksV1);
+
+pub fn require_machine_fireworks() -> Result<MachineFireworks, InterfaceUnavailable> {
+    // SAFETY: this is the complete v1 table of the paid machine capability.
+    unsafe { crate::require_interface(abi::MACHINE_FIREWORKS, 1) }.map(MachineFireworks)
+}
+
+impl MachineFireworks {
+    /// Pay one exact rocket from bounded same-world owner cells, borrowing the
+    /// unchanged machine itself as a guard. The outlet chooses the spawn cell,
+    /// not the flight direction. The caller owns resource accounting.
+    pub fn place(
+        self,
+        world: World<'_>,
+        site: (crate::Pos, u32, u8),
+        payment: &[crate::multi_entity_cas::Participant<'_>],
+        rocket: &[u8],
+    ) -> bool {
+        let (position, state, face) = site;
+        if face >= 6 || rocket.is_empty() {
+            return false;
+        }
+        let Some(cells) = crate::multi_entity_cas::encode_participants(payment) else {
+            return false;
+        };
+        let site = abi::StationaryRocketSite {
+            position,
+            state,
+            face,
+        };
+        // SAFETY: the actual outlet, cell snapshots and stack are borrowed synchronously.
+        unsafe {
+            (self.0.place)(
+                world.raw(),
+                &raw const site,
+                cells.as_ptr(),
+                cells.len(),
+                abi::Str::new(rocket),
+            )
+        }
+    }
+
+    /// Pay the real mounted archive while staging the native angled shot.
+    /// Supply the actual activation cell, the transformed unit face and one
+    /// exact rocket; retain caller-owned placement/admission and post-payment cues.
+    pub fn mounted(
+        self,
+        world: World<'_>,
+        activation: crate::Pos,
+        face: [f64; 3],
+        rocket: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if rocket.is_empty() || archive.expected.is_none() {
+            return false;
+        }
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the owner archive descriptor and native stack are borrowed synchronously.
+        unsafe {
+            (self.0.mounted)(
+                world.raw(),
+                activation,
+                abi::Vec3(face),
+                &raw const archive,
+                abi::Str::new(rocket),
+            )
+        }
+    }
+}
+
 /// A lease-controlled native projectile that owns its mod state across saves.
 pub struct StatefulSpawn<'a> {
     pub kind: &'a str,

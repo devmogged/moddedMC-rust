@@ -1,0 +1,72 @@
+# Stock Survival: real powered Constructor emits one vanilla Firework, not an item drop.
+seed 1781
+area 1020 95 1020 1033 114 1031
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+start
+cmd difficulty peaceful
+cmd forceload add 1020 1020 1033 1031
+tick 45
+cmd fill 1021 99 1021 1033 99 1031 minecraft:stone
+cmd fill 1021 100 1021 1033 110 1031 minecraft:air
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd setblock 1026 100 1025 refinedstorage:constructor[facing=east]
+cmd setblock 1025 100 1026 refinedstorage:constructor[facing=south]
+cmd data merge block 1025 100 1026 {refinedstorage_constructor:{signal:0b,fuzzy:0b,drop:0b,schedule:0b,index:0,filters:[{id:"minecraft:stone",count:1}],upgrades:[]}}
+cmd setblock 1027 100 1025 minecraft:stone
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}},amount:1L},{item:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:1,explosions:[{shape:"burst",colors:[I;16777215]}]}}},amount:3L},{item:{id:"minecraft:stone",count:1},amount:1L}]}}
+cmd setworldspawn 1026 100 1022
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client camera {"pos":[1026.5,100,1022.5],"yaw":0,"pitch":20}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:firework_rocket[minecraft:fireworks={flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:true}]}] 1
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.5,100.5,1025.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:firework_rocket"}
+client-step 8 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 8 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:firework_rocket"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client close_screen
+cmd data modify block 1024 100 1025 refinedstorage_storage_block.items[0].item.components set from entity TestClient Inventory[{Slot:1b,id:"minecraft:firework_rocket"}].components
+tick 35
+cmd execute unless entity @e[type=minecraft:firework_rocket,x=1027.5,y=100.5,z=1025.5,distance=..3] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:1L}].item.components."minecraft:fireworks"{flight_duration:3}
+expect ^Test passed$
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+tick 16
+cmd execute if block 1027 100 1025 minecraft:stone if block 1025 100 1027 minecraft:stone unless data block 1024 100 1025 refinedstorage_storage_block.items[].item.components."minecraft:fireworks"{flight_duration:3} if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:3L}].item.components."minecraft:fireworks"{flight_duration:1}
+expect ^Test passed$
+client assert_sound {"id":"minecraft:entity.firework_rocket.launch","since_tick":0}
+tick 80
+cmd setblock 1027 100 1025 minecraft:air
+cmd data modify block 1024 100 1025 refinedstorage_storage_block.items append value {item:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}},amount:1L}
+tick 16
+cmd execute if data entity @e[type=minecraft:firework_rocket,x=1027.5,y=100.5,z=1025.5,sort=nearest,limit=1,distance=..8] {FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;2437522],has_trail:1b,has_twinkle:0b}]}}},ShotAtAngle:0b} unless data block 1024 100 1025 refinedstorage_storage_block.items[].item.components."minecraft:fireworks"{flight_duration:3}
+expect ^Test passed$
+tick 80
+cmd execute unless entity @e[type=minecraft:firework_rocket,x=1027.5,y=100.5,z=1025.5,distance=..100] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:firework_rocket",count:1}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd data merge block 1025 100 1025 {stored:90000L}
+tick 35
+cmd execute unless entity @e[type=minecraft:firework_rocket,x=1027.5,y=100.5,z=1025.5,distance=..100] unless data block 1024 100 1025 refinedstorage_storage_block.items[].item.components."minecraft:fireworks"{flight_duration:3} if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:3L}].item.components."minecraft:fireworks"{flight_duration:1} if data entity TestClient Inventory[{Slot:1b,id:"minecraft:firework_rocket",count:1}] if block 1027 100 1025 minecraft:air
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

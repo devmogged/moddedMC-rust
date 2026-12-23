@@ -11966,6 +11966,17 @@ pub fn in_owned_tick(world: WorldRef, owner: usize) -> bool {
     in_world_tick(world) && TICK_OWNER.with(|current| current.get() == Some(owner))
 }
 
+/// The bound archive namespace must match the currently dispatched owner.
+pub fn in_named_owner_tick(world: WorldRef, namespace: &str) -> bool {
+    in_world_tick(world)
+        && TICK_OWNER.with(|owner| {
+            owner
+                .get()
+                .and_then(crate::module)
+                .is_some_and(|module| module.id == namespace)
+        })
+}
+
 /// A saved archive is shared by dimensions in one save. This does not grant
 /// tick ownership of a foreign world. Its inventory still needs its own guards.
 pub fn in_save_tick(target: &World) -> bool {

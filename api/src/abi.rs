@@ -8831,6 +8831,33 @@ pub struct BlockFireV1 {
     pub set: unsafe extern "C" fn(Reg, Str, u16, u16, bool, bool) -> i32,
 }
 
+/// Paid native Firework Rocket publication. Never an uncharged world spawn.
+pub const MACHINE_FIREWORKS: &str = "moddedmc:machine_fireworks";
+
+/// The stationary machine's unchanged site and its actual block-facing outlet.
+#[repr(C)]
+pub struct StationaryRocketSite {
+    pub position: Pos,
+    pub state: u32,
+    pub face: u8,
+}
+
+/// Two distinct, owner-bound ways to pay for one real vanilla rocket.
+#[repr(C)]
+pub struct MachineFireworksV1 {
+    pub size: usize,
+    /// Queue a normal upward rocket adjacent to an exact tick-owned station.
+    pub place: unsafe extern "C" fn(
+        WorldRef,
+        *const StationaryRocketSite,
+        *const ContentEntityEdit,
+        usize,
+        Str,
+    ) -> bool,
+    /// Queue an angled rocket from a real mounted output's paid owner archive.
+    pub mounted: unsafe extern "C" fn(WorldRef, Pos, Vec3, *const OutputArchiveEdit, Str) -> bool,
+}
+
 pub const JOURNALED_PROJECTILE_LAUNCH: &str = "moddedmc:journaled_projectile_launch";
 
 /// One native projectile requested in a journaled launch batch.
