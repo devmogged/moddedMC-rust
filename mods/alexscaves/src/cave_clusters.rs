@@ -1,6 +1,6 @@
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    abi::{CollisionBox, UNLOADED_STATE},
+    abi::{BlockUpdate, CollisionBox, UNLOADED_STATE, UPDATE_ALL},
     block_physics::{BlockPhysics, PistonReaction, StatePredicates},
     content::{Content, NeighborShape, World, placement},
     items, tags,
@@ -515,7 +515,15 @@ pub(crate) fn random_mussel_tick(world: World<'_>, at: Pos, state: u32) {
     } else if let Some((destination, before, after)) = mature_spread(world, content, at, backing)
         && before != after
     {
-        world.compare_state(destination, before, after);
+        world.compare_transition(
+            BlockUpdate {
+                position: destination,
+                state: after,
+                flags: UPDATE_ALL,
+            },
+            before,
+            None,
+        );
     }
 }
 
