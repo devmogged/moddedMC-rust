@@ -681,10 +681,20 @@ pub static NATIVE_INVENTORY_TRANSFER_V17: abi::NativeInventoryTransferV17 =
     native_inventory_transfer_v17(size_of::<abi::NativeInventoryTransferV17>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V18: abi::NativeInventoryTransferV18 =
-    abi::NativeInventoryTransferV18 {
-        base: native_inventory_transfer_v17(size_of::<abi::NativeInventoryTransferV18>()),
-        transfer_linked_catalogue_device_split: catalogue_device_split::transfer,
+    native_inventory_transfer_v18(size_of::<abi::NativeInventoryTransferV18>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V19: abi::NativeInventoryTransferV19 =
+    abi::NativeInventoryTransferV19 {
+        base: native_inventory_transfer_v18(size_of::<abi::NativeInventoryTransferV19>()),
+        transfer_linked_catalogue_bucket_device_split: catalogue_bucket_cohort::transfer_device,
     };
+
+const fn native_inventory_transfer_v18(size: usize) -> abi::NativeInventoryTransferV18 {
+    abi::NativeInventoryTransferV18 {
+        base: native_inventory_transfer_v17(size),
+        transfer_linked_catalogue_device_split: catalogue_device_split::transfer,
+    }
+}
 
 const fn native_inventory_transfer_v17(size: usize) -> abi::NativeInventoryTransferV17 {
     abi::NativeInventoryTransferV17 {

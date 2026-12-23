@@ -4,7 +4,7 @@ use pumpkin_data::{item::Item, item_stack::ItemStack};
 
 use super::{
     MenuTarget,
-    catalogue_bucket_device::{bucket_end, participants},
+    catalogue_bucket_device::{bucket_end, charged, participants},
     stack_or_empty, world,
 };
 use crate::player_transactions;
@@ -17,12 +17,49 @@ pub(super) unsafe extern "C" fn transfer(
     cursor: Str,
     descriptor: *const abi::LinkedCatalogueBucketCohortEdit,
 ) -> bool {
-    // SAFETY: the caller lends live handles, the descriptor and stack bytes until return.
-    let (Some(remote), Some(player), Some(request), Some(cursor)) = (unsafe {
+    // SAFETY: the caller lends the descriptor until return.
+    let Some(request) = (unsafe { descriptor.as_ref() }) else {
+        return false;
+    };
+    settle(raw, actor, (kind, inventory), cursor, request, None)
+}
+
+pub(super) unsafe extern "C" fn transfer_device(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    descriptor: *const abi::LinkedCatalogueBucketDeviceSplitEdit,
+) -> bool {
+    // SAFETY: the caller lends the descriptor until return.
+    let Some(offer) = (unsafe { descriptor.as_ref() }) else {
+        return false;
+    };
+    charged(&offer.device)
+        && settle(
+            raw,
+            actor,
+            (kind, inventory),
+            cursor,
+            &offer.bucket,
+            Some(&offer.device),
+        )
+}
+
+fn settle(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    menu: (u64, u64),
+    cursor: Str,
+    request: &abi::LinkedCatalogueBucketCohortEdit,
+    device: Option<&abi::PlayerSlotEdit>,
+) -> bool {
+    // SAFETY: the entry point lends both live handles and cursor bytes until return.
+    let (Some(remote), Some(player), Some(cursor)) = (unsafe {
         (
             world(raw),
             crate::native::player(actor),
-            descriptor.as_ref(),
             stack_or_empty(cursor),
         )
     }) else {
@@ -58,20 +95,34 @@ pub(super) unsafe extern "C" fn transfer(
     let (Some(local), Some(remote_cells), Some(end)) = (
         participants(local, 2),
         participants(remote_image, 2),
-        bucket_end(request.end, request.expected_slot, &cursor, filled, None),
+        bucket_end(
+            request.end,
+            request.expected_slot,
+            &cursor,
+            filled,
+            device.map(|edit| edit.slot),
+        ),
     ) else {
         return false;
+    };
+    let target = if device.is_some() {
+        MenuTarget::LinkedDeviceSplit {
+            local: &local,
+            remote: &remote_cells,
+        }
+    } else {
+        MenuTarget::LinkedBucketCohort {
+            local: &local,
+            remote: &remote_cells,
+        }
     };
     player_transactions::transfer_menu::<true>(
         remote,
         player,
-        Some(((kind, inventory), &cursor)),
+        Some((menu, &cursor)),
         &ItemStack::new(1, filled),
         &end,
-        MenuTarget::LinkedBucketCohort {
-            local: &local,
-            remote: &remote_cells,
-        },
-        None,
+        target,
+        device,
     )
 }

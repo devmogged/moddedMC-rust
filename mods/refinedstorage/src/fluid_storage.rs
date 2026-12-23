@@ -1829,10 +1829,10 @@ impl Grid {
                         history.extend(target.fluid_tracked(source)?);
                     }
                 }
-                if self.wired.is_some_and(crate::bridge::WiredGrid::wireless) {
+                if let Some(link) = self.wired.filter(|link| link.wireless()) {
                     // The paid antenna boundary is only owned liquid stock.
                     // Do not dispatch remote provider or crafting preview callbacks.
-                    let records = charged_bucket::records(api, source, net)?;
+                    let records = charged_bucket::records(api, world, source, net, link)?;
                     return Some((records, history, Vec::new()));
                 }
                 if self.wired.is_none() || containers::require_linked_registered_bucket().is_ok() {

@@ -291,7 +291,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18 | `transfer_linked_catalogue_device_split` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19 | `transfer_linked_catalogue_bucket_device_split` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
@@ -4143,6 +4143,15 @@ one-use native catalogue frame and physical device-slot check authorize the
 player result or input and the charge; the opening device cannot fund the item
 gesture. Far-only actions keep their earlier route. No spill, foreign provider,
 archive, or uncharged fallback is admitted.
+
+Version 19 appends `containers::require_linked_catalogue_bucket_device_split()`.
+The actual typed plain-bucket gesture settles a complete measure against
+owned digital cells in both loaded worlds, plus the real opening-device
+charge. Each world must contribute at least one changed cell and two
+unchanged route witnesses. The host requires the same genuine one-use bucket
+and charged frames, exact carried payer/cursor or physical Shift slot, and
+device slot preimage. The operation cannot pay from the device slot, spill,
+borrow a registered provider, or fall back to an uncharged gesture.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

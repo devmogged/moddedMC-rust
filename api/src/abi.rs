@@ -7540,6 +7540,41 @@ const _: () = {
     );
 };
 
+/// One paid ordinary carried bucket gesture with two owned digital cohorts.
+#[repr(C)]
+pub struct LinkedCatalogueBucketDeviceSplitEdit {
+    pub bucket: LinkedCatalogueBucketCohortEdit,
+    pub device: PlayerSlotEdit,
+}
+
+/// Version 19 charges the real opening device for a two-owned-world bucket gesture.
+#[repr(C)]
+pub struct NativeInventoryTransferV19 {
+    pub base: NativeInventoryTransferV18,
+    pub transfer_linked_catalogue_bucket_device_split: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueBucketDeviceSplitEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV19, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV19,
+            transfer_linked_catalogue_bucket_device_split
+        ) == size_of::<NativeInventoryTransferV18>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV19>()
+            == size_of::<NativeInventoryTransferV18>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
