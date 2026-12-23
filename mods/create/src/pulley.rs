@@ -420,6 +420,7 @@ impl RopePulley {
         {
             return false;
         }
+        data.blocks.detach_seats(world, anchor);
         data.blocks.detach_glue(world);
         crate::contraption::detach_moved_inventories(world, &remove, kinetics);
         if let Some(motion) = &mut data.elevator {

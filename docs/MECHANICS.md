@@ -865,6 +865,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A stationary Seat removes its empty carrier on the next tick, or removes it if the supporting Seat is no longer present.
 - [ ] Create uses released rider heights for seated Cats, Parrots, Wolves, Skeletons, Frogs, Spiders and Packages, on placed and mounted seats.
 - [ ] On a placed Seat, turning the passenger updates their head yaw to their actual facing.
+- [ ] Dismounting a placed Create Seat adds half a block upward to the released vanilla dismount location.
 - [x] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
   A [powered Deployer](../tests/scenarios/create-seat-deployer-pass-through.txt) keeps its original dye without recoloring or reserving the seat, then spends a plank normally. A real Survival player still dyes and boards the same seat.
 - [x] Trains on the same connected railway can pass on vertically separated parallel tracks without derailing the other train.

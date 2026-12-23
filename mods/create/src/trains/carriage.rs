@@ -200,7 +200,7 @@ impl TrainSeat {
         };
         crate::ENTITIES.get().is_some_and(|entities| {
             entities.with_entity(world, id, |entity| {
-                crate::seat::mark_train_carrier(entity, active)
+                crate::seat::mark_train_carrier(world, entity, active)
             }) == Some(true)
         })
     }
