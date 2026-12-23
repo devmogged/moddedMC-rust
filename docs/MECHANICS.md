@@ -514,6 +514,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A rail-mounted Dispenser spends an open-outlet Fire Charge on a native Small Fireball, keeping its original item and separating an accepting container from refusal.
 - [ ] A rail-mounted Dispenser primes one TNT entity at the transformed open outlet; a receiving container handles the item instead.
 - [ ] A mounted Dispenser uses the released native Spawn Egg action at its transformed outlet, spending only the selected egg and preserving the released data of the spawned mob.
+- [ ] A mounted Dispenser uses the released ordinary ejection for an item with no mounted behavior, without bypassing any registered special action.
 - [x] A rail-mounted Dispenser launches the paid native Firework Rocket from its transformed open outlet.
   The [two-boot native minecart](../tests/scenarios/create-cart-mounted-firework-rockets.txt), [scheduled train](../tests/scenarios/create-train-mounted-firework-rockets.txt) and [stock Survival minecart](../tests/client/create-cart-mounted-firework-rockets.txt) pay the real rocket through the transformed outlet, preserve the marked stack and flight after restart, and recover the intended exemplar. A real accepting Barrel takes the unchanged item, a full receiver pays nothing, and the separate Dropper still ejects a loose stack.
 - [ ] A piston- or bearing-mounted Dispenser launches Firework Rockets using the released specialized action.
