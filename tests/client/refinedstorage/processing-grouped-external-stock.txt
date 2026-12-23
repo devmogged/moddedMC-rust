@@ -34,7 +34,7 @@ client wait_chunks
 cmd gamemode survival TestClient
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:tank 2
 client hotbar_select {"slot":0}
-client camera {"pos":[2.5,152,2.5],"yaw":180,"pitch":55}
+client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":55}
 client look_at {"pos":[2.5,149.999,0.5]}
 client-step 16 use {"ticks":1}
 cmd execute if block 2 150 0 sophisticatedstorage:tank
