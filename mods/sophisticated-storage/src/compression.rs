@@ -828,13 +828,19 @@ fn offer_projected_cursor(
     crate::limited::remainder(raw, i32::try_from(remaining).ok()?)
 }
 
-pub(crate) fn exchange_cursor(
+pub(crate) enum Gesture<'a> {
+    Cursor,
+    Hotbar(moddedmc_api::inventory_menu::HotbarPress<'a>),
+}
+
+pub(crate) fn exchange(
     world: World<'_>,
     player: &moddedmc_api::Player<'_>,
     actor: moddedmc_api::entities::Entity<'_>,
     container: &crate::double_chests::Container,
     page: crate::pages::Page,
     slot: usize,
+    gesture: Gesture<'_>,
 ) -> Option<()> {
     use moddedmc_api::{inventory_menu, mobs, multi_entity_cas, player_transactions};
     let view = container.view(page);
@@ -857,6 +863,18 @@ pub(crate) fn exchange_cursor(
     if before.cursor != cursor {
         return None;
     }
+    let hotbar = match gesture {
+        Gesture::Cursor => None,
+        Gesture::Hotbar(press)
+            if cursor.is_empty()
+                && container.shared_bank().is_none()
+                && before.slots.get(usize::from(press.slot))?.as_slice() == press.stack =>
+        {
+            Some(press)
+        }
+        Gesture::Hotbar(_) => return None,
+    };
+    let source = hotbar.map_or(cursor.as_slice(), |press| press.stack);
     let mut inventory = container.inventory()?;
     if !admits_view(container, &inventory) {
         return None;
@@ -868,7 +886,7 @@ pub(crate) fn exchange_cursor(
         .find(|p| p.range().contains(&absolute))?;
     let slot = absolute - part.start;
     let bank = inventory.page_stacks(part.range())?;
-    let after = if cursor.is_empty() {
+    let after = if source.is_empty() {
         let chain = resolve(
             crafting::require().ok()?,
             world,
@@ -895,6 +913,27 @@ pub(crate) fn exchange_cursor(
             (slot, &exact),
             Direction::Extract,
         )?
+    } else if hotbar.is_some() {
+        let (item, _) = plain(source)?;
+        let anchor = bank_anchor(&inventory, part.start, &bank)??;
+        let chain = resolve(crafting::require().ok()?, world, anchor)?.within(part.len);
+        validate_memory(&inventory, &chain, part.start, part.len)?;
+        let (counts, rungs) = projected(&chain, &bank, view.base_limit)?;
+        let capacity = compression_ledger::projected_capacity(&rungs)?;
+        if &item != chain.items.get(slot)?
+            || counts.get(slot)? < capacity.get(slot)?
+            || !crate::voiding::matches(
+                &inventory,
+                container.storage,
+                &item,
+                crate::filters::VoidMode::SlotOverflow,
+                true,
+            )
+        {
+            // A fitting nonempty SWAP is a replacement, not a normal cursor deposit.
+            return None;
+        }
+        Vec::new()
     } else {
         offer_projected_cursor(
             world,
@@ -903,7 +942,7 @@ pub(crate) fn exchange_cursor(
             view.base_limit,
             part,
             slot,
-            &cursor,
+            source,
         )?
     };
     void_changed_denominations(
@@ -915,18 +954,31 @@ pub(crate) fn exchange_cursor(
         &bank,
     )?;
     let selected = before.slots.get(usize::from(before.selected))?;
+    let mut slots = vec![player_transactions::SlotEdit {
+        slot: u32::from(before.selected),
+        expected: selected,
+        replacement: selected,
+    }];
+    if let Some(press) = hotbar {
+        let edit = player_transactions::SlotEdit {
+            slot: u32::from(press.slot),
+            expected: press.stack,
+            replacement: &after,
+        };
+        if press.slot == before.selected {
+            slots[0] = edit;
+        } else {
+            slots.push(edit);
+        }
+    }
     let edit = multi_entity_cas::MenuEdit {
         menu: (menu, view.menu_id()),
         selected: before.selected,
         cursor: player_transactions::StackEdit {
             expected: &cursor,
-            replacement: &after,
+            replacement: if hotbar.is_some() { &cursor } else { &after },
         },
-        slots: &[player_transactions::SlotEdit {
-            slot: u32::from(before.selected),
-            expected: selected,
-            replacement: selected,
-        }],
+        slots: &slots,
         cells: &[],
         archive: None,
         drops: &[],

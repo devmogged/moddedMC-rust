@@ -399,6 +399,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     actions: Vec<(usize, super::super::ControlAction)>,
     cursor_actions: u64,
     result_actions: u64,
+    hotbar_actions: u64,
     catalogue: Option<Catalogue>,
     pending_action: Option<MenuAction>,
     results: Arc<AtomicU64>,
@@ -492,10 +493,35 @@ impl ManagedScreen {
             let callback = Arc::clone(callback);
             // This per-screen state is not shared even when a new viewer opens the same backing store.
             let marker = result.then(|| Arc::clone(&self.results));
-            let action: MenuAction =
-                Arc::new(move |player| callback(player, quick_move, marker.as_deref()));
+            let action: MenuAction = Arc::new(move |player| {
+                callback(
+                    player,
+                    super::super::ControlPress::Click {
+                        quick_move,
+                        result: marker.as_deref(),
+                    },
+                );
+            });
             action
         })
+    }
+
+    fn control_hotbar_action(&self, index: usize, button: i32) -> Option<MenuAction> {
+        let button = u8::try_from(button).ok().filter(|&slot| slot < 9)?;
+        let mask = 1 << index;
+        if self.hotbar_actions & mask == 0
+            || !lock(&self.inner.behaviour.cursor_stack).is_empty()
+            || !lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| read_only_slots(state, mask))
+        {
+            return None;
+        }
+        let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
+        let callback = Arc::clone(callback);
+        Some(Arc::new(move |player| {
+            callback(player, super::super::ControlPress::Hotbar(button))
+        }))
     }
 
     pub(super) fn is_view_of(&self, view: &View) -> bool {
@@ -574,6 +600,7 @@ impl ManagedScreen {
             actions,
             cursor_actions: 0,
             result_actions: 0,
+            hotbar_actions: 0,
             catalogue: None,
             pending_action: None,
             results,
@@ -687,6 +714,22 @@ impl ManagedScreen {
         true
     }
 
+    pub(super) fn allow_hotbar_actions(&mut self, slots: u64) -> bool {
+        if !self.has_controls(slots)
+            || self
+                .catalogue
+                .as_ref()
+                .is_some_and(|c| c.samples & slots != 0)
+            || !lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| read_only_slots(state, slots))
+        {
+            return false;
+        }
+        self.hotbar_actions = slots;
+        true
+    }
+
     pub(in crate::inventory_menu) fn is_result_from(
         &self,
         slot: usize,
@@ -728,7 +771,7 @@ impl ManagedScreen {
         callback: Arc<GhostAction>,
     ) -> bool {
         if samples == 0
-            || samples & self.result_actions != 0
+            || samples & (self.result_actions | self.hotbar_actions) != 0
             || !self.has_controls(samples)
             || lock(&self.view).as_ref().is_none_or(|state| {
                 quick_move_inputs & !state.return_slots != 0
@@ -1068,6 +1111,8 @@ impl ScreenHandler for ManagedScreen {
             if button == 0 && matches!(action, SlotActionType::Pickup | SlotActionType::QuickMove) {
                 self.pending_action =
                     self.control_action(index, action == SlotActionType::QuickMove);
+            } else if action == SlotActionType::Swap {
+                self.pending_action = self.control_hotbar_action(index, button);
             }
             return;
         }
