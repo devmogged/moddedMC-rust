@@ -29,6 +29,8 @@ mod limited;
 mod limited_config;
 mod limited_visual;
 mod linked_storage;
+#[path = "../../../shared/sophisticated-linker-presentation.rs"]
+mod linker_presentation;
 mod links;
 mod lock_visual;
 mod locking;

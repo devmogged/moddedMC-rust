@@ -66,6 +66,7 @@ bot inventory-click 37 left
 bot inventory-click 2 left
 bot inventory-click 38 left
 await-cmd 12 ^Test passed$ && execute if data entity LinkCrafter Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack"}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 12 ^Test passed$ && execute if data entity LinkCrafter Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:19,"moddedmc:linker_target_name":"Forge primary"}}}] unless data entity LinkCrafter Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview"
 # Another blank key can address the same primary. The still-plain remainder
 # and actual marked original primary remain separate physical inventory.
 bot inventory-click 39 left

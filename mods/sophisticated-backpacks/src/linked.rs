@@ -122,7 +122,7 @@ fn craft_preview(input: &crafting::NativeRecipe<'_>) -> Option<crafting::Finishe
     let (_, key, kind, bag) = craft_inputs(&input.grid)?;
     Some(crafting::Finished {
         result: if kind == Linker::Blank {
-            key
+            linker_presentation::pending(key)
         } else {
             bag.to_vec()
         },
@@ -137,10 +137,19 @@ fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCrafti
     let paid = store.enroll(id, input.player, &key, None).ok()?;
     store.transfer_revision = store.transfer_revision.checked_add(1)?;
     let finished = match kind {
-        Linker::Blank => crafting::Finished {
-            result: paid?,
-            remainders: vec![(slot, bound)],
-        },
+        Linker::Blank => {
+            let delivered = paid?;
+            let result = match store.group_view(id, 0) {
+                Some(view) if view.canonical == id => {
+                    linker_presentation::named_target(delivered, &stack_fields(bag)?)
+                }
+                _ => delivered,
+            };
+            crafting::Finished {
+                result,
+                remainders: vec![(slot, bound)],
+            }
+        }
         Linker::Target(_) if paid.is_none() => crafting::Finished {
             result: bound,
             remainders: Vec::new(),
@@ -436,6 +445,7 @@ fn set_target(raw: &[u8], target: Option<u64>) -> Option<Vec<u8>> {
         );
     } else {
         data.remove("moddedmc:data");
+        linker_presentation::clear_target(data);
         // Cleared Backpack and Tank keys can restack with a fresh blank.
         // Preserve authored data and the existing placed item-Storage format.
         if matches!(previous, Linker::Target(_) | Linker::PlacedTank) && data.is_empty() {

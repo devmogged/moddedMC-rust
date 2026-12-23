@@ -23,6 +23,8 @@ import net.minecraft.world.item.component.ItemAttributeModifiers;
 /** Optional, client-configurable text and effect rows declared by a content pack. */
 public final class ConditionalItemTooltips {
     private static final String KEY = "moddedmc:conditional_tooltip";
+    private static final Identifier ENDER_LINKER = Identifier.fromNamespaceAndPath("sophisticatedcore", "ender_linker");
+    private static final String LINKER_TOOLTIP = "item.sophisticatedcore.ender_linker.tooltip.";
     private static final EnumSet<ChatFormatting> COLORS = EnumSet.range(ChatFormatting.BLACK, ChatFormatting.WHITE);
 
     private ConditionalItemTooltips() {}
@@ -30,14 +32,56 @@ public final class ConditionalItemTooltips {
     public static List<Component> append(ItemStack stack, Item.TooltipContext context, List<Component> original) {
         if (!Companion.negotiated() || original.isEmpty()) return null;
         var data = stack.get(DataComponents.CUSTOM_DATA);
-        if (data == null) return null;
+        boolean isLinker = ENDER_LINKER.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        if (data == null) return isLinker ? linkerRows(new CompoundTag(), original) : null;
         var tag = data.copyTag();
+        var linker = isLinker ? linkerRows(tag, original) : null;
         var ordered = tag.getBooleanOr("moddedmc:lore_before_dye", false)
                 ? loreBeforeDye(stack, original) : null;
+        if (linker != null) ordered = linker;
         var spec = tag.getCompound(KEY).orElse(null);
         if (spec == null || spec.getIntOr("version", 0) != 1) return ordered;
         var result = appendRows(context, ordered == null ? original : ordered, spec);
         return result == null ? ordered : result;
+    }
+
+    private static List<Component> linkerRows(CompoundTag tag, List<Component> lines) {
+        var payload = tag.getByteArray("moddedmc:data").orElse(null);
+        boolean bound = payload != null && nativeLinkTarget(payload);
+        if (tag.contains("moddedmc:data") && !bound) return null;
+        boolean pending = !bound && tag.getBooleanOr("moddedmc:linker_craft_preview", false);
+        var result = new ArrayList<>(lines);
+        result.add(1, Component.translatable(LINKER_TOOLTIP + (pending || bound ? "bound" : "blank"))
+                .withStyle(ChatFormatting.DARK_GRAY));
+        if (bound) {
+            var name = tag.getStringOr("moddedmc:linker_target_name", "");
+            if (!name.isEmpty() && name.codePointCount(0, name.length()) <= 256) {
+                result.add(2, Component.translatable(LINKER_TOOLTIP + "linker_target",
+                            Component.literal(name).withStyle(style -> style.withColor(0xAE8BC7)))
+                        .withStyle(ChatFormatting.GRAY));
+            }
+        } else if (pending) {
+            result.add(2, Component.translatable(LINKER_TOOLTIP + "linker_pending")
+                    .withStyle(ChatFormatting.GRAY));
+        }
+        return result;
+    }
+
+    private static boolean nativeLinkTarget(byte[] payload) {
+        int start;
+        if (payload.length == 8) {
+            start = 0; // historical Backpack keys had only their little-endian identity
+        } else if (payload.length == 12 && payload[3] == '1'
+                && ((payload[0] == 'B' && payload[1] == 'K' && payload[2] == 'B')
+                || (payload[0] == 'S' && payload[1] == 'S' && (payload[2] == 'B' || payload[2] == 'T')))) {
+            start = 4;
+        } else {
+            return false;
+        }
+        for (int i = start; i < payload.length; i++) {
+            if (payload[i] != 0) return true;
+        }
+        return false;
     }
 
     private static List<Component> loreBeforeDye(ItemStack stack, List<Component> lines) {

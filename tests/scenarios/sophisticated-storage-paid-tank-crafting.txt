@@ -49,6 +49,7 @@ bot inventory-click 39 left
 bot inventory-click 2 left
 bot inventory-click 40 left
 await-cmd 12 CARRIED_TANK_CRAFT_PAID && execute if data entity LinkCrafter Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankKey:192}}}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:3b,id:"sophisticatedstorage:copper_tank",components:{"minecraft:custom_data":{TankShell:193}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say CARRIED_TANK_CRAFT_PAID
+await-cmd 12 ^Test passed$ && execute if data entity LinkCrafter Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankKey:192,"moddedmc:linker_target_name":"Workshop Tank"}}}] unless data entity LinkCrafter Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview"
 # A fresh key binds the carried primary without copying or replacing the endpoint.
 cmd item replace entity LinkCrafter hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={TankKey:194}]
 cmd item replace entity LinkCrafter hotbar.6 with sophisticatedstorage:iron_tank[minecraft:custom_data={TankShell:195}]
