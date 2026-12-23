@@ -2096,6 +2096,7 @@ pub struct Registration {
     material: Option<BlockMaterial>,
     falling: bool,
     falling_landing: Option<abi::FallingLandingFn>,
+    stateless_falling: Option<StatelessFalling>,
     native_rail_pass: Option<abi::NativeRailPassFn>,
     mining_experience: Option<pumpkin_util::math::experience::Experience>,
     placement: Option<abi::ContentPlacement>,
@@ -2296,6 +2297,7 @@ fn apply_shape_template(
 
 struct RuntimeBlockCallbacks {
     falling_landing: Option<abi::FallingLandingFn>,
+    stateless_falling: Option<StatelessFalling>,
     native_rail_pass: Option<abi::NativeRailPassFn>,
     placement: Option<abi::ContentPlacement>,
     native_placement: Option<NativePlacement>,
@@ -2325,6 +2327,7 @@ struct RuntimeBlockCallbacks {
 impl RuntimeBlockCallbacks {
     fn is_empty(&self) -> bool {
         self.falling_landing.is_none()
+            && self.stateless_falling.is_none()
             && self.native_rail_pass.is_none()
             && self.placement.is_none()
             && self.native_placement.is_none()
@@ -2411,6 +2414,7 @@ impl RuntimeBlock {
         }
         let raw_callbacks = RuntimeBlockCallbacks {
             falling_landing: block.falling_landing,
+            stateless_falling: block.stateless_falling,
             native_rail_pass: block.native_rail_pass,
             placement: block.placement,
             native_placement: block.native_placement,
@@ -3592,6 +3596,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         sign_text_colors: [None; 2],
         falling: false,
         falling_landing: None,
+        stateless_falling: None,
         native_rail_pass: None,
         mining_experience: None,
         random_tick: None,
@@ -4143,6 +4148,9 @@ pub static BLOCK_PHYSICS: abi::BlockPhysicsV1 = abi::BlockPhysicsV1 {
     set_falling_with_entity,
     on_land,
     piston_motion,
+    set_stateless_falling,
+    start_stateless_fall,
+    can_fall_through,
 };
 
 unsafe extern "C" fn piston_motion(raw: WorldRef, to: Pos, out: *mut abi::PistonMotion) -> bool {
@@ -4216,7 +4224,7 @@ unsafe extern "C" fn set_falling(reg: Reg, id: Str) -> i32 {
     let Some(block) = staging_block_mut(staging, id) else {
         return code::INVALID_DEFINITION;
     };
-    if block.falling || block.falling_landing.is_some() {
+    if block.falling || block.falling_landing.is_some() || block.stateless_falling.is_some() {
         return code::DUPLICATE_ID;
     }
     if block.scheduled_tick.is_some() {
@@ -4254,6 +4262,115 @@ pub fn falling_landing(state: BlockStateId) -> Option<(&'static str, abi::Fallin
         crate::module(block.owner())?.id,
         block.callbacks()?.falling_landing?,
     ))
+}
+
+#[derive(Clone, Copy)]
+struct StatelessFalling {
+    placement: abi::StatelessFallPlacementFn,
+    contact: abi::StatelessFlightFn,
+}
+
+fn stateless_falling(state: BlockStateId) -> Option<StatelessFalling> {
+    runtime_block(state.to_block().id)?
+        .callbacks()?
+        .stateless_falling
+}
+
+unsafe extern "C" fn set_stateless_falling(
+    reg: Reg,
+    id: Str,
+    placement: abi::StatelessFallPlacementFn,
+    contact: abi::StatelessFlightFn,
+) -> i32 {
+    // SAFETY: staging and the identifier are lent by the active registration call.
+    let (staging, id) = unsafe { (native::staging(reg), id.str()) };
+    let Some(block) = staging_block_mut(staging, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if !block.entity.is_empty() || block.falling || block.falling_landing.is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    if block.stateless_falling.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    block.stateless_falling = Some(StatelessFalling { placement, contact });
+    code::OK
+}
+
+unsafe extern "C" fn start_stateless_fall(
+    raw: WorldRef,
+    pos: Pos,
+    state: u32,
+    support: u32,
+) -> bool {
+    // SAFETY: the mod borrows the active world through this call.
+    let (Some(world), Some(state), Some(support)) = (
+        unsafe { world(raw) }.and_then(shared),
+        BlockStateId::from_runtime_id(state),
+        BlockStateId::from_runtime_id(support),
+    ) else {
+        return false;
+    };
+    owns_block_in_tick(raw, state)
+        && stateless_falling(state).is_some()
+        && pumpkin_core::entity::falling::FallingEntity::fall_selected(
+            &world,
+            block_pos(pos),
+            state,
+            support,
+        )
+        .is_some()
+}
+
+unsafe extern "C" fn can_fall_through(state: u32) -> bool {
+    BlockStateId::from_runtime_id(state)
+        .is_some_and(|state| FallingBlock::can_fall_through(state.to_state(), state.to_block()))
+}
+
+fn stateless_fall_placement(
+    world: &World,
+    pos: BlockPos,
+    carried: BlockStateId,
+    resident: BlockStateId,
+) -> Option<pumpkin_core::entity::falling::StatelessLanding> {
+    let physics = stateless_falling(carried)?;
+    let mut result = abi::StatelessFallPlacement::default();
+    // SAFETY: the callback borrows the live world and stack output until it returns.
+    let accepted = unsafe {
+        (physics.placement)(
+            ptr::from_ref(world).cast(),
+            abi_pos(pos),
+            carried.as_u32(),
+            resident.as_u32(),
+            &raw mut result,
+        )
+    };
+    accepted.then_some(())?;
+    Some(pumpkin_core::entity::falling::StatelessLanding {
+        state: BlockStateId::from_runtime_id(result.state)?,
+        stack_above: result.stack_above,
+    })
+}
+
+fn stateless_fall_contact(
+    world: &World,
+    flight: &pumpkin_core::entity::falling::StatelessFlight<'_>,
+) -> bool {
+    let Some(physics) = stateless_falling(flight.carried) else {
+        return false;
+    };
+    let actor: &dyn EntityBase = flight.actor;
+    // SAFETY: the callback only borrows the world and native falling actor synchronously.
+    unsafe {
+        (physics.contact)(
+            ptr::from_ref(world).cast(),
+            (&raw const actor).cast(),
+            abi_pos(flight.position),
+            flight.carried.as_u32(),
+            flight.resident.as_u32(),
+            flight.landed,
+        )
+    }
 }
 
 unsafe extern "C" fn set_mining_experience(reg: Reg, id: Str, min: u16, max: u16) -> i32 {
@@ -9234,6 +9351,12 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         })
         || !crate::private_container::install()
         || !pumpkin_core::entity::falling::install_content_landing(crate::falling_blocks::land)
+        || !pumpkin_core::entity::falling::install_stateless_falling(
+            pumpkin_core::entity::falling::StatelessFallingHooks {
+                placement: stateless_fall_placement,
+                contact: |world, flight| stateless_fall_contact(world, &flight),
+            },
+        )
         || (has_collision_callbacks
             && !pumpkin_core::world::install_entity_collision_shape(entity_collision_shape))
         || !pumpkin_core::world::game_event::install_game_event_observer(
@@ -10582,13 +10705,18 @@ impl BlockBehaviour for Behaviour {
             if state.to_block().id != args.block.id {
                 return;
             }
+            let raw = ptr::from_ref(args.world.as_ref()).cast();
             // SAFETY: the mod is loaded and the world is live for the callback.
-            unsafe {
-                (callbacks.tick)(
-                    ptr::from_ref(args.world.as_ref()).cast(),
-                    abi_pos(*args.position),
-                    state.as_u32(),
-                );
+            let run = || unsafe {
+                (callbacks.tick)(raw, abi_pos(*args.position), state.as_u32());
+            };
+            if block
+                .callbacks()
+                .is_some_and(|cb| cb.stateless_falling.is_some())
+            {
+                with_tick_owner(raw, block.owner(), run);
+            } else {
+                run();
             }
         } else if block.falling()
             && block
@@ -15154,6 +15282,7 @@ mod carrier_tests {
                 sign_text_colors: [None; 2],
                 falling: false,
                 falling_landing: None,
+                stateless_falling: None,
                 native_rail_pass: None,
                 mining_experience: None,
                 random_tick: None,

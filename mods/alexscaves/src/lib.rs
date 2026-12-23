@@ -167,6 +167,12 @@ use moddedmc_api::{
 
 const WATER: &str = "minecraft:water";
 
+fn projectile_impact(event: moddedmc_api::mobs::ProjectileImpact<'_>) -> bool {
+    tesla_bulb::projectile_hit(&event);
+    frostmint::projectile_hit(&event);
+    false
+}
+
 static CONTENT: OnceLock<Content> = OnceLock::new();
 static PHYSICS: OnceLock<BlockPhysics> = OnceLock::new();
 static LIGHT: OnceLock<BlockLight> = OnceLock::new();
@@ -206,6 +212,7 @@ impl Mod for AlexsCaves {
         moddedmc_api::loaded_volume::require_cell_replace()?;
         content.require_extension(WorldExtension::MobWorldQueries)?;
         tesla_bulb::require(content)?;
+        frostmint::require()?;
         ambersol::require(content)?;
         nuclear_furnace::require(content)?;
         nuclear_siren::require(content)?;
@@ -327,6 +334,7 @@ impl Mod for AlexsCaves {
         cave_fluids::register(registry)?;
         primordial_materials::register(registry)?;
         sweets::register(registry)?;
+        frostmint::register(physics, registry)?;
         content.on_can_survive(registry, can_survive)?;
         galena::register_strata(content, physics, light, items, registry)?;
         galena::register_activator(content, physics, registry)?;
@@ -336,6 +344,9 @@ impl Mod for AlexsCaves {
         magnetic_light::register(content, physics, light, registry)?;
         spire::register(content, physics, registry)?;
         tesla_bulb::register(content, physics, light, registry)?;
+        moddedmc_api::mobs::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .on_projectile_impact(registry, projectile_impact)?;
         discovery::register(items, registry)?;
         cave_signs::register(content, physics, registry)?;
         cave_devices::register(content, physics, light, registry)?;
