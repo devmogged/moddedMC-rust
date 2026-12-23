@@ -32,7 +32,7 @@ cmd execute if entity @e[tag=barrel_resident,type=alexscaves:gingerbread_man,x=-
 expect ^Test passed\. Count: 1$
 cmd setblock -2454 173 -1609 alexscaves:gingerbarrel[facing=north]
 cmd data merge block -2454 173 -1609 {Items:[{Slot:0b,id:"alexscaves:gumball_pile",count:1},{Slot:1b,id:"alexscaves:caramel_apple",count:1},{Slot:2b,id:"alexscaves:sweet_tooth",count:1},{Slot:3b,id:"alexscaves:frostmint",count:1},{Slot:4b,id:"alexscaves:candy_cane",count:1},{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1},{Slot:6b,id:"alexscaves:sundae",count:1},{Slot:7b,id:"alexscaves:sundrop",count:1}]}
-cmd effect give TestClient minecraft:invisibility 120 0 true
+cmd effect clear TestClient minecraft:resistance
 cmd tp TestClient -2456.5 173 -1611.5 0 0
 client wait_position {"pos":[-2456.5,173,-1611.5],"tolerance":0.25}
 client wait_chunks
@@ -42,10 +42,10 @@ client look_at {"pos":[-2456.5,174,-1609.5]}
 client key_press {"mapping":"key.drop","ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cookie",count:1}]
 expect ^Test passed$
-cmd gamemode spectator TestClient
-cmd tp TestClient -2462.5 174 -1615.5 0 0
 tick 260
 cmd execute if block -2454 173 -1609 alexscaves:gingerbarrel[open=false] if data block -2454 173 -1609 Items[0].id unless data block -2454 173 -1609 Items[1] unless entity @e[type=minecraft:item,x=-2456,y=173,z=-1610,distance=..10,nbt={Item:{id:"minecraft:cookie"}}]
+expect ^Test passed$
+cmd execute if data entity TestClient {Health:20.0f}
 expect ^Test passed$
 cmd data get block -2454 173 -1609 Items[0]
 expect gingerbread_(boots|leggings|chestplate|helmet)
@@ -56,7 +56,6 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd data get block -2454 173 -1609 Items[0]
 expect gingerbread_(boots|leggings|chestplate|helmet)
-cmd gamemode survival TestClient
 cmd tp TestClient -2453.5 173 -1610.5 180 10
 client wait_position {"pos":[-2453.5,173,-1610.5],"tolerance":0.2}
 client look_at {"pos":[-2453.5,173.55,-1609.03]}
