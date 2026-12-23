@@ -1,6 +1,5 @@
-# Mine Guardian kill restores only an actually negative Deep One balance.
-# Two genuine Deep One hits debit the diver to -10, then the later four paid
-# barters distinguish the original gain of 1–3 from the old missing kill credit.
+# Real paid Mine Guardian death moves the formerly hostile diver to the
+# stalking faction band, verified after restart with no offering.
 mods target/mods/alexscaves.mmc
 start
 cmd difficulty normal
@@ -57,48 +56,34 @@ bot quit
 stop
 
 start
-await-cmd 30 ^Test passed$ && execute if loaded 1031 200 1026
-cmd setblock 1031 200 1026 alexscaves:abyssal_altar[active=false,waterlogged=false]
-cmd setblock 1032 200 1024 minecraft:dispenser[facing=south]
-cmd item replace block 1032 200 1024 container.0 with alexscaves:spawn_egg_deep_one_mage
-cmd setblock 1032 201 1024 minecraft:redstone_block
-await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:deep_one_mage]
-cmd data merge entity @e[type=alexscaves:deep_one_mage,limit=1] {NoAI:1b,PersistenceRequired:1b}
+await-cmd 30 ^Test passed$ && execute if loaded 1031 200 1040
+cmd fill 1027 199 1025 1035 199 1047 minecraft:stone
+cmd fill 1027 200 1025 1035 204 1047 minecraft:air
 botstart diver
 await 20 \[bot\] joined as diver
 bot physics manual
-cmd tp diver 1031.5 200 1028.5 180 30
-await 15 \[bot\] teleported to .*1031\.5.*1028\.5
-cmd item replace entity diver hotbar.0 with alexscaves:pearl[minecraft:custom_data={RescuedOffer:202}] 4
-bot hotbar 0
-# Exchange 1 has a real four-Pearl inventory budget.
-bot use 1031 200 1026 south main 0.5 0.85 1.0
-await-cmd 20 ^Test passed$ && execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
-await-cmd 8 ^Test passed$ && execute if data entity diver Inventory[{Slot:0b,id:"alexscaves:pearl",count:3,components:{"minecraft:custom_data":{RescuedOffer:202}}}]
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,advancements={alexscaves:alexscaves/deep_ones_become_neutral=false}]
-bot use 1031 200 1026 south main 0.5 0.85 1.0
-await-cmd 8 ^Test passed$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
-# Exchange 2 has a real four-Pearl inventory budget.
-bot use 1031 200 1026 south main 0.5 0.85 1.0
-await-cmd 20 ^Test passed$ && execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
-await-cmd 8 ^Test passed$ && execute if data entity diver Inventory[{Slot:0b,id:"alexscaves:pearl",count:2,components:{"minecraft:custom_data":{RescuedOffer:202}}}]
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,advancements={alexscaves:alexscaves/deep_ones_become_neutral=false}]
-bot use 1031 200 1026 south main 0.5 0.85 1.0
-await-cmd 8 ^Test passed$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
-# Exchange 3 has a real four-Pearl inventory budget.
-bot use 1031 200 1026 south main 0.5 0.85 1.0
-await-cmd 20 ^Test passed$ && execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
-await-cmd 8 ^Test passed$ && execute if data entity diver Inventory[{Slot:0b,id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{RescuedOffer:202}}}]
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,advancements={alexscaves:alexscaves/deep_ones_become_neutral=false}]
-bot use 1031 200 1026 south main 0.5 0.85 1.0
-await-cmd 8 ^Test passed$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
-# Exchange 4 has a real four-Pearl inventory budget.
-bot use 1031 200 1026 south main 0.5 0.85 1.0
-await-cmd 20 ^Test passed$ && execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
-await-cmd 8 ^Test passed$ && execute unless data entity diver Inventory[{id:"alexscaves:pearl",components:{"minecraft:custom_data":{RescuedOffer:202}}}]
-bot use 1031 200 1026 south main 0.5 0.85 1.0
-await-cmd 8 ^Test passed$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,advancements={alexscaves:alexscaves/deep_ones_become_neutral=true}]
+cmd gamemode survival diver
+cmd tp diver 1031.5 200 1027.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1027\.5
+bot look 180 0
+# A different, real Deep One can now stalk this cold-recovered diver.
+# No offering or extra faction event occurs between the paid kill and this.
+cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
+cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1031 202 1041 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute positioned 1031.5 200 1041.5 if entity @e[type=alexscaves:deep_one,distance=..2]
+cmd tag @e[type=alexscaves:deep_one,x=1031.5,y=200,z=1041.5,distance=..2,limit=1] add guardian_faction_witness
+cmd setblock 1031 202 1041 minecraft:air
+cmd setblock 1031 201 1041 minecraft:air
+cmd attribute @e[tag=guardian_faction_witness,limit=1] minecraft:movement_speed base set 0
+wait 3
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}]
+cmd fill 1030 200 1033 1032 203 1033 minecraft:stone
+bot look 0 0
+wait 1
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,advancements={alexscaves:alexscaves/stalked_by_deep_one=false}]
+cmd fill 1030 200 1033 1032 203 1033 minecraft:air
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}]
 bot quit
 reject-log (?i)panicked|failed to register|runtime error|\[bot\] error
 stop
