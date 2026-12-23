@@ -20,17 +20,26 @@ client teleport {"pos":[100.5,156,95.5]}
 client wait_position {"pos":[100.5,156,95.5],"tolerance":0.25}
 cmd summon alexscaves:gum_worm 100.5 156 111.5 {PersistenceRequired:1b,Rotation:[0f,0f],Tags:["controlled"]}
 tick 15
+cmd execute if entity @e[type=alexscaves:gum_worm_segment,x=88,y=151,z=82,dx=28,dy=15,dz=36] run say real-worm-body-ready
+expect real-worm-body-ready$
+# Face the live head from the side. The clear first few metres avoid giving
+# a client-side entity interaction the cast that belongs to the actual item.
+cmd execute at @e[tag=controlled,limit=1] run tp TestClient ~-8 ~ ~ -90 0
+tick 5
 cmd item replace entity TestClient hotbar.0 with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:1}]
 client hotbar_select {"slot":0}
-client look_at {"pos":[100.5,157.1,108.5]}
+client-step 5 wait_ticks {"ticks":4}
 client-step 8 use {"ticks":1}
-tick 29
+client assert_sound {"id":"alexscaves:candy_cane_hook_launch","since_tick":0}
+tick 34
 cmd execute as TestClient on vehicle if entity @s[type=alexscaves:gum_worm_segment] run say genuine-worm-rider
 expect genuine-worm-rider$
 cmd item replace entity TestClient weapon.offhand with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:2}]
 # Cast down onto the neighboring tail link, then observe both heads
 # following the mounted socket rather than counting an unanchored flight.
+client-step 12 wait_ticks {"ticks":11}
 client look_at {"yaw":180,"pitch":60}
+client-step 5 wait_ticks {"ticks":4}
 client-step 8 use {"ticks":1}
 tick 14
 cmd execute as TestClient on vehicle at @s positioned ~ ~2.25 ~ if entity @e[type=alexscaves:candy_cane_hook,distance=..0.9]
