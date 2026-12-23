@@ -53,13 +53,12 @@ cmd execute if data block 3412 181 3400 {SpawnMobsIn:0} run say spectator-held-r
 expect spectator-held-real-roster$
 cmd gamemode survival TestClient
 client-step 25 assert_sound {"id":"alexscaves:amber_monolith_summon","timeout_ms":15000}
-cmd tag @e[type=minecraft:sheep,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
-cmd tag @e[type=minecraft:pig,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
-cmd tag @e[type=minecraft:chicken,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
-cmd tag @e[type=minecraft:cow,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
-cmd tag @e[type=minecraft:horse,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
-cmd tag @e[type=minecraft:donkey,x=3412,y=181,z=3400,distance=..20] add amber_java_birth
-cmd execute if entity @e[tag=amber_java_birth] unless data block 3412 181 3400 {SpawnMobsIn:0} run say amber-emitted-real-biome-animals
+cmd execute if entity @e[type=minecraft:sheep,x=3412,y=181,z=3400,distance=..20] unless data block 3412 181 3400 {SpawnMobsIn:0} run say amber-emitted-real-biome-animals
+cmd execute if entity @e[type=minecraft:pig,x=3412,y=181,z=3400,distance=..20] unless data block 3412 181 3400 {SpawnMobsIn:0} run say amber-emitted-real-biome-animals
+cmd execute if entity @e[type=minecraft:chicken,x=3412,y=181,z=3400,distance=..20] unless data block 3412 181 3400 {SpawnMobsIn:0} run say amber-emitted-real-biome-animals
+cmd execute if entity @e[type=minecraft:cow,x=3412,y=181,z=3400,distance=..20] unless data block 3412 181 3400 {SpawnMobsIn:0} run say amber-emitted-real-biome-animals
+cmd execute if entity @e[type=minecraft:horse,x=3412,y=181,z=3400,distance=..20] unless data block 3412 181 3400 {SpawnMobsIn:0} run say amber-emitted-real-biome-animals
+cmd execute if entity @e[type=minecraft:donkey,x=3412,y=181,z=3400,distance=..20] unless data block 3412 181 3400 {SpawnMobsIn:0} run say amber-emitted-real-biome-animals
 expect amber-emitted-real-biome-animals$
 client assert_no_render_errors
 client disconnect
