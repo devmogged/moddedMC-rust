@@ -242,7 +242,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:juvenile_retention](#juvenile-retention-moddedmcjuvenile_retention-v1) | v1 | `enable`, `retain` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
-| [moddedmc:linked_fluid_transfer](#linked-native-fluid-transfer-moddedmclinked_fluid_transfer-v1-v2) | v1, v2, v3, v4 | `compare_cauldron_provider` |
+| [moddedmc:linked_fluid_transfer](#linked-native-fluid-transfer-moddedmclinked_fluid_transfer-v1-v2) | v1, v2, v3, v4, v5 | `compare_local_provider` |
 | [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
 | [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1, v2 | `collect_provider` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
@@ -1356,7 +1356,7 @@ the effective value when a recipe needs it.
 | | `register_native_serializer(reg, serializer, required_item, match)` | Appended at byte 168. Bind an owned, non-vanilla serializer to active datapack recipes naming it as their type. Other namespaces require an owned, staged item in that namespace as the required ingredient. A required item skips the callback for grids without it. The pure synchronous callback sees the recipe and serializer IDs, width, height and every saved input stack in row order. Return false for a non-match, or write a nonempty result at key 0 and optional nonempty replacements for native remainders at keys 1 plus the original slot. The ordinary player, crafter and SDK matching paths share the result and remainder handling. These recipes have no recipe-book display or fixed placement alternatives. Use `Crafting::require_native_serializers` and `Crafting::register_native_serializers`. |
 | | `register_native_serializer_exact(reg, serializer, required_item, match)` | Appended at byte 184, size 192 on 64-bit hosts. Uses the same registration, grid and sink contract. The callback supplies all nonempty remainders; omitted slots consume the ingredient without producing a remainder. Use `Crafting::require_native_exact_remainders` and `Crafting::register_native_serializers_exact`. |
 | | `register_fallback_serializer(reg, serializer, required_item, match)` | Appended at byte 208. Uses the native serializer contract but returns a result only when no regular crafting recipe matches. Hosts exposing this field also emit fixed crafting outputs in the recipe catalog. Require `Crafting::require_fallback_serializer()`. The Rust SDK offers `register_fallback_serializer` for one serializer or `register_fallback_serializers` for a list of serializer IDs and optional required items sharing one pure dispatcher. Dispatch on `NativeRecipe::serializer` and, if necessary, its recipe ID. The plural SDK method uses the same existing ABI field for each registration. |
-| | `register_paid_recipe(reg, recipe, owned_item, archive_key, preview, plan)` | Optional append-only native crafting settlement. A real 2x2 or 3x3 player result slot may show a pure preview; machines and generic recipe matching never receive that result. A physical anchor owned by this module selects its route, and the archive handle must have been registered by the same module. A real current result click supplies exact grid, actor and archive preimages to the pure plan. The host owns the ingredient debits and commits the actual result, each exact remainder, and the complete archive together. An absent route, stale menu, conflicting cursor or incomplete destination pays nothing. Use `Crafting::require_paid_recipe` and `Crafting::register_paid_recipes`. |
+| | `register_paid_recipe(reg, recipe, owned_item, archive_key, preview, plan)` | Optional append-only native crafting settlement. A real 2x2 or 3x3 player result slot may show a pure preview; machines and generic recipe matching never receive that result. A physical anchor owned by this module selects its route, and the archive handle must have been registered by the same module. A real current result click supplies exact grid, actor and archive preimages to the pure plan. The host owns the ingredient debits and commits the actual result, each exact remainder, and the complete archive together. Shift repeats against the previous accepted image while the same result item can reserve another distinct main-inventory slot in native reverse order; unresolved claims never merge. The accepted prefix shares that same durable commit, and no later refused step spends anything. An absent route, stale menu, conflicting cursor or initially full destination pays nothing. Use `Crafting::require_paid_recipe` and `Crafting::register_paid_recipes`. |
 | | `stonecutting_results(world, input, limit, out)` | Appended. The stonecutter's results for one saved input stack, built-in and datapack recipes in the engine's order, as saved stacks keyed by index. Returns how many were emitted, at most `limit`. Older hosts omit the field and `Crafting::stonecutting_results` returns `None`. |
 | | `smithing_result(world, template, base, addition, out)` | Appended. The smithing table's result for three saved stacks: a transform recipe, else a trim the base does not already have. Writes the saved result at key 0; false when nothing applies. Uses the engine's own smithing table logic. |
 | `moddedmc:tags` v1 | `values(registry, tag, out)` | A tag's entry ids by string, so content blocks and items count: Pumpkin's generated vanilla entries plus every loaded pack's, nested tags flattened, sorted. A pack's `replace` drops lower packs' and the generated vanilla entries, as in vanilla. The `block_entity_type` (or `minecraft:block_entity_type`) registry resolves loaded datapack tags for vanilla and mod type ids, including reverse memberships. |
@@ -10413,6 +10413,21 @@ tick, and the debit settle together before the placed source is published.
 An existing source, solid cell, stale or busy route, or partial payment
 refuses without mutation. This does not admit linked waterlogging,
 displacement drops, or a remote registered fluid callback.
+
+V3 adds exact native source removal through an owned linked Destructor.
+V4 admits one whole plain cauldron exchange with an opted-in opposite-world
+provider instead of owned digital stock.
+
+V5 appends `fluid_world::require_linked_local_fluid_provider()`. A registered
+machine in its owned local tick may settle one adjacent opted-in typed fluid
+provider against exact opposite owned digital changes in another loaded
+dimension of the same save. Local machine and Receiver witnesses are unchanged;
+remote Controller and Transmitter witnesses are unchanged alongside the digital
+credit or debit. The provider must quote the exact amount and its complete
+physical cohort for the touched face; both worlds' preimages are fenced and
+the changes share the existing journal decision. No new tick ownership,
+legacy provider callback, archive, partial proposal, receipt or chunk load
+is granted. A refusal spends neither side.
 
 ### Exact fluid provider plans (`moddedmc:mixed_fluid_transfer` v2)
 

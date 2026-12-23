@@ -12004,6 +12004,20 @@ pub fn owns_block_in_tick(world: WorldRef, state: BlockStateId) -> bool {
         && owner(state).is_some_and(|owner| TICK_OWNER.with(|current| current.get() == Some(owner)))
 }
 
+/// Lend a pure foreign proposal without inheriting the calling machine's authority.
+pub fn without_tick_owner<R>(call: impl FnOnce() -> R) -> R {
+    struct Restore(WorldRef, Option<usize>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TICK_OWNER.set(self.1);
+            TICK_WORLD.set(self.0);
+        }
+    }
+
+    let _restore = Restore(TICK_WORLD.replace(ptr::null()), TICK_OWNER.replace(None));
+    call()
+}
+
 /// Set the same owner and dimension guards for a queued menu callback
 /// as for that mod's ordinary content tick.
 pub fn with_tick_owner(world: WorldRef, owner: usize, run: impl FnOnce()) {

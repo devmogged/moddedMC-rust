@@ -7851,7 +7851,31 @@ pub struct LinkedFluidTransferV4 {
     ) -> bool,
 }
 
+/// Version 5 couples an opted-in local provider to owned linked digital cells.
+#[repr(C)]
+pub struct LinkedFluidTransferV5 {
+    pub base: LinkedFluidTransferV4,
+    pub compare_local_provider: unsafe extern "C" fn(
+        local: WorldRef,
+        provider: *const FluidProviderEdit,
+        local_guards: *const ContentEntityEdit,
+        local_count: usize,
+        remote: WorldRef,
+        remote_cells: *const ContentEntityEdit,
+        remote_count: usize,
+    ) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(LinkedFluidTransferV5, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedFluidTransferV5, compare_local_provider)
+            == size_of::<LinkedFluidTransferV4>()
+    );
+    assert!(
+        size_of::<LinkedFluidTransferV5>()
+            == size_of::<LinkedFluidTransferV4>() + size_of::<usize>()
+    );
     assert!(
         std::mem::offset_of!(LinkedFluidTransferV2, compare_machine_source)
             == size_of::<LinkedFluidTransferV1>()
