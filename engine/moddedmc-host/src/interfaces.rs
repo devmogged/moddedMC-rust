@@ -444,6 +444,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOUNTED_NATIVE_DISPENSING, 1) => {
             ptr::from_ref(&crate::mounted_native_dispensing::TABLE).cast()
         }
+        (abi::MOUNTED_NATIVE_DISPENSING, 2) => {
+            ptr::from_ref(&crate::mounted_native_dispensing::WITH_EGGS).cast()
+        }
         (abi::MACHINE_FIREWORKS, 1) => ptr::from_ref(&crate::machine_fireworks::TABLE).cast(),
         (abi::JOURNALED_PROJECTILE_LAUNCH, 1) => {
             ptr::from_ref(&crate::journaled_projectiles::JOURNALED_LAUNCH).cast()

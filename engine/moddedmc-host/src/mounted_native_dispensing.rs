@@ -13,18 +13,20 @@ use pumpkin_core::{
         },
         tnt::TNTEntity,
     },
+    item::items::spawn_egg::{is_registered_spawn_egg, stage_mounted_spawn_egg},
     world::{DURABLE_ENTITY_MARKER, World},
 };
 use pumpkin_data::{
     BlockDirection,
     entity::EntityType,
+    game_event::GameEvent,
     item::Item,
     item_stack::ItemStack,
     sound::{Sound, SoundCategory},
     world::WorldEvent,
 };
 use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_util::math::vector3::Vector3;
+use pumpkin_util::math::{position::BlockPos, vector3::Vector3};
 
 use crate::{
     block_output::commit_archive_drop,
@@ -38,6 +40,23 @@ pub static TABLE: abi::MountedNativeDispensingV1 = abi::MountedNativeDispensingV
     size: size_of::<abi::MountedNativeDispensingV1>(),
     dispense,
 };
+
+pub static WITH_EGGS: abi::MountedNativeDispensingV2 = abi::MountedNativeDispensingV2 {
+    v1: abi::MountedNativeDispensingV1 {
+        size: size_of::<abi::MountedNativeDispensingV2>(),
+        dispense,
+    },
+    is_spawn_egg,
+    spawn_egg,
+};
+
+fn carrier_motion(site: &abi::MountedDispenseSite) -> Option<Vector3<f64>> {
+    let [x, y, z] = site.carrier_motion.0;
+    [x, y, z]
+        .into_iter()
+        .all(|value| value.is_finite() && value.abs() <= 8.0)
+        .then_some(Vector3::new(x, y, z))
+}
 
 fn stage(
     world: &World,
@@ -114,20 +133,14 @@ unsafe extern "C" fn dispense(
     ) else {
         return false;
     };
-    if site
-        .carrier_motion
-        .0
-        .iter()
-        .any(|value| value.abs() > 8.0 || !value.is_finite())
-    {
+    let Some(motion) = carrier_motion(site) else {
         return false;
-    }
+    };
     let Some((direction, archive)) = mounted_archive(raw, site.normal, archive) else {
         return false;
     };
-    let [x, y, z] = site.carrier_motion.0;
     let pos = block_pos(site.activation).to_centered_f64() + direction * 0.7;
-    let Some(plan) = stage(world, pos, direction, Vector3::new(x, y, z), stack) else {
+    let Some(plan) = stage(world, pos, direction, motion, stack) else {
         return false;
     };
     if commit_archive_drop(world, archive, &plan).is_none() {
@@ -141,7 +154,61 @@ unsafe extern "C" fn dispense(
         }
         _ => WorldEvent::SoundDispenserProjectileLaunch,
     };
-    let pos = block_pos(site.activation);
+    cues(world, block_pos(site.activation), direction, event);
+    true
+}
+
+unsafe extern "C" fn is_spawn_egg(item: Str) -> bool {
+    if item.ptr.is_null() || item.len == 0 || item.len > 512 {
+        return false;
+    }
+    // SAFETY: the complete registry identifier is borrowed for this call.
+    Item::from_registry_key(unsafe { item.str() }).is_some_and(is_registered_spawn_egg)
+}
+
+unsafe extern "C" fn spawn_egg(
+    raw: WorldRef,
+    site: *const abi::MountedDispenseSite,
+    archive: *const abi::OutputArchiveEdit,
+    stack: Str,
+) -> bool {
+    // SAFETY: world, typed outlet, and exact stack and archive are borrowed for this call.
+    let (Some(world), Some(site), Some(archive), Some(stack)) = (
+        unsafe { content::world(raw) },
+        unsafe { site.as_ref() },
+        unsafe { archive.as_ref() },
+        read_exact_stack(stack),
+    ) else {
+        return false;
+    };
+    let (Some(motion), Some((direction, archive)), Some(shared), Some(dimension)) = (
+        carrier_motion(site),
+        mounted_archive(raw, site.normal, archive),
+        content::shared(world),
+        dimension_key(world),
+    ) else {
+        return false;
+    };
+    let activation = block_pos(site.activation);
+    let delta = BlockPos::floored_v(direction + Vector3::new(0.7, 0.7, 0.7));
+    let target = BlockPos(activation.0 + delta.0);
+    let Some(mob) = stage_mounted_spawn_egg(&stack, &shared, target, direction.y < 0.5, motion * 2.0)
+    else {
+        return false;
+    };
+    let mut record = NbtCompound::new();
+    mob.write_nbt(&mut record);
+    record.put_bool(DURABLE_ENTITY_MARKER, true);
+    let plan = DropPlan { dimension, record };
+    if commit_archive_drop(world, archive, &plan).is_none() {
+        return false;
+    }
+    world.emit_game_event(GameEvent::EntityPlace.name(), mob.get_entity().pos.load());
+    cues(world, activation, direction, WorldEvent::SoundDispenserDispense);
+    true
+}
+
+fn cues(world: &World, pos: BlockPos, direction: Vector3<f64>, event: WorldEvent) {
     world.sync_world_event(event, pos, 0);
     let mut best = f64::NEG_INFINITY;
     let mut facing = 0;
@@ -156,5 +223,4 @@ unsafe extern "C" fn dispense(
         }
     }
     world.sync_world_event(WorldEvent::ParticlesShootSmoke, pos, i32::from(facing));
-    true
 }

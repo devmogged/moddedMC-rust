@@ -9026,6 +9026,20 @@ pub struct MountedNativeDispensingV1 {
     ) -> bool,
 }
 
+#[repr(C)]
+pub struct MountedNativeDispensingV2 {
+    pub v1: MountedNativeDispensingV1,
+    /// True only for vanilla or mod eggs actually registered in this runtime.
+    pub is_spawn_egg: unsafe extern "C" fn(Str) -> bool,
+    /// Publish a creature from one exact paid egg at its moving dispenser outlet.
+    pub spawn_egg: unsafe extern "C" fn(
+        WorldRef,
+        *const MountedDispenseSite,
+        *const OutputArchiveEdit,
+        Str,
+    ) -> bool,
+}
+
 pub const MACHINE_FIREWORKS: &str = "moddedmc:machine_fireworks";
 
 /// The stationary machine's unchanged site and its actual block-facing outlet.

@@ -208,6 +208,7 @@ enum Action {
     Ordinary,
     Firework,
     NativeDispense,
+    SpawnEgg,
     EmptyBucket,
     Bottle,
     FilledBucket(String),
@@ -227,6 +228,11 @@ impl Action {
             "minecraft:water_bucket" => Self::FilledBucket("minecraft:water".into()),
             "minecraft:lava_bucket" => Self::FilledBucket("minecraft:lava".into()),
             _ => {
+                if moddedmc_api::projectile_world::require_mounted_spawn_eggs()
+                    .is_ok_and(|eggs| eggs.recognizes(id))
+                {
+                    return Some(Self::SpawnEgg);
+                }
                 if let Some(identity) = fluid_world::require_registration()
                     .ok()
                     .and_then(|api| api.by_bucket(id))
@@ -558,7 +564,7 @@ fn visit(
     match action {
         // Non-rail actors do not yet have native projectile settlement. They
         // must not turn fireworks into loose items or debit an unpaid slot.
-        Action::Firework | Action::NativeDispense => return Some(()),
+        Action::Firework | Action::NativeDispense | Action::SpawnEgg => return Some(()),
         Action::Ordinary => {
             let item = fastnbt::to_bytes(&paid).ok()?;
             if !deliver(world, origin, normal, motion, &item) {
@@ -650,7 +656,7 @@ fn select_stack(
             continue;
         };
         if amount <= 0
-            || (!archive_outputs && matches!(action, Action::Firework | Action::NativeDispense))
+            || (!archive_outputs && matches!(action, Action::Firework | Action::NativeDispense | Action::SpawnEgg))
             || (matches!(action, Action::FilledBucket(_)) && amount != 1)
         {
             continue;
