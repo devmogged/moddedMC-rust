@@ -57,7 +57,7 @@ client hotbar_select {"slot":0}
 client look_at {"pos":[1028.5,100.5,1024.05]}
 client assert_result {"pointer":"/target/block_pos","equals":[1028,100,1024]}
 client-step 12 use {"ticks":1}
-cmd execute unless data entity TestClient Inventory[{id:"refinedstorage:silk_touch_upgrade"}] if data block 1028 100 1024 refinedstorage_destructor.upgrades[0]
+cmd execute unless data entity TestClient Inventory[{id:"refinedstorage:silk_touch_upgrade"}] in minecraft:the_nether if data block 1028 100 1024 refinedstorage_destructor.upgrades[0]
 expect ^Test passed$
 cmd execute in minecraft:the_nether run setblock 1029 100 1024 minecraft:coal_ore
 cmd execute in minecraft:the_nether run setblock 1028 101 1024 minecraft:redstone_block
