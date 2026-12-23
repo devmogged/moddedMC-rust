@@ -108,8 +108,8 @@ await 8 \[bot\] teleported to .*2162\.5.*2154\.5
 wait 0.4
 bot hotbar 8
 bot use 2162 100 2152 south
-bot expect inventory-within 8 slot 16 minecraft:bucket 1
-await 8 expect inventory ok slot 16 bucket 1
+bot expect inventory-within 8 slot 16 minecraft:glass_bottle 1
+await 8 expect inventory ok slot 16 glass_bottle 1
 bot inventory-click 46 left
 bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
 await 8 expect inventory ok cursor railways:empty_paint_pitcher 1
