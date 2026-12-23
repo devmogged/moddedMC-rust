@@ -1,0 +1,57 @@
+# Three real released drink classes, one generated consumption timeline contract.
+mods target/mods/alexscaves.mmc target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 35 ^Test passed$ && execute if loaded 1027 173 1027
+cmd fill 1024 172 1024 1030 172 1030 minecraft:stone
+cmd fill 1024 173 1024 1030 177 1030 minecraft:air
+botstart drinks
+await 30 \[bot\] joined as drinks
+bot physics manual
+cmd gamemode survival drinks
+cmd tp drinks 1027.5 173 1027.5
+await 20 \[bot\] teleported to .*1027\.5.*1027\.5
+cmd item replace entity drinks hotbar.0 with alexscaves:hot_chocolate_bottle 2
+cmd item replace entity drinks hotbar.1 with create:builders_tea
+cmd item replace entity drinks hotbar.2 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:4,Marker:590}]
+# At full hunger, intentionally interrupt before the original use clock.
+bot hotbar 0
+bot use-item main
+wait 0.8
+bot release-item
+await-cmd 10 ^Test passed$ && execute if data entity drinks {foodLevel:20} if data entity drinks Inventory[{Slot:0b,id:"alexscaves:hot_chocolate_bottle",count:2}] unless data entity drinks Inventory[{id:"minecraft:glass_bottle"}]
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if data entity drinks {foodLevel:20} if data entity drinks Inventory[{Slot:0b,id:"alexscaves:hot_chocolate_bottle",count:1}] if data entity drinks Inventory[{id:"minecraft:glass_bottle",count:1}]
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if data entity drinks Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1}] unless data entity drinks Inventory[{id:"alexscaves:hot_chocolate_bottle"}]
+await-cmd 10 Found 2 matching item && clear drinks minecraft:glass_bottle 0
+# Builder's Tea retains its native Haste and single last-container return.
+bot hotbar 1
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if data entity drinks Inventory[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data entity drinks active_effects[{id:"minecraft:haste"}] unless data entity drinks Inventory[{id:"create:builders_tea"}]
+await-cmd 10 Found 3 matching item && clear drinks minecraft:glass_bottle 0
+# The different Railways custom gate and paid Finish are not inferred from the clock.
+bot hotbar 2
+cmd item replace entity drinks weapon.offhand with railways:paint_brush
+bot use-item main
+wait 2.4
+await-cmd 10 ^Test passed$ && execute if data entity drinks Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:4,Marker:590}}}] unless data entity drinks active_effects[{id:"minecraft:poison"}]
+cmd item replace entity drinks weapon.offhand with minecraft:air
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if data entity drinks Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:590}}}] unless data entity drinks Inventory[{Slot:2b}].components."minecraft:custom_data".FillLevel if data entity drinks active_effects[{id:"minecraft:poison"}]
+cmd effect clear drinks minecraft:poison
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+
+start
+botstart drinks
+await 30 \[bot\] joined as drinks
+await-cmd 10 Found 3 matching item && clear drinks minecraft:glass_bottle 0
+await-cmd 10 ^Test passed$ && execute if data entity drinks Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:590}}}] unless data entity drinks Inventory[{id:"railways:blue_paint_pitcher"}] unless data entity drinks Inventory[{id:"alexscaves:hot_chocolate_bottle"}] unless data entity drinks Inventory[{id:"create:builders_tea"}]
+reject-log (?i)panicked|failed to register
+bot quit
+stop

@@ -4,6 +4,13 @@
     "railways"
   ],
   "modules": {
+    "drink_timing": {
+      "path": "src/release_drink_timing.rs",
+      "rules": {
+        "drink_timing-rules.json": "a35b3443dc661b596354fb515fac898100f5df441c09ca01bd546dd9e085b357"
+      },
+      "sha256": "55e0b9a4c37232206384b932f1f6bb744b6883470fb45b06ac6a229f303c7f9c"
+    },
     "factory": {
       "path": "src/release_factories.rs",
       "rules": {

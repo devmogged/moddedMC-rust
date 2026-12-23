@@ -30,6 +30,13 @@
       },
       "sha256": "768e49c211e6446bc6b825daa33e6222ba1fce6e42fdf2c6081bd35ad273b2ba"
     },
+    "drink_timing": {
+      "path": "src/release_drink_timing.rs",
+      "rules": {
+        "drink_timing-rules.json": "6af36a6be052386c56423bed6c0514f4ab9faa838e64bea5a0e23e4af97d5d11"
+      },
+      "sha256": "32aad756eda19c1a1a16b4469094568b2b3de8dde11681aa468388e84b4608a7"
+    },
     "entity": {
       "path": "src/release_entities.rs",
       "rules": {

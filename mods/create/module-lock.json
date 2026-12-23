@@ -11,6 +11,13 @@
       },
       "sha256": "920b9d36b1e613897bff202f9ee263fb8ca5ae03f509a2d1a4c0749815520144"
     },
+    "drink_timing": {
+      "path": "src/release_drink_timing.rs",
+      "rules": {
+        "drink_timing-rules.json": "067bb3cd5336d775cf54ce8abe8d695aa59f5f73468dcbedfa523380bf944661"
+      },
+      "sha256": "c37954f97bc50fb47cb7f8eb2847599609e422c6df435f2861a9b89a4ea8c5da"
+    },
     "factory": {
       "path": "src/release_factories.rs",
       "rules": {
@@ -113,9 +120,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "c5eefcf956e170e8749acbf32e9e547357b905f60e35273aae354794aa791f6f"
+        "settings-rules.json": "203343497a644ba5395ee173ead980e2df05aa49ebce1d72c9544a4c490c2ade"
       },
-      "sha256": "7926564ba3f884024284d3fd2b620d366f4f9b111b0d39fcbe4c7611786c4d58"
+      "sha256": "d7959e0065f5af4ad6f3e82f7edaf5aa774d1d91d754691e564553c26b886fbe"
     },
     "stress": {
       "path": "src/release_stress.rs",

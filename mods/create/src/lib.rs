@@ -118,6 +118,7 @@ mod release_armor;
 mod release_block_components;
 mod release_catalog;
 mod release_comparators;
+mod release_drink_timing;
 mod release_factories;
 mod release_fluids;
 mod release_item_maps;

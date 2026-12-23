@@ -21,6 +21,7 @@ import port_goal_bindings
 import port_goals
 import port_hooks
 import port_item_maps
+import port_item_profiles
 import port_native
 import port_landings
 import port_layouts
@@ -96,6 +97,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 owners = port_factory_block_entities.machine_owners(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_factory_block_entities.machine_module(owners)
                 row.update(machine_owners=owners)
+            elif name == "drink_timing":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_item_profiles.released_drink_module(entry["jar"], policy, entry["sha256"])
+                row.update(profiles=len(policy["profiles"]))
             elif name == "entity_traits":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_entities.select_traits(entry["jar"], policy, goals["entities"], expected=entry["sha256"])
