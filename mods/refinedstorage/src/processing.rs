@@ -662,31 +662,28 @@ impl Editor {
 }
 
 fn fluid_sample(item: &Stack) -> Option<Sample> {
-    let (resource, amount) = if let Some(resource) = fluid_storage::from_bucket(item) {
-        (resource, fluid_storage::BUCKET)
+    let resource = if let Some(resource) = fluid_storage::from_bucket(item) {
+        resource
     } else {
-        let mut tanks = moddedmc_api::services::item_fluid::for_item(&item.id)?
-            .tanks(&item.raw)?
-            .into_iter()
-            .filter(|tank| tank.fluid.is_some());
-        let tank = tanks.next()?;
-        if tanks.next().is_some() {
-            return None;
-        }
-        let fluid = tank.fluid?;
-        let resource = fluid_storage::Resource {
+        // The release drains a copy to identify the first extractable variant.
+        // Neither the original stack nor the draft quantity pays its tank.
+        let one = item.with_count(1)?;
+        let (fluid, _, _) =
+            moddedmc_api::services::item_fluid::for_item(&item.id)?.first_drain(&one, u32::MAX)?;
+        fluid_storage::Resource {
             id: fluid.id,
             components: if fluid.components.is_empty() {
                 Compound::new()
             } else {
                 fastnbt::from_bytes(&fluid.components).ok()?
             },
-        };
-        (resource, u64::from(tank.amount))
+        }
     };
     let sample = Sample::Fluid {
         resource,
-        droplets: amount.checked_mul(DROPLETS_PER_MB)?,
+        // FluidResourceFactory uses Fabric's bucket amount rather than the
+        // sample's remaining volume. The amount screen sets the real recipe.
+        droplets: fluid_storage::BUCKET * DROPLETS_PER_MB,
     };
     sample.valid().then_some(sample)
 }
