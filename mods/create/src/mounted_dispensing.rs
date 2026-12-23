@@ -208,6 +208,7 @@ enum Action {
     Ordinary,
     Firework,
     NativeDispense,
+    SpawnEgg,
     EmptyBucket,
     Bottle,
     FilledBucket(String),
@@ -227,6 +228,11 @@ impl Action {
             "minecraft:water_bucket" => Self::FilledBucket("minecraft:water".into()),
             "minecraft:lava_bucket" => Self::FilledBucket("minecraft:lava".into()),
             _ => {
+                if moddedmc_api::projectile_world::require_mounted_spawn_eggs()
+                    .is_ok_and(|eggs| eggs.recognizes(id))
+                {
+                    return Some(Self::SpawnEgg);
+                }
                 if let Some(identity) = fluid_world::require_registration()
                     .ok()
                     .and_then(|api| api.by_bucket(id))
@@ -237,13 +243,14 @@ impl Action {
                 {
                     return Some(Self::FilledBucket(identity.source));
                 }
-                // A registered vanilla-special item must not silently eject
-                // through the ordinary path merely because it is unsupported.
-                if !id.strip_prefix("minecraft:").is_some_and(|path| {
-                    ["_hoe", "_pickaxe", "_axe", "_shovel"]
-                        .iter()
-                        .any(|suffix| path.ends_with(suffix))
-                }) {
+                // DispenserMovementBehaviour uses the same default as a
+                // mounted Dropper for vanilla items without a registered mounted
+                // action. Keep the remaining typed families out of loose output;
+                // an external mod may also contribute its own mounted behavior.
+                if !id
+                    .strip_prefix("minecraft:")
+                    .is_some_and(|path| !path.ends_with("_spawn_egg") && !path.ends_with("_bucket"))
+                {
                     return None;
                 }
                 Self::Ordinary
@@ -557,7 +564,7 @@ fn visit(
     match action {
         // Non-rail actors do not yet have native projectile settlement. They
         // must not turn fireworks into loose items or debit an unpaid slot.
-        Action::Firework | Action::NativeDispense => return Some(()),
+        Action::Firework | Action::NativeDispense | Action::SpawnEgg => return Some(()),
         Action::Ordinary => {
             let item = fastnbt::to_bytes(&paid).ok()?;
             if !deliver(world, origin, normal, motion, &item) {
@@ -649,7 +656,11 @@ fn select_stack(
             continue;
         };
         if amount <= 0
-            || (!archive_outputs && matches!(action, Action::Firework | Action::NativeDispense))
+            || (!archive_outputs
+                && matches!(
+                    action,
+                    Action::Firework | Action::NativeDispense | Action::SpawnEgg
+                ))
             || (matches!(action, Action::FilledBucket(_)) && amount != 1)
         {
             continue;
