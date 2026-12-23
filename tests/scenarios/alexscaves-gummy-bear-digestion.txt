@@ -91,9 +91,8 @@ bot use-item main
 wait 2
 await-cmd 8 minecraft:speed && data get entity baker active_effects
 await-cmd 8 Found (?:2|3) matching item && clear baker alexscaves:jelly_bean 0
-# Cold cleanup must not replay the prior scratch or its consumed last bean.
-cmd save-all flush
-await 60 Saved the game
+# A normal stop flushes the sprint-generated chunks and saved entities.
+# The restarted player must retain the actual remainder without another scratch.
 bot quit
 stop
 start

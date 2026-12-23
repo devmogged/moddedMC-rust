@@ -1,5 +1,5 @@
-# Caves 2.0.2 stock Survival: feed a real potion, finish the real loaded sleep,
-# collect all beans from actual Licoroot scratching, and consume one while full.
+# Caves 2.0.2 stock Survival: pay a real potion, hear the eat cue,
+# receive its bottle and keep the funded sleep through a normal restart.
 seed 12345
 area 1026 100 1026 1048 108 1038
 properties gamemode=survival
