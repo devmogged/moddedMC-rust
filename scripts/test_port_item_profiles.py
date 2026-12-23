@@ -194,6 +194,54 @@ class ConditionalToolRegistration(unittest.TestCase):
         self.assertFalse(profile.conditional_registration(code, 3, 6))
 
 
+class EnchantmentValue(unittest.TestCase):
+    def test_released_constant_keeps_the_actual_returned_value(self):
+        key = ("example/Tool", "getEnchantmentValue", "()I")
+        ops = [("INSTANCE",), ("INT", "7"), ("IRETURN",)]
+        self.assertEqual(profile.enchantability_value({key: ops}, key[0]), 7)
+        self.assertEqual(profile.enchantability_value({(key[0], "m_6473_", "()I"): ops}, key[0]), 7)
+        for candidate in ([*ops[:1], ("INT", "-1"), *ops[2:]],
+                          [*ops[:2], ("POP",), ("INT", "1"), *ops[2:]]):
+            self.assertIsNone(profile.enchantability_value({key: candidate}, key[0]))
+
+    def test_default_item_delegate_must_read_the_same_nullable_field_twice(self):
+        owner, variant = "example/Tool", "example/ToolType"
+        outer = (owner, "type", f"L{variant};")
+        target = (variant, "basis", f"L{profile.ITEM};")
+        receiver = [profile.load(0), ("GETFIELD", *outer), ("GETFIELD", *target)]
+        ops = [("INSTANCE",), *receiver, ("IFNULL", "9"), *receiver,
+               ("INVOKEVIRTUAL", profile.ITEM, "getEnchantmentValue", "()I"),
+               ("GOTO", "10"), ("INT", "0"), ("IRETURN",)]
+        key = (owner, "getEnchantmentValue", "()I")
+        self.assertEqual(profile.enchantability_value({key: ops}, owner), (outer, target))
+        changed = ops.copy()
+        changed[7] = ("GETFIELD", target[0], "other_basis", target[2])
+        self.assertIsNone(profile.enchantability_value({key: changed}, owner))
+        changed = ops.copy()
+        changed[4] = ("IFNULL", "8")
+        self.assertIsNone(profile.enchantability_value({key: changed}, owner))
+
+    def test_named_enchantment_addition_keeps_the_parent_fallback(self):
+        owner = "example/Tool"
+        parent = "example/Parent"
+        holder = "net/minecraft/core/Holder"
+        rk = "Lnet/minecraft/resources/ResourceKey;"
+        desc = f"({profile.STACK}L{holder};)Z"
+        method = (owner, "supportsEnchantment", desc)
+        code = [
+            ("INSTANCE",), profile.load(2),
+            ("GETSTATIC", "net/minecraft/world/item/enchantment/Enchantments", "PIERCING", rk),
+            ("INVOKEINTERFACE", holder, "is", f"({rk})Z"),
+            ("IFEQ", "6"), ("INT", "1"), ("IRETURN",),
+            profile.load(0), profile.load(1), profile.load(2),
+            ("INVOKESPECIAL", parent, "supportsEnchantment", desc), ("IRETURN",),
+        ]
+        methods = {(owner, "<type>", parent): [], method: code}
+        self.assertEqual(profile.enchantment_additions(methods, owner), ("minecraft:piercing",))
+        methods[method] = [*code[:5], ("INT", "0"), *code[6:]]
+        self.assertIsNone(profile.enchantment_additions(methods, owner))
+
+
 class RepairSelectors(unittest.TestCase):
     def test_direct_release_holder_is_not_a_replaceable_tag(self):
         from port_food_predicates import ITEM, IS_ITEM, REPAIR_SIGNATURE, item_repair_operand

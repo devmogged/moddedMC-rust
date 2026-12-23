@@ -753,7 +753,49 @@ fn open_view(
     {
         actions.allow(player, menu, view.menu_id(), 1 << slot);
     }
-    opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()))
+    let opened =
+        opened && (view.upgrade_slots < 2 || api.routes.enable(player, menu, view.menu_id()));
+    if opened && !storage.is_limited() && page.item_count() > 0 {
+        let search = memory::search_settings(inventory.entity_data());
+        moddedmc_api::native_screen::physical_search_input::<StorageSearch>(
+            player,
+            menu,
+            view.menu_id(),
+            (1u64 << page.item_count()) - 1,
+            sophisticated_template_data::SearchSettings::MAX_UNITS,
+            &search.phrase,
+        );
+    }
+    opened
+}
+
+struct StorageSearch;
+impl moddedmc_api::native_screen::PhysicalSearch for StorageSearch {
+    fn submit(world: World<'_>, player: &Player<'_>, context: &[u8], phrase: &str) {
+        let update = || {
+            if !sophisticated_template_data::SearchSettings::valid(phrase) {
+                return None;
+            }
+            let view = View::decode(context)?;
+            if view.compression || view.is_tank() || !view.reachable(player) {
+                return None;
+            }
+            let container = Container::load(world, view.position)?;
+            let page = container.page(view.page)?;
+            if container.storage.is_limited() || container.view(page) != view {
+                return None;
+            }
+            let mut inventory = container.inventory()?;
+            let mut search = memory::search_settings(inventory.entity_data());
+            if search.phrase != phrase {
+                search.phrase = phrase.to_owned();
+                memory::set_search_settings(inventory.entity_data_mut(), search);
+                container.commit(world, inventory).then_some(())?;
+            }
+            Some(())
+        };
+        let _ = update();
+    }
 }
 
 fn menu_capacity(context: &[u8], slot: u8, stack: &[u8], native: u32) -> u32 {

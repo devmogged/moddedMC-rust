@@ -325,6 +325,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_INVENTORY_TRANSFER, 9) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V9).cast()
         }
+        (abi::NATIVE_INVENTORY_TRANSFER, 10) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V10).cast()
+        }
         (abi::NATIVE_CONTAINER_DEPOSIT, 1) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_DEPOSIT).cast()
         }
@@ -595,6 +598,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CLIENT_PRESENTATION, 1) => ptr::from_ref(&crate::client_presentation::TABLE).cast(),
         (abi::MANAGED_RECIPE_TRANSFER, 1) => {
             ptr::from_ref(&crate::inventory_menu::presentation::transfer::TABLE).cast()
+        }
+        (abi::NATIVE_SCREEN_SEARCH, 5) => {
+            ptr::from_ref(&crate::inventory_menu::presentation::PHYSICAL_SEARCH_TABLE).cast()
         }
         (abi::NATIVE_SCREEN_SEARCH, 4) => {
             ptr::from_ref(&crate::inventory_menu::presentation::PREVIEW_TABLE).cast()

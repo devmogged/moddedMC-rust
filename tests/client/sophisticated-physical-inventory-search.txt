@@ -1,0 +1,136 @@
+# Inventory search changes what the player sees, never what is stored in any slot.
+seed 20261223
+area 1 148 0 12 156 12
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 12 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 12 155 12 minecraft:air
+cmd setworldspawn 5 150 7
+cmd setblock 7 150 9 sophisticatedstorage:copper_barrel[facing=north]
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack
+cmd item replace entity TestClient hotbar.5 with minecraft:emerald[minecraft:custom_name="Pocket Gem",minecraft:lore=["Field kit"],minecraft:custom_data={SearchSample:73}] 3
+cmd item replace entity TestClient hotbar.6 with minecraft:iron_ingot[minecraft:custom_name="Camp iron",minecraft:custom_data={SearchSample:74}] 2
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true}
+client-step 16 slot_click {"slot":86,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":87,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client screen_click {"dx":-45,"dy":-104}
+client type_text {"text":"@minecraft #field pocket"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"@minecraft #field pocket"}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+client assert_result {"pointer":"/slots/1/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+cmd execute if data block 7 150 9 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{SearchSample:73}}}] if data block 7 150 9 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{SearchSample:74}}}]
+expect ^Test passed$
+# The matching compacted slot still pays its physical source; tools and player slots stay unfiltered.
+client-step 16 screen_click {"dx":-72,"dy":-87,"button":1}
+client-step 16 slot_click {"slot":86,"button":0}
+cmd execute if data block 7 150 9 {"sophisticatedstorage:searchPhrase":"@minecraft #field pocket",Items:[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SearchSample:73}}},{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{SearchSample:74}}}]} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SearchSample:73}}}]
+expect ^Test passed$
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Player"}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Container"}
+client-step 16 slot_click {"slot":48,"button":0}
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Export Storage settings"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Search Barrel"}
+client-step 20 screen_click {"dx":58,"dy":-90}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: testclient_soph_templates: Search Barrel"}
+client close_screen
+
+# A held Backpack keeps its existing native layout and an independent case-preserving query.
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:upgrade_base[minecraft:custom_name="Camp pigment",minecraft:lore=["Rally pigment"],minecraft:custom_data={SearchSample:75}] 4
+cmd item replace entity TestClient hotbar.6 with minecraft:stick[minecraft:custom_name="Camp peg",minecraft:custom_data={SearchSample:76}] 5
+client hotbar_select {"slot":3}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen","include_layout":true}
+client-step 16 slot_click {"slot":85,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client-step 16 slot_click {"slot":87,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client screen_click {"dx":-45,"dy":-104}
+client type_text {"text":"@sophisticatedstorage CaMp #rally"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"@sophisticatedstorage CaMp #rally"}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/1/active","equals":false}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Player"}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Container"}
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Export Backpack settings"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Search Backpack"}
+client-step 20 screen_click {"dx":58,"dy":-90}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: testclient_soph_templates: Search Backpack"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"@minecraft #field pocket"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client close_screen
+client hotbar_select {"slot":3}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"@sophisticatedstorage CaMp #rally"}
+client assert_result {"pointer":"/slots/0/count","equals":4}
+client assert_result {"pointer":"/slots/1/active","equals":false}
+client assert_result {"pointer":"/slots/1/count","equals":5}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Container"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

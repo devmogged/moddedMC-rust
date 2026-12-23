@@ -462,7 +462,7 @@ fn with_remote<R>(
         })?
 }
 
-fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment, terminal_far: bool) {
+fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment, foreign_links: bool) {
     // The cable connection state owns the selected inventory direction.
     // A missing/unloaded selected inventory must not silently reroute
     // operations to another face. Neighbor/load events refresh that state.
@@ -512,9 +512,9 @@ fn connect(api: Runtime, world: World<'_>, net: &mut topology::Segment, terminal
             // output faces, which may differ from the physical attachment side.
             api.containers.at(world, target, process_faces.0).is_some()
                 || api.containers.at(world, target, process_faces.1).is_some()
-        } else if terminal_far && node.role == Role::Link {
-            // A far registered provider intentionally has no live Container handle here.
-            // Keep its physical link; the terminal still needs an opted-in pure quote.
+        } else if foreign_links && node.role == Role::Link {
+            // Keep the actual physical Link to an advertised provider. Its
+            // registered stock still needs an explicit, exact snapshot plan.
             api.containers.has_handler(world, target, face ^ 1)
         } else {
             api.containers.at(world, target, face ^ 1).is_some()
@@ -2641,7 +2641,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     }
     // Reuse the graph snapshot for every due port in the same cable component. One large
     // storage network with 128 ports costs one graph walk instead of 128 full world scans.
-    let mut networks: Vec<Network> = Vec::new();
+    let mut networks: Vec<(bool, Network)> = Vec::new();
     for (site, state) in positions.into_iter().zip(states) {
         if state == content::UNLOADED_STATE {
             continue;
@@ -2677,19 +2677,22 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         if !should_run {
             continue;
         }
-        let graph_index = if let Some(index) = networks
-            .iter()
-            .position(|net| net.local.nodes.contains_key(&site))
-        {
+        // Standard Processing shares the paid linked provider graph. The
+        // vanilla Crafter pattern retains its distinct existing route.
+        let foreign_links = matches!(definition.role, Role::Import | Role::Export)
+            || definition.role == Role::Process && policy.process.crafting_grid.is_empty();
+        let graph_index = if let Some(index) = networks.iter().position(|(quoted, net)| {
+            *quoted == foreign_links && net.local.nodes.contains_key(&site)
+        }) {
             index
         } else {
-            let Ok(net) = graph(api, world, site) else {
+            let Ok(net) = receiver::graph(api, world, site, foreign_links) else {
                 continue;
             };
-            networks.push(net);
+            networks.push((foreign_links, net));
             networks.len() - 1
         };
-        let net = &networks[graph_index];
+        let net = &networks[graph_index].1;
         let Some(port) = net
             .local
             .endpoints
@@ -2702,7 +2705,12 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         let store = live(api, world);
         // A source debit can itself cross the operation threshold. Finish the
         // journaled delivery before testing whether to start another transfer.
-        if policy.process.escrow.is_none() && !inventory::operation_allows(&store, net, &policy) {
+        let operation_allows = if foreign_links {
+            inventory::linked_operation_allows
+        } else {
+            inventory::operation_allows
+        };
+        if policy.process.escrow.is_none() && !operation_allows(&store, net, &policy) {
             continue;
         }
         if port.role == Role::Process {

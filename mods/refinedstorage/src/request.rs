@@ -763,7 +763,7 @@ pub fn ensure(
     net: &super::Network,
     resource: &Stack,
     amount: u64,
-) {
+) -> EnsureResult {
     ensure_resource(
         api,
         world,
@@ -771,7 +771,7 @@ pub fn ensure(
         net,
         &autocrafting::Resource::Item(resource.clone()),
         amount,
-    );
+    )
 }
 
 pub(crate) fn ensure_resource(

@@ -1065,6 +1065,120 @@ impl LinkedCatalogueFluidContainer {
     }
 }
 
+/// Exact sided resource and amount consumed or supplied by the linked provider.
+pub struct LinkedFluidProvider<'a> {
+    pub target: (Pos, u8, &'a crate::content::EntitySnapshot),
+    pub fluid: &'a crate::services::item_fluid::Fluid,
+    pub amount: u32,
+    pub insert: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueFluidProvider(&'static abi::NativeInventoryTransferV10);
+
+pub fn require_linked_catalogue_fluid_provider()
+-> Result<LinkedCatalogueFluidProvider, InterfaceUnavailable> {
+    // SAFETY: negotiation validates the complete optional V10 suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 10) }
+        .map(LinkedCatalogueFluidProvider)
+}
+
+impl LinkedCatalogueFluidProvider {
+    /// Only the provider's explicitly opted-in, exact-resource side is visible.
+    pub fn supports(self, remote: World<'_>, position: Pos, face: u8) -> bool {
+        // SAFETY: this synchronous call borrows the loaded world.
+        unsafe { (self.0.supports_linked_fluid_provider)(remote.raw(), position, face) }
+    }
+
+    /// Read-only quote. It lends neither tick ownership nor permission to pay.
+    pub fn quote(
+        self,
+        remote: World<'_>,
+        provider: LinkedFluidProvider<'_>,
+    ) -> crate::fluid_world::LiveFluidQuote {
+        use crate::fluid_world::LiveFluidQuote;
+        let edit = crate::fluid_world::provider_edit(
+            provider.target,
+            provider.fluid,
+            provider.amount,
+            provider.insert,
+        );
+        // SAFETY: the typed resource and observed provider image outlive the call.
+        let quote = unsafe { (self.0.quote_linked_fluid_provider)(remote.raw(), &raw const edit) };
+        match quote.status {
+            abi::LIVE_FLUID_UNSUPPORTED => LiveFluidQuote::Unsupported,
+            abi::LIVE_FLUID_ADMITTED
+                if (1..=provider.amount).contains(&quote.amount)
+                    && (1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+                        .contains(&usize::from(quote.provider_cells)) =>
+            {
+                LiveFluidQuote::Amount {
+                    amount: quote.amount,
+                    provider_cells: usize::from(quote.provider_cells),
+                }
+            }
+            _ => LiveFluidQuote::Refused,
+        }
+    }
+
+    /// Re-plan the physical side and commit with the exact carried container,
+    /// menu-owner route guards, and any owned digital remainder in one payment.
+    pub fn exchange(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        provider: LinkedFluidProvider<'_>,
+        amount: u32,
+        payer: LinkedFluidContainer<'_>,
+    ) -> bool {
+        let fill_container = !provider.insert;
+        let (source_slot, expected_slot) = match payer {
+            LinkedFluidContainer::Cursor if !view.cursor.is_empty() => (-1, abi::Str::EMPTY),
+            LinkedFluidContainer::MainSlot(slot, source)
+                if !fill_container && slot < 36 && view.cursor.is_empty() && !source.is_empty() =>
+            {
+                (i32::from(slot), abi::Str::new(source))
+            }
+            _ => return false,
+        };
+        let Some(cells) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        if provider.amount == 0 || provider.amount > amount {
+            return false;
+        }
+        let payment = abi::LinkedFluidContainerEdit {
+            fluid: abi::Str::from(provider.fluid.id.as_str()),
+            components: abi::Str::new(&provider.fluid.components),
+            amount,
+            fill_container,
+            source_slot,
+            expected_slot,
+        };
+        let provider = crate::fluid_world::provider_edit(
+            provider.target,
+            provider.fluid,
+            provider.amount,
+            provider.insert,
+        );
+        // SAFETY: all exact preimages, world and scoped catalogue handles are lent until return.
+        unsafe {
+            (self.0.exchange_linked_provider_container)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                cells.as_ptr(),
+                cells.len(),
+                &raw const payment,
+                &raw const provider,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct LinkedNetworkCatalogueBucket(&'static abi::NativeInventoryTransferV9);
 

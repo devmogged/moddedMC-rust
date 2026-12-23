@@ -234,8 +234,8 @@ static HANDLERS: fluid_handlers::ResourceTable = fluid_handlers::ResourceTable {
     },
     query_resources,
 };
-static PLAN: fluid_handlers::LivePlanTable =
-    fluid_handlers::LivePlanTable::exact::<TankFluidPlan, TankFluidPlan>();
+static PLAN: fluid_handlers::LinkedPlanTable =
+    fluid_handlers::LinkedPlanTable::exact::<TankFluidPlan, TankFluidPlan>();
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     services::require_host()?;

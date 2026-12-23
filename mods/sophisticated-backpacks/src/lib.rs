@@ -1378,6 +1378,55 @@ fn workshop_text_from_screen(world: World<'_>, context: &[u8], input: &str) {
     }
 }
 
+struct BackpackSearch;
+impl moddedmc_api::native_screen::PhysicalSearch for BackpackSearch {
+    fn submit(world: World<'_>, viewer: &moddedmc_api::Player<'_>, context: &[u8], phrase: &str) {
+        let (Some(host), Ok(ctx)) = (HOST.get(), serde_json::from_slice::<Context>(context)) else {
+            return;
+        };
+        // A guest may search the view locally without reading or saving another
+        // player's phrase; no query can become an inventory operation.
+        if ctx.page >= UPGRADES
+            || ctx.guest_holder.is_some()
+            || !sophisticated_template_data::SearchSettings::valid(phrase)
+        {
+            return;
+        }
+        host.entities
+            .with_entity(world, ctx.owner.entity, |entity| {
+                if !ctx.owner.matches(entity)
+                    || !entity
+                        .as_player()
+                        .is_some_and(|p| p.name() == viewer.name())
+                    || !active(ctx)
+                    || !authorized_context(world, entity, ctx)
+                {
+                    return None;
+                }
+                let _lock = STORE_LOCK.try_lock().ok()?;
+                let mut store = read(world)?;
+                if !store.live_context(world, ctx) || !active(ctx) {
+                    return None;
+                }
+                let bag = store.recipe_bag_mut(ctx)?;
+                if bag.settings.search.phrase == phrase {
+                    return Some(());
+                }
+                bag.settings.search.phrase = phrase.to_owned();
+                write(world, &store).then_some(())?;
+                if let Ok(mut views) = ACTIVE.lock()
+                    && let Some(view) = views
+                        .get_mut(&ctx.root().0)
+                        .filter(|view| view.context == ctx)
+                    && let Some(bag) = view.bag.as_mut()
+                {
+                    bag.settings.search.phrase = phrase.to_owned();
+                }
+                Some(())
+            });
+    }
+}
+
 fn rename_from_screen(world: World<'_>, ctx: Context, name: &str) {
     let (Some(host), Some(index), Some(&key)) =
         (HOST.get(), processing::anvil_index(ctx.page), KEY.get())
@@ -5572,6 +5621,24 @@ fn open(
                 ..Default::default()
             },
         );
+        if page < UPGRADES && ctx.slots > 0 {
+            let phrase = &bag.settings.search.phrase;
+            let initial = if ctx.guest_holder.is_none()
+                && sophisticated_template_data::SearchSettings::valid(phrase)
+            {
+                phrase.as_str()
+            } else {
+                ""
+            };
+            moddedmc_api::native_screen::physical_search_input::<BackpackSearch>(
+                &player,
+                kind,
+                ctx.menu,
+                (1u64 << ctx.slots) - 1,
+                sophisticated_template_data::SearchSettings::MAX_UNITS,
+                initial,
+            );
+        }
         if let (Some(screen), Some(anvil)) = (screen, &anvil_state) {
             moddedmc_api::native_screen::text_input(
                 &player,

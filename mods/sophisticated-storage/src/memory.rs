@@ -220,6 +220,41 @@ const REMEMBER_ALL: usize = 49;
 const CLEAR_ALL: usize = 50;
 const TEMPLATES: usize = 47;
 const STRICT: &str = "sophisticatedstorage:memoryExact";
+const SEARCH_PHRASE: &str = "sophisticatedstorage:searchPhrase";
+const MAIN_CONTEXT: &str = "sophisticatedstorage:mainSettingsContext";
+
+pub(crate) fn search_settings(data: &Compound) -> sophisticated_template_data::SearchSettings {
+    use sophisticated_template_data::{MainSettingsContext, SearchSettings};
+    let phrase = match data.get(SEARCH_PHRASE) {
+        Some(Value::String(phrase)) if SearchSettings::valid(phrase) => phrase.clone(),
+        _ => String::new(),
+    };
+    let context = match data.get(MAIN_CONTEXT) {
+        Some(Value::String(value)) => MainSettingsContext::from_wire(value).unwrap_or_default(),
+        _ => MainSettingsContext::default(),
+    };
+    SearchSettings { phrase, context }
+}
+
+pub(crate) fn set_search_settings(
+    data: &mut Compound,
+    search: sophisticated_template_data::SearchSettings,
+) {
+    use sophisticated_template_data::MainSettingsContext;
+    if search.phrase.is_empty() {
+        data.remove(SEARCH_PHRASE);
+    } else {
+        data.insert(SEARCH_PHRASE.into(), Value::String(search.phrase));
+    }
+    if search.context == MainSettingsContext::default() {
+        data.remove(MAIN_CONTEXT);
+    } else {
+        data.insert(
+            MAIN_CONTEXT.into(),
+            Value::String(search.context.wire().into()),
+        );
+    }
+}
 
 /// A personal preset carries only authored settings, not stock or upgrade data.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -227,6 +262,7 @@ pub(crate) struct PersonalPreset {
     memory: Compound,
     no_sort: Vec<usize>,
     exact: bool,
+    search: sophisticated_template_data::SearchSettings,
 }
 
 impl PersonalPreset {
@@ -250,6 +286,7 @@ impl PersonalPreset {
             memory,
             no_sort,
             exact,
+            search: search_settings(data),
         }
     }
 
@@ -301,9 +338,7 @@ impl PersonalPreset {
     }
 
     pub(crate) fn export_settings(&self) -> Option<String> {
-        use sophisticated_template_data::{
-            MainSettingsContext, Memory, Template, encode_settings_snbt,
-        };
+        use sophisticated_template_data::{Memory, Template, encode_settings_snbt};
         let samples = self
             .memory
             .iter()
@@ -324,7 +359,7 @@ impl PersonalPreset {
             no_sort: Some(self.no_sort.clone()),
             item_display: None,
         };
-        encode_settings_snbt(&template, 14, MainSettingsContext::Container, "")
+        encode_settings_snbt(&template, 14, self.search.context, &self.search.phrase)
     }
 
     pub(crate) fn sample_id(&self, slot: usize) -> Option<&str> {
@@ -362,6 +397,7 @@ impl PersonalPreset {
         data.insert(KEY.into(), Value::Compound(memory));
         data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
         set_no_sort(data, self.no_sort.into_iter().filter(|&i| i < capacity));
+        set_search_settings(data, self.search);
     }
 }
 type Open = HashMap<(usize, String), (View, bool)>;
@@ -940,6 +976,25 @@ pub(crate) fn action(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preserves_live_search_phrase_and_context() {
+        let data = Compound::from([
+            (
+                "sophisticatedstorage:searchPhrase".into(),
+                Value::String("@minecraft #field Pocket".into()),
+            ),
+            (
+                "sophisticatedstorage:mainSettingsContext".into(),
+                Value::String("player".into()),
+            ),
+        ]);
+        let snbt = PersonalPreset::capture(&data, 27)
+            .export_settings()
+            .unwrap();
+        assert!(snbt.contains(r#""searchPhrase":"@minecraft #field Pocket""#));
+        assert!(snbt.contains(r#""mainSettingsContext":"player""#));
+    }
 
     #[test]
     fn no_sort_stays_local_on_join_split_and_bulk_clear() {

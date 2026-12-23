@@ -281,11 +281,11 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9 | `fill_linked_network_catalogue_bucket` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 | `supports_linked_fluid_provider`, `quote_linked_fluid_provider`, `exchange_linked_provider_container` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
-| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
+| [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
@@ -3869,6 +3869,23 @@ settles those images and the physical result in one existing decision.
 Normal click delivers to the cursor; Shift requires a genuinely free
 main slot. No displaced carried payment, overflow, or foreign provider
 is admitted by this operation.
+
+Version 10 adds `containers::require_linked_catalogue_fluid_provider()`.
+It preserves the version 8 player/gesture rules while allowing one exact
+sided provider and optional menu-owned digital cells to share a single
+decision with the physical container. Providers explicitly publish the
+`LinkedPlanTable` suffix on their owner-scoped `fluid_transfer_plan`
+service. Capability discovery and quotes borrow loaded state only; they
+grant no tick authority and do not use legacy mutating callbacks.
+
+The consumer authorizes its same-save route and supplies its exact owned
+route/stock images. The provider re-quotes the same fluid, component patch,
+direction and amount, and stages exact owned group members and optionally
+one existing canonical archive. The host compares both sets, including
+unchanged physical alias witnesses, and the real menu payer before publishing.
+Stale images, overlap, an incomplete group, an unpersisted archive or a
+combined cell count above eight fail without moving either side.
+An absent optional interface does not change versions 6-9.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 
@@ -10348,6 +10365,23 @@ a stale revision, or a replaced screen. On the world tick the menu's existing
 callback receives `MENU_CATALOGUE_INSERT_ENTIRE` (left) or
 `MENU_CATALOGUE_INSERT_SINGLE` (right), and decides whether the real carried
 item can deposit. An unsuccessful insertion never asks the Host to extract.
+
+V5 adds `native_screen::physical_search_input::<T>` for filtering real cargo
+slots without changing the native display class or the server slot map. Opt in
+after opening the authorized managed menu and, if used, attaching its native
+layout. Supply only the current physical cargo-slot bits, never player or
+control slots. It has a separate companion handshake and cannot coexist with
+another text field on that same view. On older clients, leave the regular menu
+usable.
+
+The companion filters by displayed item name, `@namespace`, and `#tooltip`
+with every term required. It arranges the matching faces on the same page
+but keeps each physical index and native operation. An empty phrase restores
+unfiltered positions. `PhysicalSearch::submit` receives only the approved
+view's copied native context and borrowed current viewer, world and checked
+text; the callback may save preferences but must not interpret a search as a
+paid transfer. Server-side catalogue searches and their result controls use
+the earlier interface unchanged.
 
 ### Managed crafting transfers (`moddedmc:managed_recipe_transfer` v1)
 

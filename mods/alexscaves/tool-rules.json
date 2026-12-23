@@ -16,5 +16,20 @@
       "ominous_catalyst",
       "tectonic_shard"
     ]
+  },
+  "enchantability": {
+    "items": [
+      "candy_cane_hook",
+      "dreadbow",
+      "extinction_spear",
+      "galena_gauntlet",
+      "magic_conch",
+      "primitive_club",
+      "raygun",
+      "resistor_shield",
+      "sea_staff",
+      "sugar_staff",
+      "totem_of_possession"
+    ]
   }
 }

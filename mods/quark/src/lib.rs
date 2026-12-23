@@ -75,6 +75,7 @@ mod release_item_catalog;
 mod release_saved_fields;
 mod release_settings;
 mod release_support;
+mod release_tool_properties;
 mod release_trades;
 mod renewable_spore_blossoms;
 mod rope;

@@ -853,6 +853,16 @@ impl ManagedScreen {
         true
     }
 
+    pub(in crate::inventory_menu) fn admits_physical_search(&self, slots: u64) -> bool {
+        let count = self.inner.behaviour.container_slots;
+        slots != 0
+            && slots.checked_shr(u32::try_from(count).unwrap_or(u32::MAX)) == Some(0)
+            && self
+                .actions
+                .iter()
+                .all(|(index, _)| slots & (1u64 << index) == 0)
+    }
+
     fn has_controls(&self, slots: u64) -> bool {
         let known = self
             .actions

@@ -6841,6 +6841,39 @@ const _: () = {
     );
 };
 
+/// Exchange one authenticated registered container with a linked sided provider.
+/// The provider stages its own grouped/archived preimages; cells belong to the menu owner.
+#[repr(C)]
+pub struct NativeInventoryTransferV10 {
+    pub base: NativeInventoryTransferV9,
+    pub supports_linked_fluid_provider: unsafe extern "C" fn(WorldRef, Pos, u8) -> bool,
+    pub quote_linked_fluid_provider:
+        unsafe extern "C" fn(WorldRef, *const FluidProviderEdit) -> LiveFluidQuote,
+    pub exchange_linked_provider_container: unsafe extern "C" fn(
+        remote: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cursor: Str,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        payment: *const LinkedFluidContainerEdit,
+        provider: *const FluidProviderEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV10, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV10, supports_linked_fluid_provider)
+            == size_of::<NativeInventoryTransferV9>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV10>()
+            == size_of::<NativeInventoryTransferV9>() + 3 * size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
@@ -13556,6 +13589,25 @@ pub struct NativeScreenSearchV4 {
     pub v3: NativeScreenSearchV3,
     pub register_catalogue_preview: unsafe extern "C" fn(Reg, u64) -> i32,
     pub enable_catalogue_preview: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+}
+
+/// Authentic live managed context, not a client-supplied position or owner.
+pub type NativeScreenPhysicalSearchFn = unsafe extern "C" fn(WorldRef, PlayerRef, Str, Str);
+
+/// V5 searches existing physical cargo slots without replacing the current screen.
+#[repr(C)]
+pub struct NativeScreenSearchV5 {
+    pub v4: NativeScreenSearchV4,
+    /// Nonzero mask of searchable physical slots, followed by the UTF-16 input limit.
+    pub attach_physical: unsafe extern "C" fn(
+        PlayerRef,
+        u64,
+        u64,
+        u64,
+        u16,
+        Str,
+        NativeScreenPhysicalSearchFn,
+    ) -> bool,
 }
 
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
