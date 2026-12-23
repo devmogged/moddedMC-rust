@@ -5899,9 +5899,10 @@ fn machine_empty(api: Runtime, world: World<'_>, site: Pos) -> Option<bool> {
     if item_empty == Some(false) {
         return item_empty;
     }
-    let fluid_empty = moddedmc_api::services::fluid_handlers::require()
-        .ok()
-        .and_then(|handlers| handlers.tanks(world, target.pos, target.face))
+    // Legacy ID-only handlers suppress component-bearing fluid entirely.
+    // The real typed stock must keep an Empty-mode machine locked.
+    let fluid_empty = fluid_storage::external_tanks(world, target)
+        .filter(|tanks| !tanks.is_empty())
         .map(|tanks| tanks.iter().all(|tank| tank.amount == 0));
     fluid_empty.or(item_empty)
 }

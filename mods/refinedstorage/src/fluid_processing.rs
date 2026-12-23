@@ -327,9 +327,7 @@ fn registered_fluid_inputs(
     } else {
         None
     };
-    let tanks = fluid_handlers::require()
-        .ok()?
-        .tanks(world, target.pos, target.face)?;
+    let tanks = crate::fluid_storage::external_tanks(world, target)?;
     if tanks.is_empty() || (empty && tanks.iter().any(|t| t.amount != 0)) {
         return None;
     }
@@ -474,7 +472,8 @@ impl Machines<'_, '_> {
         if let Some(before) = world.entity_snapshot(pos) {
             // Only the handler exposed by this actual face can receive the
             // batch. The owner's pure planner also serves other block types.
-            let tanks = fluid_handlers::require().ok()?.tanks(world, pos, side)?;
+            let target = crate::transfer::Endpoint { pos, face: side };
+            let tanks = crate::fluid_storage::external_tanks(world, target)?;
             if tanks.is_empty() {
                 return None;
             }
