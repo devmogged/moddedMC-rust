@@ -116,7 +116,6 @@ unsafe extern "C" fn invoke_stock<P: ExactFluidStock>(
                 )
             })
         }
-        .flatten()
     });
     match observed {
         Ok(Some(StockObservation::Loaded { bank, amount })) => abi::FluidStockAmount {
