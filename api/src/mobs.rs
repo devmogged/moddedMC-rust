@@ -948,7 +948,8 @@ impl MobLoot {
     }
 
     /// Publish one already-funded stack and advance the exact live mob payload
-    /// in the same decision. The height is relative to the mob's feet (0..=4).
+    /// in the same decision. Call from the serial world tick, not inside a
+    /// mob goal's shared tick fence. The height is relative to its feet (0..=4).
     pub fn drop_paid_stack(
         self,
         world: World<'_>,

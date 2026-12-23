@@ -1,5 +1,8 @@
 //! Gummy Bear potion -> sleeping digestion -> Licoroot scratch -> edible effect drops.
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, OnceLock, PoisonError},
+};
 
 use fastnbt::{Value, nbt};
 use moddedmc_api::{
@@ -7,7 +10,7 @@ use moddedmc_api::{
     abi::SOUND_NEUTRAL,
     content::{Content, World},
     effects,
-    entities::Entity,
+    entities::{self, Entity},
     fluid_world,
     interaction::{self, InteractionExtension, UseMob, UseResult},
     mob_ai::{self, Goal, MobAiExtension, StatefulGoal, goal_control},
@@ -291,6 +294,59 @@ struct Site {
     feet: Pos,
 }
 
+type ReadyScratch = BTreeMap<(&'static str, [u8; 16]), Site>;
+static READY: Mutex<ReadyScratch> = Mutex::new(BTreeMap::new());
+
+fn ready(world: World<'_>, mob: Entity<'_>, site: Site) {
+    let (Some(dimension), Some(uuid)) = (
+        world.dimension_id(),
+        mobs::require().ok().and_then(|mobs| mobs.uuid(mob)),
+    ) else {
+        return;
+    };
+    READY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert((dimension, uuid), site);
+}
+
+// The ordinary mob goal owns a shared entity-tick fence. The serial world
+// callback can take the exclusive checkpoint for the same, still-loaded bear.
+pub(crate) fn publish_ready(world: World<'_>) {
+    let Some(dimension) = world.dimension_id() else {
+        return;
+    };
+    let ready = {
+        let mut queued = READY.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut ready = Vec::new();
+        queued.retain(|(owner, uuid), site| {
+            if *owner == dimension {
+                ready.push((*uuid, *site));
+                false
+            } else {
+                true
+            }
+        });
+        ready
+    };
+    if ready.is_empty() {
+        return;
+    }
+    let (Ok(api), Ok(mobs)) = (entities::require(), mobs::require()) else {
+        return;
+    };
+    for (uuid, site) in ready {
+        let Some(id) = mobs.by_uuid(world, &uuid) else {
+            continue;
+        };
+        api.with_entity(world, id, |mob| {
+            if mobs.kind(mob) == Some(ID) && valid(world, site) && near(mob, site) {
+                let _ = emit(world, mob);
+            }
+        });
+    }
+}
+
 fn center(pos: Pos) -> [f64; 3] {
     [
         f64::from(pos.x) + 0.5,
@@ -477,9 +533,8 @@ impl StatefulGoal for Scratch {
         if self.started < 15 {
             return;
         }
-        if emit(world, mob).is_some() {
-            self.started = 0;
-        }
+        ready(world, mob, site);
+        self.started = 0;
     }
 }
 

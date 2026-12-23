@@ -468,6 +468,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     primitive_club::tick(world);
     dreadbow::tick(world);
     galena_gauntlet::tick(world);
+    gummy_bear::publish_ready(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
