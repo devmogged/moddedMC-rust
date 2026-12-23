@@ -71,9 +71,7 @@ enum Event {
     Prepare,
     Fire,
     Pulse,
-    Finish {
-        last_pulse: bool,
-    },
+    Finish,
 }
 
 impl Phase {
@@ -103,18 +101,21 @@ fn step(
     let event = match *phase {
         Phase::Firing { tick, limit } => {
             power.pending = false;
-            // The release pays this beamTime's pulse before advancing the
-            // counter, including frame zero and a divisible final frame.
-            let pulse = has_rider && tick.is_multiple_of(3);
+            // Advance beamTime before asking for a pulse. On the first tick
+            // beyond its limit, the release ends without another shot.
             let next = tick + 1;
             if next > limit || !has_rider {
                 power.charge = 0;
                 *phase = Phase::Idle;
-                Event::Finish { last_pulse: pulse }
+                Event::Finish
             } else {
                 power.charge = CHARGE_MAX;
                 *phase = Phase::Firing { tick: next, limit };
-                if pulse { Event::Pulse } else { Event::None }
+                if next.is_multiple_of(3) {
+                    Event::Pulse
+                } else {
+                    Event::None
+                }
             }
         }
         Phase::Prep(frame) if power.pending && has_rider => {
@@ -304,7 +305,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
             }
             state.advanced = Some(now);
             let pulse_tick = match state.phase {
-                Phase::Firing { tick, .. } => tick,
+                Phase::Firing { tick, .. } => tick + 1,
                 _ => 0,
             };
             let event = step(
@@ -366,13 +367,8 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
         Event::Prepare => {
             fx.play_entity_sound(world, mob.id(), START, SOUND_NEUTRAL, 8., 1.);
         }
-        Event::Finish { last_pulse } => {
-            let last = if last_pulse {
-                aim.map_or(0, |at| pulse(world, mob, view, at, sweep).0)
-            } else {
-                0
-            };
-            if prior_kills.saturating_add(last) > ADVANCEMENT_THRESHOLD {
+        Event::Finish => {
+            if prior_kills > ADVANCEMENT_THRESHOLD {
                 for id in api.passengers(mob) {
                     es.with_entity(world, id, |passenger| {
                         if passenger.as_player().is_some() {
@@ -383,7 +379,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
             }
             fx.play_entity_sound(world, mob.id(), END, SOUND_NEUTRAL, 8., 1.);
         }
-        Event::Pulse => {
+        Event::Pulse if !stunned => {
             if let Some(aim) = aim {
                 let (killed, reach) = pulse(world, mob, view, aim, sweep);
                 if let Some(state) = BODY
@@ -397,7 +393,7 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
                 }
             }
         }
-        Event::None | Event::Fire => {}
+        Event::None | Event::Fire | Event::Pulse => {}
     }
 }
 
@@ -602,7 +598,7 @@ mod tests {
             Event::Fire
         );
         for tick in 1_u16..=249 {
-            let expect = if (tick - 1).is_multiple_of(3) {
+            let expect = if tick.is_multiple_of(3) {
                 Event::Pulse
             } else {
                 Event::None
@@ -611,7 +607,7 @@ mod tests {
         }
         assert_eq!(
             step(&mut power, &mut phase, true, false, || None),
-            Event::Finish { last_pulse: true }
+            Event::Finish
         );
         assert_eq!(power.charge, 1);
         assert!(!arm(&mut power, phase, false));
