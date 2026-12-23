@@ -29,8 +29,8 @@ client look_at {"pos":[4.5,150.999,1.5]}
 client-step 5 use {"ticks":1}
 cmd execute if block 0 151 1 create:red_seat if block 4 151 1 create:red_seat if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}]
 expect ^Test passed$
-cmd summon minecraft:wolf 0.5 154 1.5 {Owner:[I;1,2,3,4],Sitting:0b,NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3411],Tags:["seat_wolf"]}
-cmd summon minecraft:cat 4.5 154 1.5 {Owner:[I;1,2,3,4],Sitting:0b,NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3412],Tags:["seat_cat"]}
+cmd summon minecraft:wolf 0.5 154 1.5 {Owner:[I;1,2,3,4],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,3411],Tags:["seat_wolf"]}
+cmd summon minecraft:cat 4.5 154 1.5 {Owner:[I;1,2,3,4],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,3412],Tags:["seat_cat"]}
 cmd summon minecraft:wolf 6.5 151 1.5 {Owner:[I;1,2,3,4],Sitting:0b,NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3413],Tags:["seat_wolf_control"]}
 client-step 46 wait_ticks {"ticks":40}
 cmd execute as @e[tag=seat_wolf,nbt={Sitting:0b,Owner:[I;1,2,3,4]},limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
