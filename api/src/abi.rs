@@ -10602,6 +10602,30 @@ pub struct SpawnDefinition {
     pub carrier_rules: bool,
 }
 
+pub const NAMED_NATURAL_SPAWNS: &str = "moddedmc:named_natural_spawns";
+
+/// Startup policy for the namespaced category in SpawnDefinition.category.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct NamedSpawnCategoryPolicy {
+    pub cap: i32,
+    pub despawn_distance: i32,
+    pub friendly: bool,
+    pub persistent: bool,
+}
+
+#[repr(C)]
+pub struct NamedNaturalSpawnsV1 {
+    pub size: usize,
+    /// Add a biome pool entry and its own native local/global spawn category.
+    pub add: unsafe extern "C" fn(
+        Reg,
+        *const SpawnDefinition,
+        NamedSpawnCategoryPolicy,
+        SpawnCheckFn,
+    ) -> i32,
+}
+
 /// A position the spawner is trying for a mod mob.
 #[repr(C)]
 pub struct SpawnCheck {

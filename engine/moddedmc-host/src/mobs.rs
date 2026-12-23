@@ -30,7 +30,8 @@ use pumpkin_core::{
     world::{
         World, install_structure_entity_loader,
         natural_spawner::{
-            EmbedderSpawn, EmbedderSpawns, install_embedder_spawns,
+            EmbedderSpawn, EmbedderSpawns, FIRST_EMBEDDER_SPAWN_CATEGORY, MAX_SPAWN_CATEGORIES,
+            install_embedder_spawn_categories, install_embedder_spawns,
             install_embedder_structure_spawns, pool,
         },
     },
@@ -3645,11 +3646,45 @@ fn spawn_clear(world: &World, mob: &dyn EntityBase) -> bool {
             .collision_shape_contains(&bounds)
 }
 
+#[derive(PartialEq, Eq)]
+struct PendingSpawnCategory {
+    id: String,
+    policy: abi::NamedSpawnCategoryPolicy,
+}
+
+type NamedPopulation = (&'static MobCategory, abi::NamedSpawnCategoryPolicy);
+static NAMED_POPULATIONS: LazyLock<Mutex<BTreeMap<String, NamedPopulation>>> =
+    LazyLock::new(Mutex::default);
+
+fn publish_population(spec: PendingSpawnCategory) -> Option<&'static MobCategory> {
+    let mut known = NAMED_POPULATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some((category, policy)) = known.get(&spec.id) {
+        return (*policy == spec.policy).then_some(*category);
+    }
+    let id = FIRST_EMBEDDER_SPAWN_CATEGORY + known.len();
+    if id >= MAX_SPAWN_CATEGORIES {
+        return None;
+    }
+    // Startup definitions live for the process, like vanilla category constants.
+    let category = &*Box::leak(Box::new(MobCategory {
+        id,
+        max: spec.policy.cap,
+        is_friendly: spec.policy.friendly,
+        is_persistent: spec.policy.persistent,
+        despawn_distance: spec.policy.despawn_distance,
+    }));
+    known.insert(spec.id, (category, spec.policy));
+    Some(category)
+}
+
 /// An entry added to a biome pool or to a structure's natural spawn overrides.
 struct NaturalSpawn {
     scope: String,
     structure: bool,
     category: &'static MobCategory,
+    pending_category: Option<PendingSpawnCategory>,
     weight: i32,
     min_count: i32,
     max_count: i32,
@@ -3846,6 +3881,17 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
     let mut types = types_mut();
     for mut mob in mobs {
         mob.owner = owner;
+        mob.spawns.retain_mut(|spawn| {
+            let Some(spec) = spawn.pending_category.take() else {
+                return true;
+            };
+            let Some(category) = publish_population(spec) else {
+                tracing::error!("moddedmc: inconsistent admitted population for {}", mob.id);
+                return false;
+            };
+            spawn.category = category;
+            true
+        });
         if !pumpkin_core::entity::named_entity::register(mob.id, create_named_mob) {
             tracing::error!("moddedmc: duplicate named mob {}", mob.id);
         } else if let Some(membership) = mob.advancement_membership
@@ -4178,7 +4224,7 @@ unsafe extern "C" fn add_spawn(
     check: abi::SpawnCheckFn,
 ) -> i32 {
     // SAFETY: the ABI callback borrows the mod's registration and spawn definition.
-    unsafe { stage_spawn(reg, def, check, false) }
+    unsafe { stage_spawn(reg, def, check, false, None) }
 }
 
 unsafe extern "C" fn add_structure_spawn(
@@ -4187,7 +4233,72 @@ unsafe extern "C" fn add_structure_spawn(
     check: abi::SpawnCheckFn,
 ) -> i32 {
     // SAFETY: the ABI callback borrows the mod's registration and spawn definition.
-    unsafe { stage_spawn(reg, def, check, true) }
+    unsafe { stage_spawn(reg, def, check, true, None) }
+}
+
+pub static NAMED_NATURAL_SPAWNS: abi::NamedNaturalSpawnsV1 = abi::NamedNaturalSpawnsV1 {
+    size: size_of::<abi::NamedNaturalSpawnsV1>(),
+    add: add_named_spawn,
+};
+
+unsafe extern "C" fn add_named_spawn(
+    reg: Reg,
+    def: *const abi::SpawnDefinition,
+    policy: abi::NamedSpawnCategoryPolicy,
+    check: abi::SpawnCheckFn,
+) -> i32 {
+    // SAFETY: this call borrows the registration and spawn definition.
+    unsafe { stage_spawn(reg, def, check, false, Some(policy)) }
+}
+
+fn pending_population(
+    staging: &crate::Staging<'_>,
+    kind: &str,
+    id: &str,
+    policy: abi::NamedSpawnCategoryPolicy,
+) -> Option<PendingSpawnCategory> {
+    let namespace = id.split_once(':')?.0;
+    if id.len() > 256
+        || !crate::valid_id(id)
+        || kind.split_once(':')?.0 != namespace
+        || crate::module(staging.mod_idx).is_none_or(|owner| owner.id != namespace)
+        || !(1..=10_000).contains(&policy.cap)
+        || !(1..=1024).contains(&policy.despawn_distance)
+    {
+        return None;
+    }
+    let known = NAMED_POPULATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if known
+        .get(id)
+        .is_some_and(|(_, existing)| *existing != policy)
+    {
+        return None;
+    }
+    let mut staged = BTreeSet::new();
+    for pending in staging
+        .mobs
+        .iter()
+        .flat_map(|mob| &mob.spawns)
+        .filter_map(|spawn| spawn.pending_category.as_ref())
+    {
+        if pending.id == id && pending.policy != policy {
+            return None;
+        }
+        if !known.contains_key(&pending.id) {
+            staged.insert(pending.id.as_str());
+        }
+    }
+    if !known.contains_key(id) {
+        staged.insert(id);
+    }
+    (FIRST_EMBEDDER_SPAWN_CATEGORY + known.len() + staged.len() <= MAX_SPAWN_CATEGORIES).then(
+        || PendingSpawnCategory {
+            id: id.to_owned(),
+            policy,
+        },
+    )
 }
 
 unsafe fn stage_spawn(
@@ -4195,6 +4306,7 @@ unsafe fn stage_spawn(
     def: *const abi::SpawnDefinition,
     check: abi::SpawnCheckFn,
     structure: bool,
+    named: Option<abi::NamedSpawnCategoryPolicy>,
 ) -> i32 {
     // SAFETY: the host owns staging and the definition is borrowed by the registration call.
     let (staging, Some(def)) = (unsafe { (native::staging(reg), def.as_ref()) }) else {
@@ -4202,8 +4314,16 @@ unsafe fn stage_spawn(
     };
     // SAFETY: the strings belong to the live definition.
     let (kind, scope, category) = unsafe { (def.kind.str(), def.biomes.str(), def.category.str()) };
-    let Some(category) = spawn_category(category) else {
-        return code::INVALID_DEFINITION;
+    let (category, pending_category) = if let Some(policy) = named {
+        let Some(pending) = pending_population(staging, kind, category, policy) else {
+            return code::INVALID_DEFINITION;
+        };
+        (&MobCategory::MISC, Some(pending))
+    } else {
+        let Some(category) = spawn_category(category) else {
+            return code::INVALID_DEFINITION;
+        };
+        (category, None)
     };
     let location = match def.location {
         abi::spawn_location::UNRESTRICTED => SpawnLocation::Unrestricted,
@@ -4217,7 +4337,14 @@ unsafe fn stage_spawn(
     let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
         return code::INVALID_DEFINITION;
     };
-    if def.weight < 0 || def.min_count < 1 || def.max_count < def.min_count || !valid_biomes(scope)
+    if def.weight < 0
+        || def.min_count < 1
+        || def.max_count < def.min_count
+        || !valid_biomes(scope)
+        || mob
+            .spawns
+            .iter()
+            .any(|prior| prior.pending_category != pending_category)
     {
         return code::INVALID_DEFINITION;
     }
@@ -4225,6 +4352,7 @@ unsafe fn stage_spawn(
         scope: scope.to_owned(),
         structure,
         category,
+        pending_category,
         weight: def.weight,
         min_count: def.min_count,
         max_count: def.max_count,
@@ -4273,6 +4401,16 @@ pub fn install_natural_spawns() -> bool {
             || !pumpkin_world::chunk::install_spawn_structure_filter(caches_spawn_structure)
             || !install_embedder_structure_spawns(structure_spawn_entries))
     {
+        return false;
+    }
+    let mut named: Vec<_> = NAMED_POPULATIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .values()
+        .map(|(category, _)| *category)
+        .collect();
+    named.sort_unstable_by_key(|category| category.id);
+    if !named.is_empty() && !install_embedder_spawn_categories(named.into_boxed_slice()) {
         return false;
     }
     install_embedder_spawns(EmbedderSpawns {
