@@ -64,7 +64,8 @@ cmd item replace entity TestClient hotbar.7 with sophisticatedbackpacks:filter_u
 client-step 8 slot_click {"slot":9,"button":0}
 client-step 8 slot_click {"slot":9,"button":0}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/slots/0/item","equals":"sophisticatedstorage:filter_upgrade"}
+# Stock renders the native mod item through the negotiated paper carrier; the actual paid ID is verified below.
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client close_screen
