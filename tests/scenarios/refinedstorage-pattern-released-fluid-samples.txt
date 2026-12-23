@@ -1,0 +1,49 @@
+# The Fabric 3.2.1 FluidResourceFactory samples the exact drained variant but defaults a recipe field to one bucket.
+# The physical marked Pitchers are reference samples, not paid ingredients.
+mods target/mods/refinedstorage.mmc target/mods/create.mmc target/mods/railways.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1022 1022 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 149 1025
+cmd fill 1022 149 1022 1031 149 1031 minecraft:stone
+cmd fill 1022 150 1022 1031 154 1031 minecraft:air
+cmd setblock 1025 150 1025 refinedstorage:creative_controller
+cmd setblock 1025 150 1026 refinedstorage:pattern_grid[facing=south]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1025.5 150 1028.5 180 23
+await 10 \[bot\] teleported to .*1025\.5.*1028\.5
+cmd item replace entity tester hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,SampleRed:478}]
+cmd item replace entity tester hotbar.2 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,SampleBlue:479}]
+bot hotbar 8
+bot use 1025 150 1026 south
+bot expect inventory-within 8 slot 48 minecraft:crafting_table 1
+await 8 \[bot\] expect inventory ok slot 48 crafting_table 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 44 minecraft:bucket 1
+await 8 \[bot\] expect inventory ok slot 44 bucket 1
+bot inventory-click 44 left
+bot expect inventory-within 8 slot 44 minecraft:water_bucket 1
+await 8 \[bot\] expect inventory ok slot 44 water_bucket 1
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor railways:red_paint_pitcher 1
+bot inventory-click 0 left
+bot inventory-click 82 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 \[bot\] expect inventory ok cursor air 0
+bot inventory-click 83 left
+bot expect inventory-within 8 cursor railways:blue_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor railways:blue_paint_pitcher 1
+bot inventory-click 9 left
+bot inventory-click 83 left
+bot inventory-close
+await-cmd 10 \bRF_PATTERN_SAMPLE_PAID_NO_CONTAINER$ && execute if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:4,SampleRed:478}}}] if data entity tester Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:2,SampleBlue:479}}}] if data block 1025 150 1026 refinedstorage_processing_editor.inputs[0].resource{fluid:"railways:paint",components:{Color:"red"}} if data block 1025 150 1026 refinedstorage_processing_editor.outputs[0].resource{fluid:"railways:paint",components:{Color:"blue"}} run say RF_PATTERN_SAMPLE_PAID_NO_CONTAINER
+cmd data get block 1025 150 1026 refinedstorage_processing_editor.inputs[0].amount
+cmd data get block 1025 150 1026 refinedstorage_processing_editor.outputs[0].amount
+await-cmd 10 \bRF_PATTERN_RELEASED_SAMPLE_BUCKETS$ && execute if data block 1025 150 1026 refinedstorage_processing_editor.inputs[{amount:81000L,resource:{fluid:"railways:paint",components:{Color:"red"}}}] if data block 1025 150 1026 refinedstorage_processing_editor.outputs[{amount:81000L,resource:{fluid:"railways:paint",components:{Color:"blue"}}}] run say RF_PATTERN_RELEASED_SAMPLE_BUCKETS
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
