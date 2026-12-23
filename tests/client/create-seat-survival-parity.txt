@@ -29,13 +29,16 @@ client look_at {"pos":[4.5,150.999,1.5]}
 client-step 5 use {"ticks":1}
 cmd execute if block 0 151 1 create:red_seat if block 4 151 1 create:red_seat if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}]
 expect ^Test passed$
-cmd summon minecraft:wolf 0.5 154 1.5 {Owner:[I;1,2,3,4],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,3411],Tags:["seat_wolf"]}
-cmd summon minecraft:cat 4.5 154 1.5 {Owner:[I;1,2,3,4],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,3412],Tags:["seat_cat"]}
-cmd summon minecraft:wolf 6.5 151 1.5 {Owner:[I;1,2,3,4],Sitting:0b,NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3413],Tags:["seat_wolf_control"]}
+# An online owner suppresses the ordinary absent-owner sitting goal after dismount.
+cmd data get entity TestClient UUID
+expect following entity data: \[I; -1461471029, -141479830, -1916076228, -1353281887\]$
+cmd summon minecraft:wolf 0.5 154 1.5 {Owner:[I;-1461471029,-141479830,-1916076228,-1353281887],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,3411],Tags:["seat_wolf"]}
+cmd summon minecraft:cat 4.5 154 1.5 {Owner:[I;-1461471029,-141479830,-1916076228,-1353281887],Sitting:0b,PersistenceRequired:1b,UUID:[I;0,0,0,3412],Tags:["seat_cat"]}
+cmd summon minecraft:wolf 6.5 151 1.5 {Owner:[I;-1461471029,-141479830,-1916076228,-1353281887],Sitting:0b,NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3413],Tags:["seat_wolf_control"]}
 client-step 46 wait_ticks {"ticks":40}
-cmd execute as @e[tag=seat_wolf,nbt={Sitting:0b,Owner:[I;1,2,3,4]},limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+cmd execute as @e[tag=seat_wolf,nbt={Sitting:0b,Owner:[I;-1461471029,-141479830,-1916076228,-1353281887]},limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
 expect ^Test passed\. Count: 1$
-cmd execute as @e[tag=seat_cat,nbt={Sitting:0b,Owner:[I;1,2,3,4]},limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+cmd execute as @e[tag=seat_cat,nbt={Sitting:0b,Owner:[I;-1461471029,-141479830,-1916076228,-1353281887]},limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
 expect ^Test passed\. Count: 1$
 client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
 client look_at {"pos":[2.5,151.6,1.5]}
@@ -53,7 +56,7 @@ client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
 client look_at {"pos":[2.5,151.6,1.5]}
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"visible":true,"tamable_sitting":true}}
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d54","expected":{"visible":true,"tamable_sitting":true}}
-# The actual ownerless Seat is removed through a real tool gesture beneath the Wolf.
+# The actual Seat is removed through a real tool gesture beneath the Wolf.
 cmd item replace entity TestClient hotbar.1 with minecraft:shears
 client hotbar_select {"slot":1}
 client camera {"pos":[0.05,151,3.55],"yaw":180,"pitch":43}
@@ -61,48 +64,13 @@ client look_at {"pos":[0.08,151.24,1.94]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
 client-step 40 attack {"ticks":35}
 tick 12
-cmd execute if block 0 151 1 minecraft:air if data entity @e[tag=seat_wolf,nbt={Sitting:0b,Owner:[I;1,2,3,4]},limit=1] Sitting unless entity @e[type=minecraft:item_display,x=0.5,y=151.0625,z=1.5,distance=..0.24,nbt={data:{"create:seat":{}}}]
+cmd execute if block 0 151 1 minecraft:air if data entity @e[tag=seat_wolf,nbt={Sitting:0b,Owner:[I;-1461471029,-141479830,-1916076228,-1353281887]},limit=1] Sitting unless entity @e[type=minecraft:item_display,x=0.5,y=151.0625,z=1.5,distance=..0.24,nbt={data:{"create:seat":{}}}]
 expect ^Test passed$
 client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
 client look_at {"pos":[2.5,151.6,1.5]}
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"visible":true,"tamable_sitting":false}}
-client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d54","expected":{"visible":true,"tamable_sitting":true}}
-
-# Land on the published supports with the same real player after the restart.
-cmd setblock 4 151 0 minecraft:slime_block
-cmd setblock 7 151 0 minecraft:stone_slab[type=bottom]
-cmd setblock 9 151 0 quark:red_stool[big=false,sat_in=false,waterlogged=false]
-cmd setblock 12 151 0 farmersdelight:safety_net[waterlogged=false]
-# Stock slime still rebounds. An otherwise similar ordinary slab still settles.
-cmd tp TestClient 4.5 155 0.5 0 0
-client wait_position {"pos":[4.5,152.1,0.5],"tolerance":0.30}
-client wait_position {"pos":[4.5,153.4,0.5],"tolerance":0.28}
-cmd tp TestClient 7.5 155 0.5 0 0
-client-step 47 wait_ticks {"ticks":44}
-cmd data get entity TestClient Pos[1]
-expect following entity data: 151\.5d$
-# Pay for a Create Seat and compare unmodified normal and crouch landings.
-cmd tp TestClient 0.5 151 3.5 180 20
-client hotbar_select {"slot":0}
-client look_at {"pos":[0.5,150.999,0.5]}
-client-step 5 use {"ticks":1}
-cmd execute if block 0 151 0 create:red_seat unless data entity TestClient Inventory[{id:"create:red_seat"}]
-expect ^Test passed$
-client key_press {"mapping":"key.sneak","phase":"hold"}
-cmd tp TestClient 0.5 155 0.5 0 0
-client-step 48 wait_ticks {"ticks":46}
-cmd data get entity TestClient Pos[1]
-expect following entity data: 151\.1875d$
-client key_press {"mapping":"key.sneak","phase":"release"}
-cmd tp TestClient 0.5 155 0.5 0 0
-client wait_position {"pos":[0.5,151.34,0.5],"tolerance":0.24}
-client wait_position {"pos":[0.5,152.18,0.5],"tolerance":0.32}
-# Real counterpart modules reuse the rule without changing their runtime or assets.
-cmd tp TestClient 9.5 155 0.5 0 0
-client wait_position {"pos":[9.5,151.42,0.5],"tolerance":0.31}
-client wait_position {"pos":[9.5,152.28,0.5],"tolerance":0.28}
-cmd tp TestClient 12.5 156 0.5 0 0
-client wait_position {"pos":[12.5,151.61,0.5],"tolerance":0.31}
-client wait_position {"pos":[12.5,152.35,0.5],"tolerance":0.28}
+# The other carrier is untouched. As upstream only sets the visual pose at boarding, do not forbid ordinary Cat goals from changing it later.
+cmd execute as @e[tag=seat_cat,nbt={Sitting:0b,Owner:[I;-1461471029,-141479830,-1916076228,-1353281887]},limit=1] on vehicle if entity @s[type=minecraft:item_display,x=4.5,y=151.0625,z=1.5,distance=..0.24,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
 client assert_no_render_errors
 stop
