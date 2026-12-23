@@ -10,7 +10,7 @@ import net.minecraft.core.Direction;
 /** Validated range and interaction target supplied by a standalone pack screen. */
 record RangeBoard(String title, String action, BlockPos pos, Direction face, List<String> rows, List<String> options,
                   int min, int max, int step, int row, int value, int milestone, String suffix,
-                  boolean signed, boolean nonzero) {
+                  boolean signed, boolean nonzero, boolean bulk, List<ChassisRangePreview.Cell> preview) {
     static RangeBoard parse(JsonObject state) {
         try {
             var target = state.getAsJsonArray("target");
@@ -45,8 +45,10 @@ record RangeBoard(String title, String action, BlockPos pos, Direction face, Lis
                     options.add(text);
                 }
             }
+            boolean bulk = state.has("bulk") && state.get("bulk").getAsBoolean();
+            var preview = bulk ? ChassisRangePreview.cells(state.get("range_preview"), max) : List.<ChassisRangePreview.Cell>of();
             return new RangeBoard(title, action, pos, Direction.from3DDataValue(face), List.copyOf(rows), List.copyOf(options),
-                    min, max, step, row, value, milestone, suffix, signed, nonzero);
+                    min, max, step, row, value, milestone, suffix, signed, nonzero, bulk, preview);
         } catch (RuntimeException ignored) { return null; }
     }
 
