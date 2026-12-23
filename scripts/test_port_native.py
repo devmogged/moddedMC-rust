@@ -16,7 +16,7 @@ import port_native
 import port_trial
 import port_modules
 from port_classfile import read_classes
-from port_items import ITEM, NEO, PROPS, Registrations, analyze, method_groups
+from port_items import ITEM, NEO, PROPS, Registrations, analyze, direct_factory_type, method_groups, nesting_contract
 from port_jar import Release
 from port_test_fixture import JavaFixture
 
@@ -51,6 +51,31 @@ class ReviewedCatalogTest(JavaFixture):
         policy["items"][1]["path"] = "absent"
         with self.assertRaisesRegex(ValueError, "label"):
             port_native.reviewed_item_catalog(jar, policy, expected=digest)
+
+
+
+class NestingFactoryTest(unittest.TestCase):
+    def test_direct_subclass_not_declared_result_or_decoy(self):
+        klass = "demo/items/Sealed"
+        factory = ("demo/Items", "create", f"(L{PROPS};)L{ITEM};")
+        body = [("STATIC",), ("NEW", klass), ("DUP",), ("LOAD", "0"),
+                ("INVOKESPECIAL", klass, "<init>", f"(L{PROPS};)V"), ("ARETURN",)]
+        self.assertEqual(direct_factory_type({factory: body}, factory), klass)
+        # A call that consumes the actual constructed object cannot be classified.
+        self.assertIsNone(direct_factory_type({factory: [
+            *body[:-2], ("INVOKESTATIC", "demo/Items", "replace", f"(L{klass};L{klass};)L{PROPS};"),
+            *body[-2:],
+        ]}, factory))
+        self.assertIsNone(direct_factory_type({factory: [
+            *body[:-2], ("IFNE", "5"), *body[-2:],
+        ]}, factory))
+
+    def test_exact_literal_or_absent_override(self):
+        klass = "demo/items/Sealed"
+        predicate = (klass, "canFitInsideContainerItems", "()Z")
+        self.assertIs(nesting_contract({predicate: [("INSTANCE",), ("INT", "0"), ("IRETURN",)]}, klass), False)
+        self.assertIsNone(nesting_contract({}, klass))
+        self.assertIsNone(nesting_contract({predicate: [("INSTANCE",), ("INT", "1"), ("IRETURN",)]}, klass))
 
 # Stand-ins only need to produce the registry and item descriptors. They are never executed.
 SOURCES = {

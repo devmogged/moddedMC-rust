@@ -35,6 +35,15 @@ A checked-in rule chooses what the generator owns. Generated modules are replace
 
 The existing `--modules` lock can own a generated `src/release_item_catalog.rs`. Its ordered `catalog-rules.json` keeps reviewed native IDs, compatible vanilla carriers, typed components and module gates. The pinned release supplies labels and models. Quark, Alex's Caves and Create Crafts & Additions use this path for existing registrations; a label or model does not admit a new item. Named dynamic profiles still belong to the native consumer.
 
+For container admission, `port_native.py RELEASE.jar --nesting-policy POLICY --port MOD --check`
+regenerates the game-facing `moddedmc:non_nestable_container_items` tag with `--write`.
+It derives each literal Shulker entry from the allocated class and matches Create package
+variants through the tagged, registered factory and its released tag. It can also prove
+a direct server Boolean with a false default; that fragment is conditional and its
+native provider **must** disable only its own contribution when the setting is true.
+Backpacks retains its existing setting for that purpose. An absent override, unresolved
+factory or arbitrary dynamic predicate does not establish that an item can be nested.
+
 For an ordinary recipe consumer that needs to admit annotated materials, use
 `port_native.py <release-jar-directory> --crafting-materials <policy> --port <crate> --check`
 (or `--write` to regenerate). The policy pins each release and selects actual

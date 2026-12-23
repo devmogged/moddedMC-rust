@@ -1,0 +1,20 @@
+{
+  "namespace": "create",
+  "source_sha256": "ef87fe5709f1ba1f5b8bb20a2925b5afb4669e178fd6d8bf10c167759eefe37a",
+  "classes": [
+    "com/simibubi/create/AllItems",
+    "com/simibubi/create/content/logistics/box/PackageItem",
+    "com/simibubi/create/foundation/data/BuilderTransformers",
+    "com/simibubi/create/AllTags$AllItemTags"
+  ],
+  "owner": "com/simibubi/create/content/logistics/box/PackageItem",
+  "family": {
+    "method": [
+      "com/simibubi/create/foundation/data/BuilderTransformers",
+      "packageItem",
+      "(Lcom/simibubi/create/content/logistics/box/PackageStyles$PackageStyle;)Lcom/tterrag/registrate/builders/ItemBuilder;"
+    ],
+    "tag_enum": "com/simibubi/create/AllTags$AllItemTags",
+    "tag": "packages"
+  }
+}
