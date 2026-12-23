@@ -1,4 +1,7 @@
 //! A 2.0.2 Gauntlet controls the actual weapon brought in the opposite hand.
+mod mining_progress;
+
+use mining_progress::MiningProgress;
 use std::{
     collections::HashMap,
     num::NonZeroU32,
@@ -66,6 +69,8 @@ struct Flight {
     velocity: [f64; 3],
     strike: f32,
     cooldown: u8,
+    age: u32,
+    mining: MiningProgress,
     display: Option<i32>,
 }
 
@@ -107,6 +112,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     equipment::require()?.require_living_hands()?;
     equipment::require()?.require_player_stack_cooldown()?;
     effects::require()?.require_entity_sound()?;
+    effects::require()?.require_block_hit_sound()?;
+    moddedmc_api::block_break_progress::require()?;
+    moddedmc_api::player_block_mining::require_actor_tool()?;
     let stacks = stacks::require()?;
     stacks.require_damage()?;
     stacks.require_extension(StacksExtension::Component)?;
@@ -488,6 +496,7 @@ fn control(
     let reach = REACH + 5. * enchant(gauntlet, RANGE).min(4) as f32;
     let end = std::array::from_fn(|i| eye[i] + aim[i] * f64::from(reach));
     let Some(hit) = world.clip_colliders(eye, end) else {
+        flight.mining.clear(world);
         return Step::Keep;
     };
     let until = if hit.hit { hit.location.0 } else { end };
@@ -519,6 +528,7 @@ fn control(
             })
             .flatten()
     {
+        flight.mining.clear(world);
         return step;
     }
     let idle = if hit.hit {
@@ -527,6 +537,28 @@ fn control(
         std::array::from_fn(|i| eye[i] + aim[i] * f64::from(reach - 20.))
     };
     move_step(world, actor, from, idle, 0.1, flight);
+    let center =
+        [hit.block.x, hit.block.y, hit.block.z].map(|coordinate| f64::from(coordinate) + 0.5);
+    if !hit.hit || len(offset(from, center)) >= 1.5 {
+        flight.mining.clear(world);
+        return Step::Keep;
+    }
+    let stack = cargo.stack();
+    if let Some(worn) = flight
+        .mining
+        .mine(world, owner, actor, hit.block, &stack, haste)
+    {
+        cargo.set_stack(worn);
+        return if cargo.stack.is_empty() {
+            Step::Remove
+        } else {
+            Step::Shape
+        };
+    }
+    if flight.mining.active() {
+        let phase = f64::from(flight.age as f32 * 0.6);
+        flight.strike = (phase.sin() * f64::from(1.2_f32) - f64::from(0.2_f32)).abs() as f32;
+    }
     Step::Keep
 }
 
@@ -576,7 +608,8 @@ fn settle(
     Step::Keep
 }
 
-fn forget(world: World<'_>, key: OwnerKey, uuid: [u8; 16], flight: Flight) {
+fn forget(world: World<'_>, key: OwnerKey, uuid: [u8; 16], mut flight: Flight) {
+    flight.mining.clear(world);
     let mut active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     if active.get(&key) == Some(&uuid) {
         active.remove(&key);
@@ -624,6 +657,7 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&uuid)
                 .unwrap_or_default();
+            flight.age = flight.age.wrapping_add(1);
             let step = if cargo.stack.is_empty() {
                 Step::Remove
             } else if let (Ok(api), Ok(mobs), Some(from)) = (
@@ -653,12 +687,16 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                                     from,
                                 ),
                                 None => {
+                                    flight.mining.clear(world);
                                     settle(event, player, from, &mut flight, &mut cargo, &saved)
                                 }
                             }
                         })
                     })
-                    .unwrap_or(Step::Keep);
+                    .unwrap_or_else(|| {
+                        flight.mining.clear(world);
+                        Step::Keep
+                    });
                 if !matches!(step, Step::Remove) {
                     visible(world, actor, &mut flight, from, &cargo.stack());
                 }
