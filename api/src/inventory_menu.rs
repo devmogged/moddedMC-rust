@@ -539,6 +539,32 @@ impl ReturnSlot {
 }
 
 impl ManagedChange<'_> {
+    /// Credit a committed manual cooking result. The host derives actual
+    /// removed counts from this change. Recipe IDs must still resolve in the
+    /// machine's live recipe book; do not include automated or retired awards.
+    pub fn record_cooking_result(&mut self, slots: &[u8], recipes: &[&str]) -> bool {
+        // SAFETY: the interface is optional and contains this one synchronous call.
+        let Ok(table) = (unsafe {
+            require_interface::<abi::ManagedCookingAwardsV1>(abi::MANAGED_COOKING_AWARDS, 1)
+        }) else {
+            return false;
+        };
+        if slots.is_empty() || slots.len() > 8 || recipes.len() > 4096 {
+            return false;
+        }
+        let recipes: Vec<_> = recipes.iter().map(|id| abi::Str::from(*id)).collect();
+        // SAFETY: the active managed change and both slices remain borrowed during record.
+        unsafe {
+            (table.record)(
+                self.raw,
+                slots.as_ptr(),
+                slots.len(),
+                recipes.as_ptr(),
+                recipes.len(),
+            )
+        }
+    }
+
     /// Commit block entity data under the menu transaction lock. The snapshot must
     /// belong to this view's original incarnation, and its decoded slots must
     /// match the click's preimage. A concurrent write or replacement rejects the click.

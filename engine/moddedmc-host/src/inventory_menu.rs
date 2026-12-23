@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use crate::{lock, native, saved_data::Transaction, stacks};
 
+pub mod cooking_awards;
 pub mod hotbar_debit;
 pub mod managed;
 pub mod openers;

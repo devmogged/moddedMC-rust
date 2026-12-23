@@ -1119,6 +1119,9 @@ fn persist_managed(
         invoke_callback(|| unsafe { callback(&raw const change) });
     });
     transaction.publish_checkpoint(player);
+    if let Some(award) = transaction.take_cooking() {
+        super::cooking_awards::publish(player, award);
+    }
     transaction.committed
 }
 

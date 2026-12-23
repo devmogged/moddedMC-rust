@@ -13464,6 +13464,18 @@ const _: () = {
 
 pub const INVENTORY_MENU_RETURN_SLOT: &str = "moddedmc:inventory_menu_return_slot";
 
+pub const MANAGED_COOKING_AWARDS: &str = "moddedmc:managed_cooking_awards";
+#[repr(C)]
+pub struct ManagedCookingAwardsV1 {
+    pub record: unsafe extern "C" fn(
+        *const InventoryMenuManagedChange,
+        *const u8,
+        usize,
+        *const Str,
+        usize,
+    ) -> bool,
+}
+
 /// Identify a close-time return inside a live managed change callback.
 #[repr(C)]
 pub struct InventoryMenuReturnSlotV1 {

@@ -129,6 +129,7 @@ pub struct Transaction {
     pub committed: bool,
     return_slot: Option<usize>,
     before_slots: Option<Vec<Option<bytes::Bytes>>>,
+    cooking_award: Option<crate::inventory_menu::cooking_awards::Award>,
     checkpoint: Option<Pending>,
     checkpoint_required: bool,
     pub checkpoint_committed: bool,
@@ -259,6 +260,7 @@ impl Transaction {
             committed: false,
             return_slot: None,
             before_slots: None,
+            cooking_award: None,
             checkpoint: None,
             checkpoint_required: false,
             checkpoint_committed: false,
@@ -281,6 +283,21 @@ impl Transaction {
     pub fn with_before_slots(mut self, before_slots: Vec<Option<bytes::Bytes>>) -> Self {
         self.before_slots = Some(before_slots);
         self
+    }
+
+    pub fn cooking_before(&self) -> Option<&[Option<bytes::Bytes>]> {
+        if !self.committed || self.return_slot.is_some() || self.cooking_award.is_some() {
+            return None;
+        }
+        self.before_slots.as_deref()
+    }
+
+    pub fn record_cooking(&mut self, award: crate::inventory_menu::cooking_awards::Award) {
+        self.cooking_award = Some(award);
+    }
+
+    pub fn take_cooking(&mut self) -> Option<crate::inventory_menu::cooking_awards::Award> {
+        self.cooking_award.take()
     }
 
     pub fn with_checkpoint(mut self, checkpoint: Option<Pending>, required: bool) -> Self {
