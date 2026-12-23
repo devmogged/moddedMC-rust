@@ -39,11 +39,11 @@ client wait_resource_pack
 client wait_chunks
 client hotbar_select {"slot":0}
 cmd item replace entity TestClient hotbar.0 with create:track_station 2
-client camera {"pos":[-9.2,152,2.8],"yaw":0,"pitch":90}
+client camera {"pos":[-9.2,151,2.8],"yaw":0,"pitch":90}
 client-step 8 use {"ticks":1}
 cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 expect entity data: \[B;
-client camera {"pos":[-6.5,152,3.5],"yaw":0,"pitch":35}
+client camera {"pos":[-6.5,151,3.5],"yaw":0,"pitch":35}
 client look_at {"pos":[-6.5,150.99,5.5]}
 client-step 8 use {"ticks":1}
 cmd data get block -7 151 5 Bezier.Key
@@ -53,11 +53,11 @@ expect ^Track Station targets -4 151 0 Connected at 6.00/11.78
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1}]
 expect ^Test passed$
 # The same point cannot claim another station or spend the one left in hand.
-client camera {"pos":[-9.2,152,2.8],"yaw":0,"pitch":90}
+client camera {"pos":[-9.2,151,2.8],"yaw":0,"pitch":90}
 client-step 8 use {"ticks":1}
 cmd execute unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1}]
 expect ^Test passed$
-client camera {"pos":[-5.5,152,3.5],"yaw":0,"pitch":35}
+client camera {"pos":[-5.5,151,3.5],"yaw":0,"pitch":35}
 client look_at {"pos":[-5.5,150.99,5.5]}
 client-step 8 use {"ticks":1}
 cmd execute if block -6 151 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"create:track_station",count:1}]
@@ -92,7 +92,7 @@ client-step 8 use {"ticks":1}
 client-step 35 wait_ticks {"ticks":30}
 client assert_map_waypoint {"kind":"create:station","label":"Track Station","x":-19,"z":-1,"present":false}
 # Emulate a missing connection record without deleting the loaded anchor
-# or changing the persisted graph. A fresh map must fall back to that block.
+# or changing the persisted graph. Toggling again must use that block.
 cmd data remove block -4 151 0 Connections
 cmd execute unless data block -4 151 0 Connections if block -4 151 0 create:track
 expect ^Test passed$
