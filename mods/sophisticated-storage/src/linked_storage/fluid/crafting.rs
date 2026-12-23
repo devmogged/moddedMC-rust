@@ -116,7 +116,7 @@ pub(in crate::linked_storage) fn preview(key: &Compound, item: &Compound) -> Opt
     let kind = linker_for(key, WIRE)?;
     let carrier = Carrier::read(item)?;
     let result = match kind {
-        Linker::Blank => counted(key, 1)?,
+        Linker::Blank => crate::linker_presentation::pending(counted(key, 1)?),
         Linker::Bank(_) if carrier.linked.is_none() => {
             carrier.body.linkable(true)?;
             counted(item, 1)?
@@ -148,13 +148,13 @@ pub(in crate::linked_storage) fn take(
             // A fresh paid binding gives the existing marker back unchanged.
             // The sequence makes this payment an archive CAS, not a free preview.
             archive.allocate()?;
-            blank_result(slot, key, counted(item, 1)?, marker)?
+            blank_result(slot, key, item, counted(item, 1)?, marker)?
         }
         (Linker::Blank, None) => {
             let canonical = carrier.body.linkable(false)?;
             let marker =
                 archive.add(carrier.profile, canonical, unplaced(carrier.body.height()?))?;
-            blank_result(slot, key, carrier.new_shell(item, marker)?, marker)?
+            blank_result(slot, key, item, carrier.new_shell(item, marker)?, marker)?
         }
         (Linker::Bank(group), None) => {
             carrier.body.linkable(true)?;
@@ -186,9 +186,20 @@ pub(in crate::linked_storage) fn take(
     })
 }
 
-fn blank_result(slot: usize, key: &Compound, shell: Vec<u8>, marker: Mark) -> Option<Finished> {
+fn blank_result(
+    slot: usize,
+    key: &Compound,
+    carrier: &Compound,
+    shell: Vec<u8>,
+    marker: Mark,
+) -> Option<Finished> {
+    let paid = pay(key, Linker::Blank, marker.group, WIRE)?.hand;
     Some(Finished {
-        result: pay(key, Linker::Blank, marker.group, WIRE)?.hand,
+        result: if marker.group == marker.member {
+            crate::linker_presentation::named_target(paid, carrier)
+        } else {
+            paid
+        },
         remainders: vec![(slot, shell)],
     })
 }

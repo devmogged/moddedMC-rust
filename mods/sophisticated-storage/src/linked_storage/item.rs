@@ -121,7 +121,7 @@ fn craft_preview(input: &crafting::NativeRecipe<'_>) -> Option<crafting::Finishe
     let shell = item_anchor(&shell)?;
     Some(crafting::Finished {
         result: if matches!(kind, Linker::Blank) {
-            counted(&key, 1)?
+            crate::linker_presentation::pending(counted(&key, 1)?)
         } else {
             shell
         },
@@ -138,10 +138,22 @@ fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCrafti
     let shell = item_anchor(&shell)?;
     let (bound, paid, archive) = enroll(&shell, &key, input.archive, kind)?;
     let finished = match kind {
-        Linker::Blank => crafting::Finished {
-            result: paid,
-            remainders: vec![(slot, bound)],
-        },
+        Linker::Blank => {
+            let carrier = decode_stack(&bound)?;
+            let canonical = filters::compound(&carrier, "components")
+                .and_then(|parts| filters::compound(parts, "minecraft:custom_data"))
+                .and_then(|custom| filters::compound(custom, PORTABLE))
+                .and_then(Mark::read)
+                .is_some_and(|mark| mark.group == mark.member);
+            crafting::Finished {
+                result: if canonical {
+                    crate::linker_presentation::named_target(paid, &carrier)
+                } else {
+                    paid
+                },
+                remainders: vec![(slot, bound)],
+            }
+        }
         Linker::Bank(_) if paid.is_empty() => crafting::Finished {
             result: bound,
             remainders: Vec::new(),
