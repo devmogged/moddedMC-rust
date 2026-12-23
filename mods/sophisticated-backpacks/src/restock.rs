@@ -42,7 +42,10 @@ pub(super) fn use_on_block(event: &mut UseOnBlock<'_>) -> UseResult {
     let Some((id, tier)) = event.stack.read().as_deref().and_then(single_bag) else {
         return UseResult::Pass;
     };
-    let Some((player, owner)) = event.player.and_then(|player| Some((player, Owner::capture(player)?))) else {
+    let Some((player, owner)) = event
+        .player
+        .and_then(|player| Some((player, Owner::capture(player)?)))
+    else {
         return UseResult::Pass;
     };
     let Ok(containers) = containers::require() else {

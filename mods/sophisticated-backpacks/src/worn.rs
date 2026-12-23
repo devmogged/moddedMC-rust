@@ -104,7 +104,12 @@ pub(super) fn find(
         .filter_map(|slot| Some((Location::Inventory(slot), at(slot)?)));
     worn.chain(inventory).find_map(|(location, raw)| {
         let (tier, identity) = carrier(&raw)?;
-        let selected = Selected { location, raw, tier, identity };
+        let selected = Selected {
+            location,
+            raw,
+            tier,
+            identity,
+        };
         eligible(&selected).then_some(selected)
     })
 }
