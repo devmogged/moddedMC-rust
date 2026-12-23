@@ -4956,7 +4956,10 @@ fn authorized_linked_bucket_view(
 ) -> Option<crate::inventory_menu::ScreenView> {
     use crate::containers::{MenuTarget, PlayerEnd};
     if let PlayerEnd::LinkedBucketResult { quick, carried } = player_end {
-        let charged = matches!(target, MenuTarget::LinkedDeviceCohort { .. });
+        let charged = matches!(
+            target,
+            MenuTarget::LinkedDeviceCohort { .. } | MenuTarget::LinkedDeviceSplit { .. }
+        );
         return crate::inventory_menu::linked_bucket_result_view(
             player,
             menu,
@@ -4974,6 +4977,7 @@ fn authorized_linked_bucket_view(
                         payer,
                     } => payer.owner != owner && local.iter().chain(*remote).all(owned),
                     MenuTarget::LinkedDeviceCohort { local, remote }
+                    | MenuTarget::LinkedDeviceSplit { local, remote }
                     | MenuTarget::LinkedBucketCohort { local, remote }
                         if *carried =>
                     {
@@ -4987,7 +4991,8 @@ fn authorized_linked_bucket_view(
     if let PlayerEnd::LinkedCarriedDeposit { slot, filled } = *player_end {
         let (local, remote, charged) = match target {
             MenuTarget::Cells(cells) => ([].as_slice(), *cells, false),
-            MenuTarget::LinkedDeviceCohort { local, remote } => (*local, *remote, true),
+            MenuTarget::LinkedDeviceCohort { local, remote }
+            | MenuTarget::LinkedDeviceSplit { local, remote } => (*local, *remote, true),
             MenuTarget::LinkedBucketCohort { local, remote } => (*local, *remote, false),
             _ => return None,
         };

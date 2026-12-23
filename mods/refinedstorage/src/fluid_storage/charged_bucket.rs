@@ -1,12 +1,15 @@
 //! A Receiver-side handheld pays one exact bucket and its own physical FE together.
 use moddedmc_api::{
     abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS,
-    containers::{CatalogueEnd, LinkedCatalogueBucketCharge},
+    containers::{
+        CatalogueEnd, LinkedCatalogueBucketCharge, LinkedCatalogueBucketDeviceSplitPayment,
+    },
 };
 
 use super::{
-    Action, BUCKET, BucketTargets, CatalogueView, ContainerSource, FluidClick, Grid, Network,
-    Participant, Permission, Record, Resource, Runtime, Stack, World, aggregate_targets, catalogue,
+    Action, BUCKET, BucketCell, BucketTargets, CatalogueView, ContainerSource, FluidClick, Grid,
+    Network, Permission, Record, Resource, Runtime, Stack, World, aggregate_targets, catalogue,
+    combined_banks::{Banks, Quote, participants},
     containers, from_bucket, player_storage, security_manager, storage_policy,
 };
 use crate::{Opened, bridge, wireless_energy::Cost};
@@ -29,9 +32,20 @@ fn targets(api: Runtime, world: World<'_>, net: &Network, insert: bool) -> Optio
     )?))
 }
 
-pub(super) fn records(api: Runtime, world: World<'_>, net: &Network) -> Option<Vec<Record>> {
-    let mut records = aggregate_targets(world, targets(api, world, net, false)?)?;
+pub(super) fn records(
+    api: Runtime,
+    local: World<'_>,
+    remote: World<'_>,
+    net: &Network,
+    route: bridge::WiredGrid,
+) -> Option<Vec<Record>> {
+    let mut records = aggregate_targets(remote, targets(api, remote, net, false)?)?;
     records.retain(|record| record.resource.plain_bucket_fluid());
+    if containers::require_linked_catalogue_bucket_device_split().is_ok()
+        && let Some(banks) = Banks::owned(api, local, remote, net, route, false)
+    {
+        banks.records(&mut records)?;
+    }
     Some(records)
 }
 
@@ -101,11 +115,14 @@ fn settle(
         .wired
         .filter(|route| can_open(grid.opened, Some(*route)))?;
     let dimension = ctx.world.dimension_id()?;
-    if !grid.valid(api, ctx.world, &ctx.player, dimension)
-        || route.receiver_has_storage(api, ctx.world)?
-    {
+    if !grid.valid(api, ctx.world, &ctx.player, dimension) {
         return None;
     }
+    let split = if route.receiver_has_storage(api, ctx.world)? {
+        Some(containers::require_linked_catalogue_bucket_device_split().ok()?)
+    } else {
+        None
+    };
     let insert = matches!(end, CatalogueEnd::FromSlot(..) | CatalogueEnd::FromCursor);
     let access = if insert {
         Permission::Insert
@@ -146,67 +163,64 @@ fn settle(
             }
             if let Some(shown) = half
                 && (u64::from(FluidClick::Right.available(shown.amount)) < BUCKET
-                    || !records(api, remote, net)?.contains(shown))
+                    || !records(api, ctx.world, remote, net, link)?.contains(shown))
             {
                 return None;
             }
-            let banks = targets(api, remote, net, insert)?;
-            if banks
-                .digital
-                .iter()
-                .any(|target| target.policy.redstone != storage_policy::Redstone::Ignore)
-            {
-                return None;
-            }
-            let plan = if insert {
-                banks.prepare_processing_return(
-                    remote,
-                    net,
-                    fluid,
-                    BUCKET as u32,
-                    ctx.player.name(),
-                    true,
-                )?
-            } else {
-                banks.prepare_amount(
-                    remote,
-                    fluid,
-                    BUCKET as u32,
-                    false,
-                    Some(ctx.player.name()),
-                )?
+            let remote_route = bridge::route_witnesses(remote, link.source_guards())?;
+            let view = CatalogueView {
+                player: &ctx.player,
+                menu: (api.matrix_kind, ctx.inventory),
+                cursor,
             };
-            if u64::from(plan.accepted) != BUCKET
-                || u64::from(plan.retained) != BUCKET
-                || plan.cells.len() + 4 > MAX_MULTI_ENTITY_CAS_PARTICIPANTS
-            {
-                return None;
+            let device = player_storage::device(&charge);
+            if let Some(split) = split {
+                let banks = Banks::owned(api, ctx.world, remote, net, link, insert)?;
+                let Quote::Both(plan) = banks.charged_quote(fluid, insert, ctx.player.name())
+                else {
+                    // No charged local-only fallback or second token consumption.
+                    return None;
+                };
+                if insert
+                    && crate::fluid_processing::ResourceReceipts::plan(
+                        remote,
+                        net,
+                        crate::autocrafting::Resource::Fluid(fluid.clone()),
+                        BUCKET as u32,
+                    )
+                    .observed()
+                {
+                    // This suffix cannot pay a pending order as well as both banks.
+                    return None;
+                }
+                return split
+                    .transfer(
+                        remote,
+                        view,
+                        LinkedCatalogueBucketDeviceSplitPayment {
+                            local_cells: &bridge::with_route(&participants(&plan.local), &local),
+                            remote_cells: &bridge::with_route(
+                                &participants(&plan.remote),
+                                &remote_route,
+                            ),
+                            fluid: &fluid.id,
+                            player: end,
+                            device,
+                        },
+                    )
+                    .then_some(());
             }
-            let cells = plan
-                .cells
-                .iter()
-                .map(|cell| Participant {
-                    position: cell.site,
-                    expected: &cell.before,
-                    replacement: &cell.replacement,
-                })
-                .collect::<Vec<_>>();
-            let remote = bridge::route_witnesses(remote, link.source_guards())
-                .map(|route| (remote, route))?;
+            let cells = far_plan(api, remote, net, fluid, insert, ctx.player.name())?;
             transfer
                 .transfer(
-                    remote.0,
-                    CatalogueView {
-                        player: &ctx.player,
-                        menu: (api.matrix_kind, ctx.inventory),
-                        cursor,
-                    },
+                    remote,
+                    view,
                     LinkedCatalogueBucketCharge {
                         local_guards: &bridge::route_participants(&local),
-                        remote_cells: &bridge::with_route(&cells, &remote.1),
+                        remote_cells: &bridge::with_route(&participants(&cells), &remote_route),
                         fluid: &fluid.id,
                         player: end,
-                        device: player_storage::device(&charge),
+                        device,
                     },
                 )
                 .then_some(())
@@ -219,4 +233,31 @@ fn settle(
     });
     let _ = catalogue::redraw_fluid(api, ctx.world, &ctx.player, ctx.inventory);
     Some(())
+}
+
+fn far_plan(
+    api: Runtime,
+    remote: World<'_>,
+    net: &Network,
+    fluid: &Resource,
+    insert: bool,
+    actor: &str,
+) -> Option<Vec<BucketCell>> {
+    let banks = targets(api, remote, net, insert)?;
+    if banks
+        .digital
+        .iter()
+        .any(|target| target.policy.redstone != storage_policy::Redstone::Ignore)
+    {
+        return None;
+    }
+    let plan = if insert {
+        banks.prepare_processing_return(remote, net, fluid, BUCKET as u32, actor, true)?
+    } else {
+        banks.prepare_amount(remote, fluid, BUCKET as u32, false, Some(actor))?
+    };
+    (u64::from(plan.accepted) == BUCKET
+        && u64::from(plan.retained) == BUCKET
+        && plan.cells.len() + 4 <= MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+        .then_some(plan.cells)
 }
