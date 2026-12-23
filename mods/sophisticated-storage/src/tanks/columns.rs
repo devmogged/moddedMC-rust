@@ -276,6 +276,11 @@ impl Column {
         orb: abi::ExperienceOrbSnapshot,
     ) -> Option<(Change, u64)> {
         let (fluid, stored, capacity) = self.total()?;
+        // Picked-up experience has no component patch. It must not relabel
+        // an occupied column, even when the root shelf is currently empty.
+        if self.components().is_some_and(|patch| !patch.is_empty()) {
+            return None;
+        }
         let root = &self.root().2;
         let available = match orb_capacity(root, fluid, stored, capacity, orb)? {
             OrbCapacity::Void(points) => {
