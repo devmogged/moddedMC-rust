@@ -1,0 +1,69 @@
+# Pay separate measured water placements without turning a native liquid
+# container into loose water, or losing food from a live Campfire.
+seed 46
+area -7 145 -7 7 158 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd setworldspawn 1 150 3
+cmd setblock -1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block -1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:3400L},{id:"minecraft:lava",amount:1000L}]}}
+cmd setblock 1 150 0 refinedstorage:constructor[facing=east]
+cmd setblock 2 150 0 minecraft:spruce_stairs[facing=south,half=top,shape=straight,waterlogged=false]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":24}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+client look_at {"pos":[1.5,150.5,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data block 1 150 0 refinedstorage_constructor.fluid_filters[{id:"minecraft:water"}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+cmd setblock 0 150 0 refinedstorage:creative_controller
+tick 45
+cmd execute if block 2 150 0 minecraft:spruce_stairs[facing=south,half=top,shape=straight,waterlogged=true] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2400L}]
+expect ^Test passed$
+cmd setblock 2 150 0 minecraft:red_candle[candles=3,lit=true,waterlogged=false]
+tick 45
+cmd execute if block 2 150 0 minecraft:red_candle[candles=3,lit=false,waterlogged=true] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1400L}]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:block.candle.extinguish","since_tick":0}
+cmd setblock 0 150 0 minecraft:stone
+cmd setblock 2 149 0 minecraft:hay_block
+cmd setblock 2 150 0 minecraft:campfire[facing=south,lit=true,signal_fire=true,waterlogged=false]
+client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":24}
+client look_at {"pos":[2.5,150.35,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+cmd item replace entity TestClient hotbar.0 with minecraft:beef
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
+cmd execute if data block 2 150 0 Items[{id:"minecraft:beef",count:1}] unless data entity TestClient Inventory[{id:"minecraft:beef"}]
+expect ^Test passed$
+cmd setblock 0 150 0 refinedstorage:creative_controller
+client-step 55 wait_ticks {"ticks":45}
+cmd execute if block 2 150 0 minecraft:campfire[facing=south,lit=false,signal_fire=true,waterlogged=true] if data block 2 150 0 Items[{id:"minecraft:beef",count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
+client assert_sound {"id":"minecraft:entity.generic.extinguish_fire","since_tick":0}
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 2 150 0 minecraft:campfire[facing=south,lit=false,signal_fire=true,waterlogged=true] if data block 2 150 0 Items[{id:"minecraft:beef",count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
