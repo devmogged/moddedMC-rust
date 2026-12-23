@@ -659,6 +659,9 @@ fn insert(
     let base = stack_upgrades::base_limit(storage, inventory.entity_data());
     let limit = stack_limit(base, bytes, info.max_count);
     if crate::compression::has_mode(inventory.entity_data()) {
+        if voiding::installed(inventory) {
+            return crate::compression::insert_processed(world, storage, inventory, bytes);
+        }
         // Quote the real denomination before trying an ordinary gap. Never
         // turn a displayed virtual stack into an extra physical item.
         return crate::compression::quote_offer(world, inventory, base, bytes)

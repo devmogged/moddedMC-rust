@@ -580,8 +580,20 @@ impl Inventory {
     }
 
     pub(crate) fn contains_full(&self, template: &Compound, limit: u32) -> bool {
-        self.any_stack(|stored| {
-            matching_count(stored, template).is_some_and(|count| count >= limit)
+        self.contains_full_in(template, limit, |_| true)
+    }
+
+    pub(crate) fn contains_full_in(
+        &self,
+        template: &Compound,
+        limit: u32,
+        physical: impl Fn(usize) -> bool,
+    ) -> bool {
+        self.slots.iter().enumerate().any(|(index, slot)| {
+            physical(index)
+                && slot.as_ref().is_some_and(|stored| {
+                    matching_count(stored, template).is_some_and(|count| count >= limit)
+                })
         })
     }
 
