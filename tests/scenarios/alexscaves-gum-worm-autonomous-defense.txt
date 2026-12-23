@@ -27,6 +27,7 @@ await 12 \[bot\] teleported to .*117\.8.*112\.5
 cmd item replace entity tester hotbar.0 with minecraft:iron_sword
 bot hotbar 0
 bot look-at 120.5 151.0 112.5
+wait 0.8
 cmd data merge entity @e[tag=paid_worm,limit=1] {NoAI:0b}
 bot attack minecraft:ravager 120.5 150 112.5
 await-cmd 8 true-paid-hit$ && execute if data entity tester Inventory[{id:"minecraft:iron_sword",components:{"minecraft:damage":1}}] unless entity @e[tag=paid_worm,nbt={Health:150f}] run say true-paid-hit

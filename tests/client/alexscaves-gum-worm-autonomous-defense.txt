@@ -1,0 +1,46 @@
+# Forge 2.0.2: actual unmounted Worm defense, never a vanilla Ravager hunt.
+seed 12345
+area 96 149 96 126 159 126
+gamerules deterministic
+properties gamemode=creative
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 96 96 127 127
+tick 30
+cmd execute if loaded 96 149 96 if loaded 126 149 126
+expect ^Test passed$
+cmd fill 96 149 96 126 149 126 minecraft:stone
+cmd fill 96 150 96 126 159 126 minecraft:air
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 108 150 112
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client teleport {"pos":[108.5,150,112.5]}
+client wait_position {"pos":[108.5,150,112.5],"tolerance":0.25}
+cmd gamemode survival TestClient
+cmd summon alexscaves:gum_worm 112.5 150 112.5 {PersistenceRequired:1b,Tags:["unprovoked_worm"]}
+tick 50
+cmd execute if entity @e[type=alexscaves:gum_worm,tag=unprovoked_worm] if data entity TestClient {Health:20f} run say unprovoked-player-unhurt
+expect unprovoked-player-unhurt$
+cmd kill @e[tag=unprovoked_worm]
+cmd summon alexscaves:gum_worm 120.5 150 112.5 {PersistenceRequired:1b,NoAI:1b,Tags:["paid_worm"]}
+client teleport {"pos":[117.8,150,112.5]}
+client wait_position {"pos":[117.8,150,112.5],"tolerance":0.25}
+client entity_bounds {"entity":{"pos":[120.5,150,112.5],"type":"minecraft:ravager"},"expected":{"logical_type":"alexscaves:gum_worm","pickable":true}}
+cmd item replace entity TestClient hotbar.0 with minecraft:iron_sword[minecraft:custom_data={DefenseTool:1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[120.5,151.0,112.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+cmd data merge entity @e[tag=paid_worm,limit=1] {NoAI:0b}
+client-step 8 key_press {"mapping":"key.attack","phase":"tap","ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:iron_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{DefenseTool:1}}}] unless entity @e[tag=paid_worm,nbt={Health:150f}] run say true-paid-hit
+expect true-paid-hit$
+cmd data get entity TestClient Health
+expect following entity data: 11f$
+cmd gamemode creative TestClient
+client assert_sound {"id":"alexscaves:gum_worm_attack","since_tick":0}
+client assert_no_render_errors
+stop
