@@ -468,32 +468,18 @@ fn deposit_slot(
     Some(planned)
 }
 
-/// The pure host planner evaluates a prefix of one-item insertions against
-/// the same cell preimage. A rejected prefix cannot become accepted by
-/// appending more items. Prefer the full offer, then search for the largest
-/// accepted prefix without invoking legacy live simulation or mutation.
+/// Use the exact side's unchanged preimage and preserve every item component.
 fn plan_provider_deposit(
     offer: &[u8],
     mut plan: impl FnMut(&[u8]) -> Option<Vec<u8>>,
 ) -> Option<(u32, Vec<u8>)> {
     let count = u32::try_from(stack_count(offer)?).ok()?;
-    if let Some(replacement) = plan(offer) {
-        return Some((count, replacement));
-    }
-    let mut low = 0;
-    let mut high = count.checked_sub(1)?;
-    let mut best = None;
-    while low < high {
-        let mid = low + (high - low).div_ceil(2);
-        let stack = processing::with_amount(offer, mid)?;
-        if let Some(replacement) = plan(&stack) {
-            low = mid;
-            best = Some((mid, replacement));
-        } else {
-            high = mid - 1;
+    crate::release_admission::DEPOSIT_DELIVERY.plan(count, |n| {
+        if n == count {
+            return plan(offer);
         }
-    }
-    best
+        plan(&processing::with_amount(offer, n)?)
+    })
 }
 
 #[allow(clippy::too_many_arguments)]

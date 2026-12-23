@@ -185,6 +185,11 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 expected = port_hooks.ground_module(chosen)
                 row.update(groups=chosen, items=sum(map(len, chosen.values())),
                            operation="moddedmc:ground_entities.on_item_tick")
+            elif name == "admission":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_hooks.release_admission(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_hooks.offer_module(chosen)
+                row.update(offers=chosen, operation="OfferAdmission.plan (pure provider quote before settlement)")
             elif name == "layouts":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_layouts.select(entry["jar"], policy, expected=entry["sha256"])

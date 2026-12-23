@@ -352,7 +352,7 @@ fn escrow_input(
                 short -= store.quote_take(entry.endpoint, entry.slot, &entry.item, short);
             }
         }
-        if short != 0 || store.quote_put(machine, requested, remaining) != remaining {
+        if short != 0 || !accepts_amount(store, machine, requested, remaining) {
             return 0;
         }
     }
@@ -369,7 +369,7 @@ fn escrow_input(
             continue;
         };
         // The release quotes the machine before debiting the network.
-        if registered_machine && !accepts(store, machine, &escrow) {
+        if registered_machine && !accepts_amount(store, machine, &escrow, escrow.count) {
             continue;
         }
         let mut replacement = policy.clone();
@@ -465,6 +465,14 @@ fn escrow_output(
         }
     }
     0
+}
+
+fn accepts_amount(store: &Live<'_>, target: Endpoint, item: &Stack, count: u32) -> bool {
+    crate::release_admission::PROCESS_SAMPLE
+        .plan(count, |amount| {
+            (store.quote_put(target, item, amount) == amount).then_some(())
+        })
+        .is_some()
 }
 
 fn accepts(store: &Live<'_>, target: Endpoint, item: &Stack) -> bool {

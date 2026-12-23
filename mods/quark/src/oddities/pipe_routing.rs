@@ -25,8 +25,7 @@ fn stack_remainder(stack: &Compound, accepted: i32) -> Option<Option<Compound>> 
     Some(Some(remaining))
 }
 
-/// The host plans only whole-stack inserts. Find the largest accepted prefix
-/// against one immutable target image, retaining every other stack field.
+/// Quote one immutable provider; the transit owner handles the returned remainder.
 fn accepted_prefix(
     stack: &Compound,
     mut plan: impl FnMut(&[u8]) -> Option<Vec<u8>>,
@@ -34,26 +33,13 @@ fn accepted_prefix(
     let Value::Int(total) = stack.get("count")? else {
         return None;
     };
-    if *total <= 0 {
-        return None;
-    }
-    if let Some(image) = plan(&fastnbt::to_bytes(stack).ok()?) {
-        return Some((*total, image));
-    }
-    let (mut low, mut high) = (1, total - 1);
-    let mut best = None;
     let mut offered = stack.clone();
-    while low <= high {
-        let count = low + (high - low) / 2;
-        offered.insert("count".into(), Value::Int(count));
-        if let Some(image) = plan(&fastnbt::to_bytes(&offered).ok()?) {
-            best = Some((count, image));
-            low = count + 1;
-        } else {
-            high = count - 1;
-        }
-    }
-    best
+    let (count, image) =
+        crate::release_admission::PIPE_DELIVERY.plan(u32::try_from(*total).ok()?, |count| {
+            offered.insert("count".into(), Value::Int(i32::try_from(count).ok()?));
+            plan(&fastnbt::to_bytes(&offered).ok()?)
+        })?;
+    Some((i32::try_from(count).ok()?, image))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

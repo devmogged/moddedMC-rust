@@ -1,0 +1,9 @@
+{
+  "offers": {
+    "pipe_delivery": {
+      "owner": "org/violetmoon/quark/addons/oddities/block/be/PipeBlockEntity",
+      "method": "passOut",
+      "form": "routed_remainder"
+    }
+  }
+}

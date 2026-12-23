@@ -4,6 +4,13 @@
     "storagenetwork"
   ],
   "modules": {
+    "admission": {
+      "path": "src/release_admission.rs",
+      "rules": {
+        "admission-rules.json": "a1e0229297e5c1a481dd9236882f342d65ded22ed86b4932979b9f1b54d402a4"
+      },
+      "sha256": "b6a280160bb7b5d9b46a1685a404e09f131106f46a0031b97ccaaca4434567fa"
+    },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
