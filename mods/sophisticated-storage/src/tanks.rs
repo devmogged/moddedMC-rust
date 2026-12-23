@@ -234,7 +234,8 @@ static HANDLERS: fluid_handlers::ResourceTable = fluid_handlers::ResourceTable {
     },
     query_resources,
 };
-static PLAN: fluid_handlers::PlanTable = fluid_handlers::PlanTable::exact::<TankFluidPlan>();
+static PLAN: fluid_handlers::LivePlanTable =
+    fluid_handlers::LivePlanTable::exact::<TankFluidPlan, TankFluidPlan>();
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     services::require_host()?;
@@ -2135,26 +2136,16 @@ fn plan_transfer_to_columns(
     (moved, changes)
 }
 
-struct TankProviderOffer<'a> {
-    position: Pos,
-    expected: &'a EntitySnapshot,
-    fluid: &'a str,
-    components: &'a [u8],
-    amount: u32,
-    insert: bool,
-    simulate: bool,
-}
-
 fn settle_live_tank(
     world: World<'_>,
-    offer: TankProviderOffer<'_>,
+    offer: fluid_handlers::LivePlanRequest<'_>,
     submit: impl FnOnce(
         u32,
         &[multi_entity_cas::Participant<'_>],
         Option<moddedmc_api::block_output::ArchiveEdit<'_>>,
     ) -> bool,
 ) -> Option<()> {
-    let TankProviderOffer {
+    let fluid_handlers::LivePlanRequest {
         position,
         expected,
         fluid,
@@ -2162,6 +2153,7 @@ fn settle_live_tank(
         amount,
         insert,
         simulate,
+        ..
     } = offer;
     if amount == 0 || !valid_fluid(fluid) || packing::is_packed_bytes(&expected.nbt) {
         return None;
@@ -2227,6 +2219,20 @@ fn settle_live_tank(
 }
 
 struct TankFluidPlan;
+
+impl fluid_handlers::LiveExactFluidPlan for TankFluidPlan {
+    fn plan(
+        world: World<'_>,
+        offer: fluid_handlers::LivePlanRequest<'_>,
+        decision: fluid_handlers::LiveFluidDecision<'_>,
+    ) {
+        // TankBlockEntity.getExternalFluidHandler uses the live primary
+        // regardless of the queried face. The SDK validates that face.
+        let _ = settle_live_tank(world, offer, |moved, cells, archive| {
+            decision.submit(moved, cells, archive)
+        });
+    }
+}
 
 impl fluid_handlers::ExactFluidPlan for TankFluidPlan {
     fn exchange(request: fluid_handlers::PlanRequest<'_>) -> Option<(u32, Vec<u8>)> {
