@@ -3470,6 +3470,7 @@ pub struct NativeMinecartsV1 {
         unsafe extern "C" fn(WorldRef, EntityRef, i16, *const OutputArchiveEdit) -> bool,
 }
 
+/// Current fuel ticks and rail contact of an admitted, marked furnace cart.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeFurnaceState {
