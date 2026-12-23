@@ -88,9 +88,6 @@ unsafe extern "C" fn attach_preview(
         if menu.search.is_some() {
             return false;
         }
-        if menu.search.is_some() {
-            return false;
-        }
         let id = menu.sync_id();
         let Some(p) = &mut menu.presentation else {
             return false;

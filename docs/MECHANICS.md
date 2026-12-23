@@ -1479,6 +1479,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   In [the stock Survival search](../tests/client/sophisticated-physical-inventory-search.txt), a real mouse click on the compacted Emerald row pays two marked items from the original slot, keeping the hidden Iron untouched. The Backpack searches a real Storage Upgrade Base's registered namespace and lore, not the carrier item's namespace, and both independent searches survive restart.
 - [ ] Inventory search spans the full logical storage wrapper, including cargo on other pages rather than only the current visible physical page.
 - [ ] Match the released remember-search preference and its player-versus-container scope behavior when opening other inventories.
+- [ ] Show the original compact-to-expanded search field without hiding the storage title, and display the no-results hint when all cargo is filtered out.
 - [x] A placed Backpack with Item Display assigned to an empty remembered slot shows that sample without making it withdrawable.
   An [exact-component emerald](../tests/scenarios/sophisticated-backpack-item-display-template.txt) appears on the empty slot’s placed Backpack before and after a cold restart, with no emerald in the slot or on the ground. Inserting two real marked emeralds then takes priority over the memory sample, and the same two emeralds can be withdrawn.
 - [ ] A worn Backpack renders its selected Item Display sample on the player’s backpack layer.
