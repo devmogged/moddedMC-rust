@@ -10319,6 +10319,12 @@ pub fn dispenser_target_callback(state: BlockStateId) -> Option<abi::DispenseTar
         .dispense_target
 }
 
+pub fn owns_content_item(owner: usize, item: u16) -> bool {
+    RUNTIME
+        .get()
+        .is_some_and(|runtime| runtime.item_owners.get(item) == Some(owner))
+}
+
 pub fn block_owner(block: &Block) -> Option<&'static str> {
     crate::module(runtime_block(block.id)?.owner()).map(|module| module.id)
 }

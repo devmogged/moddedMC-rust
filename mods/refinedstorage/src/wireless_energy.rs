@@ -294,6 +294,15 @@ pub struct Charge {
     pub after: Vec<u8>,
 }
 
+impl Charge {
+    pub(super) fn spent_energy(&self) -> bool {
+        let config = config();
+        decode(&self.before, config)
+            .zip(decode(&self.after, config))
+            .is_some_and(|((_, before, _), (_, after, _))| before > after)
+    }
+}
+
 fn creative(id: &str) -> bool {
     matches!(
         id,

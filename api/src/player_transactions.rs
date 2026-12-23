@@ -1,8 +1,10 @@
 //! Player inventory transactions and item-transfer hooks.
 use crate::{
-    InterfacePrefix, InterfaceUnavailable, Pos, abi,
+    InterfacePrefix, InterfaceUnavailable, Player, Pos, abi,
     content::{EntitySnapshot, World},
     entities::Entity,
+    inventory_menu::MenuKind,
+    multi_entity_cas::Participant,
 };
 
 #[derive(Clone, Copy)]
@@ -69,6 +71,76 @@ impl CrossWorldPlayerPairSlots {
                 &second_edit.raw(),
             )
         }
+    }
+}
+
+/// Exact adoptions for one ordinary managed-control payment across two worlds.
+pub struct LinkedManagedSlotEdit<'a> {
+    pub kind: MenuKind,
+    pub inventory: u64,
+    pub control: u8,
+    pub device: SlotEdit<'a>,
+    pub local: &'a [Participant<'a>],
+    pub remote: &'a [Participant<'a>],
+}
+
+#[derive(Clone, Copy)]
+/// Optional plan settlement for one actual managed-menu control.
+pub struct LinkedManagedSlotEdits(&'static abi::LinkedManagedSlotEditV1);
+
+pub fn require_linked_managed_slot_edit() -> Result<LinkedManagedSlotEdits, InterfaceUnavailable> {
+    // SAFETY: this is the published table for this named version.
+    unsafe { crate::require_interface(abi::LINKED_MANAGED_SLOT_EDIT, 1) }
+        .map(LinkedManagedSlotEdits)
+}
+
+impl LinkedManagedSlotEdits {
+    /// Opt in a few read-only ordinary controls on the actor's current view.
+    pub fn allow(
+        self,
+        player: &Player<'_>,
+        kind: MenuKind,
+        inventory: u64,
+        controls: &[u8],
+    ) -> bool {
+        let Some(mask) = controls
+            .iter()
+            .try_fold(0u64, |mask, &slot| (slot < 54).then(|| mask | (1 << slot)))
+        else {
+            return false;
+        };
+        // SAFETY: the borrowed actor and menu IDs live for the synchronous call.
+        mask != 0 && unsafe { (self.0.allow)(player.raw, kind.0, inventory, mask) }
+    }
+
+    /// Commit one exact physical device edit and one changed owned cell only
+    /// inside the same real empty-cursor left Pickup, with both routes fenced.
+    pub fn compare(
+        self,
+        player: &Player<'_>,
+        local: World<'_>,
+        remote: World<'_>,
+        payment: LinkedManagedSlotEdit<'_>,
+    ) -> bool {
+        let (Ok(guards), Ok(cells)) = (
+            <&[_; 2]>::try_from(payment.local),
+            <&[_; 3]>::try_from(payment.remote),
+        ) else {
+            return false;
+        };
+        let guards = guards.each_ref().map(Participant::raw);
+        let cells = cells.each_ref().map(Participant::raw);
+        let raw = abi::LinkedManagedSlotEdit {
+            kind: payment.kind.0,
+            inventory: payment.inventory,
+            control: payment.control,
+            reserved: [0; 7],
+            device: payment.device.raw(),
+            local: guards.as_ptr(),
+            remote: cells.as_ptr(),
+        };
+        // SAFETY: player, loaded worlds and all pre/postimages are borrowed for this call.
+        unsafe { (self.0.compare)(player.raw, local.raw(), remote.raw(), &raw) }
     }
 }
 

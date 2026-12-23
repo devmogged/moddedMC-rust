@@ -2,14 +2,17 @@
 //! tasks with their progress, the current task's items, Cancel and Cancel all.
 
 use super::{
-    MENU_SLOTS, OPERATIONS, Role, Runtime, SESSION_TTL, SESSIONS, Stack, autocrafters,
-    autocrafting, current_block, decorated, graph, indicator, task,
+    MENU_SLOTS, OPERATIONS, Role, Runtime, SESSION_TTL, SESSIONS, Session, Stack, autocrafters,
+    autocrafting, bridge, current_block, decorated, graph, indicator, network, task,
 };
 use moddedmc_api::{
     Player, Pos,
     content::World,
-    inventory_menu::{Access, Control},
-    player_transactions::{BlockEntityEdit, SlotEdit},
+    inventory_menu::{Access, Action, Control, MenuKind},
+    multi_entity_cas::Participant,
+    player_transactions::{
+        BlockEntityEdit, LinkedManagedSlotEdit, SlotEdit, require_linked_managed_slot_edit,
+    },
 };
 use std::{
     collections::HashMap,
@@ -45,25 +48,79 @@ static CURRENT: LazyLock<Mutex<HashMap<String, Selection>>> =
 /// A task the menu listed: the Autocrafter running it and its id.
 pub type Listed = (Pos, u64);
 
-/// `AutocraftingNetworkComponentImpl.getStatuses`: every provider's tasks in order.
-fn tasks(
+type TaskRows = Vec<(Pos, task::Task<autocrafting::Resource>)>;
+type Route = (Pos, Option<bridge::WiredGrid>);
+
+fn adjacent(a: Pos, b: Pos) -> bool {
+    (0..6).any(|side| network::neighbor(a, side) == Some(b))
+}
+
+/// The first charged Receiver monitor is a direct ordinary antenna on one
+/// live root, with one owned Autocrafter directly beside that Controller.
+pub(super) fn with_receiver<R>(
     api: Runtime,
-    world: World<'_>,
-    site: Pos,
-) -> Vec<(Pos, task::Task<autocrafting::Resource>)> {
-    let Ok(net) = graph(api, world, site) else {
-        return Vec::new();
-    };
-    autocrafters(&net)
+    local: World<'_>,
+    antenna: Pos,
+    link: bridge::WiredGrid,
+    visit: impl FnOnce(World<'_>, &network::Network, Pos) -> Option<R>,
+) -> Option<R> {
+    if link.secured() || !adjacent(antenna, link.receiver_guard()) {
+        return None;
+    }
+    bridge::with_receiver_device(
+        api,
+        local,
+        antenna,
+        Role::Wireless,
+        Some(link),
+        |source, net, _| {
+            let [sender, controller] = link.source_guards();
+            let providers = autocrafters(net);
+            let [provider] = providers.as_slice() else {
+                return None;
+            };
+            // Inspect the unbudgeted root too: a shut-off Manager is not permission
+            // to borrow an unguarded charged route, and no second paid card joins it.
+            let raw = super::raw_graph(api, source, controller).ok()?;
+            if !adjacent(sender, controller)
+                || !adjacent(*provider, controller)
+                || raw.nodes.iter().any(|(at, node)| {
+                    node.role == Role::SecurityManager
+                        || (node.role == Role::NetworkTransmitter && *at != sender)
+                })
+            {
+                return None;
+            }
+            visit(source, net, *provider)
+        },
+    )
+}
+
+fn load_tasks(world: World<'_>, providers: impl IntoIterator<Item = Pos>) -> TaskRows {
+    providers
         .into_iter()
         .filter_map(|provider| Some((provider, autocrafting::load(world, provider)?)))
         .flat_map(|(provider, state)| state.tasks.into_iter().map(move |task| (provider, task)))
         .collect()
 }
 
+/// Released Monitor and Wireless Monitor both list the connected network's
+/// running task statuses; a Receiver view reads the actual remote owner.
+fn tasks(api: Runtime, world: World<'_>, (site, link): Route) -> TaskRows {
+    if let Some(link) = link {
+        return with_receiver(api, world, site, link, |source, _, provider| {
+            Some(load_tasks(source, [provider]))
+        })
+        .unwrap_or_default();
+    }
+    graph(api, world, site)
+        .map(|net| load_tasks(world, autocrafters(&net)))
+        .unwrap_or_default()
+}
+
 /// The network's tasks now, for Cancel all.
-pub fn listed(api: Runtime, world: World<'_>, site: Pos) -> Vec<Listed> {
-    tasks(api, world, site)
+pub fn listed(api: Runtime, world: World<'_>, route: Route) -> Vec<Listed> {
+    tasks(api, world, route)
         .iter()
         .map(|(provider, task)| (*provider, task.id))
         .collect()
@@ -166,14 +223,14 @@ fn button(id: &str, name: &str) -> Option<Vec<u8>> {
 pub fn build(
     api: Runtime,
     world: World<'_>,
-    site: Pos,
+    route: Route,
     active_player: Option<&str>,
     page: &mut usize,
     slots: &mut [Option<Vec<u8>>],
     controls: &mut Vec<Control>,
 ) -> (String, Vec<Listed>, Option<Listed>) {
     let tasks = if active_player.is_some() {
-        tasks(api, world, site)
+        tasks(api, world, route)
     } else {
         Vec::new()
     };
@@ -398,25 +455,25 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
             api.entities.players(world).into_iter().any(|id| {
                 api.entities
                     .with_entity(world, id, |entity| {
-                        entity
-                            .as_player()
-                            .is_some_and(|player| player.name() == session.owner)
-                            && crate::wireless_energy::charge(
-                                entity,
-                                remote,
-                                item,
-                                dimension,
-                                session.site,
-                                crate::energy::required(),
-                                None,
-                            )
-                            .is_some()
+                        entity.as_player().is_some_and(|player| {
+                            player.name() == session.owner
+                                && session.monitor_route_matches(api, world, &player)
+                        }) && crate::wireless_energy::charge(
+                            entity,
+                            remote,
+                            item,
+                            dimension,
+                            session.site,
+                            crate::energy::required(),
+                            None,
+                        )
+                        .is_some()
                     })
                     .unwrap_or(false)
             })
         });
         let tasks = if active {
-            tasks(api, world, session.site)
+            tasks(api, world, (session.site, session.wired_grid))
         } else {
             Vec::new()
         };
@@ -454,6 +511,123 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
     }
 }
 
+/// Update only live tasks from the same exact Autocrafter image. Their owned
+/// ingredient return remains on the ordinary task tick, not a separate credit
+/// minted by the Monitor. Repeated presses against a canceled task are no-ops.
+fn cancel_plan(
+    world: World<'_>,
+    provider: Pos,
+    selected: impl Fn(u64) -> bool,
+) -> Option<(moddedmc_api::content::EntitySnapshot, Vec<u8>)> {
+    let (before, after, ()) = autocrafting::prepare_update(world, provider, |state| {
+        let mut changed = false;
+        for task in &mut state.tasks {
+            if !task.cancelled && selected(task.id) {
+                task.cancel();
+                changed = true;
+            }
+        }
+        changed.then_some(())
+    })?;
+    Some((before, after))
+}
+
+pub(super) fn receiver_cancel_supported() -> bool {
+    require_linked_managed_slot_edit().is_ok()
+}
+
+pub(super) fn allow_receiver_cancel(player: &Player<'_>, kind: MenuKind, inventory: u64) -> bool {
+    require_linked_managed_slot_edit().is_ok_and(|table| {
+        table.allow(
+            player,
+            kind,
+            inventory,
+            &[CANCEL_SLOT as u8, CANCEL_ALL_SLOT as u8],
+        )
+    })
+}
+
+pub(super) fn pay_receiver_cancel(api: Runtime, ctx: &Action<'_>, session: &Session) -> bool {
+    let Ok(table) = require_linked_managed_slot_edit() else {
+        return false;
+    };
+    let control = match ctx.tag {
+        CANCEL => CANCEL_SLOT as u8,
+        CANCEL_ALL => CANCEL_ALL_SLOT as u8,
+        _ => return false,
+    };
+    plan_receiver_cancel(api, ctx, session, |remote, local, far, device| {
+        table.compare(
+            &ctx.player,
+            ctx.world,
+            remote,
+            LinkedManagedSlotEdit {
+                kind: api.matrix_kind,
+                inventory: ctx.inventory,
+                control,
+                device,
+                local: &local,
+                remote: &far,
+            },
+        )
+    }) == Some(true)
+}
+
+/// Build the charged, unprotected Receiver decision. Neither the task nor
+/// the physical hand edit can be published on its own.
+pub(super) fn plan_receiver_cancel<R>(
+    api: Runtime,
+    ctx: &Action<'_>,
+    session: &Session,
+    submit: impl FnOnce(World<'_>, [Participant<'_>; 2], [Participant<'_>; 3], SlotEdit<'_>) -> R,
+) -> Option<R> {
+    use crate::wireless_energy::Cost;
+    if ctx.quick_move || ctx.hotbar().is_some() {
+        return None;
+    }
+    let link = session.wired_grid?;
+    let (cost, selected) = match ctx.tag {
+        CANCEL => (Cost::Cancel, Some(session.monitor_selected?)),
+        CANCEL_ALL => (Cost::CancelAll, None),
+        _ => return None,
+    };
+    let charge = session
+        .opened
+        .charge(&ctx.player, &session.dimension, session.site, cost)?;
+    if !charge.spent_energy() {
+        return None;
+    }
+    with_receiver(api, ctx.world, session.site, link, |source, _, provider| {
+        if selected.is_some_and(|(original, _)| original != provider) {
+            return None;
+        }
+        let local = bridge::route_witnesses(ctx.world, [session.site, link.receiver_guard()])?;
+        let remote = bridge::route_witnesses(source, link.source_guards())?;
+        let (before, after) = cancel_plan(source, provider, |id| {
+            selected.is_none_or(|(_, target)| id == target)
+        })?;
+        let [sender, controller] = bridge::route_participants(&remote);
+        Some(submit(
+            source,
+            bridge::route_participants(&local),
+            [
+                sender,
+                controller,
+                Participant {
+                    position: provider,
+                    expected: &before,
+                    replacement: &after,
+                },
+            ],
+            SlotEdit {
+                slot: charge.slot,
+                expected: &charge.before,
+                replacement: &charge.after,
+            },
+        ))
+    })
+}
+
 /// `cancel(TaskId)`, or every listed task for Cancel all. Returns whether any changed.
 pub fn cancel(
     api: Runtime,
@@ -466,17 +640,8 @@ pub fn cancel(
     providers.dedup();
     let mut changed = false;
     for provider in providers {
-        let Some((snapshot, replacement, ())) =
-            autocrafting::prepare_update(world, provider, |state| {
-                let mut any = false;
-                for task in &mut state.tasks {
-                    if targets.contains(&(provider, task.id)) {
-                        task.cancel();
-                        any = true;
-                    }
-                }
-                any.then_some(())
-            })
+        let Some((snapshot, replacement)) =
+            cancel_plan(world, provider, |id| targets.contains(&(provider, id)))
         else {
             continue;
         };

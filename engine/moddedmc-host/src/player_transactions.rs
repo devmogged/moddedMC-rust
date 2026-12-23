@@ -35,6 +35,7 @@ use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
 pub mod custody;
+pub mod linked_managed_slots;
 pub mod managed_mob;
 pub mod menu_cells;
 pub mod mob_replacement;
