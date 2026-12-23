@@ -3475,6 +3475,23 @@ pub struct NativeMinecartsV1 {
         unsafe extern "C" fn(WorldRef, EntityRef, u64, *mut NativeCoupledCart) -> bool,
     /// Apply a small linked-cart correction through native collision handling.
     pub move_coupled_cart: unsafe extern "C" fn(WorldRef, EntityRef, u64, Vec3) -> bool,
+    /// Settle one structure only while both real marked carts are admitted.
+    pub settle_mounted_pair: unsafe extern "C" fn(
+        WorldRef,
+        *const NativeCartPair,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+#[repr(C)]
+pub struct NativeCartPair {
+    pub anchor_cart: EntityRef,
+    pub peer: EntityRef,
+    pub anchor: Pos,
+    pub peer_cell: Pos,
+    pub action: u8,
 }
 
 /// Native rail tangent, movement budget, and furnace propulsion for a real cart.
@@ -3534,6 +3551,8 @@ pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> b
 pub const NATIVE_CART_CAPTURE: u8 = 0;
 /// Replace clear loaded cells as the native cart archive releases ownership.
 pub const NATIVE_CART_PLACE: u8 = 1;
+/// Release an existing mounted load in-place on its archive owner's tick.
+pub const NATIVE_CART_UNHOOK: u8 = 2;
 
 /// Read-only witness valid for queuing work on an ordinary later world tick.
 #[repr(C)]

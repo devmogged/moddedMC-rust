@@ -30,6 +30,7 @@ use crate::{
     },
 };
 
+mod paired;
 pub(crate) mod portable;
 
 type CartId = [u8; 16];
@@ -57,6 +58,7 @@ struct Pending {
     seen: HashSet<(Pos, CartId)>,
     ordered: Vec<Passage>,
     settled: HashSet<CartId>,
+    structural_release: HashSet<CartId>,
     refresh: bool,
 }
 
@@ -81,6 +83,46 @@ fn with_pending(world: usize, update: impl FnOnce(&mut Pending)) {
 
 fn note(passage: Passage) {
     with_pending(passage.world, |pending| pending.push(passage));
+}
+
+pub(crate) fn request_structural_release(world: World<'_>, clicked: CartId) -> bool {
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    let Some((_, archive)) = read(world) else {
+        return false;
+    };
+    let Some(load) = archive
+        .loads
+        .iter()
+        .find(|load| load.dimension == dimension && load.mate.is_some() && load.owns(clicked))
+    else {
+        return false;
+    };
+    with_pending(world.id(), |pending| {
+        pending.structural_release.insert(load.cart);
+    });
+    true
+}
+
+pub(crate) fn structural_connections(world: World<'_>) -> Vec<(CartId, CartId, i32)> {
+    let Some(dimension) = world.dimension_id() else {
+        return Vec::new();
+    };
+    let Some((_, archive)) = read(world) else {
+        return Vec::new();
+    };
+    archive
+        .loads
+        .into_iter()
+        .filter_map(|load| {
+            if load.dimension != dimension {
+                return None;
+            }
+            let mate = load.mate?;
+            Some((load.cart, mate.id, mate.length() as i32))
+        })
+        .collect()
 }
 
 fn passages(world: World<'_>) -> Pending {
@@ -130,7 +172,15 @@ struct Load {
     placed_heading: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     capture: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mate: Option<paired::Mate>,
     blocks: Blocks,
+}
+
+impl Load {
+    fn owns(&self, cart: CartId) -> bool {
+        self.cart == cart || self.mate.as_ref().is_some_and(|mate| mate.id == cart)
+    }
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -193,7 +243,7 @@ fn reserve(
 ) -> Option<(Vec<u8>, MountedArchive)> {
     let &(save, _, key) = SAVE.get()?;
     let (before, mut archive) = read(world)?;
-    if archive.loads.iter().any(|load| load.cart == id) {
+    if archive.loads.iter().any(|load| load.owns(id)) {
         return None;
     }
     let marker = Marker::new(id, dim);
@@ -294,6 +344,7 @@ struct Ride {
     displays: ContraptionDisplays,
     furnace_empty: bool,
     position: Option<[f64; 3]>,
+    pair_angle: Option<f32>,
     orientation: Option<Orientation>,
     contacts: Option<crate::mounted_contacts::Actors>,
     width: f64,
@@ -318,6 +369,7 @@ impl Ride {
             displays: ContraptionDisplays::default(),
             furnace_empty: false,
             position: None,
+            pair_angle: None,
         }
     }
 }
@@ -468,7 +520,13 @@ impl Ride {
         }
         None
     }
-    fn render(&mut self, world: World<'_>, cart: Entity<'_>, point: [f64; 3]) {
+    fn render(
+        &mut self,
+        world: World<'_>,
+        cart: Entity<'_>,
+        point: [f64; 3],
+        pair_angle: Option<f32>,
+    ) {
         let initial = if let Some(known) = self.orientation {
             known
         } else {
@@ -495,14 +553,16 @@ impl Ride {
             mode != Mode::Locked && orientation.unfinished_turn()
         };
         let anchor = above(cart_cell(point));
-        let angle = orientation.display_angle(self.load.from_heading);
+        let pair_angle = pair_angle.or(self.pair_angle);
+        let angle = pair_angle.unwrap_or_else(|| orientation.display_angle(self.load.from_heading));
+        let pair_turned = self.pair_angle != pair_angle;
         let offset = translate(anchor, point);
         let actor_changed = self.tick_contacts(
             world,
             anchor,
             angle,
             offset,
-            self.position != Some(point) || orientation != initial,
+            self.position != Some(point) || orientation != initial || pair_turned,
             turning && mode == Mode::PauseActors,
         );
         if (orientation != initial || actor_changed)
@@ -512,11 +572,12 @@ impl Ride {
         {
             return;
         }
-        if self.position == Some(point) && self.orientation == Some(orientation) {
+        if self.position == Some(point) && self.orientation == Some(orientation) && !pair_turned {
             return;
         }
         self.position = Some(point);
         self.orientation = Some(orientation);
+        self.pair_angle = pair_angle;
         self.displays.show(
             world,
             &self.load.blocks,
@@ -567,6 +628,7 @@ impl Ride {
 pub(crate) struct MountedCarts {
     loaded: bool,
     rides: HashMap<CartId, Ride>,
+    followers: HashMap<CartId, CartId>,
     next_action: HashMap<Pos, u64>,
 }
 
@@ -613,19 +675,23 @@ struct Mount {
 
 struct Landing {
     rail: Pos,
+    body_rail: Option<Pos>,
     /// A regular exit aligns the load to its shell; a forced stop preserves it.
     heading: Option<u8>,
+    pair_angle: Option<f32>,
+    unhook: bool,
 }
 
 fn settle_load(
     world: World<'_>,
-    cart: Entity<'_>,
+    carts: (Entity<'_>, Option<Entity<'_>>),
     checks: &BlockMovementChecks,
     before: &[u8],
     mut archive: MountedArchive,
     index: usize,
     landing: Landing,
 ) -> bool {
+    let (cart, peer) = carts;
     let load = archive.loads.swap_remove(index);
     if world.dimension_id() != Some(load.dimension.as_str()) {
         return false;
@@ -635,7 +701,9 @@ fn settle_load(
     };
     // The regular exit aligns to its own shell. A real destructive landing
     // instead rounds the ride's actual carried orientation, including on a bend.
-    let angle = if let Some(heading) = landing.heading {
+    let angle = if let Some(angle) = landing.pair_angle {
+        angle
+    } else if let Some(heading) = landing.heading {
         (f32::from(heading) - f32::from(load.from_heading)) * 90.0
     } else if let Some((orientation, _)) = load.pose(cart) {
         orientation.display_angle(load.from_heading)
@@ -644,7 +712,7 @@ fn settle_load(
     };
     let transform = StructureTransform {
         incline: None,
-        anchor: above(landing.rail),
+        anchor: above(landing.body_rail.unwrap_or(landing.rail)),
         axis: 1,
         angle,
     };
@@ -655,18 +723,37 @@ fn settle_load(
         return false;
     };
     let edits: Vec<_> = plan.iter().map(NativeCellEdit::edit).collect();
-    rails.settle_mounted_cells(
-        world,
-        cart,
-        landing.rail,
-        abi::NATIVE_CART_PLACE,
-        &edits,
-        ArchiveEdit {
-            key,
-            expected: Some(before),
-            replacement: &after,
-        },
-    )
+    let edit = ArchiveEdit {
+        key,
+        expected: Some(before),
+        replacement: &after,
+    };
+    if let Some(other) = peer {
+        let Some(peer_cell) = body_position(other).map(cart_cell) else {
+            return false;
+        };
+        rails.settle_mounted_pair(
+            world,
+            [cart, other],
+            [landing.rail, peer_cell],
+            if landing.unhook {
+                abi::NATIVE_CART_UNHOOK
+            } else {
+                abi::NATIVE_CART_PLACE
+            },
+            &edits,
+            edit,
+        )
+    } else {
+        rails.settle_mounted_cells(
+            world,
+            cart,
+            landing.rail,
+            abi::NATIVE_CART_PLACE,
+            &edits,
+            edit,
+        )
+    }
 }
 
 fn cart_cell(position: [f64; 3]) -> Pos {
@@ -694,7 +781,7 @@ fn before_destroy(world: World<'_>, cart: Entity<'_>) -> bool {
     let Some((Some(before), archive)) = read(world) else {
         return false;
     };
-    let Some(index) = archive.loads.iter().position(|load| load.cart == id) else {
+    let Some(index) = archive.loads.iter().position(|load| load.owns(id)) else {
         // A canceled reservation or a successfully settled body owns no cargo.
         cancel_reservation(cart, id, Some(&before), archive);
         return true;
@@ -705,23 +792,71 @@ fn before_destroy(world: World<'_>, cart: Entity<'_>) -> bool {
     let Some(states) = crate::states() else {
         return false;
     };
-    let landing = Landing {
+    let load = &archive.loads[index];
+    let keeper = load.cart;
+    let mut landing = Landing {
         rail: cart_cell(point),
+        body_rail: None,
         heading: None,
+        pair_angle: None,
+        unhook: false,
     };
-    if !settle_load(
-        world,
-        cart,
-        &states.contraption_blocks,
-        &before,
-        archive,
-        index,
-        landing,
-    ) {
+    let settled = if let Some(mate) = load.mate.clone() {
+        let (peer_id, primary) = if id == keeper {
+            (mate.id, true)
+        } else {
+            (keeper, false)
+        };
+        entities::require()
+            .ok()
+            .and_then(|entities| {
+                entities.with_entity_uuid(world, peer_id, |actual, peer| {
+                    if actual.id() != world.id() {
+                        return false;
+                    }
+                    let Some(other) = body_position(peer) else {
+                        return false;
+                    };
+                    let (front, rear) = if primary {
+                        (point, other)
+                    } else {
+                        (other, point)
+                    };
+                    landing.pair_angle = Some(mate.angle(front, rear));
+                    landing.body_rail = Some(cart_cell(front));
+                    if !settle_load(
+                        world,
+                        (cart, Some(peer)),
+                        &states.contraption_blocks,
+                        &before,
+                        archive,
+                        index,
+                        landing,
+                    ) {
+                        return false;
+                    }
+                    peer.set_data(MARKER, &[]);
+                    peer.set_data(POSE, &[]);
+                    true
+                })
+            })
+            .unwrap_or(false)
+    } else {
+        settle_load(
+            world,
+            (cart, None),
+            &states.contraption_blocks,
+            &before,
+            archive,
+            index,
+            landing,
+        )
+    };
+    if !settled {
         return false;
     }
     with_pending(world.id(), |pending| {
-        pending.settled.insert(id);
+        pending.settled.insert(keeper);
     });
     true
 }
@@ -772,11 +907,15 @@ impl MountedCarts {
             ride.clear(world);
             false
         });
+        self.followers.clear();
         for load in archive
             .loads
             .into_iter()
             .filter(|l| l.dimension == dimension)
         {
+            if let Some(mate) = &load.mate {
+                self.followers.insert(mate.id, load.cart);
+            }
             self.rides
                 .entry(load.cart)
                 .or_insert_with(|| Ride::new(load));
@@ -801,7 +940,9 @@ impl MountedCarts {
         let Some(dimension) = world.dimension_id() else {
             return;
         };
-        let Some(body) = checks.scan(world, passage.pos, 1, kinetics) else {
+        let Some(body) = checks.scan_excluding(world, passage.pos, 1, kinetics, |pos| {
+            paired::aligned_shell(world, passage, pos).is_some()
+        }) else {
             return;
         };
         let Some(anchor) = body.anchor() else { return };
@@ -814,6 +955,12 @@ impl MountedCarts {
         let Some(capture_tick) = world.game_time() else {
             return;
         };
+        let mate = paired::capture(world, cart, passage, &body.blocks, anchor);
+        if mate.as_ref().is_some_and(|mate| {
+            !crate::cart_couplings::can_mount_pair(world, passage.cart, mate.id, mate.length())
+        }) {
+            return;
+        }
         let load = Load {
             cart: passage.cart,
             dimension: dimension.to_owned(),
@@ -822,6 +969,7 @@ impl MountedCarts {
             mode,
             placed_heading: None,
             capture: Some(capture_tick),
+            mate,
             blocks: body.blocks,
         };
         if !fastnbt::to_bytes(&load).is_ok_and(|bytes| bytes.len() <= MAX_ASSEMBLY_DATA_BYTES) {
@@ -833,24 +981,68 @@ impl MountedCarts {
         let Some((before, mut archive)) = reserve(world, cart, passage.cart, dimension) else {
             return;
         };
+        if load.mate.as_ref().is_some_and(|mate| {
+            !rails.supports_mounted_pairs()
+                || archive.loads.iter().any(|loaded| loaded.owns(mate.id))
+                || archive
+                    .reserved
+                    .iter()
+                    .any(|reservation| reservation.cart == mate.id)
+        }) {
+            cancel_reservation(cart, passage.cart, Some(&before), archive);
+            return;
+        }
         archive
             .reserved
             .retain(|pending| pending.cart != passage.cart);
         archive.loads.push(load.clone());
         let edits: Vec<_> = plan.iter().map(NativeCellEdit::edit).collect();
         if !fastnbt::to_bytes(&archive).is_ok_and(|after| {
-            rails.settle_mounted_cells(
-                world,
-                cart,
-                passage.pos,
-                abi::NATIVE_CART_CAPTURE,
-                &edits,
-                ArchiveEdit {
-                    key,
-                    expected: Some(&before),
-                    replacement: &after,
-                },
-            )
+            let edit = ArchiveEdit {
+                key,
+                expected: Some(&before),
+                replacement: &after,
+            };
+            let Some(mate) = &load.mate else {
+                return rails.settle_mounted_cells(
+                    world,
+                    cart,
+                    passage.pos,
+                    abi::NATIVE_CART_CAPTURE,
+                    &edits,
+                    edit,
+                );
+            };
+            mate.with_cart(world, |other, peer_point| {
+                let marker = Marker::new(mate.id, dimension);
+                if let Some(saved) = other.data(MARKER) {
+                    // The preimage above has no load or reservation for this peer.
+                    // A matching tag alone can be left by an uncommitted capture.
+                    if !marker.matches(&saved) {
+                        return false;
+                    }
+                } else {
+                    let Ok(mark) = fastnbt::to_bytes(&marker) else {
+                        return false;
+                    };
+                    if !other.set_data(MARKER, &mark) {
+                        return false;
+                    }
+                }
+                if rails.settle_mounted_pair(
+                    world,
+                    [cart, other],
+                    [passage.pos, cart_cell(peer_point)],
+                    abi::NATIVE_CART_CAPTURE,
+                    &edits,
+                    edit,
+                ) {
+                    return true;
+                }
+                other.set_data(MARKER, &[]);
+                false
+            })
+            .unwrap_or(false)
         }) {
             // The source still owns all cells. A failed cleanup only keeps a
             // reusable empty reservation for this exact native carrier.
@@ -858,6 +1050,9 @@ impl MountedCarts {
                 cancel_reservation(cart, passage.cart, image.as_deref(), rejected);
             }
             return;
+        }
+        if let Some(mate) = &load.mate {
+            self.followers.insert(mate.id, load.cart);
         }
         self.rides.insert(passage.cart, Ride::new(load));
     }
@@ -883,11 +1078,25 @@ impl MountedCarts {
         else {
             return;
         };
+        if archive.loads[index].mate.is_some() {
+            return;
+        }
         let landing = Landing {
             rail: passage.pos,
+            body_rail: None,
             heading: Some(heading),
+            pair_angle: None,
+            unhook: false,
         };
-        if settle_load(world, cart, checks, &before, archive, index, landing) {
+        if settle_load(
+            world,
+            (cart, None),
+            checks,
+            &before,
+            archive,
+            index,
+            landing,
+        ) {
             // The archive has no live load after a settled debit; a leftover
             // marker (if clearing it is refused) cannot resurrect that owner.
             cart.set_data(MARKER, &[]);
@@ -898,7 +1107,96 @@ impl MountedCarts {
 
     fn clear_ride(&mut self, world: World<'_>, cart: CartId) {
         if let Some(mut ride) = self.rides.remove(&cart) {
+            if let Some(mate) = &ride.load.mate {
+                self.followers.remove(&mate.id);
+            }
             ride.clear(world);
+        }
+    }
+
+    fn land_pairs(
+        &mut self,
+        world: World<'_>,
+        checks: &BlockMovementChecks,
+        requested: &HashSet<CartId>,
+    ) {
+        if self.followers.is_empty() {
+            return;
+        }
+        let Ok(entities) = entities::require() else {
+            return;
+        };
+        let mut retired = Vec::new();
+        for id in self.followers.values() {
+            let Some(ride) = self.rides.get(id) else {
+                continue;
+            };
+            let Some(mate) = ride.load.mate.as_ref() else {
+                continue;
+            };
+            let wrench = requested.contains(id);
+            let success = entities
+                .with_entity_uuid(world, *id, |current, cart| {
+                    if current.id() != world.id() {
+                        return false;
+                    }
+                    let Some(primary) = body_position(cart) else {
+                        return false;
+                    };
+                    let primary_cell = cart_cell(primary);
+                    mate.with_cart(world, |other, secondary| {
+                        let angle = mate.angle(primary, secondary);
+                        if !wrench
+                            && !paired::matching_exit(
+                                world,
+                                mate,
+                                primary_cell,
+                                cart_cell(secondary),
+                                angle,
+                            )
+                        {
+                            return false;
+                        }
+                        let Some((Some(before), archive)) = read(world) else {
+                            return false;
+                        };
+                        let Some(index) = archive.loads.iter().position(|load| {
+                            load.cart == *id
+                                && load.mate.as_ref().is_some_and(|part| part.id == mate.id)
+                        }) else {
+                            return false;
+                        };
+                        if !settle_load(
+                            world,
+                            (cart, Some(other)),
+                            checks,
+                            &before,
+                            archive,
+                            index,
+                            Landing {
+                                rail: primary_cell,
+                                body_rail: None,
+                                heading: None,
+                                pair_angle: Some(angle),
+                                unhook: wrench,
+                            },
+                        ) {
+                            return false;
+                        }
+                        cart.set_data(MARKER, &[]);
+                        cart.set_data(POSE, &[]);
+                        other.set_data(MARKER, &[]);
+                        true
+                    })
+                    .unwrap_or(false)
+                })
+                .unwrap_or(false);
+            if success {
+                retired.push(*id);
+            }
+        }
+        for id in retired {
+            self.clear_ride(world, id);
         }
     }
 
@@ -959,8 +1257,9 @@ impl MountedCarts {
                 let Ok(mobs) = mobs::require() else { return };
                 // Vanilla minecarts carry direct passengers without declaring
                 // the named seat map used by modded vehicles.
-                let occupied =
-                    self.rides.contains_key(&passage.cart) || !mobs.passengers(cart).is_empty();
+                let occupied = self.rides.contains_key(&passage.cart)
+                    || self.followers.contains_key(&passage.cart)
+                    || !mobs.passengers(cart).is_empty();
                 let action = rail.action(occupied);
                 match action {
                     CartAction::Mount | CartAction::MountAccelerate | CartAction::MountDirected
@@ -993,19 +1292,31 @@ impl MountedCarts {
             });
         }
 
+        self.land_pairs(world, checks, &notices.structural_release);
         for (uuid, ride) in &mut self.rides {
             let seen = entities
                 .with_entity_uuid(world, *uuid, |actual_world, cart| {
                     if actual_world.id() != world.id() {
                         return false;
                     }
-                    let Some(point) = body_position(cart) else {
+                    let Some(mut point) = body_position(cart) else {
                         return false;
                     };
+                    let pair_angle = ride.load.mate.as_ref().and_then(|mate| {
+                        mate.with_cart(world, |other, _| {
+                            crate::cart_couplings::tick_structure(
+                                world,
+                                [cart, other],
+                                mate.length(),
+                            );
+                            point = body_position(cart).unwrap_or(point);
+                            mate.angle(point, body_position(other).unwrap_or(point))
+                        })
+                    });
                     if cart.registry_id() == "minecraft:furnace_minecart" {
                         ride.power_furnace(world, cart);
                     }
-                    ride.render(world, cart, point);
+                    ride.render(world, cart, point, pair_angle);
                     true
                 })
                 .unwrap_or(false);
@@ -1068,6 +1379,7 @@ mod tests {
                 mode: Mode::Locked,
                 placed_heading: None,
                 capture: Some(410),
+                mate: None,
                 blocks: Blocks::default(),
             }],
             ..MountedArchive::default()

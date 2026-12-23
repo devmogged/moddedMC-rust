@@ -539,7 +539,7 @@ fn decode_cargo(
                     } else {
                         BlockStateId::AIR
                     } => {}
-        abi::NATIVE_CART_PLACE
+        abi::NATIVE_CART_PLACE | abi::NATIVE_CART_UNHOOK
             if before.to_state().is_air()
                 && edit.incarnation == 0
                 && edit.expected.len == 0
@@ -552,12 +552,13 @@ fn decode_cargo(
 fn settle_owned(
     raw: WorldRef,
     world: &World,
-    cart: &AbstractMinecart,
+    participants: (&AbstractMinecart, Option<(&AbstractMinecart, Pos)>),
     anchor: Pos,
     action: u8,
     cells: &[abi::OutputCellEdit],
     archive: &abi::OutputArchiveEdit,
 ) -> Option<()> {
+    let (cart, peer) = participants;
     let owners = OWNERS.snapshot()?;
     let owner = owners.iter().find(|owner| owner.archive == archive.key)?;
     let gate = world.try_entity_checkpoint()?;
@@ -580,16 +581,49 @@ fn settle_owned(
     if !marker_matches(&owners, owner, actor, world) {
         return None;
     }
-
     let removal =
         REMOVING.with(|active| active.get() == Some((raw, actor.entity_uuid, owner.owner)));
+    let peer_mutation = if let Some((peer, peer_cell)) = peer {
+        let other = peer.get_entity();
+        if ptr::eq(actor, other) {
+            return None;
+        }
+        let guard = other.try_checkpoint_mutation()?;
+        if !other.is_alive()
+            || other.is_removed()
+            || !matches!(
+                peer.minecart_type(),
+                MinecartType::Rideable | MinecartType::Chest | MinecartType::Furnace
+            )
+            || !ptr::eq(world, other.world.load().as_ref())
+            || !ptr::eq(
+                world.get_entity_by_uuid(other.entity_uuid)?.get_entity(),
+                other,
+            )
+            || other.block_pos.load() != content::block_pos(peer_cell)
+            || (!removal
+                && action != abi::NATIVE_CART_UNHOOK
+                && !owned_rail(world, peer_cell, owner.name))
+            || !marker_matches(&owners, owner, other, world)
+        {
+            return None;
+        }
+        Some(guard)
+    } else {
+        if action == abi::NATIVE_CART_UNHOOK {
+            return None;
+        }
+        None
+    };
+
     if removal {
         if action != abi::NATIVE_CART_PLACE || !near_anchor(actor.block_pos.load(), anchor, 1) {
             return None;
         }
     } else if !content::in_owned_tick(raw, owner.owner)
         || !near_anchor(actor.block_pos.load(), anchor, 4)
-        || !owned_rail(world, anchor, owner.name)
+        || (action == abi::NATIVE_CART_UNHOOK && !near_anchor(actor.block_pos.load(), anchor, 1))
+        || (action != abi::NATIVE_CART_UNHOOK && !owned_rail(world, anchor, owner.name))
     {
         return None;
     }
@@ -610,6 +644,7 @@ fn settle_owned(
         action == abi::NATIVE_CART_CAPTURE,
     )
     .ok()?;
+    drop(peer_mutation);
     drop(mutation);
     drop(gate);
     for change in changes {
@@ -643,5 +678,45 @@ pub unsafe extern "C" fn settle(
     };
     // SAFETY: bounds and pointer checked above; caller lends initialized descriptors.
     let cells = unsafe { std::slice::from_raw_parts(cells, count) };
-    settle_owned(raw, world, cart, anchor, action, cells, archive).is_some()
+    settle_owned(raw, world, (cart, None), anchor, action, cells, archive).is_some()
+}
+
+pub unsafe extern "C" fn settle_pair(
+    raw: WorldRef,
+    pair: *const abi::NativeCartPair,
+    cells: *const abi::OutputCellEdit,
+    count: usize,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) || cells.is_null() {
+        return false;
+    }
+    // SAFETY: the caller lends both descriptor pointers and a bounded initialized array.
+    let (Some(world), Some(pair), Some(archive)) =
+        (unsafe { (content::world(raw), pair.as_ref(), archive.as_ref()) })
+    else {
+        return false;
+    };
+    // SAFETY: the two distinct native handles are borrowed for this synchronous call.
+    let (Some(cart), Some(peer)) = (unsafe {
+        let native_cart = |handle| {
+            content::entity(handle)
+                .and_then(|actor| actor.cast_any().downcast_ref::<AbstractMinecart>())
+        };
+        (native_cart(pair.anchor_cart), native_cart(pair.peer))
+    }) else {
+        return false;
+    };
+    // SAFETY: non-null and bounded above; the caller provides all initialized cells.
+    let cells = unsafe { std::slice::from_raw_parts(cells, count) };
+    settle_owned(
+        raw,
+        world,
+        (cart, Some((peer, pair.peer_cell))),
+        pair.anchor,
+        pair.action,
+        cells,
+        archive,
+    )
+    .is_some()
 }

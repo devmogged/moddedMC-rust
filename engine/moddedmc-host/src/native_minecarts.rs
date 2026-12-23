@@ -56,6 +56,7 @@ pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     on_cart_click: cargo::stage_click,
     coupled_cart: cargo::coupled_cart,
     move_coupled_cart: cargo::move_coupled_cart,
+    settle_mounted_pair: cargo::settle_pair,
 };
 
 pub fn install() {
