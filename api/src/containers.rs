@@ -1841,6 +1841,80 @@ pub fn require_guarded_item_debit() -> Result<MixedItemTransfer, InterfaceUnavai
         .map(|table| MixedItemTransfer(table.compare))
 }
 
+pub struct ArchiveWitness<'a> {
+    pub key: crate::saved_data::Key,
+    pub expected: &'a [u8],
+}
+
+/// A deliberately consumed native offer with a read-only canonical archive witness.
+#[derive(Clone, Copy)]
+pub struct GuardedArchiveDebit(&'static abi::GuardedItemDebitV2);
+
+pub fn require_guarded_archive_debit() -> Result<GuardedArchiveDebit, InterfaceUnavailable> {
+    // SAFETY: this is the complete v2 suffix of the stable native debit table.
+    unsafe { crate::require_interface(abi::GUARDED_ITEM_DEBIT, 2) }.map(GuardedArchiveDebit)
+}
+
+impl GuardedArchiveDebit {
+    /// Debit only this exact native slot, with the member cells and present
+    /// owner archive unchanged. The caller has already admitted disposal.
+    #[allow(clippy::too_many_arguments)]
+    pub fn compare_at(
+        self,
+        world: World<'_>,
+        position: Pos,
+        face: u8,
+        slot: u32,
+        expected_state: u32,
+        expected: &[u8],
+        removed: &[u8],
+        members: &[crate::multi_entity_cas::Participant<'_>],
+        archive: ArchiveWitness<'_>,
+    ) -> bool {
+        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&members.len())
+            || removed.is_empty()
+            || archive.expected.is_empty()
+            || members
+                .iter()
+                .any(|cell| cell.replacement != cell.expected.nbt)
+        {
+            return false;
+        }
+        let native = abi::LinkedItemSlot {
+            position,
+            state: expected_state,
+            face,
+            slot,
+            expected: abi::Str::new(expected),
+        };
+        let archive = abi::GuardedArchiveWitness {
+            key: archive.key.0,
+            expected: abi::Str::new(archive.expected),
+        };
+        let cells: Vec<_> = members
+            .iter()
+            .map(|member| abi::ContentEntityEdit {
+                position: member.position,
+                state: member.expected.state,
+                incarnation: member.expected.incarnation,
+                expected: abi::Str::new(&member.expected.nbt),
+                replacement: abi::Str::new(member.replacement),
+            })
+            .collect();
+        // SAFETY: the slot and read-only participant descriptors borrow exact images for this call.
+        unsafe {
+            (self.0.compare_archive)(
+                world.raw(),
+                &raw const native,
+                abi::Str::new(removed),
+                cells.as_ptr(),
+                cells.len(),
+                &raw const archive,
+            )
+        }
+    }
+}
+
 impl MixedItemTransfer {
     /// Settle the exact requested physical slot delta together with all opaque
     /// digital participants. The caller accounts for the moved stack in their
@@ -2207,6 +2281,169 @@ pub struct ItemSnapshotQuery<'a> {
     pub state: u32,
     pub face: u8,
     pub entity: &'a [u8],
+}
+
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SnapshotCapacity {
+    Unknown = abi::SNAPSHOT_CAPACITY_UNKNOWN,
+    AcceptsOne = abi::SNAPSHOT_CAPACITY_ACCEPTS_ONE,
+    Full = abi::SNAPSHOT_CAPACITY_FULL,
+}
+
+/// An opt-in provider reports whether one exact component-bearing unit can fit.
+/// Unsupported types, invalid images and policy refusal are not full stores.
+#[derive(Clone, Copy)]
+pub struct SnapshotItemCapacity(&'static abi::ContainerItemPlansV3);
+
+pub fn require_snapshot_item_capacity() -> Result<SnapshotItemCapacity, InterfaceUnavailable> {
+    // SAFETY: this is the complete v3 append-only table.
+    unsafe { crate::require_interface(abi::CONTAINER_ITEM_PLANS, 3) }.map(SnapshotItemCapacity)
+}
+
+pub type SnapshotCapacityFn = fn(ItemSnapshotQuery<'_>, &[u8]) -> SnapshotCapacity;
+static SNAPSHOT_ITEM_CAPACITY: std::sync::OnceLock<SnapshotCapacityFn> = std::sync::OnceLock::new();
+
+unsafe extern "C" fn snapshot_item_capacity(
+    state: u32,
+    face: u8,
+    entity: abi::Str,
+    stack: abi::Str,
+) -> i32 {
+    let Some(capacity) = SNAPSHOT_ITEM_CAPACITY.get() else {
+        return abi::SNAPSHOT_CAPACITY_UNKNOWN;
+    };
+    let query = ItemSnapshotQuery {
+        state,
+        face,
+        // SAFETY: the pointer and bytes are borrowed by the native host for this callback.
+        entity: unsafe { entity.bytes() },
+    };
+    crate::guard("snapshot item capacity", SnapshotCapacity::Unknown, || {
+        // SAFETY: the host lends an exact saved one-unit stack image.
+        capacity(query, unsafe { stack.bytes() })
+    }) as i32
+}
+
+impl ItemSnapshotCell<'_> {
+    fn capacity_witness(self) -> abi::ItemCapacityWitness {
+        abi::ItemCapacityWitness {
+            world: self.world.raw(),
+            position: self.position,
+            face: self.face,
+            state: self.before.state,
+            incarnation: self.before.incarnation,
+            expected: abi::Str::new(&self.before.nbt),
+        }
+    }
+}
+
+impl SnapshotItemCapacity {
+    pub fn register_capacity(
+        self,
+        registry: &mut crate::Registry<'_>,
+        blocks: &[&str],
+        capacity: SnapshotCapacityFn,
+    ) -> Result<(), crate::RegistrationError> {
+        SNAPSHOT_ITEM_CAPACITY
+            .set(capacity)
+            .map_err(|_| crate::RegistrationError::DuplicateId)?;
+        for block in blocks {
+            // SAFETY: the registration and id are borrowed for this call.
+            crate::RegistrationError::from_code(unsafe {
+                (self.0.register_capacity)(
+                    registry.reg,
+                    abi::Str::from(*block),
+                    snapshot_item_capacity,
+                )
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Normalize only the offered count to one; exact item and components are preserved.
+    pub fn capacity(self, cell: ItemSnapshotCell<'_>, offered: &[u8]) -> SnapshotCapacity {
+        let witness = cell.capacity_witness();
+        // SAFETY: the cell snapshot, offer and descriptor are borrowed for this call.
+        match unsafe { (self.0.capacity)(&raw const witness, abi::Str::new(offered)) } {
+            abi::SNAPSHOT_CAPACITY_ACCEPTS_ONE => SnapshotCapacity::AcceptsOne,
+            abi::SNAPSHOT_CAPACITY_FULL => SnapshotCapacity::Full,
+            _ => SnapshotCapacity::Unknown,
+        }
+    }
+}
+
+pub struct LinkedItemDebit<'a> {
+    pub container: &'a Container<'a>,
+    pub slot: u32,
+    pub expected_state: u32,
+    pub expected: &'a [u8],
+    pub removed: &'a [u8],
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedOverflowDebit(&'static abi::LinkedOverflowDebitV1);
+
+pub fn require_linked_overflow_debit() -> Result<LinkedOverflowDebit, InterfaceUnavailable> {
+    // SAFETY: the host publishes the complete v1 table for this interface.
+    unsafe { crate::require_interface(abi::LINKED_OVERFLOW_DEBIT, 1) }.map(LinkedOverflowDebit)
+}
+
+impl LinkedOverflowDebit {
+    /// Debit the physical native donor only while the one exact foreign provider is full.
+    /// The caller establishes route eligibility and rules out all other insertion paths.
+    pub fn compare(
+        self,
+        donor: LinkedItemDebit<'_>,
+        witness: ItemSnapshotCell<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote_guards: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        fn guards(
+            participants: &[crate::multi_entity_cas::Participant<'_>],
+        ) -> Option<Vec<abi::ContentEntityEdit>> {
+            if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&participants.len()) {
+                return None;
+            }
+            participants
+                .iter()
+                .map(|guard| {
+                    (guard.replacement == guard.expected.nbt).then_some(abi::ContentEntityEdit {
+                        position: guard.position,
+                        state: guard.expected.state,
+                        incarnation: guard.expected.incarnation,
+                        expected: abi::Str::new(&guard.expected.nbt),
+                        replacement: abi::Str::new(guard.replacement),
+                    })
+                })
+                .collect()
+        }
+
+        let (Some(local), Some(remote)) = (guards(local_guards), guards(remote_guards)) else {
+            return false;
+        };
+        let native = abi::LinkedItemSlot {
+            position: donor.container.position,
+            state: donor.expected_state,
+            face: donor.container.face,
+            slot: donor.slot,
+            expected: abi::Str::new(donor.expected),
+        };
+        let witness = witness.capacity_witness();
+        // SAFETY: the exact slot, capacity witness and all route cells borrow live handles and bytes.
+        unsafe {
+            (self.0.compare)(
+                donor.container.world.raw(),
+                &raw const native,
+                abi::Str::new(donor.removed),
+                &raw const witness,
+                local.as_ptr(),
+                local.len(),
+                remote.as_ptr(),
+                remote.len(),
+            )
+        }
+    }
 }
 
 pub type ItemSnapshotViewFn = fn(ItemSnapshotQuery<'_>, &mut dyn FnMut(u32, &[u8])) -> Option<u32>;

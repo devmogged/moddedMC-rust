@@ -1036,11 +1036,21 @@ fn void_surplus(
     {
         return None;
     }
-    // A foreign registered plan may refuse for reasons other than fullness
-    // (no opt-in, stale provider or busy Receiver). None of those permits Void.
-    if net.links(store.world).into_iter().any(|link| {
+    let eligible: Vec<_> = net
+        .links(store.world)
+        .into_iter()
+        .filter(|link| {
+            !(link.dimension.is_none() && link.endpoint.target == source.target)
+                && link.filter.is_none_or(|filter| filter.allows(item))
+        })
+        .collect();
+    // Do not interpret a collapsed Receiver path as a full or intentionally
+    // empty network while an importer has an active paid Void Upgrade.
+    if eligible.is_empty() && !net.remote.is_empty() {
+        return None;
+    }
+    let foreign = eligible.iter().any(|link| {
         link.dimension.is_some()
-            && link.filter.is_none_or(|filter| filter.allows(item))
             && with_storage(store.world, link.dimension, |world| {
                 store
                     .in_world(world)
@@ -1048,14 +1058,14 @@ fn void_surplus(
                     .is_some()
             })
             .unwrap_or(true)
-    }) {
-        return None;
-    }
+    });
     let offered = item.with_count(surplus)?;
-    let left = insert_links_except(store, net, &offered, true, Some(source.target))?;
-    let remaining = Stack::parse(&left)?;
-    if remaining.count != surplus || !item.same_item(&remaining) {
-        return None;
+    if !foreign {
+        let left = insert_links_except(store, net, &offered, true, Some(source.target))?;
+        let remaining = Stack::parse(&left)?;
+        if remaining.count != surplus || !item.same_item(&remaining) {
+            return None;
+        }
     }
     let mut state = [crate::content::UNLOADED_STATE];
     if !store.world.read(&[source.target], &mut state) || state[0] == crate::content::UNLOADED_STATE
@@ -1072,6 +1082,32 @@ fn void_surplus(
             < surplus
     {
         return None;
+    }
+    if foreign {
+        // Only the one exact opted-in far Link may authorize this debit. A
+        // missing owner or another compatible receiver can never fund the Void.
+        let [link] = eligible.as_slice() else {
+            return None;
+        };
+        if store.registered_snapshot(source).is_some()
+            || (policy.has_upgrade(Upgrade::Stock)
+                && current.count.saturating_sub(policy.stock_target(item)) < surplus)
+        {
+            return None;
+        }
+        return registered::void_far(
+            store,
+            net,
+            *link,
+            (source, cable),
+            containers::LinkedItemDebit {
+                container: &container,
+                slot,
+                expected_state: state[0],
+                expected: &current.raw,
+                removed: &offered,
+            },
+        );
     }
     Some(containers::require_guarded_item_debit().ok()?.compare(
         &container,

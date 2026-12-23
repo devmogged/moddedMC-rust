@@ -178,7 +178,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_archive_insert` | v1, v2, v3 | `checkpointable`, `extract` |
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded`, `convert_populated`, `queue_populated` |
-| [moddedmc:container_item_plans](#pure-container-item-plans-moddedmccontainer_item_plans-v1) | v1, v2 | `register_snapshot_view`, `view_snapshot`, `insert_snapshot`, `extract_snapshot` |
+| [moddedmc:container_item_plans](#pure-container-item-plans-moddedmccontainer_item_plans-v1) | v1, v2, v3 | `register_capacity`, `capacity` |
 | `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform`, `roll_with_luck`, `register_entity_pools` |
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
@@ -214,7 +214,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:ground_item_cells](#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1, v2 | `compare_contact` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | [moddedmc:guarded_archive_transfer](#guarded-native-archive-transfers-moddedmcguarded_archive_transfer-v1--v2) | v1, v2 | `compare_pair` |
-| [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1 | `compare` |
+| [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1, v2 | `compare_archive` |
 | [moddedmc:held_face_pattern](#held-face-patterns-moddedmcheld_face_pattern-v1) | v1 | `replace` |
 | [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed`, `entity_use_hit`, `on_player_melee_action` |
@@ -244,6 +244,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
 | [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1 | `place`, `collect` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
+| [moddedmc:linked_overflow_debit](#linked-overflow-debit-moddedmclinked_overflow_debit-v1) | v1 | `compare` |
 | [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1) | v1 | `subscribe` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
 | [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
@@ -1705,6 +1706,14 @@ The optional v2 `compare_carrier_at` additionally accepts a reciprocal right/lef
 
 The call takes the same arguments as mixed item transfer v2 and only accepts extraction.
 Require `containers::require_guarded_item_debit()` when a rule deliberately consumes items, including a voiding filter. Compare the entire native slot and 1 to 8 distinct loaded content preimages under the same checkpoint. All content cells may remain unchanged. The native debit and any changed cells use one durable decision. Insertion, stale preimages, unavailable participants and duplicate positions reject. Regular mixed transfers still require a content change.
+
+Version 2 additionally exposes `containers::require_guarded_archive_debit`.
+The caller deliberately disposes of an exact native offer during the real
+direct Hopper transfer or the owning serial tick beside the payer. All
+member cells are read-only. A present owner archive must match both the
+current and durable revisions, with no unresolved overlapping transaction.
+The native slot debit is the only journal edit; the witness cannot credit,
+replace or erase an archive.
 
 ### Connectionless player (`moddedmc:connectionless_player` v1)
 
@@ -3649,6 +3658,19 @@ An occupied, stale, replaced or otherwise unavailable cell refuses without a
 debit. Both physical sides are saved together, then the native record event
 and redstone state are published. The API does not create a free record,
 force-load a Jukebox, or overwrite its occupied slot.
+
+## Linked overflow debit (`moddedmc:linked_overflow_debit` v1)
+
+A registered owner may add `ContainerItemPlansV3` capacity beside its pure
+snapshot view. It receives one exact component-bearing unit, not a live
+inventory. Unknown and rejected item policies are not proof of fullness.
+
+After the caller rules out the other eligible destinations, an actual owned
+serial route may condition one exact physical native slot debit on a full
+registered provider in another loaded dimension of the same save.
+`containers::require_linked_overflow_debit` rechecks both exact route contacts
+and read-only cell snapshots and recomputes fullness before the native debit.
+The far provider and its inventory are not edited by this action.
 
 ## Pure container item plans (`moddedmc:container_item_plans` v1)
 

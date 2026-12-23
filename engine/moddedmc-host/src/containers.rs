@@ -1657,6 +1657,22 @@ pub static ITEM_SNAPSHOTS: abi::ContainerItemPlansV2 = abi::ContainerItemPlansV2
     extract_snapshot: extract_item_snapshot,
 };
 
+pub static ITEM_CAPACITY: abi::ContainerItemPlansV3 = abi::ContainerItemPlansV3 {
+    base: abi::ContainerItemPlansV2 {
+        base: abi::ContainerItemPlansV1 {
+            size: size_of::<abi::ContainerItemPlansV3>(),
+            insert: plan_item_insert,
+            extract: plan_item_extract,
+        },
+        register_snapshot_view: crate::content::add_item_snapshot_view,
+        view_snapshot: view_item_snapshot,
+        insert_snapshot: insert_item_snapshot,
+        extract_snapshot: extract_item_snapshot,
+    },
+    register_capacity: crate::content::add_item_snapshot_capacity,
+    capacity: capacity_snapshot,
+};
+
 struct SnapshotView {
     rows: std::collections::BTreeMap<u32, Vec<u8>>,
     bytes: usize,
@@ -1721,6 +1737,58 @@ fn snapshot_provider(
         return None;
     }
     Some((block, side, callback))
+}
+
+unsafe extern "C" fn capacity_snapshot(
+    witness: *const abi::ItemCapacityWitness,
+    offered: Str,
+) -> i32 {
+    // SAFETY: the SDK lends the exact bounded witness for the duration of this call.
+    let Some(witness) = (unsafe { witness.as_ref() }) else {
+        return abi::SNAPSHOT_CAPACITY_UNKNOWN;
+    };
+    let Some(offered) = crate::stacks::read_exact_stack(offered) else {
+        return abi::SNAPSHOT_CAPACITY_UNKNOWN;
+    };
+    item_capacity_probe(witness, &offered).map_or(abi::SNAPSHOT_CAPACITY_UNKNOWN, |probe| probe())
+}
+
+/// Prepare a pure input quote against an existing immutable provider opt-in.
+/// The settlement reruns it while the exact original cell is pinned.
+pub fn item_capacity_probe<'a>(
+    witness: &'a abi::ItemCapacityWitness,
+    offered: &ItemStack,
+) -> Option<impl FnOnce() -> i32 + 'a> {
+    if offered.is_empty() || witness.face >= NO_FACE {
+        return None;
+    }
+    let (block, side, _) = snapshot_provider(
+        witness.world,
+        witness.position,
+        witness.face,
+        witness.state,
+        witness.incarnation,
+        witness.expected,
+    )?;
+    let callback = crate::content::item_snapshot_capacity(block)?;
+    let mut unit = offered.clone();
+    unit.item_count = 1;
+    let unit = Nbt::from(unit.to_nbt()?).write_canonical();
+    Some(move || {
+        // SAFETY: only exact saved NBT and one bounded unit are borrowed synchronously.
+        let result = dispatch_content(|| unsafe {
+            callback(
+                witness.state,
+                side.to_index(),
+                witness.expected,
+                Str::new(&unit),
+            )
+        });
+        match result {
+            abi::SNAPSHOT_CAPACITY_ACCEPTS_ONE | abi::SNAPSHOT_CAPACITY_FULL => result,
+            _ => abi::SNAPSHOT_CAPACITY_UNKNOWN,
+        }
+    })
 }
 
 unsafe extern "C" fn view_item_snapshot(

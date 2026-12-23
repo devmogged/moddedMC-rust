@@ -479,7 +479,7 @@ fn transfer(
         transfer.storage_slot,
         |inventory| {
             if let Some(bank) = container.shared_bank() {
-                if transfer.voided || !container.ticks_hopper_upgrade() {
+                if !container.ticks_hopper_upgrade() {
                     return false;
                 }
                 let movement = crate::linked_storage::NativeMove {
@@ -491,6 +491,10 @@ fn transfer(
                     moved: &transfer.moved,
                     insert: push,
                 };
+                if transfer.voided {
+                    return matches!(&target, Endpoint::Block(_))
+                        && bank.commit_native_debit(world, &container, movement);
+                }
                 return match &target {
                     Endpoint::Block(_) => {
                         container.commit_shared_native(world, inventory, movement)

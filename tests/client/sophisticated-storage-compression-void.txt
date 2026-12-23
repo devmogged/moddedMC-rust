@@ -11,12 +11,15 @@ cmd fill -6 149 -6 12 156 6 minecraft:air
 cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
 cmd setblock 0 149 0 sophisticatedstorage:gold_barrel[facing=north]
 cmd data merge block 0 149 0 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
-client join
+live 120000
+client join {"timeout_ms":120000}
+freeze
 client wait_resource_pack
 client wait_chunks
 cmd gamemode survival TestClient
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={StockMixed:958}]
-cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:void_upgrade[minecraft:custom_data={StockMixed:959,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:void_upgrade[minecraft:custom_data={StockMixed:959,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,match_components:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={StockMixed:965,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[]}}]
 cmd item replace entity TestClient hotbar.2 with sophisticatedcore:ender_linker
 cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Paid mixed reserve"]
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
@@ -26,6 +29,10 @@ client-step 24 use {"ticks":1}
 client hotbar_select {"slot":1}
 client-step 24 use {"ticks":1}
 cmd execute if data block 0 149 0 {"sophisticatedstorage:compression_bank_size":3b} if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{StockMixed:958}}}] if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{StockMixed:959}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{StockMixed:965}}}] unless data entity TestClient Inventory[{Slot:7b}]
 expect ^Test passed$
 client hotbar_select {"slot":2}
 client-step 24 use {"ticks":1}
@@ -55,6 +62,17 @@ client-step 16 slot_click {"slot":40,"button":0}
 client-step 16 slot_click {"slot":39,"button":1}
 client close_screen
 cmd execute unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data block 0 149 0 Items[0]
+expect ^Test passed$
+
+# Two real native donors pay matching unmarked stock, without taking the
+# marked reserve or placing another cargo copy in the physical linked shell.
+cmd setblock 0 150 0 minecraft:hopper[facing=down]
+cmd setblock 1 149 0 minecraft:chest[facing=north]
+cmd item replace block 0 150 0 container.0 with minecraft:honeycomb 5
+cmd item replace block 0 150 0 container.1 with minecraft:honeycomb[minecraft:custom_name="Hopper reserve",minecraft:custom_data={StockMixed:966}]
+cmd item replace block 1 149 0 container.0 with minecraft:honeycomb 6
+tick 160
+cmd execute unless data block 0 150 0 Items[0] unless data block 1 149 0 Items[0] if data block 0 149 0 "sophisticatedstorage:shared_bank" unless data block 0 149 0 Items[0]
 expect ^Test passed$
 
 # Reverse payment order in the second Barrel, then let an actual Chest pay a
@@ -93,7 +111,9 @@ cmd execute if data block 7 149 0 Items[{Slot:3b,id:"minecraft:honeycomb",count:
 expect ^Test passed$
 client disconnect
 restart
+live 120000
 client reconnect {"timeout_ms":120000}
+freeze
 client wait_resource_pack
 client wait_chunks
 cmd execute if data block 7 149 0 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 7 149 0 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] if data block 7 149 0 Items[{Slot:3b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{StockMixed:964}}}] unless data block 8 149 0 Items[0]
@@ -112,13 +132,19 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_bl
 client assert_result {"pointer":"/slots/0/count","equals":3}
 client assert_result {"pointer":"/slots/3/properties/name","equals":"Kept cargo"}
 client assert_result {"pointer":"/slots/3/count","equals":7}
+client assert_result {"pointer":"/slots/4/properties/name","equals":"Hopper reserve"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
 client-step 20 slot_click {"slot":0,"button":0}
 client-step 20 slot_click {"slot":81,"button":0}
 client-step 20 slot_click {"slot":3,"button":0}
 client-step 20 slot_click {"slot":82,"button":0}
+client-step 20 slot_click {"slot":4,"button":0}
+client-step 20 slot_click {"slot":83,"button":0}
 client close_screen
-cmd execute if data entity TestClient Inventory[{id:"minecraft:honeycomb_block",count:3}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{StockMixed:960}}}] unless data entity TestClient Inventory[{id:"minecraft:honeycomb"}] unless data block 0 149 0 Items[0] unless data block 4 149 0 Items[0]
+cmd execute if data entity TestClient Inventory[{id:"minecraft:honeycomb_block",count:3}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{StockMixed:960}}}] if data entity TestClient Inventory[{id:"minecraft:honeycomb",count:1,components:{"minecraft:custom_data":{StockMixed:966}}}] unless data block 0 150 0 Items[0] unless data block 1 149 0 Items[0] unless data block 0 149 0 Items[0] unless data block 4 149 0 Items[0]
 expect ^Test passed$
+cmd clear TestClient minecraft:honeycomb 0
+expect ^Found 1 matching item
 client assert_no_render_errors
 client disconnect
 stop

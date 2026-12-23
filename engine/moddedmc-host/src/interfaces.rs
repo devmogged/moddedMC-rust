@@ -349,6 +349,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::GUARDED_ARCHIVE_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_TRANSFER).cast()
         }
+        (abi::GUARDED_ITEM_DEBIT, 2) => {
+            ptr::from_ref(&crate::containers::mixed::GUARDED_ARCHIVE_DEBIT).cast()
+        }
         (abi::GUARDED_ITEM_DEBIT, 1) => {
             ptr::from_ref(&crate::containers::GUARDED_ITEM_DEBIT).cast()
         }
@@ -818,6 +821,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::CONTAINERS, 1) => ptr::from_ref(&crate::containers::CONTAINERS).cast(),
         (abi::CONTAINER_ITEM_PLANS, 1) => ptr::from_ref(&crate::containers::ITEM_PLANS).cast(),
         (abi::CONTAINER_ITEM_PLANS, 2) => ptr::from_ref(&crate::containers::ITEM_SNAPSHOTS).cast(),
+        (abi::CONTAINER_ITEM_PLANS, 3) => ptr::from_ref(&crate::containers::ITEM_CAPACITY).cast(),
+        (abi::LINKED_OVERFLOW_DEBIT, 1) => {
+            ptr::from_ref(&crate::containers::mixed::LINKED_OVERFLOW_DEBIT).cast()
+        }
         (abi::JOURNALED_CONTAINER_EXTRACT, 1) => {
             ptr::from_ref(&crate::containers::JOURNALED_EXTRACT).cast()
         }

@@ -19,10 +19,16 @@ cmd item replace entity Hauler hotbar.0 with sophisticatedstorage:compression_up
 bot hotbar 0
 bot use 1028 100 1028 north
 await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:compression_bank_size":3b,UpgradeItems:[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{PaidCombo:951}}}]} unless data entity Hauler Inventory[{Slot:0b}]
-cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:void_upgrade[minecraft:custom_data={PaidCombo:952,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:void_upgrade[minecraft:custom_data={PaidCombo:952,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,match_components:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
 bot hotbar 1
 bot use 1028 100 1028 north
 await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{PaidCombo:952}}}] unless data entity Hauler Inventory[{Slot:1b}]
+
+# The real primary also installs its own east-facing downline Hopper Upgrade.
+cmd item replace entity Hauler hotbar.7 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={PaidCombo:963,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[]}}]
+bot hotbar 7
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{PaidCombo:963}}}] unless data entity Hauler Inventory[{Slot:7b}]
 
 # A carried Shulker points at the actual canonical bank so both physical cursor
 # orientations exercise the release's processed inventory rather than creative NBT.
@@ -70,12 +76,16 @@ bot inventory-click 39 right
 bot expect inventory-within 10 cursor minecraft:air 0
 await 12 expect inventory ok cursor air 0
 await-cmd 10 ^Test passed$ && execute unless data entity Hauler Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
-# A native linked deposit that would make no archive edit must leave the source
-# intact rather than paying without an exact canonical archive witness.
+# These two real native sources may pay a linked Always offer without replacing
+# the bank. Marked honeycomb of the same ID does not match that exact filter.
 cmd setblock 1028 101 1028 minecraft:hopper[facing=down]
 cmd item replace block 1028 101 1028 container.0 with minecraft:honeycomb 5
-wait 2
-await-cmd 12 ^Test passed$ && execute if data block 1028 101 1028 Items[{Slot:0b,id:"minecraft:honeycomb",count:5}] unless data block 1028 100 1028 Items[0]
+await-cmd 22 \bLINKED_NATIVE_VOID$ && execute unless data block 1028 101 1028 Items[0] if data block 1028 100 1028 "sophisticatedstorage:shared_bank" unless data block 1028 100 1028 Items[0] run say LINKED_NATIVE_VOID
+cmd item replace block 1028 101 1028 container.1 with minecraft:honeycomb[minecraft:custom_name="Hopper reserve",minecraft:custom_data={PaidCombo:964}]
+await-cmd 22 \bLINKED_MARKED_NATIVE_PAID$ && execute unless data block 1028 101 1028 Items[0] unless data block 1028 100 1028 Items[0] run say LINKED_MARKED_NATIVE_PAID
+cmd setblock 1029 100 1028 minecraft:chest[facing=north]
+cmd item replace block 1029 100 1028 container.0 with minecraft:honeycomb 6
+await-cmd 22 \bLINKED_INSTALLED_VOID$ && execute unless data block 1029 100 1028 Items[0] if data block 1028 100 1028 "sophisticatedstorage:shared_bank" unless data block 1028 100 1028 Items[0] run say LINKED_INSTALLED_VOID
 
 # Reverse paid installation order. On a standalone Gold Barrel, the advanced
 # Hopper's actual Chest debits must respect projected capacity, not pile size.
@@ -146,7 +156,7 @@ stop
 start
 await 25 moddedmc: loaded sophisticated-storage
 await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028
-await-cmd 12 ^Test passed$ && execute if data block 1028 101 1028 Items[{Slot:0b,id:"minecraft:honeycomb",count:5}] unless data block 1028 100 1028 Items[0]
+await-cmd 12 ^Test passed$ && execute unless data block 1028 101 1028 Items[0] unless data block 1029 100 1028 Items[0] if data block 1028 100 1028 "sophisticatedstorage:shared_bank" unless data block 1028 100 1028 Items[0]
 await-cmd 20 ^Test passed$ && execute if data block 1037 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 1037 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] if data block 1037 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{PaidCombo:957}}}] unless data block 1038 100 1028 Items[0]
 await-cmd 20 ^Test passed$ && execute if data block 1025 100 1033 Items[{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PaidCombo:962}}}] if entity @e[tag=mixed_unclaimed,nbt={Item:{count:2}}] unless entity @e[tag=mixed_void]
 botstart Hauler
@@ -175,11 +185,20 @@ await 12 expect inventory ok cursor gold_ingot 7
 bot inventory-click 87 left
 bot expect inventory-within 10 slot 87 minecraft:gold_ingot 7
 await 12 expect inventory ok slot 87 gold_ingot 7
+bot expect inventory-within 10 slot 4 minecraft:honeycomb 1
+await 12 expect inventory ok slot 4 honeycomb 1
+bot inventory-click 4 left
+bot expect inventory-within 10 cursor minecraft:honeycomb 1
+await 12 expect inventory ok cursor honeycomb 1
+bot inventory-click 88 left
+bot expect inventory-within 10 slot 88 minecraft:honeycomb 1
+await 12 expect inventory ok slot 88 honeycomb 1
 bot inventory-close
 await 10 did: inventory-close
 await-cmd 10 \bCOMBO_COLD_COARSE$ && execute if data entity Hauler Inventory[{id:"minecraft:honeycomb_block",count:3}] run say COMBO_COLD_COARSE
 await-cmd 10 \bCOMBO_COLD_MARKED$ && execute if data entity Hauler Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PaidCombo:953}}}] run say COMBO_COLD_MARKED
-await-cmd 10 \bCOMBO_COLD_NO_FINE$ && execute unless data entity Hauler Inventory[{id:"minecraft:honeycomb"}] run say COMBO_COLD_NO_FINE
+await-cmd 12 \bCOMBO_COLD_MARKED_HOPPER$ && execute if data entity Hauler Inventory[{Slot:7b,id:"minecraft:honeycomb",count:1,components:{"minecraft:custom_data":{PaidCombo:964}}}] run say COMBO_COLD_MARKED_HOPPER
+await-cmd 12 ^Found 1 matching item && clear Hauler minecraft:honeycomb 0
 await-cmd 10 \bCOMBO_COLD_NO_COPY$ && execute unless data block 1032 100 1028 Items[0] run say COMBO_COLD_NO_COPY
 reject-log (?i)panicked|failed to commit|\[bot\] error:
 bot quit

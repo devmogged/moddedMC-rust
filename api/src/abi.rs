@@ -5729,6 +5729,50 @@ pub struct ContainerItemPlansV2 {
         unsafe extern "C" fn(WorldRef, Pos, u8, u32, u64, u32, u8, Str, Sink) -> bool,
 }
 
+/// Exact one-unit capacity classification for an opted-in pure provider.
+pub type ContainerSnapshotCapacityFn = unsafe extern "C" fn(u32, u8, Str, Str) -> i32;
+
+pub const SNAPSHOT_CAPACITY_UNKNOWN: i32 = 0;
+pub const SNAPSHOT_CAPACITY_ACCEPTS_ONE: i32 = 1;
+pub const SNAPSHOT_CAPACITY_FULL: i32 = 2;
+
+/// v3 appends opt-in exact one-unit physical capacity to the pure snapshot prefix.
+#[repr(C)]
+pub struct ContainerItemPlansV3 {
+    pub base: ContainerItemPlansV2,
+    pub register_capacity: unsafe extern "C" fn(Reg, Str, ContainerSnapshotCapacityFn) -> i32,
+    pub capacity: unsafe extern "C" fn(*const ItemCapacityWitness, Str) -> i32,
+}
+
+/// Exact loaded foreign sided provider cell, lent to a pure capacity query.
+#[repr(C)]
+pub struct ItemCapacityWitness {
+    pub world: WorldRef,
+    pub position: Pos,
+    pub face: u8,
+    pub state: u32,
+    pub incarnation: u64,
+    pub expected: Str,
+}
+
+pub const LINKED_OVERFLOW_DEBIT: &str = "moddedmc:linked_overflow_debit";
+
+/// Exact physical donor debit with a foreign provider capacity witness and read-only route cells.
+#[repr(C)]
+pub struct LinkedOverflowDebitV1 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(
+        WorldRef,
+        *const LinkedItemSlot,
+        Str,
+        *const ItemCapacityWitness,
+        *const ContentEntityEdit,
+        usize,
+        *const ContentEntityEdit,
+        usize,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(JournaledContainerExtractV1, size) == 0);
     assert!(std::mem::offset_of!(JournaledContainerExtractV1, register) == size_of::<usize>());
@@ -7258,6 +7302,27 @@ const _: () = {
 };
 
 pub const GUARDED_ITEM_DEBIT: &str = "moddedmc:guarded_item_debit";
+
+/// Present canonical archive image used only to authorize a native debit.
+#[repr(C)]
+pub struct GuardedArchiveWitness {
+    pub key: u64,
+    pub expected: Str,
+}
+
+/// Append an exact witnessed archive debit while retaining the original comparison.
+#[repr(C)]
+pub struct GuardedItemDebitV2 {
+    pub base: GuardedItemDebitV1,
+    pub compare_archive: unsafe extern "C" fn(
+        WorldRef,
+        *const LinkedItemSlot,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+        *const GuardedArchiveWitness,
+    ) -> bool,
+}
 
 /// Consume an exact native slot stack under content block entity guards.
 #[repr(C)]

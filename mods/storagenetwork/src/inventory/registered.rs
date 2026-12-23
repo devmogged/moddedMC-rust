@@ -1,6 +1,6 @@
 //! A registered sided inventory supplies its complete, side-effect-free
 //! after-image. Do not mistake a virtual output slot for a vanilla slot.
-use super::{Endpoint, Entry, Live, Stack};
+use super::{Endpoint, Entry, Link, Live, Network, Role, Stack, with_storage};
 use moddedmc_api::{
     Pos, containers,
     content::{EntitySnapshot, World},
@@ -145,6 +145,88 @@ fn snapshot_cell<'a>(
         face: endpoint.face,
         before,
     }
+}
+
+/// Only one direct, paid root-to-Receiver route participates. The native host
+/// checks the donor plus these exact four route cells and re-quotes the
+/// registered destination inside the same two-world settlement fences.
+pub(super) fn void_far(
+    store: &Live<'_>,
+    net: &Network,
+    link: Link<'_>,
+    (source, before_cable): (Endpoint, &EntitySnapshot),
+    donor: containers::LinkedItemDebit<'_>,
+) -> Option<bool> {
+    fn adjacent(a: Pos, b: Pos) -> bool {
+        (0..6).any(|side| crate::topology::neighbor(a, side) == Some(b))
+    }
+    fn unchanged(position: Pos, expected: &EntitySnapshot) -> Participant<'_> {
+        Participant {
+            position,
+            expected,
+            replacement: &expected.nbt,
+        }
+    }
+
+    let api = crate::RUNTIME.get()?;
+    let local = store.world.dimension_id()?;
+    let far = link.dimension?;
+    if far == local
+        || local != net.root.dimension
+        || !adjacent(source.cable, net.root.pos)
+        || net.local.nodes.get(&source.cable)?.role != Role::Import
+    {
+        return None;
+    }
+    let segment = net.remote.get(far)?;
+    let mut receivers = segment.nodes.iter().filter_map(|(&site, node)| {
+        (node.role == Role::Receiver && adjacent(site, link.endpoint.cable)).then_some(site)
+    });
+    let receiver = receivers.next()?;
+    if receivers.next().is_some() {
+        return None;
+    }
+    let root = store.world.entity_snapshot(net.root.pos)?;
+    if crate::blocks::kind(api.content, root.state)?.0.role != Role::Root {
+        return None;
+    }
+    with_storage(store.world, Some(far), |world| {
+        let receiver_before = world.entity_snapshot(receiver)?;
+        let link_before = world.entity_snapshot(link.endpoint.cable)?;
+        let (definition, face) = crate::blocks::kind(api.content, link_before.state)?;
+        if crate::blocks::kind(api.content, receiver_before.state)?
+            .0
+            .role
+            != Role::Receiver
+            || crate::receiver::master(&receiver_before.nbt)? != net.root
+            || definition.role != Role::Link
+            || crate::topology::neighbor(link.endpoint.cable, face) != Some(link.endpoint.target)
+            || face ^ 1 != link.endpoint.face
+        {
+            return None;
+        }
+        let provider = world.entity_snapshot(link.endpoint.target)?;
+        let witness = snapshot_cell(world, link.endpoint, &provider);
+        if containers::require_snapshot_item_capacity()
+            .ok()?
+            .capacity(witness, donor.removed)
+            != containers::SnapshotCapacity::Full
+        {
+            return None;
+        }
+        Some(containers::require_linked_overflow_debit().ok()?.compare(
+            donor,
+            witness,
+            &[
+                unchanged(net.root.pos, &root),
+                unchanged(source.cable, before_cable),
+            ],
+            &[
+                unchanged(receiver, &receiver_before),
+                unchanged(link.endpoint.cable, &link_before),
+            ],
+        ))
+    })?
 }
 
 pub(super) fn take_snapshot(
