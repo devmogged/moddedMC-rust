@@ -93,8 +93,6 @@ impl Road {
 pub(super) struct House {
     /// Zero is the Town Center. The ten houses follow original ordinal order.
     pub(super) template: u8,
-    /// The transformed template's effective zero coordinate, before floor alignment.
-    pub(super) origin: Pos,
     pub(super) direction: Bearing,
     pub(super) bounds: Box3,
 }
@@ -108,7 +106,7 @@ impl House {
         roadside: bool,
     ) -> Self {
         let [width, height, depth] = size;
-        let swapped = direction.0 % 2 != 0;
+        let swapped = !direction.0.is_multiple_of(2);
         let (rw, rd) = if swapped {
             (depth, width)
         } else {
@@ -119,15 +117,8 @@ impl House {
             let [x, z] = direction.step();
             min = min.offset(x * -(rw / 2 + 1), 0, z * -(rd / 2 + 1));
         }
-        let origin = match direction.0 {
-            0 => min,
-            1 => min.offset(depth - 1, 0, 0),
-            2 => min.offset(width - 1, 0, depth - 1),
-            _ => min.offset(0, 0, width - 1),
-        };
         Self {
             template,
-            origin,
             direction,
             bounds: Box3 {
                 min,
