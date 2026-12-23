@@ -260,8 +260,8 @@ pub(super) fn wild_begin(world: World<'_>, mob: Entity<'_>, key: Key, now: i64, 
         {
             return;
         }
-        // The variants differ only in presentation. Keep the release's two
-        // draws, including the shared 300..699 loaded-tick roar cooldown.
+        // Both animation variants have distinct active fear windows and
+        // share the released 300..699 loaded-tick cooldown.
         let (Some(alt), Some(delay)) = (mob.combat_random_int(2), mob.combat_random_int(400))
         else {
             return;

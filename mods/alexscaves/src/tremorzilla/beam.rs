@@ -18,7 +18,6 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-
 const CHARGE_MAX: i32 = 1000;
 const SPIKE_READY: f32 = 0.95;
 const SPIKE_STEP: f32 = 0.005;
