@@ -8100,7 +8100,38 @@ pub struct MultiEntityCasV10 {
     ) -> bool,
 }
 
+/// One exact hotbar offer at a registered managed control, witnessed by an unchanged archive.
+#[repr(C)]
+pub struct MenuHotbarArchiveDebit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub ticket: u64,
+    pub payer: PlayerSlotEdit,
+    pub selected: u8,
+    pub selected_stack: Str,
+    pub guards: *const OutputCellGuard,
+    pub guard_count: usize,
+    pub archive: GuardedArchiveWitness,
+}
+
+/// Append a captured hotbar debit without granting an archive edit or a payout.
+#[repr(C)]
+pub struct MultiEntityCasV11 {
+    pub base: MultiEntityCasV10,
+    pub action_hotbar_debit_ticket: unsafe extern "C" fn(*const InventoryMenuAction) -> u64,
+    pub compare_menu_hotbar_debit:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuHotbarArchiveDebit) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV11, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV11, action_hotbar_debit_ticket)
+            == size_of::<MultiEntityCasV10>()
+    );
+    assert!(
+        size_of::<MultiEntityCasV11>() == size_of::<MultiEntityCasV10>() + 2 * size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(MultiEntityCasV10, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV10, compare_guarded_archive_pair)

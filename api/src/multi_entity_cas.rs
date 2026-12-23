@@ -161,6 +161,84 @@ pub fn require_catalogue_overflow() -> Result<MenuCellSettlement, InterfaceUnava
         .map(|table| MenuCellSettlement(table.compare_catalogue_overflow, true))
 }
 
+#[derive(Clone, Copy)]
+pub struct MenuHotbarDebit(&'static abi::MultiEntityCasV11);
+
+/// Only the real managed number-key offer may decrease under an owned archive witness.
+pub fn require_menu_hotbar_debit() -> Result<MenuHotbarDebit, InterfaceUnavailable> {
+    // SAFETY: append-only v11 contains the ticket accessor and compare entry.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 11) }.map(MenuHotbarDebit)
+}
+
+pub(crate) unsafe fn hotbar_debit_ticket(
+    action: *const abi::InventoryMenuAction,
+) -> Option<crate::inventory_menu::HotbarDebitTicket> {
+    let table = require_menu_hotbar_debit().ok()?.0;
+    // SAFETY: the caller lends the exact current host action.
+    std::num::NonZeroU64::new(unsafe { (table.action_hotbar_debit_ticket)(action) })
+        .map(crate::inventory_menu::HotbarDebitTicket)
+}
+
+pub struct MenuHotbarDebitRequest<'a> {
+    pub menu: (crate::inventory_menu::MenuKind, u64),
+    pub ticket: crate::inventory_menu::HotbarDebitTicket,
+    pub payer: crate::player_transactions::SlotEdit<'a>,
+    pub selected: u8,
+    pub selected_stack: &'a [u8],
+    pub members: &'a [Participant<'a>],
+    pub archive: crate::containers::ArchiveWitness<'a>,
+}
+
+impl MenuHotbarDebit {
+    /// Consume one exact number-key offer under the same live menu and unchanged saved bank.
+    /// No cursor replacement, outputs, archive write, or extra slot edits are admitted.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        request: MenuHotbarDebitRequest<'_>,
+    ) -> bool {
+        if request.selected > 8
+            || request.payer.slot > 8
+            || !(1..=2).contains(&request.members.len())
+            || request.archive.expected.is_empty()
+        {
+            return false;
+        }
+        let Some(guards) = request
+            .members
+            .iter()
+            .map(|member| {
+                (member.expected.nbt == member.replacement).then_some(abi::OutputCellGuard {
+                    position: member.position,
+                    state: member.expected.state,
+                    incarnation: member.expected.incarnation,
+                    expected: abi::Str::new(&member.expected.nbt),
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        let raw = abi::MenuHotbarArchiveDebit {
+            kind: request.menu.0.0,
+            inventory: request.menu.1,
+            ticket: request.ticket.0.get(),
+            payer: request.payer.raw(),
+            selected: request.selected,
+            selected_stack: abi::Str::new(request.selected_stack),
+            guards: guards.as_ptr(),
+            guard_count: guards.len(),
+            archive: abi::GuardedArchiveWitness {
+                key: request.archive.key.0,
+                expected: abi::Str::new(request.archive.expected),
+            },
+        };
+        // SAFETY: all handles, immutable preimages and exact debit live through the call.
+        unsafe { (self.0.compare_menu_hotbar_debit)(world.raw(), player.raw(), &raw const raw) }
+    }
+}
+
 pub struct MenuEdit<'a> {
     pub menu: (crate::inventory_menu::MenuKind, u64),
     pub selected: u8,

@@ -910,7 +910,10 @@ fn offer_projected_hotbar(
 
 pub(crate) enum Gesture<'a> {
     Cursor,
-    Hotbar(moddedmc_api::inventory_menu::HotbarPress<'a>),
+    Hotbar {
+        press: moddedmc_api::inventory_menu::HotbarPress<'a>,
+        ticket: Option<moddedmc_api::inventory_menu::HotbarDebitTicket>,
+    },
 }
 
 pub(crate) fn exchange(
@@ -945,15 +948,15 @@ pub(crate) fn exchange(
     }
     let hotbar = match gesture {
         Gesture::Cursor => None,
-        Gesture::Hotbar(press)
+        Gesture::Hotbar { press, ticket }
             if cursor.is_empty()
                 && before.slots.get(usize::from(press.slot))?.as_slice() == press.stack =>
         {
-            Some(press)
+            Some((press, ticket))
         }
-        Gesture::Hotbar(_) => return None,
+        Gesture::Hotbar { .. } => return None,
     };
-    let source = hotbar.map_or(cursor.as_slice(), |press| press.stack);
+    let source = hotbar.map_or(cursor.as_slice(), |(press, _)| press.stack);
     let mut inventory = container.inventory()?;
     if !admits_view(container, &inventory) {
         return None;
@@ -1025,16 +1028,22 @@ pub(crate) fn exchange(
         expected: selected,
         replacement: selected,
     }];
-    if let Some(press) = hotbar {
-        let edit = player_transactions::SlotEdit {
+    let mut debit = None;
+    if let Some((press, ticket)) = hotbar {
+        let payer = || player_transactions::SlotEdit {
             slot: u32::from(press.slot),
             expected: press.stack,
             replacement: &after,
         };
+        debit = ticket.map(|ticket| crate::linked_storage::MenuHotbarOffer {
+            ticket,
+            payer: payer(),
+            selected_stack: selected,
+        });
         if press.slot == before.selected {
-            slots[0] = edit;
+            slots[0] = payer();
         } else {
-            slots.push(edit);
+            slots.push(payer());
         }
     }
     let edit = multi_entity_cas::MenuEdit {
@@ -1050,7 +1059,7 @@ pub(crate) fn exchange(
         drops: &[],
     };
     let committed = if let Some(bank) = container.shared_bank() {
-        bank.commit_menu_cursor(world, actor, container, inventory, edit)?
+        bank.commit_menu_cursor(world, actor, container, inventory, edit, debit)?
     } else {
         let cas = multi_entity_cas::require_menu().ok()?;
         container.commit_with(inventory, |cells| {

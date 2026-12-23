@@ -386,10 +386,21 @@ pub static MULTI_ENTITY_CAS_V8: abi::MultiEntityCasV8 =
 pub static MULTI_ENTITY_CAS_V9: abi::MultiEntityCasV9 =
     multi_entity_cas_v9(size_of::<abi::MultiEntityCasV9>());
 
-pub static MULTI_ENTITY_CAS_V10: abi::MultiEntityCasV10 = abi::MultiEntityCasV10 {
-    base: multi_entity_cas_v9(size_of::<abi::MultiEntityCasV10>()),
-    compare_guarded_archive_pair,
+pub static MULTI_ENTITY_CAS_V10: abi::MultiEntityCasV10 =
+    multi_entity_cas_v10(size_of::<abi::MultiEntityCasV10>());
+
+pub static MULTI_ENTITY_CAS_V11: abi::MultiEntityCasV11 = abi::MultiEntityCasV11 {
+    base: multi_entity_cas_v10(size_of::<abi::MultiEntityCasV11>()),
+    action_hotbar_debit_ticket: crate::inventory_menu::action_hotbar_debit_ticket,
+    compare_menu_hotbar_debit: crate::player_transactions::menu_cells::compare_menu_hotbar_debit,
 };
+
+const fn multi_entity_cas_v10(size: usize) -> abi::MultiEntityCasV10 {
+    abi::MultiEntityCasV10 {
+        base: multi_entity_cas_v9(size),
+        compare_guarded_archive_pair,
+    }
+}
 
 const fn multi_entity_cas_v9(size: usize) -> abi::MultiEntityCasV9 {
     abi::MultiEntityCasV9 {
@@ -1523,6 +1534,25 @@ pub fn settle_menu_result(
     )
 }
 
+/// Commit a physical menu debit with an owned archive as a read witness only.
+pub(crate) fn settle_menu_hotbar_debit(
+    world: &World,
+    cells: &[ContentEntitySettlement],
+    archive: &crate::saved_data::ArchiveWitness<'_>,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<(), ReplayError> {
+    settle_content_entities_with(
+        world,
+        cells,
+        [],
+        Some((player, checkpoint)),
+        Settlement::MenuHotbarDebit(archive),
+        publish,
+    )
+}
+
 /// One paid catalogue gesture with exactly one ground output. The carried
 /// form has no block participants but still needs the existing entity fence.
 pub fn settle_catalogue_overflow(
@@ -2640,6 +2670,7 @@ enum Settlement<'a> {
     BreakOutput,
     PlayerBreak(MiningHand<'a>),
     MenuResult,
+    MenuHotbarDebit(&'a crate::saved_data::ArchiveWitness<'a>),
     CatalogueOverflow,
     ArchiveBucket {
         water_fill: bool,
@@ -2953,7 +2984,9 @@ fn settle_cells(
                 fluid,
                 mounted,
             };
-            let outcome = if matches!(
+            let outcome = if let Settlement::MenuHotbarDebit(witness) = mode {
+                saved_data::commit_archive_witness_transfer(&path, &transfer, &mut storage, witness)
+            } else if matches!(
                 mode,
                 Settlement::BreakOutput
                     | Settlement::PlayerBreak(_)

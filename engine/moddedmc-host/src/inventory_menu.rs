@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use crate::{lock, native, saved_data::Transaction, stacks};
 
+pub(crate) mod hotbar_debit;
 pub mod managed;
 pub mod openers;
 pub mod presentation;
@@ -99,6 +100,7 @@ type ControlAction = Arc<dyn Fn(&dyn InventoryPlayer, ControlPress<'_>) + Send +
 struct HotbarActionContext {
     base: abi::InventoryMenuActionClick,
     hotbar: abi::InventoryMenuHotbarPress,
+    debit_ticket: u64,
 }
 type OpenInventory = Mutex<Option<LiveInventory>>;
 
@@ -1046,22 +1048,21 @@ fn menu_actions(
                     ControlPress::Click { quick_move, result } => (quick_move, u8::MAX, result),
                     ControlPress::Hotbar(slot) => (false, slot, None),
                 };
-                let offer = if hotbar == u8::MAX {
-                    Vec::new()
-                } else {
-                    let stack = player.inventory().get_slot(usize::from(hotbar));
-                    if stack.is_empty() {
-                        Vec::new()
-                    } else {
-                        let Some(nbt) = stack.to_nbt() else {
-                            return;
-                        };
-                        let bytes = Nbt::from(nbt).write_canonical().to_vec();
-                        if bytes.len() > abi::MAX_STACK_BYTES {
-                            return;
-                        }
-                        bytes
+                let stack = (hotbar < 9).then(|| player.inventory().get_slot(usize::from(hotbar)));
+                let mut debit_ticket = 0;
+                let offer = if let Some(stack) = stack.filter(|stack| !stack.is_empty()) {
+                    let Some(nbt) = stack.to_nbt() else {
+                        return;
+                    };
+                    let bytes = Nbt::from(nbt).write_canonical().to_vec();
+                    if bytes.len() > abi::MAX_STACK_BYTES {
+                        return;
                     }
+                    debit_ticket =
+                        hotbar_debit::capture(player, id, index, hotbar, stack).unwrap_or(0);
+                    bytes
+                } else {
+                    Vec::new()
                 };
                 let action = HotbarActionContext {
                     base: abi::InventoryMenuActionClick {
@@ -1077,6 +1078,7 @@ fn menu_actions(
                         slot: hotbar,
                         stack: Str::new(&offer),
                     },
+                    debit_ticket,
                 };
                 let _scope = (hotbar == u8::MAX).then(|| {
                     BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move, result)
@@ -1106,6 +1108,13 @@ unsafe extern "C" fn action_hotbar(
         },
         |action| action.hotbar,
     )
+}
+
+pub(crate) unsafe extern "C" fn action_hotbar_debit_ticket(
+    raw: *const abi::InventoryMenuAction,
+) -> u64 {
+    // SAFETY: only the host's live menu callback lends the prefixed action.
+    unsafe { raw.cast::<HotbarActionContext>().as_ref() }.map_or(0, |action| action.debit_ticket)
 }
 
 fn ghost_action(

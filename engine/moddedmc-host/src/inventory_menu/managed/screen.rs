@@ -400,6 +400,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     cursor_actions: u64,
     result_actions: u64,
     hotbar_actions: u64,
+    pub(in crate::inventory_menu) hotbar_debit: Option<super::super::hotbar_debit::Capture>,
     catalogue: Option<Catalogue>,
     pending_action: Option<MenuAction>,
     results: Arc<AtomicU64>,
@@ -506,15 +507,20 @@ impl ManagedScreen {
         })
     }
 
-    fn control_hotbar_action(&self, index: usize, button: i32) -> Option<MenuAction> {
-        let button = u8::try_from(button).ok().filter(|&slot| slot < 9)?;
-        let mask = 1 << index;
-        if self.hotbar_actions & mask == 0
-            || !lock(&self.inner.behaviour.cursor_stack).is_empty()
-            || !lock(&self.view)
+    pub(in crate::inventory_menu) fn allows_hotbar_control(&self, index: usize) -> bool {
+        let Some(mask) = 1u64.checked_shl(u32::try_from(index).unwrap_or(u32::MAX)) else {
+            return false;
+        };
+        self.hotbar_actions & mask != 0
+            && lock(&self.inner.behaviour.cursor_stack).is_empty()
+            && lock(&self.view)
                 .as_ref()
                 .is_some_and(|state| read_only_slots(state, mask))
-        {
+    }
+
+    fn control_hotbar_action(&self, index: usize, button: i32) -> Option<MenuAction> {
+        let button = u8::try_from(button).ok().filter(|&slot| slot < 9)?;
+        if !self.allows_hotbar_control(index) {
             return None;
         }
         let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
@@ -601,6 +607,7 @@ impl ManagedScreen {
             cursor_actions: 0,
             result_actions: 0,
             hotbar_actions: 0,
+            hotbar_debit: None,
             catalogue: None,
             pending_action: None,
             results,
@@ -1099,6 +1106,7 @@ impl ScreenHandler for ManagedScreen {
         action: SlotActionType,
         player: &dyn InventoryPlayer,
     ) {
+        self.hotbar_debit = None;
         if player.is_spectator() || !self.can_use(player) {
             return;
         }

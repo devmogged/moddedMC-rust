@@ -293,7 +293,7 @@ struct PendingAction {
     tag: u64,
     menu: u64,
     quick: bool,
-    hotbar: Option<(u8, Vec<u8>)>,
+    hotbar: Option<(u8, Vec<u8>, Option<inventory_menu::HotbarDebitTicket>)>,
 }
 
 type WorldRequests = HashMap<usize, HashMap<String, PendingAction>>;
@@ -404,9 +404,13 @@ pub(crate) fn action(action: Action<'_>) {
                 tag: action.tag,
                 menu: action.inventory,
                 quick: action.quick_move,
-                hotbar: action
-                    .hotbar()
-                    .map(|press| (press.slot, press.stack.to_vec())),
+                hotbar: action.hotbar().map(|press| {
+                    (
+                        press.slot,
+                        press.stack.to_vec(),
+                        action.hotbar_debit_ticket(),
+                    )
+                }),
             },
         );
         HAS_REQUESTS.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -463,7 +467,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
             else {
                 return;
             };
-            if let Some((slot, stack)) = hotbar {
+            if let Some((slot, stack, ticket)) = hotbar {
                 if entity.flags() & ENTITY_ALIVE != 0 {
                     apply_compression_action(
                         world,
@@ -471,10 +475,13 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                         entity,
                         current_id,
                         tag,
-                        crate::compression::Gesture::Hotbar(inventory_menu::HotbarPress {
-                            slot,
-                            stack: &stack,
-                        }),
+                        crate::compression::Gesture::Hotbar {
+                            press: inventory_menu::HotbarPress {
+                                slot,
+                                stack: &stack,
+                            },
+                            ticket,
+                        },
                     );
                 }
                 return;
