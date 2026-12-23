@@ -16,7 +16,12 @@ use pumpkin_world::{
     level::SyncChunk,
     tick::{ScheduledTick, TickPriority, order},
 };
-use std::{future::Future, path::Path, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    future::Future,
+    path::Path,
+    sync::Arc,
+};
 
 use super::{Edit, ReplayError, Storage, Target};
 
@@ -781,6 +786,17 @@ struct MultiCellStorage<'a, 'b> {
     dimension: &'a str,
     cells: &'a [CellSettlement],
     fluid: Option<FluidDestination<'a>>,
+    mounted: Option<MountedChunks>,
+}
+
+struct MountedChunks {
+    cells: HashMap<BlockPos, usize>,
+    dirty: HashMap<[i32; 2], usize>,
+}
+
+fn chunk_key(position: BlockPos) -> [i32; 2] {
+    let chunk = position.chunk_position();
+    [chunk.x, chunk.y]
 }
 
 struct FluidDestination<'a> {
@@ -996,7 +1012,8 @@ pub fn settle_mounted_cargo(
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
     let mut edits = vec![archive];
-    append_cell_edits(&dimension, cells, &mut edits)?;
+    let bulk = cells.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
+    append_cell_edits(&dimension, cells, &mut edits, bulk)?;
     settle_cells(
         world,
         &dimension,
@@ -1096,7 +1113,7 @@ pub fn settle_replacements_with_player(
     publish: impl FnOnce(),
 ) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
     let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
-    append_cell_edits(&dimension, cells, &mut edits)?;
+    append_cell_edits(&dimension, cells, &mut edits, false)?;
     settle_cells(
         world,
         &dimension,
@@ -1113,12 +1130,11 @@ fn append_cell_edits(
     dimension: &str,
     cells: &[CellSettlement],
     edits: &mut Vec<Edit>,
+    mounted: bool,
 ) -> Result<(), ReplayError> {
-    for (index, cell) in cells.iter().enumerate() {
-        if cells[..index]
-            .iter()
-            .any(|other| other.position == cell.position)
-        {
+    let mut seen = HashSet::with_capacity(cells.len());
+    for cell in cells {
+        if !seen.insert(cell.position) {
             return Err(ReplayError::Stale);
         }
         let pos = [cell.position.0.x, cell.position.0.y, cell.position.0.z];
@@ -1126,11 +1142,14 @@ fn append_cell_edits(
             state: cell.expected.state,
             entity: cell.expected.entity.clone(),
         };
+        let dimension = dimension.to_owned();
+        let target = if mounted {
+            Target::MountedCell { dimension, pos }
+        } else {
+            Target::Cell { dimension, pos }
+        };
         edits.push(Edit {
-            target: Target::Cell {
-                dimension: dimension.to_owned(),
-                pos,
-            },
+            target,
             before: Some(before.encode(pos).ok_or(ReplayError::Stale)?),
             after: Some(cell.replacement.encode(pos).ok_or(ReplayError::Stale)?),
         });
@@ -1250,7 +1269,7 @@ fn settle_structural_output(
     for plan in plans {
         edits.push(crate::player_transactions::publication(plan).ok_or(ReplayError::Stale)?);
     }
-    append_cell_edits(&dimension, cells, &mut edits)?;
+    append_cell_edits(&dimension, cells, &mut edits, false)?;
     // Unchanged siblings are live read guards, not durable writes. All cells
     // are still pinned and their exact images/incarnations checked together.
     edits.retain(|edit| edit.before != edit.after);
@@ -1267,11 +1286,13 @@ impl MultiCellStorage<'_, '_> {
         if dimension != self.dimension {
             return Err(ReplayError::Unavailable);
         }
-        let index = self
-            .cells
-            .iter()
-            .position(|cell| [cell.position.0.x, cell.position.0.y, cell.position.0.z] == pos)
-            .ok_or(ReplayError::Unavailable)?;
+        let [x, y, z] = pos;
+        let position = BlockPos::new(x, y, z);
+        let index = match &self.mounted {
+            Some(mounted) => mounted.cells.get(&position).copied(),
+            None => self.cells.iter().position(|cell| cell.position == position),
+        }
+        .ok_or(ReplayError::Unavailable)?;
         Ok((index, pos))
     }
 }
@@ -1363,7 +1384,26 @@ impl Storage for MultiCellStorage<'_, '_> {
                 after.state,
             );
         }
-        wait(self.server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)
+        if let Some(mounted) = &mut self.mounted {
+            // The world fence retains each changed chunk until finish. A
+            // whole-chunk flush after the last cell avoids a write per block.
+            mounted
+                .dirty
+                .insert(chunk_key(self.cells[index].position), index);
+            Ok(())
+        } else {
+            wait(self.server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)
+        }
+    }
+
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        if let Some(mounted) = &mut self.mounted {
+            for index in mounted.dirty.drain().map(|(_, index)| index) {
+                wait(self.server, self.checkpoints[index].flush())
+                    .map_err(|_| ReplayError::Unavailable)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -1702,6 +1742,7 @@ pub fn with_fenced_destination(
             dimension: &dimension,
             cells: &cells,
             fluid: None,
+            mounted: None,
         };
         operation(&server, &dimension, gate, native, edits, &mut storage)
     })
@@ -2552,9 +2593,23 @@ fn settle_cells(
             if edits.is_empty() && !has_player {
                 return Ok(());
             }
-            // Every exact preimage must reach disk before the single commit point.
-            for checkpoint in checkpoints.iter() {
-                wait(&server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)?;
+            let mounted = (matches!(mode, Settlement::MountedCargo { .. })
+                && cells.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+                .then(|| MountedChunks {
+                    cells: cells
+                        .iter()
+                        .enumerate()
+                        .map(|(index, cell)| (cell.position, index))
+                        .collect(),
+                    dirty: HashMap::new(),
+                });
+            // Every exact preimage must reach disk before the single commit
+            // point. All cells in the same pinned chunk share its write.
+            let mut flushed = HashSet::new();
+            for (checkpoint, cell) in checkpoints.iter().zip(cells) {
+                if mounted.is_none() || flushed.insert(chunk_key(cell.position)) {
+                    wait(&server, checkpoint.flush()).map_err(|_| ReplayError::Unavailable)?;
+                }
             }
             if let Some(checkpoint) = player {
                 let persisted = server
@@ -2611,6 +2666,7 @@ fn settle_cells(
                 dimension,
                 cells,
                 fluid,
+                mounted,
             };
             let outcome = if matches!(
                 mode,

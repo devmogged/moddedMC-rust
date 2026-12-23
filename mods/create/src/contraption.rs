@@ -481,13 +481,16 @@ impl Blocks {
     /// Preserve actual block data on a portable native cart, not an arbitrary
     /// entity or an old contact lease attached to a retired cart UUID.
     pub(crate) fn portable_native_cells(&self) -> bool {
-        let limit = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
-        (1..=limit).contains(&self.block_list.len())
+        use moddedmc_api::abi::{MAX_NATIVE_CART_STRUCTURE_CELLS, NATIVE_CART_STRUCTURE_REACH};
+        let reach = NATIVE_CART_STRUCTURE_REACH;
+        (1..=MAX_NATIVE_CART_STRUCTURE_CELLS).contains(&self.block_list.len())
             && self.native_cell_payload()
             && self.block_list.iter().all(|row| {
-                row.local_pos()
-                    .into_iter()
-                    .all(|n| n.unsigned_abs() <= limit as u32)
+                let [x, y, z] = row.local_pos();
+                x.unsigned_abs() <= reach
+                    && y >= 0
+                    && y.unsigned_abs() < reach
+                    && z.unsigned_abs() <= reach
             })
             && self
                 .block_list

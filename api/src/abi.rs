@@ -3587,6 +3587,11 @@ pub type NativeCartPortableFn = unsafe extern "C" fn(*const NativePortableCart, 
 /// The marked owner's final decision before accepted ordinary native minecart removal.
 pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> bool;
 
+/// Native mounted structure budget, independent of the small generic CAS.
+pub const MAX_NATIVE_CART_STRUCTURE_CELLS: usize = 2048;
+/// Furthest cell from the rail anchor on each axis. Payload cells are above it.
+pub const NATIVE_CART_STRUCTURE_REACH: u32 = 16;
+
 /// Capture nonempty cells into the already reserved native cart archive.
 pub const NATIVE_CART_CAPTURE: u8 = 0;
 /// Replace clear loaded cells as the native cart archive releases ownership.

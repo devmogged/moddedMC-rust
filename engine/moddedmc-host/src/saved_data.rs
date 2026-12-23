@@ -1067,6 +1067,10 @@ impl<S: Storage> Storage for TransferStorage<'_, S> {
         }
         self.external.apply(edit)
     }
+
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        self.external.finish()
+    }
 }
 
 /// All external preimages must already have been flushed while the caller

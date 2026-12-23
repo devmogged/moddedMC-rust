@@ -583,7 +583,7 @@ impl Minecarts {
 
     /// Commit the marked cart's reserved source, or place live cargo in clear cells.
     ///
-    /// Use one owned archive and one to eight exact loaded cells near the cart.
+    /// Use one owned archive and a bounded structure of exact loaded cells near the cart.
     /// Native block entities use a full NBT preimage and incarnation zero;
     /// registered content block entities use their exact nonzero incarnation.
     /// Caller computes the actual released shape and opaque cargo accounting.
@@ -656,7 +656,7 @@ fn cargo_edits(
     cells: &[crate::block_output::CellEdit<'_>],
     archive: crate::block_output::ArchiveEdit<'_>,
 ) -> Option<(Vec<abi::OutputCellEdit>, abi::OutputArchiveEdit)> {
-    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+    if !(1..=abi::MAX_NATIVE_CART_STRUCTURE_CELLS).contains(&cells.len())
         || archive.expected.is_none()
     {
         return None;

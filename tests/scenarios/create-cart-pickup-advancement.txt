@@ -5,9 +5,13 @@ start
 steps create-cart-assembler-paid-barrel
 cmd forceload add 2567 2568 2586 2580
 await-cmd 20 ^Test passed$ && execute if loaded 2567 102 2568 if loaded 2586 108 2580
+# Separate the volume from ordinary rails and terrain using a single stem.
+cmd fill 2568 102 2568 2577 109 2581 minecraft:air
+cmd setblock 2571 102 2570 minecraft:slime_block
 cmd item replace entity tester hotbar.0 with create:wrench
 bot hotbar 0
-cmd fill 2571 102 2570 2574 106 2579 minecraft:slime_block
+cmd fill 2571 103 2570 2574 107 2579 minecraft:slime_block
+cmd setblock 2574 107 2579 minecraft:air
 cmd tick freeze
 await 5 The game is frozen
 cmd summon minecraft:minecart 2569.5 101.1 2570.5 {Tags:["threshold_200"],Motion:[0.4d,0d,0d]}
@@ -25,8 +29,8 @@ await-cmd 10 ^Test passed$ && execute unless entity @e[tag=threshold_200]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:cart_pickup=false}]
 cmd clear tester create:minecart_contraption
 await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:block_display,x=2565,y=102,z=2560,dx=22,dy=6,dz=26]
-cmd fill 2571 102 2570 2574 106 2579 minecraft:slime_block
-cmd setblock 2575 104 2570 minecraft:slime_block
+cmd setblock 2571 102 2570 minecraft:slime_block
+cmd fill 2571 103 2570 2574 107 2579 minecraft:slime_block
 cmd tick freeze
 await 5 The game is frozen
 cmd summon minecraft:minecart 2569.5 101.1 2570.5 {Tags:["threshold_201"],Motion:[0.4d,0d,0d]}

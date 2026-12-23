@@ -27,10 +27,10 @@ client assert_result {"pointer":"/target/block_pos","equals":[12,151,1]}
 client-step 8 use {"ticks":1}
 cmd clear TestClient create:cart_assembler 0
 expect No items were found
-# 4 wide × 5 high × 10 deep plus one attached block; the Barrel
-# replaces one slime, leaving exactly 201 attached structure blocks.
-cmd fill 0 152 1 3 156 10 minecraft:slime_block
-cmd setblock 4 154 1 minecraft:slime_block
+# An isolated 4 × 5 × 10 frame plus one stem above the track. The
+# Barrel replaces one slime, leaving exactly 201 attached blocks.
+cmd setblock 0 152 1 minecraft:slime_block
+cmd fill 0 153 1 3 157 10 minecraft:slime_block
 cmd setblock 0 153 1 minecraft:barrel[facing=up,open=false]
 cmd item replace block 0 153 1 container.0 with minecraft:copper_ingot[minecraft:custom_data={DispenserRoute:54}] 6
 cmd item replace entity TestClient hotbar.4 with create:andesite_alloy
@@ -104,5 +104,23 @@ client assert_result {"pointer":"/target/block_pos","equals":[8,151,1]}
 client-step 8 use {"ticks":1}
 cmd execute unless data entity TestClient Inventory[{id:"create:minecart_contraption"}] if entity @e[type=minecraft:minecart,name="Heavy Crane",x=8,y=151,z=1,dx=1,dy=1,dz=1]
 expect ^Test passed\. Count: 1$
+# Move the real, re-placed carrier through the unpowered second paid shell.
+# Both opposite corners and the live marked Barrel must be restored.
+cmd data merge entity @e[type=minecraft:minecart,name="Heavy Crane",limit=1] {Motion:[0.4d,0d,0d]}
+tick 55
+cmd execute if block 12 152 1 minecraft:slime_block if block 15 157 10 minecraft:slime_block if data block 12 153 1 Items[{Slot:0b,id:"minecraft:copper_ingot",count:6,components:{"minecraft:custom_data":{DispenserRoute:54}}}] unless entity @e[type=minecraft:block_display,x=6,y=152,z=-4,dx=20,dy=10,dz=20]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client camera {"pos":[12.5,152,-0.5],"yaw":0,"pitch":15}
+client look_at {"pos":[12.5,153.5,1.025]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,153,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
+client-step 4 slot_click {"slot":0,"button":0,"action":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:copper_ingot",count:6,components:{"minecraft:custom_data":{DispenserRoute:54}}}] unless data block 12 153 1 Items[0]
+expect ^Test passed$
 client assert_no_render_errors
 stop

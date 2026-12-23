@@ -509,7 +509,7 @@ fn decode_cargo(
     action: u8,
     edit: &abi::OutputCellEdit,
 ) -> Option<block::CellSettlement> {
-    const BODY_REACH: u32 = 16;
+    const BODY_REACH: u32 = abi::NATIVE_CART_STRUCTURE_REACH;
     let pos = content::block_pos(edit.position);
     if pos.0.x.abs_diff(anchor.x) > BODY_REACH
         || pos.0.z.abs_diff(anchor.z) > BODY_REACH
@@ -662,7 +662,7 @@ pub unsafe extern "C" fn settle(
     count: usize,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
-    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) || cells.is_null() {
+    if !(1..=abi::MAX_NATIVE_CART_STRUCTURE_CELLS).contains(&count) || cells.is_null() {
         return false;
     }
     // SAFETY: call borrows the exact live references and a bounded initialized cell array.
@@ -688,7 +688,7 @@ pub unsafe extern "C" fn settle_pair(
     count: usize,
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
-    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) || cells.is_null() {
+    if !(1..=abi::MAX_NATIVE_CART_STRUCTURE_CELLS).contains(&count) || cells.is_null() {
         return false;
     }
     // SAFETY: the caller lends both descriptor pointers and a bounded initialized array.

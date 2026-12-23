@@ -1029,7 +1029,7 @@ impl MountedCarts {
             return;
         };
         let Some(anchor) = body.anchor() else { return };
-        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&body.blocks.block_list.len()) {
+        if !(1..=abi::MAX_NATIVE_CART_STRUCTURE_CELLS).contains(&body.blocks.block_list.len()) {
             return;
         }
         let Some(plan) = body.blocks.native_capture_cells(world, checks, anchor) else {
