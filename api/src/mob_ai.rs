@@ -121,6 +121,10 @@ pub enum NativeGoal<'a> {
     Revenge {
         alert_others: bool,
     },
+    /// Native retaliation alerts idle members of these logical species, not the carrier.
+    FamilyRevenge {
+        members: &'a [&'a str],
+    },
     /// An empty target matches all mob types, excluding players.
     UntamedTarget {
         target: &'a str,
@@ -146,6 +150,7 @@ impl MobGoals {
             stop_distance: 0.,
             target: abi::Str::EMPTY,
         };
+        let family;
         def.goal = match goal {
             NativeGoal::Swim => id::SWIM,
             NativeGoal::TryFindWater => id::TRY_FIND_WATER,
@@ -180,6 +185,18 @@ impl MobGoals {
             NativeGoal::Revenge { alert_others } => {
                 def.option = alert_others;
                 id::REVENGE
+            }
+            NativeGoal::FamilyRevenge { members } => {
+                if !(2..=8).contains(&members.len())
+                    || members
+                        .iter()
+                        .any(|member| member.len() > 256 || member.contains(','))
+                {
+                    return Err(RegistrationError::InvalidDefinition);
+                }
+                family = members.join(",");
+                def.target = s(&family);
+                id::FAMILY_REVENGE
             }
             NativeGoal::UntamedTarget {
                 target,

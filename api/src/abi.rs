@@ -257,6 +257,8 @@ pub mod native_goal_kind {
     pub const BABY_ESCAPE_DANGER: u32 = 22;
     /// Registration only. Seek the first water block in reach when stranded.
     pub const TRY_FIND_WATER: u32 = 23;
+    /// Registration only. Revenge with a bounded list of exact logical mob IDs in target.
+    pub const FAMILY_REVENGE: u32 = 24;
 }
 
 /// Native checks of a loaded candidate, returned by `MobGoalControlV1::target_predicates`.

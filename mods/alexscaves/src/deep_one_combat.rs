@@ -74,10 +74,8 @@ pub(crate) fn register_goals_with_navigator<G: StatefulGoal>(
         reg,
         kind,
         1,
-        NativeGoal::Revenge {
-            // Native Drowned group alerts cannot distinguish the original
-            // three Deep One classes from unrelated Drowned.
-            alert_others: false,
+        NativeGoal::FamilyRevenge {
+            members: &[ID, crate::deep_one_knight::ID, crate::deep_one_mage::ID],
         },
     )?;
     native.add(
