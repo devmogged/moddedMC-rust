@@ -1,0 +1,44 @@
+# Exact 2.0.2 Sundrop launch and crouch control on the stock Java client.
+seed 20261210
+area 127 149 127 143 163 143
+gamerules deterministic
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+cmd fill 129 149 129 142 149 142 minecraft:stone
+cmd fill 129 150 129 142 162 142 minecraft:air
+cmd setblock 132 150 131 alexscaves:sundrop[facing=up]
+cmd setblock 138 150 131 minecraft:stone
+cmd setblock 132 150 135 alexscaves:sundrop[facing=down]
+cmd setblock 135 150 135 alexscaves:sundrop[facing=north]
+cmd setblock 138 150 135 alexscaves:sundrop[facing=south]
+cmd setblock 132 150 139 alexscaves:sundrop[facing=west]
+cmd setblock 135 150 139 alexscaves:sundrop[facing=east]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[135.5,151,132.5],"yaw":90,"pitch":0}
+client look_at {"pos":[132.5,151.2,131.5]}
+cmd summon minecraft:pig 132.5 159.5 131.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_up"]}
+cmd summon minecraft:pig 132.5 159.5 135.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_down"]}
+cmd summon minecraft:pig 135.5 159.5 135.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_north"]}
+cmd summon minecraft:pig 138.5 159.5 135.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_south"]}
+cmd summon minecraft:pig 132.5 159.5 139.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_west"]}
+cmd summon minecraft:pig 135.5 159.5 139.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_east"]}
+cmd summon minecraft:pig 138.5 159.5 131.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_stone"]}
+tick 34
+cmd execute if entity @e[type=minecraft:pig,tag=sundrop_face,nbt={Health:10f}]
+expect ^Test passed\. Count: 6$
+cmd data get entity @e[tag=sundrop_stone,limit=1] Health
+expect following entity data: [1-9](?:\.0)?f$
+# Hold the real crouch key over a different facing, not simulated NBT.
+client-step 6 sneak {"phase":"hold"}
+client teleport {"pos":[135.5,159.5,135.5]}
+tick 39
+cmd execute if entity @a[name=TestClient,x=135,y=151,z=135,dx=1,dy=0.5,dz=1] unless data entity TestClient {Health:20f} run say sundrop-crouch-takes-normal-damage
+expect sundrop-crouch-takes-normal-damage$
+client-step 6 sneak {"phase":"release"}
+client assert_no_render_errors
+stop

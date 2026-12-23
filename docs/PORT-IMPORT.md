@@ -559,6 +559,20 @@ python scripts/port_batch.py $jar --port-dir mods/quark --hooks --select "*Block
 
 The `hooks.block_landings` plan reports source evidence, candidate SDK calls and local checks at exact sites. A superclass call does not prove the implementation of a dependency. A setting's declaring module does not prove block registration, and a linked scenario does not prove that it ran on this release.
 
+
+For a concrete registered rebound block, the same reader can emit the Rust
+profile actually used by the port:
+```powershell
+python scripts/port_landings.py cache/port-jars/alexscaves-2.0.2.jar --profile com/github/alexmodguy/alexscaves/server/block/SundropBlock --write mods/alexscaves/src/release_block_landings.rs
+```
+Use `--check` on the same output to compare regeneration. The reader follows
+only a private helper owned by the selected class, validates both entity branches
+and preserved horizontal motion, and retains literal Java float widening.
+Release-pinned adoptions are Alex's Caves 2.0.2 Sundrop, Create 6.0.10 Seat and
+the pack's Quark 4.1-489 Stool. This does not change Quark's separate overall
+module lock. A generated fallback is not permission to remove callback gameplay
+such as seating an eligible mob before the ordinary Seat rebound.
+
 ## Generate transfer recovery checks
 
 Start with a local, reviewed action like [a Grid withdrawal](../tests/fixtures/refinedstorage-grid-external.toml) or [a full inventory spilling a stack](../tests/fixtures/storagenetwork-overflow.toml). Choose a component marker so an item of the same type cannot mask a substitution. Set up the world in `prepare`, rejoin and perform one transfer in `trigger`, then describe the live result in `success`. Use `before` and `after` to check both participants independently after a cold start. Only enable `drop` for a transfer that actually creates a journaled item entity.
