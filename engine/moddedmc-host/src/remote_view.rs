@@ -25,6 +25,11 @@ use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:remote_view";
 const INPUT_TIMEOUT: Duration = Duration::from_secs(2);
+const MOVEMENT: i8 = SPlayerInput::FORWARD
+    | SPlayerInput::BACKWARD
+    | SPlayerInput::LEFT
+    | SPlayerInput::RIGHT
+    | SPlayerInput::JUMP;
 static NEXT_GENERATION: AtomicU32 = AtomicU32::new(1);
 static LEASES: LazyLock<Mutex<HashMap<Uuid, Lease>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static HAS_LEASES: AtomicBool = AtomicBool::new(false);
@@ -220,11 +225,6 @@ unsafe extern "C" fn borrowed_movement(pilot: EntityRef, target: EntityRef) -> i
         return -1;
     };
     lease.received_at = now;
-    const MOVEMENT: i8 = SPlayerInput::FORWARD
-        | SPlayerInput::BACKWARD
-        | SPlayerInput::LEFT
-        | SPlayerInput::RIGHT
-        | SPlayerInput::JUMP;
     i32::from(player.last_input.load(Ordering::Relaxed) & MOVEMENT != 0)
 }
 
