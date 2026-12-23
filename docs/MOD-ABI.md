@@ -308,7 +308,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:private_item_frames](#private-item-frames-moddedmcprivate_item_frames-v1) | v1 | `spawn` |
 | [moddedmc:private_mesh](#private-mesh-moddedmcprivate_mesh) | v1, v2, v3 | `show` |
 | [moddedmc:projectile_state](#controlled-projectile-persistence-moddedmcprojectile_state-v1) | v1 | `register_resume`, `spawn`, `set_state`, `compare_hand` |
-| `moddedmc:projectile_world` | v1, v2, v3 | `spawn_controlled_arrow`, `arrow_stacks`, `arrow_post_hurt`, `block_impact`, `firework_payload`, `clear_piercing`, `arrow_ammo_kind`, `spawn_native_arrow` |
+| `moddedmc:projectile_world` | v1, v2, v3 | `arrow_ammo_kind`, `spawn_native_arrow` |
 | [moddedmc:recipe_selection](#recipe-selection-moddedmcrecipe_selection-v1) | v1 | `selected_recipe` |
 | [moddedmc:registered_brewing](#registered-native-brewing-moddedmcregistered_brewing-v1) | v1 | `result` |
 | [moddedmc:remote_view](#remote-entity-view-moddedmcremote_view-v1) | v1 | `begin`, `input`, `end` |
