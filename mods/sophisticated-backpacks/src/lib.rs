@@ -4120,7 +4120,12 @@ fn open(
         None
     };
     if let Some(screen) = &template_screen {
-        screen.draw(bag.items.len(), &mut stacks, &mut controls);
+        screen.draw(
+            bag.items.len(),
+            &mut stacks,
+            &mut controls,
+            ctx.guest_holder.is_none() && sophisticated_template_data::supports_export(),
+        );
     } else if let Some(choices) = &choices {
         for (slot, choice) in choices.iter().enumerate() {
             stacks[slot] = Some(choice.result.clone());
