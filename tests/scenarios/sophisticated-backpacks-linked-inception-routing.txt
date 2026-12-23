@@ -152,9 +152,12 @@ cmd setblock 1032 99 1027 minecraft:hopper[facing=east]
 cmd setblock 1031 99 1027 minecraft:redstone_block
 cmd tp wearer 1031.5 100 1025.5 0 25
 await 10 \[bot\] teleported to .*1031\.5
+await-cmd 10 ^Test passed$ && execute if block 1032 99 1027 minecraft:hopper if block 1031 99 1027 minecraft:redstone_block if data entity wearer Inventory[{Slot:6b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{ParentAlias:951}}}]
 bot hotbar 6
+await-cmd 10 ^Test passed$ && execute if data entity wearer {SelectedItemSlot:6}
 bot input sneak
 await 10 did: input sneak
+wait 0.6
 bot place 1032 99 1027 up
 await 10 did: place 1032 99 1027 up
 await-cmd 15 ^Test passed$ && execute if block 1032 100 1027 sophisticatedbackpacks:backpack_block unless data entity wearer Inventory[{Slot:6b}]
