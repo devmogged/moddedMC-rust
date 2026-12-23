@@ -497,6 +497,24 @@ Use `--modules --adopt material` with a [material policy](../mods/createaddition
 
 For direct Catnip `ConfigBase.b` calls, a [Catnip settings policy](../mods/create-central-kitchen/settings-rules.json) binds the declared Java field to its literal config key. The generated boolean is named after the key, even if the backing field differs. The reader requires same-instance initialization, literal defaults, bounded comment arrays and one field write; computed defaults and alternate constructors are not imported. Central Kitchen uses these constants as the defaults for its existing recipe toggles, without changing the config file format.
 
+A grouped Catnip startup scalar uses its exact runtime TOML path, including ordered
+`group(depth, name)` transitions. The reader follows the named direct section's
+constructor and the embedded provider's ordered push/pop behavior. Computed groups,
+delegated owners, unproved depths and scalars after opaque nested registration stay in
+review rather than falling back to a root key. Create 6.0.10 uses the released
+`[kinetics.contraptions]` scope for move limits, pickup, auto-stow and packed carts.
+A few older native flat settings are read only when the corresponding released nested
+key is absent; they are not generated release paths.
+
+For a mod that installs its native TOML on the first boot, set `"startup_template": true`
+in its existing settings policy. The same verified paths/defaults generate the typed
+Rust reader and the installed template, including quoted section names. An original
+unused setting may be selected with `"template_only": true` without creating a gameplay
+field or pretending the release reads it. Crafts & Additions 1.7.2 and New Age 1.2.0
+use this instead of a second manual default file. Existing server settings are not
+overwritten. A policy can omit copied paths when the source proves them; regeneration
+still checks for path changes and existing locks protect the generated output.
+
 Use an ordered `sections` list in `settings-rules.json` when a package needs independent upstream config classes in one generated Rust module. Each selection still checks its real declaring owner, field, key and default; conflicting output names are rejected. [Create's policy](../mods/create/settings-rules.json) combines the recipe flags with `CKinetics.disableStress`. The resulting server setting also controls the inherited stress readouts in Crafts & Additions and Create: New Age; their energy and efficiency readings remain independent.
 
 For a 1.21.1 NeoForge wandering-trader handler, the survey can also verify an entire guarded series of literal sales. The [loader's listing constructor](https://github.com/neoforged/NeoForge/blob/1.21.1/src/main/java/net/neoforged/neoforge/common/BasicItemListing.java) takes max uses before XP. The reader checks a positive `BooleanValue` guard, the same event's generic or rare list, direct emerald-price listings and their unmodified item stacks. Computed offers, second prices, mixed lists, and helper factories remain under review. Result fields are JVM references, not resolved item IDs.

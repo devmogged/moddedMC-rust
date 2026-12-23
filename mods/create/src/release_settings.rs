@@ -47,17 +47,47 @@ pub(crate) const HOSE_PULLEY_RANGE: StartupScalar<i32> = StartupScalar {
     default: 128,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const MAX_BLOCKS_MOVED: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxBlocksMoved",
+    default: 2048,
+    bounds: Some((1, 2147483647)),
+};
+pub(crate) const MAX_CART_COUPLING_LENGTH: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxCartCouplingLength",
+    default: 32,
+    bounds: Some((1, 2147483647)),
+};
+pub(crate) const MAX_CHASSIS_RANGE: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxChassisRange",
+    default: 16,
+    bounds: Some((1, 2147483647)),
+};
 pub(crate) const MAX_EXTENDO_GRIP_ACTIONS: StartupScalar<i32> = StartupScalar {
     section: &["equipment"],
     key: "maxExtendoGripActions",
     default: 1000,
     bounds: Some((0, 2147483647)),
 };
+pub(crate) const MAX_PISTON_POLES: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxPistonPoles",
+    default: 64,
+    bounds: Some((1, 2147483647)),
+};
 pub(crate) const MAX_POTATO_CANNON_SHOTS: StartupScalar<i32> = StartupScalar {
     section: &["equipment"],
     key: "maxPotatoCannonShots",
     default: 200,
     bounds: Some((0, 2147483647)),
+};
+pub(crate) const MAX_ROPE_LENGTH: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxRopeLength",
+    default: 384,
+    bounds: Some((1, 2147483647)),
 };
 pub(crate) const MAX_SYMMETRY_WAND_RANGE: StartupScalar<i32> = StartupScalar {
     section: &["equipment"],
@@ -77,8 +107,24 @@ pub(crate) const MECHANICAL_PUMP_RANGE: StartupScalar<i32> = StartupScalar {
     default: 16,
     bounds: Some((1, 2147483647)),
 };
-pub(crate) const MINECART_CONTRAPTION_IN_CONTAINERS: bool = false;
-pub(crate) const MOVE_ITEMS_TO_STORAGE: bool = true;
+pub(crate) const MINECART_CONTRAPTION_IN_CONTAINERS: StartupScalar<bool> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "minecartContraptionInContainers",
+    default: false,
+    bounds: None,
+};
+pub(crate) const MOVE_ITEMS_TO_STORAGE: StartupScalar<bool> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "moveItemsToStorage",
+    default: true,
+    bounds: None,
+};
+pub(crate) const SURVIVAL_CONTRAPTION_PICKUP: StartupScalar<bool> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "survivalContraptionPickup",
+    default: true,
+    bounds: None,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StartupSettings {
