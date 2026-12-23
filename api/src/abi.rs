@@ -5697,7 +5697,7 @@ pub struct CraftingV1 {
     /// owner's saved archive. Normal recipes and previews never publish a plan.
     pub register_paid_recipe:
         unsafe extern "C" fn(Reg, Str, Str, u64, CraftingMatchFn, PaidCraftingPlanFn) -> i32,
-    /// Opt a packaged shaped recipe into a paid override for a physically present anchor.
+    /// Opt an ordinary packaged recipe into a paid override for a physically present anchor.
     /// The host matches its real shape and required output before the preview is called.
     pub register_matched_paid_recipe: unsafe extern "C" fn(
         Reg,

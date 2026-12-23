@@ -219,8 +219,8 @@ fn unplaced(height: u8) -> Endpoint {
     }
 }
 
-// These are the actual packaged shaped Tank recipes. Netherite is shapeless
-// in this release and must not be silently matched through this native hook.
+// These are the actual packaged Tank tier recipes, including the released
+// shapeless Netherite upgrade. The native grid must already match the recipe.
 const TIER_ROUTES: &[(&str, &str, &str)] = &[
     (
         "sophisticatedstorage:copper_tank",
@@ -246,6 +246,11 @@ const TIER_ROUTES: &[(&str, &str, &str)] = &[
         "sophisticatedstorage:diamond_tank",
         "sophisticatedstorage:gold_tank",
         "sophisticatedstorage:diamond_tank",
+    ),
+    (
+        "sophisticatedstorage:netherite_tank",
+        "sophisticatedstorage:diamond_tank",
+        "sophisticatedstorage:netherite_tank",
     ),
 ];
 
