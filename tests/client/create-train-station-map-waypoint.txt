@@ -72,12 +72,16 @@ client hotbar_select {"slot":1}
 client-step 30 wait_ticks {"ticks":24}
 client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5,"present":false}
 # A new connection needs those same pixels even when the server has already sent this map.
+cmd kick TestClient Reopen the cartographer's map
 client disconnect
 client reconnect
 client wait_resource_pack
 client hotbar_select {"slot":0}
+cmd execute if data entity TestClient SelectedItem{id:"minecraft:filled_map",components:{"minecraft:map_id":0}}
+expect ^Test passed$
 client-step 35 wait_ticks {"ticks":30}
 client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
+cmd kick TestClient Save the marked map for restart
 client disconnect
 restart
 client reconnect
@@ -85,6 +89,8 @@ client wait_resource_pack
 client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":15}
 client wait_chunks
 client hotbar_select {"slot":0}
+cmd execute if data entity TestClient SelectedItem{id:"minecraft:filled_map",components:{"minecraft:map_id":0}}
+expect ^Test passed$
 client camera {"pos":[-6.5,151,8.5],"yaw":0,"pitch":65}
 client-step 35 wait_ticks {"ticks":30}
 client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
