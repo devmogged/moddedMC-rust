@@ -19,8 +19,8 @@ await 15 \[bot\] teleported to .*1037\.5.*1032\.5
 cmd summon alexscaves:notor 1033.5 152 1032.5 {PersistenceRequired:1b,Tags:["scan_notor"]}
 cmd tick sprint 500t
 await 65 \[bot\] (?:entity )?sound: alexscaves:hologram_stop
-await 45 commands.tick.sprint.report
-await-cmd 25 completed-notor-scan$ && execute if data entity @e[tag=scan_notor,limit=1] data."alexscaves:notor_mind"[21] run say completed-notor-scan
+await-cmd 45 completed-notor-scan$ && execute if data entity @e[tag=scan_notor,limit=1] data."alexscaves:notor_mind"[21] run say completed-notor-scan
+cmd tick sprint stop
 # The scanned player's identity must survive a normal cold restart. No lured
 # enemy is created until after the new server has reopened that state.
 bot quit
