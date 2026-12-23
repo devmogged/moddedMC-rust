@@ -1,0 +1,9 @@
+# Locate the released Gingerbread Town in a natural, unmodified Candy Cavity.
+# The test does not place any road, house, marker, loot or resident itself.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:gingerbread_town
+await 25 alexscaves:gingerbread_town is at \[-?[0-9]+, ~, -?[0-9]+\]
+stop
