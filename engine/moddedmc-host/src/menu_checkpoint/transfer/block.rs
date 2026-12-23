@@ -934,14 +934,14 @@ pub fn decode_mounted_cell(
         return None;
     }
     let replacement = crate::block_output::optional_entity(edit.replacement)?;
-    // A populated native inventory is movable here only with the exact
-    // reserved Barrel source and its matching replayable destination codec.
+    // Native cargo admits only an exact unborrowed Barrel or private
+    // Dispenser/Dropper inventory, not arbitrary block entity payloads.
     if (before.is_vanilla()
         && original.is_some()
-        && !mounted_native_barrel(before, original.as_ref()))
+        && !mounted_native_inventory(before, original.as_ref()))
         || (after.is_vanilla()
             && replacement.is_some()
-            && !mounted_native_barrel(after, replacement.as_ref()))
+            && !mounted_native_inventory(after, replacement.as_ref()))
     {
         return None;
     }
@@ -959,14 +959,29 @@ pub fn decode_mounted_cell(
     })
 }
 
-fn mounted_native_barrel(state: BlockStateId, image: Option<&NbtCompound>) -> bool {
-    Block::from_state_id(state).id == Block::BARREL.id
-        && image.is_some_and(|image| {
-            image.get_string("id") == Some("minecraft:barrel")
-                && image.get("lock").is_none()
-                && image.get("LootTable").is_none()
-                && image.get("LootTableSeed").is_none()
-        })
+fn mounted_native_inventory(state: BlockStateId, image: Option<&NbtCompound>) -> bool {
+    let block = Block::from_state_id(state);
+    let id = if block == &Block::BARREL {
+        "minecraft:barrel"
+    } else if block == &Block::DISPENSER {
+        "minecraft:dispenser"
+    } else if block == &Block::DROPPER {
+        "minecraft:dropper"
+    } else {
+        return false;
+    };
+    image.is_some_and(|image| {
+        image.get_string("id") == Some(id)
+            && [
+                "lock",
+                "LootTable",
+                "LootTableSeed",
+                "PumpkinCustomData",
+                "BukkitValues",
+            ]
+            .iter()
+            .all(|key| image.get(key).is_none())
+    })
 }
 
 /// Settle one exact mount or release with an already-persisted owned archive.
@@ -2471,7 +2486,7 @@ fn settle_cells(
                         return Err(ReplayError::Unavailable);
                     }
                     checkpoint
-                        .prepare_mounted_barrel_capture(&cell.expected)
+                        .prepare_mounted_inventory_capture(&cell.expected)
                         .ok_or(ReplayError::Unavailable)?;
                 }
                 let snapshot = checkpoint.snapshot().ok_or(ReplayError::Unavailable)?;

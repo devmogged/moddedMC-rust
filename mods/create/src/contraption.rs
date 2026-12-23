@@ -454,15 +454,28 @@ impl NativeCellEdit {
 
 impl Blocks {
     fn native_cell_payload(&self) -> bool {
+        let mut dispensing = std::collections::HashSet::new();
         self.superglue.is_empty()
             && self.breakers.is_empty()
             && self.bell_actors.is_none()
-            && self.dispensing_actors.is_empty()
-            && self.block_list.iter().all(|block| {
-                self.palette
-                    .get(block.palette_index())
-                    .is_some_and(|entry| entry.can_ride_native_cart(block.nbt.is_some()))
+            && self.block_list.iter().enumerate().all(|(index, block)| {
+                let Some(entry) = self.palette.get(block.palette_index()) else {
+                    return false;
+                };
+                if !crate::mounted_dispensing::is_dispensing_storage(&entry.name) {
+                    return entry.can_ride_native_cart(block.nbt.is_some());
+                }
+                dispensing.insert(index);
+                entry.facing().is_some()
+                    && block.nbt.as_ref().is_some_and(|tag| {
+                        crate::mounted_dispensing::native_cart_inventory(&entry.name, tag)
+                    })
             })
+            && self.dispensing_actors.len() == dispensing.len()
+            && self
+                .dispensing_actors
+                .iter()
+                .all(|actor| dispensing.remove(&actor.block_index()))
     }
 
     /// Preserve actual block data on a portable native cart, not an arbitrary
@@ -564,23 +577,35 @@ impl Blocks {
                 if next.properties.contains_key("waterlogged") {
                     next.properties.insert("waterlogged".into(), "false".into());
                 }
+                if crate::mounted_dispensing::is_dispensing_storage(&next.name) {
+                    // A stationary pulse cannot follow the detached private inventory.
+                    next.properties.insert("triggered".into(), "false".into());
+                }
                 let replacement = if next.name == crate::elevator::CONTACT {
                     Some(fastnbt::to_bytes(&contact_image(position)).ok()?)
+                } else if let Some(nbt) = &block.nbt {
+                    let mut restored = nbt.clone();
+                    if let Some(owned) = restored.get_mut("Items") {
+                        let Value::List(items) = owned else {
+                            return None;
+                        };
+                        for item in &mut *items {
+                            let Value::Compound(stack) = item else {
+                                return None;
+                            };
+                            moddedmc_block_components::stack_images::ensure_native_patch(stack)?;
+                        }
+                        // Returns append to the private list; vanilla saves by slot.
+                        items.sort_unstable_by_key(mounted_container_slot);
+                    }
+                    for (name, coordinate) in
+                        [("x", position.x), ("y", position.y), ("z", position.z)]
+                    {
+                        restored.insert(name.into(), Value::Int(coordinate));
+                    }
+                    Some(fastnbt::to_bytes(&restored).ok()?)
                 } else {
-                    block
-                        .nbt
-                        .as_ref()
-                        .map(|nbt| {
-                            let mut restored = nbt.clone();
-                            for (name, coordinate) in
-                                [("x", position.x), ("y", position.y), ("z", position.z)]
-                            {
-                                restored.insert(name.into(), Value::Int(coordinate));
-                            }
-                            fastnbt::to_bytes(&restored)
-                        })
-                        .transpose()
-                        .ok()?
+                    None
                 };
                 Some(NativeCellEdit {
                     position,
@@ -937,8 +962,9 @@ impl Blocks {
                 };
                 if merge {
                     for existing in &mut *items {
-                        let stackable = matches!(existing, Value::Compound(nbt) if
-                            nbt.get("id") == offered.get("id") && nbt.get("components") == offered.get("components"));
+                        // Native stacks may serialize an empty component patch;
+                        // generated plain outputs omit it. They are the same item.
+                        let stackable = crate::filtering::same_item(existing, item, true);
                         if !stackable {
                             continue;
                         }

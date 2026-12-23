@@ -49,15 +49,19 @@ cmd item replace block 2701 132 2730 container.6 with minecraft:glass_bottle[min
 cmd item replace block 2701 132 2730 container.7 with minecraft:glass_bottle[minecraft:custom_data={Sentinel:7}] 1
 cmd item replace block 2701 132 2730 container.8 with minecraft:glass_bottle[minecraft:custom_data={Sentinel:8}] 1
 cmd setblock 2701 131 2729 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd data merge block 2701 131 2729 {Items:[{Slot:0b,id:"minecraft:honey_bottle",count:15},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+await-cmd 8 ^Test passed$ && execute if data block 2701 131 2729 Items[{Slot:0b,id:"minecraft:honey_bottle",count:15,components:{}}] if data block 2701 131 2729 Items[{Slot:26b,id:"minecraft:cobblestone",count:64}]
 cmd setblock 2701 132 2731 minecraft:bee_nest[facing=south,honey_level=5]
 cmd data merge block 2701 132 2731 {bees:[{entity_data:{id:"minecraft:bee",Tags:["blocked_hive_bee"],HasNectar:1b,NoAI:1b},ticks_in_hive:0,min_ticks_in_hive:2400}]}
 cmd setblock 2701 132 2732 minecraft:glass
 cmd kinetics 2700 130 2730 -128
-await-cmd 16 ^Test passed$ && execute if block 2700 131 2730 create:sticky_mechanical_piston[state=extended] if data block 2704 131 2729 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1}] if data block 2704 132 2730 Items[{Slot:4b,id:"minecraft:glass_bottle",count:1}]
+await-cmd 16 ^Test passed$ && execute if block 2700 131 2730 create:sticky_mechanical_piston[state=extended] if data block 2704 131 2729 Items[{Slot:0b,id:"minecraft:honey_bottle",count:16}] if data block 2704 132 2730 Items[{Slot:4b,id:"minecraft:glass_bottle",count:1}]
 await-cmd 8 ^Test passed$ && execute if block 2701 132 2731 minecraft:bee_nest[honey_level=0] if data block 2701 132 2731 bees[{entity_data:{Tags:["blocked_hive_bee"],HasNectar:1b}}] unless entity @e[type=minecraft:bee,tag=blocked_hive_bee]
 
 # With no carried storage and no room in the private slots, the bottle ejects
-# once. The original source and its nectar-loaded resident remain authentic.
+# once. At midnight an open entrance still retains its nectar-bearing bee.
+cmd gamerule minecraft:advance_time false
+cmd time set midnight
 cmd setblock 2700 130 2740 create:creative_motor[facing=up]
 await-cmd 10 Speed=0 Stress= && kinetics 2700 130 2740 0
 cmd setblock 2700 131 2740 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
@@ -78,14 +82,17 @@ cmd data merge block 2701 132 2741 {bees:[{entity_data:{id:"minecraft:bee",Tags:
 cmd kinetics 2700 130 2740 -128
 await-cmd 16 ^Test passed$ && execute if block 2700 131 2740 create:sticky_mechanical_piston[state=extended] if block 2701 132 2741 minecraft:bee_nest[honey_level=0] if data block 2704 132 2740 Items[{Slot:4b,id:"minecraft:glass_bottle",count:1}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2701.5,y=132.5,z=2741.5,distance=..5,nbt={Item:{id:"minecraft:honey_bottle",count:1}}]
+await-cmd 8 ^Test passed$ && execute if data block 2701 132 2741 bees[{entity_data:{Tags:["ejection_hive_bee"],HasNectar:1b}}] unless entity @e[type=minecraft:bee,tag=ejection_hive_bee]
 bot quit
 stop
 
 start
 botstart tester
 await 25 \[bot\] joined as tester
-await-cmd 12 ^Test passed$ && execute if block 2701 132 2721 minecraft:beehive[honey_level=0] if block 2702 132 2721 minecraft:beehive[honey_level=4] if block 2701 132 2731 minecraft:bee_nest[honey_level=0] if data block 2704 132 2720 Items[{id:"minecraft:honey_bottle",count:1}] if data block 2704 131 2729 Items[{Slot:0b,id:"minecraft:honey_bottle",count:1}]
+await-cmd 12 ^Test passed$ && execute if block 2701 132 2721 minecraft:beehive[honey_level=0] if block 2702 132 2721 minecraft:beehive[honey_level=4] if block 2701 132 2731 minecraft:bee_nest[honey_level=0] if data block 2704 132 2720 Items[{id:"minecraft:honey_bottle",count:1}] if data block 2704 131 2729 Items[{Slot:0b,id:"minecraft:honey_bottle",count:16}]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2701.5,y=132.5,z=2741.5,distance=..5,nbt={Item:{id:"minecraft:honey_bottle",count:1}}]
+await-cmd 8 ^Test passed$ && execute if data block 2701 132 2741 bees[{entity_data:{Tags:["ejection_hive_bee"],HasNectar:1b}}] unless entity @e[type=minecraft:bee,tag=ejection_hive_bee]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honey_bottle",count:1}}]
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
 bot quit
 stop

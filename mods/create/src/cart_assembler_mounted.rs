@@ -345,6 +345,7 @@ struct Ride {
     furnace_empty: bool,
     position: Option<[f64; 3]>,
     pair_angle: Option<f32>,
+    dispensing_frame: Option<crate::collider::Frame>,
     orientation: Option<Orientation>,
     contacts: Option<crate::mounted_contacts::Actors>,
     width: f64,
@@ -370,6 +371,7 @@ impl Ride {
             furnace_empty: false,
             position: None,
             pair_angle: None,
+            dispensing_frame: None,
         }
     }
 }
@@ -572,6 +574,14 @@ impl Ride {
         {
             return;
         }
+        self.tick_dispensing(
+            world,
+            cart,
+            anchor,
+            angle,
+            offset,
+            turning && mode == Mode::PauseActors,
+        );
         if self.position == Some(point) && self.orientation == Some(orientation) && !pair_turned {
             return;
         }
@@ -613,7 +623,80 @@ impl Ride {
         contacts.tick(world, owner, &self.load.blocks, frame, false)
     }
 
+    fn tick_dispensing(
+        &mut self,
+        world: World<'_>,
+        cart: Entity<'_>,
+        anchor: Pos,
+        angle: f32,
+        offset: [f64; 3],
+        paused: bool,
+    ) {
+        if !self.load.blocks.has_dispensing_actors() {
+            return;
+        }
+        let frame = crate::collider::Frame::rotating(anchor, 1, angle).with_offset(offset);
+        let Some(before) = self.dispensing_frame.replace(frame).filter(|_| !paused) else {
+            return;
+        };
+        let visits = crate::mounted_dispensing::Visit::collect(&self.load.blocks, before, frame);
+        if visits.is_empty()
+            || !cart.data(MARKER).is_some_and(|marker| {
+                Marker::new(self.load.cart, &self.load.dimension).matches(&marker)
+            })
+        {
+            return;
+        }
+        for visit in visits {
+            self.settle_dispensing(world, visit);
+        }
+    }
+
+    fn settle_dispensing(&mut self, world: World<'_>, visit: crate::mounted_dispensing::Visit) {
+        let Some((_, _, key)) = SAVE.get().copied() else {
+            return;
+        };
+        let Some((Some(before), mut archive)) = read(world) else {
+            return;
+        };
+        // Rebind the current image; a reused native UUID does not own an old trip.
+        let Some(index) = archive.loads.iter().position(|saved| {
+            saved.cart == self.load.cart
+                && saved.dimension == self.load.dimension
+                && saved.origin == self.load.origin
+                && saved.capture == self.load.capture
+        }) else {
+            return;
+        };
+        let Some((effect, cue)) = visit.prepare(world, &mut archive.loads[index].blocks) else {
+            return;
+        };
+        let Ok(after) = fastnbt::to_bytes(&archive) else {
+            return;
+        };
+        if !effect.commit(
+            world,
+            ArchiveEdit {
+                key,
+                expected: Some(&before),
+                replacement: &after,
+            },
+        ) {
+            return;
+        }
+        let changed = &mut archive.loads[index].blocks;
+        std::mem::swap(&mut self.load.blocks.block_list, &mut changed.block_list);
+        std::mem::swap(
+            &mut self.load.blocks.dispensing_actors,
+            &mut changed.dispensing_actors,
+        );
+        if cue {
+            visit.cue(world);
+        }
+    }
+
     fn clear(&mut self, world: World<'_>) {
+        self.dispensing_frame = None;
         self.displays.clear(world);
         if self.contacts.is_some() {
             crate::mounted_contacts::clear_owner(
