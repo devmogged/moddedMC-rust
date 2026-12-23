@@ -284,12 +284,28 @@ pub enum MenuTarget<'a> {
     Native(&'a NativeMenuTransfer),
     Cell(ContentEntitySettlement),
     LinkedDevice(ContentEntitySettlement),
+    LinkedDeviceCohort {
+        local: &'a [ContentEntitySettlement],
+        remote: &'a [ContentEntitySettlement],
+    },
     Cells(&'a [ContentEntitySettlement]),
     LinkedProvider {
         owned: &'a [ContentEntitySettlement],
         group: crate::fluid_world::live_provider::ProviderGroup,
     },
     Bucket(&'a NativeMenuTransfer, &'a [ContentEntitySettlement]),
+}
+
+impl MenuTarget<'_> {
+    pub const fn charged_cells(
+        &self,
+    ) -> Option<(&[ContentEntitySettlement], &[ContentEntitySettlement])> {
+        match self {
+            Self::LinkedDevice(cell) => Some((&[], std::slice::from_ref(cell))),
+            Self::LinkedDeviceCohort { local, remote } => Some((local, remote)),
+            _ => None,
+        }
+    }
 }
 
 pub enum PlayerEnd {
@@ -626,10 +642,22 @@ pub static NATIVE_INVENTORY_TRANSFER_V11: abi::NativeInventoryTransferV11 =
     native_inventory_transfer_v11(size_of::<abi::NativeInventoryTransferV11>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V12: abi::NativeInventoryTransferV12 =
-    abi::NativeInventoryTransferV12 {
-        base: native_inventory_transfer_v11(size_of::<abi::NativeInventoryTransferV12>()),
-        transfer_linked_catalogue_device,
+    native_inventory_transfer_v12(size_of::<abi::NativeInventoryTransferV12>());
+
+mod catalogue_cohort;
+
+pub static NATIVE_INVENTORY_TRANSFER_V13: abi::NativeInventoryTransferV13 =
+    abi::NativeInventoryTransferV13 {
+        base: native_inventory_transfer_v12(size_of::<abi::NativeInventoryTransferV13>()),
+        transfer_linked_catalogue_cohort: catalogue_cohort::transfer,
     };
+
+const fn native_inventory_transfer_v12(size: usize) -> abi::NativeInventoryTransferV12 {
+    abi::NativeInventoryTransferV12 {
+        base: native_inventory_transfer_v11(size),
+        transfer_linked_catalogue_device,
+    }
+}
 
 const fn native_inventory_transfer_v11(size: usize) -> abi::NativeInventoryTransferV11 {
     abi::NativeInventoryTransferV11 {
@@ -1871,7 +1899,7 @@ pub fn settle_menu_transfer(
         MenuTarget::Bucket(change, cells) => {
             return settle_bucket(world, gate, change, cells, commit);
         }
-        MenuTarget::Cells(cells) => {
+        MenuTarget::Cells(cells) | MenuTarget::LinkedDeviceCohort { remote: cells, .. } => {
             return crate::menu_checkpoint::transfer::block::with_fenced_content(
                 world,
                 gate,

@@ -904,6 +904,82 @@ impl LinkedCatalogueDevice {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueCohort(&'static abi::NativeInventoryTransferV13);
+
+pub fn require_linked_catalogue_cohort() -> Result<LinkedCatalogueCohort, InterfaceUnavailable> {
+    // SAFETY: v13 adds one complete cohort transaction after the v12 prefix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 13) }
+        .map(LinkedCatalogueCohort)
+}
+
+pub struct LinkedCatalogueCharge<'a> {
+    pub local_guards: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub remote_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub moved: &'a [u8],
+    pub player: CatalogueEnd<'a>,
+    pub device: crate::player_transactions::SlotEdit<'a>,
+}
+
+impl LinkedCatalogueCohort {
+    /// Settle the exact admitted amount and physical charge once.
+    ///
+    /// Local witnesses pin the menu owner's antenna and Receiver. Remote
+    /// participants supply the unchanged Controller and Transmitter beside
+    /// the complete exact opposite digital delta. All cells belong to the
+    /// menu owner. No foreign provider or overflow is admitted.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        charge: LinkedCatalogueCharge<'_>,
+    ) -> bool {
+        if charge.local_guards.len() < 2
+            || charge.remote_cells.len() < 3
+            || charge
+                .local_guards
+                .len()
+                .saturating_add(charge.remote_cells.len())
+                > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(local), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(charge.local_guards),
+            crate::multi_entity_cas::encode_participants(charge.remote_cells),
+        ) else {
+            return false;
+        };
+        let (end, expected_slot) = match charge.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let descriptor = abi::LinkedCatalogueCohortEdit {
+            local_guards: local.as_ptr(),
+            local_count: local.len(),
+            remote_cells: cells.as_ptr(),
+            remote_count: cells.len(),
+            moved: abi::Str::new(charge.moved),
+            end,
+            expected_slot,
+            device: charge.device.raw(),
+        };
+        // SAFETY: the exact images and worlds remain borrowed throughout this call.
+        unsafe {
+            (self.0.transfer_linked_catalogue_cohort)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &descriptor,
+            )
+        }
+    }
+}
+
 /// A native empty bucket, measured storage debit and the current result click are one payment.
 #[derive(Clone, Copy)]
 pub struct CatalogueBucketTransfer(&'static abi::NativeInventoryTransferV4);
