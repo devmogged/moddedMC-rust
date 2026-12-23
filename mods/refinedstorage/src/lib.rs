@@ -6549,8 +6549,8 @@ fn run_autocrafter(
     }
 }
 
-/// A Detector reports one paid owner's storage, even when its trigger is on
-/// the Receiver cable. Never read foreign legacy automation for a signal.
+/// A Receiver-side Detector starts from its paid Controller and follows
+/// every admitted leaf, not only the connection which supplies the Detector.
 fn receiver_detector_amount(
     api: Runtime,
     local: World<'_>,
@@ -6564,16 +6564,12 @@ fn receiver_detector_amount(
         Role::Detector,
         None,
         |source, root, link| {
-            let amount = storage_policy::targets(api, source, root, false)?
-                .iter()
-                .try_fold(0u64, |total, target| {
-                    Some(total.saturating_add(config.stored_in(source, target)?))
-                })?;
-            link.receiver_targets(api)?
-                .iter()
-                .try_fold(amount, |total, target| {
-                    Some(total.saturating_add(config.stored_in(local, &target.target)?))
-                })
+            // External fluid providers have no universally available pure
+            // remote view. Do not treat one attached to the Receiver as empty.
+            if config.fluid.is_some() && !link.receiver_external(api, local)?.is_empty() {
+                return None;
+            }
+            config.rooted_amount(api, source, root)
         },
     )
 }

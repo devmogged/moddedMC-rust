@@ -2,6 +2,7 @@
 //! the network's amount of its filter resource is under, equal to or above its amount.
 
 use crate::{
+    Runtime, bridge,
     fluid_storage::{self, Resource},
     settings::{self, Compound, Settings},
     stack::Stack,
@@ -116,6 +117,55 @@ impl Detector {
                 total
             }
         }))
+    }
+
+    /// Thresholds follow the actual root and every loaded paid leaf. Foreign
+    /// physical items contribute only through an opted-in pure sided view;
+    /// fluid providers have no equivalent canonical view, so use owned cells.
+    pub(crate) fn rooted_amount(
+        &self,
+        api: Runtime,
+        source: World<'_>,
+        root: &crate::Network,
+    ) -> Option<u64> {
+        let mut total = 0u64;
+        for target in crate::storage_policy::targets(api, source, root, false)? {
+            total = total.saturating_add(self.stored_in(source, &target)?);
+        }
+        let linked = bridge::outbound_grid_stock(api, source, root)?;
+        for target in &linked.digital {
+            total = total.saturating_add(
+                target
+                    .link
+                    .observe(|world| self.stored_in(world, &target.target))??,
+            );
+        }
+        let Some(sample) = self.filter.as_ref() else {
+            return self.fluid.as_ref().map(|_| total);
+        };
+        let mut count = |item: &Stack| {
+            if item.same_item(sample) || (self.fuzzy && item.id == sample.id) {
+                total = total.saturating_add(u64::from(item.count));
+            }
+            Some(())
+        };
+        for (endpoint, policy) in crate::transfer::external_connections(source, root) {
+            crate::item_exchange::foreign_stock_complete(
+                api, source, endpoint, &policy, &mut count,
+            )?;
+        }
+        for target in linked.external {
+            target.link.observe(|world| {
+                crate::item_exchange::foreign_stock_complete(
+                    api,
+                    world,
+                    target.endpoint,
+                    &target.policy,
+                    &mut count,
+                )
+            })??;
+        }
+        Some(total)
     }
 
     pub fn set_filter(&mut self, item: &Stack) -> bool {

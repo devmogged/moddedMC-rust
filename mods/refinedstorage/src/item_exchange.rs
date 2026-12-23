@@ -880,10 +880,32 @@ pub(super) fn foreign_stock(
     world: World<'_>,
     endpoint: Endpoint,
     policy: &External,
-    mut visit: impl FnMut(&Stack) -> Option<()>,
+    visit: impl FnMut(&Stack) -> Option<()>,
 ) -> Option<()> {
+    foreign_stock_view(api, world, endpoint, policy, visit).map(drop)
+}
+
+/// A redstone threshold cannot interpret an unavailable provider as zero.
+/// Keep the forgiving catalogue view separate from a complete measurement.
+pub(super) fn foreign_stock_complete(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+    policy: &External,
+    visit: impl FnMut(&Stack) -> Option<()>,
+) -> Option<()> {
+    foreign_stock_view(api, world, endpoint, policy, visit)?.then_some(())
+}
+
+fn foreign_stock_view(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+    policy: &External,
+    mut visit: impl FnMut(&Stack) -> Option<()>,
+) -> Option<bool> {
     if !policy.can_extract {
-        return Some(());
+        return Some(true);
     }
     if let Some(before) = world.entity_snapshot(endpoint.pos) {
         if let Some(rows) = containers::require_snapshot_item_plans()
@@ -896,6 +918,7 @@ pub(super) fn foreign_stock(
                     visit(&item)?;
                 }
             }
+            return Some(true);
         }
     } else if let Some(native) = foreign_native(api, world, endpoint) {
         for slot in 0..native.size {
@@ -905,6 +928,7 @@ pub(super) fn foreign_stock(
                 visit(&item)?;
             }
         }
+        return Some(true);
     }
-    Some(())
+    Some(false)
 }
