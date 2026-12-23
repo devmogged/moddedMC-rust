@@ -25,6 +25,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     entities::require()?.require_extension(EntitiesExtension::Data)?;
     entities::require()?.require_extension(EntitiesExtension::CombatRandom)?;
     mobs::require()?.require_extension(MobsExtension::DeathSource)?;
+    moddedmc_api::saved_data::require_checked()?;
     mob_ai::require_goal_control()?;
     mob_ai::require_goals()?;
     mob_ai::require_stateful_goals()?;
@@ -88,9 +89,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 }
 
 fn death(world: World<'_>, guardian: Entity<'_>) {
-    let (Ok(mobs), Ok(entities), Some(view)) =
-        (mobs::require(), entities::require(), guardian.view())
-    else {
+    let (Ok(mobs), Ok(entities)) = (mobs::require(), entities::require()) else {
         return;
     };
     // MineGuardianEntity.die uses DamageSource.getEntity, not the recent
@@ -104,7 +103,7 @@ fn death(world: World<'_>, guardian: Entity<'_>) {
     if let Some(Some(uuid)) = entities.with_entity(world, killer, |player| {
         player.as_player().and_then(|_| mobs.uuid(player))
     }) {
-        crate::deep_one_reputation::recover_from_guardian(world, guardian, view.position, uuid);
+        crate::deep_one_reputation::recover_from_guardian(world, guardian, uuid);
     }
 }
 

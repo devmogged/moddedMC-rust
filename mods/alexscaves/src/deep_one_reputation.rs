@@ -407,11 +407,10 @@ pub(crate) fn apply_delta(world: World<'_>, at: [f64; 3], uuid: [u8; 16], amount
 pub(crate) fn recover_from_guardian(
     world: World<'_>,
     guardian: entities::Entity<'_>,
-    at: [f64; 3],
     uuid: [u8; 16],
 ) {
-    let (Ok(output), Some(credit)) = (
-        block_output::require_archive_drops(),
+    let (Ok(data), Some(credit)) = (
+        saved_data::require_checked(),
         DonorCredit::prepare_if(world, uuid, |prior| {
             if prior < 0 {
                 guardian.combat_random_int(3).map(|roll| roll + 1)
@@ -422,7 +421,9 @@ pub(crate) fn recover_from_guardian(
     ) else {
         return;
     };
-    let _ = output.spawn(world, at, &[], credit.archive(), None);
+    // A sourced death already ran; there is no item payout or source block
+    // to checkpoint. Write only the exact current saved reputation image.
+    let _ = data.write(world, credit.archive());
 }
 
 #[cfg(test)]
