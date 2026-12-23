@@ -446,6 +446,9 @@ def simple_terrain_tag(jar, digest):
         raise ValueError("simple terrain release does not match its pinned SHA-256")
     methods = reader.methods()
     rows = list(block_declarations(methods))
+    tables, = method_groups([reader], "--tables")
+    rows.extend(forge.property_wrapper_declarations(
+        tables, registries(methods, "BLOCK"), registries(methods, "ITEM")))
     ids = Counter(f"{namespace}:{path}" for namespace, path, *_ in rows)
     shadowed = {name.split("/", 3)[3].removesuffix(".class") for kind, name in release.hashes
                 if kind == "class" and name.startswith("META-INF/versions/") and name.count("/") >= 3}

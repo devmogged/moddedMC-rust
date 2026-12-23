@@ -4,6 +4,7 @@ import json
 import zipfile
 
 import port_blocks
+import port_forge_blocks as forge
 import port_items
 import port_wrappers
 from port_jar import Release
@@ -132,3 +133,42 @@ class RegistrationTest(JavaFixture):
         self.assertEqual(skipped, {"demo:custom": "custom property chain"})
         block, = port_blocks.block_declarations(methods)
         self.assertEqual((block[0], block[1], block[3]), ("demo", "bag", True))
+
+
+    def test_typed_item_metadata_cannot_replace_the_registered_block_holder(self):
+        owner = "demo/Blocks"
+        prop = "Ldemo/Food;"
+        registry_type = f"L{forge.FORGE};"
+        blocks = owner, "BLOCKS", registry_type
+        items = owner, "ITEMS", registry_type
+        factory = owner, "block", f"()L{forge.BLOCK};"
+        supplier = owner, "item", f"({forge.HOLDER}{prop})Ldemo/EdibleItem;"
+        wrapper = owner, "add", f"({forge.STRING}{forge.SUPPLIER}{prop}){forge.HOLDER}"
+        init = owner, "<clinit>", "()V"
+        tables = {
+            factory: [("STATIC",), ("ARETURN",)],
+            supplier: [("STATIC",), ("ARETURN",)],
+            wrapper: [
+                ("STATIC",), ("GETSTATIC", *blocks), ("LOAD", "0"), ("LOAD", "1"),
+                forge.REGISTER, ("STORE", "3"), ("GETSTATIC", *items),
+                ("LOAD", "0"), ("LOAD", "3"), ("LOAD", "2"),
+                ("LAMBDA", "get", f"({forge.HOLDER}{prop}){forge.SUPPLIER}", "STATIC", *supplier),
+                forge.REGISTER, ("POP",), ("LOAD", "3"), ("ARETURN",),
+            ],
+            init: [
+                ("STATIC",), ("STRING", "crate"),
+                ("LAMBDA", "get", f"(){forge.SUPPLIER}", "STATIC", *factory),
+                ("GETSTATIC", owner, "SNACK", prop),
+                ("INVOKESTATIC", *wrapper),
+                ("PUTSTATIC", owner, "CRATE", forge.HOLDER), ("RETURN",),
+            ],
+        }
+        def discover():
+            return list(forge.property_wrapper_declarations(tables, {blocks: "demo"}, {items: "demo"}))
+
+        self.assertEqual(discover(), [("demo", "crate", factory, False, None)])
+        tables[wrapper][13] = ("LOAD", "2")
+        self.assertEqual(discover(), [])
+        tables[wrapper][13] = ("LOAD", "3")
+        tables[init][3] = ("GETSTATIC", owner, "OTHER", "Ldemo/Opaque;")
+        self.assertEqual(discover(), [])
