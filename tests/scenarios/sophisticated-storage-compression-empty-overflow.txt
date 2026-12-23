@@ -92,6 +92,29 @@ bot inventory-click 4 swap-7
 await-cmd 12 ^Test passed$ && execute if data entity Builder Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{Different:827}}}]
 bot expect inventory-within 12 slot 87 minecraft:honeycomb 8
 await 14 expect inventory ok slot 87 honeycomb 8
+# The same projected slot also accepts the real carried offer. A distinct
+# component variant keeps its original count and is returned to its own slot.
+bot inventory-click 88 left
+bot expect inventory-within 12 cursor minecraft:honeycomb 3
+await 14 expect inventory ok cursor honeycomb 3
+bot inventory-click 4 left
+bot expect inventory-within 12 cursor minecraft:honeycomb 3
+await 14 expect inventory ok cursor honeycomb 3
+bot inventory-click 88 left
+await-cmd 12 ^Test passed$ && execute if data entity Builder Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{Different:827}}}]
+bot inventory-click 87 left
+bot expect inventory-within 12 cursor minecraft:honeycomb 8
+await 14 expect inventory ok cursor honeycomb 8
+bot inventory-click 4 left
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 expect inventory ok cursor air 0
+bot expect inventory-within 12 slot 6 minecraft:honeycomb 5
+await 14 expect inventory ok slot 6 honeycomb 5
+await-cmd 12 ^Test passed$ && execute unless data entity Builder Inventory[{Slot:6b}] if data entity Builder Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{Different:827}}}] unless data block 1028 100 1028 Items[0] unless data block 1033 100 1028 Items[0]
+# Preserve the qualified number-key companion route with a separate real offer.
+cmd item replace entity Builder hotbar.6 with minecraft:honeycomb 4
+bot expect inventory-within 12 slot 87 minecraft:honeycomb 4
+await 14 expect inventory ok slot 87 honeycomb 4
 bot inventory-click 4 swap-6
 await-cmd 12 \bLINKED_EMPTY_VOIDED$ && execute unless data entity Builder Inventory[{Slot:6b}] if data entity Builder Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{Different:827}}}] unless data block 1028 100 1028 Items[0] unless data block 1033 100 1028 Items[0] run say LINKED_EMPTY_VOIDED
 bot quit
