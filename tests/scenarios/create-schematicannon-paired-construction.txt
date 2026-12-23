@@ -64,7 +64,20 @@ start
 botstart tester
 await 18 \[bot\] joined as tester
 await-cmd 15 \bpaired_cannon_keeps_door_and_missing_plant$ && execute if block 375 100 381 minecraft:oak_door[half=lower] if block 375 101 381 minecraft:oak_door[half=upper] if block 376 100 381 minecraft:air if block 376 101 381 minecraft:air if data block 378 100 383 Schematicannon{Finished:0b,EmptySchematics:0} run say paired_cannon_keeps_door_and_missing_plant
+# Freeze a genuine paid shot in flight and reload the saved pair.
+cmd tick freeze
+await 8 The game is frozen
 cmd item replace block 379 100 383 container.3 with minecraft:sunflower[minecraft:custom_data={PairedCannonSupply:3}] 2
+cmd tick step 8
+wait 0.6
+await-cmd 8 ^Test passed$ && execute if block 376 100 381 minecraft:air if block 376 101 381 minecraft:air if data block 379 100 383 Items[{Slot:3b,id:"minecraft:sunflower",count:1,components:{"minecraft:custom_data":{PairedCannonSupply:3}}}] if data block 378 100 383 Schematicannon{Finished:0b,EmptySchematics:0}
+bot quit
+stop
+
+start
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tick unfreeze
 await-cmd 24 \bpaired_cannon_one_paid_flower$ && execute if block 376 100 381 minecraft:sunflower[half=lower] if block 376 101 381 minecraft:sunflower[half=upper] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:sunflower",count:1,components:{"minecraft:custom_data":{PairedCannonSupply:3}}}] if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} run say paired_cannon_one_paid_flower
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit

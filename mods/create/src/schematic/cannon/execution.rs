@@ -343,6 +343,11 @@ pub(super) fn target(
     let Some(before) = world.block_state(shot.at) else {
         return Some(Choice::Wait);
     };
+    // The released printer skips an already-correct primary before
+    // consulting the other half's replacement constraints.
+    if before == shot.state {
+        return Some(Choice::Skip);
+    }
     let other_before = if let Some((other, state)) = shot.other {
         let Some(before_other) = world.block_state(other) else {
             return Some(Choice::Wait);
@@ -357,8 +362,7 @@ pub(super) fn target(
     } else {
         None
     };
-    if (before == shot.state && shot.other.map(|(_, state)| state) == other_before)
-        || !admits_cell(world, pos, shot.at, before, shot.state, shot.air, mode)?
+    if !admits_cell(world, pos, shot.at, before, shot.state, shot.air, mode)?
         || (!shot.air && world.can_survive(shot.at, shot.state) != Some(true))
     {
         return Some(Choice::Skip);
