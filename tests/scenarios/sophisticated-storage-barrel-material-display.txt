@@ -1,0 +1,20 @@
+# The selected materials are the actual display inputs, at their own indices.
+mods target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 101 1028
+cmd setblock 1028 101 1028 sophisticatedstorage:netherite_barrel[facing=up]
+cmd data merge block 1028 101 1028 {"sophisticatedstorage:barrel_materials":{side:"minecraft:stone",side_trim:"minecraft:cobblestone",bottom:"minecraft:stone_bricks",bottom_trim:"minecraft:smooth_stone",top:"minecraft:bricks",top_trim:"minecraft:deepslate_bricks",top_inner_trim:"minecraft:oak_planks"}}
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1028.5,y=101.5,z=1028.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"sophisticatedstorage:moddedmc/parts/barrel/materials"}}}]
+await-cmd 10 .*minecraft:stone.*minecraft:cobblestone.*minecraft:stone_bricks.*minecraft:smooth_stone.*minecraft:bricks.*minecraft:deepslate_bricks.*minecraft:oak_planks && data get entity @e[type=minecraft:item_display,x=1028.5,y=101.5,z=1028.5,distance=..0.05,limit=1,nbt={item:{components:{"minecraft:item_model":"sophisticatedstorage:moddedmc/parts/barrel/materials"}}}] item.components."minecraft:custom_model_data".strings
+cmd data modify block 1028 101 1028 "sophisticatedstorage:barrel_materials".top set value "minecraft:oak_planks"
+await-cmd 10 .*minecraft:smooth_stone.*minecraft:oak_planks.*minecraft:deepslate_bricks.*minecraft:oak_planks && data get entity @e[type=minecraft:item_display,x=1028.5,y=101.5,z=1028.5,distance=..0.05,limit=1,nbt={item:{components:{"minecraft:item_model":"sophisticatedstorage:moddedmc/parts/barrel/materials"}}}] item.components."minecraft:custom_model_data".strings
+stop
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item_display,x=1028.5,y=101.5,z=1028.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"sophisticatedstorage:moddedmc/parts/barrel/materials"}}}]
+await-cmd 10 .*minecraft:smooth_stone.*minecraft:oak_planks.*minecraft:deepslate_bricks.*minecraft:oak_planks && data get entity @e[type=minecraft:item_display,x=1028.5,y=101.5,z=1028.5,distance=..0.05,limit=1,nbt={item:{components:{"minecraft:item_model":"sophisticatedstorage:moddedmc/parts/barrel/materials"}}}] item.components."minecraft:custom_model_data".strings
+cmd setblock 1028 101 1028 minecraft:air
+await-cmd 10 ^Test passed$ && execute unless entity @e[type=minecraft:item_display,x=1028.5,y=101.5,z=1028.5,distance=..0.05,nbt={item:{components:{"minecraft:item_model":"sophisticatedstorage:moddedmc/parts/barrel/materials"}}}]
+stop
