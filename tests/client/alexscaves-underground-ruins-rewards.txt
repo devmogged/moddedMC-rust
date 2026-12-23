@@ -6,16 +6,21 @@ properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty peaceful
-cmd fill 2705 104 2706 2713 104 2712 minecraft:smooth_stone
-cmd fill 2705 105 2706 2713 110 2712 minecraft:air
-cmd setblock 2708 105 2710 alexscaves:metal_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/magnetic_ruins",LootTableSeed:4L}
-cmd setblock 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/toxic_ruins",LootTableSeed:73L}
-cmd setblock 2712 105 2710 alexscaves:metal_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/magnetic_ruins",LootTableSeed:457588302982564L}
+cmd forceload add 2704 2704 2719 2719
 live 120000
 client join {"timeout_ms":120000}
 freeze
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
+cmd execute if loaded 2708 105 2710
+expect ^Test passed$
+cmd fill 2705 104 2706 2713 104 2712 minecraft:smooth_stone
+cmd fill 2705 105 2706 2713 110 2712 minecraft:air
+cmd setblock 2708 105 2710 alexscaves:metal_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/magnetic_ruins",LootTableSeed:4L}
+cmd setblock 2710 105 2710 alexscaves:rusty_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/toxic_ruins",LootTableSeed:73L}
+cmd setblock 2712 105 2710 alexscaves:metal_barrel[facing=north,open=false]{LootTable:"alexscaves:chests/magnetic_ruins",LootTableSeed:457588302982564L}
+cmd execute if block 2708 104 2708 minecraft:smooth_stone if data block 2708 105 2710 LootTable if data block 2710 105 2710 LootTable if data block 2712 105 2710 LootTable
+expect ^Test passed$
 client camera {"pos":[2708.5,105,2708.5],"yaw":0,"pitch":35}
 client look_at {"pos":[2708.5,105.55,2710.01]}
 client assert_result {"pointer":"/target/block_pos","equals":[2708,105,2710]}
