@@ -4173,6 +4173,7 @@ pub struct BreathingState {
     pub invulnerable_player: bool,
 }
 
+/// Opt-in registered effect policies and signed native living air access.
 #[repr(C)]
 pub struct EffectBreathingV1 {
     pub size: usize,
