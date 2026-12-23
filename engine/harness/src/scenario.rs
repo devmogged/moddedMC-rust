@@ -776,6 +776,8 @@ fn uncomment(raw: &str) -> (&str, &str) {
 
 #[cfg(test)]
 mod one_tunnel_scenario_tests {
+    use super::{Action, Path, parse_client};
+
     #[test]
     fn config_update_only_replaces_an_existing_server_config() -> Result<(), String> {
         let steps = "start\nconfig-update ../fixtures/new.toml a/main.toml\nexpect fixture\nstop";
