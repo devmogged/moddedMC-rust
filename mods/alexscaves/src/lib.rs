@@ -151,6 +151,7 @@ mod submarine_assembly;
 mod submarine_visual;
 mod sugar_staff;
 mod sweets;
+mod tephra;
 mod terrain_actor;
 mod tesla_bulb;
 mod totem_of_possession;

@@ -395,7 +395,7 @@ fn extinction_return(
         if spear.wiggle != 0 {
             if spear.wiggle > 20 {
                 spear.wiggle = 0;
-                crate::extinction_spear::tephra(
+                crate::tephra::spear_impact(
                     world,
                     actor,
                     owner,
@@ -434,7 +434,7 @@ fn extinction_return(
     })
 }
 
-fn segment(from: [f64; 3], to: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<f64> {
+pub(crate) fn segment(from: [f64; 3], to: [f64; 3], min: [f64; 3], max: [f64; 3]) -> Option<f64> {
     let (mut enter, mut exit) = (0.0_f64, 1.0_f64);
     for i in 0..3 {
         let (lo, hi, delta) = (min[i] - 0.3, max[i] + 0.3, to[i] - from[i]);

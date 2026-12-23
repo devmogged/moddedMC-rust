@@ -546,6 +546,9 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         }
         hit(world, mob, local, radius, scale);
     }
+    if beat.action == Action::Roar && (10..55).contains(&elapsed) && elapsed % 5 == 0 {
+        crate::tephra::roar(world, mob);
+    }
     match beat.action {
         Action::Roar if elapsed == 2 => play(world, mob, ROAR, 5., voice_pitch(mob)),
         Action::Roar if (11..50).contains(&elapsed) => {
