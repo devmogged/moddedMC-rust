@@ -57,6 +57,83 @@ client-step 18 screen_key {"key":"key.keyboard.f","slot":1}
 client assert_result {"pointer":"/cursor/count","equals":0}
 cmd execute unless data entity TestClient Inventory[{Slot:-106b}] if data block 5 150 4 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 5 150 4 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] run say REAL_OFFHAND_OFFER_PAID
 expect REAL_OFFHAND_OFFER_PAID
+
+# Preserve the wrong components, then prove the empty hand can receive the real stock.
+cmd item replace entity TestClient weapon.offhand with minecraft:honeycomb[minecraft:custom_data={KeyVoid:506}] 2
+client-step 18 screen_key {"key":"key.keyboard.f","slot":1}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{KeyVoid:506}}}] if data block 5 150 4 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] run say OFFHAND_WRONG_MARK_KEPT
+expect OFFHAND_WRONG_MARK_KEPT
+client-step 18 screen_key {"key":"key.keyboard.f","slot":88}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{KeyVoid:506}}}] unless data entity TestClient Inventory[{Slot:-106b}] run say REAL_PLAYER_DESTINATION
+expect REAL_PLAYER_DESTINATION
+client-step 18 screen_key {"key":"key.keyboard.f","slot":1}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:honeycomb",count:64}] unless data block 5 150 4 Items[{Slot:1b}] run say EMPTY_HAND_PAID
+expect EMPTY_HAND_PAID
+client-step 18 screen_key {"key":"key.keyboard.f","slot":87}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb",count:64}] unless data entity TestClient Inventory[{Slot:-106b}] run say EMPTY_HAND_STORED
+expect EMPTY_HAND_STORED
+client close_screen
+
+# A linked alias pays the same physical hand without writing a second copy.
+cmd setblock 10 150 4 sophisticatedstorage:gold_barrel[facing=north]
+cmd item replace entity TestClient hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={KeyVoid:507}]
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+cmd execute if data block 5 150 4 "sophisticatedstorage:shared_bank" if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" run say CHARGED_PRIMARY
+expect CHARGED_PRIMARY
+client camera {"pos":[10.5,150,1.5],"yaw":0,"pitch":29}
+client look_at {"pos":[10.5,150.48,4.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,150,4]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 10 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:0b}] unless data block 5 150 4 Items[0] run say PAID_ALIAS
+expect PAID_ALIAS
+cmd item replace entity TestClient weapon.offhand with minecraft:honeycomb_block 5
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client-step 18 screen_key {"key":"key.keyboard.f","slot":0}
+cmd execute unless data entity TestClient Inventory[{Slot:-106b}] unless data block 10 150 4 Items[0] run say LINKED_REAL_OFFHAND_PAID
+expect LINKED_REAL_OFFHAND_PAID
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client-step 18 screen_key {"key":"key.keyboard.f","slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:honeycomb_block",count:64}] run say LINKED_REAL_OFFHAND_WITHDRAW
+expect LINKED_REAL_OFFHAND_WITHDRAW
+client-step 18 screen_key {"key":"key.keyboard.f","slot":85}
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb_block",count:64}] unless data entity TestClient Inventory[{Slot:-106b}] run say LINKED_REAL_PAYOUT_STORED
+expect LINKED_REAL_PAYOUT_STORED
+cmd item replace entity TestClient weapon.offhand with minecraft:honeycomb_block 3
+client-step 18 screen_key {"key":"key.keyboard.f","slot":0}
+cmd execute unless data entity TestClient Inventory[{Slot:-106b}] run say NEW_RUNG_PAID
+expect NEW_RUNG_PAID
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
+cmd item replace entity TestClient weapon.offhand with minecraft:honeycomb_block 63
+client-step 18 screen_key {"key":"key.keyboard.f","slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:honeycomb_block",count:3}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb_block",count:64}] run say PARTIAL_OFFHAND_SWAP_PAID
+expect PARTIAL_OFFHAND_SWAP_PAID
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":61}
+client assert_result {"pointer":"/slots/3/count","equals":7}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:honeycomb_block",count:3}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:honeycomb_block",count:64}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{KeyVoid:506}}}] unless data block 5 150 4 Items[0] unless data block 10 150 4 Items[0] run say COLD_TRUE_OFFHAND_AND_MARK
+expect COLD_TRUE_OFFHAND_AND_MARK
+client camera {"pos":[10.5,150,1.5],"yaw":0,"pitch":29}
+client look_at {"pos":[10.5,150.48,4.02]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":61}
+client assert_result {"pointer":"/slots/3/count","equals":7}
+client assert_no_render_errors
 client close_screen
 client disconnect
 stop
