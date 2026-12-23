@@ -38,6 +38,7 @@ unsafe extern "C" fn record(
     {
         return false;
     }
+    // SAFETY: persist_managed created this Transaction and lends it to the callback.
     let Some(tx) = (unsafe { change.base.transaction.cast::<Transaction>().as_mut() }) else {
         return false;
     };
@@ -49,7 +50,9 @@ unsafe extern "C" fn record(
     }
     // SAFETY: the slices are bounded above by the borrowed managed change and call.
     let after = unsafe { std::slice::from_raw_parts(change.base.stacks, before.len()) };
+    // SAFETY: the caller lends the initialized, count-bounded output slots for record.
     let output_slots = unsafe { std::slice::from_raw_parts(slots, slot_count) };
+    // SAFETY: the caller lends initialized recipe descriptors through this call.
     let proofs = unsafe { std::slice::from_raw_parts(recipes, recipe_count) };
     let Some(award) = from_paid_result(before, after, output_slots, proofs) else {
         return false;
