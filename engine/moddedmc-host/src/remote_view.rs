@@ -9,7 +9,7 @@ use std::{
 
 use moddedmc_api::abi::{self, EntityRef, RemoteViewInput};
 use pumpkin_core::{
-    entity::{EntityBase, player::Player},
+    entity::{EntityBase, living::LivingEntity, player::Player},
     net::ClientPlatform,
     plugin::{
         BoxFuture, EventRwHandler,
@@ -54,11 +54,16 @@ impl Lease {
         self.for_player(player)
             && now.duration_since(self.received_at) < INPUT_TIMEOUT
             && player.get_entity().is_alive()
-            && (!self.borrowed || player.get_camera_entity_id() == player.entity_id())
+            && (!self.borrowed
+                || (player.living_entity.is_alive()
+                    && player.get_camera_entity_id() == player.entity_id()))
             && player
                 .world()
                 .get_entity_by_id(self.target_id)
                 .is_some_and(|target| {
+                    if self.borrowed && !living_body_alive(target.as_ref()) {
+                        return false;
+                    }
                     let target = target.get_entity();
                     target.entity_uuid == self.target_uuid
                         && target.is_alive()
@@ -102,6 +107,14 @@ fn send_lease(player: &Player, generation: u32, target_id: Option<i32>, borrowed
     }
 }
 
+fn living_body_alive(entity: &dyn EntityBase) -> bool {
+    // Entity::is_alive only checks removal. Living bodies remain indexed
+    // through their death sequence and must not retain a borrowed camera.
+    entity
+        .get_living_entity()
+        .is_none_or(LivingEntity::is_alive)
+}
+
 fn participants<'a>(
     pilot: &'a dyn EntityBase,
     target: &'a dyn EntityBase,
@@ -133,6 +146,9 @@ unsafe fn begin_mode(pilot: EntityRef, target: EntityRef, borrowed: bool) -> boo
     }) else {
         return false;
     };
+    if borrowed && (!living_body_alive(pilot) || !living_body_alive(target)) {
+        return false;
+    }
     let Some((player, target)) = participants(pilot, target) else {
         return false;
     };
