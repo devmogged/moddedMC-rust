@@ -1,7 +1,9 @@
 # A real paid throw impacts a solid wall. Released Frostmint keeps the wall
-# and loose items; partial or blocked exposure changes injury, not freezing.
+# and loose items; exposure changes knockback, not freezing or splash damage.
 start
 cmd difficulty normal
+# Cold still accumulates; its periodic vanilla damage is not spear-wave damage.
+cmd gamerule minecraft:freeze_damage false
 cmd time set midnight
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 0 0 31 15
@@ -34,7 +36,7 @@ await-cmd 10 frost-throw-paid-and-lodged$ && execute if data entity striker Inve
 await-cmd 8 keeps-real-wall$ && execute if block 16 151 6 minecraft:stone run say keeps-real-wall
 await-cmd 8 keeps-loose-diamonds$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}}] run say keeps-loose-diamonds
 await-cmd 8 does-not-hurt-far-or-enderman$ && execute if entity @e[tag=mint_ender,nbt={Health:40f}] if entity @e[tag=mint_far,nbt={Health:10f}] run say does-not-hurt-far-or-enderman
-await-cmd 6 blocked-blast-still-has-one-damage$ && execute if entity @e[tag=mint_screened,nbt={Health:59f}] unless entity @e[tag=mint_open,nbt={Health:59f}] unless entity @e[tag=mint_open,nbt={Health:60f}] run say blocked-blast-still-has-one-damage
+await-cmd 6 no-damage-from-either-wave-path$ && execute if entity @e[tag=mint_screened,nbt={Health:60f}] if entity @e[tag=mint_open,nbt={Health:60f}] run say no-damage-from-either-wave-path
 await-cmd 6 following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$ && data get entity @e[tag=mint_open,limit=1] TicksFrozen
 await-cmd 6 following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$ && data get entity @e[tag=mint_screened,limit=1] TicksFrozen
 cmd execute at @e[type=alexscaves:frostmint_spear,limit=1] run tp striker ~ ~ ~

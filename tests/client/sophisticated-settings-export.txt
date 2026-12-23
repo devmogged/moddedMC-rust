@@ -1,0 +1,110 @@
+# Publish active settings from both live menus, apply across ports, and reopen after a cold save.
+seed 20261223
+area 1 148 0 15 157 14
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 15 149 14 minecraft:smooth_stone
+cmd fill 1 150 0 15 156 14 minecraft:air
+cmd setworldspawn 5 150 7
+cmd setblock 7 150 9 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 11 150 9 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 7 150 9 {Items:[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{ExportMark:35}}}]}
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={ExportMark:91}] 3
+cmd item replace entity TestClient hotbar.5 with minecraft:gold_ingot[minecraft:custom_data={ExportMark:35}] 2
+
+# Select real existing cargo as exact Memory, and protect a different slot.
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Slot Memory Settings"}
+client-step 16 slot_click {"slot":52,"button":0}
+client-step 16 slot_click {"slot":49,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"tooltip_slot":50}
+client assert_result {"pointer":"/slots/50/tooltip/0","equals":"Export current settings to the world's datapack"}
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Export Storage settings"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Workshop Mark"}
+client-step 20 screen_click {"dx":58,"dy":-90}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: testclient_soph_templates: Workshop Mark"}
+client close_screen
+cmd execute if data block 7 150 9 Items[{Slot:0b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{ExportMark:35}}}] unless data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:5}]
+expect ^Test passed$
+
+# The other port reads the newly published file without a global datapack reload.
+client hotbar_select {"slot":3}
+client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: testclient_soph_templates: Workshop Mark"}
+client-step 16 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client-step 16 slot_click {"slot":49,"button":0}
+client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 16 slot_click {"slot":85,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":3}
+client-step 16 slot_click {"slot":85,"button":0}
+client-step 16 slot_click {"slot":86,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client-step 16 slot_click {"slot":51,"button":0}
+client-step 16 slot_click {"slot":2,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client-step 16 slot_click {"slot":50,"button":0}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Export Backpack settings"}
+client screen_click {"dx":-45,"dy":-90}
+client type_text {"text":"Travel Mark"}
+client-step 20 screen_click {"dx":58,"dy":-90}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: testclient_soph_templates: Travel Mark"}
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[11.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[11.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"tooltip_slot":27}
+client assert_result {"pointer":"/slots/27/tooltip/0","equals":"Datapack: testclient_soph_templates: Travel Mark"}
+client-step 16 slot_click {"slot":27,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:red_stained_glass_pane"}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:red_stained_glass_pane"}
+client-step 16 slot_click {"slot":49,"button":0}
+cmd execute if data block 11 150 9 {"sophisticatedstorage:memoryExact":1b,"sophisticatedstorage:memorySlots":{"0":{components:{"minecraft:custom_data":{ExportMark:35}}}},"sophisticatedstorage:noSortSlots":[I;1,2]} unless data block 11 150 9 Items[0] if data block 7 150 9 Items[{Slot:0b,count:5,components:{"minecraft:custom_data":{ExportMark:35}}}] if data entity TestClient Inventory[{Slot:4b,count:3,components:{"minecraft:custom_data":{ExportMark:91}}}]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

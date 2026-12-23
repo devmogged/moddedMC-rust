@@ -1,5 +1,7 @@
 //! `moddedmc:resources` v1: the merged datapack files.
 
+mod settings_templates;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -196,7 +198,7 @@ unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
     if !valid_path(directory) {
         return false;
     }
-    let Some(ids) = read_current_resource(|packs| {
+    let Some(mut ids) = read_current_resource(|packs| {
         let mut ids = BTreeSet::new();
         if directory == "recipe" {
             ids.extend(vanilla_recipes().keys().cloned());
@@ -212,6 +214,9 @@ unsafe extern "C" fn list(directory: Str, out: Sink) -> bool {
     }) else {
         return false;
     };
+    if directory == settings_templates::DIRECTORY {
+        settings_templates::extend_ids(&mut ids);
+    }
     for id in &ids {
         // SAFETY: the id is live until the synchronous sink returns.
         unsafe { (out.put)(out.ctx, 0, Str::new(id.as_bytes())) };
@@ -313,11 +318,13 @@ fn fallback_if_absent(
 unsafe extern "C" fn read(id: Str, out: Sink) -> bool {
     // SAFETY: the id is borrowed for this call.
     let id = unsafe { id.str() };
-    let Some(bytes) = read_current_resource(|packs| {
-        fallback_if_absent(read_pack_resource(packs, id), || {
-            vanilla_recipes()
-                .get(id)
-                .map(|recipe| recipe.source().into_bytes())
+    let Some(bytes) = settings_templates::read(id).or_else(|| {
+        read_current_resource(|packs| {
+            fallback_if_absent(read_pack_resource(packs, id), || {
+                vanilla_recipes()
+                    .get(id)
+                    .map(|recipe| recipe.source().into_bytes())
+            })
         })
     }) else {
         return false;
@@ -425,6 +432,8 @@ pub static RESOURCES: abi::ResourcesV1 = abi::ResourcesV1 {
     disable_pack_resource,
     packaged_mod_present,
     parse_snbt_compound: decode_snbt,
+    publish_settings_template: settings_templates::publish,
+    settings_template_generation: settings_templates::generation,
 };
 
 fn parse_compound_snbt(bytes: &[u8]) -> Option<NbtCompound> {

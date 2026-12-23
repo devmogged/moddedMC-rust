@@ -134,6 +134,27 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
+INDEPENDENT_FAMILIES = {"admission", "ground", "machine_owners"}
+
+
+def pinned_gameplay_adoption(port, current, old, inputs, adopt):
+    """Adopt a new explicitly sourced family without migrating the primary release."""
+    families = set(adopt)
+    if not families or families - INDEPENDENT_FAMILIES or families & old["modules"].keys():
+        return False
+    for name in sorted(families):
+        rule = port / f"{name}-rules.json"
+        if (data := inputs.get(rule)) is None:
+            return False
+        policy = decode(data, rule)[0]
+        if not isinstance(policy, dict) or "archive" not in policy:
+            return False
+        jar, digest = port_hooks.reviewed_gameplay_archive(current["jar"], policy["archive"])
+        if jar != Path(current["jar"]) or digest != current["sha256"]:
+            return False
+    return True
+
+
 def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), factory_group=()):
     record = port / LOCK
     if safe_path(port / port_sync.LOCK).exists():
@@ -147,9 +168,17 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
         raise ValueError(f"{record} changed during module analysis")
     if inputs[port / "Cargo.toml"] is None:
         raise ValueError(f"{port}: expected an existing Rust port")
+    separate = (old and old["sha256"] != current["sha256"] and previous is None
+                and not regenerate and not bind_factory and pinned_gameplay_adoption(port, current, old, inputs, adopt))
+    if separate:
+        names = set(adopt)
     lock, products = render(current, names)
     pending = {}
-    if old:
+    if separate:
+        if old["mods"] != lock["mods"] or old["package"] != lock["package"]:
+            raise ValueError(f"{port}: upstream or package identity changed")
+        lock = {**old, "modules": {**old["modules"], **lock["modules"]}}
+    elif old:
         if old["mods"] != lock["mods"] or old["package"] != lock["package"]:
             raise ValueError(f"{port}: upstream or package identity changed")
         if old["sha256"] != current["sha256"]:
