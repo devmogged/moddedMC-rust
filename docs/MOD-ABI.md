@@ -2322,6 +2322,14 @@ ID on admission. It does not debit inventory. A multi-shot port must settle
 its actual hand/ammunition changes before releasing the world tick and discard
 already-admitted arrows if its payment is rejected.
 
+The v4 suffix preserves all three earlier tables and adds `throw_splash`
+(byte 96 on 64-bit hosts). `projectile_world::require_native_splash()` borrows
+a living, same-world shooter and one exact saved Splash Potion stack. A
+loaded launch position within four blocks of the shooter, nonzero direction,
+speed and inaccuracy initialize the ordinary native bottle. Native collision,
+effect dilution, source ownership and save/load remain on the projectile; the
+call neither debits stock nor applies an immediate effect to a selected target.
+
 - `register_dispense(reg, item, callback)` binds one action to an item already
   staged by the calling mod, including a block with its own item. Duplicate
   actions, unknown items and blocks with no item or an item alias are rejected.

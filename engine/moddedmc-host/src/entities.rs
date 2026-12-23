@@ -811,7 +811,7 @@ pub unsafe extern "C" fn throw_native_splash(
         || shooter.is_removed()
         || !Arc::ptr_eq(&world, &shooter.world.load())
         || (position - shooter.pos.load()).length_squared() > 16.0
-        || direction.length_squared() < f64::EPSILON
+        || !(f64::EPSILON..=1_048_576.0).contains(&direction.length_squared())
         || !(0.0 < shot.speed && shot.speed <= 16.0)
         || !(0.0..=32.0).contains(&shot.uncertainty)
         || world
