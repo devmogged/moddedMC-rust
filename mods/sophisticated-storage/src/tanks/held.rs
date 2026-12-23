@@ -284,14 +284,22 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
         let mut root = Tank::read(&fastnbt::to_bytes(cells.first()?).ok()?)?;
         root.amount = 0;
         root.fluid.clear();
+        root.components.clear();
         for cell in &cells {
             let segment = Tank::read(&fastnbt::to_bytes(cell).ok()?)?;
+            if root.amount != 0
+                && segment.amount != 0
+                && (root.fluid != segment.fluid || root.components != segment.components)
+            {
+                return None;
+            }
             root.amount = root
                 .amount
                 .checked_add(segment.amount)
                 .filter(|&sum| sum <= MAX_AMOUNT)?;
             if segment.amount != 0 {
                 root.fluid = segment.fluid;
+                root.components = segment.components;
             }
         }
         return Some((
@@ -310,6 +318,7 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
             bank_height: None,
             data: Compound::from([("id".into(), Value::String(tier.id.into()))]),
             fluid: String::new(),
+            components: Compound::new(),
             amount: 0,
             tier,
         },
@@ -710,6 +719,7 @@ fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
         cells[0] = root.data;
         let amount = root.amount;
         let fluid = root.fluid;
+        let components = root.components;
         let height = cells.len();
         let mut order: Vec<_> = (0..height).collect();
         if columns::rises(&fluid) {
@@ -729,6 +739,7 @@ fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
                 bank_height: None,
                 data: std::mem::take(&mut cells[index]),
                 fluid: fluid.clone(),
+                components: components.clone(),
                 amount: portion,
                 tier: root.tier,
             };

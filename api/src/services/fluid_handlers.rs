@@ -52,6 +52,82 @@ pub struct PlanTable {
     ) -> bool,
 }
 
+pub struct PlanRequest<'a> {
+    pub state: u32,
+    pub face: u8,
+    pub saved: &'a [u8],
+    pub fluid: &'a str,
+    /// Empty for the default resource, otherwise a named-root component patch.
+    pub components: &'a [u8],
+    pub amount: u32,
+    pub insert: bool,
+}
+
+/// A package's pure policy for one observed endpoint. The returned count and
+/// image describe the same exchange. Partial and overlarge quotes never leave
+/// the provider through the exact plan service.
+pub trait ExactFluidPlan {
+    fn exchange(request: PlanRequest<'_>) -> Option<(u32, Vec<u8>)>;
+}
+
+impl PlanTable {
+    pub const fn exact<P: ExactFluidPlan>() -> Self {
+        Self {
+            size: size_of::<Self>(),
+            plan: exact_plan::<P>,
+        }
+    }
+}
+
+unsafe extern "C" fn exact_plan<P: ExactFluidPlan>(
+    state: u32,
+    face: u8,
+    saved: abi::Str,
+    fluid: abi::Str,
+    components: abi::Str,
+    amount: u32,
+    insert: bool,
+    out: abi::Sink,
+) -> bool {
+    std::panic::catch_unwind(|| {
+        if face >= 6
+            || amount == 0
+            || !(1..=1024).contains(&fluid.len)
+            || !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&saved.len)
+            || components.len > abi::MAX_STACK_BYTES
+            || fluid.ptr.is_null()
+            || saved.ptr.is_null()
+            || (components.len != 0 && components.ptr.is_null())
+        {
+            return None;
+        }
+        // SAFETY: the host lends these bounded, immutable input spans for this call.
+        let (fluid, saved, components) =
+            unsafe { (fluid.str(), saved.bytes(), components.bytes()) };
+        if fluid.is_empty() {
+            return None;
+        }
+        let (accepted, replacement) = P::exchange(PlanRequest {
+            state,
+            face,
+            saved,
+            fluid,
+            components,
+            amount,
+            insert,
+        })?;
+        if accepted != amount || !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&replacement.len()) {
+            return None;
+        }
+        // SAFETY: the synchronous sink copies the entire image before returning.
+        unsafe { (out.put)(out.ctx, 0, abi::Str::new(&replacement)) };
+        Some(())
+    })
+    .ok()
+    .flatten()
+    .is_some()
+}
+
 pub const PLAN_VERSION: u32 = 1;
 
 /// A provider publishes this same table as `<package ID>:fluid_handlers`
@@ -176,5 +252,73 @@ pub(super) unsafe extern "C" fn collect(
             amount,
             capacity,
         });
+    }
+}
+
+#[cfg(test)]
+mod exact_provider_tests {
+    use super::*;
+
+    struct Tank;
+
+    impl ExactFluidPlan for Tank {
+        fn exchange(request: PlanRequest<'_>) -> Option<(u32, Vec<u8>)> {
+            (request.state == 15
+                && request.face == 2
+                && request.fluid == "demo:paint"
+                && request.components == b"red"
+                && request.saved == b"old"
+                && request.insert)
+                .then(|| (request.amount.min(250), b"new".to_vec()))
+        }
+    }
+
+    unsafe extern "C" fn collect_image(ctx: *mut c_void, key: u64, value: abi::Str) {
+        // SAFETY: run() supplies a live Vec and the table lends the replacement.
+        let images = unsafe { &mut *ctx.cast::<Vec<(u64, Vec<u8>)>>() };
+        images.push((key, unsafe { value.bytes() }.to_vec()));
+    }
+
+    fn run(face: u8, id: &[u8], patch: &[u8], amount: u32) -> (bool, Vec<(u64, Vec<u8>)>) {
+        let table = PlanTable::exact::<Tank>();
+        let mut images: Vec<(u64, Vec<u8>)> = Vec::new();
+        // SAFETY: all borrowed inputs and the sink are live until the table returns.
+        let accepted = unsafe {
+            (table.plan)(
+                15,
+                face,
+                abi::Str::new(b"old"),
+                abi::Str::new(id),
+                abi::Str::new(patch),
+                amount,
+                true,
+                abi::Sink {
+                    ctx: (&raw mut images).cast::<c_void>(),
+                    put: collect_image,
+                },
+            )
+        };
+        (accepted, images)
+    }
+
+    #[test]
+    fn whole_fluid_plan_emits_one_exact_after_image() {
+        let (accepted, images) = run(2, b"demo:paint", b"red", 250);
+        assert!(accepted);
+        assert_eq!(images, [(0, b"new".to_vec())]);
+    }
+
+    #[test]
+    fn whole_fluid_plan_never_emits_partial_or_refused_images() {
+        for (face, id, patch, count) in [
+            (2u8, b"demo:paint".as_slice(), b"red".as_slice(), 251u32),
+            (2, b"demo:paint", b"blue", 250),
+            (3, b"demo:paint", b"red", 250),
+            (6, b"demo:paint", b"red", 250),
+            (2, &[0xff], b"red", 250),
+            (2, b"demo:paint", b"red", 0),
+        ] {
+            assert_eq!(run(face, id, patch, count), (false, Vec::new()));
+        }
     }
 }
