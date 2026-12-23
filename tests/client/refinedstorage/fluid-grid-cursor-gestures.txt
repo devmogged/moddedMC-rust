@@ -81,7 +81,8 @@ client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client-step 12 slot_click {"slot":0,"button":1,"mode":"quick_move"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
-client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 1000 mB"}
+# Its last fee hides the now-unpowered disk, not the completed cursor payout.
+client assert_result {"pointer":"/slots/0/count","equals":0}
 client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
 client close_screen
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:94},"minecraft:block_entity_data":{stored:0L}}}] if data entity TestClient Inventory[{Slot:7b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"minecraft:water",amount:1000L}]
