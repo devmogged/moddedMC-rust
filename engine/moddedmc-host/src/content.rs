@@ -1980,7 +1980,7 @@ unsafe extern "C" fn bottle_full_beehive(
         return false;
     };
     let block = state.to_block();
-    if !world.is_in_build_limit(&pos)
+    if !world.is_in_build_limit(pos)
         || (block.id != Block::BEEHIVE.id && block.id != Block::BEE_NEST.id)
     {
         return false;
