@@ -673,7 +673,7 @@ impl Inventory {
     }
 }
 
-fn matching_count(stored: &Compound, template: &Compound) -> Option<u32> {
+pub(crate) fn matching_count(stored: &Compound, template: &Compound) -> Option<u32> {
     let Value::Int(count) = *stored.get("count")? else {
         return None;
     };

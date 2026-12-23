@@ -905,6 +905,9 @@ fn change_inventory(mut event: ManagedChange<'_>) {
             if change.hopper {
                 hopper_upgrades::changed(world, container.position);
             }
+            if change.cooking {
+                cooking::changed(world, container.position);
+            }
             if change.view {
                 pages::schedule_view_mode(world, event.change.player_uuid, view);
             }
