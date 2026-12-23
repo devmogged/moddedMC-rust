@@ -13073,6 +13073,12 @@ pub struct LivingDeathV2 {
     pub charged_creeper_head: unsafe extern "C" fn(EntityRef, Sink) -> bool,
 }
 
+const _: () = {
+    use std::mem::{offset_of, size_of};
+    assert!(offset_of!(LivingDeathV2, charged_creeper_head) == size_of::<LivingDeathV1>());
+    assert!(size_of::<LivingDeathV2>() == size_of::<LivingDeathV1>() + size_of::<usize>());
+};
+
 /// Observe ordinary block spawners immediately before their native server tick.
 pub const SPAWNER_TICKS: &str = "moddedmc:spawner_ticks";
 /// A synchronous pre-tick observer of a loaded ordinary block spawner.

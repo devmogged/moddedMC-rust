@@ -50,95 +50,95 @@ client hotbar_select {"slot":0}
 cmd tp TestClient 1031.5 160 1035.5 -90 0
 client wait_position {"pos":[1031.5,160,1035.5],"tolerance":0.25}
 client wait_chunks
-client look_at {"pos":[1034,161.2,1035.5]}
 # The cohort kills a real mob each time, with built-in loot returning exactly one
 # tagged equipped item. The inherent head can only be produced by 2.0.2 Bonking.
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_1"],equipment:{head:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{GearOnce:73}}}},drop_chances:{head:2f}}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_1"],equipment:{head:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{GearOnce:73}}}},drop_chances:{head:2f}}
 tick 34
+client look_at {"pos":[1034.5,161.2,1035.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_1]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_2"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_2"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_2]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_3"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_3"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_3]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_4"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_4"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_4]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_5"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_5"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_5]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_6"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_6"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_6]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_7"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_7"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_7]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_8"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_8"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_8]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_9"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_9"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_9]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_10"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_10"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_10]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_11"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_11"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_11]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_12"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_12"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_12]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_13"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_13"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_13]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_14"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_14"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
 cmd execute unless entity @e[tag=bonk_stock_14]
 expect ^Test passed$
-cmd summon minecraft:zombie 1034 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_15"]}
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_15"]}
 tick 34
 client-step 6 attack {"ticks":1}
 tick 25
@@ -146,9 +146,9 @@ cmd execute unless entity @e[tag=bonk_stock_15]
 expect ^Test passed$
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":15,"minecraft:custom_data":{BonkingStock:73}}}]
 expect ^Test passed$
-cmd execute positioned 1034 160 1035.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:zombie_head"}}]
+cmd execute positioned 1034.5 160 1035.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:zombie_head"}}]
 expect ^Test passed\. Count: [1-9][0-9]*$
-cmd execute positioned 1034 160 1035.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{GearOnce:73}}}}]
+cmd execute positioned 1034.5 160 1035.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{GearOnce:73}}}}]
 expect ^Test passed\. Count: 1$
 client screenshot {"name":"primitive-club-bonking-head"}
 client disconnect
