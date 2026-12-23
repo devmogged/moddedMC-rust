@@ -16,6 +16,7 @@ from port_items import Registrations, method_groups, nested_methods
 from port_jar import Release, changed_files, decode, safe_path, write_files
 
 OUTPUT = "src/release_settings.rs"
+LISTS_OUTPUT = "src/release_startup_id_lists.rs"
 SPECS = port_config_static.SPECS
 LIMITS = {"u8": 255, "u16": 65535, "u32": 2**32 - 1, "u64": 2**64 - 1, "usize": 2**31 - 1}
 STRING = "Ljava/lang/String;"
@@ -256,6 +257,74 @@ def literal_string_array(code, start):
     return end
 
 
+RESOURCE_SELECTOR = re.compile(r"#?[a-z0-9_.-]+:[a-z0-9_./-]+")
+
+
+def resource_defaults(values):
+    return len(values) <= 64 and all(isinstance(v, str) and len(v) <= 256 and RESOURCE_SELECTOR.fullmatch(v)
+                                     for v in values)
+
+
+def direct_id_list(methods, owner, spec, code, field, at):
+    """Read the selected final generic list from the original constructor builder."""
+    builder = spec + "$Builder"
+    kind, result = f"L{builder};", f"L{spec}$ConfigValue;"
+    list_type, supplier, predicate = provider.LIST, provider.SUPPLIER, provider.PREDICATE
+    destination = ("STRING_LIST", field, result)
+    if destination not in methods.get((owner, "<fields>", "-"), ()):
+        return
+    start = next((i + 1 for i in range(at - 1, 0, -1) if code[i][0] in ("PUTFIELD", "POP")), 1)
+    leaf = code[start:at]
+    offsets = [i for i in range(len(leaf) - 1) if leaf[i:i+2] == [("LOAD", "0"), ("LOAD", "1")]]
+    if len(offsets) != 1:
+        return
+    current = offsets[0] + 2
+    while current < len(leaf):
+        end = literal_string_array(leaf, current)
+        if end is not None and leaf[end:end+1] == [("INVOKEVIRTUAL", builder, "comment", f"([{STRING}){kind}")]:
+            current = end + 1
+        elif (leaf[current][0] in ("TEXT", "STRING")
+              and leaf[current+1:current+2] == [("INVOKEVIRTUAL", builder, "comment", f"({STRING}){kind}")]):
+            current += 2
+        else:
+            break
+    if not (current < len(leaf) - 2 and len(leaf[current]) == 2 and leaf[current][0] == "STRING"
+            and port_config_static.DOTTED_ID.fullmatch(leaf[current][1])):
+        return
+    key, operands, call = leaf[current][1], leaf[current+1:-1], leaf[-1]
+    method = ("INVOKEVIRTUAL", builder)
+    empty_array = [("NEW", "java/util/ArrayList"), ("DUP",),
+                   ("INVOKESPECIAL", "java/util/ArrayList", "<init>", "()V")]
+    methods_with_sample = {(*method, n, f"({STRING}{t}{supplier}{predicate}){result}"): t
+                           for n in ("defineList", "defineListAllowEmpty") for t in (supplier, list_type)}
+    values = None
+    if (shape := methods_with_sample.get(call)) is not None and len(operands) >= 3:
+        default = operands[:-2]
+        if shape == supplier and len(default) == 1:
+            try:
+                values = provider.supplied_strings(methods, owner, default[0], *operands[-2:],
+                                                   check=resource_defaults)
+            except ValueError:
+                return
+        elif shape == list_type and default == empty_array:
+            empty = ("LAMBDA", "get", "()" + supplier, "CONSTRUCTOR", "java/util/ArrayList", "<init>", "()V")
+            try:
+                values = provider.supplied_strings(methods, owner, empty, *operands[-2:])
+            except ValueError:
+                return
+    elif call == (*method, "defineList", f"({STRING}{list_type}{predicate}){result}"):
+        end = literal_string_array(operands, 0)
+        if end is not None and operands[end:] == [
+            ("INVOKESTATIC", "java/util/Arrays", "asList", f"([Ljava/lang/Object;){list_type}"),
+            ("LAMBDA", "test", "()" + predicate, "STATIC", "java/util/Objects", "nonNull", "(Ljava/lang/Object;)Z"),
+        ]:
+            literals = operands[4:end:4]
+            if all(len(op) == 2 and op[0] == "STRING" for op in literals):
+                values = [op[1] for op in literals]
+    if values is not None and resource_defaults(values):
+        return dict(key=key, values=values)
+
+
 def startup_constructor(code, owner, spec, fields, writes):
     """Read a plain constructor's balanced native settings sections and leaf assignments."""
     builder = spec + "$Builder"
@@ -374,7 +443,8 @@ def profiles(methods, owner, spec, writes):
     builder = spec + "$Builder"
     desc = f"(L{builder};)V"
     pair = f"(L{builder};{STRING}II)V"
-    result = dict(descriptor=desc, groups={}, values={}, initializers={}, forwarded={}, review={})
+    result = dict(descriptor=desc, groups={}, values={}, initializers={}, forwarded={}, review={},
+                  literal_lists={})
     try:
         code, fields = constructor(methods, owner, desc)
     except ValueError as error:
@@ -393,6 +463,10 @@ def profiles(methods, owner, spec, writes):
             and code[i-1] == ("INVOKEVIRTUAL", builder, "defineInRange", f"({STRING}DDD)L{spec}$DoubleValue;")
         )
         child = kind[1:-1]
+        if (kind == f"L{spec}$ConfigValue;" and fields.get(name) == kind and writes[name, kind] == 1
+                and (literal := direct_id_list(methods, owner, spec, code, name, i)) is not None):
+            result["literal_lists"][name] = literal
+            continue
         try:
             if not scalar:
                 args = forwarded(methods, code, i, spec) if kind.startswith("L") else None
@@ -745,7 +819,8 @@ def select(report, policy, *, proof=None):
             chosen.update(fields)
         return chosen
     maps = ("groups", "values", "initializers", "literals", "static_specs", "ranged_static_specs",
-            "additional_values", "forwarded", "additional_forwarded", "catnip_bools", "startup_scalars")
+            "additional_values", "forwarded", "additional_forwarded", "catnip_bools", "startup_scalars",
+            "startup_id_lists")
     if (not isinstance(policy, dict) or set(policy) - {"owner", "blocks", "provider", "startup_reader", *maps}
             or not isinstance(policy.get("owner"), str)
             or not all(isinstance(policy.get(k, {}), dict) for k in maps)):
@@ -842,6 +917,23 @@ def select(report, policy, *, proof=None):
             if chosen[name]["types"] not in (["bool"], ["i32"], ["i64"], ["f64"]):
                 raise ValueError(f"{name}: unsupported TOML scalar type")
             chosen[name]["startup_reader"] = "toml"
+    for name, rule in policy.get("startup_id_lists", {}).items():
+        if (name in chosen or not isinstance(rule, dict) or not {"field", "key", "kind"} <= rule.keys()
+                or rule.keys() - {"field", "key", "kind", "owner", "path"}
+                or not all(isinstance(v, str) for k, v in rule.items() if k != "path")
+                or ("path" in rule and (not isinstance(rule["path"], list) or not rule["path"]
+                                         or not all(isinstance(p, str) and p for p in rule["path"])))
+                or rule["kind"] not in ("id", "id_or_tag")):
+            raise ValueError(f"{name}: expected a selected ID list")
+        declaring = rule.get("owner", owner)
+        config = builder(declaring).get("literal_lists", {}).get(rule["field"], {})
+        values = config.get("values")
+        if (config.get("key") != rule["key"] or not isinstance(values, list) or not resource_defaults(values)
+                or ("path" in rule and rule["path"] != config.get("path"))
+                or (rule["kind"] == "id" and any(value.startswith("#") for value in values))):
+            raise ValueError(f"{declaring}.{rule['field']}: unproved literal ID list")
+        chosen[name] = dict(group=None, keys=[rule["key"]], types=["&[&str]"], defaults=[values],
+                            declaring=declaring)
     for name, field in port_config_fields.select(row, policy.get("literals", {}), LIMITS):
         if name in chosen:
             raise ValueError(f"{name}: duplicate settings field")
@@ -978,9 +1070,9 @@ def module(chosen, *, startup_bindings=None):
             if previous != row["group"]:
                 previous = row["group"]
                 lines.extend(["", "// " + ", ".join(row["keys"])])
-            if "&[&str]" in row["types"]:
-                lines.append(provider.render_lists(name, row))
-                continue
+        if "&[&str]" in row["types"]:
+            lines.append(provider.render_lists(name, row))
+            continue
         if len(values) > 1:
             kind, title = "(" + ", ".join(row["types"]) + ")", "(" + ", ".join(values) + ")"
         else:

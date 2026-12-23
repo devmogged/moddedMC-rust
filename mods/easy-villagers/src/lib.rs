@@ -8,6 +8,7 @@ mod blocks;
 mod capsule;
 mod config;
 mod release_machine_owners;
+mod release_startup_id_lists;
 mod sound;
 mod station;
 mod trading;

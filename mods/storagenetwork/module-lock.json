@@ -31,6 +31,13 @@
         "settings-rules.json": "b230482b2103d066a2db187b8292e57ffc49a0482f052b3a5ea14aea8f67d04c"
       },
       "sha256": "2cf71c7372d7cc62d8feb5aaa6ef8d96c811ff40d7bff08df722a1ec2b1cd3eb"
+    },
+    "startup_id_lists": {
+      "path": "src/release_startup_id_lists.rs",
+      "rules": {
+        "startup_id_lists-rules.json": "9f84cd26aa7da7174084d6f630292559692e175243f73778a013c8db2f16bc5d"
+      },
+      "sha256": "38532ffcc169cbf79e9afb845e4582f2afe0e7624aa45dff58d5f1cc3ecb0825"
     }
   },
   "package": "storagenetwork",

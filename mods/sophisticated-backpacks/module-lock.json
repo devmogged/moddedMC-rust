@@ -31,6 +31,13 @@
         "settings-rules.json": "7a171155e09f0e60935913b35f2c22c7bee4bb915002a0f439e0b69cc0cd7b9f"
       },
       "sha256": "27cdfea29cc50c880ce60e8ef8c80ace6d353dc1b3d63566bb2f5777c02cb5cd"
+    },
+    "startup_id_lists": {
+      "path": "src/release_startup_id_lists.rs",
+      "rules": {
+        "startup_id_lists-rules.json": "a36313a176ba2a31d0031954ac9f9ac6442f56e32daa04c4ea3ae729936c8968"
+      },
+      "sha256": "114806896a66cf22cc70575135eb70218ab53e6a08b4045ced692fae134f9b71"
     }
   },
   "package": "sophisticated-backpacks",

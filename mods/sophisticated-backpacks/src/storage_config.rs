@@ -15,7 +15,11 @@ struct Input {
 impl Default for Input {
     fn default() -> Self {
         Self {
-            disallowed_items: HashSet::new(),
+            disallowed_items: crate::release_startup_id_lists::DISALLOWED_ITEMS
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
             container_items_disallowed: release_settings::CONTAINER_ITEMS_DISALLOWED,
             can_be_placed_in_container_items: release_settings::CAN_BE_PLACED_IN_CONTAINER_ITEMS,
             allow_opening_other_player_backpacks: true,
@@ -39,7 +43,11 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            disallowed_items: HashSet::new(),
+            disallowed_items: crate::release_startup_id_lists::DISALLOWED_ITEMS
+                .iter()
+                .copied()
+                .map(str::to_owned)
+                .collect(),
             container_items_disallowed: release_settings::CONTAINER_ITEMS_DISALLOWED,
             can_be_placed_in_container_items: release_settings::CAN_BE_PLACED_IN_CONTAINER_ITEMS,
             allow_opening_other_player_backpacks: true,

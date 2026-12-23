@@ -18,6 +18,13 @@
         "settings-rules.json": "ca5def809250c57a2f26d1560707572f5513c41d98b11d80610af3145abb4335"
       },
       "sha256": "48a737d92bb4c6ea795201f72346bbab868d8b90bef863fada5715acf01558d0"
+    },
+    "startup_id_lists": {
+      "path": "src/release_startup_id_lists.rs",
+      "rules": {
+        "startup_id_lists-rules.json": "fcbf8c80c816a78fa763166c689939052effeef679ee68caa73c6b9827decb90"
+      },
+      "sha256": "7c2a500e5a229138be03423d28ee5df2d56ea6e86a119745cf7f7ff4c30ffb75"
     }
   },
   "package": "sophisticated-storage",
