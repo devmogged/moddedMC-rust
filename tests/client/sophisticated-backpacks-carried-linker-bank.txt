@@ -1,0 +1,90 @@
+# A Backpack containing marked cargo funds two Linker gestures, then spends one item on a real empty carrier.
+seed 20261223
+area 1024 96 1024 1039 110 1039
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/sophisticated-backpacks-no-stashing-linkers.json sophisticated-backpacks/storage.json
+start
+cmd difficulty peaceful
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setworldspawn 1028 100 1026
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_name="Depot",minecraft:custom_data={BagMark:17}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:iron_backpack[minecraft:custom_name="Courier",minecraft:custom_data={BagMark:18}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_name="Route key",minecraft:custom_data={KeyMark:19}] 3
+cmd item replace entity TestClient hotbar.3 with minecraft:emerald[minecraft:custom_data={BankCargo:20}] 7
+client look_at {"pos":[1028.5,108,1026.5]}
+client hotbar_select {"slot":0}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 15 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client close_screen
+client hotbar_select {"slot":1}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b}].components."minecraft:custom_data"."moddedmc:data" unless data entity TestClient Inventory[{id:"minecraft:emerald"}]
+expect ^Test passed$
+client open_screen {"screen":"inventory"}
+client-step 12 slot_click {"slot":38,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":3}
+cmd item replace entity TestClient hotbar.2 with minecraft:stick
+client-step 16 slot_click {"slot":36,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+cmd execute if data entity TestClient Inventory[{Slot:3b,count:1,components:{"minecraft:custom_data":{KeyMark:19}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+client-step 14 slot_click {"slot":38,"button":0}
+client-step 14 slot_click {"slot":36,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+cmd item replace entity TestClient hotbar.0 with minecraft:stick
+client-step 16 slot_click {"slot":38,"button":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,count:1,components:{"minecraft:custom_data":{KeyMark:19}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:3b,count:2,components:{"minecraft:custom_data":{KeyMark:19}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client-step 14 slot_click {"slot":40,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/40/properties/name","equals":"Depot"}
+client-step 14 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":37,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 16 slot_click {"slot":37,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 14 slot_click {"slot":39,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,count:1,components:{"minecraft:custom_data":{KeyMark:19}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client disconnect
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack
+client wait_chunks
+client look_at {"pos":[1028.5,108,1026.5]}
+client hotbar_select {"slot":1}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 15 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{BankCargo:20}}}] if data entity TestClient Inventory[{Slot:2b,count:1,components:{"minecraft:custom_data":{KeyMark:19}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client hotbar_select {"slot":4}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

@@ -8224,6 +8224,13 @@ impl Mod for Backpacks {
                 *b"SSB1",
                 12,
             )?;
+            moddedmc_api::stack_interactions::allow_archive_binding(
+                reg,
+                linked::LINKER,
+                "sophisticated-backpacks",
+                linked::KEY_DOMAIN,
+                12,
+            )?;
         }
         let base_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", Value::String("minecraft:paper".into())),
@@ -8302,8 +8309,26 @@ impl Mod for Backpacks {
             let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
             stack_interactions::on_archive_committed::<transfers::QuickStash>(reg, key)?;
         }
-        if stack_interactions::fresh_pair_available() {
-            let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+        let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+        if stack_interactions::archive_binding_available() {
+            for (id, ..) in TIERS {
+                let id = format!("{NS}{id}");
+                stack_interactions::register_archive_binding::<linked::BlankLink>(
+                    reg,
+                    &id,
+                    linked::LINKER,
+                    key,
+                )?;
+                if stack_interactions::archive_split_binding_available() {
+                    stack_interactions::register_archive_split_binding::<linked::SplitBlankLink>(
+                        reg,
+                        &id,
+                        linked::LINKER,
+                        key,
+                    )?;
+                }
+            }
+        } else if stack_interactions::fresh_pair_available() {
             for (id, ..) in TIERS {
                 stack_interactions::register_fresh_pair::<linked::FreshPrimary>(
                     reg,
