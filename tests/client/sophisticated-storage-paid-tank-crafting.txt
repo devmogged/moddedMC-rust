@@ -28,12 +28,16 @@ client hotbar_select {"slot":8}
 client-step 12 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Crafting"}
+client assert_item_context {"menu_slot":37,"item":"sophisticatedcore:ender_linker","context":"gui","expected":"minecraft:ender_pearl","different":"minecraft:ender_eye"}
+client assert_result {"pointer":"/geometry/sprite","equals":"minecraft:item/ender_pearl"}
 client-step 10 slot_click {"slot":37,"button":0}
 client-step 10 slot_click {"slot":1,"button":0}
 client-step 10 slot_click {"slot":38,"button":0}
 client-step 10 slot_click {"slot":2,"button":0}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_item_context {"menu_slot":0,"item":"sophisticatedcore:ender_linker","context":"gui","expected":"minecraft:ender_eye","different":"minecraft:ender_pearl"}
+client assert_result {"pointer":"/geometry/sprite","equals":"minecraft:item/ender_eye"}
 client-step 10 slot_click {"slot":0,"button":0}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
@@ -42,6 +46,8 @@ client-step 10 slot_click {"slot":2,"button":0}
 client-step 10 slot_click {"slot":38,"button":0}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankKey:701}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedstorage:copper_tank",components:{"minecraft:custom_data":{TankShell:702}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say STOCK_TANK_LINK_PRIMARY
 expect STOCK_TANK_LINK_PRIMARY
+client assert_item_context {"menu_slot":37,"item":"sophisticatedcore:ender_linker","context":"gui","expected":"minecraft:ender_eye","different":"minecraft:ender_pearl"}
+client assert_result {"pointer":"/geometry/sprite","equals":"minecraft:item/ender_eye"}
 # The spare key's paid result returns the same marked primary to its matrix slot.
 client-step 10 slot_click {"slot":39,"button":0}
 client-step 10 slot_click {"slot":1,"button":0}
@@ -103,6 +109,9 @@ client assert_result {"pointer":"/target/block_pos","equals":[19,150,18]}
 client-step 20 use {"ticks":1}
 cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankKey:701}}}].components."minecraft:custom_data"."moddedmc:data" run say STOCK_TANK_ONCE
 expect STOCK_TANK_ONCE
+client hotbar_select {"slot":0}
+client assert_item_context {"slot":"hand","item":"sophisticatedcore:ender_linker","context":"gui","expected":"minecraft:ender_eye","different":"minecraft:ender_pearl"}
+client assert_result {"pointer":"/geometry/sprite","equals":"minecraft:item/ender_eye"}
 client assert_no_render_errors
 client disconnect
 stop

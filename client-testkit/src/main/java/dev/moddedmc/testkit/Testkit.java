@@ -1632,13 +1632,25 @@ public final class Testkit implements FabricClientGameTest {
         var context = Arrays.stream(net.minecraft.world.item.ItemDisplayContext.values())
                 .filter(value -> value.getSerializedName().equals(contextName))
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown display context " + contextName));
-        String slot = Wire.string(args, "slot");
+        boolean menu = args.has("menu_slot");
+        if (menu && args.has("slot")) throw new IllegalArgumentException("Select a hand/head or one menu slot");
+        int menuSlot = menu ? Wire.integer(args, "menu_slot", 0, 511) : -1;
+        String slot = menu ? "" : Wire.string(args, "slot");
         return ctx.computeOnClient(mc -> {
-            ItemStack stack = switch (slot) {
-                case "hand" -> mc.player.getMainHandItem();
-                case "head" -> mc.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD);
-                default -> throw new IllegalArgumentException("Expected hand or head slot");
-            };
+            ItemStack stack;
+            if (menu) {
+                if (!(mc.screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen)
+                        || menuSlot >= screen.getMenu().slots.size()) {
+                    throw fail("ASSERTION", "Expected an active menu with slot " + menuSlot);
+                }
+                stack = screen.getMenu().getSlot(menuSlot).getItem();
+            } else {
+                stack = switch (slot) {
+                    case "hand" -> mc.player.getMainHandItem();
+                    case "head" -> mc.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD);
+                    default -> throw new IllegalArgumentException("Expected hand or head slot");
+                };
+            }
             var original = stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
             if (stack.isEmpty() || !id.equals(original))
                 throw fail("ASSERTION", "Expected registered item " + id + "; observed " + original);

@@ -32,9 +32,7 @@ public final class ConditionalItemTooltips {
     public static List<Component> append(ItemStack stack, Item.TooltipContext context, List<Component> original) {
         if (!Companion.negotiated() || original.isEmpty()) return null;
         var data = stack.get(DataComponents.CUSTOM_DATA);
-        var model = stack.get(DataComponents.ITEM_MODEL);
-        boolean isLinker = ENDER_LINKER.equals(model == null
-                ? BuiltInRegistries.ITEM.getKey(stack.getItem()) : model);
+        boolean isLinker = isLinker(stack);
         if (data == null) return isLinker ? linkerRows(new CompoundTag(), original) : null;
         var tag = data.copyTag();
         var linker = isLinker ? linkerRows(tag, original) : null;
@@ -47,11 +45,39 @@ public final class ConditionalItemTooltips {
         return result == null ? ordered : result;
     }
 
-    private static List<Component> linkerRows(CompoundTag tag, List<Component> lines) {
+    private enum LinkerState { BLANK, PENDING, BOUND, UNKNOWN }
+
+    private static boolean isLinker(ItemStack stack) {
+        var model = stack.get(DataComponents.ITEM_MODEL);
+        return ENDER_LINKER.equals(model == null ? BuiltInRegistries.ITEM.getKey(stack.getItem()) : model);
+    }
+
+    private static LinkerState linkerState(CompoundTag tag) {
         var payload = tag.getByteArray("moddedmc:data").orElse(null);
-        boolean bound = payload != null && nativeLinkTarget(payload);
-        if (tag.contains("moddedmc:data") && !bound) return null;
-        boolean pending = !bound && tag.getBooleanOr("moddedmc:linker_craft_preview", false);
+        if (payload != null && nativeLinkTarget(payload)) return LinkerState.BOUND;
+        if (tag.contains("moddedmc:data")) return LinkerState.UNKNOWN;
+        return tag.getBooleanOr("moddedmc:linker_craft_preview", false)
+                ? LinkerState.PENDING : LinkerState.BLANK;
+    }
+
+    /** A stock pearl distinguishes a blank key without redistributing release assets. */
+    public static ItemStack renderLinker(ItemStack stack) {
+        if (stack.isEmpty() || !Companion.negotiated() || !isLinker(stack)) return stack;
+        var data = stack.get(DataComponents.CUSTOM_DATA);
+        var state = data == null ? LinkerState.BLANK : linkerState(data.copyTag());
+        // The registered lit eye is already used for both valid bound states.
+        // Do not edit the real stack, preview payload, or the registered model ID.
+        if (state != LinkerState.BLANK) return stack;
+        var projected = stack.copy();
+        projected.set(DataComponents.ITEM_MODEL, Identifier.withDefaultNamespace("ender_pearl"));
+        return projected;
+    }
+
+    private static List<Component> linkerRows(CompoundTag tag, List<Component> lines) {
+        var state = linkerState(tag);
+        if (state == LinkerState.UNKNOWN) return null;
+        boolean bound = state == LinkerState.BOUND;
+        boolean pending = state == LinkerState.PENDING;
         var result = new ArrayList<>(lines);
         result.add(1, Component.translatable(LINKER_TOOLTIP + (pending || bound ? "bound" : "blank"))
                 .withStyle(ChatFormatting.DARK_GRAY));
