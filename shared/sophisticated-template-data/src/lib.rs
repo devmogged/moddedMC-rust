@@ -81,7 +81,7 @@ impl Memory {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Template {
     pub memory: Option<Memory>,
-    pub no_sort: Option<Vec<usize>>,
+    pub no_sort: Option<NoSort>,
     pub item_display: Option<ItemDisplay>,
 }
 
@@ -89,6 +89,132 @@ impl Template {
     pub fn has_slot_settings(&self) -> bool {
         self.memory.is_some() || self.no_sort.is_some()
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoSort {
+    pub slots: Vec<usize>,
+    pub color: NoSortColor,
+}
+
+/// Released dyes in ColorToggleButton order; a missing legacy color is Lime.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoSortColor {
+    White,
+    Orange,
+    Magenta,
+    LightBlue,
+    Yellow,
+    #[default]
+    Lime,
+    Pink,
+    Gray,
+    LightGray,
+    Cyan,
+    Purple,
+    Blue,
+    Brown,
+    Green,
+    Red,
+    Black,
+}
+
+impl NoSortColor {
+    const ALL: [Self; 16] = [
+        Self::White,
+        Self::Orange,
+        Self::Magenta,
+        Self::LightBlue,
+        Self::Yellow,
+        Self::Lime,
+        Self::Pink,
+        Self::Gray,
+        Self::LightGray,
+        Self::Cyan,
+        Self::Purple,
+        Self::Blue,
+        Self::Brown,
+        Self::Green,
+        Self::Red,
+        Self::Black,
+    ];
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|color| color.name() == name)
+    }
+
+    pub const fn name(self) -> &'static str {
+        DYE_NAMES[self as usize]
+    }
+
+    pub const fn cycle(self, previous: bool) -> Self {
+        let last = Self::ALL.len() - 1;
+        Self::ALL[(self as usize + if previous { last } else { 1 }) % Self::ALL.len()]
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum SlotImage {
+    Item,
+    Empty,
+    Swatch,
+}
+
+/// Decorate only an ephemeral no-sort sample. No style can travel back into
+/// saved cargo. Clear a previously authored marker from unselected samples.
+pub fn no_sort_sample(
+    source: &[u8],
+    color: Option<NoSortColor>,
+    image: SlotImage,
+) -> Option<Vec<u8>> {
+    const KEY: &str = "moddedmc:managed_slot_style";
+    let mut stack: Compound = fastnbt::from_bytes(source).ok()?;
+    if color.is_none()
+        && !stack
+            .get("components")
+            .and_then(compound)
+            .and_then(|fields| fields.get("minecraft:custom_data"))
+            .and_then(compound)
+            .is_some_and(|fields| fields.contains_key(KEY))
+    {
+        return Some(source.to_vec());
+    }
+    let Value::Compound(fields) = stack
+        .entry("components".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    let Value::Compound(custom) = fields
+        .entry("minecraft:custom_data".into())
+        .or_insert_with(|| Value::Compound(Compound::new()))
+    else {
+        return None;
+    };
+    if let Some(color) = color {
+        let (alpha, inset, sample_only) = match image {
+            SlotImage::Item => (80, 0, 0),
+            SlotImage::Empty => (80, 0, 1),
+            SlotImage::Swatch => (200, 2, 1),
+        };
+        custom.insert(
+            KEY.into(),
+            Value::Compound(Compound::from([
+                ("dye".into(), Value::Int(color as i32)),
+                ("alpha".into(), Value::Int(alpha)),
+                ("inset".into(), Value::Int(inset)),
+                ("sample_only".into(), Value::Byte(sample_only)),
+            ])),
+        );
+    } else {
+        custom.remove(KEY);
+        if custom.is_empty() {
+            fields.remove("minecraft:custom_data");
+        }
+    }
+    fastnbt::to_bytes(&stack).ok()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -339,15 +465,21 @@ fn integers(value: &Value) -> Option<Vec<i32>> {
     }
 }
 
-fn no_sort(data: &Compound) -> Option<Vec<usize>> {
-    dye(data.get("color")?)?;
+fn no_sort(data: &Compound) -> Option<NoSort> {
+    let Value::String(color) = data.get("color")? else {
+        return None;
+    };
+    let color = NoSortColor::from_name(color)?;
     let mut selected: Vec<_> = integers(data.get("selectedSlots")?)?
         .into_iter()
         .filter_map(|slot| usize::try_from(slot).ok().filter(|&slot| slot < MAX_SLOTS))
         .collect();
     selected.sort_unstable();
     selected.dedup();
-    Some(selected)
+    Some(NoSort {
+        slots: selected,
+        color,
+    })
 }
 
 fn display_values(data: &Compound) -> Option<BTreeMap<usize, i32>> {
@@ -489,7 +621,6 @@ impl SearchSettings {
 /// publishing the new template. No storage inventory or wrapper is exported.
 pub fn encode_settings_export(
     template: &Template,
-    no_sort_color: u8,
     context: MainSettingsContext,
     search_phrase: &str,
 ) -> Option<Vec<u8>> {
@@ -497,8 +628,8 @@ pub fn encode_settings_export(
     if let Some(memory) = &template.memory {
         categories.insert("memory".into(), Value::Compound(export_memory(memory)?));
     }
-    if let Some(selected) = &template.no_sort {
-        let mut sorted = selected.clone();
+    if let Some(selection) = &template.no_sort {
+        let mut sorted = selection.slots.clone();
         sorted.sort_unstable();
         sorted.dedup();
         let selected = sorted
@@ -508,7 +639,7 @@ pub fn encode_settings_export(
         categories.insert(
             "no_sort".into(),
             Value::Compound(Compound::from([
-                ("color".into(), export_dye(no_sort_color)?),
+                ("color".into(), Value::String(selection.color.name().into())),
                 ("selectedSlots".into(), Value::List(selected)),
             ])),
         );
@@ -538,11 +669,10 @@ pub fn encode_settings_export(
 /// Compound keys and string values are escaped independently.
 pub fn encode_settings_snbt(
     template: &Template,
-    no_sort_color: u8,
     context: MainSettingsContext,
     search_phrase: &str,
 ) -> Option<String> {
-    let raw = encode_settings_export(template, no_sort_color, context, search_phrase)?;
+    let raw = encode_settings_export(template, context, search_phrase)?;
     let root = Value::Compound(fastnbt::from_bytes(&raw).ok()?);
     let mut text = String::new();
     emit_snbt(&root, &mut text, 0)?;
@@ -774,8 +904,7 @@ mod tests {
             no_sort: None,
             item_display: None,
         };
-        let output =
-            encode_settings_snbt(&template, 5, MainSettingsContext::Container, "").unwrap();
+        let output = encode_settings_snbt(&template, MainSettingsContext::Container, "").unwrap();
         assert_eq!(
             output,
             r#"{"categories":{"memory":{"ignoreNbt":0b,"slotFilterItems":{},"slotFilterStacks":{"2":{"components":{"minecraft:custom_name":"Mine \"west\"\\upper"},"count":1,"id":"minecraft:paper"}}}},"mainSettingsContext":"container","searchPhrase":""}"#
@@ -809,7 +938,10 @@ mod tests {
                     },
                 )]),
             }),
-            no_sort: Some(vec![3, 7]),
+            no_sort: Some(NoSort {
+                slots: vec![3, 7],
+                color: NoSortColor::Lime,
+            }),
             item_display: Some(ItemDisplay {
                 color: 14,
                 slots: vec![DisplaySlot {
@@ -821,7 +953,7 @@ mod tests {
             }),
         };
         let raw =
-            encode_settings_export(&template, 5, MainSettingsContext::Container, "quarry").unwrap();
+            encode_settings_export(&template, MainSettingsContext::Container, "quarry").unwrap();
         let data: Compound = fastnbt::from_bytes(&raw).unwrap();
         assert_eq!(data.len(), 3);
         assert_eq!(
@@ -844,6 +976,56 @@ mod tests {
             fastnbt::from_bytes::<Compound>(&decoded.samples[&2].raw).unwrap(),
             exact
         );
+    }
+
+    #[test]
+    fn no_sort_sample_preserves_cargo_but_removes_its_transient_style_when_cleared() {
+        let source = fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "minecraft:iron_ingot",
+            "count": 7i32,
+            "components": { "minecraft:custom_data": { "NoSortCargo": 74i32 } },
+        }))
+        .unwrap();
+        let styled = no_sort_sample(&source, Some(NoSortColor::Blue), SlotImage::Item).unwrap();
+        let stack: Compound = fastnbt::from_bytes(&styled).unwrap();
+        let components = compound(&stack["components"]).unwrap();
+        let custom = compound(&components["minecraft:custom_data"]).unwrap();
+        let view = compound(&custom["moddedmc:managed_slot_style"]).unwrap();
+        assert_eq!(view["dye"], Value::Int(11));
+        assert_eq!(view["alpha"], Value::Int(80));
+        assert_eq!(view["sample_only"], Value::Byte(0));
+        assert_eq!(custom["NoSortCargo"], Value::Int(74));
+        let reset = no_sort_sample(&styled, None, SlotImage::Item).unwrap();
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(&reset).unwrap(),
+            fastnbt::from_bytes::<Compound>(&source).unwrap()
+        );
+    }
+
+    #[test]
+    fn same_selected_slots_with_different_dyes_are_distinct_presets() {
+        let template = |color| Template {
+            memory: None,
+            no_sort: Some(NoSort {
+                slots: vec![0, 8],
+                color,
+            }),
+            item_display: None,
+        };
+        let lime = template(NoSortColor::default());
+        let blue = template(NoSortColor::Blue);
+        let round_trip = |preset| {
+            decode(&encode_settings_export(preset, MainSettingsContext::Player, "").unwrap())
+                .unwrap()
+        };
+        assert_eq!(round_trip(&lime), lime);
+        assert_eq!(round_trip(&blue), blue);
+        assert_ne!(round_trip(&lime), round_trip(&blue));
+        assert_eq!(NoSortColor::default(), NoSortColor::Lime);
+        assert_eq!(NoSortColor::Lime.cycle(false), NoSortColor::Pink);
+        assert_eq!(NoSortColor::Lime.cycle(true), NoSortColor::Yellow);
+        assert_eq!(NoSortColor::Black.cycle(false), NoSortColor::White);
+        assert_eq!(NoSortColor::White.cycle(true), NoSortColor::Black);
     }
 
     #[test]
@@ -879,11 +1061,11 @@ mod tests {
             no_sort: None,
             item_display: None,
         };
-        assert!(encode_settings_export(&template, 5, MainSettingsContext::Player, "").is_none());
+        assert!(encode_settings_export(&template, MainSettingsContext::Player, "").is_none());
 
         // Item-only memory carries only its registry identifier.
         template.memory.as_mut().unwrap().ignore_components = true;
-        let raw = encode_settings_export(&template, 5, MainSettingsContext::Player, "").unwrap();
+        let raw = encode_settings_export(&template, MainSettingsContext::Player, "").unwrap();
         let decoded = decode(&raw).unwrap().memory.unwrap();
         let sample: Compound = fastnbt::from_bytes(&decoded.samples[&0].raw).unwrap();
         assert!(!sample.contains_key("components"));

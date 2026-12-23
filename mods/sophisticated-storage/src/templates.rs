@@ -400,7 +400,9 @@ fn draw(
             );
             let start = page * PAGE;
             for (slot, i) in (start..capacity.min(start + PAGE)).enumerate() {
-                stacks[slot] = Some(if let Some(id) = preset.sample_id(i) {
+                use sophisticated_template_data::{SlotImage, no_sort_sample};
+                let color = preset.selected_no_sort_color(i);
+                let raw = if let Some(id) = preset.sample_id(i) {
                     control_stack(
                         id,
                         if preset.keeps(i) {
@@ -409,11 +411,28 @@ fn draw(
                             "Remembered item"
                         },
                     )?
-                } else if preset.keeps(i) {
-                    control_stack("minecraft:red_stained_glass_pane", "Kept in place")?
+                } else if let Some(color) = color {
+                    let (raw, role) = if let Some((_, raw)) = inventory.preview(i) {
+                        (raw, SlotImage::Item)
+                    } else {
+                        (
+                            control_stack(
+                                &format!("minecraft:{}_stained_glass_pane", color.name()),
+                                "Kept in place",
+                            )?,
+                            SlotImage::Empty,
+                        )
+                    };
+                    stacks[slot] = no_sort_sample(&raw, Some(color), role);
+                    continue;
                 } else {
                     control_stack("minecraft:gray_stained_glass_pane", "Clear slot settings")?
-                });
+                };
+                stacks[slot] = if color.is_some() {
+                    no_sort_sample(&raw, color, SlotImage::Item)
+                } else {
+                    Some(raw)
+                };
             }
             match key {
                 Choice::Number(n) => format!("Preview template {}", n + 1),
@@ -453,6 +472,7 @@ fn show(
     let (title, stacks, controls) = draw(&mut active, book, &container.inventory()?)?;
     let &menu = MENU.get()?;
     let context = id.to_le_bytes();
+    let preview = matches!(active.panel, Panel::Preview { .. });
     let text_screen = matches!(active.panel, Panel::List(_) | Panel::Export(_));
     SESSIONS
         .lock()
@@ -476,6 +496,9 @@ fn show(
     ) {
         SESSIONS.lock().ok()?.remove(&session_key(world, player));
         return None;
+    }
+    if preview {
+        native_screen::projected_slot_style(player, menu, id, (1_u64 << PAGE) - 1, 0);
     }
     if text_screen && let Ok(screens) = native_screen::require() {
         let slots = (0u8..54)

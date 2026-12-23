@@ -86,7 +86,10 @@ mod tests {
         bag.settings.ignore_components = false;
         let template = sophisticated_template_data::Template {
             memory: None,
-            no_sort: Some(vec![2, 99]),
+            no_sort: Some(sophisticated_template_data::NoSort {
+                slots: vec![2, 99],
+                color: Default::default(),
+            }),
             item_display: None,
         };
         let saved = pack_settings(&bag, &template).unwrap();
@@ -192,7 +195,7 @@ enum Key {
 
 fn export_settings(bag: &super::Bag) -> Option<String> {
     use sophisticated_template_data::{
-        DisplaySide, DisplaySlot, ItemDisplay, Memory, Template, encode_settings_snbt,
+        DisplaySide, DisplaySlot, ItemDisplay, Memory, NoSort, Template, encode_settings_snbt,
     };
     let settings = fit(bag.settings.clone(), bag.items.len());
     let display = settings
@@ -210,19 +213,17 @@ fn export_settings(bag: &super::Bag) -> Option<String> {
             settings.ignore_components,
             settings.memory,
         )?),
-        no_sort: Some(settings.no_sort.into_iter().collect()),
+        no_sort: Some(NoSort {
+            slots: settings.no_sort.into_iter().collect(),
+            color: settings.no_sort_color,
+        }),
         item_display: Some(ItemDisplay {
             color: settings.display.color,
             slots: display,
             side: DisplaySide::Front,
         }),
     };
-    encode_settings_snbt(
-        &template,
-        14,
-        settings.search.context,
-        &settings.search.phrase,
-    )
+    encode_settings_snbt(&template, settings.search.context, &settings.search.phrase)
 }
 
 fn pack_settings(
@@ -240,8 +241,10 @@ fn pack_settings(
             .map(|(slot, sample)| (slot, sample.raw.clone()))
             .collect();
     }
-    if let Some(slots) = &template.no_sort {
-        setting.no_sort = slots
+    if let Some(selection) = &template.no_sort {
+        setting.no_sort_color = selection.color;
+        setting.no_sort = selection
+            .slots
             .iter()
             .copied()
             .filter(|&slot| slot < bag.items.len())
@@ -362,14 +365,27 @@ impl Screen {
         matches!(self.view, View::List(_) | View::Export(_))
     }
 
+    pub(super) fn preview_mask(&self) -> Option<u64> {
+        let View::Preview { page, .. } = self.view else {
+            return None;
+        };
+        let count = self
+            .capacity
+            .saturating_sub(page.saturating_mul(super::PAGE_SIZE))
+            .min(super::PAGE_SIZE);
+        (count != 0).then_some((1_u64 << count) - 1)
+    }
+
     pub(super) fn draw(
         &self,
-        capacity: usize,
+        cargo: &[super::Stack],
         stacks: &mut [super::Stack],
         controls: &mut Vec<super::Control>,
         can_export: bool,
     ) {
         use super::processing::icon;
+        use sophisticated_template_data::{SlotImage, no_sort_sample};
+        let capacity = cargo.len();
         let mut control = |slot: usize, tag, item, label: &str| {
             stacks[slot] = icon(item, label);
             controls.push(super::Control {
@@ -464,18 +480,30 @@ impl Screen {
                         "Apply these settings (does not move items)",
                     );
                     let start = page.saturating_mul(super::PAGE_SIZE);
-                    for i in start..capacity.min(start.saturating_add(super::PAGE_SIZE)) {
+                    for (i, cargo_stack) in
+                        cargo.iter().enumerate().skip(start).take(super::PAGE_SIZE)
+                    {
                         let slot = i - start;
-                        stacks[slot] = settings.memory.get(&i).cloned().or_else(|| {
-                            let item = if settings.display.slot == Some(i) {
-                                "minecraft:item_frame"
-                            } else if settings.no_sort.contains(&i) {
-                                "minecraft:red_stained_glass_pane"
-                            } else {
-                                "minecraft:gray_stained_glass_pane"
-                            };
-                            super::marker(item)
-                        });
+                        let color = settings
+                            .no_sort
+                            .contains(&i)
+                            .then_some(settings.no_sort_color);
+                        let item = settings
+                            .memory
+                            .get(&i)
+                            .or_else(|| color.and(cargo_stack.as_ref()));
+                        let item = if let Some(item) = item {
+                            no_sort_sample(item, color, SlotImage::Item)
+                        } else if settings.display.slot == Some(i) {
+                            super::marker("minecraft:item_frame")
+                                .and_then(|raw| no_sort_sample(&raw, color, SlotImage::Item))
+                        } else if let Some(color) = color {
+                            super::marker(&format!("minecraft:{}_stained_glass_pane", color.name()))
+                                .and_then(|raw| no_sort_sample(&raw, Some(color), SlotImage::Empty))
+                        } else {
+                            super::marker("minecraft:gray_stained_glass_pane")
+                        };
+                        stacks[slot] = item;
                     }
                 }
             }

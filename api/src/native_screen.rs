@@ -457,6 +457,24 @@ pub fn physical_search_input<T: PhysicalSearch>(
     }
 }
 
+/// Enable projected slot styling on this already open, authorized read-only view.
+/// A gesture can only use its existing physical GhostClick route; this API
+/// supplies no actions or inventory authority.
+pub fn projected_slot_style(
+    player: &Player<'_>,
+    kind: MenuKind,
+    inventory: u64,
+    samples: u64,
+    native_gestures: u64,
+) -> bool {
+    // SAFETY: the published V1 table checks both masks against the current
+    // view and borrows the player handle only while writing the style packet.
+    unsafe {
+        crate::require_interface::<abi::NativeScreenSlotStyleV1>(abi::NATIVE_SCREEN_SLOT_STYLE, 1)
+            .is_ok_and(|api| (api.attach)(player.raw, kind.0, inventory, samples, native_gestures))
+    }
+}
+
 pub type TextSubmit = fn(crate::content::World<'_>, &[u8], &str);
 
 /// A complete, server-computed tree for the current view; only vanilla item
