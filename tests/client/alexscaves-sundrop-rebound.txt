@@ -19,7 +19,7 @@ cmd setblock 135 150 139 alexscaves:sundrop[facing=east]
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
-client camera {"pos":[135.5,151,132.5],"yaw":90,"pitch":0}
+client camera {"pos":[135.5,150,132.5],"yaw":90,"pitch":0}
 client look_at {"pos":[132.5,151.2,131.5]}
 cmd summon minecraft:pig 132.5 159.5 131.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_up"]}
 cmd summon minecraft:pig 132.5 159.5 135.5 {PersistenceRequired:1b,Motion:[0d,-0.2d,0d],Tags:["sundrop_face","sundrop_down"]}
@@ -35,7 +35,7 @@ cmd data get entity @e[tag=sundrop_stone,limit=1] Health
 expect following entity data: [1-9](?:\.0)?f$
 # Hold the real crouch key over a different facing, not simulated NBT.
 client-step 6 sneak {"phase":"hold"}
-client teleport {"pos":[135.5,159.5,135.5]}
+cmd tp TestClient 135.5 159.5 135.5
 tick 39
 cmd execute if entity @a[name=TestClient,x=135,y=151,z=135,dx=1,dy=0.5,dz=1] unless data entity TestClient {Health:20f} run say sundrop-crouch-takes-normal-damage
 expect sundrop-crouch-takes-normal-damage$
