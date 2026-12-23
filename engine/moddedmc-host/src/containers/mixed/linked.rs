@@ -86,7 +86,7 @@ impl End {
     }
 }
 
-fn shared_server(source: &World, destination: &World) -> Option<Arc<Server>> {
+pub(crate) fn shared_server(source: &World, destination: &World) -> Option<Arc<Server>> {
     let (Some(server), Some(other), Some(from), Some(to)) = (
         source.server.upgrade(),
         destination.server.upgrade(),
