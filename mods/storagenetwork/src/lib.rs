@@ -2741,8 +2741,14 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
                 continue;
             }
-            let moved = process::step(&store, net, port, &policy);
-            if moved > 0 {
+            if process::run_phase(
+                &store,
+                net,
+                port,
+                policy,
+                definition.id,
+                snapshot.incarnation,
+            ) {
                 comparator::mark_root(&net.root);
             }
             continue;
