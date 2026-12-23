@@ -1,0 +1,200 @@
+# Original .2257 carried Tank adapter + .2492 Linker inventory outcomes.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1036 99 1034 minecraft:smooth_stone
+cmd fill 1024 100 1024 1036 104 1034 minecraft:air
+botstart Linker
+await 24 \[bot\] joined as Linker
+cmd gamemode survival Linker
+cmd tp Linker 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028
+cmd item replace entity Linker hotbar.0 with sophisticatedstorage:copper_tank
+bot hotbar 0
+bot place 1028 99 1028 up
+await-cmd 15 ^Test passed$ && execute if block 1028 100 1028 sophisticatedstorage:copper_tank
+cmd item replace entity Linker hotbar.7 with minecraft:water_bucket
+bot hotbar 7
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 {tankFluid:{id:"minecraft:water",amount:1000}} if data entity Linker Inventory[{Slot:7b,id:"minecraft:bucket",count:1}]
+cmd item replace entity Linker hotbar.8 with minecraft:diamond_pickaxe
+bot hotbar 8
+bot dig start 1028 100 1028 north
+wait 2
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1028 100 1028 minecraft:air
+cmd tp Linker 1028.5 100 1028.5
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:0b,id:"sophisticatedstorage:copper_tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid{id:"minecraft:water",amount:1000}
+cmd tp Linker 1028.5 100 1025.5 0 25
+cmd item replace entity Linker hotbar.1 with sophisticatedcore:ender_linker[minecraft:custom_data={TankPaid:811}]
+bot expect inventory-within 12 slot 37 sophisticatedcore:ender_linker 1
+await 12 expect inventory ok slot 37 .*ender_linker 1
+bot inventory-click 37 left
+bot expect inventory-within 12 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot particles-clear
+bot inventory-click 36 right
+await 12 ^\[bot\] sound: (?:minecraft:)?entity\.enderman\.teleport$
+bot expect particle minecraft:witch near 1028.5 100 1025.5 within 8 count 8 packets 0
+await 12 expect particle ok .* packets 0 \(0 packets\)
+bot inventory-click 37 left
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankPaid:811}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Linker Inventory[{Slot:0b,id:"sophisticatedstorage:copper_tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member unless data entity Linker Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount
+
+# Other orientation plus stacked blanks: exact existing tank retargets one charged
+# spare into the first free slot and preserves both unrelated unbound remainder units.
+cmd item replace entity Linker hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={TankSpare:812}] 3
+bot expect inventory-within 12 slot 38 sophisticatedcore:ender_linker 3
+await 12 expect inventory ok slot 38 .*ender_linker 3
+bot inventory-click 36 left
+bot expect inventory-within 12 cursor sophisticatedstorage:copper_tank 1
+await 12 expect inventory ok cursor .*copper_tank 1
+# Hold open slot 0 with a decoy; split headroom is the free slot 3.
+cmd item replace entity Linker hotbar.0 with minecraft:cobblestone
+bot expect inventory-within 12 slot 36 minecraft:cobblestone 1
+await 12 expect inventory ok slot 36 .*cobblestone 1
+bot inventory-click 38 right
+await 12 ^\[bot\] sound: (?:minecraft:)?entity\.enderman\.teleport$
+# Return to an already-empty native slot before clearing the unrelated decoy.
+bot expect inventory-within 12 cursor sophisticatedstorage:copper_tank 1
+await 12 expect inventory ok cursor .*copper_tank 1
+bot inventory-click 40 left
+bot expect inventory-within 12 slot 40 sophisticatedstorage:copper_tank 1
+await 12 expect inventory ok slot 40 .*copper_tank 1
+bot expect inventory-within 12 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",count:2,components:{"minecraft:custom_data":{TankSpare:812}}}] unless data entity Linker Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:data" if data entity Linker Inventory[{Slot:3b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{TankSpare:812}}}].components."minecraft:custom_data"."moddedmc:data"
+
+# This actual charged spare cannot enroll the same physical primary a second time.
+bot inventory-click 39 left
+bot expect inventory-within 12 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 40 right
+await 12 ^\[bot\] sound: (?:minecraft:)?block\.note_block\.bass$
+bot expect inventory-within 12 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 39 left
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:3b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{TankSpare:812}}}].components."minecraft:custom_data"."moddedmc:data"
+
+# Free the Storage test slot by returning the exact Tank to its first hand.
+cmd item replace entity Linker hotbar.0 with minecraft:air
+bot expect inventory-within 12 slot 36 minecraft:air 0
+await 12 expect inventory ok slot 36 air 0
+bot inventory-click 40 swap-0
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:0b,id:"sophisticatedstorage:copper_tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member unless data entity Linker Inventory[{Slot:4b}]
+
+# A charged Tank key is incompatible with the physically present Barrel.
+cmd item replace entity Linker hotbar.4 with sophisticatedstorage:copper_barrel[minecraft:custom_data={BarrelMark:814}]
+bot expect inventory-within 12 slot 40 sophisticatedstorage:copper_barrel 1
+await 12 expect inventory ok slot 40 .*copper_barrel 1
+bot inventory-click 39 left
+bot expect inventory-within 12 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 40 right
+await 12 ^\[bot\] sound: (?:minecraft:)?block\.note_block\.bass$
+bot inventory-click 39 left
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:3b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity Linker Inventory[{Slot:4b,id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{BarrelMark:814}}}] unless data entity Linker Inventory[{Slot:4b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+
+# Charged peer pays one from the actual unlinked stack, leaving one plain Iron Tank.
+cmd item replace entity Linker hotbar.5 with sophisticatedstorage:iron_tank[minecraft:custom_data={TankSecondary:815}] 2
+bot expect inventory-within 12 slot 41 sophisticatedstorage:iron_tank 2
+await 12 expect inventory ok slot 41 .*iron_tank 2
+bot inventory-click 41 left
+bot expect inventory-within 12 cursor sophisticatedstorage:iron_tank 2
+await 12 expect inventory ok cursor .*iron_tank 2
+bot inventory-click 39 right
+await 12 ^\[bot\] sound: (?:minecraft:)?entity\.enderman\.teleport$
+bot inventory-click 41 left
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:5b,id:"sophisticatedstorage:iron_tank",count:1,components:{"minecraft:custom_data":{TankSecondary:815}}}] unless data entity Linker Inventory[{Slot:5b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data entity Linker Inventory[{Slot:3b,id:"sophisticatedstorage:iron_tank",count:1,components:{"minecraft:custom_data":{TankSecondary:815}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member unless data entity Linker Inventory[{count:1,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankSpare:812}}}]
+
+bot hotbar 0
+bot place 1027 99 1028 up
+await-cmd 12 ^Test passed$ && execute if data block 1027 100 1028 tankFluid.Member unless data block 1027 100 1028 tankFluid.amount
+bot hotbar 3
+bot place 1030 99 1028 up
+await-cmd 12 ^Test passed$ && execute if data block 1030 100 1028 tankFluid.Member unless data block 1030 100 1028 tankFluid.amount
+
+# Two other registered owners publish the same paid sound, not a screening guess.
+cmd item replace entity Linker hotbar.6 with sophisticatedcore:ender_linker[minecraft:custom_data={BarrelPaid:816}]
+bot expect inventory-within 12 slot 42 sophisticatedcore:ender_linker 1
+await 12 expect inventory ok slot 42 .*ender_linker 1
+bot inventory-click 42 left
+bot expect inventory-within 12 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 40 right
+await 12 ^\[bot\] sound: (?:minecraft:)?entity\.enderman\.teleport$
+bot inventory-click 42 left
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:4b,id:"sophisticatedstorage:copper_barrel",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank".Member if data entity Linker Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{BarrelPaid:816}}}].components."minecraft:custom_data"."moddedmc:data"
+cmd item replace entity Linker hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={BagMark:818}]
+cmd item replace entity Linker hotbar.3 with sophisticatedcore:ender_linker[minecraft:custom_data={BagPaid:817}]
+bot expect inventory-within 12 slot 39 sophisticatedcore:ender_linker 1
+await 12 expect inventory ok slot 39 .*ender_linker 1
+bot inventory-click 39 left
+bot expect inventory-within 12 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 36 right
+await 12 ^\[bot\] sound: (?:minecraft:)?entity\.enderman\.teleport$
+bot inventory-click 39 left
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1}].components."minecraft:custom_data"."moddedmc:data" if data entity Linker Inventory[{Slot:3b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{BagPaid:817}}}].components."minecraft:custom_data"."moddedmc:data"
+# The stocked unlinked Gold Tank genuinely holds lava; a paid existing key
+# refuses that live carrier instead of consuming or discarding its contents.
+bot inventory-click 40 left
+bot expect inventory-within 12 cursor sophisticatedstorage:copper_barrel 1
+await 12 expect inventory ok cursor .*copper_barrel 1
+bot inventory-click 9 left
+await-cmd 12 ^Test passed$ && execute unless data entity Linker Inventory[{Slot:4b}] if data entity Linker Inventory[{Slot:9b,id:"sophisticatedstorage:copper_barrel",count:1}]
+cmd tp Linker 1032.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1032
+cmd item replace entity Linker hotbar.4 with sophisticatedstorage:gold_tank
+bot hotbar 4
+bot place 1032 99 1028 up
+await-cmd 12 ^Test passed$ && execute if block 1032 100 1028 sophisticatedstorage:gold_tank
+cmd item replace entity Linker hotbar.4 with minecraft:lava_bucket
+bot use 1032 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1032 100 1028 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity Linker Inventory[{Slot:4b,id:"minecraft:bucket",count:1}]
+bot inventory-click 40 left
+bot expect inventory-within 12 cursor minecraft:bucket 1
+await 12 expect inventory ok cursor bucket 1
+bot inventory-click 10 left
+await-cmd 12 ^Test passed$ && execute unless data entity Linker Inventory[{Slot:4b}] if data entity Linker Inventory[{Slot:10b,id:"minecraft:bucket",count:1}]
+bot hotbar 8
+bot dig start 1032 100 1028 north
+wait 2
+bot dig finish
+await-cmd 12 ^Test passed$ && execute if block 1032 100 1028 minecraft:air
+cmd tp Linker 1032.5 100 1028.5
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:4b,id:"sophisticatedstorage:gold_tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid{id:"minecraft:lava",amount:1000}
+bot inventory-click 37 left
+bot expect inventory-within 12 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 40 right
+await 12 ^\[bot\] sound: (?:minecraft:)?block\.note_block\.bass$
+bot expect inventory-within 12 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 37 left
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{TankPaid:811}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Linker Inventory[{Slot:4b,id:"sophisticatedstorage:gold_tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid{id:"minecraft:lava",amount:1000}
+bot quit
+stop
+
+# Only the paid original canonical water can be recovered, once, after a cold boot.
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart Linker
+await 25 \[bot\] joined as Linker
+cmd tp Linker 1030.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1030
+bot hotbar 7
+bot use 1030 100 1028 north
+await-cmd 15 ^Test passed$ && execute if data entity Linker Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}] if data block 1027 100 1028 tankFluid.Member if data block 1030 100 1028 tankFluid.Member if data entity Linker Inventory[{Slot:4b,id:"sophisticatedstorage:gold_tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid{id:"minecraft:lava",amount:1000}
+cmd item replace entity Linker hotbar.8 with minecraft:bucket
+cmd tp Linker 1027.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1027
+bot hotbar 8
+bot use 1027 100 1028 north
+wait 1
+await-cmd 12 ^Test passed$ && execute if data entity Linker Inventory[{Slot:8b,id:"minecraft:bucket",count:1}] if data entity Linker Inventory[{Slot:7b,id:"minecraft:water_bucket",count:1}]
+bot quit
+stop

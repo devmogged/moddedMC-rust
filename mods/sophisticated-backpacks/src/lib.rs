@@ -8489,6 +8489,16 @@ impl Mod for Backpacks {
                 12,
             )?;
         }
+        if moddedmc_api::stack_interactions::archive_feedback_available() {
+            // A Tank owns a separate fluid archive; do not grant its prefix to any other owner.
+            moddedmc_api::stack_interactions::allow_additional_archive_binding(
+                reg,
+                linked::LINKER,
+                "sophisticated-storage",
+                *b"SST1",
+                12,
+            )?;
+        }
         let base_defaults = fastnbt::to_bytes(&HashMap::from([
             ("id", Value::String("minecraft:paper".into())),
             (
@@ -8568,6 +8578,13 @@ impl Mod for Backpacks {
             stack_interactions::on_archive_committed::<transfers::QuickStash>(reg, key)?;
         }
         let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+        if stack_interactions::archive_feedback_available() {
+            stack_interactions::on_archive_feedback::<linked::InventoryPresentation>(
+                reg,
+                key,
+                linked::LINKER,
+            )?;
+        }
         if stack_interactions::archive_binding_available() {
             for (id, ..) in TIERS {
                 let id = format!("{NS}{id}");

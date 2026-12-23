@@ -187,6 +187,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::STACK_INTERACTIONS, 8) => {
             ptr::from_ref(&crate::stack_interactions::archived::SPLIT_BINDING_TABLE).cast()
         }
+        (abi::STACK_INTERACTIONS, 9) => {
+            ptr::from_ref(&crate::stack_interactions::archived::FEEDBACK_TABLE).cast()
+        }
         (abi::HOTBAR_PLACEMENT, 1) => ptr::from_ref(&crate::interaction::HOTBAR_PLACEMENT).cast(),
         (abi::STORED_ITEM_PLACEMENT, 1) => {
             ptr::from_ref(&crate::interaction::stored_placement::TABLE).cast()
@@ -797,6 +800,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::INVENTORY_MENU_EXPERIENCE, 1) => {
             ptr::from_ref(&crate::saved_data::MENU_EXPERIENCE).cast()
+        }
+        (abi::INVENTORY_MENU_EXPERIENCE, 2) => {
+            ptr::from_ref(&crate::saved_data::MENU_CONTENT_EXPERIENCE).cast()
         }
         (abi::INVENTORY_MENU, 1) => {
             native::request_pre_world();

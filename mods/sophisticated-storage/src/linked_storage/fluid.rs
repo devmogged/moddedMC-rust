@@ -67,6 +67,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<Key, RegistrationE
         .ok_or(RegistrationError::InvalidDefinition)?
         .register(registry, "linked_tank_banks")?;
     let _ = FLUID_KEY.set(key);
+    crafting::register_inventory(registry, key)?;
     Ok(key)
 }
 

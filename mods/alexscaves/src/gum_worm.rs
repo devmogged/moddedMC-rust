@@ -1,4 +1,6 @@
 //! Released logical Gum Worm body: ordered native segments with actual identities.
+mod riding;
+
 use fastnbt::IntArray;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -101,6 +103,7 @@ impl ProjectileFactory for SegmentFactory {
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::CombatRandom)?;
     native_entity::require()?.require_damage_details()?;
     projectile_world::require_named()?;
     let native = mobs::require()?;
@@ -109,6 +112,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     mobs::require_lifecycle()?;
     mobs::require_physics()?;
     mob_ai::require()?;
+    riding::require()?;
     content.require_extension(WorldExtension::DimensionMinimumY)?;
     Ok(())
 }
@@ -120,6 +124,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let native = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     native.on_death_tick(reg, ID, death_tick)?;
     native.on_spawned(reg, ID, natural_birth)?;
+    riding::register(reg)?;
     mob_ai::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_hurt(reg, ID, crate::mob_catalog::before_hurt)
@@ -151,6 +156,18 @@ fn natural_birth(world: World<'_>, head: Entity<'_>, reason: u8, _: u64, _: bool
     // pose, before the body depends on the carrier receiving an AI tick.
     let _ = create_body(world, head);
     false
+}
+
+fn play_chew(world: World<'_>, head: Entity<'_>, position: [f64; 3]) {
+    // 2.0.2 attemptPlayAttackNoise uses the Worm's 3x mob voice volume and
+    // normal voice pitch. The fourth segment can be beyond a 1x cue's radius.
+    if let Ok(fx) = effects::require() {
+        let pitch = 1.
+            + (head.combat_random_float().unwrap_or(0.5)
+                - head.combat_random_float().unwrap_or(0.5))
+                * 0.2;
+        fx.play_sound(world, position, CHEW, SOUND_HOSTILE, 3., pitch);
+    }
 }
 
 pub(crate) fn vulnerable(source: &str) -> bool {
@@ -249,6 +266,7 @@ fn death_tick(world: World<'_>, head: Entity<'_>, age: u8) {
     // native ordinary living ticks stop on death. Do this outside a segment's
     // damage callback so a forwarded lethal wound never re-enters that actor.
     if age == 1 || age == 20 {
+        riding::forget(head);
         remove_body(world, head);
     }
 }
@@ -404,9 +422,7 @@ fn approach(
         }
     }
     if leap.is_some() && range < 20. && crate::gobthumper::consume(world, at, state) {
-        if let Ok(effects) = effects::require() {
-            effects.play_sound(world, view.position, CHEW, SOUND_HOSTILE, 1., 1.);
-        }
+        play_chew(world, head, view.position);
         crate::gobthumper::clear_lure(head);
         let (sin, cos) = f64::from(view.body_yaw).to_radians().sin_cos();
         motion[0] -= sin;
@@ -424,6 +440,13 @@ pub(crate) fn travel(world: World<'_>, head: Entity<'_>) -> bool {
     let (Ok(physics), Some(view)) = (mobs::require_physics(), head.view()) else {
         return false;
     };
+    if let Some(motion) = riding::advance(world, head, view) {
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(head);
+        }
+        move_worm(head, physics, world, view, motion);
+        return true;
+    }
     let lure = crate::gobthumper::lure(head).and_then(|at| {
         let state = world.block_state(at)?;
         (crate::gobthumper::is_thumper(state)
@@ -570,7 +593,13 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         && let Some((head, age, leaping)) =
             linked_head(event.world, &spec, event.actor.uuid, |head| {
                 (head.flags() & ENTITY_ALIVE != 0)
-                    .then(|| Some((head.view()?, head.age()?, head.data(LEAP).is_some())))
+                    .then(|| {
+                        Some((
+                            head.view()?,
+                            head.age()?,
+                            head.data(LEAP).is_some() || riding::leaping(head),
+                        ))
+                    })
                     .flatten()
             })
         && let Ok(api) = entities::require()

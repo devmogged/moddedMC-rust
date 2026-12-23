@@ -182,6 +182,7 @@ pub struct PreActions {
     pub(crate) archive_clicks: Vec<crate::stack_interactions::archived::Rule>,
     pub(crate) archive_binding_grants: Vec<crate::stack_interactions::archived::PeerGrant>,
     pub(crate) archive_observers: Vec<crate::stack_interactions::archived::CommitObserver>,
+    pub(crate) archive_feedback: Vec<crate::stack_interactions::archived::FeedbackObserver>,
     global_block_permission: Option<abi::GlobalBlockPermissionFn>,
     entity_block_placement: Option<abi::EntityBlockPlacementFn>,
     explosion_blocks: Option<abi::ExplosionBlocksFn>,
@@ -978,6 +979,7 @@ pub fn register_pre_actions(actions: &PreActions) {
         &actions.archive_clicks,
         &actions.archive_binding_grants,
         &actions.archive_observers,
+        &actions.archive_feedback,
     );
     register_recipe_actions(actions);
     register_mined_loot(actions);

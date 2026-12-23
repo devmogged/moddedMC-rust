@@ -16,7 +16,9 @@ use crate::{Opened, bridge, wireless_energy::Cost};
 
 pub(crate) fn can_open(opened: Opened, link: Option<bridge::WiredGrid>) -> bool {
     matches!(opened, Opened::WirelessGrid(_))
-        && link.is_some_and(bridge::WiredGrid::wireless)
+                // The protected item cohort has a third policy witness. Fluid paths
+        // do not carry that witness, so do not expose their view or gestures.
+        && link.is_some_and(|link| link.wireless() && !link.secured())
         && containers::require_linked_catalogue_bucket_device().is_ok()
         && moddedmc_api::multi_entity_cas::require_catalogue_menu().is_ok()
 }
