@@ -199,7 +199,9 @@ botselect wearer
 bot hotbar 4
 bot use-item main
 bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 smithing_table 1
 bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
 bot inventory-close
 bot quit
 reject-log (?i)panicked|failed to register
