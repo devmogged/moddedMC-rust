@@ -121,6 +121,18 @@ pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> boo
         || machine_displacement(before, after)
 }
 
+/// The plain-cell subset of the original machine placement rules.
+fn linked_plain_machine_source(before: BlockStateId, fluid: &str) -> Option<BlockStateId> {
+    let source = match fluid {
+        WATER => Block::WATER.default_state.id,
+        LAVA => Block::LAVA.default_state.id,
+        _ => return None,
+    };
+    (!contains_source(before)
+        && (plain_source(before, source) || replaceable_machine_flow(before, source)))
+    .then_some(source)
+}
+
 /// Fabric 3.2.1 checks the existing fluid for a source, not for a family
 /// match. A real flowing liquid is replaced without running solid block loot;
 /// never confuse a waterlogged or always-submerged block with a liquid block.

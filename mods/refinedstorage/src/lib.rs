@@ -7015,6 +7015,12 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     }
                     continue;
                 }
+                Err(network::Error::MissingController) if definition.role == Role::Constructor => {
+                    if let Some(config) = constructor {
+                        constructor::work_linked(api, world, site, face, config, now);
+                    }
+                    continue;
+                }
                 Err(_) => continue,
             };
             networks.push(net);

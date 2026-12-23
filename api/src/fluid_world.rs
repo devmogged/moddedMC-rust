@@ -216,41 +216,96 @@ impl LinkedFluidTransfer {
         remote: World<'_>,
         remote_cells: &[crate::multi_entity_cas::Participant<'_>],
     ) -> bool {
-        if local_guards.is_empty()
-            || remote_cells.is_empty()
-            || local_guards.len().saturating_add(remote_cells.len())
-                >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
-        {
+        compare_linked_native(
+            self.0.compare_native_cell,
+            local,
+            tank,
+            local_guards,
+            remote,
+            remote_cells,
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedMachineSourcePlacement(&'static abi::LinkedFluidTransferV2);
+
+pub fn require_linked_machine_source_placement()
+-> Result<LinkedMachineSourcePlacement, InterfaceUnavailable> {
+    // SAFETY: v2 adds the complete constructor call after the original cauldron prefix.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 2) }.map(LinkedMachineSourcePlacement)
+}
+
+impl LinkedMachineSourcePlacement {
+    /// Settle one full native source and the actual linked owned digital debit.
+    ///
+    /// The target face points toward the calling machine on its actual world
+    /// tick. Both loaded worlds and all route/stock witnesses are rechecked.
+    /// This is not permission for another action, partial payment, or a chunk load.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        placement: LinkedNativeFluidCell<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if !placement.insert || placement.amount != 1000 {
             return false;
         }
-        let tank = abi::LinkedNativeFluidEdit {
-            position: tank.position,
-            face: tank.face,
-            expected_state: tank.expected_state,
-            fluid: abi::Str::from(tank.fluid),
-            amount: tank.amount,
-            insert: tank.insert,
-        };
-        let local_guards = local_guards
-            .iter()
-            .map(crate::multi_entity_cas::Participant::raw)
-            .collect::<Vec<_>>();
-        let remote_cells = remote_cells
-            .iter()
-            .map(crate::multi_entity_cas::Participant::raw)
-            .collect::<Vec<_>>();
-        // SAFETY: the worlds, bounded participant arrays and tank are borrowed.
-        unsafe {
-            (self.0.compare_native_cell)(
-                local.raw(),
-                &tank,
-                local_guards.as_ptr(),
-                local_guards.len(),
-                remote.raw(),
-                remote_cells.as_ptr(),
-                remote_cells.len(),
-            )
-        }
+        compare_linked_native(
+            self.0.compare_machine_source,
+            local,
+            placement,
+            local_guards,
+            remote,
+            remote_cells,
+        )
+    }
+}
+
+fn compare_linked_native(
+    compare: abi::LinkedNativeFluidFn,
+    local: World<'_>,
+    cell: LinkedNativeFluidCell<'_>,
+    local_guards: &[crate::multi_entity_cas::Participant<'_>],
+    remote: World<'_>,
+    remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+) -> bool {
+    if local_guards.is_empty()
+        || remote_cells.is_empty()
+        || local_guards.len().saturating_add(remote_cells.len())
+            >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+    {
+        return false;
+    }
+    let cell = abi::LinkedNativeFluidEdit {
+        position: cell.position,
+        face: cell.face,
+        expected_state: cell.expected_state,
+        fluid: abi::Str::from(cell.fluid),
+        amount: cell.amount,
+        insert: cell.insert,
+    };
+    let local_guards = local_guards
+        .iter()
+        .map(crate::multi_entity_cas::Participant::raw)
+        .collect::<Vec<_>>();
+    let remote_cells = remote_cells
+        .iter()
+        .map(crate::multi_entity_cas::Participant::raw)
+        .collect::<Vec<_>>();
+    // SAFETY: both worlds, bounded participant arrays and the target are borrowed.
+    unsafe {
+        compare(
+            local.raw(),
+            &cell,
+            local_guards.as_ptr(),
+            local_guards.len(),
+            remote.raw(),
+            remote_cells.as_ptr(),
+            remote_cells.len(),
+        )
     }
 }
 
