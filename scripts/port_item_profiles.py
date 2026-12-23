@@ -248,6 +248,38 @@ def checked_enchantable_item(methods, owner):
                              ("GOTO", "7"), ("INT", "0"), ("IRETURN",)])
 
 
+def enchantment_additions(methods, owner):
+    """Exact positive named-holder tests followed by an unchanged parent query."""
+    import re
+
+    holder = "net/minecraft/core/Holder"
+    key = "Lnet/minecraft/resources/ResourceKey;"
+    desc = f"({STACK}L{holder};)Z"
+    getter = "supportsEnchantment"
+    code = methods.get((owner, getter, desc), [])
+    if not 6 <= len(code) <= 42 or code[0] != ("INSTANCE",):
+        return
+    parent = [name for cls, kind, name in methods if cls == owner and kind == "<type>"]
+    if (len(parent) != 1 or code[-5:] != [load(0), load(1), load(2),
+                                        ("INVOKESPECIAL", parent[0], getter, desc), ("IRETURN",)]):
+        return
+    end = len(code) - 5
+    if (end - 1) % 6:
+        return
+    result = []
+    for i in range(1, end, 6):
+        row = code[i:i+6]
+        field = row[1]
+        if (row[0] != load(2) or len(field) != 4
+                or field[:2] != ("GETSTATIC", "net/minecraft/world/item/enchantment/Enchantments")
+                or field[3] != key or not re.fullmatch(r"[A-Z][A-Z0-9_]*", field[2])
+                or row[2:] != [("INVOKEINTERFACE", holder, "is", f"({key})Z"),
+                               ("IFEQ", str(i + 5)), ("INT", "1"), ("IRETURN",)]):
+            return
+        result.append("minecraft:" + field[2].lower())
+    return tuple(result) if len(set(result)) == len(result) else None
+
+
 def registered_tool_chain(methods, owner, path):
     code = methods.get((owner, "<clinit>", "()V"), [])
     sites = [i for i, op in enumerate(code) if op == ("STRING", path)]
@@ -371,7 +403,10 @@ def configured_enchantability_donor(methods, owner, event, path):
             or operand[:2] != ("GETSTATIC", ITEM + "s") or operand[-1] != f"L{ITEM};"
             or not operand[2].isascii() or not operand[2].replace("_", "A").isalnum() or not operand[2].isupper()):
         raise ValueError("backed item's default donor is not a named vanilla item: " + path)
-    return "minecraft:" + operand[2].lower()
+    additions = enchantment_additions(methods, cls)
+    if additions is None:
+        raise ValueError("review supported enchantment additions: " + path)
+    return "minecraft:" + operand[2].lower(), additions
 
 
 def java_parameters(descriptor):
@@ -620,8 +655,10 @@ def released_enchantability_lines(methods, rules, policy):
                 or java_parameters(group["event"][1]) is None or not group["event"][1].endswith(")V")):
             raise ValueError("invalid delegated enchantability registration")
         for item in names(group["items"]):
-            donor = configured_enchantability_donor(methods, rules["owner"], group["event"], item)
+            donor, additions = configured_enchantability_donor(methods, rules["owner"], group["event"], item)
             lines.append(f'pub(crate) const {item.upper()}_ENCHANTABILITY_DONOR: &str = "{donor}";')
+            joined = ", ".join(f'"{ident}"' for ident in additions)
+            lines.append(f"pub(crate) const {item.upper()}_ENCHANTMENT_ADDITIONS: &[&str] = &[{joined}];")
     symbols = [line.split()[2].rstrip(":") for line in lines]
     if not lines or len(symbols) != len(set(symbols)):
         raise ValueError("empty or ambiguous enchantability bindings")

@@ -221,6 +221,26 @@ class EnchantmentValue(unittest.TestCase):
         changed[4] = ("IFNULL", "8")
         self.assertIsNone(profile.enchantability_value({key: changed}, owner))
 
+    def test_named_enchantment_addition_keeps_the_parent_fallback(self):
+        owner = "example/Tool"
+        parent = "example/Parent"
+        holder = "net/minecraft/core/Holder"
+        rk = "Lnet/minecraft/resources/ResourceKey;"
+        desc = f"({profile.STACK}L{holder};)Z"
+        method = (owner, "supportsEnchantment", desc)
+        code = [
+            ("INSTANCE",), profile.load(2),
+            ("GETSTATIC", "net/minecraft/world/item/enchantment/Enchantments", "PIERCING", rk),
+            ("INVOKEINTERFACE", holder, "is", f"({rk})Z"),
+            ("IFEQ", "6"), ("INT", "1"), ("IRETURN",),
+            profile.load(0), profile.load(1), profile.load(2),
+            ("INVOKESPECIAL", parent, "supportsEnchantment", desc), ("IRETURN",),
+        ]
+        methods = {(owner, "<type>", parent): [], method: code}
+        self.assertEqual(profile.enchantment_additions(methods, owner), ("minecraft:piercing",))
+        methods[method] = [*code[:5], ("INT", "0"), *code[6:]]
+        self.assertIsNone(profile.enchantment_additions(methods, owner))
+
 
 class RepairSelectors(unittest.TestCase):
     def test_direct_release_holder_is_not_a_replaceable_tag(self):
