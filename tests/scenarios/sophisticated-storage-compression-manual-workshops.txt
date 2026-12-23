@@ -200,7 +200,10 @@ bot expect inventory-within 12 slot 6 minecraft:diamond 7
 await 14 expect inventory ok slot 6 diamond 7
 bot expect inventory-within 12 slot 88 minecraft:air 0
 await 14 expect inventory ok slot 88 air 0
-bot inventory-click 6 swap-7
+bot inventory-click 6 left
+bot expect inventory-within 12 cursor minecraft:diamond 7
+await 14 expect inventory ok cursor diamond 7
+bot inventory-click 88 left
 await-cmd 12 \bCOLD_WORKSHOP_STOCK$ && execute if data entity Cook Inventory[{Slot:7b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Kitchen:95}}}] unless data block 1028 100 1028 Items[{Slot:6b}] run say COLD_WORKSHOP_STOCK
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
 bot quit
