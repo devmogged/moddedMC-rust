@@ -147,7 +147,7 @@ impl LeafStorage {
             Role::Grid => Self::ItemGrid,
             // Source placement initially draws from the linked root only.
             // Do not omit the physical balance of a possible local bank.
-            Role::Constructor => Self::None,
+            Role::Constructor | Role::Destructor => Self::None,
             _ => Self::Digital,
         }
     }
@@ -175,6 +175,7 @@ fn receiver_leaf(
                         | Role::Exporter
                         | Role::Constructor
                         | Role::Detector
+                        | Role::Destructor
                 )
                 || (!matches!(storage, LeafStorage::None)
                     && matches!(node.role, Role::Drive | Role::Storage))
@@ -307,7 +308,12 @@ pub(crate) fn with_receiver_device<R>(
 ) -> Option<R> {
     if !matches!(
         role,
-        Role::Grid | Role::Importer | Role::Exporter | Role::Constructor | Role::Detector
+        Role::Grid
+            | Role::Importer
+            | Role::Exporter
+            | Role::Constructor
+            | Role::Detector
+            | Role::Destructor
     ) {
         return None;
     }
