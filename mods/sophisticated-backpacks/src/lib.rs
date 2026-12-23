@@ -2291,6 +2291,7 @@ struct StoreFlags {
     has_sleeping: bool,
     has_everlasting: bool,
     has_magnet: bool,
+    has_pickup: bool,
     has_feeding: bool,
     has_alchemy: bool,
     has_pump: bool,
@@ -2325,6 +2326,7 @@ fn compute_store_flags(store: &Store) -> StoreFlags {
             match name {
                 "everlasting_upgrade" if valid => flags.has_everlasting = true,
                 "magnet_upgrade" | "advanced_magnet_upgrade" => flags.has_magnet = true,
+                "pickup_upgrade" | "advanced_pickup_upgrade" => flags.has_pickup = true,
                 "feeding_upgrade" | "advanced_feeding_upgrade" => flags.has_feeding = true,
                 "alchemy_upgrade" | "advanced_alchemy_upgrade" => flags.has_alchemy = true,
                 "pump_upgrade" | "advanced_pump_upgrade" => flags.has_pump = true,
@@ -7749,8 +7751,8 @@ fn tick(world: World<'_>, now: u64, events: &[content::ContentEvent]) {
         if now.is_multiple_of(10) && flags.has_bags && flags.has_magnet {
             transfers::tick_magnets(world, host, now);
         }
-        if flags.has_placed && flags.has_magnet {
-            transfers::tick_placed_magnets(world, host, now);
+        if flags.has_placed && (flags.has_pickup || flags.has_magnet) {
+            transfers::tick_placed_pickups(world, host, now);
         }
     }
 }
