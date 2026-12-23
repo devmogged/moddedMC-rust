@@ -77,6 +77,13 @@
       },
       "sha256": "c821637793630931a2852aadac318fbdfd48e59e3e5fef17a0d13806e695504d"
     },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "36e0588c683f4028d7785ec2eca6acbb265562b761d50df232260c4a3f69a849"
+      },
+      "sha256": "265e682ddd98cc31dc9ce99ca4ed547f5d0ca7bcddc6dba08199951f57d14744"
+    },
     "maps": {
       "path": "src/release_item_maps.rs",
       "rules": {

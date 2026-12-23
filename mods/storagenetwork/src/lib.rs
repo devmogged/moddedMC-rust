@@ -26,6 +26,7 @@ mod process;
 mod receiver;
 mod release_admission;
 mod release_layouts;
+mod release_machine_owners;
 mod release_settings;
 mod remote;
 mod scheduler;
@@ -219,7 +220,7 @@ impl Mod for StorageNetwork {
         cable::register_breaks(registry)?;
         early.content.on_comparator_output(
             registry,
-            &["storagenetwork:master"],
+            &release_machine_owners::MASTER,
             comparator::query,
         )?;
         early.input.register(
@@ -228,7 +229,7 @@ impl Mod for StorageNetwork {
                 "storagenetwork:request",
                 "storagenetwork:request_expanded",
                 "storagenetwork:inventory",
-                "storagenetwork:master",
+                release_machine_owners::MASTER[0],
                 "storagenetwork:collector",
                 exchange::ID,
             ],

@@ -14,7 +14,7 @@ use moddedmc_api::{
 
 use crate::{RUNTIME, trading::Machine};
 
-pub const BLOCK: &str = "easy_villagers:auto_trader";
+pub const BLOCK: &str = crate::release_machine_owners::AUTO_TRADER[0];
 const FIELD: &str = "EasyVillagers";
 // A captured villager alone may use 64 KiB; allow additional bank/workstation
 // state inside the host's 2 MiB atomic block-entity transaction ceiling.

@@ -21,7 +21,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
-pub const ID: &str = "storagenetwork:receiver";
+pub const ID: &str = crate::release_machine_owners::RECEIVER[0];
 type Compound = HashMap<String, Value>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

@@ -112,6 +112,7 @@ mod release_ground_routes;
 mod release_item_catalog;
 mod release_item_maps;
 mod release_layouts;
+mod release_machine_owners;
 mod release_machine_recipes;
 mod release_repair;
 mod release_saved_fields;
