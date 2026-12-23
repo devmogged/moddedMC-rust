@@ -1,0 +1,69 @@
+# The real Candy Cavity scheduler populates dry frosted chocolate, not stone or water.
+seed 12345
+area -2255 -40 -1570 -2161 -18 -1505
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -2304 -1632 -2113 -1441
+tick 40
+cmd execute if loaded -2237 -24 -1535 if loaded -2181 -24 -1535 if biome -2208 -26 -1536 alexscaves:candy_cavity if block -2208 -26 -1536 alexscaves:block_of_frosted_chocolate
+expect ^Test passed$
+cmd fill -2245 -25 -1539 -2239 -18 -1533 minecraft:stone
+cmd fill -2244 -24 -1538 -2240 -19 -1534 minecraft:air
+cmd fill -2221 -32 -1559 -2172 -26 -1512 minecraft:stone hollow
+cmd fill -2220 -26 -1558 -2173 -26 -1513 minecraft:glowstone
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client teleport {"pos":[-2242.5,-24,-1535.5]}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,gamemode=survival] if biome -2208 -31 -1536 alexscaves:candy_cavity if block -2208 -32 -1536 minecraft:stone run say candy-stock-arrived
+expect candy-stock-arrived$
+cmd gamerule minecraft:spawn_mobs true
+tick 3200
+cmd gamerule minecraft:spawn_mobs false
+cmd execute unless entity @e[type=alexscaves:candicorn,x=-2220,y=-31,z=-1558,dx=47,dy=4,dz=45] unless entity @e[type=alexscaves:gummy_bear,x=-2220,y=-31,z=-1558,dx=47,dy=4,dz=45]
+expect ^Test passed$
+cmd fill -2220 -32 -1558 -2173 -32 -1513 alexscaves:block_of_frosted_chocolate
+cmd fill -2220 -31 -1558 -2197 -31 -1513 minecraft:water
+cmd fill -2196 -31 -1558 -2196 -27 -1513 minecraft:stone
+cmd execute if block -2208 -32 -1536 alexscaves:block_of_frosted_chocolate if block -2208 -31 -1536 minecraft:water if block -2189 -32 -1536 alexscaves:block_of_frosted_chocolate if block -2189 -31 -1536 minecraft:air
+expect ^Test passed$
+cmd gamerule minecraft:spawn_mobs true
+tick 9600
+cmd gamerule minecraft:spawn_mobs false
+cmd execute unless entity @e[type=alexscaves:candicorn,x=-2219,y=-31,z=-1557,dx=14,dy=4,dz=43] unless entity @e[type=alexscaves:gummy_bear,x=-2219,y=-31,z=-1557,dx=14,dy=4,dz=43] run say candy-wet-refused
+expect candy-wet-refused$
+cmd execute as @e[type=alexscaves:candicorn,x=-2242,y=-24,z=-1535,distance=..128] at @s if block ~ ~-1 ~ alexscaves:block_of_frosted_chocolate run tag @s add frosted_candicorn
+cmd tag @e[type=alexscaves:candicorn,tag=frosted_candicorn,limit=1] add naturally_born
+cmd gamerule minecraft:spawn_mobs true
+cmd execute unless entity @e[type=alexscaves:gummy_bear] run kill @e[type=alexscaves:candicorn,tag=!naturally_born]
+tick 6400
+cmd execute unless entity @e[type=alexscaves:gummy_bear] run kill @e[type=alexscaves:candicorn,tag=!naturally_born]
+tick 6400
+cmd gamerule minecraft:spawn_mobs false
+cmd execute as @e[type=alexscaves:gummy_bear,x=-2242,y=-24,z=-1535,distance=..128] at @s if block ~ ~-1 ~ alexscaves:block_of_frosted_chocolate run tag @s add frosted_gummy_bear
+cmd tag @e[type=alexscaves:gummy_bear,tag=frosted_gummy_bear,limit=1] add naturally_born
+cmd execute if entity @e[type=alexscaves:candicorn,tag=naturally_born] if entity @e[type=alexscaves:gummy_bear,tag=naturally_born] run say candy-animals-born
+expect candy-animals-born$
+# Relocate the two real witnesses only after measuring their natural origin.
+cmd data merge entity @e[type=alexscaves:candicorn,tag=naturally_born,limit=1] {NoAI:1b}
+cmd data merge entity @e[type=alexscaves:gummy_bear,tag=naturally_born,limit=1] {NoAI:1b}
+cmd tp @e[type=alexscaves:candicorn,tag=naturally_born,limit=1] -2191.5 -31 -1538.5
+cmd tp @e[type=alexscaves:gummy_bear,tag=naturally_born,limit=1] -2185.5 -31 -1538.5
+client teleport {"pos":[-2188.5,-31,-1535.5]}
+client wait_chunks
+client entity_bounds {"entity":{"pos":[-2191.5,-31,-1538.5],"type":"minecraft:horse"},"expected":{"pickable":true}}
+client entity_bounds {"entity":{"pos":[-2185.5,-31,-1538.5],"type":"minecraft:polar_bear"},"expected":{"pickable":true}}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if entity @e[type=alexscaves:candicorn,tag=naturally_born] if entity @e[type=alexscaves:gummy_bear,tag=naturally_born] run say candy-animals-retained
+expect candy-animals-retained$
+client assert_no_render_errors
+stop
