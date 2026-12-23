@@ -403,6 +403,20 @@ A reviewed `static_specs` settings policy selects final booleans and bounded int
 
 The `stress` module reads selected Registrate block builder chains from the exact local release. Create defaults come from `CStress`; block-specific overrides live under `[kinetics.stressValues.v2.impact]` and `[kinetics.stressValues.v2.capacity]` in the port’s `server.toml`. Create: New Age’s deferred registry binds literal coefficients instead; Crafts & Additions binds its own integer configuration, with the released float divisor only on the per-256-RPM paths. For a helper-backed block, list the release-local operator factories under `helpers` by class and method; the pass follows a single returned builder (including nested decorators), and rejects conditional, swapped or foreign builders. Runtime lookup uses the actual block registration, not its shared block entity type. See the [three-mod native production line](../tests/scenarios/released-kinetic-stress.txt) and [configured Belt controllers and variant loads](../tests/scenarios/configured-belt-helper-loads.txt). Use `--modules --adopt stress` with the port’s reviewed `stress-rules.json` and pinned archive. Computed registration chains or unrecognized suppliers are held rather than emitted as a zero or a global config default.
 
+### Generate released entity traits
+
+Use `entity_traits-rules.json` to select registered logical IDs and released
+interfaces. The reader follows Forge/NeoForge registered classes, direct Zeta
+load-listener factories, or Fabric class-keyed registrations and transparent
+constructor wrappers. It keeps Java inheritance separate from both the spawn
+bucket and the chosen Rust carrier. Unknown external inheritance stays unknown.
+
+The generated `release_entity_traits.rs` can guard local behavior or publish a
+read-only provider through `services::released_entity_traits`. Alex's Caves and
+Quark use it for beam progression; Small Ships uses the actual hull traits for
+ice breaking and shield fittings. Refresh the family with `--modules`; use
+`--adopt entity_traits` for the first exact match.
+
 ### Generate Registrate machine owner groups
 
 Use `machine_owners-rules.json` to select the release namespace, registration class and exact block-entity fields. The importer follows each constructor or direct factory through `validBlocks` to the registered block holders. The generated `release_machine_owners.rs` keeps their physical IDs in release order, including all three Energiser tiers that share one Java constructor.

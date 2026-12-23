@@ -14,6 +14,7 @@ mod leash;
 mod name_tag;
 mod npc_helm;
 mod placement;
+mod release_entity_traits;
 mod release_layouts;
 mod release_repair;
 mod release_settings;
@@ -422,9 +423,10 @@ fn lily_pad_positions(ship: &Ship, position: [f64; 3]) -> Vec<Pos> {
     cells
 }
 
-// IceBreakable.java:15-21; DrakkarEntity.java:20.
-fn breaks_ice(kind: usize, state: u32, ice: &[Option<u32>; 5]) -> bool {
-    kind == 4 && ice.contains(&Some(state))
+pub(crate) fn released_hull_trait(kind: usize, trait_id: &str) -> bool {
+    ship::TYPES
+        .get(kind)
+        .is_some_and(|name| release_entity_traits::contains(name, trait_id) == Some(true))
 }
 
 fn clear_breakthrough(
@@ -440,7 +442,9 @@ fn clear_breakthrough(
     let Some(lily_pad) = api.content.state("minecraft:lily_pad") else {
         return;
     };
-    let ice = if ship.kind == 4 {
+    // IceBreakable.java:15-21; type eligibility is generated from registry factories.
+    let can_break_ice = released_hull_trait(ship.kind, "ice_breaking");
+    let ice = if can_break_ice {
         [
             "minecraft:ice",
             "minecraft:frosted_ice[age=0]",
@@ -452,7 +456,7 @@ fn clear_breakthrough(
     } else {
         [None; 5]
     };
-    let water = if ship.kind == 4 {
+    let water = if can_break_ice {
         api.content.state("minecraft:water[level=0]")
     } else {
         None
@@ -469,7 +473,7 @@ fn clear_breakthrough(
             if state == lily_pad {
                 let _ = world.break_block_as_entity(actor, pos, state, true);
             } else if let Some(water) = water
-                && breaks_ice(ship.kind, state, &ice)
+                && ice.contains(&Some(state))
                 && world.compare_transition(
                     BlockUpdate {
                         position: pos,

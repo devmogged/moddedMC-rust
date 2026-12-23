@@ -107,6 +107,7 @@ mod raygun;
 mod release_book;
 mod release_diets;
 mod release_entities;
+mod release_entity_traits;
 mod release_fluids;
 mod release_goals;
 mod release_ground_routes;

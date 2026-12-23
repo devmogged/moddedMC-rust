@@ -15,32 +15,13 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
 /// For example Magnetron is a Monster despite its Iron Golem body; a hostile
 /// Deep One and a Ravager-shaped Relicheirus are not released Enemy instances.
 pub(crate) fn released_enemy(entity: Entity<'_>, kind: &str) -> bool {
-    let Some(kind) = kind.strip_prefix("alexscaves:") else {
-        return entity.is_enemy() == Some(true);
-    };
-    matches!(
-        kind,
-        "boundroid"
-            | "boundroid_winch"
-            | "brainiac"
-            | "caniac"
-            | "caramel_cube"
-            | "corrodent"
-            | "ferrouslime"
-            | "forsaken"
-            | "gingerbread_man"
-            | "gum_worm"
-            | "gumbeeper"
-            | "licowitch"
-            | "luxtructosaurus"
-            | "magnetron"
-            | "mine_guardian"
-            | "nucleeper"
-            | "teletor"
-            | "underzealot"
-            | "vesper"
-            | "watcher"
-    )
+    if let Some(path) = kind.strip_prefix("alexscaves:") {
+        return crate::release_entity_traits::contains(path, "enemy") == Some(true);
+    }
+    // Unported peer traits retain prior behavior. An observed negative from
+    // a port is authoritative even if its display body is a vanilla Enemy.
+    moddedmc_api::services::released_entity_traits::contains(kind, "enemy")
+        .unwrap_or_else(|| entity.is_enemy() == Some(true))
 }
 
 // This SDK slot is module-wide, even though each kind registers it separately.
