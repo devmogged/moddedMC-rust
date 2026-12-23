@@ -40,8 +40,8 @@ expect ^Test passed(?:\. Count: 1)?$
 client screenshot {"name":"caught-deep-one-stalking"}
 cmd effect give TestClient minecraft:night_vision 60 0 true
 cmd effect give TestClient minecraft:conduit_power 60 0 true
-cmd tp TestClient 1031.5 200 1036.5 0 0
-client wait_position {"pos":[1031.5,200,1036.5],"tolerance":0.35}
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.35}
 client look_at {"pos":[1031.5,201.6,1041.5]}
 tick 180
 client assert_sound {"id":"minecraft:entity.witch.throw","since_tick":0}
@@ -58,8 +58,8 @@ client wait_chunks
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}]
 expect ^Test passed(?:\. Count: 1)?$
 cmd effect clear TestClient minecraft:blindness
-cmd tp TestClient 1031.5 200 1036.5 0 0
-client wait_position {"pos":[1031.5,200,1036.5],"tolerance":0.35}
+cmd tp TestClient 1031.5 200 1038.5 0 0
+client wait_position {"pos":[1031.5,200,1038.5],"tolerance":0.35}
 client look_at {"pos":[1031.5,201.6,1041.5]}
 cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
 cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one_mage
