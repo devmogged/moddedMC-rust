@@ -6,9 +6,13 @@ await 25 moddedmc: loaded sophisticated-storage
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 1024 1024 1039 1039
+cmd forceload add 1280 1024 1295 1039
 await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
 cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
 cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+await-cmd 25 ^Test passed$ && execute if loaded 1288 100 1028
+cmd fill 1280 99 1024 1295 99 1039 minecraft:smooth_stone
+cmd fill 1280 100 1024 1295 104 1039 minecraft:air
 botstart Carrier
 await 25 \[bot\] joined as Carrier
 cmd gamemode survival Carrier
@@ -44,19 +48,19 @@ cmd item replace entity Carrier hotbar.0 with sophisticatedcore:ender_linker[min
 bot hotbar 0
 bot use 1028 100 1028 north
 await-cmd 12 ^Test passed$ && execute if data entity Carrier Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data block 1027 100 1028 {"sophisticatedstorage:paired_bank_side":{Group:1L,Member:1L}} unless data block 1028 100 1028 Items[0] unless data block 1028 100 1028 UpgradeItems[0]
-cmd tp Carrier 1034.5 100 1025.5 0 25
-await 10 \[bot\] teleported to .*1034\.5
+cmd tp Carrier 1288.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1288\.5
 cmd item replace entity Carrier hotbar.5 with sophisticatedstorage:iron_chest 2
 bot hotbar 5
 bot expect inventory-within 10 slot 41 sophisticatedstorage:iron_chest 2
 await 12 expect inventory ok slot 41 .*iron_chest 2
-bot place 1034 99 1028 up
-await-cmd 10 ^Test passed$ && execute if block 1034 100 1028 sophisticatedstorage:iron_chest[type=single,facing=north]
-bot place 1033 99 1028 up
-await-cmd 10 ^Test passed$ && execute if block 1034 100 1028 sophisticatedstorage:iron_chest[type=right,facing=north] if block 1033 100 1028 sophisticatedstorage:iron_chest[type=left,facing=north] unless data entity Carrier Inventory[{Slot:5b}]
+bot place 1288 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1288 100 1028 sophisticatedstorage:iron_chest[type=single,facing=north]
+bot place 1287 99 1028 up
+await-cmd 10 ^Test passed$ && execute if block 1288 100 1028 sophisticatedstorage:iron_chest[type=right,facing=north] if block 1287 100 1028 sophisticatedstorage:iron_chest[type=left,facing=north] unless data entity Carrier Inventory[{Slot:5b}]
 bot hotbar 0
-bot use 1034 100 1028 north
-await-cmd 12 ^Test passed$ && execute if data block 1034 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} if data block 1033 100 1028 {"sophisticatedstorage:paired_bank_side":{Group:1L}} unless data entity Carrier Inventory[{Slot:0b}]
+bot use 1288 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1288 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L}} if data block 1287 100 1028 {"sophisticatedstorage:paired_bank_side":{Group:1L}} unless data entity Carrier Inventory[{Slot:0b}]
 
 botstart Viewer
 await 25 \[bot\] joined as Viewer
@@ -72,7 +76,7 @@ botselect Carrier
 cmd item replace entity Carrier hotbar.5 with minecraft:honeycomb_block 3
 cmd item replace entity Carrier hotbar.6 with minecraft:honeycomb_block[minecraft:custom_data={DifferentBlock:722}] 2
 bot hotbar 8
-bot use 1033 100 1028 north
+bot use 1287 100 1028 north
 bot expect inventory-within 10 slot 86 minecraft:honeycomb_block 3
 await 12 expect inventory ok slot 86 honeycomb_block 3
 bot expect inventory-within 10 slot 87 minecraft:honeycomb_block 2
@@ -80,7 +84,7 @@ await 12 expect inventory ok slot 87 honeycomb_block 2
 bot inventory-click 0 swap-6
 await-cmd 12 ^Test passed$ && execute if data entity Carrier Inventory[{Slot:6b,count:2,components:{"minecraft:custom_data":{DifferentBlock:722}}}]
 bot inventory-click 0 swap-5
-await-cmd 12 \bLINKED_NUMBER_EXCHANGED$ && execute if data entity Carrier Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:10}] if data block 1034 100 1028 "sophisticatedstorage:shared_bank" unless data block 1034 100 1028 Items[0] run say LINKED_NUMBER_EXCHANGED
+await-cmd 12 \bLINKED_NUMBER_EXCHANGED$ && execute if data entity Carrier Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:10}] if data block 1288 100 1028 "sophisticatedstorage:shared_bank" unless data block 1288 100 1028 Items[0] run say LINKED_NUMBER_EXCHANGED
 botselect Viewer
 bot expect inventory-within 10 slot 0 minecraft:honeycomb_block 3
 await 12 expect inventory ok slot 0 honeycomb_block 3
@@ -125,7 +129,7 @@ bot inventory-click 87 left
 bot expect inventory-within 10 cursor minecraft:air 0
 await 12 expect inventory ok cursor air 0
 bot inventory-click 0 swap-3
-await-cmd 12 \bLINKED_FULL_VOID$ && execute unless data entity Carrier Inventory[{Slot:3b}] if data block 1034 100 1028 "sophisticatedstorage:shared_bank" unless data block 1034 100 1028 Items[0] run say LINKED_FULL_VOID
+await-cmd 12 \bLINKED_FULL_VOID$ && execute unless data entity Carrier Inventory[{Slot:3b}] if data block 1288 100 1028 "sophisticatedstorage:shared_bank" unless data block 1288 100 1028 Items[0] run say LINKED_FULL_VOID
 botselect Viewer
 bot expect inventory-within 10 slot 0 minecraft:honeycomb_block 64
 await 12 expect inventory ok slot 0 honeycomb_block 64
@@ -133,6 +137,7 @@ bot quit
 botselect Carrier
 bot inventory-close
 await 12 \[bot\] did: inventory-close
+cmd forceload remove 1024 1024 1039 1039
 bot quit
 stop
 
@@ -140,13 +145,14 @@ start
 await 25 moddedmc: loaded sophisticated-storage
 botstart Carrier
 await 25 \[bot\] joined as Carrier
+await-cmd 20 ^Test passed$ && execute if loaded 1288 100 1028 unless loaded 1028 100 1028
 await-cmd 12 ^Test passed$ && execute if data entity Carrier Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:10}] if data entity Carrier Inventory[{Slot:7b,id:"minecraft:honeycomb_block",count:3}] if data entity Carrier Inventory[{Slot:6b,count:2,components:{"minecraft:custom_data":{DifferentBlock:722}}}] unless data entity Carrier Inventory[{Slot:3b}]
 bot hotbar 8
-bot use 1034 100 1028 north
+bot use 1288 100 1028 north
 bot expect inventory-within 10 slot 0 minecraft:honeycomb_block 64
 await 12 expect inventory ok slot 0 honeycomb_block 64
 bot inventory-click 0 swap-8
-await-cmd 12 ^Test passed$ && execute if data entity Carrier Inventory[{Slot:8b,id:"minecraft:honeycomb_block",count:64}] unless data block 1034 100 1028 Items[0] unless data block 1033 100 1028 Items[0]
+await-cmd 12 ^Test passed$ && execute if data entity Carrier Inventory[{Slot:8b,id:"minecraft:honeycomb_block",count:64}] unless data block 1288 100 1028 Items[0] unless data block 1287 100 1028 Items[0]
 bot expect inventory-within 10 slot 0 minecraft:air 0
 await 12 expect inventory ok slot 0 air 0
 bot quit
