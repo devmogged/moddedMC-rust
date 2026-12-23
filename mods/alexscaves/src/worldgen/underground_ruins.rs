@@ -12,9 +12,7 @@ use moddedmc_api::{
     worldgen_configured_features::{Context, Region},
 };
 
-use super::templates::{
-    ROTATIONS, RawTemplate, can_replace, rotated_cell, rotated_size, ruin_floor, state_id,
-};
+use super::templates::{ROTATIONS, RawTemplate, rotated_cell, rotated_size, ruin_floor, state_id};
 
 pub(super) const ID: &str = "alexscaves:underground_ruins";
 const MARKER: &str = "minecraft:structure_block";
@@ -189,25 +187,22 @@ fn place_exact(region: &mut Region<'_>, context: Context<'_>) -> Option<bool> {
     let templates = catalog()?;
     let template = templates.get(index)?.get(slot)?.as_ref()?;
     let [width, _, depth] = rotated_size(template.raw.size, rot);
-    let mut min = Pos {
+    // The original corner loop requires y < min build height, so it never
+    // descends from a valid scanned floor. The explicit sink still applies.
+    let min = Pos {
         x: center.x - width / 2,
+        y: center.y.checked_sub(config.sink_by)?,
         z: center.z - depth / 2,
-        ..center
     };
-    // The base release scans the rotated footprint's low corner separately
-    // from its center-floor candidate, then applies the specified sink.
-    let mut descent = 0;
-    while min.y > context.bottom_y && can_replace(region, min, descent) {
-        min.y -= 1;
-        descent += 1;
-    }
-    min.y = min.y.checked_sub(config.sink_by)?;
+    let marker_air = crate::CONTENT.get()?.state("minecraft:cave_air")?;
     let ids = template
         .raw
         .palette
         .iter()
         .map(|state| {
-            if state.name == MARKER || state.name == "minecraft:structure_void" {
+            if state.name == MARKER {
+                Some(Some(marker_air))
+            } else if state.name == "minecraft:structure_void" {
                 Some(None)
             } else {
                 state_id(state, rot).map(Some)
@@ -233,7 +228,9 @@ fn place_exact(region: &mut Region<'_>, context: Context<'_>) -> Option<bool> {
     }
     let mut placed = false;
     for (at, old, next, cell) in cells {
-        if let Some(mut data) = cell.nbt.clone() {
+        if next != marker_air
+            && let Some(mut data) = cell.nbt.clone()
+        {
             for key in ["id", "x", "y", "z"] {
                 data.remove(key);
             }

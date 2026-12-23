@@ -93,7 +93,7 @@ pub(super) fn block_is(region: &Region<'_>, pos: Pos, name: &str) -> bool {
         .is_some_and(|id| id == name)
 }
 
-pub(super) fn can_replace(region: &Region<'_>, pos: Pos, above_start: i32) -> bool {
+fn can_replace(region: &Region<'_>, pos: Pos, above_start: i32) -> bool {
     region.replaceable(pos)
         && (above_start < 3
             || region.fluid_at(pos).is_some_and(|(fluid, _)| {
