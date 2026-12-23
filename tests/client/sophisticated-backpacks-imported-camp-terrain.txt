@@ -33,10 +33,10 @@ client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
 client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
 cmd execute if block 5 149 5 alexscaves:gingerbarrel if block 5 150 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{TerrainCamp:511}}}]
 expect ^Test passed$
-cmd setblock 5 149 5 alexscaves:gingerbread_block
+cmd setblock 5 149 5 alexscaves:galena
 tick 12
 client-step 12 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
-cmd execute if block 5 149 5 alexscaves:gingerbread_block if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block if block 5 150 4 sophisticatedbackpacks:sleeping_bag[part=head] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
+cmd execute if block 5 149 5 alexscaves:galena if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block if block 5 150 4 sophisticatedbackpacks:sleeping_bag[part=head] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}]
 expect ^Test passed$
 
 cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={TerrainCamp:514}]
