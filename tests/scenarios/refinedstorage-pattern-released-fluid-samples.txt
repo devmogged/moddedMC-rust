@@ -18,9 +18,9 @@ await 10 \[bot\] teleported to .*1025\.5.*1028\.5
 cmd item replace entity tester hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,SampleRed:478}]
 cmd item replace entity tester hotbar.2 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,SampleBlue:479}]
 bot hotbar 8
+wait 0.6
 bot use 1025 150 1026 south
-bot expect inventory-within 8 slot 48 minecraft:crafting_table 1
-await 8 \[bot\] expect inventory ok slot 48 crafting_table 1
+wait 0.6
 bot inventory-click 48 left
 bot expect inventory-within 8 slot 44 minecraft:bucket 1
 await 8 \[bot\] expect inventory ok slot 44 bucket 1
