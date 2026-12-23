@@ -1,0 +1,19 @@
+# Ordinary stump output stays loose. Two extra log payouts from the Saw's tree callback go to cargo.
+mods target/mods/create.mmc
+config-file ../fixtures/create-mounted-output/server.toml create/server.toml
+start
+steps create-mounted-output-saw-setup
+await-cmd 16 ^Test passed$ && execute if block 2580 101 2580 create:sticky_mechanical_piston[state=extended] if block 2582 102 2580 minecraft:air if block 2582 104 2580 minecraft:air if block 2582 104 2581 minecraft:air
+await-cmd 8 following block data: 2$ && data get block 2584 101 2581 Items[{id:"minecraft:oak_log"}].count
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2579,y=98,z=2578,dx=7,dy=9,dz=6,nbt={Item:{id:"minecraft:oak_log",count:1}}]
+await-cmd 8 following block data: "create:shaft"$ && data get block 2584 101 2579 SawProcessing.Filter.Filter.id
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 12 following block data: 2$ && data get block 2584 101 2581 Items[{id:"minecraft:oak_log"}].count
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2579,y=98,z=2578,dx=7,dy=9,dz=6,nbt={Item:{id:"minecraft:oak_log",count:1}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

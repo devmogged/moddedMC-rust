@@ -1,0 +1,18 @@
+# Turn off crop collection into cargo while preserving the actual harvest and original vault stock.
+mods target/mods/create.mmc
+config-file ../fixtures/create-mounted-output/server.toml create/server.toml
+start
+steps create-mounted-output-harvester-setup
+await-cmd 8 ^Test passed && execute if block 2627 281 2621 create:mechanical_harvester[facing=east] if block 2624 281 2621 minecraft:wheat[age=0] if block 2625 281 2621 minecraft:wheat[age=3]
+await-cmd 8 following block data: 63$ && data get block 2626 282 2620 Inventory.Items[{Slot:19}].count
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat",count:1}}]
+bot quit
+stop
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 following block data: 63$ && data get block 2626 282 2620 Inventory.Items[{Slot:19}].count
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat",count:1}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -85,6 +85,7 @@ pub(crate) struct ContraptionLimits {
     pub piston_poles: i32,
     pub rope_length: i32,
     pub coupling_length: i32,
+    pub move_items_to_storage: bool,
 }
 
 pub(crate) fn contraption_limits() -> &'static ContraptionLimits {
@@ -117,6 +118,13 @@ pub(crate) fn contraption_limits() -> &'static ContraptionLimits {
             piston_poles: setting("maxPistonPoles", 64).or_default(root),
             rope_length: setting("maxRopeLength", 384).or_default(root),
             coupling_length: coupling.or_default(root),
+            move_items_to_storage: StartupScalar {
+                section: &["kinetics", "contraptions"],
+                key: "moveItemsToStorage",
+                default: crate::release_settings::MOVE_ITEMS_TO_STORAGE,
+                bounds: None,
+            }
+            .or_default(root),
         }
     });
     &LIMITS

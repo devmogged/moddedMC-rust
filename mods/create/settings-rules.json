@@ -16,7 +16,8 @@
       "owner": "com/simibubi/create/infrastructure/config/CKinetics",
       "catnip_bools": {
         "disableStress": "disableStress",
-        "minecartContraptionInContainers": "minecartContraptionInContainers"
+        "minecartContraptionInContainers": "minecartContraptionInContainers",
+        "moveItemsToStorage": "moveItemsToStorage"
       }
     },
     {

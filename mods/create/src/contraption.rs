@@ -392,6 +392,66 @@ pub struct Contraption {
     pub sails: i32,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct ActorMotion {
+    pub at: [f64; 3],
+    pub delta: [f64; 3],
+}
+
+impl ActorMotion {
+    fn throw(self, world: World<'_>, tree: bool) -> [f64; 3] {
+        if tree {
+            return self.delta;
+        }
+        let factor = f64::from(world.random_float().unwrap_or(0.5) * 0.3);
+        let [x, y, z] = self.delta;
+        [x * factor, (y + 0.5) * factor, z * factor]
+    }
+}
+
+pub(crate) struct ActorOutput {
+    motion: ActorMotion,
+    items: Vec<Vec<u8>>,
+    tree: bool,
+}
+
+impl ActorOutput {
+    pub(crate) fn moving(motion: ActorMotion, items: Vec<Vec<u8>>) -> Self {
+        Self {
+            motion,
+            items,
+            tree: false,
+        }
+    }
+
+    /// The released Saw's tree callbacks always offer their drops to cargo,
+    /// independently of the generic actor switch. Its leftovers originate at
+    /// the logged cell, using local motion scaled by distance from the saw.
+    pub(crate) fn cut_tree(
+        pos: Pos,
+        saw: [f64; 3],
+        local_motion: [f64; 3],
+        items: Vec<Vec<u8>>,
+    ) -> Self {
+        let at = [pos.x, pos.y, pos.z].map(|v| f64::from(v) + 0.5);
+        let distance = at
+            .into_iter()
+            .zip(saw)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        let scale = f64::from(distance as f32 / 20.0);
+        Self {
+            motion: ActorMotion {
+                at,
+                delta: local_motion.map(|v| v * scale),
+            },
+            items,
+            tree: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Blocks {
@@ -755,14 +815,15 @@ impl Blocks {
             let entry = &self.palette[block.palette_index()];
             if !self.disabled_actors.disables(&entry.name)
                 && let Some(face) = harvester::facing(entry)
-                && let Some(pos) = harvester::newly_visited(block.local_pos(), face, before, after)
+                && let Some((pos, motion)) =
+                    harvester::newly_visited(block.local_pos(), face, before, after)
                 && let Some(drops) = harvester::visit_new_position(world, pos)
             {
-                harvests.push((pos, drops));
+                harvests.push(ActorOutput::moving(motion, drops));
             }
         }
-        for (pos, drops) in harvests {
-            self.collect_or_drop_items(world, pos, drops);
+        for output in harvests {
+            self.collect_or_drop_items(world, output);
         }
     }
 
@@ -786,8 +847,8 @@ impl Blocks {
                 drill::Tick::Broke { drops, settling } => {
                     stalled |= settling;
                     storage_changed |= settling;
-                    for (pos, drops) in drops {
-                        storage_changed |= self.collect_or_drop_items(world, pos, drops);
+                    for output in drops {
+                        storage_changed |= self.collect_or_drop_items(world, output);
                     }
                 }
                 drill::Tick::Travel => {}
@@ -839,18 +900,23 @@ impl Blocks {
         }
     }
 
-    fn collect_or_drop_items(
-        &mut self,
-        world: World<'_>,
-        position: Pos,
-        drops: Vec<Vec<u8>>,
-    ) -> bool {
+    fn collect_or_drop_items(&mut self, world: World<'_>, output: ActorOutput) -> bool {
         let Some(stacks) = STACKS.get() else {
             return false;
         };
         let mut stored = false;
-        let at = [position.x, position.y, position.z].map(|n| f64::from(n) + 0.5);
-        for drop in drops {
+        let collect =
+            output.tree || crate::server_settings::contraption_limits().move_items_to_storage;
+        for drop in output.items {
+            if !collect {
+                stacks.spawn(
+                    world,
+                    output.motion.at,
+                    output.motion.throw(world, false),
+                    &drop,
+                );
+                continue;
+            }
             let Some(info) = stacks.info(&drop) else {
                 continue;
             };
@@ -860,11 +926,21 @@ impl Blocks {
             let remaining = self.insert_mounted_items(&item, info.max_count as i32, false);
             stored |= remaining < info.count as i32;
             if remaining == info.count as i32 {
-                stacks.spawn(world, at, [0.0; 3], &drop);
+                stacks.spawn(
+                    world,
+                    output.motion.at,
+                    output.motion.throw(world, output.tree),
+                    &drop,
+                );
             } else if remaining > 0
                 && let Ok(rest) = fastnbt::to_bytes(&belt_inventory::with_count(&item, remaining))
             {
-                stacks.spawn(world, at, [0.0; 3], &rest);
+                stacks.spawn(
+                    world,
+                    output.motion.at,
+                    output.motion.throw(world, output.tree),
+                    &rest,
+                );
             }
         }
         stored
