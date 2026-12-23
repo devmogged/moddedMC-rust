@@ -38,7 +38,11 @@ impl OwnedLauncher {
             .open(log)
             .map_err(|error| format!("opening {}: {error}", log.display()))?;
         command
-            .stdin(if guarded { Stdio::piped() } else { Stdio::null() })
+            .stdin(if guarded {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(output.try_clone().map_err(|error| error.to_string())?)
             .stderr(output);
         #[cfg(target_os = "linux")]

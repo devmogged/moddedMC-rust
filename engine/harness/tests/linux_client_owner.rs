@@ -28,9 +28,18 @@ fn closing_the_owner_pipe_reaps_a_detached_daemon() -> io::Result<()> {
     drop(owner.stdin.take());
     let status = wait_for_owner(&mut owner);
     let detached = detached?;
-    assert!(was_live, "the detached JVM stand-in was not alive before teardown");
-    assert!(!status?.success(), "the long-lived foreground client was not stopped");
-    assert!(!detached.exists(), "the detached JVM stand-in was not collected");
+    assert!(
+        was_live,
+        "the detached JVM stand-in was not alive before teardown"
+    );
+    assert!(
+        !status?.success(),
+        "the long-lived foreground client was not stopped"
+    );
+    assert!(
+        !detached.exists(),
+        "the detached JVM stand-in was not collected"
+    );
     Ok(())
 }
 
@@ -44,7 +53,10 @@ fn wait_for_pid(file: &Path) -> io::Result<PathBuf> {
             Err(error) => return Err(error),
         }
         if Instant::now() >= deadline {
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "daemon did not start"));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "daemon did not start",
+            ));
         }
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -57,7 +69,10 @@ fn wait_for_owner(owner: &mut Child) -> io::Result<ExitStatus> {
             return Ok(status);
         }
         if Instant::now() >= deadline {
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "owner did not exit"));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "owner did not exit",
+            ));
         }
         std::thread::sleep(Duration::from_millis(20));
     }

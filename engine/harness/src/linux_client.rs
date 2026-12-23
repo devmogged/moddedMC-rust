@@ -15,6 +15,7 @@ const CLEANUP: Duration = Duration::from_secs(4);
 
 /// The private child mode receives a liveness pipe and structured arguments.
 /// The testkit secret stays in the inherited environment.
+#[must_use]
 pub fn child() -> Option<io::Result<u8>> {
     let mut args = std::env::args_os().skip(1);
     let mode = args.next()?;
@@ -36,6 +37,10 @@ fn supervise(mut args: impl Iterator<Item = OsString>) -> io::Result<u8> {
 
 /// Never hand a Linux graphical test an inherited desktop. The X server,
 /// its authority file and its descendants all belong to this one launch.
+#[expect(
+    clippy::suspicious_command_arg_space,
+    reason = "xvfb-run -s takes one server-argument string"
+)]
 fn supervise_stock(args: impl Iterator<Item = OsString>) -> io::Result<u8> {
     let directory = tempfile::Builder::new()
         .prefix("moddedmc-client-x11-")
@@ -87,7 +92,10 @@ fn supervise_command(mut command: Command) -> io::Result<u8> {
     let observed = observe(&launcher, &parent);
     // An externally reaped process no longer reserves its group number. Do not
     // signal that number if this supervisor lost kernel ownership of the child.
-    if observed.as_ref().is_err_and(|error| error.raw_os_error() == Some(libc::ECHILD)) {
+    if observed
+        .as_ref()
+        .is_err_and(|error| error.raw_os_error() == Some(libc::ECHILD))
+    {
         return Err(io::Error::from_raw_os_error(libc::ECHILD));
     }
     // SAFETY: process_group(0) gave this exact unreaped child its own group.
@@ -104,7 +112,10 @@ fn supervise_command(mut command: Command) -> io::Result<u8> {
     killed?;
     descendants?;
     let status = status?;
-    Ok(status.code().and_then(|code| u8::try_from(code).ok()).unwrap_or(1))
+    Ok(status
+        .code()
+        .and_then(|code| u8::try_from(code).ok())
+        .unwrap_or(1))
 }
 
 fn observe(launcher: &Child, parent: &mpsc::Receiver<()>) -> io::Result<()> {
@@ -143,7 +154,10 @@ fn wait_launcher(child: &mut Child) -> io::Result<std::process::ExitStatus> {
             return Ok(status);
         }
         if Instant::now() >= deadline {
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "client launcher did not exit"));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "client launcher did not exit",
+            ));
         }
         std::thread::sleep(POLL);
     }
@@ -156,7 +170,10 @@ fn reap_descendants() -> io::Result<()> {
         for id in children.split_ascii_whitespace() {
             let pid: libc::pid_t = id.parse().map_err(io::Error::other)?;
             if pid <= 0 {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid child PID"));
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "invalid child PID",
+                ));
             }
             // SAFETY: procfs is listing this supervisor's own direct children.
             // The PID is reserved until this same thread reaps it below.
@@ -174,12 +191,15 @@ fn reap_descendants() -> io::Result<()> {
             let error = io::Error::last_os_error();
             match error.raw_os_error() {
                 Some(libc::ECHILD) => return Ok(()),
-                Some(libc::EINTR) => continue,
+                Some(libc::EINTR) => {}
                 _ => return Err(error),
             }
         }
         if Instant::now() >= deadline {
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "client descendants did not exit"));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "client descendants did not exit",
+            ));
         }
         std::thread::sleep(POLL);
     }
