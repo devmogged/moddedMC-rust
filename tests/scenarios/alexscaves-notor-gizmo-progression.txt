@@ -21,8 +21,8 @@ await 25 commands.tick.sprint.report
 await-cmd 5 ^Test passed$ && execute unless entity @e[type=alexscaves:notor,x=7000,y=-32,z=-2328,dx=79,dy=4,dz=79]
 cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:stone
 cmd tick sprint 1600t
-await 60 commands.tick.sprint.report
-await-cmd 30 Added tag.*wild_notor_candidate && execute as @e[type=alexscaves:notor,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add wild_notor_candidate
+await-cmd 100 Added tag.*wild_notor_candidate && execute as @e[type=alexscaves:notor,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add wild_notor_candidate
+cmd tick sprint stop
 cmd gamerule minecraft:spawn_mobs false
 cmd tag @e[tag=wild_notor_candidate,x=7036.5,y=-32,z=-2287.5,sort=nearest,limit=1] add hunted_notor
 await-cmd 8 6(?:\.0)?$ && attribute @e[tag=hunted_notor,limit=1] minecraft:max_health base get
