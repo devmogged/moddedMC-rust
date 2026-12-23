@@ -1781,6 +1781,85 @@ impl PlayerRegisteredBucketProvider {
     }
 }
 
+/// One front interaction paid by an already selected native or owned network bucket.
+#[derive(Clone, Copy)]
+pub struct PlayerNetworkBucketProvider(&'static abi::NativeInventoryTransferV22);
+
+pub fn require_player_network_bucket_provider()
+-> Result<PlayerNetworkBucketProvider, InterfaceUnavailable> {
+    // SAFETY: version 22 includes the complete optional network payer suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 22) }
+        .map(PlayerNetworkBucketProvider)
+}
+
+pub struct PlayerNetworkBucketProviderPayment<'a> {
+    pub provider: LinkedFluidProvider<'a>,
+    /// A current sided `LinkedItemEnd::Native`, or `None` if the owned plan debits the bucket.
+    pub native: Option<LinkedItemEnd<'a>>,
+    /// Monitor, Controller, fluid External and (only for a native payer) item External.
+    pub guards: &'a [crate::multi_entity_cas::Participant<'a>],
+    /// Changed owned fluid cells and, without a native payer, the one plain bucket debit.
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub owned_amount: u32,
+}
+
+impl PlayerNetworkBucketProvider {
+    /// Fill one result from a whole source measure, including actual inventory overflow.
+    ///
+    /// The mod chooses the ordered payer; a current carried bucket rejects this path.
+    /// The selected native slot or owned changes and the foreign fluid plan settle together.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        pay: PlayerNetworkBucketProviderPayment<'_>,
+    ) -> bool {
+        let native = if let Some(end) = pay.native {
+            let (Some(slot), None) = end.raw() else {
+                return false;
+            };
+            Some(slot)
+        } else {
+            None
+        };
+        let required = 3 + usize::from(native.is_some());
+        if pay.guards.len() != required
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - required - 1)
+                .contains(&pay.cells.len())
+        {
+            return false;
+        }
+        let (Some(guards), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.guards),
+            crate::multi_entity_cas::encode_participants(pay.cells),
+        ) else {
+            return false;
+        };
+        let request = abi::PlayerNetworkBucketProviderEdit {
+            provider: crate::fluid_world::provider_edit(
+                pay.provider.target,
+                pay.provider.fluid,
+                pay.provider.amount,
+                pay.provider.insert,
+            ),
+            native: native.as_ref().map_or(std::ptr::null(), std::ptr::from_ref),
+            guards: guards.as_ptr(),
+            guard_count: guards.len(),
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            owned_amount: pay.owned_amount,
+        };
+        // SAFETY: the world, actor, optional exact native slot and borrowed arrays stay live.
+        unsafe {
+            (self.0.fill_player_network_bucket_provider)(
+                world.raw(),
+                actor.raw(),
+                &raw const request,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct LinkedCatalogueFluidProvider(&'static abi::NativeInventoryTransferV10);
 
