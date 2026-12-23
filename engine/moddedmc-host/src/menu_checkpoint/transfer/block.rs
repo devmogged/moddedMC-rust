@@ -3026,23 +3026,30 @@ fn with_settlement_checkpoints(
                 if !player.may_build() || !player.living_entity.is_alive() {
                     return Err(ReplayError::Stale);
                 }
-                pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placements(
-                    world,
-                    &gate,
-                    collision,
-                    || {
-                        // The mask selects collision shapes only. Every cell
-                        // must stay inside the border until the decision.
-                        let border = world.worldborder.try_lock().ok()?;
-                        if positions
-                            .iter()
-                            .any(|pos| !border.contains_block(pos.0.x, pos.0.z))
-                        {
-                            return None;
-                        }
-                        commit()
-                    },
-                )
+                let mut commit_inside_border = || {
+                    // The mask selects collision shapes only. Every cell must
+                    // stay inside the border until the decision.
+                    let border = world.worldborder.try_lock().ok()?;
+                    if positions
+                        .iter()
+                        .any(|pos| !border.contains_block(pos.0.x, pos.0.z))
+                    {
+                        return None;
+                    }
+                    commit()
+                };
+                if collision.is_empty() {
+                    // An equipped return removes cells and cannot intersect an
+                    // entity. Do not require remote players to stop moving.
+                    commit_inside_border()
+                } else {
+                    pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placements(
+                        world,
+                        &gate,
+                        collision,
+                        commit_inside_border,
+                    )
+                }
             } else if let Settlement::PlayerBreak(hand) = mode {
                 hand.with_current(world, positions, commit)?
             } else if let Settlement::ArchiveBucket { water_fill, .. } = mode {
