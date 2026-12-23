@@ -158,13 +158,23 @@ fn settle(
             {
                 return None;
             }
-            let plan = banks.prepare_amount(
-                remote,
-                fluid,
-                BUCKET as u32,
-                insert,
-                Some(ctx.player.name()),
-            )?;
+            let plan = if insert {
+                banks.prepare_processing_return(
+                    remote,
+                    net,
+                    fluid,
+                    BUCKET as u32,
+                    ctx.player.name(),
+                )?
+            } else {
+                banks.prepare_amount(
+                    remote,
+                    fluid,
+                    BUCKET as u32,
+                    false,
+                    Some(ctx.player.name()),
+                )?
+            };
             if u64::from(plan.accepted) != BUCKET
                 || u64::from(plan.retained) != BUCKET
                 || plan.cells.len() + 4 > MAX_MULTI_ENTITY_CAS_PARTICIPANTS
