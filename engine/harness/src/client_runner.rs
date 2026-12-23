@@ -67,6 +67,13 @@ impl Client {
             Uuid::new_v4().simple(),
             Uuid::new_v4().simple()
         );
+        #[cfg(target_os = "linux")]
+        let mut command = {
+            let mut guard = Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
+            guard.args([moddedmc_harness::linux_client::MODE, "pwsh"]);
+            guard
+        };
+        #[cfg(not(target_os = "linux"))]
         let mut command = Command::new("powershell.exe");
         command
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-File"])
@@ -85,7 +92,7 @@ impl Client {
             command.arg("-ConfigFixtureDir").arg(dir.path());
         }
         let mut launcher =
-            OwnedLauncher::spawn(command, &artifacts.directory.join("launcher.log"))?;
+            OwnedLauncher::spawn_client(command, &artifacts.directory.join("launcher.log"))?;
         let deadline = Instant::now() + options.startup_timeout;
         let ready = loop {
             if let Some(status) = launcher.exited()? {

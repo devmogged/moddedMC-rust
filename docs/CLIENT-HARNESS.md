@@ -34,6 +34,24 @@ uses Gradle's `--offline` for both tasks. It does not provision missing files.
 Do not point this mode at a personal Gradle home or assume the game profile
 alone prevents dependency resolution.
 
+On Linux the harness uses PowerShell 7 (`pwsh`) and a real graphical client.
+Provision the same pinned wrapper and x86-64 Java 25 JDK in the approved isolated
+workspace/cache, plus Xvfb, Xauth and Mesa GLX/DRI. Use a private software-rendered
+X11 display, not AWT headless, with the curated mods staged for Linux:
+
+```sh
+MMC_CLIENT_OFFLINE=1 GRADLE_USER_HOME="$APPROVED_GRADLE_HOME" \
+  xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX -nolisten tcp' \
+  env SDL_VIDEODRIVER=x11 LIBGL_ALWAYS_SOFTWARE=1 \
+  "$HARNESS" client tests/client/harness-peer.txt --subject "$SERVER" \
+    --subject-mods "$LINUX_MODS" --run-root cache/linux-client --port 25612
+```
+
+The Linux supervisor holds a dedicated process group and a private parent pipe.
+The harness can close the pipe to stop its own launcher and descendants; a
+closed pipe also triggers cleanup if the harness is lost. It never controls
+another display or Java process. Windows retains its existing Job Object path.
+
 The client writes `RunDir/ready.json` atomically once it can accept commands:
 `{"protocol":1,"host":"127.0.0.1","port":49152,"pid":1234,"username":"TestClient"}`.
 The PID is the actual JVM, not the Gradle wrapper. Never reuse a stale ready file.

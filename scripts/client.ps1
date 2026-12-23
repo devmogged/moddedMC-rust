@@ -7,12 +7,23 @@ param(
     [string]$ConfigFixtureDir
 )
 $ErrorActionPreference = 'Stop'
+$windows = $IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop'
+if (-not $windows -and (-not $IsLinux -or $env:MODDEDMC_TESTKIT_OWNED_LINUX -ne '1')) {
+    throw 'Linux stock clients require the owning moddedmc-harness supervisor.'
+}
+if ($IsLinux -and [string]::IsNullOrWhiteSpace($env:DISPLAY)) {
+    throw 'Linux stock clients require an actual X11 display, such as Xvfb with Mesa GLX.'
+}
+$pathComparison = if ($windows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+$directorySeparators = [char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
 $root = [IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 $cache = Join-Path $root 'cache'
 $offlineGradleArgs = @()
 if ($env:MMC_CLIENT_OFFLINE -eq '1') {
     $gradleHome = $env:GRADLE_USER_HOME
-    if (-not $gradleHome -or [IO.Path]::GetPathRoot($gradleHome) -notlike '[A-Za-z]:?' -or
+    if (-not $gradleHome -or
+            ($windows -and [IO.Path]::GetPathRoot($gradleHome) -notlike '[A-Za-z]:?') -or
+            ($IsLinux -and -not [IO.Path]::IsPathFullyQualified($gradleHome)) -or
             -not (Test-Path -LiteralPath (Join-Path $gradleHome 'caches') -PathType Container)) {
         throw 'Offline client requires an approved, provisioned GRADLE_USER_HOME.'
     }
@@ -54,8 +65,9 @@ if ($env:MMC_CLIENT_OFFLINE -eq '1') {
     throw 'MMC_CLIENT_OFFLINE must be 0 or 1.'
 }
 if (-not [IO.Path]::IsPathRooted($RunDir)) { $RunDir = Join-Path $root $RunDir }
-$RunDir = [IO.Path]::GetFullPath($RunDir).TrimEnd('\')
-if (-not $RunDir.StartsWith($cache.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or
+$RunDir = [IO.Path]::GetFullPath($RunDir).TrimEnd($directorySeparators)
+$cachePrefix = $cache.TrimEnd($directorySeparators) + [IO.Path]::DirectorySeparatorChar
+if (-not $RunDir.StartsWith($cachePrefix, $pathComparison) -or
         (Test-Path -LiteralPath $RunDir)) {
     throw 'Client requires a new run directory beneath cache/.'
 }
@@ -65,7 +77,7 @@ while ($true) {
     if ($null -ne $item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "Client run path contains a reparse point: $current"
     }
-    if ($current -eq $root) { break }
+    if ($current.Equals($root, $pathComparison)) { break }
     $current = Split-Path $current -Parent
 }
 if ($env:MODDEDMC_TESTKIT_TOKEN -notmatch '^[0-9a-fA-F]{64,128}$') {
@@ -75,12 +87,14 @@ $common = & git -C $root rev-parse --path-format=absolute --git-common-dir
 if ($LASTEXITCODE -ne 0) { throw 'Cannot locate shared repository cache.' }
 $sharedCache = Join-Path (Split-Path $common -Parent) 'cache'
 $jdk = Join-Path $sharedCache 'jdk-25.0.5+8'
-if (-not (Test-Path -LiteralPath (Join-Path $jdk 'bin\javac.exe'))) {
+$javacFile = if ($windows) { 'bin/javac.exe' } else { 'bin/javac' }
+$javaFile = if ($windows) { 'bin/java.exe' } else { 'bin/java' }
+if (-not (Test-Path -LiteralPath (Join-Path $jdk $javacFile))) {
     if ($env:MMC_CLIENT_OFFLINE -eq '1') { throw 'Offline client requires the provisioned shared Java 25 JDK.' }
     $jdk = $env:JAVA_HOME
 }
 if (-not $jdk) { throw 'Minecraft 26.3 requires a Java 25 JDK.' }
-$java = Join-Path $jdk 'bin\java.exe'
+$java = Join-Path $jdk $javaFile
 if (-not (Test-Path -LiteralPath $java)) { throw 'Java executable not found.' }
 $previousPreference = $ErrorActionPreference
 try {
@@ -100,7 +114,7 @@ if ($ConfigFixtureDir) {
     # bounded fixture list under tests/. Keep the launcher's own new-run rule.
     $stage = [IO.Path]::GetFullPath($ConfigFixtureDir).TrimEnd('\')
     $stageParent = Split-Path $stage -Parent
-    if ($stageParent -ne (Split-Path $RunDir -Parent) -or
+    if (-not $stageParent.Equals((Split-Path $RunDir -Parent), $pathComparison) -or
             (Split-Path $stage -Leaf) -notmatch '^client-config-[A-Za-z0-9]+$') {
         throw 'Client config fixture stage must be a harness-owned sibling directory.'
     }
@@ -159,16 +173,25 @@ $env:MODDEDMC_TESTKIT_USERNAME = $Username
 $env:MODDEDMC_TESTKIT_UNCAPPED = if ($Uncapped) { '1' } else { '0' }
 $companion = Join-Path $root 'companion'
 $wrapper = Join-Path $companion 'gradle\wrapper\gradle-wrapper.jar'
-. (Join-Path $PSScriptRoot 'client-owned-job.ps1')
+if ($windows) {
+    . (Join-Path $PSScriptRoot 'client-owned-job.ps1')
+}
+function Invoke-StockJava([string[]]$Arguments) {
+    if ($windows) {
+        return [ModdedMc.ClientOwnedJob]::Run($java, $Arguments, $root)
+    }
+    # The Linux harness supervises this launcher, Gradle and its JVM as one owned job.
+    & $java @Arguments | Out-Host
+    return $LASTEXITCODE
+}
 $base = @('-classpath', $wrapper, 'org.gradle.wrapper.GradleWrapperMain', '--no-daemon', '--console=plain') + $offlineGradleArgs
 try {
-    $code = [ModdedMc.ClientOwnedJob]::Run($java, ($base + @('-p', $companion, 'jar')), $root)
+    $code = Invoke-StockJava ($base + @('-p', $companion, 'jar'))
     if ($code -ne 0) { exit $code }
     $jar = Join-Path $companion 'build\libs\moddedmc-companion-0.1.0.jar'
     if (-not (Test-Path -LiteralPath $jar)) { throw 'Companion build did not produce the expected jar.' }
     $env:MODDEDMC_TESTKIT_COMPANION_JAR = $jar
-    exit ([ModdedMc.ClientOwnedJob]::Run($java,
-        ($base + @('-p', (Join-Path $root 'client-testkit'), 'runClientGameTest')), $root))
+    exit (Invoke-StockJava ($base + @('-p', (Join-Path $root 'client-testkit'), 'runClientGameTest')))
 } finally {
     Remove-Item Env:MODDEDMC_TESTKIT_TOKEN,Env:MODDEDMC_TESTKIT_COMPANION_JAR -ErrorAction SilentlyContinue
 }
