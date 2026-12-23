@@ -2,6 +2,8 @@
 # and loose items; exposure changes knockback, not freezing or splash damage.
 start
 cmd difficulty normal
+# Cold still accumulates; its periodic vanilla damage is not spear-wave damage.
+cmd gamerule minecraft:freeze_damage false
 cmd time set midnight
 cmd gamerule minecraft:spawn_mobs false
 cmd forceload add 0 0 31 15
