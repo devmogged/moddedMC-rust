@@ -4108,6 +4108,7 @@ pub mod map_waypoint_source {
 /// anchor and its plain caption; MISSING removes it; UNAVAILABLE keeps it.
 pub type MapWaypointSourceFn = unsafe extern "C" fn(WorldRef, Pos, *mut Pos, Sink) -> u8;
 
+/// Optional owner-source refresh when a native map samples the saved target.
 #[repr(C)]
 pub struct HeldMapWaypointV1SourceRefresh {
     pub base: HeldMapWaypointV1,
