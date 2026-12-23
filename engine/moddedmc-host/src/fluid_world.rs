@@ -5,6 +5,7 @@ mod linked_cauldron;
 pub mod live_provider;
 pub use linked_cauldron::{
     LINKED_FLUID_TRANSFER, LINKED_FLUID_TRANSFER_V3, LINKED_FLUID_TRANSFER_V4,
+    LINKED_FLUID_TRANSFER_V5,
 };
 pub use live_provider::TABLE as LIVE_PROVIDER_TRANSFER;
 

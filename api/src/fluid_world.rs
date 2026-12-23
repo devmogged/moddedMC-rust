@@ -371,6 +371,66 @@ impl LinkedCauldronProvider {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct LinkedLocalFluidProvider(&'static abi::LinkedFluidTransferV5);
+
+pub fn require_linked_local_fluid_provider()
+-> Result<LinkedLocalFluidProvider, InterfaceUnavailable> {
+    // SAFETY: v5 adds one complete local provider call after the previous prefixes.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 5) }.map(LinkedLocalFluidProvider)
+}
+
+impl LinkedLocalFluidProvider {
+    /// Settle one opted-in local provider against exact owned remote digital stock.
+    ///
+    /// The provider's face points toward the calling machine in its owned local
+    /// tick. The caller supplies unchanged local machine and Receiver witnesses,
+    /// unchanged far Controller and Transmitter witnesses, and the exact opposite
+    /// typed amount in far digital cells. The participant bound includes the
+    /// entire provider cohort. No archive, partial payment or fallback is admitted.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        provider: crate::containers::LinkedFluidProvider<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if provider.amount == 0
+            || local_guards.len() < 2
+            || remote_cells.len() < 3
+            || local_guards.len().saturating_add(remote_cells.len())
+                >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(local_guards), Some(remote_cells)) = (
+            crate::multi_entity_cas::encode_participants(local_guards),
+            crate::multi_entity_cas::encode_participants(remote_cells),
+        ) else {
+            return false;
+        };
+        let provider = provider_edit(
+            provider.target,
+            provider.fluid,
+            provider.amount,
+            provider.insert,
+        );
+        // SAFETY: the worlds and bounded exact descriptors are borrowed through this call.
+        unsafe {
+            (self.0.compare_local_provider)(
+                local.raw(),
+                &provider,
+                local_guards.as_ptr(),
+                local_guards.len(),
+                remote.raw(),
+                remote_cells.as_ptr(),
+                remote_cells.len(),
+            )
+        }
+    }
+}
+
 fn linked_native_edit(cell: LinkedNativeFluidCell<'_>) -> abi::LinkedNativeFluidEdit {
     abi::LinkedNativeFluidEdit {
         position: cell.position,
