@@ -26,6 +26,7 @@ mod provider;
 const CAULDRON: u8 = 0;
 const PLACE_SOURCE: u8 = 1;
 const DRAIN_SOURCE: u8 = 2;
+const SOURCE_COHORT: u8 = 3;
 
 const fn linked_fluid_prefix(size: usize) -> abi::LinkedFluidTransferV2 {
     abi::LinkedFluidTransferV2 {
@@ -46,10 +47,20 @@ pub static LINKED_FLUID_TRANSFER_V3: abi::LinkedFluidTransferV3 =
 pub static LINKED_FLUID_TRANSFER_V4: abi::LinkedFluidTransferV4 =
     linked_fluid_v4(size_of::<abi::LinkedFluidTransferV4>());
 
-pub static LINKED_FLUID_TRANSFER_V5: abi::LinkedFluidTransferV5 = abi::LinkedFluidTransferV5 {
-    base: linked_fluid_v4(size_of::<abi::LinkedFluidTransferV5>()),
-    compare_local_provider: local_provider::compare,
+pub static LINKED_FLUID_TRANSFER_V5: abi::LinkedFluidTransferV5 =
+    linked_fluid_v5(size_of::<abi::LinkedFluidTransferV5>());
+
+pub static LINKED_FLUID_TRANSFER_V6: abi::LinkedFluidTransferV6 = abi::LinkedFluidTransferV6 {
+    base: linked_fluid_v5(size_of::<abi::LinkedFluidTransferV6>()),
+    compare_machine_source_cohort: compare_linked_cell::<SOURCE_COHORT>,
 };
+
+const fn linked_fluid_v5(size: usize) -> abi::LinkedFluidTransferV5 {
+    abi::LinkedFluidTransferV5 {
+        base: linked_fluid_v4(size),
+        compare_local_provider: local_provider::compare,
+    }
+}
 
 const fn linked_fluid_v4(size: usize) -> abi::LinkedFluidTransferV4 {
     abi::LinkedFluidTransferV4 {
@@ -118,10 +129,19 @@ unsafe extern "C" fn compare_linked_cell<const KIND: u8>(
     }) else {
         return false;
     };
+    let kind = if KIND == SOURCE_COHORT {
+        if tank.insert {
+            PLACE_SOURCE
+        } else {
+            DRAIN_SOURCE
+        }
+    } else {
+        KIND
+    };
     if std::ptr::eq(native_world, stock_world)
         || tank.amount == 0
-        || (KIND == PLACE_SOURCE && (!tank.insert || tank.amount != 1000))
-        || (KIND == DRAIN_SOURCE && (tank.insert || tank.amount != 1000))
+        || (kind == PLACE_SOURCE && (!tank.insert || tank.amount != 1000))
+        || (kind == DRAIN_SOURCE && (tank.insert || tank.amount != 1000))
         || tank.fluid.ptr.is_null()
         || !(1..=1024).contains(&tank.fluid.len)
         || linked_world_server(native_world, stock_world).is_none()
@@ -148,15 +168,24 @@ unsafe extern "C" fn compare_linked_cell<const KIND: u8>(
     ) else {
         return false;
     };
-    let Some(device) = local_guards.iter().find(|cell| cell.position == machine) else {
+    let Some(device) = local_guards
+        .iter()
+        .find(|cell| cell.position == machine && unchanged(cell))
+    else {
         return false;
     };
     let Some(owner) = block_owner(device.expected.state.to_block()) else {
         return false;
     };
+    let funded = if KIND == SOURCE_COHORT {
+        [&local_guards, &remote_cells].iter().all(|cells| {
+            cells.len() >= 3 && cells.iter().filter(|cell| unchanged(cell)).count() == 2
+        })
+    } else {
+        local_guards.iter().all(unchanged) && !remote_cells.iter().all(unchanged)
+    };
     if !owns_block_in_tick(local, device.expected.state)
-        || !local_guards.iter().all(unchanged)
-        || remote_cells.iter().all(unchanged)
+        || !funded
         || local_guards
             .iter()
             .chain(&remote_cells)
@@ -171,7 +200,7 @@ unsafe extern "C" fn compare_linked_cell<const KIND: u8>(
     if before.as_u32() != tank.expected_state {
         return false;
     }
-    let after = match KIND {
+    let after = match kind {
         PLACE_SOURCE => linked_plain_machine_source(before, fluid),
         DRAIN_SOURCE if matches!(before.to_block().name, "water" | "lava") => {
             exact_world_transfer(before, fluid, tank.amount, false)
@@ -201,8 +230,8 @@ unsafe extern "C" fn compare_linked_cell<const KIND: u8>(
         &remote_gate,
         &[],
         &remote_cells,
-        |_, _, _, _, mut edits, stock| {
-            if KIND == PLACE_SOURCE {
+        |_, stock_dimension, _, _, mut edits, stock| {
+            if kind == PLACE_SOURCE || KIND == SOURCE_COHORT {
                 let placement = pumpkin_core::block::registry::JournaledPlacementCell {
                     position,
                     before,
@@ -214,18 +243,26 @@ unsafe extern "C" fn compare_linked_cell<const KIND: u8>(
                     &local_gate,
                     &[],
                     MixedDestination::GuardedFluidSource {
-                        guards: &local_guards,
-                        placement: &placement,
+                        participants: &local_guards,
+                        source: &placement,
+                        schedule_fill: kind == PLACE_SOURCE,
                     },
-                    |_, _, _, _, local_edits, destination| {
+                    |_, destination_dimension, _, _, local_edits, destination| {
                         // Refuse a busy border and keep its admission stable through the commit.
                         let Ok(border) = native_world.worldborder.try_lock() else {
                             return false;
                         };
-                        if !border.contains_block(tank.position.x, tank.position.z) {
+                        if destination_dimension == stock_dimension
+                            || !border.contains_block(tank.position.x, tank.position.z)
+                        {
                             return false;
                         }
-                        let mut coupled = LinkedSourceStorage { destination, stock };
+                        let mut coupled = LinkedSourceStorage {
+                            destination_dimension,
+                            stock_dimension,
+                            destination,
+                            stock,
+                        };
                         edits.extend(local_edits);
                         commit(native_world, edits, &mut coupled)
                     },
@@ -251,7 +288,7 @@ unsafe extern "C" fn compare_linked_cell<const KIND: u8>(
     );
     drop((local_gate, remote_gate));
     if committed {
-        if KIND == PLACE_SOURCE {
+        if kind == PLACE_SOURCE {
             native_world
                 .level
                 .chunks_with_scheduled_ticks
@@ -333,28 +370,37 @@ fn commit(
     }
 }
 
-/// The local placement is the sole fluid cell; the remote side only owns
-/// registered digital entity cells under its own world fence.
+/// Each loaded checkpoint owns only its dimension's cells and their exact images.
 struct LinkedSourceStorage<'a> {
+    destination_dimension: &'a str,
+    stock_dimension: &'a str,
     destination: &'a mut dyn Storage,
     stock: &'a mut dyn Storage,
 }
 
+impl LinkedSourceStorage<'_> {
+    fn cells(&mut self, target: &Target) -> Result<&mut dyn Storage, ReplayError> {
+        match target {
+            Target::Cell { dimension, .. } | Target::FluidCell { dimension, .. }
+                if dimension == self.destination_dimension =>
+            {
+                Ok(&mut *self.destination)
+            }
+            Target::Cell { dimension, .. } if dimension == self.stock_dimension => {
+                Ok(&mut *self.stock)
+            }
+            _ => Err(ReplayError::Unavailable),
+        }
+    }
+}
+
 impl Storage for LinkedSourceStorage<'_> {
     fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
-        if matches!(target, Target::FluidCell { .. }) {
-            self.destination.read(target)
-        } else {
-            self.stock.read(target)
-        }
+        self.cells(target)?.read(target)
     }
 
     fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
-        if matches!(edit.target, Target::FluidCell { .. }) {
-            self.destination.apply(edit)
-        } else {
-            self.stock.apply(edit)
-        }
+        self.cells(&edit.target)?.apply(edit)
     }
 }
 

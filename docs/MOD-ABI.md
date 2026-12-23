@@ -247,7 +247,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:juvenile_retention](#juvenile-retention-moddedmcjuvenile_retention-v1) | v1 | `enable`, `retain` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
-| [moddedmc:linked_fluid_transfer](#linked-native-fluid-transfer-moddedmclinked_fluid_transfer-v1-v2) | v1, v2, v3, v4, v5 | `compare_local_provider` |
+| [moddedmc:linked_fluid_transfer](#linked-native-fluid-transfer-moddedmclinked_fluid_transfer-v1-v2) | v1, v2, v3, v4, v5, v6 | `compare_machine_source_cohort` |
 | [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
 | [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1, v2 | `collect_provider` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
@@ -10581,6 +10581,18 @@ physical cohort for the touched face; both worlds' preimages are fenced and
 the changes share the existing journal decision. No new tick ownership,
 legacy provider callback, archive, partial proposal, receipt or chunk load
 is granted. A refusal spends neither side.
+
+V6 appends `fluid_world::require_linked_machine_source_cohort()`. One
+authentic adjacent machine tick may place or remove an exact native water or
+lava source when both its local owned banks and the linked world's owned banks
+contribute. The physical native cell and both owned cohorts share the existing
+journal. Each world includes two unchanged route witnesses and at least one
+changed bank; the native cell counts toward the same eight-participant budget.
+A placement uses the scoped Constructor rule and retains its native fluid tick;
+a drain accepts only a matching literal source, not flowing or waterlogged
+cells. The world's border, both loaded owner cohorts, and the native cell are
+checked before commitment. No new tick ownership, foreign provider, archive,
+partial measure, or fallback is granted.
 
 ### Exact loaded fluid stock (`moddedmc:fluid_stock_view` v1)
 

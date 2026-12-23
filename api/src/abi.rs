@@ -8237,7 +8237,23 @@ pub struct LinkedFluidTransferV5 {
     ) -> bool,
 }
 
+/// Version 6 couples one native source placement or drain to owned banks on both sides.
+#[repr(C)]
+pub struct LinkedFluidTransferV6 {
+    pub base: LinkedFluidTransferV5,
+    pub compare_machine_source_cohort: LinkedNativeFluidFn,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(LinkedFluidTransferV6, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedFluidTransferV6, compare_machine_source_cohort)
+            == size_of::<LinkedFluidTransferV5>()
+    );
+    assert!(
+        size_of::<LinkedFluidTransferV6>()
+            == size_of::<LinkedFluidTransferV5>() + size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(LinkedFluidTransferV5, base) == 0);
     assert!(
         std::mem::offset_of!(LinkedFluidTransferV5, compare_local_provider)
