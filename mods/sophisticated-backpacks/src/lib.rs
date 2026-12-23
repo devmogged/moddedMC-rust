@@ -1411,7 +1411,12 @@ impl moddedmc_api::native_screen::PhysicalSearch for BackpackSearch {
                     return None;
                 }
                 let bag = store.recipe_bag_mut(ctx)?;
-                if bag.settings.search.phrase == phrase {
+                if !bag
+                    .settings
+                    .search
+                    .remembers(|| templates::remember_for(world, ctx.owner.uuid))
+                    || bag.settings.search.phrase == phrase
+                {
                     return Some(());
                 }
                 bag.settings.search.phrase = phrase.to_owned();
@@ -4181,7 +4186,13 @@ fn open(
     let mut stacks = vec![None; SLOTS];
     let mut controls = Vec::new();
     let template_screen = if let Some(view) = template_view {
-        let Some(screen) = templates::Screen::new(view, &owner_templates, &bag) else {
+        let remember_search = ctx.guest_holder.is_none().then(|| {
+            bag.settings
+                .search
+                .remembers(|| templates::remember_for(world, ctx.owner.uuid))
+        });
+        let Some(screen) = templates::Screen::new(view, &owner_templates, &bag, remember_search)
+        else {
             return false;
         };
         Some(screen)
@@ -5686,11 +5697,10 @@ fn open(
             moddedmc_api::native_screen::projected_slot_style(&player, kind, ctx.menu, samples, 0);
         }
         if page < UPGRADES && ctx.slots > 0 {
-            let phrase = &bag.settings.search.phrase;
-            let initial = if ctx.guest_holder.is_none()
-                && sophisticated_template_data::SearchSettings::valid(phrase)
-            {
-                phrase.as_str()
+            let initial = if ctx.guest_holder.is_none() {
+                bag.settings
+                    .search
+                    .initial_phrase(|| templates::remember_for(world, ctx.owner.uuid))
             } else {
                 ""
             };
@@ -8327,6 +8337,7 @@ impl Mod for Backpacks {
         )?;
         recovery::register(reg)?;
         storage_config::register(reg)?;
+        templates::register(reg)?;
         if let Ok(lifecycle) =
             moddedmc_api::lifecycle::require().and_then(|hooks| hooks.require_config_reload())
         {

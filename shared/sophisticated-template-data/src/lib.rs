@@ -603,16 +603,97 @@ impl MainSettingsContext {
 pub struct SearchSettings {
     pub phrase: String,
     pub context: MainSettingsContext,
+    pub forget_in_container: bool,
 }
 
 impl SearchSettings {
     pub const MAX_UNITS: u16 = 256;
     const MAX_BYTES: usize = 3 * Self::MAX_UNITS as usize;
 
+    pub fn remembers(&self, player: impl FnOnce() -> bool) -> bool {
+        match self.context {
+            MainSettingsContext::Player => player(),
+            MainSettingsContext::Container => !self.forget_in_container,
+        }
+    }
+
+    pub fn initial_phrase(&self, player: impl FnOnce() -> bool) -> &str {
+        if self.remembers(player) && Self::valid(&self.phrase) {
+            &self.phrase
+        } else {
+            ""
+        }
+    }
+
+    pub const fn remember_label(on: bool) -> &'static str {
+        if on {
+            "Remember Search: On"
+        } else {
+            "Remember Search: Off"
+        }
+    }
+
+    pub const fn remember_icon(on: bool) -> &'static str {
+        if on {
+            "minecraft:spyglass"
+        } else {
+            "minecraft:redstone"
+        }
+    }
+
     pub fn valid(phrase: &str) -> bool {
         phrase.len() <= Self::MAX_BYTES
             && phrase.encode_utf16().count() <= usize::from(Self::MAX_UNITS)
             && !phrase.chars().any(char::is_control)
+    }
+}
+
+/// Small save-wide override set, one owned registration per Sophisticated
+/// port. Only opt-outs are stored; actual phrases always stay with containers.
+#[derive(Clone, Copy)]
+pub struct PlayerSearchPreferences(moddedmc_api::saved_data::Key);
+
+impl PlayerSearchPreferences {
+    pub fn register(
+        reg: &mut moddedmc_api::Registry<'_>,
+    ) -> Result<Self, moddedmc_api::RegistrationError> {
+        let saved = moddedmc_api::saved_data::require()
+            .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?;
+        saved.register(reg, "player_search_preferences").map(Self)
+    }
+
+    fn read(self, world: moddedmc_api::content::World<'_>) -> Option<Vec<u8>> {
+        let bytes = moddedmc_api::saved_data::require()
+            .ok()?
+            .read(&world, self.0)
+            .unwrap_or_default();
+        bytes.len().is_multiple_of(16).then_some(bytes)
+    }
+
+    pub fn enabled(self, world: moddedmc_api::content::World<'_>, uuid: [u8; 16]) -> bool {
+        self.read(world)
+            .is_some_and(|raw| !raw.as_chunks::<16>().0.contains(&uuid))
+    }
+
+    pub fn toggle(self, world: moddedmc_api::content::World<'_>, uuid: [u8; 16]) -> Option<()> {
+        // Both mods already authorize the owning screen callback before issuing this edit.
+        static WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _writer = WRITER.lock().ok()?;
+        let mut raw = self.read(world)?;
+        if let Some(index) = raw
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .position(|entry| *entry == uuid)
+        {
+            raw.drain(index * 16..(index + 1) * 16);
+        } else {
+            raw.extend_from_slice(&uuid);
+        }
+        moddedmc_api::saved_data::require()
+            .ok()?
+            .write(&world, self.0, &raw)
+            .then_some(())
     }
 }
 

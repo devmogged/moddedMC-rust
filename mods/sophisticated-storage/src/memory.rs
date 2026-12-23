@@ -240,6 +240,7 @@ const TEMPLATES: usize = 47;
 const STRICT: &str = "sophisticatedstorage:memoryExact";
 const SEARCH_PHRASE: &str = "sophisticatedstorage:searchPhrase";
 const MAIN_CONTEXT: &str = "sophisticatedstorage:mainSettingsContext";
+const FORGET_SEARCH: &str = "sophisticatedstorage:forgetSearchInContainer";
 
 pub(crate) fn search_settings(data: &Compound) -> sophisticated_template_data::SearchSettings {
     use sophisticated_template_data::{MainSettingsContext, SearchSettings};
@@ -251,7 +252,11 @@ pub(crate) fn search_settings(data: &Compound) -> sophisticated_template_data::S
         Some(Value::String(value)) => MainSettingsContext::from_wire(value).unwrap_or_default(),
         _ => MainSettingsContext::default(),
     };
-    SearchSettings { phrase, context }
+    SearchSettings {
+        phrase,
+        context,
+        forget_in_container: matches!(data.get(FORGET_SEARCH), Some(Value::Byte(1))),
+    }
 }
 
 pub(crate) fn set_search_settings(
@@ -259,6 +264,11 @@ pub(crate) fn set_search_settings(
     search: sophisticated_template_data::SearchSettings,
 ) {
     use sophisticated_template_data::MainSettingsContext;
+    if search.forget_in_container {
+        data.insert(FORGET_SEARCH.into(), Value::Byte(1));
+    } else {
+        data.remove(FORGET_SEARCH);
+    }
     if search.phrase.is_empty() {
         data.remove(SEARCH_PHRASE);
     } else {

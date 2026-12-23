@@ -35,6 +35,7 @@ const NEXT: usize = 47;
 const MAIN_CONTEXT: usize = 48;
 const APPLY: usize = 49;
 const EXPORT: usize = 50;
+const REMEMBER: usize = 51;
 const PREVIEW: usize = 64;
 const SAVE: usize = 96;
 const ACCESS: [Access; 54] = [Access {
@@ -43,6 +44,8 @@ const ACCESS: [Access; 54] = [Access {
 }; 54];
 const LIMITS: [u32; 54] = [0; 54];
 static KEY: OnceLock<Key> = OnceLock::new();
+static SEARCH_PREFS: OnceLock<sophisticated_template_data::PlayerSearchPreferences> =
+    OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 type Sessions = HashMap<(usize, String), Session>;
 static SESSIONS: LazyLock<Mutex<Sessions>> = LazyLock::new(Mutex::default);
@@ -99,6 +102,9 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    SEARCH_PREFS
+        .set(sophisticated_template_data::PlayerSearchPreferences::register(registry)?)
+        .map_err(|_| RegistrationError::DuplicateId)?;
     KEY.set(
         saved_data::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -113,6 +119,20 @@ pub(crate) fn is_editor(id: u64) -> bool {
 
 fn uuid(entity: Entity<'_>) -> Option<[u8; 16]> {
     moddedmc_api::mobs::require().ok()?.uuid(entity)
+}
+
+fn player_remembers(world: World<'_>, owner: [u8; 16]) -> bool {
+    SEARCH_PREFS
+        .get()
+        .is_some_and(|prefs| prefs.enabled(world, owner))
+}
+
+pub(crate) fn remember_for(player: &Player<'_>) -> bool {
+    player
+        .with_entity_context(|world, entity| {
+            uuid(entity).is_some_and(|id| player_remembers(world, id))
+        })
+        .unwrap_or(false)
 }
 
 fn owner_key(owner: [u8; 16]) -> String {
@@ -247,6 +267,7 @@ fn draw(
     active: &mut Session,
     book: &Presets,
     inventory: &Inventory,
+    remember_search: bool,
 ) -> Option<(String, Stacks, Vec<Control>)> {
     let capacity = inventory.capacity();
     let mut stacks = vec![None; 54];
@@ -359,6 +380,12 @@ fn draw(
                 "minecraft:name_tag",
                 "Type a name above to save these settings",
             )?);
+            button!(
+                REMEMBER,
+                REMEMBER,
+                sophisticated_template_data::SearchSettings::remember_icon(remember_search),
+                sophisticated_template_data::SearchSettings::remember_label(remember_search)
+            );
             if sophisticated_template_data::supports_export() {
                 button!(
                     EXPORT,
@@ -469,7 +496,10 @@ fn show(
         choices: Vec::new(),
         more: false,
     };
-    let (title, stacks, controls) = draw(&mut active, book, &container.inventory()?)?;
+    let inventory = container.inventory()?;
+    let remember = memory::search_settings(inventory.entity_data())
+        .remembers(|| player_remembers(world, owner));
+    let (title, stacks, controls) = draw(&mut active, book, &inventory, remember)?;
     let &menu = MENU.get()?;
     let context = id.to_le_bytes();
     let preview = matches!(active.panel, Panel::Preview { .. });
@@ -601,6 +631,20 @@ pub(crate) fn action(
             search.context = search.context.toggled();
             memory::set_search_settings(inv.entity_data_mut(), search);
             container.commit(world, inv).then_some(())?;
+            Panel::List(list)
+        }
+        (Panel::List(list), REMEMBER) => {
+            use sophisticated_template_data::MainSettingsContext;
+            let mut inv = container.inventory()?;
+            let mut search = memory::search_settings(inv.entity_data());
+            match search.context {
+                MainSettingsContext::Player => SEARCH_PREFS.get()?.toggle(world, active.uuid)?,
+                MainSettingsContext::Container => {
+                    search.forget_in_container = !search.forget_in_container;
+                    memory::set_search_settings(inv.entity_data_mut(), search);
+                    container.commit(world, inv).then_some(())?;
+                }
+            }
             Panel::List(list)
         }
         (Panel::Preview { list, .. }, BACK) => Panel::List(list),
