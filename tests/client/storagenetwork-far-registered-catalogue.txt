@@ -84,9 +84,12 @@ client disconnect
 restart
 cmd forceload add -6 -6 6 6
 cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
-tick 40
+tick 60
 client reconnect {"timeout_ms":60000}
 client wait_chunks
+client camera {"pos":[-0.5,150,-2.5],"yaw":0,"pitch":24}
+client wait_chunks
+tick 40
 client hotbar_select {"slot":8}
 client look_at {"pos":[-0.5,150.5,0.05]}
 client-step 12 use {"ticks":1}
