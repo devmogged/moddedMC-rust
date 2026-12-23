@@ -279,18 +279,30 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
     let at = shot.position();
     let before = world.block_state(at)?;
     let after = content.state(&shot.after)?;
-    let can_place = content.describe_state(before).as_deref() == Some(shot.before.as_str())
+    let mut can_place = content.describe_state(before).as_deref() == Some(shot.before.as_str())
         && world.block_entity(at).is_none()
         && (shot.after == "minecraft:air" || world.can_survive(at, after) == Some(true));
+    let other = if let Some(other) = &shot.other {
+        let position = other.position();
+        let old = world.block_state(position)?;
+        let new = content.state(&other.after)?;
+        can_place &= content.describe_state(old).as_deref() == Some(other.before.as_str())
+            && world.block_entity(position).is_none();
+        Some((position, old, new))
+    } else {
+        None
+    };
     saved.set(feed);
     let bytes = saved.bytes()?;
     let committed = if can_place {
-        multi_entity_cas::compare_archived_cell(
-            world,
-            (pos, &machine.before),
-            (at, before, after),
-            saved.edit(&bytes),
-        )
+        let carrier = (pos, &machine.before);
+        let cell = (at, before, after);
+        let edit = saved.edit(&bytes);
+        if let Some(other) = other {
+            multi_entity_cas::compare_archived_cells(world, carrier, &[cell, other], edit)
+        } else {
+            multi_entity_cas::compare_archived_cell(world, carrier, cell, edit)
+        }
     } else {
         // A player may occupy the destination after firing. Do not replace
         // their new block or strand paid supplies in a projectile.
@@ -319,7 +331,7 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
 pub(super) enum Choice {
     Skip,
     Wait,
-    Shoot(u32),
+    Shoot((u32, Option<u32>)),
 }
 
 pub(super) fn target(
@@ -331,25 +343,59 @@ pub(super) fn target(
     let Some(before) = world.block_state(shot.at) else {
         return Some(Choice::Wait);
     };
-    if before == shot.state
-        || plan::within(pos, shot.at, 2)
-        || world.block_entity(shot.at).is_some()
-        || world.destroy_speed(shot.at).is_none_or(|speed| speed < 0.0)
+    // The released printer skips an already-correct primary before
+    // consulting the other half's replacement constraints.
+    if before == shot.state {
+        return Some(Choice::Skip);
+    }
+    let other_before = if let Some((other, state)) = shot.other {
+        let Some(before_other) = world.block_state(other) else {
+            return Some(Choice::Wait);
+        };
+        if !admits_cell(world, pos, other, before_other, state, false, mode)? {
+            return Some(Choice::Skip);
+        }
+        if !multi_entity_cas::supports_archived_cells() {
+            return Some(Choice::Wait);
+        }
+        Some(before_other)
+    } else {
+        None
+    };
+    if !admits_cell(world, pos, shot.at, before, shot.state, shot.air, mode)?
+        || (!shot.air && world.can_survive(shot.at, shot.state) != Some(true))
     {
         return Some(Choice::Skip);
+    }
+    Some(Choice::Shoot((before, other_before)))
+}
+
+fn admits_cell(
+    world: World<'_>,
+    cannon: Pos,
+    at: Pos,
+    before: u32,
+    after: u32,
+    air: bool,
+    mode: plan::Replace,
+) -> Option<bool> {
+    if plan::within(cannon, at, 2)
+        || world.block_entity(at).is_some()
+        || world.destroy_speed(at).is_none_or(|speed| speed < 0.0)
+    {
+        return Some(false);
+    }
+    if before == after {
+        return Some(true);
     }
     let properties = moddedmc_api::content::state_properties::require()
         .ok()?
-        .get(shot.state)?;
-    if !mode.allows(
-        shot.air,
+        .get(after)?;
+    Some(mode.allows(
+        air,
         (0..6).all(|face| properties.face_sturdy(face)) && !properties.liquid,
-        world.redstone_conductor(shot.at)?,
-    ) || (!shot.air && world.can_survive(shot.at, shot.state) != Some(true))
-    {
-        return Some(Choice::Skip);
-    }
-    Some(Choice::Shoot(before))
+        world.redstone_conductor(at)?,
+    ))
 }
 
 fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {

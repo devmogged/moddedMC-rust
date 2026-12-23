@@ -749,6 +749,64 @@ impl ArchivedStates {
     }
 }
 
+/// Check for grouped plain placement before paying for a multi-cell result.
+pub fn supports_archived_cells() -> bool {
+    // SAFETY: the named version identifies the complete v3 table.
+    unsafe { require_interface::<abi::ArchivedCellTransitionV3>(abi::ARCHIVED_CELL_TRANSITION, 3) }
+        .is_ok()
+}
+
+/// Commit one paid placement group against exact, loaded plain cells.
+pub fn compare_archived_cells(
+    world: World<'_>,
+    source: (abi::Pos, &EntitySnapshot),
+    cells: &[(abi::Pos, u32, u32)],
+    archive: crate::block_output::ArchiveEdit<'_>,
+) -> bool {
+    if !(2..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+        || archive.expected.is_none()
+    {
+        return false;
+    }
+    // SAFETY: the named version identifies the complete v3 table.
+    let Ok(api) = (unsafe {
+        require_interface::<abi::ArchivedCellTransitionV3>(abi::ARCHIVED_CELL_TRANSITION, 3)
+    }) else {
+        return false;
+    };
+    let (source_pos, source) = source;
+    let guard = abi::OutputCellGuard {
+        position: source_pos,
+        state: source.state,
+        incarnation: source.incarnation,
+        expected: abi::Str::new(&source.nbt),
+    };
+    let cells: Vec<_> = cells
+        .iter()
+        .map(
+            |&(position, state, replacement_state)| abi::OutputCellEdit {
+                position,
+                state,
+                incarnation: 0,
+                expected: abi::Str::new(&[]),
+                replacement_state,
+                replacement: abi::Str::new(&[]),
+            },
+        )
+        .collect();
+    let archive = crate::block_output::raw_archive(archive);
+    // SAFETY: the world and bounded, borrowed guard, cells and archive live for this call.
+    unsafe {
+        (api.compare_cells)(
+            world.raw(),
+            &raw const guard,
+            cells.as_ptr(),
+            cells.len(),
+            &raw const archive,
+        )
+    }
+}
+
 /// Journal a native plain-cell transition and the owning archive, while pinning
 /// the unchanged loaded content carrier. Equal old and new states guard the cell.
 pub fn compare_archived_cell(
