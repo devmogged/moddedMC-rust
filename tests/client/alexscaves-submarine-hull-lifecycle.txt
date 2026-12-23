@@ -3,6 +3,7 @@
 seed 12345
 area 1024 198 1024 1053 208 1039
 properties gamemode=survival
+properties save-player-data=true
 gamerules deterministic
 start
 cmd difficulty normal
