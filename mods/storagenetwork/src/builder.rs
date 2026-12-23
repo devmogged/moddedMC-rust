@@ -242,8 +242,14 @@ impl Placement {
                 }
                 if !local {
                     if serial && let Some(before) = source.entity_snapshot(entry.endpoint.target) {
-                        let (owner, paid) =
-                            inventory::registered::take_snapshot(source, entry, before, 1)?;
+                        let (owner, paid) = inventory::registered::take_snapshot_slot(
+                            source,
+                            entry.endpoint,
+                            entry.slot,
+                            &entry.item,
+                            before,
+                            1,
+                        )?;
                         return Some(api.remote_items.place(
                             source,
                             containers::LinkedItemEnd::Content(owner.at()),
