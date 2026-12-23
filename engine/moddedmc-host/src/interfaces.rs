@@ -837,6 +837,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::INVENTORY_MENU_RETURN_SLOT, 1) => {
             ptr::from_ref(&crate::inventory_menu::RETURN_SLOT).cast()
         }
+        (abi::MANAGED_COOKING_AWARDS, 1) => {
+            ptr::from_ref(&crate::inventory_menu::cooking_awards::TABLE).cast()
+        }
         (abi::INVENTORY_MENU_RECOVERY, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::RECOVERY).cast()

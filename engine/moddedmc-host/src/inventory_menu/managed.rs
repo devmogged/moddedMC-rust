@@ -641,7 +641,7 @@ fn open_impl(
         &rule,
         route,
         &limits,
-        Arc::new(move |player, transfer, wide, operation| {
+        Arc::new(move |player, transfer, wide, operation, earned| {
             persist_managed(
                 kind,
                 callback,
@@ -651,6 +651,7 @@ fn open_impl(
                 transfer,
                 wide,
                 operation,
+                earned,
             )
         }),
         Arc::new(move |sync_id, counts| {
@@ -1043,6 +1044,7 @@ fn persist_managed(
     transfer: &super::MenuTransfer<'_>,
     wide: Option<(&[WideStack], &[WideStack])>,
     operation: screen::Operation,
+    earned: &mut Option<super::cooking_awards::Award>,
 ) -> bool {
     let (converted, return_slot, ground) = match operation {
         screen::Operation::Edit { converted } => (converted, None, false),
@@ -1119,6 +1121,7 @@ fn persist_managed(
         invoke_callback(|| unsafe { callback(&raw const change) });
     });
     transaction.publish_checkpoint(player);
+    *earned = transaction.take_cooking();
     transaction.committed
 }
 

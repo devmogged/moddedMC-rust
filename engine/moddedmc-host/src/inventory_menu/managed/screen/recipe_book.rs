@@ -158,6 +158,7 @@ impl ManagedScreen {
                     },
                     None,
                     super::Operation::Edit { converted: None },
+                    &mut None,
                 )
             });
         if committed {
