@@ -3,6 +3,7 @@ use moddedmc_api::{RegistrationError, Registry, mobs::Mobs};
 
 pub(super) const ARMORED_ACID: &str = "alexscaves:enter_acid_with_armor";
 pub(super) const CAVE_PAINTING: &str = "alexscaves:cave_painting";
+pub(super) const FROSTMINT_EXPLOSION: &str = "alexscaves:frostmint_explosion";
 pub(super) const MYSTERY_CAVE_PAINTING: &str = "alexscaves:mystery_cave_painting";
 pub(super) const RUST: &str = "alexscaves:acid_create_rust";
 
@@ -10,6 +11,7 @@ pub(super) const RUST: &str = "alexscaves:acid_create_rust";
 pub(super) fn register(registry: &mut Registry<'_>, mobs: &Mobs) -> Result<(), RegistrationError> {
     mobs.register_criterion_trigger(registry, ARMORED_ACID)?;
     mobs.register_criterion_trigger(registry, CAVE_PAINTING)?;
+    mobs.register_criterion_trigger(registry, FROSTMINT_EXPLOSION)?;
     mobs.register_criterion_trigger(registry, MYSTERY_CAVE_PAINTING)?;
     mobs.register_criterion_trigger(registry, RUST)?;
     Ok(())

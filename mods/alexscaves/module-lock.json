@@ -125,12 +125,13 @@
         "resources/data/alexscaves/advancement/alexscaves/acid_create_rust.json": "68413eb37f92fa05d598ec1a3ac8ae8a0243428cb0a064171c978bb8d7dbccdd",
         "resources/data/alexscaves/advancement/alexscaves/cave_painting.json": "7368e749ad0efcaf9a06dbd0187745343613a5405f163e671393dcc1351ada3f",
         "resources/data/alexscaves/advancement/alexscaves/enter_acid_with_armor.json": "43cf264572d88b00e143fad6dedee72b724362f5d1e6ad8d168f4528b8c18c4d",
+        "resources/data/alexscaves/advancement/alexscaves/frostmint_explosion.json": "e789c6f6320a205aeb227244a1755095bb22a45075cb13247c7087ec49901754",
         "resources/data/alexscaves/advancement/alexscaves/mystery_cave_painting.json": "2a04de2bd75c1debf0f52d16e9591966b6709d74b9e4e6b591ab0322ebde8abc"
       },
       "rules": {
-        "trigger-rules.json": "4a2c3321bd882b311b53fb8043365554c8d03e6c15aceef09485e9245c453fe8"
+        "trigger-rules.json": "7946305861c4a0f348baeff738b92825d566301ccc82a0cda55ee8dcf9fc7f36"
       },
-      "sha256": "d5ca8c5d96c3749b00725216523f6c9c1326a0e301f7a8e48c52e0ae0bbeaad6"
+      "sha256": "ae3b11c37a9396f621269980e1ce5ab532a5da57914b19bf67738209435fb19e"
     }
   },
   "package": "alexscaves",

@@ -157,7 +157,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_light` | v1 | `set_emission` |
 | `moddedmc:block_output` | v1 | `item` |
 | [moddedmc:block_path](#block-pathfinding-moddedmcblock_path-v1) | v1 | `inspect` |
-| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce`, `on_piston_block_entity_policy`, `on_piston_connection_policy`, `set_falling_with_entity`, `on_land`, `piston_motion` |
+| `moddedmc:block_physics` | v1 | `set`, `set_landing_damage_multiplier`, `set_state_predicates`, `set_connection_overrides`, `set_sound_profile`, `set_falling`, `on_step`, `set_mining_experience`, `set_landing_bounce`, `on_piston_block_entity_policy`, `on_piston_connection_policy`, `set_falling_with_entity`, `on_land`, `piston_motion`, `set_stateless_falling`, `start_stateless_fall`, `can_fall_through` |
 | `moddedmc:block_placement` | v1, v2 | `set_double_height` |
 | [moddedmc:block_replacement_selection](#block-replacement-selection-moddedmcblock_replacement_selection) | v1 | `select` |
 | [moddedmc:block_selection_shape](#block-selection-boxes-moddedmcblock_selection_shape-v1) | v1 | `read` |

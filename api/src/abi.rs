@@ -8554,7 +8554,31 @@ pub struct BlockPhysicsV1 {
     pub on_land: unsafe extern "C" fn(Reg, Str, BlockLandFn) -> i32,
     /// Read the block in flight at a loaded destination, excluding piston heads and bases.
     pub piston_motion: unsafe extern "C" fn(WorldRef, Pos, *mut PistonMotion) -> bool,
+    /// Attach native flight contact and placement rules to an owned stateless block.
+    pub set_stateless_falling:
+        unsafe extern "C" fn(Reg, Str, StatelessFallPlacementFn, StatelessFlightFn) -> i32,
+    /// In the owning serial tick, launch only when the loaded source and support match.
+    pub start_stateless_fall: unsafe extern "C" fn(WorldRef, Pos, u32, u32) -> bool,
+    /// Whether native falling blocks pass through this logical state.
+    pub can_fall_through: unsafe extern "C" fn(u32) -> bool,
 }
+
+/// Optional exact landing state, without native waterlogging. Stacking above requires a
+/// same-block resident.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct StatelessFallPlacement {
+    pub state: u32,
+    pub stack_above: bool,
+}
+
+/// Choose a landing state without changing the world. False means native placement.
+pub type StatelessFallPlacementFn =
+    unsafe extern "C" fn(WorldRef, Pos, u32, u32, *mut StatelessFallPlacement) -> bool;
+
+/// A loaded cell touched during fall or replaced by a successful native placement.
+/// Returning true consumes the moving block only before it has landed.
+pub type StatelessFlightFn = unsafe extern "C" fn(WorldRef, EntityRef, Pos, u32, u32, bool) -> bool;
 
 /// One piston payload travelling from its original cell to the queried destination.
 #[repr(C)]

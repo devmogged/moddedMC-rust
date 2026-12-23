@@ -1,0 +1,27 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:rock_candy_yellow"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.discover_candy_cavity.title",
+      "fallback": "Pure Imagination"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.discover_candy_cavity.desc",
+      "fallback": "Enter the Candy Cavity"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/cave_map",
+  "criteria": {
+    "discover": {
+      "trigger": "minecraft:location",
+      "conditions": {
+        "location": {
+          "biomes": "alexscaves:candy_cavity"
+        }
+      }
+    }
+  }
+}
