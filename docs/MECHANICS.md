@@ -171,6 +171,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] An ordinary Deep One can follow a Helpful player and turn the player's real recent combat into its own defense target, without attacking its donor.
   The [native Survival case](../tests/scenarios/alexscaves-deep-one-faction-progression.txt) pays seven marked Pearls across a cold restart, checks a nonpaying nearby witness and a distant witness, refuses Gold as a trade, and observes an ordinary unsummoned Deep One move toward the donor and attack the actual source of damage. The [stock Java case](../tests/client/alexscaves-deep-one-faction-progression.txt) pays physically and fights alongside the follower. It does not establish original icon art or amphibious/Mage/Knight movement parity.
 - [ ] Unpaid Deep One stalking reacts to being watched, retreats or approaches on the released path, awards The Shadow Over Mine's Craft only when caught, and applies the original cornered behavior.
+- [ ] A thrown Ink Bomb hitting an occupied Submarine shuts off its lights and blinds the first passenger; the glowing variant also marks the passenger and creates a glowing ink cloud.
+- [ ] The ordinary and glowing Ink Bomb items have their released player throw, stack cost, projectile presentation, and distinct cloud particles.
 - [ ] The original Citadel advancement icons for the Abyssal Chasm discovery and Deep One faction use local released art instead of ordinary item fallback icons.
 - [ ] Deep One combat: ordinary amphibious pursuit and timed scratches and bites, Knight charged tridents, and Mage spell attacks.
 - [ ] Sea Staff: hand-specific Water Bolt casts and splash, target seeking, Triple Splash, Bouncing Bolt, Enveloping Bubble and Seapairing.

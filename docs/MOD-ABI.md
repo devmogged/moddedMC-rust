@@ -262,7 +262,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3, v4, v5, v6 | `quote_live`, `compare_live` |
 | [moddedmc:mixed_item_batch](#mixed-processing-inputs-moddedmcmixed_item_batch-v1) | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2, v3, v4, v5 | `compare_adjacent_archive` |
-| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing`, `random_ground_away`, `active_wooden_door` |
+| `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing`, `random_ground_away`, `active_wooden_door`, `random_ground_toward`, `eye_visibility` |
 | [moddedmc:mob_containers](#mob-containers-moddedmcmob_containers-v1) | v1 | `capture`, `release` |
 | [moddedmc:mob_death_rules](#mob-death-rules-moddedmcmob_death_rules-v1) | v1 | `vexes_die_with_owner`, `guaranteed_villager_infection` |
 | [moddedmc:mob_goals](#native-goals-for-registered-mobs-moddedmcmob_goals-v1-and-v2) | v1, v2, v3 | `add` |
@@ -1872,6 +1872,17 @@ It can move between tick workers and borrows the state, world and entity
 synchronously for each phase. Only the can-start and continuation results
 are used. Dropping the selector entry returns its allocation once, even if
 it never started. Creation and destruction must work without world access.
+
+### Native directional mob queries
+
+Require the `MobAiExtension::DirectionalSensing` v1 suffix before using its
+two appended calls. `random_ground_toward` uses the native mob's navigation
+sampler and walk preferences, a bounded horizontal and vertical distance,
+and a finite horizontal half-angle from zero to pi. Like the existing
+`random_ground_away`, its returned cell must already be loaded. Neither
+operation changes the mob's path. `eye_visibility` checks native visual
+occlusion between the exact two borrowed eyes in the same world, including
+players; the caller still supplies any facing or gaze test.
 
 ### Global mob target veto
 

@@ -1,0 +1,56 @@
+# Real Java gaze catches a 2.0.2 Deep One and sustained cornering makes it flee in ink.
+seed 12345
+area 1027 198 1025 1035 205 1047
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+tick 45
+cmd fill 1027 199 1025 1035 199 1047 minecraft:stone
+cmd fill 1027 200 1025 1035 204 1047 minecraft:air
+cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
+cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1031 202 1041 minecraft:redstone_block
+tick 8
+cmd setblock 1031 202 1041 minecraft:air
+cmd setblock 1031 201 1041 minecraft:air
+cmd attribute @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] minecraft:movement_speed base set 0
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1031.5 200 1027.5 180 0
+client wait_position {"pos":[1031.5,200,1027.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1031.5,201.6,1025]}
+tick 70
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}]
+expect ^Test passed(?:\. Count: 1)?$
+client look_at {"pos":[1031.5,201.6,1041.5]}
+tick 30
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}]
+expect ^Test passed(?:\. Count: 1)?$
+client screenshot {"name":"caught-deep-one-stalking"}
+cmd effect give TestClient minecraft:night_vision 60 0 true
+cmd effect give TestClient minecraft:conduit_power 60 0 true
+cmd tp TestClient 1031.5 200 1036.5 0 0
+client wait_position {"pos":[1031.5,200,1036.5],"tolerance":0.35}
+client look_at {"pos":[1031.5,201.6,1041.5]}
+tick 135
+client assert_sound {"id":"minecraft:entity.witch.throw","since_tick":0}
+cmd execute if data entity TestClient active_effects[{id:"minecraft:blindness"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient active_effects[{id:"minecraft:conduit_power"}]
+expect ^Test passed$
+cmd execute unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}] if data entity TestClient {Health:20.0f}
+expect ^Test passed$
+client screenshot {"name":"cornered-deep-one-blindness"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}]
+expect ^Test passed(?:\. Count: 1)?$
+client assert_no_render_errors
+stop

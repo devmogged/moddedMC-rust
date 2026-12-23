@@ -10921,6 +10921,12 @@ pub struct MobAiV1 {
     pub random_ground_away: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, *mut Vec3) -> bool,
     /// Already-loaded closed wooden door selected by this actor's existing ground route.
     pub active_wooden_door: unsafe extern "C" fn(EntityRef, *mut Pos) -> bool,
+    /// Native directional sampler for a loaded destination, using the given
+    /// horizontal half-angle in radians and this mob's own path preferences.
+    pub random_ground_toward:
+        unsafe extern "C" fn(EntityRef, i32, i32, Vec3, f64, *mut Vec3) -> bool,
+    /// Native visual occlusion between the exact borrowed eyes, including players.
+    pub eye_visibility: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 #[repr(u8)]

@@ -20,6 +20,7 @@ static KEY: OnceLock<Key> = OnceLock::new();
 const TRADE: &str = "alexscaves:deep_one_trade";
 const NEUTRAL: &str = "alexscaves:deep_one_neutral";
 const HELPFUL: &str = "alexscaves:deep_one_helpful";
+pub(crate) const STALKED: &str = "alexscaves:stalked_by_deep_one";
 const OFFERING: &str = "alexscaves:alexscaves/pearl_on_abyssal_altar";
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
@@ -48,7 +49,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .register(registry, "deep_one_reputation")?;
     KEY.set(key).map_err(|_| RegistrationError::DuplicateId)?;
     let mobs = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for trigger in [TRADE, NEUTRAL, HELPFUL] {
+    for trigger in [TRADE, NEUTRAL, HELPFUL, STALKED] {
         mobs.register_criterion_trigger(registry, trigger)?;
     }
     let api = entities::require().map_err(|_| RegistrationError::InvalidDefinition)?;

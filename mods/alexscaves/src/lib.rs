@@ -172,6 +172,9 @@ use moddedmc_api::{
 const WATER: &str = "minecraft:water";
 
 fn projectile_impact(event: moddedmc_api::mobs::ProjectileImpact<'_>) -> bool {
+    if deep_one_social::corner::ink_impact(&event) {
+        return true;
+    }
     tesla_bulb::projectile_hit(&event);
     frostmint::projectile_hit(&event);
     nuclear_bomb::projectile_hit(&event);
