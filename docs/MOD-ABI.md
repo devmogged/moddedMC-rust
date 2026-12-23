@@ -6569,6 +6569,10 @@ Call `Structures::require_terrain()` during startup. In a placement callback,
 `sample` and `ocean_floor` read available generated terrain in the piece's
 horizontal footprint, including neighboring columns. Missing terrain is
 distinct from air. Height queries use `i32::MIN` when unavailable or unresolved.
+An optional size-checked suffix (`Structures::require_terrain_solid()`) gives
+`Piece::block_solid` the native material solidity check over the same footprint.
+It returns `None` for unavailable terrain and is not a full-collision-cube or
+placement-admission check. Existing structure mods keep their original prefix.
 
 Before writing, use `floor` to reuse the resolved minimum Y, or `align_floor`
 to set it once. The piece keeps its height and must fit the dimension. Subsequent

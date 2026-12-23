@@ -167,8 +167,9 @@ fn road_surface(
     }
     // isSolid is the original material check under the cursor, not the
     // full-collision-cube or player-facing placement predicate.
-    while pos.y > lower && piece.block_solid(pos.offset(0, -1, 0))? {
-        pos.y -= 1;
+    // Released BlockPos.above() is a one-step material test, not a floor scan.
+    if piece.block_solid(pos.offset(0, 1, 0))? {
+        pos.y += 1;
     }
     let surface = piece.terrain(pos)?;
     let in_tag =
@@ -177,7 +178,7 @@ fn road_surface(
         return Some((pos, true));
     }
     if surface.replaceable {
-        return Some((pos.offset(0, 1, 0), true));
+        return Some((pos.offset(0, -1, 0), true));
     }
     Some((pos, false))
 }

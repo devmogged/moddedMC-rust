@@ -1,9 +1,47 @@
-# Locate the released Gingerbread Town in a natural, unmodified Candy Cavity.
-# The test does not place any road, house, marker, loot or resident itself.
+# Seed 12345, eleven local Alex's Caves 2.0.2 Town templates.
+# Only natural structures and their own deferred loot; no build or reward commands.
 mods target/mods/alexscaves.mmc
 start
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
+await-cmd 12 ^Test passed$ && execute unless loaded -2496 -30 -1648 unless loaded -2501 -15 -1653
 cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:gingerbread_town
-await 25 alexscaves:gingerbread_town is at \[-?[0-9]+, ~, -?[0-9]+\]
+await 25 alexscaves:gingerbread_town is at \[-2496, ~, -1648\]
+await-cmd 12 ^Test passed$ && execute unless loaded -2496 -30 -1648
+cmd forceload add -2512 -1670 -2481 -1633
+await-cmd 90 ^Test passed$ && execute if loaded -2501 -15 -1653 if loaded -2496 -15 -1666 if loaded -2491 -15 -1643
+await-cmd 15 ^Test passed$ && execute if biome -2496 -30 -1648 alexscaves:candy_cavity if block -2496 -16 -1662 alexscaves:gingerbread_bricks if block -2496 -15 -1666 alexscaves:gingerbread_bricks if block -2501 -16 -1653 alexscaves:wafer_cookie_block
+await-cmd 15 ^Test passed$ && execute if block -2501 -15 -1653 alexscaves:gingerbarrel[facing=south] if block -2501 -14 -1653 minecraft:air if data block -2501 -15 -1653 {LootTable:"alexscaves:chests/gingerbread_town"} if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"} unless data block -2501 -15 -1653 Items[0]
+botstart explorer
+await 25 \[bot\] joined as explorer
+bot physics manual
+cmd gamemode survival explorer
+cmd tp explorer -2500.5 -15 -1651.5 180 25
+await 20 \[bot\] teleported to
+bot hotbar 8
+bot use -2501 -15 -1653 south
+await-cmd 15 ^Test passed$ && execute if data block -2501 -15 -1653 Items[{Slot:1b,id:"alexscaves:sweetberry_ice_cream_scoop",count:1}] unless data block -2501 -15 -1653 LootTable if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"}
+bot inventory-click 1 shift-left
+await-cmd 15 ^Test passed$ && execute if data entity explorer Inventory[{id:"alexscaves:sweetberry_ice_cream_scoop",count:1}] unless data block -2501 -15 -1653 Items[0] unless data block -2501 -15 -1653 LootTable if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"}
+bot inventory-close
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add -2512 -1670 -2481 -1633
+await-cmd 90 ^Test passed$ && execute if loaded -2501 -15 -1653 if loaded -2496 -15 -1666
+await-cmd 15 ^Test passed$ && execute if biome -2496 -30 -1648 alexscaves:candy_cavity if block -2496 -16 -1662 alexscaves:gingerbread_bricks if block -2496 -15 -1666 alexscaves:gingerbread_bricks if block -2501 -16 -1653 alexscaves:wafer_cookie_block
+botstart explorer
+await 25 \[bot\] joined as explorer
+await-cmd 15 ^Test passed$ && execute if data entity explorer Inventory[{id:"alexscaves:sweetberry_ice_cream_scoop",count:1}] unless data block -2501 -15 -1653 Items[0] unless data block -2501 -15 -1653 LootTable if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"}
+bot physics manual
+cmd tp explorer -2500.5 -15 -1651.5 180 25
+await 20 \[bot\] teleported to
+bot use -2501 -15 -1653 south
+await-cmd 15 ^Test passed$ && execute if data entity explorer Inventory[{id:"alexscaves:sweetberry_ice_cream_scoop",count:1}] unless data block -2501 -15 -1653 Items[0] unless data block -2501 -15 -1653 LootTable if data block -2491 -15 -1643 {LootTable:"alexscaves:chests/gingerbread_town"}
+bot inventory-close
+reject-log (?i)panicked|failed to register|unknown loot table|\[bot\] error
+bot quit
 stop
