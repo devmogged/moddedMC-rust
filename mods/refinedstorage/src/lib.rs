@@ -1541,7 +1541,7 @@ fn show_view_scoped(
     } else {
         definition.role
     };
-    let wired_grid = (role == Role::Grid
+    let wired_grid = (matches!(role, Role::Grid | Role::CraftingGrid)
         && opened == Opened::AtBlock
         && matches!(
             raw_graph(api, world, site),
@@ -2460,11 +2460,10 @@ fn show_view_scoped(
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let preferences = grid_preferences::get(world, player);
-            let scope = if role == Role::Grid && opened == Opened::AtBlock {
-                wired_grid.map_or(
-                    grid_search::StockScope::Source,
-                    grid_search::StockScope::Receiver,
-                )
+            let scope = if let Some(link) = wired_grid {
+                grid_search::StockScope::Receiver(link)
+            } else if role == Role::Grid && opened == Opened::AtBlock {
+                grid_search::StockScope::Source
             } else {
                 grid_search::StockScope::Local
             };
@@ -3261,7 +3260,7 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
             match graph(api, ctx.world, ctx.position) {
                 Ok(_) => {}
                 Err(network::Error::MissingController)
-                    if role == Role::Grid
+                    if matches!(role, Role::Grid | Role::CraftingGrid)
                         && bridge::with_wired_grid(
                             api,
                             ctx.world,
@@ -4910,9 +4909,7 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                 )
             {
                 let changed = match ctx.tag {
-                    CLEAR_PATTERN => {
-                        grid_transfer::clear(api, ctx.world, session.site, &ctx.player)
-                    }
+                    CLEAR_PATTERN => grid_transfer::clear(api, ctx.world, &session, &ctx.player),
                     CLEAR_TO_INVENTORY => {
                         matrix_menu::clear_to_inventory(api, ctx.world, session.site, &ctx.player)
                     }
@@ -7014,7 +7011,9 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                         networks.push(net);
                         true
                     }
-                    Err(network::Error::MissingController) if definition.role == Role::Grid => {
+                    Err(network::Error::MissingController)
+                        if matches!(definition.role, Role::Grid | Role::CraftingGrid) =>
+                    {
                         bridge::with_wired_grid(api, world, site, None, |_, _, _| Some(()))
                             .is_some()
                     }

@@ -3,7 +3,7 @@ use crate::{
     CRAFT_STACK, Network, OPERATIONS, Player, RUNTIME, Role, Runtime, SESSIONS, Session, Stack,
     ViewMode,
     craft::Pattern,
-    graph, grid_search,
+    grid_search,
     item_exchange::Route,
     manager, matching_recipes, matrix, matrix_menu, pattern_layout, patterns,
     player_storage::HeldDebit,
@@ -12,10 +12,11 @@ use crate::{
     settings::{Compound, Settings},
     show_view, special, storage_policy, stored,
     transfer::{self, Provider},
+    with_grid_network,
 };
 use moddedmc_api::{
     Pos,
-    containers::CatalogueView,
+    containers::{self, CatalogueView, LinkedItemEnd},
     content::{EntitySnapshot, World},
     inventory_menu::Action,
     managed_recipe_transfer::Recipe,
@@ -36,52 +37,61 @@ pub(super) fn submit(world: World<'_>, player: &Player<'_>, id: u64, recipe: Rec
     let Some(before) = grid_search::current(api, world, player, &session) else {
         return;
     };
-    let Ok(net) = graph(api, world, session.site) else {
-        return;
-    };
-    let view = Transfer {
+    with_grid_network(
         api,
         world,
-        player,
-        net: &net,
-        site: session.site,
-    };
-    match session.role {
-        Role::CraftingGrid => {
-            if session.matrix.as_ref().is_none_or(|saved| {
-                !matrix::decode(&before.nbt).is_some_and(|(current, _)| current.same(saved))
-            }) {
-                return;
-            }
-            view.fill(before, recipe);
-            // Refresh even on partial progress. Every committed cell is real.
-            matrix_menu::refresh(api, world, &session.dimension, session.site, true);
-            return;
-        }
-        Role::PatternGrid => {
-            if view.ghost(&before, recipe).is_none() {
-                return;
-            }
-        }
-        _ => return,
-    }
-    // Pattern type, available actions and result controls can all change.
-    show_view(
-        player,
-        world,
         session.site,
-        session.page,
-        session.opened,
-        ViewMode::GridSearch(&grid.query),
+        session.wired_grid,
+        |source, net| {
+            let view = Transfer {
+                api,
+                world,
+                source,
+                player,
+                net,
+                site: session.site,
+                wired: session.wired_grid,
+            };
+            if !view.allowed(Permission::Open) {
+                return None;
+            }
+            match session.role {
+                Role::CraftingGrid => {
+                    if session.matrix.as_ref().is_none_or(|saved| {
+                        !matrix::decode(&before.nbt).is_some_and(|(current, _)| current.same(saved))
+                    }) {
+                        return None;
+                    }
+                    view.fill(before, recipe);
+                    // Refresh even on partial progress. Every committed cell is real.
+                    matrix_menu::refresh(api, world, &session.dimension, session.site, true);
+                    return Some(());
+                }
+                Role::PatternGrid => view.ghost(&before, recipe)?,
+                _ => return None,
+            }
+            // Pattern type, available actions and result controls can all change.
+            show_view(
+                player,
+                world,
+                session.site,
+                session.page,
+                session.opened,
+                ViewMode::GridSearch(&grid.query),
+            );
+            Some(())
+        },
     );
 }
 
-struct Transfer<'a, 'w> {
+struct Transfer<'a, 'local, 'source> {
     api: Runtime,
-    world: World<'w>,
+    world: World<'local>,
+    source: World<'source>,
     player: &'a Player<'a>,
     net: &'a Network,
     site: Pos,
+    wired: Option<crate::bridge::WiredGrid>,
 }
 
 // ResourceSorters takes one snapshot after clearing. The same order applies
@@ -103,7 +113,7 @@ fn add(counts: &mut Counts<'_>, item: &Stack, count: u64) {
     }
 }
 
-impl Transfer<'_, '_> {
+impl Transfer<'_, '_, '_> {
     fn rank<'a>(&self, recipe: &mut Recipe<'a>, ghost: bool) -> Option<Counts<'a>> {
         let mut counts: Counts<'a> = recipe
             .cells
@@ -111,10 +121,27 @@ impl Transfer<'_, '_> {
             .flatten()
             .map(|&name| (name, Available::default()))
             .collect();
-        stored(self.api, self.world, self.net, |item, amount| {
-            add(&mut counts, item, amount);
-            true
-        })?;
+        if let Some(wired) = self.wired {
+            for target in self
+                .targets(false)?
+                .iter()
+                .filter(|target| !target.is_interface())
+            {
+                for record in target.records(self.source)? {
+                    add(&mut counts, &record.sample, record.count);
+                }
+            }
+            for remote in wired.receiver_targets(self.api)? {
+                for record in remote.target.records(self.world)? {
+                    add(&mut counts, &record.sample, record.count);
+                }
+            }
+        } else {
+            stored(self.api, self.source, self.net, |item, amount| {
+                add(&mut counts, item, amount);
+                true
+            })?;
+        }
         for value in counts.values_mut() {
             value.stored = value.total;
         }
@@ -198,15 +225,32 @@ impl Transfer<'_, '_> {
     }
 
     fn allowed(&self, permission: Permission) -> bool {
-        security_manager::allowed(self.api, self.world, self.site, self.player, permission)
+        let site = self.wired.map_or(self.site, |_| self.net.controller);
+        security_manager::allowed(self.api, self.source, site, self.player, Permission::Open)
+            && security_manager::allowed(self.api, self.source, site, self.player, permission)
+    }
+
+    fn targets(&self, insert: bool) -> Option<Vec<storage_policy::Target>> {
+        storage_policy::targets(self.api, self.source, self.net, insert)
+    }
+
+    fn external(&self) -> Vec<(transfer::Endpoint, transfer::External)> {
+        // The linked matrix currently pays only owned digital cells.
+        // Do not invoke a remote legacy slot handler to fill or clear it.
+        if self.wired.is_some() {
+            Vec::new()
+        } else {
+            transfer::external_connections(self.world, self.net)
+        }
     }
 
     fn fill(&self, before: EntitySnapshot, mut recipe: Recipe<'_>) -> Option<()> {
         let mut grid = Grid::new(before)?;
-        let targets = storage_policy::targets(self.api, self.world, self.net, false)?;
-        let external = transfer::external_connections(self.world, self.net);
+        let targets = self.targets(false)?;
+        let external = self.external();
         if !grid.matrix.is_empty() {
-            self.clear(&mut grid, &transfer::providers(&external, &targets, true))?;
+            let returns = self.targets(true)?;
+            self.clear(&mut grid, &transfer::providers(&external, &returns, true))?;
             if !grid.matrix.is_empty() {
                 return None;
             }
@@ -275,6 +319,9 @@ impl Transfer<'_, '_> {
         item: &Stack,
         insert: bool,
     ) -> Option<bool> {
+        if self.wired.is_some() {
+            return self.linked_exchange(grid, index, item, insert);
+        }
         let route = Route {
             api: self.api,
             world: self.world,
@@ -308,14 +355,7 @@ impl Transfer<'_, '_> {
                 // The host takes nonblocking checkpoints. A busy checkpoint
                 // just after payout can leave a refill unpaid. Retry once
                 // with both original preimages, never a replacement source.
-                let live = self.world.entity_snapshot(self.site)?;
-                if live.state != grid.before.state
-                    || live.incarnation != grid.before.incarnation
-                    || fastnbt::from_bytes::<Compound>(&live.nbt).ok()?
-                        != fastnbt::from_bytes::<Compound>(&grid.before.nbt).ok()?
-                {
-                    return None;
-                }
+                same_image(self.world, self.site, &grid.before).then_some(())?;
                 settle().then_some(())?;
             }
             grid.before.nbt = replacement;
@@ -324,6 +364,149 @@ impl Transfer<'_, '_> {
         })?;
         Some(changed)
     }
+
+    fn linked_exchange(
+        &self,
+        grid: &mut Grid,
+        index: usize,
+        item: &Stack,
+        insert: bool,
+    ) -> Option<bool> {
+        let transfer = containers::require_linked_item_transfer().ok()?;
+        let wired = self.wired?;
+        // Re-resolve this exact paid route and snapshot the provider order
+        // before each matrix edit; the previous craft may have changed it.
+        crate::bridge::with_wired_grid(
+            self.api,
+            self.world,
+            self.site,
+            Some(wired),
+            |source, net, link| {
+                let permission = if insert {
+                    Permission::Insert
+                } else {
+                    Permission::Extract
+                };
+                if ![Permission::Open, permission].into_iter().all(|rule| {
+                    security_manager::allowed(self.api, source, net.controller, self.player, rule)
+                }) {
+                    return None;
+                }
+                let main = storage_policy::targets(self.api, source, net, insert)?;
+                let adjacent = link.receiver_targets(self.api)?;
+                let mut providers = main
+                    .iter()
+                    .map(|target| (source, target, true))
+                    .chain(
+                        adjacent
+                            .iter()
+                            .map(|remote| (self.world, &remote.target, false)),
+                    )
+                    .filter(|(_, target, _)| !target.is_interface())
+                    .collect::<Vec<_>>();
+                providers.sort_by_key(|(_, target, _)| Provider::Digital(target).order(insert));
+                let mut remaining = item.count;
+                for (owner, target, remote) in providers {
+                    let Some((before, after, paid)) = target.prepare_move_as(
+                        owner,
+                        item,
+                        remaining,
+                        insert,
+                        Some(self.player.name()),
+                    ) else {
+                        continue;
+                    };
+                    if paid.accepted > remaining || paid.accepted != paid.stored {
+                        // A refused or voiding target cannot remove a held item.
+                        continue;
+                    }
+                    let left = remaining - paid.accepted;
+                    let mut matrix = grid.matrix.clone();
+                    matrix.items[index] = if insert {
+                        if left == 0 {
+                            None
+                        } else {
+                            Some(Stack::parse(&item.with_count(left)?)?)
+                        }
+                    } else {
+                        Some(Stack::parse(&item.with_count(paid.accepted)?)?)
+                    };
+                    let replacement = matrix::with_pattern(&grid.before, &matrix, &grid.pattern)?;
+                    let moved = item.with_count(paid.accepted)?;
+                    let settle = || {
+                        let local = Participant {
+                            position: self.site,
+                            expected: &grid.before,
+                            replacement: &replacement,
+                        };
+                        let disk = Participant {
+                            position: target.site,
+                            expected: &before,
+                            replacement: &after,
+                        };
+                        if !remote {
+                            self.api
+                                .multi_entity_cas
+                                .compare(self.world, &[local, disk])
+                        } else if insert {
+                            transfer.compare(
+                                self.world,
+                                LinkedItemEnd::Content(local),
+                                owner,
+                                LinkedItemEnd::Content(disk),
+                                &moved,
+                            )
+                        } else {
+                            transfer.compare(
+                                owner,
+                                LinkedItemEnd::Content(disk),
+                                self.world,
+                                LinkedItemEnd::Content(local),
+                                &moved,
+                            )
+                        }
+                    };
+                    if !settle() {
+                        // A recently paid result can momentarily contend for
+                        // either entity fence. Retry only these same live
+                        // images and only while the original link still works.
+                        if !same_image(self.world, self.site, &grid.before)
+                            || !same_image(owner, target.site, &before)
+                            || crate::bridge::with_wired_grid(
+                                self.api,
+                                self.world,
+                                self.site,
+                                Some(wired),
+                                |_, _, _| Some(()),
+                            )
+                            .is_none()
+                            || !settle()
+                        {
+                            return None;
+                        }
+                    }
+                    grid.before.nbt = replacement;
+                    grid.matrix = matrix;
+                    remaining = left;
+                    if remaining == 0 || !insert {
+                        break;
+                    }
+                }
+                Some(remaining != item.count)
+            },
+        )
+    }
+}
+
+fn same_image(world: World<'_>, site: Pos, before: &EntitySnapshot) -> bool {
+    world.entity_snapshot(site).is_some_and(|live| {
+        live.state == before.state
+            && live.incarnation == before.incarnation
+            && fastnbt::from_bytes::<Compound>(&live.nbt)
+                .ok()
+                .zip(fastnbt::from_bytes::<Compound>(&before.nbt).ok())
+                .is_some_and(|(actual, wanted)| actual == wanted)
+    })
 }
 
 struct Grid {
@@ -352,12 +535,39 @@ pub(super) fn craft(
     session: &Session,
     before: EntitySnapshot,
 ) -> bool {
-    let world = ctx.world;
-    let site = session.site;
-    let (Some(mut grid), Some(cursor), Ok(net)) = (
+    with_grid_network(
+        api,
+        ctx.world,
+        session.site,
+        session.wired_grid,
+        |source, net| {
+            let view = Transfer {
+                api,
+                world: ctx.world,
+                source,
+                player: &ctx.player,
+                net,
+                site: session.site,
+                wired: session.wired_grid,
+            };
+            Some(craft_at(view, ctx, session, before))
+        },
+    )
+    .unwrap_or(false)
+}
+
+fn craft_at(
+    view: Transfer<'_, '_, '_>,
+    ctx: &Action<'_>,
+    session: &Session,
+    before: EntitySnapshot,
+) -> bool {
+    let Transfer {
+        api, world, site, ..
+    } = view;
+    let (Some(mut grid), Some(cursor)) = (
         Grid::new(before),
         api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory),
-        graph(api, world, site),
     ) else {
         return false;
     };
@@ -369,15 +579,11 @@ pub(super) fn craft(
         matrix_menu::queue(&session.dimension, site);
         return false;
     }
-    let view = Transfer {
-        api,
-        world,
-        player: &ctx.player,
-        net: &net,
-        site,
-    };
-    let targets = storage_policy::targets(api, world, &net, false).unwrap_or_default();
-    let external = transfer::external_connections(world, &net);
+    if !view.allowed(Permission::Open) {
+        return false;
+    }
+    let targets = view.targets(false).unwrap_or_default();
+    let external = view.external();
     let sources = if view.allowed(Permission::Extract) {
         transfer::providers(&external, &targets, false)
     } else {
@@ -460,25 +666,29 @@ pub(super) fn craft(
 }
 
 /// CraftingGridBlockEntity.clearMatrix(false) leaves refused items in the matrix.
-pub(super) fn clear(api: Runtime, world: World<'_>, site: Pos, player: &Player<'_>) -> bool {
-    let (Ok(net), Some(before)) = (graph(api, world, site), world.entity_snapshot(site)) else {
-        return false;
-    };
-    let Some(mut grid) = Grid::new(before) else {
-        return false;
-    };
-    let Some(targets) = storage_policy::targets(api, world, &net, true) else {
-        return false;
-    };
-    let external = transfer::external_connections(world, &net);
-    let view = Transfer {
-        api,
-        world,
-        site,
-        player,
-        net: &net,
-    };
-    let previous = grid.matrix.clone();
-    view.clear(&mut grid, &transfer::providers(&external, &targets, true));
-    !previous.same(&grid.matrix)
+pub(super) fn clear(
+    api: Runtime,
+    world: World<'_>,
+    session: &Session,
+    player: &Player<'_>,
+) -> bool {
+    let site = session.site;
+    with_grid_network(api, world, site, session.wired_grid, |source, net| {
+        let view = Transfer {
+            api,
+            world,
+            source,
+            site,
+            player,
+            net,
+            wired: session.wired_grid,
+        };
+        let mut grid = Grid::new(world.entity_snapshot(site)?)?;
+        let targets = view.targets(true)?;
+        let external = view.external();
+        let previous = grid.matrix.clone();
+        view.clear(&mut grid, &transfer::providers(&external, &targets, true));
+        Some(!previous.same(&grid.matrix))
+    })
+    .unwrap_or(false)
 }
