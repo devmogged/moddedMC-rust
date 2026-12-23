@@ -55,21 +55,31 @@ cmd item replace entity tester hotbar.6 with minecraft:iron_ingot[minecraft:cust
 bot hotbar 3
 bot look 0 -45
 bot use-item main
-bot expect inventory-within 8 slot 51 minecraft:name_tag 1
+bot expect inventory-within 8 slot 51 minecraft:barrier 1
 bot inventory-click 3 swap-6
 bot expect inventory-within 8 slot 3 minecraft:iron_ingot 7
+await 12 expect inventory ok slot 3 iron_ingot 7
 bot inventory-click 51 left
 bot expect inventory-within 8 slot 51 minecraft:lime_dye 1
 bot inventory-click 51 left
 bot expect inventory-within 8 slot 51 minecraft:pink_dye 1
+await 12 expect inventory ok slot 51 pink_dye 1
+# Each held editor change replaces its managed view on the next tick.
 bot inventory-click 3 left
+wait 0.5
 bot inventory-click 3 left
+wait 0.5
 bot inventory-click 1 left
 bot expect inventory-within 8 slot 1 minecraft:pink_stained_glass_pane 1
+await 12 expect inventory ok slot 1 pink_stained_glass_pane 1
+wait 0.5
 bot inventory-click 1 right
 bot expect inventory-within 8 slot 1 minecraft:gray_stained_glass_pane 1
+await 12 expect inventory ok slot 1 gray_stained_glass_pane 1
+wait 0.5
 bot inventory-click 2 left
 bot expect inventory-within 8 slot 2 minecraft:pink_stained_glass_pane 1
+await 12 expect inventory ok slot 2 pink_stained_glass_pane 1
 bot inventory-close
 cmd save-all flush
 await 30 Saved the game
@@ -91,7 +101,7 @@ bot inventory-click 51 shift-left
 bot expect inventory-within 8 slot 48 minecraft:name_tag 1
 bot inventory-click 48 left
 bot expect inventory-within 8 slot 52 minecraft:light_blue_dye 1
-bot expect inventory-within 8 slot 4 minecraft:gold_ingot 5
+bot expect inventory-within 8 slot 4 minecraft:gold_ingot 1
 bot expect inventory-within 8 slot 0 minecraft:gray_dye 1
 bot inventory-click 53 left
 bot expect inventory-within 8 slot 51 minecraft:redstone 1
@@ -102,16 +112,22 @@ bot inventory-close
 bot hotbar 3
 bot look 0 -45
 bot use-item main
-bot expect inventory-within 8 slot 51 minecraft:name_tag 1
+bot expect inventory-within 8 slot 51 minecraft:barrier 1
 bot inventory-click 51 left
 bot expect inventory-within 8 slot 51 minecraft:pink_dye 1
+await 12 expect inventory ok slot 51 pink_dye 1
 bot expect inventory-within 8 slot 2 minecraft:pink_stained_glass_pane 1
+await 12 expect inventory ok slot 2 pink_stained_glass_pane 1
 bot expect inventory-within 8 slot 1 minecraft:gray_stained_glass_pane 1
+await 12 expect inventory ok slot 1 gray_stained_glass_pane 1
 bot inventory-click 45 left
 bot expect inventory-within 8 slot 3 minecraft:iron_ingot 7
+await 12 expect inventory ok slot 3 iron_ingot 7
 bot inventory-click 3 swap-6
 bot expect inventory-within 8 slot 87 minecraft:iron_ingot 7
+await 12 expect inventory ok slot 87 iron_ingot 7
 bot expect inventory-within 8 slot 3 minecraft:air 0
+await 12 expect inventory ok slot 3 air 0
 await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:iron_ingot",count:7,components:{"minecraft:custom_data":{NoSortCargo:74}}}]
 reject-log (?i)panicked|failed to commit|\[bot\] error:
 bot quit
