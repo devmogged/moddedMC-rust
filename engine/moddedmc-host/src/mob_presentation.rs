@@ -18,15 +18,21 @@ const MAX_PARTS: usize = abi::MAX_MOB_PART_TRANSFORMS;
 const MAX_PACKET: usize = 32768;
 
 /// Stable registry identity travels once per pairing, independently of pose leases.
-pub fn send_identity(client: &JavaClient, mob: &dyn EntityBase) {
+pub fn send_identity(client: &JavaClient, base: &dyn EntityBase) {
     const HEADER: usize = 1 + size_of::<i32>() + 16;
-    if client.extension_flags & crate::companion::MOB_IDENTITY == 0 || mob.get_mob().is_none() {
+    if client.extension_flags & crate::companion::MOB_IDENTITY == 0 {
         return;
     }
-    let Some(kind) = crate::mobs::registered_kind(mob) else {
+    let kind = if base.get_mob().is_some() {
+        crate::mobs::registered_kind(base)
+    } else {
+        base.named_entity_type()
+            .filter(|kind| crate::player_actions::needs_mount_identity(kind))
+    };
+    let Some(kind) = kind else {
         return;
     };
-    let entity = mob.get_entity();
+    let entity = base.get_entity();
     if kind.len() > MAX_PACKET - HEADER {
         return;
     }
