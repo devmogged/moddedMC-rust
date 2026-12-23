@@ -6855,6 +6855,19 @@ const _: () = {
     assert!(std::mem::size_of::<ContentInventoryTransferV2>() == 6 * word);
 };
 
+pub const CAMPFIRE_INPUTS: &str = "moddedmc:campfire_inputs";
+
+/// One native cooking ingredient and its owned paying machine.
+#[repr(C)]
+pub struct CampfireInputsV1 {
+    pub size: usize,
+    pub matches: unsafe extern "C" fn(u32) -> bool,
+    /// Pure quote against the currently loaded Campfire and live recipe set.
+    pub accepts: unsafe extern "C" fn(WorldRef, Pos, u32, Str) -> bool,
+    /// Fill one real free slot and settle the same owned paying cell.
+    pub insert: unsafe extern "C" fn(WorldRef, Pos, u32, Str, *const ContentEntityEdit) -> bool,
+}
+
 pub const JUKEBOX_RECORDS: &str = "moddedmc:jukebox_records";
 
 /// A typed native record slot and one participating owned content cell.

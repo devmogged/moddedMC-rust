@@ -147,7 +147,8 @@ impl CellImage {
                         BlockPos::new(pos[0], pos[1], pos[2]),
                         entity,
                     )
-                    || campfire && CampfireBlockEntity::valid_waterlogging_image(
+                    || (campfire || CampfireBlockEntity::is_campfire(self.state))
+                        && CampfireBlockEntity::valid_waterlogging_image(
                         self.state,
                         BlockPos::new(pos[0], pos[1], pos[2]),
                         entity,
@@ -1710,6 +1711,44 @@ pub fn settle_jukebox_record(
     replacement: &ItemStack,
     participant: ContentEntitySettlement,
 ) -> bool {
+    settle_native_cell_entity(world, position, participant, |checkpoint, ticks| {
+        checkpoint.prepare_jukebox_record(ticks, state, expected, replacement)
+    })
+}
+
+pub fn settle_campfire_input(
+    world: &World,
+    position: BlockPos,
+    state: BlockStateId,
+    ingredient: &ItemStack,
+    participant: ContentEntitySettlement,
+) -> bool {
+    let applied = settle_native_cell_entity(world, position, participant, |checkpoint, ticks| {
+        checkpoint.prepare_campfire_input(ticks, state, ingredient)
+    });
+    if applied
+        && let Some(world) = crate::content::shared(world)
+        && world.get_block_state_id_if_loaded(&position) == Some(state)
+        && let Some(entity) = world.get_block_entity(&position)
+    {
+        world.emit_game_event(
+            pumpkin_data::game_event::GameEvent::BlockChange.name(),
+            position.to_centered_f64(),
+        );
+        world.update_block_entity(&entity);
+    }
+    applied
+}
+
+fn settle_native_cell_entity(
+    world: &World,
+    position: BlockPos,
+    participant: ContentEntitySettlement,
+    plan: impl FnOnce(
+        &mut BlockCellCheckpoint<'_>,
+        &BlockEntityTickCheckpoint<'_>,
+    ) -> Option<(BlockCellSnapshot, BlockCellSnapshot)>,
+) -> bool {
     use super::Transfer;
     use crate::saved_data::{self, TransferOutcome};
 
@@ -1728,9 +1767,7 @@ pub fn settle_jukebox_record(
             let [checkpoint] = checkpoints else {
                 return false;
             };
-            let Some((before, after)) =
-                checkpoint.prepare_jukebox_record(&ticks, state, expected, replacement)
-            else {
+            let Some((before, after)) = plan(checkpoint, &ticks) else {
                 return false;
             };
             let Some((mut storage, Some(record))) = LiveCellStorage::prepare(
@@ -1755,7 +1792,7 @@ pub fn settle_jukebox_record(
                 TransferOutcome::Applied => true,
                 TransferOutcome::Rejected(_) => false,
                 TransferOutcome::CommittedPending(_) => {
-                    saved_data::fail_stop("native jukebox record transfer requires recovery")
+                    saved_data::fail_stop("native block-entity transfer requires recovery")
                 }
             }
         },
