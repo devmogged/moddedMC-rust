@@ -1,7 +1,92 @@
 //! CuriosCompat prepends its inventory handler to PlayerInventoryProvider.
 //! Worn slots belong to Curios and never appear in the 41 physical player slots.
 use super::*;
-use moddedmc_api::services::curios::{self, storage};
+use moddedmc_api::{
+    block_output,
+    services::curios::{self, storage},
+};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct ReturnSlot {
+    player: [u8; 16],
+    slot: String,
+    index: u32,
+}
+
+impl ReturnSlot {
+    pub(super) fn read(
+        world: World<'_>,
+        actor: Entity<'_>,
+        slot: &str,
+        index: u32,
+    ) -> Option<(Self, Vec<u8>)> {
+        storage::lookup_cells()?;
+        let player = Owner::capture(actor)?.uuid;
+        let paid = bags(world, &player)
+            .into_iter()
+            .find(|look| look.slot == slot && look.index == index)?;
+        let origin = Self {
+            player,
+            slot: paid.slot,
+            index,
+        };
+        Some((origin, paid.raw))
+    }
+
+    pub(super) fn for_bag(
+        world: World<'_>,
+        actor: Entity<'_>,
+        id: u64,
+        tier: u8,
+    ) -> Option<Location> {
+        storage::lookup_cells()?;
+        carried(world, actor).into_iter().find_map(|bag| {
+            (single_bag(&bag.raw) == Some((id, tier)))
+                .then_some(Location::Accessory(bag.slot, bag.index))
+        })
+    }
+
+    pub(super) fn uses(&self, actor: Entity<'_>) -> bool {
+        Owner::capture(actor).is_some_and(|owner| owner.uuid == self.player)
+    }
+
+    pub(super) fn exchange(
+        &self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        stack: (bool, &[u8]),
+        archive: block_output::ArchiveEdit<'_>,
+        cells: &[block_output::CellEdit<'_>],
+        collision: u8,
+    ) -> bool {
+        let (consuming, bytes) = stack;
+        let (Some(service), Some(before)) = (storage::lookup_cells(), archive.expected) else {
+            return false;
+        };
+        if !self.uses(actor) || consuming != (collision != 0) {
+            return false;
+        }
+        let (expected, replacement) = if consuming {
+            (bytes, &[][..])
+        } else {
+            (&[][..], bytes)
+        };
+        service.exchange_cells(
+            world,
+            actor,
+            storage::Exchange {
+                player: &self.player,
+                slot: &self.slot,
+                index: self.index,
+                expected,
+                replacement,
+                archive: (archive.key, before, archive.replacement),
+            },
+            cells,
+            collision,
+        )
+    }
+}
 
 pub(super) struct Worn {
     pub slot: String,

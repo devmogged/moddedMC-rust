@@ -139,6 +139,7 @@ Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
 | --- | --- | --- |
+| `moddedmc:accessory_cell_settlement` | v1 | `compare` |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1-and-v2) | v1, v2 | `slots`, `stack`, `accepts` |
 | [moddedmc:actor_item_return](#actor-item-return-moddedmcactor_item_return-v1) | v1 | `settle`, `retire_to_ground` |
@@ -4286,6 +4287,19 @@ checks and can initialize a default native block entity in the same decision
 as the debit. This path supports the engine's replayable barrel and shulker
 box records. The caller chooses the final state and handles placement effects
 such as sound.
+
+## Accessory cell settlement (moddedmc:accessory_cell_settlement v1)
+
+The optional Curios storage service v2 compares one actual equipped slot and
+lends its exact persisted equipment archive plus the requesting mod's existing
+owned archive. The Host admits at most three exact loaded cells of that
+requesting owner and applies the two edits in the existing cell decision.
+A nonzero mask selects real placement collisions; a zero mask denotes exact
+removal. Build permission, reach, border and native placement checks still
+apply. The API does not copy or debit vanilla inventory stacks and does not
+restore into a different accessory slot when the original is unavailable.
+The Curios storage v1 archive-only service, ordinary player placement and
+existing save replay retain their prior layouts.
 
 ## Inventory menus (`moddedmc:inventory_menu` v1)
 

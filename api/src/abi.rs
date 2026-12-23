@@ -12897,6 +12897,26 @@ const _: () = {
     );
 };
 
+/// Physical camp cells and the two owned saved images of an accessory exchange.
+#[repr(C)]
+pub struct AccessoryCellExchange {
+    pub cells: *const OutputCellEdit,
+    pub cell_count: usize,
+    /// Nonzero for admitted placement, zero for exact existing removal.
+    pub collision_mask: u8,
+    pub worn_archive: OutputArchiveEdit,
+    pub owner_archive: OutputArchiveEdit,
+}
+
+/// Settle real equipped-slot custody together with loaded native camp cells.
+#[repr(C)]
+pub struct AccessoryCellSettlementV1 {
+    pub size: usize,
+    pub compare: unsafe extern "C" fn(WorldRef, EntityRef, *const AccessoryCellExchange) -> bool,
+}
+
+pub const ACCESSORY_CELL_SETTLEMENT: &str = "moddedmc:accessory_cell_settlement";
+
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;

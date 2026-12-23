@@ -473,6 +473,8 @@ struct PlacedCarrier {
     facing: HorizontalFacing,
     waterlogged: bool,
     stack: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pickup_slot: Option<worn::ReturnSlot>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -587,6 +589,23 @@ impl Store {
             replacement[slot].clear();
         }
         Some((id, replacement))
+    }
+
+    fn plan_worn_camp(&mut self, placement: PlacedCarrier, cursor: &[u8]) -> Option<u64> {
+        let (id, tier) = single_bag(&placement.stack)?;
+        if placement.pickup_slot.is_none()
+            || placement.dimension.is_empty()
+            || self.root_lockout(id, tier).is_some()
+            || stack_bag(cursor).is_some_and(|(other, _)| id == other)
+            || self.placed.values().any(|existing| {
+                existing.dimension == placement.dimension && existing.position == placement.position
+            })
+            || !self.bags.get_mut(&id)?.grow(tier)
+        {
+            return None;
+        }
+        self.placed.insert(id, placement);
+        Some(id)
     }
 
     /// Copy ordinary storage and its admitted Inception children, or create

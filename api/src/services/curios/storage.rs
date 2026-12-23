@@ -65,6 +65,118 @@ pub fn lookup() -> Option<&'static Table> {
     // SAFETY: require the complete curios:storage v1 table.
     unsafe { services::require(NAME, VERSION) }.ok()
 }
+/// Optional real-world equipped-slot payment. The provider owns the equipped
+/// slot image and only lends its archive to the native admitted cell decision.
+#[repr(C)]
+pub struct CellTable {
+    pub base: Table,
+    pub cells: unsafe extern "C" fn(
+        abi::WorldRef,
+        abi::EntityRef,
+        *const RawExchange,
+        *const abi::OutputCellEdit,
+        usize,
+        u8,
+    ) -> bool,
+}
+
+pub struct CellTargets<'a> {
+    cells: &'a [abi::OutputCellEdit],
+    collision_mask: u8,
+}
+
+impl CellTargets<'_> {
+    pub const fn placing(&self) -> bool {
+        self.collision_mask != 0
+    }
+
+    /// Commit the actual provider and caller archives together with the cells.
+    pub fn compare(
+        &self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        worn: crate::block_output::ArchiveEdit<'_>,
+        owner: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let Ok(host) = require_native_cells() else {
+            return false;
+        };
+        let edit = abi::AccessoryCellExchange {
+            cells: self.cells.as_ptr(),
+            cell_count: self.cells.len(),
+            collision_mask: self.collision_mask,
+            worn_archive: crate::block_output::raw_archive(worn),
+            owner_archive: crate::block_output::raw_archive(owner),
+        };
+        // SAFETY: the actor, targets and exact archive images are borrowed.
+        unsafe { (host.compare)(world.raw(), actor.raw(), &raw const edit) }
+    }
+}
+
+fn require_native_cells()
+-> Result<&'static abi::AccessoryCellSettlementV1, crate::InterfaceUnavailable> {
+    // SAFETY: this distinct Host interface publishes the complete v1.
+    unsafe { crate::require_interface(abi::ACCESSORY_CELL_SETTLEMENT, 1) }
+}
+
+pub type CommitCells =
+    for<'a> fn(World<'a>, crate::entities::Entity<'a>, Exchange<'a>, CellTargets<'a>) -> bool;
+static CELL_HANDLER: OnceLock<CommitCells> = OnceLock::new();
+
+static CELL_TABLE: CellTable = CellTable {
+    base: Table {
+        size: size_of::<CellTable>(),
+        foreign_clear,
+        exchange,
+    },
+    cells: exchange_cells,
+};
+
+pub fn publish_cells(reg: &mut Registry<'_>, commit: CommitCells) -> Result<(), RegistrationError> {
+    if require_native_cells().is_err() {
+        return Ok(());
+    }
+    let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
+    if !ptr::fn_addr_eq(*CELL_HANDLER.get_or_init(|| commit), commit) {
+        return Err(RegistrationError::InvalidDefinition);
+    }
+    // SAFETY: the table is complete, immutable and registered for the application's lifetime.
+    unsafe { host.publish(reg, NAME, 2, (&raw const CELL_TABLE).cast()) }
+}
+
+pub fn lookup_cells() -> Option<&'static CellTable> {
+    // SAFETY: require the entire version-2 service, never extend a v1 pointer.
+    unsafe { services::require(NAME, 2) }.ok()
+}
+
+impl CellTable {
+    /// Use an exact equipped slot to place or remove its associated loaded cells.
+    pub fn exchange_cells(
+        &self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        edit: Exchange<'_>,
+        cells: &[crate::block_output::CellEdit<'_>],
+        collision_mask: u8,
+    ) -> bool {
+        if !(1..=3).contains(&cells.len()) || u16::from(collision_mask) >> cells.len() != 0 {
+            return false;
+        }
+        let raw = RawExchange::new(&edit);
+        let cells = crate::multi_entity_cas::encode_cells(cells);
+        // SAFETY: the provider borrows these descriptors only through its synchronous call.
+        unsafe {
+            (self.cells)(
+                world.raw(),
+                actor.raw(),
+                &raw const raw,
+                cells.as_ptr(),
+                cells.len(),
+                collision_mask,
+            )
+        }
+    }
+}
 
 impl Table {
     /// Debit the caller's archive only if the whole stack can be equipped.
@@ -137,8 +249,16 @@ impl Table {
 
     /// Commit an exact worn stack replacement and the caller's archive together.
     pub fn exchange(&self, world: World<'_>, edit: Exchange<'_>) -> bool {
+        let raw = RawExchange::new(&edit);
+        // SAFETY: both images and the descriptor remain live until return.
+        unsafe { (self.exchange)(world.raw(), &raw const raw) }
+    }
+}
+
+impl RawExchange {
+    fn new(edit: &Exchange<'_>) -> Self {
         let (key, before, after) = edit.archive;
-        let raw = RawExchange {
+        Self {
             player: *edit.player,
             slot: abi::Str::from(edit.slot),
             index: edit.index,
@@ -151,9 +271,36 @@ impl Table {
                 expected: abi::Str::new(before),
                 replacement: abi::Str::new(after),
             },
-        };
-        // SAFETY: both images and the descriptor remain live until return.
-        unsafe { (self.exchange)(world.raw(), &raw const raw) }
+        }
+    }
+
+    unsafe fn data(&self) -> Option<Exchange<'_>> {
+        let valid = |v: abi::Str, max| v.len <= max && (v.len == 0 || !v.ptr.is_null());
+        if !valid(self.slot, abi::MAX_STACK_BYTES)
+            || !valid(self.stack.expected, abi::MAX_STACK_BYTES)
+            || !valid(self.stack.replacement, abi::MAX_STACK_BYTES)
+            || !valid(self.archive.expected, abi::MAX_SAVED_DATA_BYTES)
+            || !valid(self.archive.replacement, abi::MAX_SAVED_DATA_BYTES)
+            || (self.stack.expected.len == 0 && self.stack.replacement.len == 0)
+            || self.archive_key == 0
+        {
+            return None;
+        }
+        // SAFETY: the lending ABI call supplies the bounded and live bytes checked above.
+        Some(unsafe {
+            Exchange {
+                player: &self.player,
+                slot: std::str::from_utf8(self.slot.bytes()).ok()?,
+                index: self.index,
+                expected: self.stack.expected.bytes(),
+                replacement: self.stack.replacement.bytes(),
+                archive: (
+                    Key(self.archive_key),
+                    self.archive.expected.bytes(),
+                    self.archive.replacement.bytes(),
+                ),
+            }
+        })
     }
 }
 
@@ -186,33 +333,46 @@ unsafe extern "C" fn exchange(world: abi::WorldRef, edit: *const RawExchange) ->
         else {
             return false;
         };
-        let valid = |v: abi::Str, max| v.len <= max && (v.len == 0 || !v.ptr.is_null());
-        if !valid(edit.slot, abi::MAX_STACK_BYTES)
-            || !valid(edit.stack.expected, abi::MAX_STACK_BYTES)
-            || !valid(edit.stack.replacement, abi::MAX_STACK_BYTES)
-            || !valid(edit.archive.expected, abi::MAX_SAVED_DATA_BYTES)
-            || !valid(edit.archive.replacement, abi::MAX_SAVED_DATA_BYTES)
-            || (edit.stack.expected.len == 0 && edit.stack.replacement.len == 0)
-            || edit.archive_key == 0
-        {
+        // SAFETY: the ABI lends each byte view for the synchronous exchange.
+        let Some(exchange) = (unsafe { edit.data() }) else {
             return false;
-        }
-        // SAFETY: all byte views are bounded and borrowed until the handler returns.
-        let exchange = unsafe {
-            Exchange {
-                player: &edit.player,
-                slot: edit.slot.str(),
-                index: edit.index,
-                expected: edit.stack.expected.bytes(),
-                replacement: edit.stack.replacement.bytes(),
-                archive: (
-                    Key(edit.archive_key),
-                    edit.archive.expected.bytes(),
-                    edit.archive.replacement.bytes(),
-                ),
-            }
         };
         commit(world, exchange)
+    })
+}
+
+unsafe extern "C" fn exchange_cells(
+    world: abi::WorldRef,
+    actor: abi::EntityRef,
+    edit: *const RawExchange,
+    cells: *const abi::OutputCellEdit,
+    count: usize,
+    collision_mask: u8,
+) -> bool {
+    crate::guard("equipped cell exchange", false, || {
+        if cells.is_null() || !(1..=3).contains(&count) || u16::from(collision_mask) >> count != 0 {
+            return false;
+        }
+        // SAFETY: the call lends the actor, exchange and bounded cell descriptors.
+        let (Some(world), Some(actor), Some(edit), Some(commit)) = (
+            World::borrowed(world),
+            crate::entities::Entity::borrowed(actor),
+            unsafe { edit.as_ref().and_then(|edit| edit.data()) },
+            CELL_HANDLER.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: the bounded array remains borrowed for this call.
+        let cells = unsafe { std::slice::from_raw_parts(cells, count) };
+        commit(
+            world,
+            actor,
+            edit,
+            CellTargets {
+                cells,
+                collision_mask,
+            },
+        )
     })
 }
 
@@ -220,6 +380,8 @@ const _: () = {
     assert!(std::mem::offset_of!(Table, foreign_clear) == size_of::<usize>());
     assert!(std::mem::offset_of!(Table, exchange) == size_of::<usize>() * 2);
     assert!(size_of::<Table>() == size_of::<usize>() * 3);
+    assert!(std::mem::offset_of!(CellTable, base) == 0);
+    assert!(std::mem::offset_of!(CellTable, cells) == size_of::<Table>());
     assert!(std::mem::offset_of!(RawExchange, slot) == 16);
     assert!(std::mem::offset_of!(RawExchange, index) == 16 + size_of::<abi::Str>());
 };

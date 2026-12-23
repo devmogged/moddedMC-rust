@@ -798,6 +798,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::living_knockback::TABLE).cast()
         }
+        (abi::ACCESSORY_CELL_SETTLEMENT, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::ACCESSORY_CELL_SETTLEMENT)
+                .cast()
+        }
         (abi::INVENTORY_MENU_EXPERIENCE, 1) => {
             ptr::from_ref(&crate::saved_data::MENU_EXPERIENCE).cast()
         }

@@ -699,7 +699,9 @@ fn encode_slots(slots: &[crate::player_transactions::SlotEdit<'_>]) -> Vec<abi::
         .collect()
 }
 
-fn encode_cells(cells: &[crate::block_output::CellEdit<'_>]) -> Vec<abi::OutputCellEdit> {
+pub(crate) fn encode_cells(
+    cells: &[crate::block_output::CellEdit<'_>],
+) -> Vec<abi::OutputCellEdit> {
     cells
         .iter()
         .map(|cell| abi::OutputCellEdit {

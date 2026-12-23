@@ -2,7 +2,7 @@
 //! Call only from a validated player action outside native held-slot locks.
 use super::*;
 use moddedmc_api::{
-    Pos,
+    Pos, block_output,
     content::EntitySnapshot,
     player_transactions::{ArchiveEdit, CellEdit, InventorySnapshot, StackEdit},
 };
@@ -1216,6 +1216,7 @@ pub(super) fn place(
         facing,
         waterlogged,
         stack,
+        pickup_slot: None,
     };
     let (id, after) =
         store.plan_placement_mode(placement, &snapshot.slots, slot, &snapshot.cursor, creative)?;
@@ -1249,6 +1250,42 @@ pub(super) fn place(
         );
     }
     Some(committed)
+}
+
+fn restore_camp_equipment(
+    world: World<'_>,
+    player: Entity<'_>,
+    store: &Store,
+    placed: &PlacedCarrier,
+    key: Key,
+    before: &[u8],
+    cells: &[block_output::CellEdit<'_>],
+) -> bool {
+    let Some(origin) = placed
+        .pickup_slot
+        .as_ref()
+        .filter(|origin| origin.uses(player))
+    else {
+        return false;
+    };
+    let mut staged = store.clone();
+    let Some(stack) = staged.plan_break(placed) else {
+        return false;
+    };
+    staged.encode().is_some_and(|after| {
+        origin.exchange(
+            world,
+            player,
+            (false, &stack),
+            block_output::ArchiveEdit {
+                key,
+                expected: Some(before),
+                replacement: &after,
+            },
+            cells,
+            0,
+        )
+    })
 }
 
 /// Restore the exact carrier to the empty selected hand, restoring source
@@ -1285,7 +1322,6 @@ pub(super) fn take(
         return None;
     }
     let snapshot = host.transfers.snapshot(player)?;
-    let selected = pickup_hand(&snapshot, clicked_slot)?;
     if store.bags.get(&store.canonical(id))?.infinity() == 2 && !admin {
         if let Some(player) = player.as_player() {
             player.action_bar(
@@ -1298,59 +1334,69 @@ pub(super) fn take(
         return None;
     }
     let parts = sleeping::remove_with_carrier(world, &mut store, position)?;
-    let after = store.plan_pickup(&placed, &snapshot.slots, selected, &snapshot.cursor, admin)?;
     let item = item_id(&placed.stack)?;
     drop(views);
     let replacement_state = empty_state(content, placed.waterlogged)?;
-    let committed = if parts.is_empty() {
-        commit(
-            world,
-            player,
-            key,
-            Some(&before),
-            &store,
-            &snapshot,
-            &after,
-            CellEdit {
-                position,
-                state: observed.state,
-                incarnation: observed.incarnation,
-                expected: Some(&observed.nbt),
-                replacement_state,
-                replacement: None,
-            },
-            false,
-        )?
+    let cell = CellEdit {
+        position,
+        state: observed.state,
+        incarnation: observed.incarnation,
+        expected: Some(&observed.nbt),
+        replacement_state,
+        replacement: None,
+    };
+    let mut cells = sleeping::removals(&parts)?;
+    cells.push(moddedmc_api::block_output::CellEdit {
+        position,
+        state: cell.state,
+        incarnation: cell.incarnation,
+        expected: cell.expected,
+        replacement_state,
+        replacement: None,
+    });
+    let restored = snapshot.cursor.is_empty()
+        && snapshot.selected == clicked_slot
+        && restore_camp_equipment(world, player, &store, &placed, key, &before, &cells);
+    let committed = if restored {
+        true
     } else {
-        // The bed, carrier and exact item return share a single decision. A
-        // contention failure must leave the whole deployment available.
-        if !snapshot.cursor.is_empty() || player.player_selected_slot()? != u32::from(clicked_slot)
-        {
-            return None;
-        }
-        let slots = inventory_edits(&snapshot, &after);
-        let mut cells = sleeping::removals(&parts)?;
-        cells.push(moddedmc_api::block_output::CellEdit {
-            position,
-            state: observed.state,
-            incarnation: observed.incarnation,
-            expected: Some(&observed.nbt),
-            replacement_state,
-            replacement: None,
-        });
-        moddedmc_api::multi_entity_cas::require_archived_pickup()
-            .ok()?
-            .remove(
+        let selected = pickup_hand(&snapshot, clicked_slot)?;
+        let after =
+            store.plan_pickup(&placed, &snapshot.slots, selected, &snapshot.cursor, admin)?;
+        if parts.is_empty() {
+            commit(
                 world,
                 player,
-                &slots,
-                &cells,
-                moddedmc_api::block_output::ArchiveEdit {
-                    key,
-                    expected: Some(&before),
-                    replacement: &store.encode()?,
-                },
-            )
+                key,
+                Some(&before),
+                &store,
+                &snapshot,
+                &after,
+                cell,
+                false,
+            )?
+        } else {
+            // The bed, carrier and item return are still one decision when the
+            // original Curios slot is occupied (or the provider is absent).
+            if !snapshot.cursor.is_empty()
+                || player.player_selected_slot()? != u32::from(clicked_slot)
+            {
+                return None;
+            }
+            moddedmc_api::multi_entity_cas::require_archived_pickup()
+                .ok()?
+                .remove(
+                    world,
+                    player,
+                    &inventory_edits(&snapshot, &after),
+                    &cells,
+                    block_output::ArchiveEdit {
+                        key,
+                        expected: Some(&before),
+                        replacement: &store.encode()?,
+                    },
+                )
+        }
     };
     if committed {
         if let Ok(mut views) = ACTIVE.try_lock() {
