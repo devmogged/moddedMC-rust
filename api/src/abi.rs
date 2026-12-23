@@ -7362,6 +7362,37 @@ const _: () = {
     );
 };
 
+/// One real carried bucket, an opted-in physical reservoir, and owned fluid cells.
+#[repr(C)]
+pub struct PlayerBucketProviderEdit {
+    pub provider: FluidProviderEdit,
+    pub local_guards: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub cells: *const ContentEntityEdit,
+    pub cell_count: usize,
+    pub owned_amount: u32,
+}
+
+/// Version 15 adds one same-world physical provider to a carried bucket payout.
+#[repr(C)]
+pub struct NativeInventoryTransferV15 {
+    pub base: NativeInventoryTransferV14,
+    pub fill_player_bucket_provider:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const PlayerBucketProviderEdit) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV15, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV15, fill_player_bucket_provider)
+            == size_of::<NativeInventoryTransferV14>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV15>()
+            == size_of::<NativeInventoryTransferV14>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
