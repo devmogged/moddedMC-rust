@@ -451,13 +451,23 @@ fn with_remote<R>(
     root: Pos,
     visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
 ) -> Option<R> {
+    with_remote_graph(api, dimension, root, false, visit)
+}
+
+fn with_remote_graph<R>(
+    api: Runtime,
+    dimension: &str,
+    root: Pos,
+    foreign_links: bool,
+    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
+) -> Option<R> {
     content::loaded_worlds::require()
         .ok()?
         .with_world(dimension, |master| {
             if !is_entry_point(api, master, root, true) {
                 return None;
             }
-            let net = graph(api, master, root).ok()?;
+            let net = receiver::graph(api, master, root, foreign_links).ok()?;
             visit(master, &net)
         })?
 }

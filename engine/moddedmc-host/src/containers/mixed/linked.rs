@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 mod actions;
 mod overflow;
-pub use actions::LINKED_ITEM_ACTIONS;
+pub use actions::{LINKED_ITEM_ACTIONS, LINKED_ITEM_ACTIONS_V2};
 pub use overflow::TABLE as LINKED_OVERFLOW_DEBIT;
 
 pub static LINKED_ITEM_TRANSFER: abi::LinkedItemTransferV1 = abi::LinkedItemTransferV1 {

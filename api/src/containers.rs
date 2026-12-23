@@ -460,6 +460,64 @@ impl LinkedItemActions {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct LinkedPickupProvider(&'static abi::LinkedItemActionsV2);
+
+pub fn require_linked_pickup_provider() -> Result<LinkedPickupProvider, InterfaceUnavailable> {
+    // SAFETY: version 2 negotiates the complete optional ground/provider suffix.
+    unsafe { crate::require_interface(abi::LINKED_ITEM_ACTIONS, 2) }.map(LinkedPickupProvider)
+}
+
+impl LinkedPickupProvider {
+    /// During the genuine pickup callback, commit a prefix of this exact ground stack
+    /// to one sided provider in another loaded dimension of the same save. The provider
+    /// supplies its own pure afterimage. A stale witness or refusal pays zero.
+    /// Caller route witnesses are unchanged and the remote ones include the adjacent Link.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one exact borrowed pickup decision"
+    )]
+    pub fn collect(
+        self,
+        source: World<'_>,
+        entity: crate::entities::Entity<'_>,
+        expected: &[u8],
+        limit: u32,
+        provider: ItemSnapshotCell<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote_guards: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> u32 {
+        if expected.is_empty()
+            || limit == 0
+            || local_guards.len().saturating_add(remote_guards.len())
+                >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return 0;
+        }
+        let (Some(local_guards), Some(remote_guards)) = (
+            crate::multi_entity_cas::encode_participants(local_guards),
+            crate::multi_entity_cas::encode_participants(remote_guards),
+        ) else {
+            return 0;
+        };
+        let provider = provider.capacity_witness();
+        // SAFETY: the worlds, witnessed entity and all descriptors are borrowed until return.
+        unsafe {
+            (self.0.collect_provider)(
+                source.raw(),
+                entity.raw(),
+                abi::Str::new(expected),
+                limit,
+                &provider,
+                local_guards.as_ptr(),
+                local_guards.len(),
+                remote_guards.as_ptr(),
+                remote_guards.len(),
+            )
+        }
+    }
+}
+
 /// Journal a menu or crafting archive against an inventory in another loaded
 /// dimension of this save. Pass the storage world to each operation.
 #[derive(Clone, Copy)]
