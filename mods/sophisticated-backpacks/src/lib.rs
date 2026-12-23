@@ -616,6 +616,7 @@ impl Store {
                     bag: id,
                     tier: source_tier,
                     slot,
+                    link: None,
                 };
                 if self.child_lockout(child, child_tier, parent).is_some() {
                     return None;
@@ -740,6 +741,14 @@ impl Store {
             .values()
             .any(|bag| bag.references().any(|child| child == id))
     }
+    fn unique_nested_reference(&self, id: u64) -> bool {
+        let mut references = self
+            .bags
+            .values()
+            .flat_map(Bag::references)
+            .filter(|&child| child == id);
+        references.next().is_some() && references.next().is_none()
+    }
     fn record_lockout(&self, id: u64, tier: u8) -> Option<&'static str> {
         let Some(bag) = self.bags.get(&id) else {
             return Some("Backpack storage record is missing or unavailable.");
@@ -764,12 +773,8 @@ impl Store {
         self.nested(id)
             .then_some("Backpack storage is referenced by another stored carrier.")
     }
-    fn viewed_bank(&self, ctx: Context) -> u64 {
-        self.canonical(if ctx.parent.is_some() && ctx.link.is_some() {
-            ctx.bag
-        } else {
-            ctx.root().0
-        })
+    fn view_uses_bank(&self, ctx: Context, bank: u64) -> bool {
+        self.canonical(ctx.root().0) == bank || ctx.link.is_some_and(|link| link.canonical == bank)
     }
 
     fn idle_upgrade_root(&self, id: u64) -> bool {
@@ -777,14 +782,13 @@ impl Store {
             && ACTIVE.try_lock().is_ok_and(|views| {
                 views
                     .values()
-                    .all(|view| self.viewed_bank(view.context) != id)
+                    .all(|view| !self.view_uses_bank(view.context, id))
             })
     }
 
     fn linked_child_allowed(&self, child: u64, parent: u64) -> bool {
         let canonical = self.canonical(child);
-        canonical != parent
-            && self.group_view(parent, 0).is_none()
+        canonical != self.canonical(parent)
             && self
                 .bags
                 .get(&canonical)
@@ -818,6 +822,9 @@ impl Store {
         parent: Parent,
         placed: bool,
     ) -> Option<&'static str> {
+        if self.group_view(parent.bag, parent.tier) != parent.link {
+            return Some("Nested backpack parent link changed. Reopen the backpack.");
+        }
         let valid_parent = if placed {
             self.placed
                 .get(&parent.bag)
@@ -827,11 +834,13 @@ impl Store {
         } else {
             self.root_lockout(parent.bag, parent.tier).is_none()
         };
-        if id == parent.bag || !valid_parent {
+        if id == parent.bag || id == parent.backing() || !valid_parent {
             return Some("Nested backpack parent storage is inaccessible.");
         }
-        let root = &self.bags[&parent.bag];
-        if root.tier != parent.tier || !root.has_inception() {
+        let Some(root) = self.bags.get(&parent.backing()) else {
+            return Some("Nested backpack parent storage is inaccessible.");
+        };
+        if (parent.link.is_none() && root.tier != parent.tier) || !root.has_inception() {
             return Some("Nested backpack parent tier or Inception upgrade changed.");
         }
         if root
@@ -843,9 +852,7 @@ impl Store {
         {
             return Some("Nested backpack carrier changed or is missing.");
         }
-        if self.group_view(id, tier).is_some()
-            && (!inception::active(root) || !self.linked_child_allowed(id, parent.bag))
-        {
+        if self.group_view(id, tier).is_some() && !self.linked_child_allowed(id, parent.bag) {
             return Some("This linked child no longer has an eligible Inception parent.");
         }
         if self.bags[&id].has_inception() {
@@ -853,13 +860,7 @@ impl Store {
         }
         // A nested view is tied to a single parent slot; duplicated carriers
         // must never expose independent editable views of the same contents.
-        (self
-            .bags
-            .values()
-            .flat_map(Bag::references)
-            .filter(|&child| child == id)
-            .count()
-            != 1)
+        (!self.unique_nested_reference(id))
             .then_some("Nested backpack storage is referenced by multiple stored carriers.")
     }
     fn valid_context(&self, ctx: Context) -> bool {
@@ -894,7 +895,7 @@ impl Store {
     fn context_lockout(&self, ctx: Context) -> Option<&'static str> {
         let (root, carrier_tier) = ctx.root();
         if let Some(cell) = ctx.placed {
-            let root_link = ctx.parent.is_none().then_some(ctx.link).flatten();
+            let root_link = ctx.parent.map_or(ctx.link, |parent| parent.link);
             if !placed_page_supported(ctx.page)
                 || !self.placed.get(&root).is_some_and(|p| {
                     p.position == cell.position
@@ -949,10 +950,14 @@ impl Store {
         }
         let parent = Parent {
             bag: ctx.bag,
-            tier: ctx.tier,
+            tier: ctx.carrier_tier(),
             slot: usize::from(page) * PAGE_SIZE + slot,
+            link: ctx.link,
         };
-        let root = &self.bags[&parent.bag];
+        let root = self
+            .bags
+            .get(&parent.backing())
+            .ok_or("Nested backpack parent storage is inaccessible.")?;
         if !root.has_inception() {
             return Err("Nested backpack parent no longer has Inception.");
         }
@@ -978,7 +983,7 @@ impl Store {
             .bind_fresh(&raw, tier)
             .ok_or("Nested backpack carrier could not be initialized.")?;
         self.bags
-            .get_mut(&parent.bag)
+            .get_mut(&parent.backing())
             .ok_or("Nested backpack parent storage is inaccessible.")?
             .items[parent.slot] = Some(replacement);
         Ok((id, tier, parent, true))
@@ -1083,6 +1088,7 @@ impl Store {
                 }
             }
         }
+        let bank = self.canonical(ctx.bag);
         let mut proposed = bag.clone();
         if !proposed.replace_page(ctx.page, slots) {
             return false;
@@ -1109,9 +1115,10 @@ impl Store {
             // distinct, backed by saved data, and not itself an Inception bag.
             if let Identity::Existing(child) = identity
                 && (child == ctx.bag
+                    || child == bank
                     || self.placed.contains_key(&child)
                     || (self.group_view(child, child_tier).is_some()
-                        && !self.linked_child_allowed(child, ctx.bag))
+                        && !self.linked_child_allowed(child, bank))
                     || proposed.items.iter().enumerate().any(|(other, raw)| {
                         other != index
                             && raw
@@ -1127,9 +1134,10 @@ impl Store {
                         .iter()
                         .flatten()
                         .any(|raw| stack_bag(raw).is_some_and(|(id, _)| id == child))
-                    || self.bags.iter().any(|(&id, b)| {
-                        id != ctx.bag && b.references().any(|nested| nested == child)
-                    }))
+                    || self
+                        .bags
+                        .iter()
+                        .any(|(&id, b)| id != bank && b.references().any(|nested| nested == child)))
             {
                 return false;
             }
@@ -1139,9 +1147,18 @@ impl Store {
 }
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 struct Parent {
+    // Physical carrier of the menu. Its own tier can differ from the shared bank.
     bag: u64,
     tier: u8,
     slot: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link: Option<linked::View>,
+}
+
+impl Parent {
+    fn backing(self) -> u64 {
+        self.link.map_or(self.bag, |link| link.canonical)
+    }
 }
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 struct Owner {
@@ -1553,7 +1570,7 @@ fn rename_from_screen(world: World<'_>, ctx: Context, name: &str) {
 }
 
 fn guest_can_select_child(ctx: Context) -> bool {
-    ctx.parent.is_none() && ctx.link.is_none() && ctx.inception && ctx.child_page().is_some()
+    ctx.parent.is_none() && ctx.inception && ctx.child_page().is_some()
 }
 
 fn workstation_page(page: u8) -> bool {
@@ -3411,7 +3428,7 @@ fn open(
             || context.guest_holder.is_some()
             || (context.placed.is_some() && context.parent.is_some() && context.link.is_some()))
             && (context.root().0 == root_id
-                || store.viewed_bank(context) == store.canonical(root_id))
+                || store.view_uses_bank(context, store.canonical(root_id)))
             && context.owner != owner
     }) {
         return false;
@@ -3974,15 +3991,20 @@ fn open(
         return false;
     }
     let link = store.group_view(bag_id, tier);
-    if let Some(link) = link {
+    let parent_link = parent.and_then(|parent| parent.link);
+    if link.is_some() || parent_link.is_some() {
         let Ok(views) = ACTIVE.lock() else {
             return false;
         };
         if views.values().any(|view| {
-            view.context.root().0 != root_id
-                && store.viewed_bank(view.context) == link.canonical
-                && store.valid_context(view.context)
-                && (linked_live_page(page) || linked_live_page(view.context.page))
+            let context = view.context;
+            [link, parent_link].into_iter().flatten().any(|bank| {
+                store.view_uses_bank(context, bank.canonical)
+                    && store.valid_context(context)
+                    && ((context.owner != owner && parent.is_some() && link.is_some())
+                        || (context.root().0 != root_id
+                            && (linked_live_page(page) || linked_live_page(context.page))))
+            })
         }) {
             return false;
         }
@@ -4642,7 +4664,8 @@ fn open(
     } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
         if page == UPGRADES {
-            if link.is_none() && parent.is_none() && bag.has_inception() {
+            if parent.is_none() && (link.is_none() || guest_holder.is_none()) && bag.has_inception()
+            {
                 control(
                     51,
                     inception::TOGGLE,
@@ -4667,8 +4690,8 @@ fn open(
                         },
                     );
                 }
-                if link.is_none()
-                    && parent.is_none()
+                if parent.is_none()
+                    && (link.is_none() || guest_holder.is_none())
                     && inception::inventories_enabled()
                     && inception::active(&bag)
                     && raw.as_deref().is_some_and(is_inception)
@@ -5950,7 +5973,7 @@ fn action(event: Action<'_>) {
     }
     if ctx.page == UPGRADES
         && ctx.parent.is_none()
-        && ctx.link.is_none()
+        && (ctx.link.is_none() || ctx.guest_holder.is_none())
         && matches!(event.tag, inception::ORDER | inception::TOGGLE)
     {
         inception::toggle(&event, ctx);
@@ -6926,7 +6949,7 @@ fn exclusive_linked_cooking_view(
 ) -> bool {
     let mut matching = contexts
         .into_iter()
-        .filter(|ctx| store.viewed_bank(*ctx) == link.canonical);
+        .filter(|ctx| store.view_uses_bank(*ctx, link.canonical));
     matching.next().is_some_and(|ctx| {
         ctx.bag == id
             && cooking_view_of(ctx, owner)
@@ -7465,7 +7488,7 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
         let active_page = active_context.map(|ctx| ctx.page);
         if linked.is_some()
             && views.values().any(|view| {
-                view.context.root().0 != id && store.viewed_bank(view.context) == canonical
+                view.context.root().0 != id && store.view_uses_bank(view.context, canonical)
             })
         {
             continue;

@@ -96,7 +96,8 @@ public final class ChassisRangePreview {
     }
 
     public static void submit(PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera) {
-        if (!(Minecraft.getInstance().gui.screen() instanceof RangeBoardScreen board) || camera.pos == null) return;
+        var client = Minecraft.getInstance();
+        if (!(client.gui.screen() instanceof RangeBoardScreen board) || camera.pos == null) return;
         var selection = board.terrain();
         if (selection == null) return;
         var origin = selection.origin();
@@ -114,6 +115,13 @@ public final class ChassisRangePreview {
                 }
             }
         });
+        // The upstream checker is a local release asset; the outline itself
+        // remains useful in a pack without authorized artwork installed.
+        if (client.getResourceManager().getResource(CHECKER).isPresent()) submitFaces(pose, collector, selection);
+        pose.popPose();
+    }
+
+    private static void submitFaces(PoseStack pose, SubmitNodeCollector collector, Selection selection) {
         collector.submitCustomGeometry(pose, RenderTypes.text(CHECKER), (matrix, output) -> {
             for (var face : selection.faces()) {
                 var side = face.side();
@@ -132,6 +140,5 @@ public final class ChassisRangePreview {
                 }
             }
         });
-        pose.popPose();
     }
 }

@@ -118,7 +118,8 @@ pub(super) fn toggle(event: &Action<'_>, ctx: Context) {
     if !store.live_context(event.world, ctx) {
         return;
     }
-    let Some(bag) = store.bags.get_mut(&ctx.bag) else {
+    let bank = store.canonical(ctx.bag);
+    let Some(bag) = store.bags.get_mut(&bank) else {
         return;
     };
     if bag.upgrades != snapshot.upgrades {
@@ -193,6 +194,7 @@ pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
                         bag: root,
                         tier: bag.tier,
                         slot,
+                        link: None,
                     },
                     placed,
                 )
@@ -204,6 +206,52 @@ pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
         }
     }
     ids
+}
+
+// The released item handler resolves the parent and each physically present
+// child independently. The same bank can never appear twice in one IO view.
+pub(super) fn item_routes(
+    store: &Store,
+    carrier: u64,
+    tier: u8,
+    available: impl Fn(u64, u64) -> bool,
+) -> Vec<u64> {
+    let root = store.canonical(carrier);
+    let mut routes = vec![root];
+    let Some(bag) = store.bags.get(&root) else {
+        return routes;
+    };
+    if !inventories_enabled() || !active(bag) {
+        return routes;
+    }
+    let link = store.group_view(carrier, tier);
+    let mut seen = std::collections::BTreeSet::from([root]);
+    for (slot, raw) in bag.items.iter().enumerate() {
+        let Some((child, child_tier)) = raw.as_deref().and_then(single_bag) else {
+            continue;
+        };
+        let bank = store.canonical(child);
+        let parent = Parent {
+            bag: carrier,
+            tier,
+            slot,
+            link,
+        };
+        if !seen.contains(&bank)
+            && store.bags.get(&child).is_some_and(|b| b.tier == child_tier)
+            && store
+                .child_lockout_at(child, child_tier, parent, true)
+                .is_none()
+            && available(child, bank)
+        {
+            seen.insert(bank);
+            routes.push(bank);
+        }
+    }
+    if children_first(bag) {
+        routes.rotate_left(1);
+    }
+    routes
 }
 
 pub(super) fn held_members(store: &Store, root: u64, snapshot: &InventorySnapshot) -> Vec<u64> {

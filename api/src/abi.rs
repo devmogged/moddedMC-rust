@@ -7425,6 +7425,87 @@ const _: () = {
     );
 };
 
+/// One plain bucket gesture and exact opening-device charge from a linked menu.
+#[repr(C)]
+pub struct LinkedCatalogueBucketDeviceEdit {
+    pub local_guards: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub remote_cells: *const ContentEntityEdit,
+    pub remote_count: usize,
+    pub fluid: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+    pub device: PlayerSlotEdit,
+}
+
+/// Version 16 adds charged linked plain bucket pickup, return and quick-move.
+#[repr(C)]
+pub struct NativeInventoryTransferV16 {
+    pub base: NativeInventoryTransferV15,
+    pub transfer_linked_catalogue_bucket_device: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueBucketDeviceEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV16, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV16,
+            transfer_linked_catalogue_bucket_device
+        ) == size_of::<NativeInventoryTransferV15>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV16>()
+            == size_of::<NativeInventoryTransferV15>() + size_of::<usize>()
+    );
+};
+
+/// One genuine ordinary carried bucket gesture and two bounded owned digital cohorts.
+#[repr(C)]
+pub struct LinkedCatalogueBucketCohortEdit {
+    pub local_cells: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub remote_cells: *const ContentEntityEdit,
+    pub remote_count: usize,
+    pub fluid: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+}
+
+/// Version 17 adds ordinary carried bucket gestures paid by both loaded worlds.
+#[repr(C)]
+pub struct NativeInventoryTransferV17 {
+    pub base: NativeInventoryTransferV16,
+    pub transfer_linked_catalogue_bucket_cohort: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueBucketCohortEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV17, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV17,
+            transfer_linked_catalogue_bucket_cohort
+        ) == size_of::<NativeInventoryTransferV16>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV17>()
+            == size_of::<NativeInventoryTransferV16>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
