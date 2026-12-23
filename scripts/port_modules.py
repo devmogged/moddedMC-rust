@@ -7,6 +7,7 @@ from pathlib import Path
 import port_blocks
 import port_books
 import port_factories
+import port_factory_block_entities
 import port_fluids
 import port_goal_bindings
 import port_goals
@@ -30,9 +31,10 @@ LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
-            factory=port_factories.OUTPUT, trade=port_trades.OUTPUT,
+            factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
+            trade=port_trades.OUTPUT,
             models=port_state_models.OUTPUT, parts=port_state_models.PARTS_MODULE,
-            ground=port_hooks.GROUND_MODULE,
+            ground=port_hooks.GROUND_MODULE, admission=port_hooks.OFFER_MODULE,
             fluids=port_fluids.OUTPUT, catalog=port_native.ITEM_CATALOG,
             machine=port_recipes.MACHINE_MODULE, finish=port_recipe_shapes.FINISH_MODULE,
             persisted=port_blocks.SAVED_FIELDS, stress="src/release_stress.rs", material="src/release_materials.rs",

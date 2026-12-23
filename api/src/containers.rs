@@ -5,6 +5,86 @@ use crate::{InterfacePrefix, InterfaceUnavailable, Pos, abi, content::World};
 
 pub use abi::{FurnaceHeat, NO_FACE};
 
+/// How much of a side's immutable pure insertion quote may be settled.
+///
+/// This never runs a live insertion, removes source stock or authorizes
+/// payment. Match the original offer contract and compare the same provider
+/// snapshot when settling the returned after-image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfferAdmission {
+    /// The entire requested recipe sample must fit, or nothing may be paid.
+    Whole,
+    /// A partial credit is allowed, keeping the exact rejected remainder.
+    Prefix,
+}
+
+impl OfferAdmission {
+    /// Keep the same item identity, components, provider, face and preimage
+    /// across quote calls; change only the requested count. For `Prefix`,
+    /// acceptance must be monotone: an accepted count means all smaller
+    /// positive counts fit that same immutable destination.
+    pub fn plan<T>(self, count: u32, mut quote: impl FnMut(u32) -> Option<T>) -> Option<(u32, T)> {
+        if count == 0 {
+            return None;
+        }
+        if let Some(after) = quote(count) {
+            return Some((count, after));
+        }
+        if self == Self::Whole {
+            return None;
+        }
+        let mut best = None;
+        let (mut low, mut high) = (0, count - 1);
+        while low < high {
+            let next = low + (high - low).div_ceil(2);
+            if let Some(after) = quote(next) {
+                low = next;
+                best = Some((next, after));
+            } else {
+                high = next - 1;
+            }
+        }
+        best
+    }
+}
+
+#[cfg(test)]
+mod offer_admission_tests {
+    use super::OfferAdmission;
+
+    #[test]
+    fn every_capacity_spends_only_its_retained_prefix() {
+        for asked in 0u32..=99 {
+            for room in 0u32..=99 {
+                let mut probes = 0;
+                let paid = OfferAdmission::Prefix.plan(asked, |n| {
+                    probes += 1;
+                    assert_ne!(n, 0);
+                    (n <= room).then_some([n, room - n.min(room)])
+                });
+                let accepted = asked.min(room);
+                assert_eq!(
+                    paid,
+                    (accepted != 0).then_some((accepted, [accepted, room - accepted]))
+                );
+                assert!(probes <= 8);
+            }
+        }
+    }
+
+    #[test]
+    fn exact_sample_never_probes_or_spends_a_smaller_amount() {
+        let mut queries = vec![];
+        let quote = OfferAdmission::Whole.plan(4, |n| {
+            queries.push(n);
+            (n < 4).then_some("not enough room for a sample")
+        });
+        assert_eq!(queries, [4]);
+        assert_eq!(quote, None);
+        assert_eq!(OfferAdmission::Whole.plan(4, Some), Some((4, 4)));
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct JukeboxRecords(&'static abi::JukeboxRecordsV1);
 

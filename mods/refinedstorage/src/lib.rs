@@ -6672,6 +6672,7 @@ fn work_receiver_port(
         let nearby = link.receiver_targets(api)?;
         let fluids = mixed_fluid::LinkedBanks {
             world: source,
+            network: net,
             digital: &targets,
             local: [site, link.receiver_guard()],
             remote: link.source_guards(),

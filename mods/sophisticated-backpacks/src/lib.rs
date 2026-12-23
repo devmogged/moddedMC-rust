@@ -25,6 +25,7 @@ mod processing;
 mod pump;
 mod recipe_output;
 mod recovery;
+mod release_admission;
 mod release_factories;
 mod release_finishers;
 mod release_ground_routes;
@@ -418,9 +419,7 @@ impl Bag {
                 self.void_filter = None;
                 self.pending_void.clear();
             }
-            if !self.upgrades.iter().flatten().any(|raw| {
-                filters::kind(raw).is_some_and(|(kind, _, _)| kind == filters::Kind::Compacting)
-            }) {
+            if !processing::has_insert_compaction(self) {
                 self.pending_compact.clear();
             }
         } else {
@@ -1840,10 +1839,16 @@ fn queue_capability_refresh(world: World<'_>, context: Context) {
 /// After a paid archive mutation, refresh only viewers actually showing the
 /// changed cargo. Editors and unrelated pages keep their current screen.
 fn queue_cargo_refresh(world: World<'_>, store: &Store, source: u64) {
+    for ctx in changed_cargo_views(store, source) {
+        queue_capability_refresh(world, ctx);
+    }
+}
+
+fn changed_cargo_views(store: &Store, source: u64) -> Vec<Context> {
     let Some(after) = store.bags.get(&source) else {
-        return;
+        return Vec::new();
     };
-    let contexts = if let Ok(views) = ACTIVE.lock() {
+    if let Ok(views) = ACTIVE.lock() {
         views
             .values()
             .filter_map(|view| {
@@ -1860,12 +1865,9 @@ fn queue_cargo_refresh(world: World<'_>, store: &Store, source: u64) {
                     || before.iter().zip(after).any(|(a, b)| !same_stack(a, b)))
                 .then_some(ctx)
             })
-            .collect::<Vec<_>>()
+            .collect()
     } else {
-        return;
-    };
-    for ctx in contexts {
-        queue_capability_refresh(world, ctx);
+        Vec::new()
     }
 }
 
@@ -8256,20 +8258,29 @@ impl Mod for Backpacks {
             )?;
         }
         everlasting::register(reg)?;
-        if moddedmc_api::stack_interactions::archive_available() {
+        use moddedmc_api::stack_interactions;
+        if stack_interactions::archive_available() {
             let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+            let live = stack_interactions::world_available();
             for (id, ..) in TIERS {
-                moddedmc_api::stack_interactions::register_archive::<transfers::QuickStash>(
-                    reg,
-                    &format!("{NS}{id}"),
-                    key,
-                )?;
+                let id = format!("{NS}{id}");
+                if live {
+                    stack_interactions::register_world_archive::<transfers::QuickStash>(
+                        reg, &id, key,
+                    )?;
+                } else {
+                    stack_interactions::register_archive::<transfers::QuickStash>(reg, &id, key)?;
+                }
             }
         }
-        if moddedmc_api::stack_interactions::fresh_pair_available() {
+        if stack_interactions::archive_commit_available() {
+            let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+            stack_interactions::on_archive_committed::<transfers::QuickStash>(reg, key)?;
+        }
+        if stack_interactions::fresh_pair_available() {
             let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
             for (id, ..) in TIERS {
-                moddedmc_api::stack_interactions::register_fresh_pair::<linked::FreshPrimary>(
+                stack_interactions::register_fresh_pair::<linked::FreshPrimary>(
                     reg,
                     linked::LINKER,
                     &format!("{NS}{id}"),

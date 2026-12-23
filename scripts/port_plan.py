@@ -12,6 +12,7 @@ import port_diets
 import port_egg_bindings
 import port_entity_bindings
 import port_factories
+import port_factory_block_entities
 import port_features
 import port_filters
 import port_fluids
@@ -88,6 +89,11 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 changed = {k: entry["methods"][path] for k, path in sources.items()
                            if entry.get("methods", {}).get(path, {}).get("status") not in (None, "normalized")}
                 row.update(bindings=len(selected), unbound=remaining, sources=sources, changed=changed)
+            elif name == "machine_owners":
+                policy, _ = decode(rules.read_bytes(), rules)
+                owners = port_factory_block_entities.machine_owners(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_factory_block_entities.machine_module(owners)
+                row.update(machine_owners=owners)
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)
@@ -185,6 +191,11 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 expected = port_hooks.ground_module(chosen)
                 row.update(groups=chosen, items=sum(map(len, chosen.values())),
                            operation="moddedmc:ground_entities.on_item_tick")
+            elif name == "admission":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_hooks.release_admission(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_hooks.offer_module(chosen)
+                row.update(offers=chosen, operation="OfferAdmission.plan (pure provider quote before settlement)")
             elif name == "layouts":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_layouts.select(entry["jar"], policy, expected=entry["sha256"])

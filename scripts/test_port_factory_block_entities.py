@@ -121,3 +121,57 @@ class LocalServiceFactories(JavaFixture):
                 self.assertIn("pair", {r["path"] for r in report["factories"]})
         report, _ = port_factories.scan(self.archive("trial.Provider\n", assets=("first",)))
         self.assertNotIn("block_entity_factory_links", report)
+
+
+class RegistrateMachineChain(JavaFixture):
+    def test_literal_holder_bindings_and_presentation_only_wrappers(self):
+        registry = "com/simibubi/create/foundation/data/CreateRegistrate"
+        builder = "com/simibubi/create/foundation/data/CreateBlockEntityBuilder"
+        base = "com/tterrag/registrate/builders/BlockEntityBuilder"
+        supplier = "com/tterrag/registrate/util/nullness/NonNullSupplier"
+        block = "Lcom/tterrag/registrate/util/entry/BlockEntry;"
+        entry = "Lcom/tterrag/registrate/util/entry/BlockEntityEntry;"
+        factory_type = f"L{base}$BlockEntityFactory;"
+        construct = f"(L{entities.TYPE};" + entities.INIT_ARGS.removeprefix("(")
+        code = [
+            ("STATIC",), ("GETSTATIC", "trial/Main", "REG", f"L{registry};"), ("STRING", "machine"),
+            ("LAMBDA", "create", f"(){factory_type}", "CONSTRUCTOR", "trial/Machine", "<init>", construct + "V"),
+            ("INVOKEVIRTUAL", registry, "blockEntity", f"(Ljava/lang/String;{factory_type})L{builder};"),
+            ("LAMBDA", "get", f"()L{supplier};", "STATIC", "trial/Client", "visual", "()Ljava/lang/Object;"),
+            ("INT", "0"), ("INVOKEVIRTUAL", builder, "visual", f"(L{supplier};Z)L{builder};"),
+            ("INT", "2"), ("ARRAY", supplier),
+            ("DUP",), ("INT", "0"), ("GETSTATIC", "trial/Blocks", "LEFT", block), ("AASTORE",),
+            ("DUP",), ("INT", "1"), ("GETSTATIC", "trial/Blocks", "RIGHT", block), ("AASTORE",),
+            ("INVOKEVIRTUAL", builder, "validBlocks", f"([L{supplier};)L{base};"),
+            ("INVOKEVIRTUAL", base, "register", f"(){entry}"),
+            ("PUTSTATIC", "trial/Types", "OTHER_NAME", entry), ("RETURN",),
+        ]
+        resolved = entities.registrate_machine_chain(code, "trial/Types", "OTHER_NAME")
+        self.assertEqual(resolved["blocks"], [("trial/Blocks", "LEFT", block), ("trial/Blocks", "RIGHT", block)])
+        self.assertEqual(resolved["factory"], code[3])
+        for pos, operation in ((7, ("INVOKEVIRTUAL", builder, "mystery", code[7][3])),
+                               (15, ("INT", "0")), (16, ("GETSTATIC", "trial/Blocks", "LEFT", block)),
+                               (1, ("GETSTATIC", "trial/Main", "REG", "Ltrial/Other;")),
+                               (19, ("INVOKEVIRTUAL", base, "get", f"(){entry}"))):
+            changed = code[:pos] + [operation] + code[pos + 1:]
+            self.assertIsNone(entities.registrate_machine_chain(changed, "trial/Types", "OTHER_NAME"))
+
+    def test_static_factory_must_construct_and_return_its_exact_local_type(self):
+        args = entities.REG_ARGS
+        direct = ("trial/Control", "<init>", args + "V")
+        key = ("trial/Control", "create", args + "Ltrial/Control;")
+        make = ("LAMBDA", "create", "()" + entities.REG_FACTORY, "STATIC", *key)
+        body = [("STATIC",), ("NEW", "trial/Control"), ("DUP",), ("LOAD", "0"), ("LOAD", "1"),
+                ("LOAD", "2"), ("INVOKESPECIAL", *direct), ("ARETURN",)]
+
+        class Index:
+            tables = {"--tables": {key: body, direct: [("INSTANCE",), ("RETURN",)]}}
+
+            def add(self, _):
+                pass
+
+        index = Index()
+        self.assertEqual(entities.machine_target(index, make), "trial/Control")
+        methods = index.tables["--tables"]
+        methods[key] = body[:3] + [("GOTO", "5")] + body[4:]
+        self.assertIsNone(entities.machine_target(index, make))

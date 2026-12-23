@@ -2,7 +2,7 @@
 use crate::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, World},
-    entities::Entity,
+    entities::{self, Entity},
     interaction::Stack,
     player_transactions::StackEdit,
     require_interface, s,
@@ -300,6 +300,77 @@ impl NamedProjectiles {
 pub struct ArrowStacks {
     pub ammunition: Vec<u8>,
     pub weapon: Option<Vec<u8>>,
+}
+
+/// Whether a native saved arrow has a distinct carrier, color or ammunition kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrowAmmunition {
+    Plain,
+    Distinct,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum NativeArrowPickup {
+    Disallowed,
+    Allowed,
+    CreativeOnly,
+}
+
+pub struct NativeArrowShot<'a> {
+    pub position: [f64; 3],
+    pub velocity: [f64; 3],
+    pub ammunition: &'a [u8],
+    pub weapon: Option<&'a [u8]>,
+    /// Multiplier for the arrow's native base damage, before impact velocity.
+    pub damage_multiplier: f64,
+    pub pickup: NativeArrowPickup,
+}
+
+#[derive(Clone, Copy)]
+pub struct NativeArrows(&'static abi::ProjectileWorldV3);
+
+pub fn require_native_arrows() -> Result<NativeArrows, InterfaceUnavailable> {
+    content::require()?;
+    entities::require()?;
+    // SAFETY: v3 identifies the complete native-arrow table.
+    unsafe { require_interface(abi::PROJECTILE_WORLD, 3) }.map(NativeArrows)
+}
+
+impl NativeArrows {
+    pub fn ammunition_kind(self, ammunition: &[u8]) -> Option<ArrowAmmunition> {
+        // SAFETY: the saved stack remains borrowed for the call.
+        match unsafe { (self.0.arrow_ammo_kind)(abi::Str::new(ammunition)) } {
+            0 => Some(ArrowAmmunition::Plain),
+            1 => Some(ArrowAmmunition::Distinct),
+            _ => None,
+        }
+    }
+
+    /// Spawn an arrow with native flight, collisions, effects and pickup.
+    /// The caller still owns its ammunition and weapon payments.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        shooter: Entity<'_>,
+        shot: &NativeArrowShot<'_>,
+    ) -> Option<i32> {
+        let shot = abi::NativeArrowShot {
+            position: abi::Vec3(shot.position),
+            velocity: abi::Vec3(shot.velocity),
+            ammunition: abi::Str::new(shot.ammunition),
+            weapon: abi::Str::new(shot.weapon.unwrap_or_default()),
+            damage_multiplier: shot.damage_multiplier,
+            pickup: match shot.pickup {
+                NativeArrowPickup::Disallowed => 0,
+                NativeArrowPickup::Allowed => 1,
+                NativeArrowPickup::CreativeOnly => 2,
+            },
+        };
+        // SAFETY: all handles, descriptor and stack bytes are borrowed through return.
+        let id =
+            unsafe { (self.0.spawn_native_arrow)(world.raw(), shooter.raw(), &raw const shot) };
+        (id >= 0).then_some(id)
+    }
 }
 
 pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {

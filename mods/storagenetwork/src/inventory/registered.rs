@@ -109,26 +109,10 @@ pub(crate) fn put(
     {
         return None;
     }
-    let quote = |count| plans.insert(target, &before, &item.with_count(count)?);
-    let count = count.min(99);
-    let (replacement, accepted) = if let Some(full) = quote(count) {
-        (full, count)
-    } else {
-        // Whole offers may be refused at capacity. Choose the largest exact
-        // funded prefix without mutating the provider during the search.
-        let (mut low, mut high) = (1, count);
-        let mut replacement = quote(low)?;
-        while high - low > 1 {
-            let mid = low + (high - low) / 2;
-            if let Some(next) = quote(mid) {
-                replacement = next;
-                low = mid;
-            } else {
-                high = mid;
-            }
-        }
-        (replacement, low)
-    };
+    let (accepted, replacement) = crate::release_admission::LINK_DELIVERY
+        .plan(count.min(99), |count| {
+            plans.insert(target, &before, &item.with_count(count)?)
+        })?;
     // No public retained stock for an unchanged/fully voided result in this
     // path. Leave the player's matched source untouched instead.
     Some((Edit::new(position, before, replacement)?, accepted))

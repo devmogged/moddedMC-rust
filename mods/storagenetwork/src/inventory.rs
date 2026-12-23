@@ -784,6 +784,17 @@ fn move_slots(
     {
         return 0;
     }
+    let same_world = store.world.dimension_id() == destination.world.dimension_id();
+    let registered_source =
+        !source.is_cradle() && store.world.entity_snapshot(source.target).is_some();
+    let registered_target =
+        !target.is_cradle() && destination.world.entity_snapshot(target.target).is_some();
+    if !same_world
+        && ((registered_source && source.role != Role::Import)
+            || (registered_target && target.role != Role::Export))
+    {
+        return 0;
+    }
     let Some(slots) = destination.slots(target) else {
         return 0;
     };
@@ -800,14 +811,10 @@ fn move_slots(
         return 0;
     }
     let mut moved = 0u32;
-    let registered_target =
-        !target.is_cradle() && destination.world.entity_snapshot(target.target).is_some();
-    let same_world_plans = !source.is_cradle()
-        && !target.is_cradle()
-        && store.world.dimension_id() == destination.world.dimension_id()
-        && (registered_target || store.world.entity_snapshot(source.target).is_some());
+    let use_plans =
+        !source.is_cradle() && !target.is_cradle() && (registered_source || registered_target);
     // A registered provider chooses its destination slot from its full plan.
-    let combined_target = target.is_cradle() || (same_world_plans && registered_target);
+    let combined_target = target.is_cradle() || (use_plans && registered_target);
     for target_slot in 0..if combined_target { 1 } else { slots } {
         let remaining = requested - moved;
         if remaining == 0 {
@@ -826,10 +833,11 @@ fn move_slots(
         if amount == 0 {
             break;
         }
-        let count = if same_world_plans {
+        let count = if use_plans {
             store.transfer_registered(
                 (source, source_slot),
                 &original,
+                destination,
                 (target, target_slot),
                 amount,
             )

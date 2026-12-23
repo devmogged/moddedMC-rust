@@ -261,7 +261,7 @@ impl Mod for CreateAddition {
             .add_block(
                 registry,
                 &Block {
-                    id: "createaddition:digital_adapter",
+                    id: crate::release_machine_owners::DIGITAL_ADAPTER[0],
                     display_name: "Digital Adapter",
                     entity: "createaddition:digital_adapter",
                     item_model: "createaddition:item/digital_adapter",
