@@ -3231,6 +3231,40 @@ pub fn death_name(base: &dyn EntityBase) -> Option<TextComponent> {
 }
 const STATE_KEY: &str = "state";
 
+use pumpkin_data::advancement_data::{
+    MobAdvancementMembership, register_mob_advancement_membership,
+};
+
+pub static VANILLA_MOB_ADVANCEMENTS: abi::VanillaMobAdvancementsV1 =
+    abi::VanillaMobAdvancementsV1 {
+        size: std::mem::size_of::<abi::VanillaMobAdvancementsV1>(),
+        set_membership: set_advancement_membership,
+    };
+
+unsafe extern "C" fn set_advancement_membership(
+    reg: Reg,
+    kind: Str,
+    monster_hunter: bool,
+    two_by_two: bool,
+) -> i32 {
+    // SAFETY: both handles are borrowed for this mod's synchronous registration.
+    let (staging, kind) = unsafe { (native::staging(reg), kind.str()) };
+    if !(monster_hunter || two_by_two) || kind.starts_with("minecraft:") {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(mob) = staging.mobs.iter_mut().find(|mob| mob.id == kind) else {
+        return code::INVALID_DEFINITION;
+    };
+    if mob.advancement_membership.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    mob.advancement_membership = Some(MobAdvancementMembership {
+        monster_hunter,
+        two_by_two,
+    });
+    code::OK
+}
+
 pub struct Registration {
     id: &'static str,
     owner: &'static str,
@@ -3250,6 +3284,7 @@ pub struct Registration {
     sounds: Option<Arc<MobSoundOverrides>>,
     fish_air: Option<FishAir>,
     fast_idx: u32,
+    advancement_membership: Option<MobAdvancementMembership>,
 }
 
 #[derive(Clone, Copy)]
@@ -3797,6 +3832,7 @@ unsafe extern "C" fn add_mob(reg: Reg, def: *const abi::MobDefinition) -> i32 {
         egg_lay_table: None,
         killer_looting_bonus: None,
         fast_idx: u32::MAX,
+        advancement_membership: None,
     });
     code::OK
 }
@@ -3811,6 +3847,13 @@ pub fn register(owner: &'static str, mobs: Vec<Registration>) {
         mob.owner = owner;
         if !pumpkin_core::entity::named_entity::register(mob.id, create_named_mob) {
             tracing::error!("moddedmc: duplicate named mob {}", mob.id);
+        } else if let Some(membership) = mob.advancement_membership
+            && !register_mob_advancement_membership(mob.id, membership)
+        {
+            tracing::error!(
+                "moddedmc: rejected startup advancement membership for {}",
+                mob.id
+            );
         }
         if mob.spawn_context.is_some() {
             crate::equipment::register_spawn_type(mob.carrier);

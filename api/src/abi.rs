@@ -10039,6 +10039,15 @@ pub type SpawnCheckFn = unsafe extern "C" fn(world: WorldRef, check: *const Spaw
 /// Size of the mobs table before `on_death` was appended.
 pub const MOBS_V1_BASE_SIZE: usize = std::mem::offset_of!(MobsV1, on_death);
 
+pub const VANILLA_MOB_ADVANCEMENTS: &str = "moddedmc:vanilla_mob_advancements";
+
+/// Startup membership of an owned logical mob in built-in advancement groups.
+#[repr(C)]
+pub struct VanillaMobAdvancementsV1 {
+    pub size: usize,
+    pub set_membership: unsafe extern "C" fn(Reg, Str, bool, bool) -> i32,
+}
+
 pub const JUVENILE_RETENTION: &str = "moddedmc:juvenile_retention";
 
 /// Mark eligible young mobs for persistent growth resets.

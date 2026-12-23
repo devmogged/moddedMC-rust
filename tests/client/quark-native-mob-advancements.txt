@@ -1,0 +1,177 @@
+# Exact Quark 4.1-490 Zeta additions and actual stock Survival client UI.
+seed 42
+area 128 148 128 143 155 143
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/quark-world/foxhound-tame.json quark/foxhounds.json
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:advance_time false
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 155 143 minecraft:air
+client join
+client wait_resource_pack
+client camera {"pos":[132.5,150,130.5],"yaw":0,"pitch":15}
+client wait_chunks
+cmd advancement grant TestClient only minecraft:adventure/root
+cmd advancement grant TestClient only minecraft:husbandry/root
+cmd effect give TestClient minecraft:strength 120 100 true
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond_sword
+client hotbar_select {"slot":0}
+cmd execute if entity @a[name=TestClient,advancements={minecraft:adventure/kill_a_mob=false,minecraft:adventure/kill_all_mobs=false}]
+expect ^Test passed
+cmd summon quark:wraith 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Tags:["real_wraith"]}
+client wait_ticks {"ticks":10}
+client look_at {"pos":[132.5,150.85,132.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+tick 30
+cmd execute unless entity @e[tag=real_wraith] if entity @a[name=TestClient,advancements={minecraft:adventure/kill_a_mob=true,minecraft:adventure/kill_all_mobs=false}]
+expect ^Test passed
+client assert_chat {"text":"Monster Hunter"}
+# Seed vanilla groups only; no command awards a Quark criterion.
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:blaze
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:bogged
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:breeze
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:camel_husk
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:cave_spider
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:creaking
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:creeper
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:drowned
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:elder_guardian
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:ender_dragon
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:enderman
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:endermite
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:evoker
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:ghast
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:guardian
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:hoglin
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:husk
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:magma_cube
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:parched
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:phantom
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:piglin
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:piglin_brute
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:pillager
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:ravager
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:shulker
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:silverfish
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:skeleton
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:slime
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:spider
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:stray
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:vex
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:vindicator
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:witch
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:wither
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:wither_skeleton
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:zoglin
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:zombie
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:zombie_horse
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:zombie_nautilus
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:zombie_villager
+cmd advancement grant TestClient only minecraft:adventure/kill_all_mobs minecraft:zombified_piglin
+cmd execute if entity @a[name=TestClient,advancements={minecraft:adventure/kill_all_mobs=false}]
+expect ^Test passed
+cmd summon quark:foxhound 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Tags:["real_foxhound"]}
+client wait_ticks {"ticks":10}
+client look_at {"pos":[132.5,150.4,132.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+tick 30
+cmd execute unless entity @e[tag=real_foxhound] if entity @a[name=TestClient,advancements={minecraft:adventure/kill_all_mobs=false}]
+expect ^Test passed
+cmd summon quark:forgotten 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,Tags:["real_forgotten"]}
+client wait_ticks {"ticks":10}
+client look_at {"pos":[132.5,151.0,132.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 attack {"ticks":1}
+tick 30
+cmd execute unless entity @e[tag=real_forgotten] if entity @a[name=TestClient,advancements={minecraft:adventure/kill_all_mobs=true}] if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":3}}]
+expect ^Test passed
+client assert_chat {"text":"Monsters Hunted"}
+# Actual Survival food from both hands; adults are merely held still until both are fed.
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:armadillo
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:axolotl
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:bee
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:camel
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:cat
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:chicken
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:cow
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:donkey
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:fox
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:frog
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:goat
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:hoglin
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:horse
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:llama
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:mooshroom
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:mule
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:nautilus
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:ocelot
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:panda
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:pig
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:rabbit
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:sheep
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:sniffer
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:strider
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:turtle
+cmd advancement grant TestClient only minecraft:husbandry/bred_all_animals minecraft:wolf
+cmd execute if entity @a[name=TestClient,advancements={minecraft:husbandry/bred_all_animals=false}]
+expect ^Test passed
+cmd fill 131 150 131 135 151 135 minecraft:glass hollow
+cmd fill 132 150 132 134 151 134 minecraft:air
+client camera {"pos":[133.5,150,132.5],"yaw":0,"pitch":15}
+cmd effect give TestClient minecraft:fire_resistance 120 0 true
+cmd item replace entity TestClient hotbar.0 with minecraft:coal 2
+cmd item replace entity TestClient hotbar.1 with minecraft:cooked_beef 2
+cmd summon quark:foxhound 132.4 150 134.5 {NoAI:1b,PersistenceRequired:1b,Tags:["pair_left"]}
+cmd summon quark:foxhound 134.6 150 134.5 {NoAI:1b,PersistenceRequired:1b,Tags:["pair_right"]}
+client hotbar_select {"slot":0}
+client wait_ticks {"ticks":10}
+client look_at {"pos":[132.4,150.45,134.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+client look_at {"pos":[134.6,150.45,134.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity @e[tag=pair_left,limit=1] Owner if data entity @e[tag=pair_right,limit=1] Owner unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed
+client-step 8 use {"ticks":1}
+client look_at {"pos":[132.4,150.45,134.5]}
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[tag=pair_left,nbt={Sitting:0b}] if entity @e[tag=pair_right,nbt={Sitting:0b}]
+expect ^Test passed
+client hotbar_select {"slot":1}
+client wait_ticks {"ticks":5}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:cooked_beef",count:1}]
+expect ^Test passed
+client look_at {"pos":[134.6,150.45,134.5]}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed
+cmd data merge entity @e[tag=pair_left,limit=1] {NoAI:0b}
+cmd data merge entity @e[tag=pair_right,limit=1] {NoAI:0b}
+tick 100
+cmd execute if entity @e[type=quark:foxhound,tag=!pair_left,tag=!pair_right] if entity @a[name=TestClient,advancements={minecraft:husbandry/bred_all_animals=true}]
+expect ^Test passed
+client assert_chat {"text":"Two by Two"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client open_screen {"screen":"advancements","tab":"minecraft:adventure/root"}
+client read_screen {"advancement":"minecraft:adventure/kill_all_mobs"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client open_screen {"screen":"advancements","tab":"minecraft:husbandry/root"}
+client read_screen {"advancement":"minecraft:husbandry/bred_all_animals"}
+client assert_result {"pointer":"/advancement_done","equals":true}
+client screenshot {"name":"quark-two-by-two"}
+client assert_no_render_errors
+stop
