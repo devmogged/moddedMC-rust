@@ -1,0 +1,213 @@
+# Use the actual placed Compression workshop and receive XP from the native result, not a second button.
+seed 4743
+area -5 148 -5 20 156 9
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -5 149 -5 20 149 9 minecraft:smooth_stone
+cmd fill -5 150 -5 20 155 9 minecraft:air
+cmd setworldspawn 2 150 1
+cmd setblock 2 150 4 sophisticatedstorage:diamond_barrel[facing=north]
+cmd setblock 7 150 4 sophisticatedstorage:diamond_barrel[facing=north]
+cmd setblock 12 150 4 sophisticatedstorage:diamond_barrel[facing=north]
+cmd setblock 16 150 4 sophisticatedstorage:diamond_barrel[facing=north]
+cmd data merge block 2 150 4 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd experience set TestClient 0 levels
+cmd experience set TestClient 0 points
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":27}
+client look_at {"pos":[2.5,150.48,4.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,4]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Kitchen:191}]
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+cmd execute if data block 2 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:191}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:smelting_upgrade[minecraft:custom_data={Kitchen:192}]
+client hotbar_select {"slot":1}
+client-step 18 use {"ticks":1}
+cmd execute if data block 2 150 4 UpgradeItems[{id:"sophisticatedstorage:smelting_upgrade",components:{"minecraft:custom_data":{Kitchen:192}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.4 with minecraft:honeycomb 9
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={Kitchen:193}] 7
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/3)"}
+client-step 18 screen_key {"key":"key.keyboard.5","slot":1}
+client-step 18 screen_key {"key":"key.keyboard.6","slot":6}
+cmd execute if data block 2 150 4 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:2}] if data block 2 150 4 Items[{Slot:6b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Kitchen:193}}}]
+expect ^Test passed$
+client-step 18 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Smelting Upgrade"}
+cmd item replace entity TestClient hotbar.0 with minecraft:raw_gold[minecraft:custom_data={Kitchen:194}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:lava_bucket
+client-step 18 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+tick 435
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":2}
+client assert_result {"pointer":"/slots/19/item","equals":"minecraft:bucket"}
+cmd experience query TestClient points
+expect TestClient has 0 experience points
+client-step 18 slot_click {"slot":14,"button":0,"mode":"quick_move"}
+tick 60
+cmd experience query TestClient points
+expect TestClient has 2 experience points
+client-step 18 slot_click {"slot":19,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:2}] if data entity TestClient Inventory[{id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:raw_gold"}]
+expect ^Test passed$
+client close_screen
+cmd experience set TestClient 0 points
+client camera {"pos":[7.5,150,1.5],"yaw":0,"pitch":27}
+client look_at {"pos":[7.5,150.48,4.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,4]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Kitchen:195}]
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+cmd execute if data block 7 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:195}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:smoking_upgrade[minecraft:custom_data={Kitchen:196}]
+client hotbar_select {"slot":1}
+client-step 18 use {"ticks":1}
+cmd execute if data block 7 150 4 UpgradeItems[{id:"sophisticatedstorage:smoking_upgrade",components:{"minecraft:custom_data":{Kitchen:196}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/3)"}
+client-step 18 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Smoking Upgrade"}
+cmd item replace entity TestClient hotbar.0 with minecraft:beef[minecraft:custom_data={Kitchen:197}] 6
+cmd item replace entity TestClient hotbar.1 with minecraft:charcoal
+cmd item replace entity TestClient hotbar.2 with minecraft:raw_gold[minecraft:custom_data={Kitchen:198}]
+client-step 18 slot_click {"slot":56,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/count","equals":0}
+client assert_result {"pointer":"/slots/56/count","equals":1}
+client-step 18 slot_click {"slot":54,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":55,"button":0,"mode":"quick_move"}
+tick 650
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:cooked_beef"}
+client assert_result {"pointer":"/slots/14/count","equals":6}
+cmd experience query TestClient points
+expect TestClient has 0 experience points
+client-step 18 slot_click {"slot":14,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":6}
+client-step 18 slot_click {"slot":54,"button":0,"mode":"pickup"}
+tick 60
+cmd experience query TestClient points
+expect TestClient has [23] experience points
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cooked_beef",count:6}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:raw_gold",count:1,components:{"minecraft:custom_data":{Kitchen:198}}}]
+expect ^Test passed$
+client close_screen
+cmd experience set TestClient 0 points
+client camera {"pos":[12.5,150,1.5],"yaw":0,"pitch":27}
+client look_at {"pos":[12.5,150.48,4.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,4]}
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Kitchen:199}]
+client hotbar_select {"slot":3}
+client-step 18 use {"ticks":1}
+cmd execute if data block 12 150 4 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:199}}] unless data entity TestClient Inventory[{Slot:3b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.4 with sophisticatedstorage:blasting_upgrade[minecraft:custom_data={Kitchen:200}]
+client hotbar_select {"slot":4}
+client-step 18 use {"ticks":1}
+cmd execute if data block 12 150 4 UpgradeItems[{id:"sophisticatedstorage:blasting_upgrade",components:{"minecraft:custom_data":{Kitchen:200}}] unless data entity TestClient Inventory[{Slot:4b}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={Kitchen:201}]
+client hotbar_select {"slot":5}
+client-step 18 use {"ticks":1}
+cmd execute if data block 12 150 4 "sophisticatedstorage:shared_bank" if data entity TestClient Inventory[{Slot:5b}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client camera {"pos":[16.5,150,1.5],"yaw":0,"pitch":27}
+client look_at {"pos":[16.5,150.48,4.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,150,4]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 16 150 4 "sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{Slot:5b}] unless data block 12 150 4 UpgradeItems[0]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.3 with minecraft:raw_gold[minecraft:custom_data={Kitchen:202}] 2
+cmd item replace entity TestClient hotbar.4 with minecraft:coal
+cmd item replace entity TestClient hotbar.5 with minecraft:diamond[minecraft:custom_data={Kitchen:203}]
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/3)"}
+client-step 18 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Blasting Upgrade"}
+client-step 18 slot_click {"slot":57,"button":0,"mode":"quick_move"}
+client-step 18 slot_click {"slot":58,"button":0,"mode":"quick_move"}
+tick 240
+client read_screen
+client assert_result {"pointer":"/slots/14/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/14/count","equals":2}
+client-step 18 slot_click {"slot":59,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/14/count","equals":2}
+cmd experience query TestClient points
+expect TestClient has 0 experience points
+client-step 18 slot_click {"slot":59,"button":0,"mode":"pickup"}
+client-step 18 screen_key {"key":"key.keyboard.4","slot":14}
+tick 60
+cmd experience query TestClient points
+expect TestClient has 2 experience points
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:2}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:diamond",components:{"minecraft:custom_data":{Kitchen:203}}}] unless data block 16 150 4 Items[0]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[16.5,150,1.5],"yaw":0,"pitch":27}
+client look_at {"pos":[16.5,150.48,4.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,150,4]}
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/3)"}
+client-step 18 slot_click {"slot":52,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Blasting Upgrade"}
+client assert_result {"pointer":"/slots/14/count","equals":0}
+client-step 18 slot_click {"slot":14,"button":0,"mode":"pickup"}
+cmd experience query TestClient points
+expect TestClient has 2 experience points
+client close_screen
+client camera {"pos":[2.5,150,1.5],"yaw":0,"pitch":27}
+client look_at {"pos":[2.5,150.48,4.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,4]}
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Compression Upgrade (1/3)"}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:honeycomb"}
+client assert_result {"pointer":"/slots/1/count","equals":9}
+client assert_result {"pointer":"/slots/6/count","equals":7}
+client-step 18 screen_key {"key":"key.keyboard.7","slot":6}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Kitchen:193}}}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:2}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cooked_beef",count:6}] unless data block 2 150 4 Items[{Slot:6b}]
+expect ^Test passed$
+client assert_no_render_errors
+client close_screen
+client disconnect
+stop
