@@ -332,6 +332,7 @@ impl Mod for Create {
         release_catalog::require()?;
         schematic::cannon::require()?;
         weighted_ejector::custody::require()?;
+        weighted_ejector::living::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
@@ -600,6 +601,7 @@ impl Mod for Create {
         portable_interface::register(*content, registry)?;
         depot::register(*content, registry)?;
         weighted_ejector::custody::register(registry)?;
+        weighted_ejector::living::register(registry)?;
         schematic::register(registry)?;
         schematic::cannon::register(registry)?;
         weighted_ejector::stack_setting::register()?;
