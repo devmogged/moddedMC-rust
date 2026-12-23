@@ -27,8 +27,10 @@ expect ^Test passed\. Count: 1$
 cmd data merge entity @e[type=alexscaves:gossamer_worm,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,CustomName:{text:"Gossamer Tail Witness",color:"aqua"},Pos:[1032.5d,203d,1033.5d],Rotation:[0f,0f],Motion:[0d,0d,0d],Tags:["marked_worm"]}
 cmd setblock 1031 203 1033 minecraft:water
 cmd setblock 1031 204 1033 minecraft:water
+cmd setblock 1032 201 1028 minecraft:stone
 cmd gamemode survival TestClient
 tick 26
+cmd tp TestClient 1032.5 202 1028.8 0 30
 cmd execute positioned 1032.5 203 1033.5 if entity @a[name=TestClient,gamemode=survival,distance=4.7..5]
 expect ^Test passed\. Count: 1$
 client look_at {"pos":[1032.5,203.24,1029.5]}
@@ -40,8 +42,10 @@ cmd data merge entity @e[tag=marked_worm,limit=1] {NoAI:0b}
 tick 52
 cmd execute if entity @e[tag=marked_worm,x=1032.5,y=203,z=1033.5,distance=2..12]
 expect ^Test passed\. Count: 1$
-cmd data merge entity @e[tag=marked_worm,limit=1] {NoAI:1b,Pos:[1032.5d,203d,1033.5d],Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=marked_worm,limit=1] {NoAI:1b,Motion:[0d,0d,0d]}
+cmd tp @e[tag=marked_worm,limit=1] 1032.5 203 1033.5
 cmd tp TestClient 1032.5 203 1031.7
+tick 6
 cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
 client hotbar_select {"slot":0}
 client look_at {"pos":[1032.5,203.25,1033.5]}
