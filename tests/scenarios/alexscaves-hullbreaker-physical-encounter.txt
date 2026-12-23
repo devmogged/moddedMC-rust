@@ -69,6 +69,26 @@ await-cmd 12 ^Test passed$ && execute unless entity @e[tag=marked_hullbreaker]
 await-cmd 10 ^Test passed\. Count: 5$ && execute if entity @e[type=minecraft:item,x=4116,y=153,z=4118,dx=16,dy=13,dz=17]
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:enigmatic_engine"}}]
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:immortal_embryo"}}]
+
+# Pick up the released boss's actual Engine, then spend that exact item in
+# a rotating copper/glass assembly. Do not seed an Engine into the hand.
+cmd execute positioned 4120.5 156 4127.5 as @e[type=minecraft:item,distance=..15,nbt=!{Item:{id:"alexscaves:enigmatic_engine"}}] run data merge entity @s {PickupDelay:32767s}
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"alexscaves:enigmatic_engine"}},limit=1] run tp diver ~ ~ ~
+await-cmd 12 ^Test passed$ && execute if data entity diver Inventory[{Slot:1b,id:"alexscaves:enigmatic_engine"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:enigmatic_engine"}}]
+cmd fill 4127 156 4129 4129 158 4131 minecraft:waxed_oxidized_cut_copper
+cmd fill 4127 157 4131 4129 158 4131 alexscaves:depth_glass
+cmd setblock 4128 157 4130 minecraft:water
+cmd setblock 4128 158 4130 minecraft:water
+cmd tp diver 4128.5 159.5 4130.5
+await 15 \[bot\] teleported to .*4128\.5.*4130\.5
+bot hotbar 1
+bot look 0 90
+bot place 4128 156 4130 up
+await-cmd 10 ^Test passed$ && execute if block 4128 157 4130 alexscaves:enigmatic_engine unless data entity diver Inventory[{Slot:1b}] unless entity @e[type=alexscaves:submarine]
+cmd item replace entity diver hotbar.1 with minecraft:waxed_oxidized_cut_copper
+bot place 4128 157 4130 up
+await-cmd 15 ^Test passed\. Count: 1$ && execute unless data entity diver Inventory[{Slot:1b}] if entity @e[type=alexscaves:submarine,x=4128.5,y=156.5,z=4130.5,distance=..4]
+await-cmd 10 ^Test passed$ && execute unless block 4128 157 4130 alexscaves:enigmatic_engine unless block 4129 156 4131 minecraft:waxed_oxidized_cut_copper unless block 4129 158 4131 alexscaves:depth_glass
 bot quit
 reject-log (?i)panicked|failed to register|\[bot\] error
 stop
