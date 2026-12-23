@@ -2621,6 +2621,16 @@ Staging writes a new local resource ZIP. Without `--port` it contains the select
 
 The Alex's Caves Magnetic and Toxic ruins are configured **features**, not structure-set roots. Their checked-in `worldgen/feature` definitions name the local 2.0.2 templates. Stage the matching `data/alexscaves/structures/*.nbt` members from an owner's release JAR under the modern singular `data/alexscaves/structure/` paths, and pass that local ZIP to `pack-mod.ps1 -Crate alexscaves -AssetPack ... -IncludeStructureTemplates`. Keep the original NBT out of Git. In Magnetic Ruins the missing `magnetic_ruins_4` slot remains in the selection without a substitute. A missing or unrecognized template is not replaced with a guessed layout.
 
+Gingerbread Town uses the same local-template packaging as the ruins. Stage exactly
+`gingerbread_town_center.nbt` and `gingerbread_house_0.nbt` through
+`gingerbread_house_9.nbt` from Alex’s Caves 2.0.2 under
+`data/alexscaves/structure/` in the local asset ZIP. The Rust graph, structure
+placement and translated loot table ship without these eleven NBT assets.
+If a required template is missing or rejected, Town generation does not guess
+a building or produce empty loot. The natural Town scenarios use this local
+package; merely setting `MODDEDMC_ASSET_JARS` supplies client art, not these
+server datapack entries.
+
 Custom placement and generation, dynamic pool aliases, overridden biome or placed feature definitions and unavailable files stop staging for the affected set. A resource check cannot establish placement, valid block states, mob behavior, loot rolls or persistence. Test these in a fresh world. Respect the source licenses and keep restricted files and derived packages out of Git and public builds.
 
 For Legendary Monsters, supply the original 2.2.4 NeoForge release and the original 1.21.1 client JAR. The wrapper stages the licensed local resources and the templates used by the native definitions together.
