@@ -431,6 +431,11 @@ fn publish(world: World<'_>, origin: Pos, row: &Species<'_>, count: i32, witness
             };
             let yaw = world.random_float().unwrap_or(0.) * 360.;
             entities.with_entity(world, id, |actor| {
+                if row.pool == Some(CAVE_CATEGORY) {
+                    // The original finalizes the entire paid herd with one
+                    // group-data object, not a new solitary adult every time.
+                    crate::candy_spawns::finalize_cave_creature_birth(world, actor, released);
+                }
                 actor.change(&EntityChange {
                     mask: SET_YAW | SET_BODY_YAW | SET_HEAD_YAW,
                     yaw,

@@ -85,3 +85,9 @@ await-cmd 10 real-native-named-cohort$ && execute if entity @e[tag=amber_cave_ne
 reject-log (?i)panicked|[bot] error
 bot quit
 stop
+
+start
+await-cmd 30 ^Test passed$ && execute if loaded 3412 181 3400 if loaded 3512 181 3400
+await-cmd 12 surviving-paid-cohorts$ && execute if entity @e[tag=amber_vanilla_newborn] if entity @e[tag=amber_cave_newborn] unless data block 3412 181 3400 {SpawnMobsIn:0} unless data block 3512 181 3400 {SpawnMobsIn:0} run say surviving-paid-cohorts
+reject-log (?i)panicked|\[bot\] error
+stop
