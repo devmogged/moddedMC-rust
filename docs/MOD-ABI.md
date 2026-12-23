@@ -283,7 +283,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7 | `deposit_linked_carried_catalogue_bucket` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
@@ -4434,6 +4434,15 @@ physical rail tangent, speed budget and current native furnace propulsion.
 cart move and collision path. It does not teleport, load chunks, or publish
 an entity. The owner computes its linked-cart constraint and persists the
 relationship separately from transient motion.
+
+`settle_mounted_pair` is a separate size-checked suffix for a single
+mounted structure attached to two native carts. Both exact live cart handles
+must carry this archive owner's markers. Host checks the peer's loaded cell,
+locks both native mutation checkpoints, and commits the same one archive and
+bounded cargo cells as the single-cart path. Ordinary capture and landing
+require both owned rails. Explicit unhook can place back onto loaded, vacant
+cells next to the actual cart without an assembler; an obstructed settlement
+makes no writes. The mount owner must not persist a second copy of the body.
 
 The optional portable suffix binds an owner's Wrench and carried-item planner to
 its existing cargo archive. The Host checks the actual wielded tool, selected
