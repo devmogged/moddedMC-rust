@@ -947,7 +947,6 @@ pub(crate) fn exchange(
         Gesture::Cursor => None,
         Gesture::Hotbar(press)
             if cursor.is_empty()
-                && container.shared_bank().is_none()
                 && before.slots.get(usize::from(press.slot))?.as_slice() == press.stack =>
         {
             Some(press)

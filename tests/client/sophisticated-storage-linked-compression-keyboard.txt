@@ -1,0 +1,142 @@
+# A guest's genuine number-key offers at the linked pair pay the one canonical Compression range.
+properties save-player-data=true
+seed 20261225
+area -5 148 -3 13 156 9
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -5 149 -3 13 149 9 minecraft:smooth_stone
+cmd fill -5 150 -3 13 156 9 minecraft:air
+cmd setworldspawn 3 150 1
+bot join Builder
+cmd gamemode survival Builder
+cmd tp Builder 4.5 150 1.5 0 25
+bot Builder await-teleport
+cmd item replace entity Builder hotbar.5 with sophisticatedstorage:iron_chest 2
+bot Builder hotbar 5
+bot Builder place 4 149 3 up
+tick 12
+bot Builder place 3 149 3 up
+tick 12
+cmd execute if block 4 150 3 sophisticatedstorage:iron_chest[type=right,facing=north] if block 3 150 3 sophisticatedstorage:iron_chest[type=left,facing=north] unless data entity Builder Inventory[{Slot:5b}]
+expect ^Test passed$
+cmd item replace entity Builder hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={PairKey:729}]
+cmd item replace entity Builder hotbar.1 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={PairKey:730,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_components:1b,should_work_in_gui:1b,filter_items:{"0":{id:"minecraft:honeycomb_block",count:1}}}}]
+bot Builder hotbar 8
+bot Builder use 4 150 3 north
+tick 14
+bot Builder expect slot 81 sophisticatedstorage:compression_upgrade 1
+bot Builder inventory-click 81 shift-left
+tick 14
+bot Builder expect slot 82 sophisticatedstorage:advanced_void_upgrade 1
+bot Builder inventory-click 82 shift-left
+tick 14
+bot Builder inventory-close
+cmd execute if data block 4 150 3 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{PairKey:729}}}] if data block 4 150 3 UpgradeItems[{id:"sophisticatedstorage:advanced_void_upgrade",components:{"minecraft:custom_data":{PairKey:730}}}] unless data entity Builder Inventory[{Slot:0b}] unless data entity Builder Inventory[{Slot:1b}]
+expect ^Test passed$
+cmd setblock 4 151 3 minecraft:hopper[facing=down]
+cmd item replace block 4 151 3 container.0 with minecraft:honeycomb_block 10
+tick 120
+cmd execute if data block 4 150 3 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:10}] unless data block 4 151 3 Items[0]
+expect ^Test passed$
+cmd setblock 4 151 3 minecraft:air
+cmd item replace entity Builder hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={PairKey:731}]
+bot Builder hotbar 0
+bot Builder use 4 150 3 north
+tick 18
+cmd execute if data block 4 150 3 "sophisticatedstorage:shared_bank" if data block 3 150 3 "sophisticatedstorage:paired_bank_side" if data entity Builder Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" unless data block 4 150 3 Items[0]
+expect ^Test passed$
+cmd tp Builder 9.5 150 1.5 0 25
+bot Builder await-teleport
+cmd item replace entity Builder hotbar.5 with sophisticatedstorage:iron_chest 2
+bot Builder hotbar 5
+bot Builder place 9 149 3 up
+tick 12
+bot Builder place 8 149 3 up
+tick 12
+cmd execute if block 9 150 3 sophisticatedstorage:iron_chest[type=right,facing=north] if block 8 150 3 sophisticatedstorage:iron_chest[type=left,facing=north] unless data entity Builder Inventory[{Slot:5b}]
+expect ^Test passed$
+bot Builder hotbar 0
+bot Builder use 9 150 3 north
+tick 18
+cmd execute if data block 9 150 3 "sophisticatedstorage:shared_bank" if data block 8 150 3 "sophisticatedstorage:paired_bank_side" unless data entity Builder Inventory[{Slot:0b}] unless data block 9 150 3 Items[0]
+expect ^Test passed$
+cmd tp Builder 4.5 150 1.5 0 25
+bot Builder await-teleport
+bot Builder hotbar 8
+bot Builder use 4 150 3 north
+tick 18
+bot Builder expect slot 0 minecraft:honeycomb_block 10
+
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[8.5,150,1.5],"yaw":0,"pitch":26}
+client look_at {"pos":[8.5,150.51,3.06]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,3]}
+cmd item replace entity TestClient hotbar.5 with minecraft:honeycomb_block 3
+cmd item replace entity TestClient hotbar.6 with minecraft:honeycomb_block[minecraft:custom_data={DifferentBlock:732}] 2
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":10}
+client-step 18 screen_key {"key":"key.keyboard.7","slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb_block",count:2,components:{"minecraft:custom_data":{DifferentBlock:732}}}]
+expect ^Test passed$
+client-step 18 screen_key {"key":"key.keyboard.6","slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+bot Builder expect slot 0 minecraft:honeycomb_block 3
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:10}] unless data entity Builder Inventory[{id:"minecraft:honeycomb_block"}]
+expect ^Test passed$
+
+cmd item replace entity TestClient hotbar.7 with minecraft:honeycomb_block 63
+tick 10
+client-step 18 screen_key {"key":"key.keyboard.8","slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":61}
+bot Builder expect slot 0 minecraft:honeycomb_block 61
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb_block",count:3}]
+expect ^Test passed$
+
+# Top off normally, then only the new five are voided; neither live screen gains or loses an old stack.
+cmd item replace entity TestClient hotbar.4 with minecraft:honeycomb_block 3
+tick 10
+client-step 12 slot_click {"slot":85,"button":0}
+client-step 14 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd item replace entity TestClient hotbar.3 with minecraft:honeycomb_block 5
+tick 10
+client-step 18 screen_key {"key":"key.keyboard.4","slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+bot Builder expect slot 0 minecraft:honeycomb_block 64
+cmd execute unless data entity TestClient Inventory[{Slot:3b}] unless data block 9 150 3 Items[0] unless data block 8 150 3 Items[0]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[9.5,150,1.5],"yaw":0,"pitch":26}
+client look_at {"pos":[9.5,150.51,3.06]}
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client-step 18 screen_key {"key":"key.keyboard.9","slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:honeycomb_block",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:10}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb_block",count:3}] if data entity TestClient Inventory[{Slot:6b,count:2,components:{"minecraft:custom_data":{DifferentBlock:732}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data block 9 150 3 Items[0] unless data block 8 150 3 Items[0]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop
