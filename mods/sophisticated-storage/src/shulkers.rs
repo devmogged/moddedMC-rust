@@ -333,7 +333,9 @@ fn quick_stash(
         return None;
     }
     let mut inventory = Inventory::read_storage(&fastnbt::to_bytes(&data).ok()?, storage)?;
-    let rest = stash_offer(world, storage, &mut inventory, other)?;
+    let StashQuote::Admitted(rest) = stash_offer(world, storage, &mut inventory, other)? else {
+        return None;
+    };
     // The host's attach operation only accepts a bare stack. Reattach
     // precisely the validated body we just edited, leaving all other item
     // components from the original physical Shulker intact.
@@ -373,14 +375,20 @@ fn supported_stash_upgrade(entry: &Value, live_compacting: bool, live_compressio
         && (live_compacting || crate::compacting::label(item).is_none())
 }
 
-/// The released portable and canonical wrappers use their upgrade-processing
-/// inventory, so use the same per-resource capacity for both stack clicks.
+pub(crate) enum StashQuote {
+    NoRoom,
+    Admitted(Vec<u8>),
+}
+
+/// The released portable and canonical wrappers share upgrade-processing
+/// admission. A valid quote that fits nothing is distinct from an unavailable
+/// rule or invalid stack; only the former can return to the vanilla gesture.
 pub(crate) fn stash_offer(
     world: Option<World<'_>>,
     storage: &Storage,
     inventory: &mut Inventory,
     item: &[u8],
-) -> Option<Vec<u8>> {
+) -> Option<StashQuote> {
     if !accepts(storage, item) {
         return None;
     }
@@ -416,13 +424,13 @@ pub(crate) fn stash_offer(
         if !rest.is_empty()
             && crate::inventory::decode_stack(&rest)?.get("count") == Some(&Value::Int(original))
         {
-            return None;
+            return Some(StashQuote::NoRoom);
         }
-        return Some(rest);
+        return Some(StashQuote::Admitted(rest));
     }
     let (stored, remaining) = crate::voiding::offer(inventory, storage, item, limit)?;
     if remaining == original {
-        return None;
+        return Some(StashQuote::NoRoom);
     }
     if stored.is_some()
         && let Some(world) = world
@@ -431,10 +439,10 @@ pub(crate) fn stash_offer(
         crate::compacting::on_insert(world, storage, inventory, item, false);
     }
     if remaining == 0 {
-        Some(Vec::new())
+        Some(StashQuote::Admitted(Vec::new()))
     } else {
         offer.insert("count".into(), Value::Int(remaining));
-        fastnbt::to_bytes(&offer).ok()
+        fastnbt::to_bytes(&offer).ok().map(StashQuote::Admitted)
     }
 }
 

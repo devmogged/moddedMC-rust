@@ -413,15 +413,20 @@ fn stash_linked(
         if !compatible(bank.profile, storage) || !bank.endpoints.get(&mark.member)?.carried {
             return None;
         }
-        if decode_stack(cargo).as_ref().and_then(count) == Some(1)
-            && !crate::shulkers::accepts(bank.profile, cargo)
-        {
+        let singleton = decode_stack(cargo).as_ref().and_then(count) == Some(1);
+        if singleton && !crate::shulkers::accepts(bank.profile, cargo) {
             // The release defers a rejected singleton offer to the vanilla
             // gesture. Leave both physical items exact and publish no bank edit.
             return Some(ArchiveDecision::Pass);
         }
         let mut inventory = bank.inventory()?;
-        let rest = crate::shulkers::stash_offer(world, bank.profile, &mut inventory, cargo)?;
+        let rest = match crate::shulkers::stash_offer(world, bank.profile, &mut inventory, cargo)? {
+            crate::shulkers::StashQuote::NoRoom if singleton => {
+                return Some(ArchiveDecision::Pass);
+            }
+            crate::shulkers::StashQuote::NoRoom => return None,
+            crate::shulkers::StashQuote::Admitted(rest) => rest,
+        };
         bank.data = inventory.encode_bank(bank.profile)?;
         archive.allocate()?;
         let (cursor, slot) = if press.registered_on_cursor {
