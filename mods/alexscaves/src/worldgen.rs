@@ -7,6 +7,7 @@ pub(crate) mod caves;
 mod dino_bowl;
 mod donut_arch;
 pub(crate) mod ferrocave;
+mod frostmint_ceiling;
 mod layout;
 pub(crate) mod licowitch_tower;
 mod noise;
@@ -97,6 +98,7 @@ const AMBERSOL_FEATURE: u64 = 2;
 const CYCAD_FEATURE: u64 = 3;
 const AMBER_MONOLITH_FEATURE: u64 = 4;
 const NUCLEAR_SIREN_FEATURE: u64 = 5;
+const CEILING_FROSTMINT_FEATURE: u64 = 6;
 const SURFACE_BLOCKS: [&str; 8] = [
     "alexscaves:galena",
     "alexscaves:energized_galena_azure",
@@ -119,6 +121,7 @@ pub(crate) fn register_features(
         ("alexscaves:cycad", 0, CYCAD_FEATURE),
         ("alexscaves:amber_monolith", 3, AMBER_MONOLITH_FEATURE),
         (crate::nuclear_siren::ID, 0, NUCLEAR_SIREN_FEATURE),
+        (frostmint_ceiling::ID, 2, CEILING_FROSTMINT_FEATURE),
     ] {
         features.register(registry, id, radius, tag, place_feature)?;
     }
@@ -133,6 +136,7 @@ fn place_feature(region: &mut Region<'_>, context: Context<'_>) -> bool {
         CYCAD_FEATURE => primordial_features::cycad(region, context),
         AMBER_MONOLITH_FEATURE => primordial_features::amber_monolith(region, context),
         NUCLEAR_SIREN_FEATURE => crate::nuclear_siren::generate(region, context),
+        CEILING_FROSTMINT_FEATURE => frostmint_ceiling::place(region, context),
         _ => false,
     }
 }
