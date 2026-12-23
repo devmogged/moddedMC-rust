@@ -7652,10 +7652,35 @@ pub struct LinkedFluidTransferV3 {
     pub compare_machine_drain: LinkedNativeFluidFn,
 }
 
+/// Version 4 couples one native cauldron to an opted-in linked sided provider.
+#[repr(C)]
+pub struct LinkedFluidTransferV4 {
+    pub base: LinkedFluidTransferV3,
+    pub compare_cauldron_provider: unsafe extern "C" fn(
+        local: WorldRef,
+        cauldron: *const LinkedNativeFluidEdit,
+        local_guards: *const ContentEntityEdit,
+        local_count: usize,
+        remote: WorldRef,
+        remote_guards: *const ContentEntityEdit,
+        remote_count: usize,
+        provider: *const FluidProviderEdit,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(
         std::mem::offset_of!(LinkedFluidTransferV2, compare_machine_source)
             == size_of::<LinkedFluidTransferV1>()
+    );
+    assert!(std::mem::offset_of!(LinkedFluidTransferV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedFluidTransferV4, compare_cauldron_provider)
+            == size_of::<LinkedFluidTransferV3>()
+    );
+    assert!(
+        size_of::<LinkedFluidTransferV4>()
+            == size_of::<LinkedFluidTransferV3>() + size_of::<usize>()
     );
 };
 
