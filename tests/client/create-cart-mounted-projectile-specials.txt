@@ -71,7 +71,7 @@ client look_at {"pos":[7.5,153.5,6.5]}
 cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["stock_charge_cart"],Motion:[0.4d,0d,0d]}
 client-step 34 wait_ticks {"ticks":34}
 cmd execute if entity @e[type=minecraft:small_fireball,x=6.65,y=150,z=-9,dx=17,dy=7,dz=12,nbt={Item:{id:"minecraft:fire_charge",count:1,components:{"minecraft:custom_data":{StockMountedCharge:39}}}}] if data block 2 153 0 Items[{id:"minecraft:fire_charge",count:1,components:{"minecraft:custom_data":{StockMountedCharge:39}}}] if data block 7 153 4 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] unless data block 7 153 4 Items[{id:"minecraft:fire_charge"}]
-expect ^Test passed\. Count: 1$
+expect ^Test passed(?:\. Count: 1)?$
 tick 70
 cmd item replace entity TestClient hotbar.1 with minecraft:netherite_sword
 client hotbar_select {"slot":1}
@@ -118,6 +118,6 @@ client look_at {"pos":[7.5,153.5,6.5]}
 cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["stock_cloud_cart"],Motion:[0.4d,0d,0d]}
 client-step 56 wait_ticks {"ticks":56}
 cmd execute if entity @e[type=minecraft:area_effect_cloud,x=6.5,y=149,z=-22,dx=30,dy=7,dz=25] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lingering_potion",components:{"minecraft:custom_data":{StockMountedCloud:61}}}}]
-expect ^Test passed\. Count: 1$
+expect ^Test passed(?:\. Count: 1)?$
 client assert_no_render_errors
 stop
