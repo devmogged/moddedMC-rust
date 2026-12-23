@@ -1,0 +1,29 @@
+# Seed 12345: a natural released Magnetron, not a test egg or summon.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty hard
+cmd forceload add 6992 -2336 7087 -2241
+await-cmd 90 ^Test passed$ && execute if biome 7036 -32 -2288 alexscaves:magnetic_caves if loaded 6992 -32 -2336 if loaded 7087 -32 -2241
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:glowstone
+cmd fill 6992 -32 -2336 7039 -28 -2241 minecraft:air
+cmd fill 7040 -32 -2336 7087 -28 -2241 minecraft:air
+cmd fill 6992 -27 -2336 7087 -27 -2241 minecraft:stone
+botstart prospector
+await 30 \[bot\] joined as prospector
+bot physics manual
+cmd gamemode creative prospector
+cmd tp prospector 7036.5 -32 -2287.5
+await 25 \[bot\] teleported to .*7036\.5.*-2287\.5
+cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 120t
+await 25 commands.tick.sprint.report
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=alexscaves:magnetron,x=7000,y=-32,z=-2328,dx=79,dy=4,dz=79]
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:stone
+cmd tick sprint 1200t
+await 60 commands.tick.sprint.report
+await-cmd 25 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:teletor,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95]
+await-cmd 25 naturally-discovered-magnetron$ && execute if entity @e[type=alexscaves:magnetron,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95] run say naturally-discovered-magnetron
+cmd gamerule minecraft:spawn_mobs false
+bot quit
+stop
