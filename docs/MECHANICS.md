@@ -784,6 +784,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Wrenching up a mounted minecart contraption containing more than 200 blocks awards the released Cart Pickup advancement.
   The [native paid crossover](../tests/scenarios/create-cart-pickup-advancement.txt) mounts exactly 200 and 201 actual cells, pays the two Wrench pickups and keeps only the 201-block award across restart. The [stock Survival route](../tests/client/create-cart-survival-progression.txt) renders Strong Arms after reconnecting, pays to redeploy the saved 201-block body onto a rail, restores its far corner and retrieves six original marked copper from its Barrel.
 - [ ] The released `kinetics.contraptions.maxBlocksMoved` setting changes the maximum moved-block count from its default of 2,048 for newly assembled contraptions.
+- [ ] A Weighted Ejector launches a player with Elytra already equipped into a glide, facing the launch direction at a 35-degree upward pitch with three-quarters of the ordinary launch velocity.
+- [ ] A Weighted Ejector lets a sneaking player suppress their own bounce and centers an off-axis landing before launching.
+- [ ] The released `kinetics.contraptions.maxChassisRange` setting sets the new Linear and Radial Chassis default to half the permitted range and bounds the configurable reach.
+- [ ] The released `kinetics.contraptions.maxPistonPoles` setting controls the number of extension poles a Mechanical Piston may assemble or clean up.
+- [ ] The released `kinetics.contraptions.maxRopeLength` setting limits a Rope Pulley's travel independently of the dimension floor.
+- [ ] The released `kinetics.contraptions.maxCartCouplingLength` setting controls the maximum distance at which two carts can be coupled.
 - [x] A Furnace Minecart mounted in a contraption burns eligible fuel from its carried storage to keep moving.
   The [native route](../tests/scenarios/create-cart-assembler-furnace-fuel.txt) starts at zero fuel, pays one of three marked charcoal, stays fueled after a cold restart, and recovers the other two charcoal and all ordinary cargo. An adjacent Hopper Minecart traverses a powered assembler without capturing its Barrel or spending its coal. The [stock route](../tests/client/create-cart-assembler-furnace-chest.txt) sees live fuel, then opens the recovered Barrel with exactly two charcoal and four unspent planks.
 - [x] A structure over two aligned Cart Assemblers can couple two minecarts beneath it. Both carts must reach assemblers set to disassemble before the structure comes off.
