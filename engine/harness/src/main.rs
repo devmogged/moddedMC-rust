@@ -30,6 +30,17 @@ const WORLD_METRICS_USAGE: &str = "moddedmc-harness world-metrics <world-directo
 
 #[expect(clippy::print_stderr, reason = "CLI diagnostics")]
 fn main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    if let Some(result) = moddedmc_harness::linux_client::child() {
+        return match result {
+            Ok(code) => ExitCode::from(code),
+            Err(error) => {
+                eprintln!("owned client launcher: {error}");
+                ExitCode::from(2)
+            }
+        };
+    }
+
     match cli(&std::env::args().skip(1).collect::<Vec<_>>()) {
         Ok(result) => ExitCode::from(result),
         Err(error) => {
