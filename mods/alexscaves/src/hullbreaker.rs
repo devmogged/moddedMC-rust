@@ -1,6 +1,7 @@
 //! Hullbreaker's pinned 2.0.2 physical encounter, light investigation and close combat.
 
 mod body;
+mod terrain;
 
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
@@ -19,6 +20,7 @@ const ATTACK_SOUND: &str = "alexscaves:hullbreaker_attack";
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for extension in [
+        WorldExtension::RandomDistributions,
         WorldExtension::Random,
         WorldExtension::GameTime,
         WorldExtension::ClipColliders,
@@ -56,7 +58,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_stateful_goals()?;
     effects::require()?.require_effect_flags()?;
     tags::require()?;
-    Ok(())
+    terrain::require(content)
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -154,10 +156,11 @@ fn start_death(_: World<'_>, mob: Entity<'_>) {
     }
 }
 
-fn death_tick(_: World<'_>, mob: Entity<'_>, tick: u8) {
+fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
     if (14..=42).contains(&tick)
         && tick.is_multiple_of(7)
-        && let (Ok(loot), Some((at, velocity))) = (mobs::require_loot(), body::death_mouth(mob))
+        && let (Ok(loot), Some((at, velocity))) =
+            (mobs::require_loot(), body::death_mouth(world, mob))
     {
         loot.release_deferred_item(mob, at, velocity);
     }
@@ -240,6 +243,7 @@ impl Move {
 #[derive(Default)]
 struct Attack {
     swing: Option<(Move, u8)>,
+    break_cooldown: u8,
 }
 
 impl StatefulGoal for Attack {
@@ -251,6 +255,8 @@ impl StatefulGoal for Attack {
     }
 
     fn tick(&mut self, world: World<'_>, mob: Entity<'_>) {
+        let ready_to_break = self.break_cooldown == 0;
+        self.break_cooldown = self.break_cooldown.saturating_sub(1);
         let (Ok(ai), Ok(entities), Some(view), Some(width)) = (
             mob_ai::require(),
             entities::require(),
@@ -307,6 +313,16 @@ impl StatefulGoal for Attack {
             };
             let tick = tick + 1;
             self.swing = (tick < swing.duration()).then_some((swing, tick));
+            if matches!(swing, Move::Bash) && (11..=20).contains(&tick) {
+                if ready_to_break {
+                    if target.as_player().is_some() && terrain::bash(world, mob, view) {
+                        // The same active tick also advances the normal cooldown.
+                        self.break_cooldown = 2;
+                    }
+                } else {
+                    self.break_cooldown = self.break_cooldown.saturating_sub(1);
+                }
+            }
             if !swing.connects(tick) || distance >= widths + 5.0 || !visible {
                 return;
             }

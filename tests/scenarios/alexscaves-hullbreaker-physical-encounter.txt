@@ -54,8 +54,18 @@ cmd tick step 1
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=4116,y=153,z=4124,dx=12,dy=9,dz=10]
 cmd tick step 7
 await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=4116,y=153,z=4118,dx=12,dy=9,dz=14]
-cmd tick step 26
-await-cmd 10 ^Test passed$ && execute unless entity @e[tag=marked_hullbreaker]
+# Save the native corpse and two paid item entities mid-animation. After
+# a real stopped boot the remaining three must settle exactly once.
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+
+start
+await-cmd 35 ^Test passed$ && execute if loaded 4120 156 4122
+botstart diver
+await 20 \[bot\] joined as diver
+await-cmd 12 ^Test passed$ && execute unless entity @e[tag=marked_hullbreaker]
 await-cmd 10 ^Test passed\. Count: 5$ && execute if entity @e[type=minecraft:item,x=4116,y=153,z=4118,dx=16,dy=13,dz=17]
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:enigmatic_engine"}}]
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:immortal_embryo"}}]
