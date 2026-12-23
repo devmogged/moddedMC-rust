@@ -170,7 +170,11 @@ pub(super) fn death_mouth(mob: Entity<'_>) -> Option<([f64; 3], [f64; 3])> {
     // Death resets pitch; spawn half a block behind the head center and
     // half a block above the lower face of its two-block head.
     let head = head_center(
-        EntityView { pitch: 0.0, ..view },
+        EntityView {
+            pitch: 0.0,
+            head_yaw: view.yaw,
+            ..view
+        },
         bounds.max[1] - bounds.min[1],
         0.0,
     );

@@ -10944,7 +10944,11 @@ pub mod death_drop_flags {
     pub const GLOWING: u8 = super::item_entity_flags::GLOWING;
     pub const UNLIMITED_LIFETIME: u8 = 4;
     pub const EXTENDED_LIFETIME: u8 = super::item_entity_flags::EXTENDED_LIFETIME;
-    pub const ALL: u8 = NO_GRAVITY | GLOWING | UNLIMITED_LIFETIME | EXTENDED_LIFETIME;
+    /// Keep the attributed native XP reward at death while holding item stacks.
+    /// Require the pulsed loot suffix before setting this bit on an older ABI.
+    pub const IMMEDIATE_EXPERIENCE: u8 = 16;
+    pub const ALL: u8 =
+        NO_GRAVITY | GLOWING | UNLIMITED_LIFETIME | EXTENDED_LIFETIME | IMMEDIATE_EXPERIENCE;
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";

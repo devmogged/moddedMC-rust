@@ -42,7 +42,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     for capability in [
         MobsExtension::EffectProjectiles,
         MobsExtension::MultipartRegions,
-        MobsExtension::DeathTick,
+        MobsExtension::DeathTicks,
     ] {
         mobs.require_extension(capability)?;
     }
@@ -68,7 +68,11 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     mobs.on_death(registry, ID, start_death)?;
     mobs.on_death_tick(registry, ID, death_tick)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
-        registry, ID, 0, Some(crate::mob_catalog::tick), None,
+        registry,
+        ID,
+        0,
+        Some(crate::mob_catalog::tick),
+        None,
     )?;
     ai.configure_navigator(registry, ID, abi::MobNavigator::Swimming)?;
     mobs::require_behavior()
@@ -129,7 +133,8 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
 
 pub(crate) fn before_hurt(mob: Entity<'_>, source: &str, amount: f32) -> bool {
     if mob.incoming_hit_region().is_some_and(|index| index != 0)
-        && tags::require().is_ok_and(|tags| tags.contains("damage_type", "minecraft:is_projectile", source))
+        && tags::require()
+            .is_ok_and(|tags| tags.contains("damage_type", "minecraft:is_projectile", source))
     {
         let _ = mob.set_incoming_damage(amount * 0.35);
     }
@@ -140,13 +145,18 @@ fn start_death(_: World<'_>, mob: Entity<'_>) {
     if let (Ok(native), Ok(loot)) = (mobs::require_health(), mobs::require_loot())
         && native.set_death_animation_ticks(mob, 46)
     {
-        loot.defer_death_drops(mob, abi::death_drop_flags::GLOWING, 10, None);
+        loot.defer_death_drops(
+            mob,
+            abi::death_drop_flags::GLOWING | abi::death_drop_flags::IMMEDIATE_EXPERIENCE,
+            10,
+            None,
+        );
     }
 }
 
 fn death_tick(_: World<'_>, mob: Entity<'_>, tick: u8) {
     if (14..=42).contains(&tick)
-        && tick % 7 == 0
+        && tick.is_multiple_of(7)
         && let (Ok(loot), Some((at, velocity))) = (mobs::require_loot(), body::death_mouth(mob))
     {
         loot.release_deferred_item(mob, at, velocity);

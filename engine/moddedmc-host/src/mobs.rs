@@ -1688,13 +1688,20 @@ unsafe extern "C" fn release_deferred_item(raw: EntityRef, position: Vec3, veloc
         return false;
     }
     let origin = actor.pos.load();
-    let at = Vector3::from(position.0);
-    let motion = Vector3::from(velocity.0);
+    let [x, y, z] = position.0;
+    let at = Vector3::new(x, y, z);
+    let [x, y, z] = velocity.0;
+    let motion = Vector3::new(x, y, z);
     [at.x - origin.x, at.y - origin.y, at.z - origin.z]
         .into_iter()
         .all(|axis| axis.is_finite() && axis.abs() <= 16.0)
-        && velocity.0.into_iter().all(|axis| axis.is_finite() && axis.abs() <= 4.0)
-        && base.get_living_entity().is_some_and(|living| living.release_one_deferred_item(at, motion))
+        && velocity
+            .0
+            .into_iter()
+            .all(|axis| axis.is_finite() && axis.abs() <= 4.0)
+        && base
+            .get_living_entity()
+            .is_some_and(|living| living.release_one_deferred_item(at, motion))
 }
 
 unsafe extern "C" fn finish_barter(raw: EntityRef, table: Str) -> bool {
@@ -1793,6 +1800,7 @@ unsafe extern "C" fn defer_death_drops(
                 extended_lifetime: flags & f::EXTENDED_LIFETIME != 0,
                 pickup_delay,
                 experience_override: (experience != u16::MAX).then_some(experience),
+                immediate_experience: flags & f::IMMEDIATE_EXPERIENCE != 0,
             })
         })
 }
