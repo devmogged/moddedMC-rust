@@ -1,0 +1,4 @@
+[kinetics.contraptions]
+moveItemsToStorage = false
+harvestPartiallyGrown = true
+harvesterReplants = false
