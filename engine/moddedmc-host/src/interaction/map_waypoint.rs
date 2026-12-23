@@ -31,6 +31,7 @@ pub static TABLE: abi::HeldMapWaypointV1SourceRefresh = abi::HeldMapWaypointV1So
 
 type Source = (usize, abi::MapWaypointSourceFn);
 
+static INSTALLED: OnceLock<bool> = OnceLock::new();
 static SOURCES: LazyLock<Mutex<HashMap<String, Source>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -59,7 +60,7 @@ unsafe extern "C" fn register_source(
     abi::code::OK
 }
 
-pub(crate) fn commit_source(
+pub fn commit_source(
     owner: &str,
     owner_index: usize,
     source: Option<(String, abi::MapWaypointSourceFn)>,
@@ -67,7 +68,6 @@ pub(crate) fn commit_source(
     let Some((sprite, callback)) = source else {
         return;
     };
-    static INSTALLED: OnceLock<bool> = OnceLock::new();
     if !*INSTALLED.get_or_init(|| install_overlay_source_hook(resolve)) {
         tracing::error!("moddedmc: could not install map waypoint source resolution for {owner}");
         return;

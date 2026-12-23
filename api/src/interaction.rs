@@ -2115,12 +2115,6 @@ pub fn register_map_waypoint_source<S: MapWaypointSource>(
     registry: &mut crate::Registry<'_>,
     sprite: &str,
 ) -> Result<bool, crate::RegistrationError> {
-    // SAFETY: require_interface checks this complete optional suffix size.
-    let Ok(table) = (unsafe {
-        crate::require_interface::<abi::HeldMapWaypointV1SourceRefresh>(abi::HELD_MAP_WAYPOINT, 1)
-    }) else {
-        return Ok(false);
-    };
     unsafe extern "C" fn dispatch<S: MapWaypointSource>(
         raw: abi::WorldRef,
         source: Pos,
@@ -2153,6 +2147,13 @@ pub fn register_map_waypoint_source<S: MapWaypointSource>(
             }
         }
     }
+
+    // SAFETY: require_interface checks this complete optional suffix size.
+    let Ok(table) = (unsafe {
+        crate::require_interface::<abi::HeldMapWaypointV1SourceRefresh>(abi::HELD_MAP_WAYPOINT, 1)
+    }) else {
+        return Ok(false);
+    };
 
     // SAFETY: the registry stages this callback for the owner of this module.
     crate::RegistrationError::from_code(unsafe {
