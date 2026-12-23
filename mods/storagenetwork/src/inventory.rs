@@ -479,6 +479,35 @@ pub fn insert_links_except(
     Some(remainder)
 }
 
+/// Exchange's native push simulation checks the same pure admission as the
+/// actual one-item transaction. This call does not release any item.
+pub(crate) fn terminal_accepts_one(
+    store: &Live<'_>,
+    net: &Network,
+    item: &Stack,
+    exclude: Option<moddedmc_api::Pos>,
+) -> bool {
+    net.links(store.world).into_iter().any(|link| {
+        if (link.dimension.is_none() && Some(link.endpoint.target) == exclude)
+            || link.filter.is_some_and(|filter| !filter.allows(item))
+        {
+            return false;
+        }
+        with_storage(store.world, link.dimension, |world| {
+            let target = store.in_world(world);
+            if link.dimension.is_some()
+                && let Some(before) = target.registered_snapshot(link.endpoint)
+            {
+                return registered::put_snapshot(world, link.endpoint, before, item, 1)
+                    .is_some_and(|(_, count)| count == 1);
+            }
+            target
+                .insert(link.endpoint, &item.raw, true)
+                .is_some_and(|remainder| remainder.is_empty())
+        }) == Some(true)
+    })
+}
+
 pub enum Credit<'a> {
     Native(NativeSlotCredit<'a>),
     Content { cell: Participant<'a>, count: u32 },

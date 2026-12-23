@@ -2398,10 +2398,19 @@ fn receive_hopper(offer: Offer<'_>) -> u32 {
     let Ok(_guard) = OPERATIONS.try_lock() else {
         return 0;
     };
-    let Ok(net) = graph(api, offer.world, offer.position) else {
+    let exchange_preview = offer.simulate && definition.id == exchange::ID;
+    let Ok(net) = receiver::graph(api, offer.world, offer.position, exchange_preview) else {
         return 0;
     };
     let exclude = topology::neighbor(offer.position, offer.face);
+    if exchange_preview {
+        return u32::from(inventory::terminal_accepts_one(
+            &live(api, offer.world),
+            &net,
+            &original,
+            exclude,
+        ));
+    }
     let Some(remainder) = inventory::insert_links_except(
         &live(api, offer.world),
         &net,

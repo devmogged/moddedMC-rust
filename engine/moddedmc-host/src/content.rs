@@ -97,6 +97,8 @@ use crate::{
     load_mods, lock, native,
 };
 
+pub mod hopper_snapshots;
+
 const MAX_STATES_PER_BLOCK: usize = 16_384;
 const FIXED_DISPLAY_CONTEXT: u8 = 8;
 
@@ -10100,19 +10102,12 @@ pub fn admits_hopper_archive_debit(
     }
     // SAFETY: this private scope's native descriptor lives through the Hopper callback.
     let transfer = unsafe { &*active.transfer };
-    let exact = |physical: Str, offered: Str| {
-        physical.len == offered.len
-            && (offered.len == 0
-                || (!offered.ptr.is_null()
-                    // SAFETY: both slices are synchronous; lengths match the bounded native input.
-                    && unsafe { physical.bytes() == offered.bytes() }))
-    };
     transfer.output_slot < 0
         && native.position == transfer.hopper
         && native.state == transfer.hopper_state
         && native.slot == transfer.hopper_slot
-        && exact(transfer.expected, native.expected)
-        && exact(transfer.item, removed)
+        && hopper_snapshots::same_bytes(transfer.expected, native.expected)
+        && hopper_snapshots::same_bytes(transfer.item, removed)
         && cells.iter().any(|cell| {
             cell.position == block_pos(transfer.position)
                 && cell.expected.state.as_u32() == transfer.state
@@ -10458,7 +10453,12 @@ impl BlockBehaviour for Behaviour {
 
     fn transfer_hopper(&self, args: pumpkin_core::block::HopperTransferArgs<'_>) -> bool {
         if let Some(cart) = args.hopper_entity {
-            return transfer_into_hopper_entity(&args, cart);
+            return hopper_snapshots::dispatch(
+                args.world,
+                None,
+                hopper_snapshots::Phase::Read,
+                || transfer_into_hopper_entity(&args, cart),
+            );
         }
         let Some(hopper_state) = args.world.get_block_state_id_if_loaded(&args.hopper) else {
             return false;
@@ -10507,17 +10507,24 @@ impl BlockBehaviour for Behaviour {
         let world = ptr::from_ref(args.world).cast();
         // Only actual native Hopper pushes grant the exact opposite callback
         // scope. Other transfers do not inherit it during nested dispatch.
-        let debit = (native == &Block::HOPPER && transfer.output_slot < 0)
+        let hopper_owner = (native == &Block::HOPPER)
             .then(|| owner(args.state))
-            .flatten()
+            .flatten();
+        let debit = hopper_owner
+            .filter(|_| transfer.output_slot < 0)
             .map(|owner| HopperDebitFrame {
                 world,
                 owner,
                 transfer: &raw const transfer,
             });
         let previous = HOPPER_DEBIT_FRAME.replace(debit);
-        // SAFETY: the descriptor and stack bytes live through synchronous dispatch.
-        let result = unsafe { callback(world, &raw const transfer) };
+        let result = hopper_snapshots::dispatch(
+            args.world,
+            hopper_owner,
+            hopper_snapshots::Phase::Transfer(&raw const transfer),
+            // SAFETY: the descriptor and stack bytes live through synchronous dispatch.
+            || unsafe { callback(world, &raw const transfer) },
+        );
         HOPPER_DEBIT_FRAME.set(previous);
         result
     }
@@ -10540,17 +10547,26 @@ impl BlockBehaviour for Behaviour {
         if bytes.len() > abi::MAX_STACK_BYTES {
             return 0;
         }
-        // SAFETY: the callback borrows the world and saved stack for this call.
-        let accepted = unsafe {
-            receive(
-                ptr::from_ref(args.world).cast(),
-                abi_pos(args.position),
-                args.state.as_u32(),
-                args.face.to_index(),
-                Str::new(&bytes),
-                args.simulate,
-            )
-        };
+        let offered = Str::new(&bytes);
+        let hopper_owner = (args.simulate && self.has_hopper_transfer(args.state.to_block()))
+            .then(|| owner(args.state))
+            .flatten();
+        let accepted = hopper_snapshots::dispatch(
+            args.world,
+            hopper_owner,
+            hopper_snapshots::Phase::Preview(offered),
+            // SAFETY: the callback borrows the exact world and saved stack for this call.
+            || unsafe {
+                receive(
+                    ptr::from_ref(args.world).cast(),
+                    abi_pos(args.position),
+                    args.state.as_u32(),
+                    args.face.to_index(),
+                    offered,
+                    args.simulate,
+                )
+            },
+        );
         accepted.min(u32::from(args.stack.item_count)) as u8
     }
 
@@ -10561,28 +10577,32 @@ impl BlockBehaviour for Behaviour {
     }
 
     fn item_output_candidates(&self, args: ItemOutputCandidatesArgs<'_>) -> Option<Vec<u32>> {
-        let candidates = runtime_block(Block::from_state_id(args.state).id)?
-            .callbacks()?
-            .item_output_candidates?;
+        let block = runtime_block(args.state.to_block().id)?;
+        let callbacks = block.callbacks()?;
+        let candidates = callbacks.item_output_candidates?;
         if args.world.get_block_state_id(&args.position) != args.state {
             return Some(Vec::new());
         }
-        // SAFETY: the callback and sink borrow the world and output vector for this call.
-        let mut slots = unsafe {
-            let mut slots = Vec::<u32>::new();
-            let sink = Sink {
-                ctx: ptr::from_mut(&mut slots).cast(),
-                put: collect_item_output_candidate,
-            };
-            candidates(
-                ptr::from_ref(args.world).cast(),
-                abi_pos(args.position),
-                args.state.as_u32(),
-                args.face.to_index(),
-                sink,
-            );
-            slots
+        let mut slots = Vec::<u32>::new();
+        let sink = Sink {
+            ctx: ptr::from_mut(&mut slots).cast(),
+            put: collect_item_output_candidate,
         };
+        hopper_snapshots::dispatch(
+            args.world,
+            callbacks.hopper_transfer.map(|_| block.owner()),
+            hopper_snapshots::Phase::Read,
+            // SAFETY: the callback and sink borrow the world and output vector.
+            || unsafe {
+                candidates(
+                    ptr::from_ref(args.world).cast(),
+                    abi_pos(args.position),
+                    args.state.as_u32(),
+                    args.face.to_index(),
+                    sink,
+                );
+            },
+        );
         slots.sort_unstable();
         slots.dedup();
         Some(slots)
@@ -10615,18 +10635,25 @@ impl BlockBehaviour for Behaviour {
             ctx: ptr::from_mut(&mut output).cast(),
             put: collect_item_output,
         };
-        // SAFETY: the callback borrows the world, expected stack and sink synchronously.
-        let ok = unsafe {
-            take(
-                ptr::from_ref(args.world).cast(),
-                abi_pos(args.position),
-                args.state.as_u32(),
-                args.face.to_index(),
-                args.slot,
-                Str::new(&expected),
-                sink,
-            )
-        };
+        let hopper_owner =
+            (args.expected.is_none() && cb.hopper_transfer.is_some()).then(|| block.owner());
+        let ok = hopper_snapshots::dispatch(
+            args.world,
+            hopper_owner,
+            hopper_snapshots::Phase::Read,
+            // SAFETY: the callback borrows the world, expected stack and sink.
+            || unsafe {
+                take(
+                    ptr::from_ref(args.world).cast(),
+                    abi_pos(args.position),
+                    args.state.as_u32(),
+                    args.face.to_index(),
+                    args.slot,
+                    Str::new(&expected),
+                    sink,
+                )
+            },
+        );
         output.filter(|item| ok && item.item_count == 1 && !item.is_empty())
     }
 

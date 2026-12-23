@@ -142,7 +142,15 @@ unsafe extern "C" fn compare(
     let Some(server) = shared_server(source, destination) else {
         return false;
     };
-    if std::ptr::eq(source, destination) {
+    if std::ptr::eq(source, destination)
+        || !crate::content::hopper_snapshots::admits_linked_payer(
+            source,
+            debit,
+            destination,
+            credit,
+            moved,
+        )
+    {
         return false;
     }
     let Some(moved) = read_exact_stack(moved).filter(|item| !item.is_empty()) else {

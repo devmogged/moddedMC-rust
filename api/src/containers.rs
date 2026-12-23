@@ -2256,8 +2256,10 @@ unsafe extern "C" fn collect_planned_extract(ctx: *mut std::ffi::c_void, key: u6
 pub struct SnapshotItemPlans(&'static abi::ContainerItemPlansV2);
 
 /// Pure read/quotes for a different opted-in provider in a loaded dimension of
-/// this save. The host requires a serial content callback; no provider live
-/// callback is entered outside its own world tick.
+/// this save. In addition to serial content callbacks, an exact registered
+/// native Hopper dispatch can view a remote snapshot and quote its offered
+/// singleton in the callback's direction. Preflight never pays a slot.
+/// No provider live callback is entered outside its own world tick.
 pub fn require_snapshot_item_plans() -> Result<SnapshotItemPlans, InterfaceUnavailable> {
     // SAFETY: v2 appends all snapshot operations to the stable v1 table.
     unsafe { crate::require_interface(abi::CONTAINER_ITEM_PLANS, 2) }.map(SnapshotItemPlans)
