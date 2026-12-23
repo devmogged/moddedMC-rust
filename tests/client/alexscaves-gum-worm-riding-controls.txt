@@ -36,9 +36,9 @@ expect ^Test passed\. Count: 2$
 cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~ ~ ~2.0 {NoAI:1b,Tags:["bite_target"]}
 client-step 7 key_press {"mapping":"key.attack","phase":"tap","ticks":1}
 tick 6
+cmd execute if entity @e[tag=bite_target] unless entity @e[tag=bite_target,nbt={Health:20f}] if data entity TestClient {Health:20f} run say genuine-worm-attack
+expect genuine-worm-attack$
 client assert_sound {"id":"alexscaves:gum_worm_attack","since_tick":0}
-cmd execute if entity @e[tag=bite_target] unless entity @e[tag=bite_target,nbt={Health:20f}] if data entity TestClient {Health:20f}
-expect ^Test passed$
 client-step 12 key_press {"mapping":"key.jump","phase":"hold","ticks":10}
 client-step 2 key_press {"mapping":"key.jump","phase":"release"}
 tick 6
@@ -49,6 +49,19 @@ client-step 5 key_press {"mapping":"key.sneak","phase":"tap","ticks":1}
 tick 18
 cmd execute unless entity @e[type=alexscaves:candy_cane_hook] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:damage":1}}]
 expect ^Test passed$
+# This typed actor binding must not consume Attack on unrelated vanilla mounts.
+cmd summon minecraft:oak_boat 108.5 156 94.5 {Tags:["ordinary_ride"]}
+cmd summon minecraft:cow 108.5 156 97.0 {NoAI:1b,Tags:["ordinary_target"]}
+client teleport {"pos":[108.5,156,94.5]}
+cmd ride TestClient mount @e[tag=ordinary_ride,limit=1]
+cmd item replace entity TestClient hotbar.1 with minecraft:iron_sword
+client hotbar_select {"slot":1}
+tick 5
+client look_at {"pos":[108.5,156.9,97]}
+client-step 8 key_press {"mapping":"key.attack","phase":"tap","ticks":1}
+cmd execute as TestClient on vehicle if entity @s[type=minecraft:oak_boat] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:iron_sword",components:{"minecraft:damage":1}}] unless entity @e[tag=ordinary_target,nbt={Health:20f}] run say ordinary-mount-attack
+expect ordinary-mount-attack$
+cmd ride TestClient dismount
 client disconnect
 restart
 client reconnect
