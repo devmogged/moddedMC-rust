@@ -60,6 +60,10 @@ cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:ca
 await-cmd 8 rs-detectors-repaired$ && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=true] if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1027 100 1023 minecraft:redstone_lamp[lit=true] if block 1029 100 1023 minecraft:redstone_lamp[lit=false] run say rs-detectors-repaired
 cmd data merge block 1025 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:1300L}]}}
 await-cmd 8 rs-detectors-fluid$ && execute if block 1025 100 1022 minecraft:redstone_lamp[lit=true] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] run say rs-detectors-fluid
+# An intact link with no Controller energy is also not a usable network.
+cmd data merge block 1025 100 1025 {stored:0L}
+await-cmd 8 rs-detectors-depleted$ && execute if block 1023 100 1025 minecraft:redstone_lamp[lit=false] if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1027 100 1026 refinedstorage:grid[active=false] if block 1027 100 1023 minecraft:redstone_lamp[lit=false] if block 1029 100 1023 minecraft:redstone_lamp[lit=false] run say rs-detectors-depleted
+cmd data merge block 1025 100 1025 {stored:90000L}
 bot quit
 stop
 start
