@@ -830,8 +830,6 @@ fn wearing_jousting_armor(armor: &[String; 4]) -> bool {
         .any(|(slot, item)| jousting_armor(slot, item))
 }
 
-// ArmorTypes.java:73-80,89-92,99 and ModItems.java:121-123 (10.18).
-// These sounds differ from the iron item that carries most of the armor.
 // MedievalArmorItem.java:24-28 and ModItems.java:77-80,261 create custom
 // armor, so avoid inheriting vanilla powder-snow movement and freeze immunity.
 fn armor_carrier(armor: &catalog::Armor) -> &'static str {
@@ -938,6 +936,7 @@ fn armor_components(armor: &catalog::Armor) -> HashMap<String, Value> {
         "minecraft:equippable".into(),
         map([
             ("slot", text(armor.slot)),
+            // The released material cue is independent of the vanilla carrier.
             ("equip_sound", text(armor.equip_sound)),
             (
                 "asset_id",
