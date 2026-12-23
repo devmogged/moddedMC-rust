@@ -4,19 +4,20 @@ area 1023 96 1023 1040 109 1039
 gamerules deterministic
 properties save-player-data=true
 start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+tick 30
+cmd execute if loaded 1032 101 1028
+expect ^Test passed$
+cmd fill 1024 100 1024 1039 100 1039 minecraft:smooth_stone
+cmd fill 1024 101 1024 1039 105 1039 minecraft:air
 cmd setworldspawn 1035 101 1034
 live 120000
 client join {"timeout_ms":120000}
 freeze
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
-cmd difficulty peaceful
-cmd gamerule minecraft:spawn_mobs false
-cmd forceload add 1024 1024 1039 1039
-cmd execute if loaded 1032 101 1028
-expect ^Test passed$
-cmd fill 1024 100 1024 1039 100 1039 minecraft:smooth_stone
-cmd fill 1024 101 1024 1039 105 1039 minecraft:air
 bot join Electrician
 cmd gamemode survival Electrician
 cmd tp Electrician 1028.5 101 1030.5 180 25
