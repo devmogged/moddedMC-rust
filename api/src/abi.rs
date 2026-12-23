@@ -13064,6 +13064,15 @@ const _: () = {
     assert!(std::mem::size_of::<LivingDeathV1>() == 2 * word);
 };
 
+/// Adds the bounded inherent head cash-out to the ordinary living-death observer.
+#[repr(C)]
+pub struct LivingDeathV2 {
+    pub base: LivingDeathV1,
+    /// Only the current death observer's victim can be queried. False for a
+    /// non-mob; true outputs zero or one complete inherent head stack.
+    pub charged_creeper_head: unsafe extern "C" fn(EntityRef, Sink) -> bool,
+}
+
 /// Observe ordinary block spawners immediately before their native server tick.
 pub const SPAWNER_TICKS: &str = "moddedmc:spawner_ticks";
 /// A synchronous pre-tick observer of a loaded ordinary block spawner.

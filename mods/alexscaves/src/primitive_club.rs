@@ -1,10 +1,12 @@
-//! The Primitive Club's Swiftwood and Dazing Sweep from Alex's Caves 2.0.2.
+//! The Primitive Club's Swiftwood, Dazing Sweep and Bonking from Alex's Caves 2.0.2.
 
 use moddedmc_api::{
+    RegistrationError, Registry,
     abi::{ENTITY_ALIVE, ENTITY_NON_LIVING, ENTITY_PUSH_IGNORED},
     content::World,
     entities::{self, Entity},
     equipment,
+    living_death::{self, ChargedCreeperPayout, Death},
     mobs::{self, AttributeOperation},
 };
 use serde::Deserialize;
@@ -20,6 +22,8 @@ struct ClubEnchantments {
     swiftwood: i32,
     #[serde(rename = "alexscaves:dazing_sweep", default)]
     dazing: i32,
+    #[serde(rename = "alexscaves:bonking", default)]
+    bonking: i32,
 }
 
 #[derive(Deserialize)]
@@ -45,6 +49,26 @@ fn held_enchantments(equipment: equipment::Equipment, entity: Entity<'_>) -> Clu
         .and_then(|stack| stack.components)
         .map(|components| components.enchantments)
         .unwrap_or_default()
+}
+
+pub(crate) fn register_death_observer(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if let Ok(hooks) = living_death::require() {
+        hooks.subscribe(reg, extra_death_drops)?;
+    }
+    Ok(())
+}
+
+fn extra_death_drops(death: Death<'_>) -> Vec<Vec<u8>> {
+    let mut drops = crate::brainiac::extra_death_drops(&death);
+    if let (Some(attacker), Ok(gear)) = (death.causing.or(death.direct), equipment::require())
+        && held_enchantments(gear, attacker).bonking > 0
+        && let Some(payout) = death.charged_creeper_payout()
+        && death.world.random_float().is_some_and(|roll| roll < 0.33)
+        && let ChargedCreeperPayout::Head(stack) = payout
+    {
+        drops.push(stack);
+    }
+    drops
 }
 
 fn swiftwood_bonus(level: i32) -> f64 {
