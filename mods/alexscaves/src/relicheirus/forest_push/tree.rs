@@ -197,7 +197,8 @@ impl Animation {
         };
         let [x, z] = direction_vector(self.tree.direction);
         let axis = [z, -x];
-        let angle = self.progress * std::f32::consts::FRAC_PI_2;
+        // The released FallingTree renderer accelerates with progress squared.
+        let angle = self.progress * self.progress * std::f32::consts::FRAC_PI_2;
         let (sin_half, cos_half) = (angle * 0.5).sin_cos();
         let quaternion = [axis[0] * sin_half, 0.0, axis[1] * sin_half, cos_half];
         let translation = turned([-0.5; 3], axis, angle);
