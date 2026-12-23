@@ -64,6 +64,17 @@ await-cmd 7 adventure-cannot-remove-the-ore$ && execute if block 1045 151 1040 m
 bot release-item
 await-cmd 12 refused-tool-returns-unworn$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{AdventurePick:39},"minecraft:damage":31}}] unless entity @e[type=alexscaves:magnetic_weapon] run say refused-tool-returns-unworn
 cmd gamemode survival magnet
+cmd worldborder center 1037.5 1040.5
+cmd worldborder set 10
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=33,minecraft:custom_data={BorderPick:42}]
+bot use-item main
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:magnetic_weapon]
+wait 4
+await-cmd 7 the-owner-cannot-mine-through-the-world-border$ && execute if block 1045 151 1040 minecraft:coal_ore unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] run say the-owner-cannot-mine-through-the-world-border
+bot release-item
+await-cmd 12 border-tool-returns-unworn$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{BorderPick:42},"minecraft:damage":33}}] unless entity @e[type=alexscaves:magnetic_weapon] run say border-tool-returns-unworn
+cmd worldborder set 59999968
+cmd worldborder center 0 0
 # The released speed calculation tests the actor's submerged condition and
 # the controlling player's worn Aqua Affinity, not a substitute player's hand.
 cmd fill 1043 150 1039 1044 153 1041 minecraft:water
