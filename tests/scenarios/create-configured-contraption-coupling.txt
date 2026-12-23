@@ -1,0 +1,40 @@
+# An exact lowered server range changes an actual paid kinetic operation.
+mods target/mods/create.mmc
+config-file ../fixtures/create-contraption-reach/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 2570.5 101 2568.5
+cmd forceload add 2565 2568 2582 2576
+await-cmd 15 ^Test passed$ && execute if loaded 2565 100 2568 if loaded 2582 104 2576
+cmd fill 2565 100 2568 2582 100 2576 minecraft:stone
+cmd fill 2565 101 2568 2582 104 2576 minecraft:air
+cmd fill 2566 101 2570 2581 101 2570 minecraft:rail[shape=east_west]
+cmd gamemode survival tester
+cmd summon minecraft:minecart 2569.5 101.0625 2570.5 {Tags:["reach_left"]}
+cmd summon minecraft:minecart 2572.5 101.0625 2570.5 {Tags:["reach_right"]}
+wait 0.7
+cmd item replace entity tester hotbar.0 with create:minecart_coupling 2
+bot hotbar 0
+bot look-at 2569.5 101.35 2570.5
+wait 0.3
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+bot look-at 2572.5 101.35 2570.5
+wait 0.3
+bot use-entity minecraft:minecart 2572.5 101.0625 2570.5 main
+wait 0.5
+await-cmd 8 Found 2 matching item && clear tester create:minecart_coupling 0
+cmd tp @e[type=minecraft:minecart,tag=reach_right,limit=1] 2571.5 101.0625 2570.5
+wait 0.4
+bot look-at 2569.5 101.35 2570.5
+wait 0.3
+bot use-entity minecraft:minecart 2569.5 101.0625 2570.5 main
+bot look-at 2571.5 101.35 2570.5
+wait 0.3
+bot use-entity minecraft:minecart 2571.5 101.0625 2570.5 main
+await-cmd 8 Found 1 matching item && clear tester create:minecart_coupling 0
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

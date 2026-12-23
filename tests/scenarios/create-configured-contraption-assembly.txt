@@ -1,0 +1,30 @@
+# An exact lowered server range changes an actual paid kinetic operation.
+mods target/mods/create.mmc
+config-file ../fixtures/create-contraption-reach/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 2405.5 151 2405.5
+cmd forceload add 2400 2400 2430 2414
+await-cmd 15 ^Test passed$ && execute if loaded 2400 151 2400 if loaded 2430 152 2414
+cmd fill 2400 149 2400 2430 149 2414 minecraft:stone
+cmd fill 2400 150 2400 2430 155 2414 minecraft:air
+cmd setblock 2404 150 2404 create:windmill_bearing[facing=up]
+cmd setblock 2404 151 2404 minecraft:slime_block
+cmd fill 2405 151 2404 2415 151 2404 create:white_sail[facing=up]
+cmd setblock 2404 150 2410 create:windmill_bearing[facing=up]
+cmd setblock 2404 151 2410 minecraft:slime_block
+cmd fill 2405 151 2410 2416 151 2410 create:white_sail[facing=up]
+cmd gamemode survival tester
+cmd tp tester 2404.5 150 2405.4
+bot use 2404 150 2404 south
+await-cmd 8 ^Test passed$ && execute if block 2415 151 2404 minecraft:air
+cmd tp tester 2404.5 150 2411.4
+bot use 2404 150 2410 south
+wait 0.8
+await-cmd 8 ^Test passed$ && execute if block 2404 151 2410 minecraft:slime_block if block 2416 151 2410 create:white_sail[facing=up]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -26,7 +26,6 @@ mod physics;
 type CartId = [u8; 16];
 const MAX_WALK: usize = 1_000;
 const ITEM: &str = "create:minecart_coupling";
-const DEFAULT_LENGTH: i32 = 32;
 
 struct Registered {
     save: SavedData,
@@ -81,19 +80,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 }
 
 pub(crate) fn max_length() -> i32 {
-    static LENGTH: OnceLock<i32> = OnceLock::new();
-    *LENGTH.get_or_init(|| {
-        toml::from_str::<toml::Value>(crate::server_settings::source())
-            .ok()
-            .and_then(|root| {
-                root.get("kinetics")?
-                    .get("maxCartCouplingLength")?
-                    .as_integer()
-            })
-            .and_then(|value| i32::try_from(value).ok())
-            .unwrap_or(DEFAULT_LENGTH)
-            .max(1)
-    })
+    crate::server_settings::contraption_limits().coupling_length
 }
 
 fn read(world: World<'_>, reg: &Registered) -> Option<(Option<Vec<u8>>, Couplings)> {

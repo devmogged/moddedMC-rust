@@ -41,8 +41,6 @@ use crate::{
     trains::{bogey, controls},
 };
 
-/// CKinetics.maxBlocksMoved default.
-const MAX_BLOCKS_MOVED: usize = 2048;
 // The host caps the whole kinetic save at 64 KiB, including the controller fields.
 pub const MAX_ASSEMBLY_DATA_BYTES: usize = (64 << 10) - 256;
 
@@ -1614,7 +1612,11 @@ impl Blocks {
         visited.extend(frontier.iter().map(|(pos, _)| *pos));
         let mut blocks = Self::default();
         let mut palette = HashMap::new();
+        let max_blocks = crate::server_settings::contraption_limits().blocks_moved;
         while let Some((pos, entry)) = frontier.pop_front() {
+            if blocks.block_list.len() >= max_blocks {
+                return None;
+            }
             for attached in attachments(pos, &entry)? {
                 if visited.insert(attached) {
                     match get(attached)? {
@@ -1669,9 +1671,6 @@ impl Blocks {
                 entry,
                 &mut palette,
             );
-            if blocks.block_list.len() > MAX_BLOCKS_MOVED {
-                return None;
-            }
         }
         (blocks.superglue, blocks.glue_to_remove) = glue.capture(anchor, blocks.positions(anchor));
         Some((blocks, palette))
