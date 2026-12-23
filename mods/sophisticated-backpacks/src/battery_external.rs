@@ -713,7 +713,14 @@ fn transfer(
     let Some(mut store) = read(world) else {
         return 0;
     };
-    let Some((root, _)) = endpoint(world, &store, pos, PlacedViews::Closed) else {
+    // The composite router simulates the receiver before selecting a
+    // guarded pair. A real direct transfer still requires a closed view.
+    let view_policy = if simulate {
+        wire_views()
+    } else {
+        PlacedViews::Closed
+    };
+    let Some((root, _)) = endpoint(world, &store, pos, view_policy) else {
         return 0;
     };
     let Some(edits) = plan(&store, root, amount, receive) else {
