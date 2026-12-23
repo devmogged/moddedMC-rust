@@ -4,6 +4,13 @@
     "quark"
   ],
   "modules": {
+    "admission": {
+      "path": "src/release_admission.rs",
+      "rules": {
+        "admission-rules.json": "2ef1e6f766541b9d450ea5075c57691bd3a8dea38a328dc5c25d47fcd27f509a"
+      },
+      "sha256": "b35251e2eb70ee680df51228bae3c947815a35e282559c5466c710dab3d847bd"
+    },
     "catalog": {
       "path": "src/release_item_catalog.rs",
       "rules": {
@@ -11,12 +18,26 @@
       },
       "sha256": "a7500ea7a0ed18405f515c48e5fe11eeba35d652314cfe2c16b1cb51783a8808"
     },
+    "entity_traits": {
+      "path": "src/release_entity_traits.rs",
+      "rules": {
+        "entity_traits-rules.json": "c288df445575e7bc4b945c22d8094abdabbfd535ae1eafdd02f78e2a2568f349"
+      },
+      "sha256": "cd43128d6badb426ef1ef6a723664627b9a9da50881152203237d11062154701"
+    },
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {
         "goal-rules.json": "ef032cf11703a7f525cbf98f161b78d6c855b12d581ec0cedd4719da0466d568"
       },
       "sha256": "e958e61ecea5c4a88e99b09e78407a4ee2bcc45814c33d5a2a1e35ef6e0c4fda"
+    },
+    "ground": {
+      "path": "src/release_ground_routes.rs",
+      "rules": {
+        "ground-rules.json": "c50dde61663e586f20af1d1fb1b89ad7d90ff9a33282805159e98c5032e128f5"
+      },
+      "sha256": "9ea05aa536edbf3f56ffbe5d1237f8c3cbb3f2797aa368fcad276e84448e2744"
     },
     "persisted": {
       "path": "src/release_saved_fields.rs",
@@ -31,6 +52,13 @@
         "settings-rules.json": "f1c5797bab14acc4ff86ab1f889eeca44da47d30a7993ebdc9a95ac34206f80f"
       },
       "sha256": "b388e25a328e87740988974b17bffa6d02761c3062a7e734b0c3e5f2c18b0a84"
+    },
+    "support": {
+      "path": "src/release_support.rs",
+      "rules": {
+        "support-rules.json": "469f6161cef76d1b10049f6d95db0a5a1fa6f8bade8895c3ed8e88a6328b49ab"
+      },
+      "sha256": "b8768876ff6c57b3197bdfceda6e869da3da6e0c067112359a33248ec9fe7c7b"
     },
     "trade": {
       "path": "src/release_trades.rs",

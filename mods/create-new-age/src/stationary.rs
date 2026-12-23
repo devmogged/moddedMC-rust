@@ -1,5 +1,6 @@
 //! Released stationary FE capabilities, routed via Create's shared service.
 //! Leaf callbacks own physical stores; connectors compose sided receivers.
+use crate::release_machine_owners::{CARBON_BRUSHES_ENERGY_PORTS, ENERGISER_ENERGY_PORTS};
 use std::sync::OnceLock;
 
 use moddedmc_api::{
@@ -13,15 +14,17 @@ use moddedmc_api::{
 static SERVICE: OnceLock<StationaryEnergy> = OnceLock::new();
 static CONTENT: OnceLock<Content> = OnceLock::new();
 
+const BRUSH: &str = CARBON_BRUSHES_ENERGY_PORTS[0];
+
 const ENDPOINTS: [&str; 9] = [
     "create_new_age:basic_motor",
     "create_new_age:advanced_motor",
     "create_new_age:reinforced_motor",
-    "create_new_age:basic_energiser",
-    "create_new_age:advanced_energiser",
-    "create_new_age:reinforced_energiser",
+    ENERGISER_ENERGY_PORTS[0],
+    ENERGISER_ENERGY_PORTS[1],
+    ENERGISER_ENERGY_PORTS[2],
     "create_new_age:street_light",
-    "create_new_age:carbon_brushes",
+    BRUSH,
     "create_new_age:electrical_connector",
 ];
 
@@ -82,14 +85,12 @@ pub(crate) fn register() -> Result<(), RegistrationError> {
             service.declare_identified(id, access, transfer, quote)
         };
         if !declared
-            || (!matches!(
-                id,
-                "create_new_age:electrical_connector" | "create_new_age:carbon_brushes"
-            ) && !settlement::declare::<StoredEnergy>(id))
+            || (!matches!(id, "create_new_age:electrical_connector" | BRUSH)
+                && !settlement::declare::<StoredEnergy>(id))
         {
             return Err(RegistrationError::InvalidDefinition);
         }
-        if (id.ends_with("_energiser") || id == "create_new_age:carbon_brushes")
+        if (ENERGISER_ENERGY_PORTS.contains(&id) || id == BRUSH)
             && !service.declare_extractor(id, extract_to)
         {
             return Err(RegistrationError::InvalidDefinition);

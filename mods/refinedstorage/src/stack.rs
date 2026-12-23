@@ -42,9 +42,7 @@ impl Stack {
         key.remove("count");
         // Ghost and menu stacks carry an empty `components` that saved and
         // container stacks omit; both are the same item.
-        if matches!(key.get("components"), Some(Value::Compound(parts)) if parts.is_empty()) {
-            key.remove("components");
-        }
+        moddedmc_block_components::stack_images::omit_empty_patch(&mut key);
         Some(Self {
             raw: raw.to_vec(),
             id,
@@ -95,12 +93,16 @@ impl Stack {
 
     /// Rewrite only the count. Preserve components and every unknown vanilla/modded key.
     pub fn with_count(&self, count: u32) -> Option<Vec<u8>> {
+        fastnbt::to_bytes(&self.fields_with_count(count)?).ok()
+    }
+
+    pub(crate) fn fields_with_count(&self, count: u32) -> Option<Compound> {
         if count == 0 || count > 99 * 64 {
             return None;
         }
-        let mut nbt = self.key.clone();
-        nbt.insert("count".into(), Value::Int(i32::try_from(count).ok()?));
-        fastnbt::to_bytes(&nbt).ok()
+        let mut fields = self.key.clone();
+        fields.insert("count".into(), Value::Int(i32::try_from(count).ok()?));
+        Some(fields)
     }
 
     /// Parsing normalizes an empty component patch and removes the count.

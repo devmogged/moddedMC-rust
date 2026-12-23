@@ -1,0 +1,103 @@
+# A paid carried camp treats exact released ordinary mod terrain like vanilla ground, not its containers.
+mods target/mods/sophisticated-backpacks.mmc target/mods/alexscaves.mmc target/mods/farmersdelight.mmc
+start
+await 35 sophisticated_backpacks ready
+botstart camper
+await 20 \[bot\] joined as camper
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 3000 3000 3012 3012
+await-cmd 25 ^Test passed$ && execute if loaded 3005 150 3005
+cmd fill 3000 149 3000 3012 149 3012 minecraft:stone
+cmd fill 3000 150 3000 3012 155 3012 minecraft:air
+cmd setblock 3005 149 3005 alexscaves:gingerbarrel
+cmd gamemode survival camper
+cmd tp camper 3005.5 150 3006.5 180 56
+await 12 \[bot\] teleported to .*3005\.5.*3006\.5
+cmd item replace entity camper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={TerrainCamp:511}]
+cmd item replace entity camper hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={TerrainCamp:512}]
+cmd item replace entity camper hotbar.3 with minecraft:diamond[minecraft:custom_data={TerrainCamp:513}] 7
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 12 menu 90
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 10 ^Test passed$ && execute unless data entity camper Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity camper Inventory[{id:"minecraft:diamond"}]
+bot action sophisticatedbackpacks:inventory_interaction pressed
+wait 0.8
+await-cmd 12 \bINTERACTIVE_BLOCK_REFUSED$ && execute if block 3005 149 3005 alexscaves:gingerbarrel if block 3005 150 3005 minecraft:air if data entity camper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{TerrainCamp:511}}}] run say INTERACTIVE_BLOCK_REFUSED
+cmd setblock 3005 149 3005 alexscaves:gingerbread_block
+await-cmd 12 ^Test passed$ && execute if block 3005 149 3005 alexscaves:gingerbread_block
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await-cmd 12 \bRELEASED_SIMPLE_TERRAIN_PAID$ && execute if block 3005 149 3005 alexscaves:gingerbread_block if block 3005 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3005 150 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3005 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] run say RELEASED_SIMPLE_TERRAIN_PAID
+
+cmd setblock 3009 149 3005 farmersdelight:rich_soil
+cmd tp camper 3009.5 150 3007.1 180 45
+await 12 \[bot\] teleported to .*3009\.5.*3007\.1
+cmd item replace entity camper hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={TerrainCamp:514}]
+cmd item replace entity camper hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={TerrainCamp:515}]
+cmd item replace entity camper hotbar.3 with minecraft:emerald[minecraft:custom_data={TerrainCamp:516}] 4
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 12 menu 90
+bot inventory-click 84 shift-left
+bot expect inventory-within 12 slot 0 minecraft:emerald 4
+bot inventory-click 49 left
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 12 slot 10 minecraft:red_bed 1
+bot inventory-close
+await 10 did: inventory-close
+bot action sophisticatedbackpacks:inventory_interaction pressed
+wait 0.8
+await-cmd 12 \bSOIL_SUBCLASS_REFUSED$ && execute if block 3009 149 3005 farmersdelight:rich_soil if block 3009 150 3005 minecraft:air if data entity camper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{TerrainCamp:514}}}] run say SOIL_SUBCLASS_REFUSED
+# Use a fresh physical cell; the rejected Rich Soil is left in place.
+cmd setblock 3011 149 3005 farmersdelight:carrot_crate
+cmd tp camper 3011.5 150 3007.1 180 45
+await 12 \[bot\] teleported to .*3011\.5.*3007\.1
+await-cmd 12 ^Test passed$ && execute if block 3011 149 3005 farmersdelight:carrot_crate
+bot look 180 45
+wait 0.8
+bot action sophisticatedbackpacks:inventory_interaction pressed
+wait 0.8
+await-cmd 12 \bLAZY_NATIVE_ENTITY_REFUSED$ && execute if block 3011 149 3005 farmersdelight:carrot_crate if block 3011 150 3005 minecraft:air if data entity camper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{TerrainCamp:514}}}] run say LAZY_NATIVE_ENTITY_REFUSED
+cmd setblock 3012 149 3005 alexscaves:galena
+cmd tp camper 3012.5 150 3007.1 180 45
+await 12 \[bot\] teleported to .*3012\.5.*3007\.1
+bot look 180 45
+wait 0.8
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await-cmd 12 \bDIRECT_RELEASED_CLASS_PAID$ && execute if block 3012 149 3005 alexscaves:galena if block 3012 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3012 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] run say DIRECT_RELEASED_CLASS_PAID
+bot quit
+stop
+
+start
+await 35 sophisticated_backpacks ready
+botstart camper
+await 20 \[bot\] joined as camper
+await-cmd 12 ^Test passed$ && execute if block 3005 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] if block 3012 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot]
+cmd tp camper 3005.5 150 3007.5 180 30
+await 12 \[bot\] teleported to .*3005\.5.*3007\.5
+bot hotbar 8
+bot use 3005 150 3005 south
+bot expect inventory-within 12 slot 0 minecraft:diamond 7
+bot inventory-click 0 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity camper Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{TerrainCamp:513}}}]
+bot inventory-close
+await 10 did: inventory-close
+cmd tp camper 3012.5 150 3007.5 180 30
+await 12 \[bot\] teleported to .*3012\.5.*3007\.5
+bot use 3012 150 3005 south
+bot expect inventory-within 12 slot 0 minecraft:emerald 4
+bot inventory-click 0 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity camper Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{TerrainCamp:516}}}]
+bot inventory-close
+reject-log (?i)panicked|\[bot\] error:
+bot quit
+stop

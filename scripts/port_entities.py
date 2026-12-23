@@ -1,11 +1,15 @@
 """Recover registered entity IDs, factories, dimensions and attribute defaults without loading a mod."""
 
 import math
+import re
 import struct
+import zipfile
 from collections import defaultdict
+from pathlib import Path
 
 import port_eggs
 from port_classfile import initializers
+from port_factory_receivers import ClassIndex, OWNER
 from port_items import FORGE, NEO, MAX_REGISTRATION_BYTES, method_groups
 from port_jar import Release
 from port_spawns import resource
@@ -378,6 +382,309 @@ def catalog(methods):
     if factory_review:
         result["factory_review"] = factory_review
     return result
+
+
+NAMED_FACTORY = (TYPE, BUILDER, FACTORY, CATEGORY, "net/minecraft/world/level/Level", "of", "build",
+                 {"sized": "FF", "clientTrackingRange": "I", "updateInterval": "I",
+                  "fireImmune": "", "noSave": "", "noSummon": ""})
+INTERMEDIARY_FACTORY = ("net/minecraft/class_1299", "net/minecraft/class_1299$class_1300",
+                        "net/minecraft/class_1299$class_4049", "net/minecraft/class_1311",
+                        "net/minecraft/class_1937", "method_5903", "method_5905",
+                        {"method_17687": "FF", "method_27299": "I", "method_27300": "I",
+                         "method_5901": "", "method_5903": ""})
+
+
+def literal_entity_factory(code, dialect, index):
+    """Match one factory without conflating its spawn category and inherited abilities."""
+    kind, builder, factory, category, world, create, finish, setters = dialect
+    if not 5 <= len(code) <= 70:
+        return
+    allocate, group, make = code[:3]
+    if (len(allocate) != 7 or allocate[:3] != ("LAMBDA", "create", f"()L{factory};")
+            or len(group) != 4 or group[:2] != ("GETSTATIC", category) or group[3] != f"L{category};"
+            or make != ("INVOKESTATIC", builder, create, f"(L{factory};L{category};)L{builder};")
+            or len(code[-2]) != 2 or code[-2][0] != "STRING" or not re.fullmatch(r"[a-z0-9_]+", code[-2][1])
+            or code[-1] != ("INVOKEVIRTUAL", builder, finish, f"({STRING})L{kind};")):
+        return
+    mode, target, member, desc = allocate[3:]
+    ctor = f"(L{kind};L{world};)V"
+    index.add([target])
+    methods = index.tables["--tables"]
+    if (target, "<init>", ctor) not in methods:
+        return
+    if mode == "STATIC":
+        if (desc != ctor[:-1] + f"L{target};" or methods.get((target, member, desc)) != [
+                ("STATIC",), ("NEW", target), ("DUP",), ("LOAD", "0"), ("LOAD", "1"),
+                ("INVOKESPECIAL", target, "<init>", ctor), ("ARETURN",),
+            ]):
+            return
+    elif (mode, member, desc) != ("CONSTRUCTOR", "<init>", ctor):
+        return
+
+    body = code[3:-2]
+    start, named = 0, set()
+    for n, op in enumerate(body):
+        if op[:2] != ("INVOKEVIRTUAL", builder):
+            continue
+        descriptor = setters.get(op[2])
+        if (descriptor is None or op[2] in named or op[3] != f"({descriptor})L{builder};"
+                or len(body[start:n]) != len(descriptor)
+                or any(len(val) != 2 or val[0] != {"F": "FLOAT", "I": "INT"}[arg]
+                       for val, arg in zip(body[start:n], descriptor, strict=True))):
+            return
+        start = n + 1
+        named.add(op[2])
+    if start == len(body):
+        return code[-2][1], allocate[4]
+
+
+def zeta_entity_factory(index, namespace, module, field):
+    """Follow the original Zeta registration event and its physical target, not a field name."""
+    zeta = "org/violetmoon/zeta/Zeta"
+    reg = "org/violetmoon/zeta/registry/ZetaRegistry"
+    init = "org/violetmoon/zetaimplforge/ForgeZeta"
+    desc = "(Lorg/violetmoon/zeta/event/load/ZRegister;)V"
+    code = index.tables["--tables"].get((module, "register", desc), [])
+    destination = (module, field, f"L{TYPE};")
+    store = ("PUTSTATIC", *destination)
+    if code[:1] != [("INSTANCE",)] or code.count(store) != 1:
+        return
+    end = code.index(store)
+    # Earlier item callbacks in the same listener are harmless only when
+    # allocation and registration lie on its bounded, straight-line prefix.
+    restricted = ("IF", "GOTO", "RETURN", "ATHROW", "JSR", "TABLESWITCH", "LOOKUPSWITCH")
+    if any(op[0].startswith(restricted) or op[0].endswith("RETURN") for op in code[1:end]):
+        return
+    starts = [at for at in range(max(1, end - 70), end) if code[at][0] == "LAMBDA"]
+    if not starts or not (factory := literal_entity_factory(code[starts[-1]:end], NAMED_FACTORY, index)):
+        return
+    ident, target = factory
+    registration = code[end+1:end+7]
+    if len(registration) != 6 or len(registration[0]) != 4:
+        return
+    root = registration[0]
+    if (root[0] != "GETSTATIC" or root[3] != f"L{zeta};"
+            or registration[1:] != [
+                ("GETFIELD", zeta, "registry", f"L{reg};"), ("GETSTATIC", *destination), ("STRING", ident),
+                ("GETSTATIC", "net/minecraft/core/registries/Registries", "ENTITY_TYPE",
+                 "Lnet/minecraft/resources/ResourceKey;"),
+                ("INVOKEVIRTUAL", reg, "register",
+                 f"(Ljava/lang/Object;{STRING}Lnet/minecraft/resources/ResourceKey;)V"),
+            ]):
+        return
+    index.add([root[1], target])
+    rows = index.tables["--tables"]
+    namespace_store = ("PUTSTATIC", *root[1:])
+    origin = rows.get((root[1], "<clinit>", "()V"), [])
+    if origin.count(namespace_store) != 1:
+        return
+    at = origin.index(namespace_store)
+    logger = "Lorg/apache/logging/log4j/Logger;"
+    tail = origin[at-6:at]
+    if (len(tail) != 6 or tail[:3] != [("NEW", init), ("DUP",), ("STRING", namespace)]
+            or tail[3][0] not in ("STRING", "TEXT") or tail[4:] != [
+                ("INVOKESTATIC", "org/apache/logging/log4j/LogManager", "getLogger", f"({STRING}){logger}"),
+                ("INVOKESPECIAL", init, "<init>", f"({STRING}{logger})V"),
+            ] or any(op[0].startswith(("IF", "GOTO", "RETURN", "ATHROW", "JSR", "TABLESWITCH", "LOOKUPSWITCH"))
+                     for op in origin[1:at])):
+        return
+    if (target, "<init>", f"(L{TYPE};Lnet/minecraft/world/level/Level;)V") in rows:
+        return ident, target
+
+
+def fabric_entity_factories(index, namespace, module, holder):
+    """Physical class-keyed Fabric registration using the same entity builder operands."""
+    kind = INTERMEDIARY_FACTORY[0]
+    identifier = "net/minecraft/class_2960"
+    registry = "net/minecraft/class_2378"
+    desc = f"({STRING}L{kind};)L{kind};"
+    register = ("INVOKESTATIC", module, "register", desc)
+    methods = index.tables["--tables"]
+    if methods.get(register[1:]) != [
+        ("STATIC",), ("GETSTATIC", "net/minecraft/class_7923", "field_41177", "Lnet/minecraft/class_7922;"),
+        ("NEW", identifier), ("DUP",), ("STRING", namespace), ("LOAD", "0"),
+        ("INVOKESPECIAL", identifier, "<init>", f"({STRING}{STRING})V"), ("LOAD", "1"),
+        ("INVOKESTATIC", registry, "method_10230", f"(L{registry};L{identifier};Ljava/lang/Object;)Ljava/lang/Object;"),
+        ("CHECKCAST", kind), ("ARETURN",),
+    ]:
+        return {}
+    body = methods.get((module, "<clinit>", "()V"), [])
+    root = module, holder, "Ljava/util/Map;"
+    make_rows = [("STATIC",), ("NEW", "java/util/HashMap"), ("DUP",),
+                 ("INVOKESPECIAL", "java/util/HashMap", "<init>", "()V"), ("PUTSTATIC", *root)]
+    if (body[:5] != make_rows or body[-1:] != [("RETURN",)]
+            or ("STATIC", holder, root[2]) not in methods.get((module, "<fields>", "-"), ())):
+        return {}
+    pos, rows = 5, {}
+    put = ("INVOKEINTERFACE", "java/util/Map", "put", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
+    while pos < len(body) - 1:
+        if body[pos:pos+1] != [("GETSTATIC", *root)] or pos + 3 >= len(body):
+            return {}
+        end = next((n for n in range(pos+7, min(len(body), pos+78)) if body[n] == register), None)
+        if end is None or body[end+1:end+3] != [put, ("POP",)]:
+            return {}
+        if not (factory := literal_entity_factory(body[pos+3:end], INTERMEDIARY_FACTORY, index)):
+            return {}
+        ident, target = factory
+        if (body[pos+1:pos+3] != [("CLASS", f"L{target};"), ("STRING", ident)]
+                or ident in rows or target in rows.values()):
+            return {}
+        rows[ident] = target
+        pos = end + 3
+    return rows if pos == len(body) - 1 else {}
+
+
+TRAITS_OUTPUT = "src/release_entity_traits.rs"
+VANILLA_ENEMY = ENTITY + "monster/Enemy"
+ENEMY_ROOTS = {ENTITY + name: value for value, names in (
+    (True, ("monster/Monster", "monster/Slime", "monster/Zombie", "monster/Skeleton",
+            "monster/AbstractSkeleton", "monster/Witch", "monster/Guardian", "monster/Creeper",
+            "monster/Ghast", "monster/Phantom", "monster/Vex", "monster/EnderMan")),
+    (False, ("Entity", "LivingEntity", "Mob", "PathfinderMob", "TamableAnimal", "AgeableMob",
+             "AmbientCreature", "animal/Animal", "animal/WaterAnimal", "animal/Wolf",
+             "animal/AbstractFish", "animal/AbstractSchoolingFish", "PlayerRideableJumping",
+             "Saddleable", "FlyingMob", "FlyingAnimal")),
+) for name in names}
+
+
+def inheritance_edges(tables):
+    return {cls: (parent, *(op[1] for op in ops if len(op) == 2 and op[0] == "IMPLEMENTS"))
+            for (cls, key, parent), ops in tables.items() if key == "<type>"}
+
+
+def released_trait(index, owner, marker, roots, *, local=False, graph=None):
+    """Follow actual inheritance. An unexamined external edge is not a negative."""
+    observed = {}
+
+    def visit(node, trail):
+        if node == marker:
+            return True
+        if node in roots:
+            return roots[node]
+        # The JDK and Minecraft cannot implement an interface defined by a mod
+        # loaded afterwards. This does not certify a missing peer mod's graph.
+        if node == "java/lang/Object" or (local and node.startswith(("java/", "net/minecraft/"))):
+            return False
+        if node in trail or len(trail) >= 16 or len(observed) >= 64:
+            return None
+        if node in observed:
+            return observed[node]
+        if graph is None:
+            index.add([node])
+        parents = (graph if graph is not None else inheritance_edges(index.tables["--tables"])).get(node)
+        if not parents:
+            return None
+        saw_unknown = False
+        for edge in parents:
+            value = visit(edge, (*trail, node))
+            if value is True:
+                observed[node] = True
+                return True
+            saw_unknown |= value is None
+        observed[node] = None if saw_unknown else False
+        return observed[node]
+
+    return visit(owner, ())
+
+
+def select_traits(path, policy, parsed_entities, *, expected=None):
+    """Emit closed trait membership from the selected *registered* allocations."""
+    from port_hooks import reviewed_gameplay_archive
+
+    if (not isinstance(policy, dict) or set(policy) - {"namespace", "traits", "factories", "ids", "archive"}
+            or not {"namespace", "traits", "factories", "ids"} <= policy.keys()):
+        raise ValueError("expected entity trait namespace, named traits, factories and ids")
+    namespace, traits, factories, ids = (policy[k] for k in ("namespace", "traits", "factories", "ids"))
+    if (not isinstance(namespace, str) or not re.fullmatch(r"[a-z0-9_.-]+", namespace)
+            or not isinstance(traits, dict) or not 1 <= len(traits) <= 16
+            or any(not re.fullmatch(r"[a-z][a-z0-9_]+", key) or not isinstance(mark, str)
+                   or not OWNER.fullmatch(mark) for key, mark in traits.items())
+            or not isinstance(ids, list) or not 1 <= len(ids) <= 96
+            or any(not isinstance(key, str) or not re.fullmatch(r"[a-z0-9_]+", key) for key in ids)
+            or len(set(ids)) != len(ids) or not isinstance(factories, dict) or len(factories) != 1):
+        raise ValueError("invalid entity trait selection")
+
+    if "archive" in policy:
+        archive_path, pinned = reviewed_gameplay_archive(path, policy["archive"])
+        if archive_path != Path(path):
+            # Existing Forge holder evidence is tied to the analyzed primary
+            # archive. Independent callers use only directory-local selection.
+            parsed_entities = {}
+        path, expected = archive_path, pinned
+    release = Release(path, normalize=False)
+    if expected and release.sha256 != expected:
+        raise ValueError("entity trait archive changed")
+    with zipfile.ZipFile(path) as archive:
+        index = ClassIndex(archive, release.hashes, {"--typed-tables": "<type>"}, max_classes=512)
+        index.tables["--tables"] = index.tables["--typed-tables"]
+        kind, source = next(iter(factories.items()))
+        if kind == "registered" and source is True:
+            rows = {k.removeprefix(namespace + ":"): row["class"]
+                    for k, row in (parsed_entities.get("factory_review", {}) |
+                                   parsed_entities.get("supported", {})).items()
+                    if k.startswith(namespace + ":")}
+        elif kind == "zeta" and isinstance(source, dict) and 1 <= len(source) <= 32:
+            rows = {}
+            for owner, field in source.items():
+                if (not OWNER.fullmatch(owner) or not isinstance(field, str)
+                        or not re.fullmatch(r"[A-Za-z0-9_$]+", field)):
+                    raise ValueError("invalid Zeta module field")
+                index.add([owner])
+                row = zeta_entity_factory(index, namespace, owner, field)
+                if not row or row[0] in rows:
+                    raise ValueError(f"unproved or duplicate registration at {owner}.{field}")
+                rows[row[0]] = row[1]
+        elif (kind == "fabric_class_map" and isinstance(source, dict) and source.keys() == {"owner", "field"}
+              and all(isinstance(value, str) for value in source.values())
+              and OWNER.fullmatch(source["owner"]) and re.fullmatch(r"[A-Za-z0-9_$]+", source["field"])):
+            index.add([source["owner"]])
+            rows = fabric_entity_factories(index, namespace, source["owner"], source["field"])
+        else:
+            raise ValueError("unknown entity factory selection")
+        if missing := set(ids) - rows.keys():
+            raise ValueError(f"missing allocated entity {namespace}:{min(missing)}")
+        if any(marker != VANILLA_ENEMY and ("class", marker + ".class") not in release.hashes
+               for marker in traits.values()):
+            raise ValueError("trait is not a known platform root or owned release type")
+
+        pending = {rows[key] for key in ids}
+        for _ in range(16):
+            if not pending:
+                break
+            index.add(pending)
+            graph = inheritance_edges(index.tables["--tables"])
+            pending = {edge for cls in pending for edge in graph.get(cls, ())
+                       if edge not in index.loaded and ("class", edge + ".class") in release.hashes}
+        graph = inheritance_edges(index.tables["--tables"])
+        if pending or any(rows[key] not in graph for key in ids):
+            raise ValueError("entity inheritance exceeds decoder limits")
+        selected = {}
+        for trait, marker in sorted(traits.items()):
+            roots = ENEMY_ROOTS if marker == VANILLA_ENEMY else {}
+            selected[trait] = {}
+            for key in sorted(ids):
+                value = released_trait(index, rows[key], marker, roots, local=not roots, graph=graph)
+                selected[trait][f"{namespace}:{key}"] = value
+            if not any(value is not None for value in selected[trait].values()):
+                raise ValueError(f"no resolved inheritance for trait {trait}")
+    return selected
+
+
+def traits_module(traits):
+    lines = ["// @generated by scripts/port_entities.py; do not edit.", "",
+             "const MEMBERS: &[(&str, &str, bool)] = &["]
+    for name, rows in sorted(traits.items()):
+        for key, value in sorted(rows.items()):
+            if value is not None:
+                _, path = key.split(":", 1)
+                lines.append(f'    ("{name}", "{path}", {str(value).lower()}),')
+    lines.extend(("];", "", "/// Query a trait on this release's local entity path; None is unobserved.",
+                  "pub(crate) fn contains(id: &str, trait_id: &str) -> Option<bool> {",
+                  "    let index = MEMBERS",
+                  "        .binary_search_by_key(&(trait_id, id), |row| (row.0, row.1))",
+                  "        .ok()?;",
+                  "    Some(MEMBERS[index].2)", "}", ""))
+    return "\n".join(lines).encode()
 
 
 def scan(path):

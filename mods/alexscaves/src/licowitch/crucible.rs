@@ -1,4 +1,4 @@
-//! The 2.0.2 Licowitch's reachable, idle Conversion Crucible routine.
+//! The 2.0.2 Licowitch's idle Conversion Crucible routine.
 use std::{
     collections::{HashMap, HashSet},
     sync::{
@@ -19,13 +19,14 @@ use moddedmc_api::{
     stacks, world_points,
 };
 
+use super::{body, relocation};
 use crate::{CONTENT, abyssal_altar::Nbt, licowitch};
 
 mod conversion;
 
 pub(crate) use conversion::{TREAT, use_block, use_treat};
 
-const ID: &str = "alexscaves:conversion_crucible";
+const ID: &str = crate::release_machine_owners::CONVERSION_CRUCIBLE[0];
 const ESSENCE: &str = "alexscaves:licowitch_radiant_essence";
 const REMEMBERED: &str = "alexscaves:licowitch_crucible";
 const MODE: &str = "WitchModeDuration";
@@ -285,6 +286,7 @@ struct Cook {
     windup: Option<i32>,
     delay: i32,
     dropped: Option<i32>,
+    reach_in: i32,
 }
 
 impl StatefulGoal for Cook {
@@ -328,11 +330,35 @@ impl StatefulGoal for Cook {
             && self.target.is_some_and(|pos| available_at(world, pos))
     }
 
+    fn start(&mut self, _world: World<'_>, _witch: Entity<'_>) {
+        self.reach_in = 0;
+    }
+
     fn tick(&mut self, world: World<'_>, witch: Entity<'_>) {
         self.delay = (self.delay - 1).max(0);
         let (Some(pos), Some(view), Ok(ai)) = (self.target, witch.view(), mob_ai::require()) else {
             return;
         };
+        self.reach_in = (self.reach_in - 1).max(0);
+        if self.reach_in == 0
+            && let Some(jitter) = witch.combat_random_int(40)
+        {
+            self.reach_in = 100 + jitter;
+            if relocation::cooldown(witch) == 0
+                && !body::bowl_jump_pending(world, witch)
+                && !relocation::can_reach(witch, ai, [pos.x, pos.y, pos.z].map(f64::from))
+                && let Some(at) = witch
+                    .combat_random_int(4)
+                    .and_then(|side| relocation::bowl_landing(pos, side))
+                && body::start_bowl_jump(world, witch, at)
+            {
+                self.windup = None;
+                return;
+            }
+        }
+        if body::bowl_jump_pending(world, witch) {
+            return;
+        }
         let at = center(pos);
         let distance = squared(at, view.position);
         if distance < 8. {

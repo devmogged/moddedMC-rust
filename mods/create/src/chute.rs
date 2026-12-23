@@ -1593,15 +1593,13 @@ fn checked_native_outlet(
     } else {
         tag.insert("Item".into(), with_count(&item.item, left));
     }
-    let Value::Compound(mut moved) = with_count(&item.item, accepted) else {
+    let Value::Compound(moved) = with_count(&item.item, accepted) else {
         return Some(0);
     };
-    // Recipe results may omit an empty patch. The native checked slot transfer
-    // requires the complete saved-stack form, without dropping any present patch.
-    moved
-        .entry("components".into())
-        .or_insert_with(|| Value::Compound(HashMap::new()));
-    let (Ok(after), Ok(moved)) = (fastnbt::to_bytes(&tag), fastnbt::to_bytes(&moved)) else {
+    let (Ok(after), Some(moved)) = (
+        fastnbt::to_bytes(&tag),
+        moddedmc_block_components::stack_images::native_image(moved),
+    ) else {
         return Some(0);
     };
     let participant = moddedmc_api::multi_entity_cas::Participant {

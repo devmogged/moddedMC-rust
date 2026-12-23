@@ -1,0 +1,44 @@
+# Original Java 26.3 renders the actual paid filled map before and after a cold boot.
+seed 20261210
+area 354 109 355 386 116 387
+gamerules deterministic
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd time set noon
+client join
+client wait_resource_pack {"required":false}
+client wait_chunks
+cmd gamemode creative TestClient
+cmd tp TestClient 370.5 114 371.5 0 -42
+client wait_chunks
+cmd fill 354 110 355 386 110 387 minecraft:white_concrete
+cmd fill 354 111 355 386 116 387 minecraft:air
+cmd fill 359 110 360 369 110 385 minecraft:red_concrete
+cmd fill 370 110 365 384 110 372 minecraft:blue_concrete
+cmd fill 372 110 375 380 110 384 minecraft:yellow_concrete
+cmd gamemode survival TestClient
+client camera {"pos":[370.5,111,371.5],"yaw":0,"pitch":-42}
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:map
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
+expect ^Test passed$
+client-step 50 wait_ticks {"ticks":65}
+client camera {"pos":[370.5,111,371.5],"yaw":0,"pitch":65}
+client-step 12 wait_ticks {"ticks":12}
+client screenshot {"name":"paid-map-open"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":false}
+client wait_chunks
+client hotbar_select {"slot":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
+expect ^Test passed$
+client camera {"pos":[370.5,111,371.5],"yaw":0,"pitch":65}
+client-step 50 wait_ticks {"ticks":65}
+client screenshot {"name":"paid-map-open-after-restart"}
+client assert_no_render_errors
+stop

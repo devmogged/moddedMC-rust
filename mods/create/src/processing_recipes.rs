@@ -613,6 +613,8 @@ pub(crate) fn load(
     let mut explicit_ids = HashSet::new();
     let tag_api = *TAGS.get()?;
     let mut values = moddedmc_api::resources::item_recipe_tags(tag_api);
+    let mut order =
+        moddedmc_processing_ingredients::pack_item_tag_order(resources, tag_api, *STACKS.get()?);
     for (path, bytes) in resources.recipe_files(include)? {
         if let Some(path) = path
             .strip_prefix("minecraft:recipe/")
@@ -631,7 +633,7 @@ pub(crate) fn load(
         }
         match raw.recipe_type.as_str() {
             "minecraft:crafting_shaped" | "minecraft:crafting_shapeless" => {
-                if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values)
+                if let Some(recipe) = AutomaticCraft::parse(&path, &bytes, &mut values, &mut order)
                     && !tag_api.contains(
                         "recipe_serializer",
                         "create:automation_ignore",
@@ -1299,10 +1301,9 @@ impl ResultStack {
         if !(1..=99).contains(&self.count) || self.amount.is_some() {
             return None;
         }
-        let mut stack =
+        let stack =
             crate::release_machine_recipes::result_template(&self.id, self.components.as_ref())?;
-        stack.insert("count".into(), Value::Int(self.count));
-        Some(Value::Compound(stack))
+        moddedmc_processing_results::counted_stack(stack, self.count).map(Value::Compound)
     }
 }
 

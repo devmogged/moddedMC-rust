@@ -94,6 +94,7 @@
       "minecraft:patch_sugar_cane"
     ],
     [
+      "alexscaves:ceiling_frostmint",
       "minecraft:freeze_top_layer"
     ]
   ],

@@ -1,0 +1,219 @@
+# A visitor uses a paid linked child, Crafting Upgrade and Tank after placing and moving the camp.
+seed 2091
+area 1 146 1 15 157 15
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd setworldspawn 5 150 3
+cmd fill 1 149 1 15 149 15 minecraft:smooth_stone
+cmd fill 1 150 1 15 157 15 minecraft:air
+cmd setblock 5 150 7 minecraft:crafting_table
+bot join Wearer
+cmd tp Wearer 5.5 150 5.5 0 25
+bot Wearer await-teleport
+cmd item replace entity Wearer hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={CampShell:930}]
+cmd item replace entity Wearer hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampUpgrade:931}]
+cmd item replace entity Wearer hotbar.2 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampChild:932}]
+cmd item replace entity Wearer hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={CampCargo:933}] 7
+cmd item replace entity Wearer hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={CampRemote:935}]
+cmd item replace entity Wearer hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={CampKey:934}]
+bot Wearer hotbar 8
+bot Wearer use 5 150 7 north
+tick 16
+bot Wearer expect slot 42 minecraft:paper 1
+bot Wearer inventory-click 42 left
+tick 6
+bot Wearer inventory-click 1 left
+tick 6
+bot Wearer inventory-click 39 left
+tick 6
+bot Wearer inventory-click 2 left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 0 left
+tick 6
+bot Wearer inventory-click 42 left
+tick 6
+bot Wearer inventory-click 2 left
+tick 6
+bot Wearer inventory-click 39 left
+tick 8
+cmd execute if data entity Wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampChild:932}}}].components."minecraft:custom_data"."moddedmc:data" if data entity Wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CampKey:934}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+bot Wearer inventory-click 42 left
+tick 6
+bot Wearer inventory-click 1 left
+tick 6
+bot Wearer inventory-click 41 left
+tick 6
+bot Wearer inventory-click 2 left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 0 left
+tick 6
+bot Wearer inventory-click 41 left
+tick 8
+cmd execute if data entity Wearer Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{CampRemote:935}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity Wearer Inventory[{Slot:5b}]
+expect ^Test passed$
+bot Wearer inventory-close
+tick 8
+bot Wearer hotbar 2
+bot Wearer use-item main
+tick 15
+bot Wearer expect slot 84 minecraft:gold_ingot 7
+bot Wearer inventory-click 84 shift-left
+tick 8
+bot Wearer expect slot 0 minecraft:gold_ingot 7
+bot Wearer inventory-close
+tick 8
+bot Wearer hotbar 0
+bot Wearer use-item main
+tick 15
+bot Wearer inventory-click 49 left
+tick 8
+bot Wearer inventory-click 82 shift-left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-click 45 left
+tick 8
+bot Wearer inventory-click 83 shift-left
+tick 8
+bot Wearer expect slot 0 minecraft:paper 1
+bot Wearer inventory-close
+tick 8
+cmd setblock 5 150 7 minecraft:air
+cmd tp Wearer 5.5 150 8.5 180 25
+bot Wearer await-teleport
+bot Wearer hotbar 0
+bot Wearer input sneak
+tick 5
+bot Wearer place 5 149 6 up
+tick 18
+bot Wearer input none
+cmd execute if block 5 150 6 sophisticatedbackpacks:iron_backpack_block unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+cmd tp Wearer 9.5 150 9.5 0 0
+bot Wearer await-teleport
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[5.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,6]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client-step 18 slot_click {"slot":47,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:gold_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":7}
+# One actual paid Crafting Upgrade and one marked log from the visitor.
+cmd item replace entity TestClient inventory.16 with sophisticatedbackpacks:crafting_upgrade[minecraft:custom_data={CampTool:937}]
+cmd item replace entity TestClient inventory.17 with minecraft:oak_log[minecraft:custom_data={CampLog:938}]
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":70,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:crafting_table"}
+client-step 18 slot_click {"slot":10,"button":0}
+client-step 18 slot_click {"slot":71,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/13/count","equals":4}
+client-step 18 slot_click {"slot":13,"button":0}
+client-step 18 slot_click {"slot":83,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{components:{"minecraft:custom_data":{CampLog:938}}}] unless data entity Wearer Inventory[{id:"minecraft:oak_planks"}]
+expect ^Test passed$
+client-step 18 slot_click {"slot":45,"button":0}
+client-step 18 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:crafting_upgrade",count:1,components:{"minecraft:custom_data":{CampTool:937}}}]
+expect ^Test passed$
+# Put one real bucket of water into the linked child instead of the parent.
+cmd item replace entity TestClient inventory.18 with sophisticatedbackpacks:tank_upgrade[minecraft:custom_data={CampTank:939}]
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+client-step 18 slot_click {"slot":72,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
+client-step 18 slot_click {"slot":10,"button":0}
+client-step 18 slot_click {"slot":84,"button":0}
+client-step 18 slot_click {"slot":13,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}]
+expect ^Test passed$
+client-step 18 slot_click {"slot":81,"button":0}
+client-step 18 slot_click {"slot":84,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}]
+expect ^Test passed$
+# The same camp cannot replace this visitor's active nested display.
+cmd tp Wearer 6.5 150 8.5 180 25
+bot Wearer await-teleport
+bot Wearer hotbar 8
+bot Wearer use 5 150 6 south
+tick 16
+bot Wearer expect slot 0 minecraft:air 0
+client read_screen
+client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
+client close_screen
+client disconnect
+restart
+bot join Wearer
+cmd tp Wearer 6.5 150 8.5 180 25
+bot Wearer await-teleport
+bot Wearer hotbar 0
+bot Wearer input sneak
+tick 5
+bot Wearer use 5 150 6 south
+tick 18
+cmd execute if block 5 150 6 minecraft:air if data entity Wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampShell:930}}}]
+expect ^Test passed$
+bot Wearer place 7 149 6 up
+tick 20
+bot Wearer input none
+cmd execute if block 7 150 6 sophisticatedbackpacks:iron_backpack_block if block 5 150 6 minecraft:air unless data entity Wearer Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+expect ^Test passed$
+cmd tp Wearer 10.5 150 9.5 0 0
+bot Wearer await-teleport
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client camera {"pos":[7.5,150,8.5],"yaw":180,"pitch":25}
+client wait_chunks
+client look_at {"pos":[7.5,150.23,6.97]}
+client assert_result {"pointer":"/target/block_pos","equals":[7,150,6]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:bundle"}
+client-step 18 slot_click {"slot":47,"button":0}
+client-step 18 slot_click {"slot":0,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 18 slot_click {"slot":0,"button":1}
+client-step 18 slot_click {"slot":81,"button":0}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{CampCargo:933}}}]
+expect ^Test passed$
+client-step 18 slot_click {"slot":49,"button":0}
+client-step 18 slot_click {"slot":10,"button":0}
+client-step 18 slot_click {"slot":84,"button":0}
+client-step 18 slot_click {"slot":13,"button":0}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}]
+expect ^Test passed$
+client close_screen
+bot Wearer hotbar 4
+bot Wearer use-item main
+tick 14
+bot Wearer expect slot 0 minecraft:gold_ingot 3
+bot Wearer inventory-click 0 left
+tick 8
+bot Wearer inventory-click 81 left
+tick 10
+cmd execute if data entity Wearer Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{CampCargo:933}}}] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{CampCargo:933}}}]
+expect ^Test passed$
+bot Wearer inventory-close
+client assert_no_render_errors
+client disconnect
+stop

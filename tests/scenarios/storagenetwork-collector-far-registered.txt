@@ -1,0 +1,116 @@
+# A genuine lifted ground item can credit the opted-in far Barrel behind a paid Receiver.
+mods target/mods/storagenetwork.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 \bFAR_COLLECT_LOADED$ && execute if loaded 1026 150 1027 in minecraft:the_nether if loaded 1028 150 1027 run say FAR_COLLECT_LOADED
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+cmd setblock 1026 150 1026 storagenetwork:inventory
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]}
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:62,components:{"minecraft:custom_data":{PaidNether:57}}},{Slot:8b,id:"minecraft:spruce_log",count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}]}
+cmd execute in minecraft:the_nether run setblock 1026 150 1028 storagenetwork:filter_kabel[south=inventory]
+cmd execute in minecraft:the_nether run data merge block 1026 150 1028 {storagenetwork_filter:{allowlist:1b,nbt:0b,patterns:[{id:"minecraft:lapis_lazuli",count:1}]}}
+cmd execute in minecraft:the_nether run setblock 1026 150 1029 minecraft:barrel
+cmd execute in minecraft:the_nether run item replace block 1026 150 1029 container.0 with minecraft:lapis_lazuli 2
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1024.5
+await 12 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with storagenetwork:receiver
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Network Receiver bound to minecraft:overworld
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot use 1026 149 1027 up
+await-cmd 10 \bFAR_COLLECT_PAID$ && execute in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} unless data entity tester Inventory[{id:"storagenetwork:receiver"}] run say FAR_COLLECT_PAID
+cmd execute in minecraft:overworld run tp tester 1026.5 150 1024.5
+await 14 Teleported tester
+wait 1.2
+
+# Ordinary pickup must remain available while the Receiver route is cut.
+cmd item replace entity tester hotbar.0 with storagenetwork:collector_remote
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Storage remote bound to network root
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 minecraft:air
+wait 1.2
+cmd execute at tester run summon minecraft:item ~ ~0.15 ~ {Item:{id:"minecraft:oak_log",count:2,components:{"minecraft:custom_data":{PaidNether:57}}},PickupDelay:0s}
+await-cmd 12 \bFAR_COLLECT_CUT_POCKET$ && execute if data entity tester Inventory[{id:"minecraft:oak_log",count:2,components:{"minecraft:custom_data":{PaidNether:57}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:62}] run say FAR_COLLECT_CUT_POCKET
+cmd clear tester minecraft:oak_log
+await 6 Removed 2 item
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+wait 1.2
+bot hotbar 8
+bot look-at 1026.5 150.5 1026.0
+wait 0.5
+bot use 1026 150 1026 north
+bot expect inventory-within 8 slot 0 minecraft:lapis_lazuli 2
+await 8 expect inventory ok slot 0 lapis_lazuli 2
+bot expect inventory-within 8 slot 1 minecraft:oak_log 62
+await 8 expect inventory ok slot 1 oak_log 62
+bot inventory-close
+bot hotbar 0
+
+# A real pickup of five should first merge into the paid provider's matching stack
+# and put the remaining three in its first legal slot. The coordinate decoy is never a target.
+cmd execute at tester run summon minecraft:item ~ ~0.15 ~ {Item:{id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{PaidNether:57}}},PickupDelay:0s}
+await-cmd 14 \bFAR_COLLECT_ACTUAL_CREDIT$ && execute unless data entity tester Inventory[{id:"minecraft:oak_log"}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:64,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{PaidNether:57}}}] run say FAR_COLLECT_ACTUAL_CREDIT
+await-cmd 8 \bFAR_COLLECT_PICKUP_CONSERVATION$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_log",components:{"minecraft:custom_data":{PaidNether:57}}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] run say FAR_COLLECT_PICKUP_CONSERVATION
+# A real filtered far Link may refuse this exact marked variant; the player still picks it up.
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:filter_kabel[east=inventory]
+cmd execute in minecraft:the_nether run data merge block 1027 150 1027 {storagenetwork_filter:{allowlist:1b,nbt:1b,patterns:[{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{OtherStock:63}}}]}}
+wait 1.2
+cmd execute at tester run summon minecraft:item ~ ~0.15 ~ {Item:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}},PickupDelay:0s}
+await-cmd 12 \bFAR_COLLECT_FILTERED$ && execute if data entity tester Inventory[{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{PaidNether:57}}}] run say FAR_COLLECT_FILTERED
+cmd clear tester minecraft:oak_log
+await 8 Removed 1 item
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+wait 1.2
+
+# Disabling is saved. It must allow ordinary pickup without changing any Barrel.
+bot action storagenetwork:collector_toggle pressed
+await 8 Collector Remote disabled
+cmd execute at tester run summon minecraft:item ~ ~0.15 ~ {Item:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}},PickupDelay:0s}
+await-cmd 12 \bFAR_COLLECT_DISABLED$ && execute if data entity tester Inventory[{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{PaidNether:57}}}] run say FAR_COLLECT_DISABLED
+cmd save-all flush
+await 12 Saved the game
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 \bFAR_COLLECT_COLD_READY$ && execute if loaded 1026 150 1027 in minecraft:the_nether if loaded 1028 150 1027 run say FAR_COLLECT_COLD_READY
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 1026.5 150 1024.5
+await 12 Teleported tester
+wait 1.2
+await-cmd 12 \bFAR_COLLECT_COLD_STOCK$ && execute if data entity tester Inventory[{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{PaidNether:57}}}] run say FAR_COLLECT_COLD_STOCK
+cmd clear tester minecraft:oak_log
+await 8 Removed 1 item
+cmd execute at tester run summon minecraft:item ~ ~0.15 ~ {Item:{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}},PickupDelay:0s}
+await-cmd 12 \bFAR_COLLECT_COLD_DISABLED$ && execute if data entity tester Inventory[{id:"minecraft:oak_log",count:1,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,count:3,components:{"minecraft:custom_data":{PaidNether:57}}}] run say FAR_COLLECT_COLD_DISABLED
+cmd clear tester minecraft:oak_log
+await 8 Removed 1 item
+bot hotbar 0
+bot action storagenetwork:collector_toggle pressed
+await 8 Collector Remote enabled
+# On a full bank, the released pickup transfers exactly the two fitting items and leaves three for normal pickup.
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:oak_log",count:62,components:{"minecraft:custom_data":{PaidNether:57}}},{Slot:7b,id:"minecraft:oak_log",count:62,components:{"minecraft:custom_data":{OtherStock:63}}},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:spruce_log",count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}]}
+cmd execute at tester run summon minecraft:item ~ ~0.15 ~ {Item:{id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{PaidNether:57}}},PickupDelay:0s}
+await-cmd 12 \bFAR_COLLECT_PARTIAL_COLD$ && execute if data entity tester Inventory[{id:"minecraft:oak_log",count:3,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:0b,count:64,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:62,components:{"minecraft:custom_data":{OtherStock:63}}}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{WrongVariant:62}}}] run say FAR_COLLECT_PARTIAL_COLD
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

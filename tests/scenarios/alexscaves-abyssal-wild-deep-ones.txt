@@ -1,0 +1,41 @@
+# Exact Deep One admission in the real Abyssal biome. A normal test config
+# raises only the three pool weights; the released depth, light, water and
+# 1-in-110 rule still decide each actual spawn attempt.
+mods target/mods/alexscaves.mmc
+config-file ../fixtures/alexscaves-deep-one-spawn-focus.json alexscaves/spawns.json
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 3392 2368 3471 2447
+await-cmd 55 ^Test passed$ && execute if biome 3424 -32 2400 alexscaves:abyssal_chasm if loaded 3392 -36 2368 if loaded 3455 -36 2431
+cmd fill 3392 -62 2368 3455 -62 2431 minecraft:stone
+cmd fill 3392 -61 2368 3423 -34 2399 minecraft:water
+cmd fill 3392 -61 2400 3423 -34 2431 minecraft:water
+cmd fill 3424 -61 2368 3455 -34 2399 minecraft:water
+cmd fill 3424 -61 2400 3455 -34 2431 minecraft:water
+# Expose two independent surface height columns without draining their water.
+cmd fill 3424 -33 2384 3439 72 2399 minecraft:air
+cmd fill 3424 -33 2400 3439 72 2415 minecraft:air
+cmd fill 3419 -36 2439 3429 -36 2447 minecraft:stone
+cmd fill 3419 -35 2439 3429 -31 2447 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 3432 -46 2400 minecraft:water[level=0] if block 3446 -52 2400 minecraft:water[level=0]
+botstart diver
+await 22 \[bot\] joined as diver
+bot physics manual
+cmd gamemode survival diver
+cmd item replace entity diver armor.head with alexscaves:diving_helmet
+cmd effect give diver minecraft:water_breathing 120 0 true
+cmd tp diver 3424.5 -35 2443.5
+await 13 \[bot\] teleported to .*3424\.5.*-35\.0.*2443\.5
+cmd tick rate 100
+cmd gamerule minecraft:spawn_mobs true
+await-cmd 35 Test passed && execute if entity @e[type=alexscaves:lanternfish]
+await-cmd 60 ^Drowned has the following entity data: \[ && data get entity @e[type=alexscaves:deep_one,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] Pos
+await-cmd 60 ^Drowned has the following entity data: \[ && data get entity @e[type=alexscaves:deep_one_knight,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] Pos
+await-cmd 60 ^Drowned has the following entity data: \[ && data get entity @e[type=alexscaves:deep_one_mage,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] Pos
+cmd gamerule minecraft:spawn_mobs false
+cmd tick rate 20
+reject-log (?i)panicked|\[bot\] error
+bot quit
+stop

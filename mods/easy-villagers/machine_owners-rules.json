@@ -1,0 +1,36 @@
+{
+  "namespace": "easy_villagers",
+  "owner": "de/maxhenkel/easyvillagers/blocks/tileentity/ModTileEntities",
+  "groups": [
+    "TRADER",
+    "AUTO_TRADER",
+    "FARMER",
+    "BREEDER",
+    "CONVERTER",
+    "IRON_FARM",
+    "INCUBATOR",
+    "INVENTORY_VIEWER"
+  ],
+  "registration": "deferred",
+  "capabilities": [
+    {
+      "groups": [
+        "AUTO_TRADER",
+        "BREEDER",
+        "FARMER",
+        "CONVERTER",
+        "INCUBATOR",
+        "IRON_FARM",
+        "INVENTORY_VIEWER"
+      ],
+      "kinds": [
+        "item"
+      ],
+      "listener": "de/maxhenkel/easyvillagers/EasyVillagersMod",
+      "site": [
+        "de/maxhenkel/easyvillagers/blocks/tileentity/ModTileEntities",
+        "onRegisterCapabilities"
+      ]
+    }
+  ]
+}

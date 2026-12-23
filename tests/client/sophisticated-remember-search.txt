@@ -1,0 +1,226 @@
+# Remember Search is a Player or Container preference, never a cross-container search phrase.
+seed 20261223
+area 1 148 0 13 156 12
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 13 149 12 minecraft:smooth_stone
+cmd fill 1 150 0 13 155 12 minecraft:air
+cmd setworldspawn 5 150 7
+cmd setblock 7 150 9 sophisticatedstorage:copper_barrel[facing=north]
+cmd setblock 10 150 9 sophisticatedstorage:copper_barrel[facing=north]
+cmd data merge block 7 150 9 {Items:[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RememberWitness:71}}},{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{RememberWitness:72}}}]}
+cmd data merge block 10 150 9 {"sophisticatedstorage:searchPhrase":"Gold",Items:[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{RememberWitness:73}}}]}
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.3 with sophisticatedbackpacks:backpack[minecraft:custom_data={RememberBag:81}]
+cmd item replace entity TestClient hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={RememberBag:82}]
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client type_text {"text":"Emerald"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+cmd execute if data block 7 150 9 {"sophisticatedstorage:searchPhrase":"Emerald"}
+expect ^Test passed$
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: On"}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Player"}
+client-step 16 slot_click {"slot":51,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
+client close_screen
+
+# Player off applies to both barrels, but the typed Iron search remains transient.
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client type_text {"text":"Iron"}
+client-step 10 wait_ticks {"ticks":10}
+client read_screen {"include_layout":true}
+client assert_result {"pointer":"/slots/0/active","equals":true}
+client assert_result {"pointer":"/slots/1/active","equals":false}
+cmd execute if data block 7 150 9 {"sophisticatedstorage:searchPhrase":"Emerald"}
+expect ^Test passed$
+client close_screen
+client camera {"pos":[10.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[10.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+cmd execute if data block 10 150 9 {"sophisticatedstorage:searchPhrase":"Gold"}
+expect ^Test passed$
+client close_screen
+
+# The first barrel chooses Container instead, keeping its own saved phrase.
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: On"}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Container"}
+client close_screen
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"Emerald"}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client close_screen
+
+# Storage's Player switch must not affect the separate Backpack family.
+client hotbar_select {"slot":3}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client type_text {"text":"Map"}
+client-step 10 wait_ticks {"ticks":10}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: On"}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Player"}
+client-step 16 slot_click {"slot":51,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
+client close_screen
+client hotbar_select {"slot":4}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
+client close_screen
+client hotbar_select {"slot":3}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: On"}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Container"}
+client close_screen
+client hotbar_select {"slot":3}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"Map"}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client-step 16 slot_click {"slot":51,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
+client close_screen
+client hotbar_select {"slot":3}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client type_text {"text":"Lantern"}
+client-step 10 wait_ticks {"ticks":10}
+client close_screen
+
+# The distinct choices and backing phrases survive cold without consuming cargo.
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[10.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[10.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
+client-step 16 slot_click {"slot":47,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
+client close_screen
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":20}
+client hotbar_select {"slot":8}
+client look_at {"pos":[7.5,150.5,9.04]}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"Emerald"}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client-step 16 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{RememberWitness:72}}}] unless data block 7 150 9 Items[{Slot:1b}] if data block 7 150 9 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{RememberWitness:71}}}] if data block 10 150 9 Items[{Slot:0b,id:"minecraft:gold_ingot",count:4,components:{"minecraft:custom_data":{RememberWitness:73}}}]
+expect ^Test passed$
+client close_screen
+client hotbar_select {"slot":3}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":""}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Container"}
+client-step 16 slot_click {"slot":51,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: On"}
+client close_screen
+client hotbar_select {"slot":3}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
+client screen_click {"dx":-45,"dy":-104}
+client read_screen {"include_layout":true,"include_focused_edit":true}
+client assert_result {"pointer":"/focused_edit","equals":"Map"}
+client close_screen
+client hotbar_select {"slot":4}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
+client-step 16 slot_click {"slot":50,"button":0}
+client-step 16 slot_click {"slot":48,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
+client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Player"}
+client close_screen
+client assert_no_render_errors
+client disconnect
+stop

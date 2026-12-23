@@ -169,8 +169,9 @@ impl<'w> ExternalSlots<'w> {
         Self::readable(api, world, endpoint)?;
         Self::open(api, world, endpoint)
     }
-    /// Pair the actual sided native slot with a validated remote cell. Never
-    /// withdraw first and try to compensate if the receiving world changed.
+    /// Pair the actual local sided inventory with a validated remote cell.
+    /// Registered neighbors quote in their own tick; the remote cell never
+    /// borrows a foreign provider callback to construct its half of the move.
     pub fn move_linked(
         &self,
         api: Runtime,
@@ -182,7 +183,14 @@ impl<'w> ExternalSlots<'w> {
     ) -> Option<u32> {
         let (link, target) = remote;
         if self.world.entity_snapshot(self.endpoint.pos).is_some() {
-            return None; // Registered neighbors require their own cross-world plan.
+            return self.move_linked_registered(
+                api,
+                remote,
+                slot,
+                (item, amount),
+                into_network,
+                actor,
+            );
         }
         let (_, capacity, slot_edit @ Change::Slot { .. }) = self.plan(
             slot,
@@ -215,6 +223,83 @@ impl<'w> ExternalSlots<'w> {
             };
             settled.then_some(change.accepted)
         })
+    }
+
+    fn move_linked_registered(
+        &self,
+        api: Runtime,
+        (link, target): (crate::bridge::MachineLink, &crate::storage_policy::Target),
+        slot: u32,
+        (item, amount): (&Stack, u32),
+        into_network: bool,
+        actor: &str,
+    ) -> Option<u32> {
+        enum LinkedResult {
+            Paid(u32),
+            NeedsExact(u32),
+        }
+
+        let prepare = |limit| {
+            let policy = External::default();
+            let (amount, before, replacement) = if into_network {
+                let (stack, before, after) = self.task_extract(slot, &policy, item, limit)?;
+                (stack.count, before, after)
+            } else {
+                self.task_return(&policy, item, limit)?
+            };
+            Some((
+                amount,
+                Change::Entity {
+                    site: self.endpoint.pos,
+                    before,
+                    replacement,
+                },
+            ))
+        };
+        let transfer = containers::require_linked_item_transfer().ok()?;
+        let settle = |amount, local: &Change<'_>| {
+            link.with_target(api, self.world, target.site, |world| {
+                let (before, replacement, change) =
+                    target.prepare_move_as(world, item, amount, into_network, Some(actor))?;
+                if change.accepted == 0
+                    || change.accepted > amount
+                    || (!into_network && change.stored != change.accepted)
+                {
+                    return None;
+                }
+                if change.accepted != amount {
+                    return Some(LinkedResult::NeedsExact(change.accepted));
+                }
+                let disk = containers::LinkedItemEnd::Content(Participant {
+                    position: target.site,
+                    expected: &before,
+                    replacement: &replacement,
+                });
+                let moved = native_stack(item, amount)?;
+                let paid = if into_network {
+                    transfer.compare(self.world, local.storage(), world, disk, &moved)
+                } else {
+                    transfer.compare(world, disk, self.world, local.storage(), &moved)
+                };
+                paid.then_some(LinkedResult::Paid(amount))
+            })
+        };
+
+        let (n, local) = prepare(amount)?;
+        let paid = match settle(n, &local)? {
+            LinkedResult::Paid(amount) => amount,
+            LinkedResult::NeedsExact(requested) => {
+                // Requote outside the borrowed world. The next compare
+                // independently rechecks the real link, disk and local preimage.
+                let (n, local) = prepare(requested)?;
+                let LinkedResult::Paid(amount) = settle(n, &local)? else {
+                    return None;
+                };
+                amount
+            }
+        };
+        self.world.update_comparator_output(self.endpoint.pos);
+        Some(paid)
     }
 
     pub fn sample(&self, slot: u32) -> Option<Option<Stack>> {
@@ -312,6 +397,54 @@ impl<'w> ExternalSlots<'w> {
         }
     }
 
+    /// Credit the exact retained prefix of a harvest or loose item. A pure
+    /// owner's acceptance alone does not prove retention: require its observable
+    /// saved slot credit or the existing exact inverse before paying the offer.
+    pub fn retained_return(
+        &self,
+        api: Runtime,
+        item: &Stack,
+        amount: u32,
+    ) -> Option<(u32, EntitySnapshot, Vec<u8>)> {
+        let before = self.world.entity_snapshot(self.endpoint.pos)?;
+        let one = native_stack(item, 1)?;
+        let max = api.stacks.info(&one)?.max_count;
+        if amount == 0 || max == 0 || !self.container.insert_stacked(&one, true)?.is_empty() {
+            return None;
+        }
+        let plans = containers::require_item_plans().ok()?;
+        let mut staged = before.clone();
+        let mut remaining = amount;
+        for _ in 0..self.size {
+            let initial = inventory_image(&staged.nbt)?;
+            let Some((moved, next)) =
+                containers::OfferAdmission::Prefix.plan(remaining.min(max), |count| {
+                    let after =
+                        plans.insert(&self.container, &staged, &native_stack(item, count)?)?;
+                    let result = inventory_image(&after)?;
+                    if inventory_count(&result, item)
+                        .zip(inventory_count(&initial, item))
+                        .and_then(|(after, before)| after.checked_sub(before))
+                        == Some(u64::from(count))
+                    {
+                        return Some(after);
+                    }
+                    // Opaque owners may use another saved schema. Their existing
+                    // exact reverse quote can still prove a non-void credit.
+                    self.propose_items(&staged, item, count, true)
+                })
+            else {
+                break;
+            };
+            staged.nbt = next;
+            remaining -= moved;
+            if remaining == 0 {
+                break;
+            }
+        }
+        (remaining < amount).then_some((amount - remaining, before, staged.nbt))
+    }
+
     /// Fabric's StoragePatternProviderExternalPatternSink issues one transaction
     /// for the whole recipe input vector. Each registered owner's pure proposal
     /// sees the previous proposal, never a half-committed machine.
@@ -359,8 +492,8 @@ impl<'w> ExternalSlots<'w> {
     ) -> Option<Vec<u8>> {
         let plans = containers::require_item_plans().ok()?;
         let after = plans.insert(&self.container, before, &native_stack(item, amount)?)?;
-        let original: crate::settings::Compound = fastnbt::from_bytes(&before.nbt).ok()?;
-        if fastnbt::from_bytes::<crate::settings::Compound>(&after).ok()? == original {
+        let original = inventory_image(&before.nbt)?;
+        if inventory_image(&after)? == original {
             return None;
         }
         if !require_stored {
@@ -381,8 +514,7 @@ impl<'w> ExternalSlots<'w> {
                     .is_some_and(|back| {
                         Stack::parse(&back.stack)
                             .is_some_and(|got| got.count == amount && got.same_item(item))
-                            && fastnbt::from_bytes::<crate::settings::Compound>(&back.entity)
-                                .is_ok_and(|nbt| nbt == original)
+                            && inventory_image(&back.entity).is_some_and(|nbt| nbt == original)
                     })
             })
             .then_some(filled.nbt)
@@ -469,6 +601,44 @@ impl<'w> ExternalSlots<'w> {
     }
 }
 
+/// A newly placed inventory may omit its empty conventional item list until
+/// its first insertion. That serializer normalization is not a material
+/// change; all actual slots and every other owner field still compare exactly.
+fn inventory_image(raw: &[u8]) -> Option<crate::settings::Compound> {
+    let mut image: crate::settings::Compound = fastnbt::from_bytes(raw).ok()?;
+    if matches!(image.get("Items"), Some(fastnbt::Value::List(list)) if list.is_empty()) {
+        image.remove("Items");
+    }
+    Some(image)
+}
+
+/// An owner with ordinary saved slots can prove retention even when its
+/// output side refuses to take the inserted stack. Ignore slot addresses,
+/// but never treat another item or component patch as the paid variant.
+fn inventory_count(image: &crate::settings::Compound, sample: &Stack) -> Option<u64> {
+    let Some(items) = image.get("Items") else {
+        return Some(0);
+    };
+    let fastnbt::Value::List(items) = items else {
+        return None;
+    };
+    let mut count = 0u64;
+    for raw in items {
+        let fastnbt::Value::Compound(raw) = raw else {
+            return None;
+        };
+        let mut fields = raw.clone();
+        if !matches!(fields.remove("Slot"), Some(fastnbt::Value::Byte(_))) {
+            return None;
+        }
+        let item = Stack::parse(&fastnbt::to_bytes(&fields).ok()?)?;
+        if item.same_item(sample) {
+            count = count.checked_add(u64::from(item.count))?;
+        }
+    }
+    Some(count)
+}
+
 /// Visit the same ordered providers for a catalogue gesture and a Grid refill.
 /// Re-plan after each accepted part. A failed compare stops the gesture.
 pub(super) struct Route<'a, 'w> {
@@ -484,7 +654,26 @@ impl Route<'_, '_> {
     pub fn apply(
         &self,
         item: &Stack,
+        remaining: u32,
+        commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
+    ) -> Option<()> {
+        self.apply_scoped(item, remaining, false, commit)
+    }
+
+    pub fn apply_foreign(
+        &self,
+        item: &Stack,
+        remaining: u32,
+        commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
+    ) -> Option<()> {
+        self.apply_scoped(item, remaining, true, commit)
+    }
+
+    fn apply_scoped(
+        &self,
+        item: &Stack,
         mut remaining: u32,
+        foreign: bool,
         mut commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
     ) -> Option<()> {
         for provider in self.providers {
@@ -517,9 +706,23 @@ impl Route<'_, '_> {
                     if Some(endpoint.pos) == self.skip {
                         continue;
                     }
-                    let Some(slots) = ExternalSlots::open(self.api, self.world, *endpoint) else {
-                        continue;
+                    let slots = if foreign {
+                        if let Some(before) = self.world.entity_snapshot(endpoint.pos) {
+                            remaining = self.apply_snapshot(
+                                *endpoint,
+                                policy,
+                                before,
+                                item,
+                                remaining,
+                                &mut commit,
+                            )?;
+                            continue;
+                        }
+                        foreign_native(self.api, self.world, *endpoint)
+                    } else {
+                        ExternalSlots::open(self.api, self.world, *endpoint)
                     };
+                    let Some(slots) = slots else { continue };
                     // Complete occupied stacks before allocating an empty slot.
                     for empty in [false, true] {
                         if empty && !self.insert {
@@ -553,4 +756,179 @@ impl Route<'_, '_> {
         }
         Some(())
     }
+
+    fn apply_snapshot(
+        &self,
+        endpoint: Endpoint,
+        policy: &External,
+        before: EntitySnapshot,
+        item: &Stack,
+        mut remaining: u32,
+        commit: &mut impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
+    ) -> Option<u32> {
+        let Ok(plans) = containers::require_snapshot_item_plans() else {
+            return Some(remaining);
+        };
+        if !policy.allows(item) {
+            return Some(remaining);
+        }
+        if self.insert {
+            if policy.can_insert
+                && let Some((count, replacement)) =
+                    containers::OfferAdmission::Prefix.plan(remaining, |quantity| {
+                        plans
+                            .insert(
+                                snapshot_cell(self.world, endpoint, &before),
+                                &native_stack(item, quantity)?,
+                            )
+                            .filter(|after| changed_image(&before.nbt, after))
+                    })
+            {
+                remaining -= count;
+                commit(
+                    Change::Entity {
+                        site: endpoint.pos,
+                        before,
+                        replacement,
+                    },
+                    Moved {
+                        accepted: count,
+                        stored: count,
+                    },
+                    remaining,
+                )?;
+            }
+        } else if policy.can_extract
+            && let Some(view) = plans.view(snapshot_cell(self.world, endpoint, &before))
+        {
+            for (slot, raw) in view.occupied {
+                if remaining == 0 {
+                    break;
+                }
+                let offered = Stack::parse(&raw)?;
+                if !offered.same_item(item) {
+                    continue;
+                }
+                let current = self.world.entity_snapshot(endpoint.pos)?;
+                if current.incarnation != before.incarnation || current.state != before.state {
+                    return None;
+                }
+                let take = u8::try_from(remaining.min(offered.count)).ok()?;
+                let Some(quote) =
+                    plans.extract(snapshot_cell(self.world, endpoint, &current), slot, take)
+                else {
+                    continue;
+                };
+                let paid = Stack::parse(&quote.stack)?;
+                if !paid.same_item(item)
+                    || paid.count > u32::from(take)
+                    || !changed_image(&current.nbt, &quote.entity)
+                {
+                    return None;
+                }
+                remaining -= paid.count;
+                commit(
+                    Change::Entity {
+                        site: endpoint.pos,
+                        before: current,
+                        replacement: quote.entity,
+                    },
+                    Moved {
+                        accepted: paid.count,
+                        stored: paid.count,
+                    },
+                    remaining,
+                )?;
+            }
+        }
+        Some(remaining)
+    }
+}
+
+fn snapshot_cell<'a>(
+    world: World<'a>,
+    endpoint: Endpoint,
+    before: &'a EntitySnapshot,
+) -> containers::ItemSnapshotCell<'a> {
+    containers::ItemSnapshotCell {
+        world,
+        position: endpoint.pos,
+        face: endpoint.face,
+        before,
+    }
+}
+
+fn foreign_native<'w>(
+    api: Runtime,
+    world: World<'w>,
+    endpoint: Endpoint,
+) -> Option<ExternalSlots<'w>> {
+    let mut state = [UNLOADED_STATE];
+    if !world.read(&[endpoint.pos], &mut state)
+        || !api
+            .content
+            .describe_state(state[0])?
+            .starts_with("minecraft:")
+    {
+        return None;
+    }
+    ExternalSlots::open_readonly(api, world, endpoint)
+}
+
+pub(super) fn foreign_stock(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+    policy: &External,
+    visit: impl FnMut(&Stack) -> Option<()>,
+) -> Option<()> {
+    foreign_stock_view(api, world, endpoint, policy, visit).map(drop)
+}
+
+/// A redstone threshold cannot interpret an unavailable provider as zero.
+/// Keep the forgiving catalogue view separate from a complete measurement.
+pub(super) fn foreign_stock_complete(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+    policy: &External,
+    visit: impl FnMut(&Stack) -> Option<()>,
+) -> Option<()> {
+    foreign_stock_view(api, world, endpoint, policy, visit)?.then_some(())
+}
+
+fn foreign_stock_view(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+    policy: &External,
+    mut visit: impl FnMut(&Stack) -> Option<()>,
+) -> Option<bool> {
+    if !policy.can_extract {
+        return Some(true);
+    }
+    if let Some(before) = world.entity_snapshot(endpoint.pos) {
+        if let Some(rows) = containers::require_snapshot_item_plans()
+            .ok()
+            .and_then(|plans| plans.view(snapshot_cell(world, endpoint, &before)))
+        {
+            for (_, raw) in rows.occupied {
+                let item = Stack::parse(&raw)?;
+                if policy.allows(&item) {
+                    visit(&item)?;
+                }
+            }
+            return Some(true);
+        }
+    } else if let Some(native) = foreign_native(api, world, endpoint) {
+        for slot in 0..native.size {
+            if let Some(item) = native.sample(slot)?
+                && policy.allows(&item)
+            {
+                visit(&item)?;
+            }
+        }
+        return Some(true);
+    }
+    Some(false)
 }

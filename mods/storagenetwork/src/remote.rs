@@ -272,11 +272,15 @@ pub fn network(
     site: Pos,
     remote: Option<&Remote>,
     expected: Option<Identity>,
+    terminal: bool,
 ) -> Option<(Network, Identity)> {
     with_entry(api, world, site, remote, |source, identity| {
         if expected.is_some_and(|previous| previous != identity) {
             return None;
         }
-        Some((crate::graph(api, source, site).ok()?, identity))
+        Some((
+            crate::receiver::graph(api, source, site, terminal).ok()?,
+            identity,
+        ))
     })
 }

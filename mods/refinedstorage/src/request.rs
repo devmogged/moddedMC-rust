@@ -2,7 +2,35 @@
 //! amount with its increments, the calculated preview, Max and Start.
 
 use super::{Digital, Runtime, Stack, autocrafting, decorated, graph, patterns, task};
-use moddedmc_api::{Pos, content::World, inventory_menu::Control};
+use moddedmc_api::{Player, Pos, content::World, inventory_menu::Control};
+
+/// The paid Receiver belongs to the viewer, but its preview and order belong
+/// to the currently serving Controller. Keep one admission rule for both
+/// initial previews and edits, Max, and Start on an already open screen.
+pub(super) fn with_owner<R>(
+    api: Runtime,
+    local: World<'_>,
+    site: Pos,
+    player: &Player<'_>,
+    wired: Option<super::bridge::WiredGrid>,
+    visit: impl FnOnce(World<'_>, Pos) -> Option<R>,
+) -> Option<R> {
+    let Some(link) = wired else {
+        return visit(local, site);
+    };
+    super::bridge::with_wired_grid(api, local, site, Some(link), |source, net, _| {
+        use super::security_manager::{self, Permission};
+        if ![Permission::Open, Permission::Autocrafting]
+            .into_iter()
+            .all(|permission| {
+                security_manager::allowed(api, source, net.controller, player, permission)
+            })
+        {
+            return None;
+        }
+        visit(source, net.controller)
+    })
+}
 
 /// `withIncrementsBottom(-1, -10, -64)` and `withIncrementsTop(1, 10, 64)`.
 const INCREMENTS: [(usize, i64); 6] = [(0, -64), (1, -10), (2, -1), (6, 1), (7, 10), (8, 64)];
@@ -602,14 +630,23 @@ fn quote(
     let mut slots = vec![None; super::MENU_SLOTS];
     let mut controls = Vec::new();
     let mut browser = session.preview_browser;
-    let built = build(
+    let built = with_owner(
         api,
         world,
         session.site,
-        (key, amount),
-        &mut browser,
-        &mut slots,
-        &mut controls,
+        player,
+        session.wired_grid,
+        |source, owner| {
+            build(
+                api,
+                source,
+                owner,
+                (key, amount),
+                &mut browser,
+                &mut slots,
+                &mut controls,
+            )
+        },
     )?;
     let disabled = if controls.iter().any(|c| c.tag == START) {
         0
@@ -667,13 +704,14 @@ pub(super) fn submit_amount(
     let Some(amount) = Quantity::parse(input, fluid) else {
         return;
     };
-    super::show_view(
+    super::show_view_scoped(
         player,
         world,
         session.site,
         session.page,
         session.opened,
         super::ViewMode::ExactRequest(key.clone(), amount, session.preview_browser),
+        session.wired_grid,
     );
 }
 
@@ -725,7 +763,7 @@ pub fn ensure(
     net: &super::Network,
     resource: &Stack,
     amount: u64,
-) {
+) -> EnsureResult {
     ensure_resource(
         api,
         world,
@@ -733,7 +771,7 @@ pub fn ensure(
         net,
         &autocrafting::Resource::Item(resource.clone()),
         amount,
-    );
+    )
 }
 
 pub(crate) fn ensure_resource(

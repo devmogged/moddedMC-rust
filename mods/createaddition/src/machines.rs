@@ -37,7 +37,7 @@ use crate::{
 pub(crate) const MOTOR: &str = "createaddition:electric_motor";
 pub(crate) const ALTERNATOR: &str = "createaddition:alternator";
 const CREATIVE: &str = "createaddition:creative_energy";
-pub(crate) const PUMP: &str = "createaddition:electric_pump";
+pub(crate) const PUMP: &str = crate::release_machine_owners::ELECTRIC_PUMP[0];
 pub(crate) const SERVO: &str = "createaddition:servo_motor";
 pub(crate) const MOUNTED_KINETIC_IDS: [&str; 2] = [MOTOR, ALTERNATOR];
 const FACES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
@@ -1129,11 +1129,11 @@ pub fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
         MOTOR,
         ALTERNATOR,
         CREATIVE,
-        PUMP,
+        crate::release_machine_owners::ELECTRIC_PUMP_ENERGY_PORTS[0],
         SERVO,
         "createaddition:modular_accumulator",
-        "createaddition:portable_energy_interface",
-        "createaddition:tesla_coil",
+        crate::release_machine_owners::PORTABLE_ENERGY_INTERFACE_ENERGY_PORTS[0],
+        crate::release_machine_owners::TESLA_COIL_ENERGY_PORTS[0],
         "createaddition:connector",
         "createaddition:small_light_connector",
         "createaddition:large_connector",
@@ -1588,6 +1588,7 @@ fn commit_motor_power(world: World<'_>, pos: Pos, machine: &mut Machine, next: K
 
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let kinetics = KINETICS.get().unwrap();
+    crate::portable_energy::visual_events(world, events);
     tick_machines(world, events, kinetics);
     crate::rolling_runtime::tick(world, tick, events, *kinetics);
     crate::accumulator::tick(world, tick, events);

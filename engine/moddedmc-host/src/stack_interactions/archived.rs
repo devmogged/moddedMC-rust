@@ -25,12 +25,14 @@ enum Match {
     Single,
     FreshPair(String),
     Binding(String),
+    SplitBinding(String),
     Split(String),
 }
 
 #[derive(Clone, Copy)]
 enum Proposal {
     Archive(abi::InventoryArchiveClickFn),
+    WorldArchive(abi::WorldInventoryArchiveClickFn),
     Split(abi::InventoryArchiveSplitClickFn),
 }
 
@@ -72,10 +74,27 @@ pub static BINDING_TABLE: abi::StackInteractionsV4 =
     table_v4(size_of::<abi::StackInteractionsV4>());
 pub static OBSERVER_TABLE: abi::StackInteractionsV5 =
     table_v5(size_of::<abi::StackInteractionsV5>());
-pub static SPLIT_TABLE: abi::StackInteractionsV6 = abi::StackInteractionsV6 {
-    v5: table_v5(size_of::<abi::StackInteractionsV6>()),
-    register_archive_split: stage_split,
+pub static SPLIT_TABLE: abi::StackInteractionsV6 = table_v6(size_of::<abi::StackInteractionsV6>());
+pub static WORLD_TABLE: abi::StackInteractionsV7 = table_v7(size_of::<abi::StackInteractionsV7>());
+pub static SPLIT_BINDING_TABLE: abi::StackInteractionsV8 = abi::StackInteractionsV8 {
+    v7: table_v7(size_of::<abi::StackInteractionsV8>()),
+    register_archive_split_binding: stage_split_binding,
 };
+
+const fn table_v7(size: usize) -> abi::StackInteractionsV7 {
+    abi::StackInteractionsV7 {
+        v6: table_v6(size),
+        register_world: super::register_world,
+        register_world_archive: stage_world_archive,
+    }
+}
+
+const fn table_v6(size: usize) -> abi::StackInteractionsV6 {
+    abi::StackInteractionsV6 {
+        v5: table_v5(size),
+        register_archive_split: stage_split,
+    }
+}
 
 const fn table_v5(size: usize) -> abi::StackInteractionsV5 {
     abi::StackInteractionsV5 {
@@ -115,6 +134,23 @@ unsafe extern "C" fn stage(
         Match::Single,
         key,
         Proposal::Archive(callback),
+    )
+}
+
+unsafe extern "C" fn stage_world_archive(
+    reg: Reg,
+    item: Str,
+    key: u64,
+    callback: abi::WorldInventoryArchiveClickFn,
+) -> i32 {
+    // SAFETY: this exact same-scope registrar and item are lent through registration.
+    let (staging, item) = unsafe { (native::staging(reg), item.str()) };
+    add(
+        staging,
+        item,
+        Match::Single,
+        key,
+        Proposal::WorldArchive(callback),
     )
 }
 
@@ -190,6 +226,27 @@ unsafe extern "C" fn stage_binding(
         staging,
         carrier,
         Match::Binding(peer.to_owned()),
+        key,
+        Proposal::Archive(callback),
+    )
+}
+
+unsafe extern "C" fn stage_split_binding(
+    reg: Reg,
+    carrier: Str,
+    peer: Str,
+    key: u64,
+    callback: abi::InventoryArchiveClickFn,
+) -> i32 {
+    // SAFETY: exact item identifiers and their owner are lent for registration.
+    let (staging, carrier, peer) = unsafe { (native::staging(reg), carrier.str(), peer.str()) };
+    if carrier == peer || !crate::valid_resource_id(peer) {
+        return code::INVALID_DEFINITION;
+    }
+    add(
+        staging,
+        carrier,
+        Match::SplitBinding(peer.to_owned()),
         key,
         Proposal::Archive(callback),
     )
@@ -295,7 +352,9 @@ fn interested(cursor: &ItemStack, slot: &ItemStack) -> bool {
         rules.iter().any(|r| match &r.kind {
             Match::Single => cursor.item.has_id(&r.item) || slot.item.has_id(&r.item),
             Match::FreshPair(other) => cursor.item.has_id(&r.item) && slot.item.has_id(other),
-            Match::Binding(peer) => binding_side(r, peer, cursor.into(), slot.into()).is_some(),
+            Match::Binding(peer) | Match::SplitBinding(peer) => {
+                binding_side(r, peer, cursor.into(), slot.into()).is_some()
+            }
             Match::Split(paid) => split_side(r, paid, cursor.into(), slot.into()).is_some(),
         })
     })
@@ -479,7 +538,8 @@ impl From<&ItemStack> for BindingInput {
 }
 
 fn binding_side(rule: &Rule, peer: &str, cursor: BindingInput, slot: BindingInput) -> Option<bool> {
-    if cursor.count != 1 || slot.count != 1 {
+    let split = matches!(rule.kind, Match::SplitBinding(_));
+    if cursor.count == 0 || slot.count == 0 || split == (cursor.count == 1 && slot.count == 1) {
         return None;
     }
     if cursor.item.has_id(&rule.item) && slot.item.has_id(peer) && slot.fresh {
@@ -516,6 +576,7 @@ fn valid_binding(
 
 #[derive(Clone, Copy)]
 struct ProposalInput<'a> {
+    world: abi::WorldRef,
     actor: &'a [u8],
     physical_slot: u32,
     cursor: &'a [u8],
@@ -535,6 +596,18 @@ fn propose(callback: Proposal, input: ProposalInput<'_>) -> (u8, Option<Change>)
     let status = unsafe {
         match callback {
             Proposal::Archive(call) => call(
+                actor,
+                input.physical_slot,
+                cursor,
+                slot,
+                input.on_cursor,
+                input.archive.is_some(),
+                archive,
+                target,
+                emit,
+            ),
+            Proposal::WorldArchive(call) => call(
+                input.world,
                 actor,
                 input.physical_slot,
                 cursor,
@@ -576,6 +649,15 @@ fn valid_change(
                 newly_bound(before.0, after.0) && newly_bound(before.1, after.1)
             }
             (Match::Binding(_), Some(domain)) => valid_binding(before, after, on_cursor, domain),
+            (Match::SplitBinding(_), Some(domain)) => {
+                change.output.is_none()
+                    && valid_binding(
+                        (&before.0.copy_with_count(1), &before.1.copy_with_count(1)),
+                        after,
+                        on_cursor,
+                        domain,
+                    )
+            }
             (Match::Split(_), _) => change
                 .output
                 .as_ref()
@@ -610,7 +692,7 @@ fn settle(
         BindingInput::from(press.clicked),
     );
     let bindings = rules.iter().filter_map(|r| {
-        let Match::Binding(peer) = &r.kind else {
+        let (Match::Binding(peer) | Match::SplitBinding(peer)) = &r.kind else {
             return None;
         };
         let on_cursor = binding_side(r, peer, cursor_binding, slot_binding)?;
@@ -643,6 +725,7 @@ fn settle(
         let (decision, result) = propose(
             rule.callback,
             ProposalInput {
+                world: Arc::as_ptr(&world).cast(),
                 actor: player.gameprofile.id.as_bytes(),
                 physical_slot,
                 cursor: &cursor,
@@ -661,6 +744,20 @@ fn settle(
         }) else {
             return SecondaryInventoryOutcome::Handled;
         };
+        let (cursor, slot, outputs) = if matches!(rule.kind, Match::SplitBinding(_)) {
+            let (cursor, cursor_output) = split_binding_unit(press.cursor, change.cursor);
+            let (slot, slot_output) = split_binding_unit(press.clicked, change.slot);
+            // The released gesture offers a split charged peer before the
+            // split linked endpoint, even when their click order is reversed.
+            let outputs = if on_cursor {
+                [slot_output, cursor_output]
+            } else {
+                [cursor_output, slot_output]
+            };
+            (cursor, slot, outputs)
+        } else {
+            (change.cursor, change.slot, [change.output, None])
+        };
         return finish(
             world,
             player,
@@ -671,13 +768,22 @@ fn settle(
                 key,
                 before: prior,
                 after: change.archive,
-                cursor: change.cursor,
-                slot: change.slot,
-                output: change.output,
+                cursor,
+                slot,
+                outputs,
             },
         );
     }
     SecondaryInventoryOutcome::Pass
+}
+
+fn split_binding_unit(before: &ItemStack, bound: ItemStack) -> (ItemStack, Option<ItemStack>) {
+    if before.item_count == 1 {
+        (bound, None)
+    } else {
+        // Validation has already admitted a nonempty input and one bound unit.
+        (before.copy_with_count(before.item_count - 1), Some(bound))
+    }
 }
 
 fn finish(
@@ -715,12 +821,12 @@ fn finish(
     else {
         return SecondaryInventoryOutcome::Handled;
     };
-    if notification.is_none() && completed.delivery_equipment_slot.is_none() {
+    if notification.is_none() && completed.delivery_equipment_slots.is_empty() {
         return SecondaryInventoryOutcome::Handled;
     }
     let key = rule.key;
     SecondaryInventoryOutcome::Committed(Box::new(move |player| {
-        if let Some(slot) = completed.delivery_equipment_slot {
+        for slot in completed.delivery_equipment_slots.iter().copied() {
             player_transactions::sync_delivered_equipment(player, slot);
         }
         if let Some((notify, before, after)) = notification {

@@ -166,15 +166,21 @@ fn perform(ctx: &UseBlock<'_>, active: bool, inactive: u32) -> Option<BlockUseRe
         Click::Deposit => {
             let hand = ctx.stack.read()?;
             let (stack, remaining) = split_one(&hand, ctx.stack.count())?;
+            let pearl =
+                matches!(stack.get("id"), Some(Value::String(id)) if id == "alexscaves:pearl");
             nbt.insert(OFFER.into(), Value::Compound(stack));
             nbt.insert(POSSESSION.into(), uuid_tag(player_id));
             let replacement = fastnbt::to_bytes(&nbt).ok()?;
-            if ctx.creative {
+            let committed = if ctx.creative {
                 ctx.world
                     .compare_entity(ctx.position, &before, &replacement)
             } else {
                 ctx.compare_hand_block(&hand, &remaining, &before, &replacement)
+            };
+            if committed && pearl {
+                crate::deep_one_reputation::pearl_offered(player);
             }
+            committed
         }
         Click::Withdraw => {
             let now = ctx.world.game_time()?;

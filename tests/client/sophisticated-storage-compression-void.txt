@@ -1,0 +1,150 @@
+# Stock Java Survival: exact mixed-upgrade payment and Cold recovery, with a real native Chest source.
+seed 958
+area -6 145 -6 12 158 6
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 12 156 6 minecraft:air
+cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
+cmd setblock 0 149 0 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 0 149 0 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={StockMixed:958}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:void_upgrade[minecraft:custom_data={StockMixed:959,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,match_components:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+cmd item replace entity TestClient hotbar.7 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={StockMixed:965,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[]}}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedcore:ender_linker
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Paid mixed reserve"]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 {"sophisticatedstorage:compression_bank_size":3b} if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{StockMixed:958}}}] if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{StockMixed:959}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client hotbar_select {"slot":7}
+client-step 24 use {"ticks":1}
+cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{StockMixed:965}}}] unless data entity TestClient Inventory[{Slot:7b}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+client-step 16 key_press {"mapping":"key.inventory","ticks":1}
+client-step 16 slot_click {"slot":38,"button":0}
+client-step 16 slot_click {"slot":39,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.4 with minecraft:honeycomb 9
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":39,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd item replace entity TestClient hotbar.4 with minecraft:honeycomb_block 3
+client-step 16 slot_click {"slot":39,"button":0}
+client-step 16 slot_click {"slot":40,"button":1}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/40/count","equals":0}
+client-step 16 slot_click {"slot":39,"button":0}
+cmd item replace entity TestClient hotbar.4 with minecraft:gold_ingot[minecraft:custom_name="Kept cargo",minecraft:custom_data={StockMixed:960}] 7
+client-step 16 slot_click {"slot":40,"button":0}
+client-step 16 slot_click {"slot":39,"button":1}
+client close_screen
+cmd execute unless data entity TestClient Inventory[{Slot:4b}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0] unless data block 0 149 0 Items[0]
+expect ^Test passed$
+
+# Two real native donors pay matching unmarked stock, without taking the
+# marked reserve or placing another cargo copy in the physical linked shell.
+cmd setblock 0 150 0 minecraft:hopper[facing=down]
+cmd setblock 1 149 0 minecraft:chest[facing=north]
+cmd item replace block 0 150 0 container.0 with minecraft:honeycomb 5
+cmd item replace block 0 150 0 container.1 with minecraft:honeycomb[minecraft:custom_name="Hopper reserve",minecraft:custom_data={StockMixed:966}]
+cmd item replace block 1 149 0 container.0 with minecraft:honeycomb 6
+tick 160
+cmd execute unless data block 0 150 0 Items[0] unless data block 1 149 0 Items[0] if data block 0 149 0 "sophisticatedstorage:shared_bank" unless data block 0 149 0 Items[0]
+expect ^Test passed$
+
+# Reverse payment order in the second Barrel, then let an actual Chest pay a
+# stack that saturates the fine denomination and leaves two for Void.
+cmd setblock 7 149 0 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 7 149 0 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+client camera {"pos":[7.5,149,-2.5],"yaw":0,"pitch":24.13}
+client assert_result {"pointer":"/target/block_pos","equals":[7,149,0]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={StockMixed:961,"sophisticatedstorage:filter_settings":{void_type:"slot_overflow",is_allow_list:1b,match_components:1b,match_durability:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={StockMixed:962}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={StockMixed:963,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[]}}]
+client hotbar_select {"slot":0}
+client-step 24 use {"ticks":1}
+client hotbar_select {"slot":1}
+client-step 24 use {"ticks":1}
+client hotbar_select {"slot":2}
+client-step 24 use {"ticks":1}
+cmd execute if data block 7 149 0 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:advanced_void_upgrade",components:{"minecraft:custom_data":{StockMixed:961}}}] if data block 7 149 0 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{StockMixed:962}}}] if data block 7 149 0 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{StockMixed:963}}}] unless data entity TestClient Inventory[{Slot:0b}] unless data entity TestClient Inventory[{Slot:1b}] unless data entity TestClient Inventory[{Slot:2b}]
+expect ^Test passed$
+cmd setblock 8 149 0 minecraft:chest[facing=north]
+cmd item replace block 8 149 0 container.0 with minecraft:honeycomb_block 64
+tick 240
+cmd execute if data block 7 149 0 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] unless data block 8 149 0 Items[0]
+expect ^Test passed$
+cmd item replace block 8 149 0 container.0 with minecraft:honeycomb 9
+tick 120
+cmd execute if data block 7 149 0 Items[{Slot:1b,id:"minecraft:honeycomb",count:9}] unless data block 8 149 0 Items[0]
+expect ^Test passed$
+cmd item replace block 8 149 0 container.0 with minecraft:honeycomb 57
+tick 240
+cmd execute if data block 7 149 0 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] unless data block 7 149 0 Items[{Slot:3b}] unless data block 8 149 0 Items[0]
+expect ^Test passed$
+cmd item replace block 8 149 0 container.0 with minecraft:honeycomb[minecraft:custom_name="Component control",minecraft:custom_data={StockMixed:964}] 5
+tick 120
+cmd execute if data block 7 149 0 Items[{Slot:3b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{StockMixed:964}}}] unless data block 8 149 0 Items[0]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data block 7 149 0 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 7 149 0 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] if data block 7 149 0 Items[{Slot:3b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{StockMixed:964}}}] unless data block 8 149 0 Items[0]
+expect ^Test passed$
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24.13}
+client look_at {"pos":[4.5,148.99,0.5]}
+client hotbar_select {"slot":3}
+client-step 24 use {"ticks":1}
+cmd execute if data block 4 149 0 "sophisticatedstorage:shared_bank" unless data block 4 149 0 Items[0] unless data entity TestClient Inventory[{Slot:3b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,149.4,0.5]}
+client-step 24 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:honeycomb_block"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
+client assert_result {"pointer":"/slots/3/properties/name","equals":"Kept cargo"}
+client assert_result {"pointer":"/slots/3/count","equals":7}
+client assert_result {"pointer":"/slots/4/properties/name","equals":"Hopper reserve"}
+client assert_result {"pointer":"/slots/4/count","equals":1}
+client-step 20 slot_click {"slot":0,"button":0}
+client-step 20 slot_click {"slot":81,"button":0}
+client-step 20 slot_click {"slot":3,"button":0}
+client-step 20 slot_click {"slot":82,"button":0}
+client-step 20 slot_click {"slot":4,"button":0}
+client-step 20 slot_click {"slot":83,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:honeycomb_block",count:3}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{StockMixed:960}}}] if data entity TestClient Inventory[{id:"minecraft:honeycomb",count:1,components:{"minecraft:custom_data":{StockMixed:966}}}] unless data block 0 150 0 Items[0] unless data block 1 149 0 Items[0] unless data block 0 149 0 Items[0] unless data block 4 149 0 Items[0]
+expect ^Test passed$
+cmd clear TestClient minecraft:honeycomb 0
+expect ^Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

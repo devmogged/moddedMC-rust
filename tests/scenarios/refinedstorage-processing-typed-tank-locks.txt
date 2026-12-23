@@ -1,0 +1,140 @@
+# A real 3.2.1 Processing Pattern must feed an already partially filled exact typed Tank.
+# The empty legacy ID-only view is not absence of a component-aware machine.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc target/mods/create.mmc target/mods/railways.mmc
+start
+cmd difficulty peaceful
+cmd forceload add 2156 2148 2170 2162
+await-cmd 35 \bRFPROC_LOADED$ && execute if loaded 2160 100 2152 if loaded 2162 100 2152 run say RFPROC_LOADED
+cmd fill 2156 99 2148 2170 99 2160 minecraft:stone
+cmd fill 2156 100 2148 2170 105 2160 minecraft:air
+cmd setblock 2160 100 2152 refinedstorage:controller
+cmd data merge block 2160 100 2152 {stored:90000L}
+cmd setblock 2159 100 2152 refinedstorage:64b_fluid_storage_block
+cmd data merge block 2159 100 2152 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"railways:paint",amount:500L,components:{Color:"red"}},{id:"railways:paint",amount:750L,components:{Color:"blue"}}]}}
+cmd setblock 2160 100 2153 refinedstorage:pattern_grid
+cmd setblock 2160 100 2151 refinedstorage:1k_storage_block
+cmd setblock 2161 100 2152 refinedstorage:autocrafter[facing=east]
+cmd setblock 2161 100 2151 refinedstorage:importer[facing=east]
+cmd setblock 2162 100 2151 minecraft:barrel
+cmd setblock 2162 100 2152 sophisticatedstorage:tank[facing=north]
+cmd data merge block 2160 100 2153 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"railways:paint",components:{Color:"red"}},amount:20250L},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2162.5 100 2154.5 180 20
+await 8 \[bot\] teleported to .*2162\.5.*2154\.5
+wait 0.6
+cmd item replace entity tester hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,ProcessFill:438}]
+bot hotbar 8
+bot use 2162 100 2152 south
+bot expect inventory-within 8 slot 16 minecraft:bucket 1
+await 8 expect inventory ok slot 16 bucket 1
+bot inventory-click 46 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor railways:red_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 \[bot\] expect inventory ok cursor railways:empty_paint_pitcher 1
+bot inventory-click 46 left
+bot inventory-close
+await-cmd 10 \bRFPROC_PHYSICAL_RED$ && execute if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{ProcessFill:438}}}] if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:500}} if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] run say RFPROC_PHYSICAL_RED
+cmd tp tester 2160.5 100 2155.5 180 23
+await 8 \[bot\] teleported to .*2160\.5.*2155\.5
+wait 0.5
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 2160 100 2153 south
+await 8 Refined Storage processing Pattern encoded
+bot use 2161 100 2152 south
+await 8 Autocrafter Pattern installed
+await-cmd 10 \bRFPROC_ACTUAL_PATTERN$ && execute if data block 2161 100 2152 refinedstorage_autocrafting.patterns[0] unless data entity tester Inventory[{id:"refinedstorage:pattern"}] run say RFPROC_ACTUAL_PATTERN
+bot use 2161 100 2152 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+await 8 expect inventory ok slot 0 emerald 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+# Actual accepted exact input must leave escrow and add 250 mB to the same red resource, not replace or duplicate.
+await-cmd 12 \bRFPROC_REFILLED_TYPED_TANK$ && execute if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:750}} if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:750L}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0] run say RFPROC_REFILLED_TYPED_TANK
+
+# The expected real output must be paid back through the Importer, not merely announced by the job.
+cmd tp tester 2162.5 100 2149.0 0 20
+await 8 \[bot\] teleported to .*2162\.5.*2149\.0
+wait 0.4
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+bot hotbar 0
+bot use 2162 100 2151 north
+bot expect inventory-within 8 slot 54 minecraft:emerald 1
+await 8 expect inventory ok slot 54 emerald 1
+bot inventory-click 54 left
+bot expect inventory-within 8 cursor minecraft:emerald 1
+await 8 expect inventory ok cursor emerald 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot inventory-close
+await-cmd 16 \bRFPROC_OUTPUT_ONE$ && execute unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0] if data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:1L}] run say RFPROC_OUTPUT_ONE
+
+# Set the released Empty mode through the actual Autocrafter menu. The typed fluid in front is not air.
+cmd tp tester 2160.5 100 2155.5 180 23
+await 8 \[bot\] teleported to .*2160\.5.*2155\.5
+wait 0.4
+bot use 2161 100 2152 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+await 8 expect inventory ok slot 0 emerald 1
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+await-cmd 8 following block data: 2$ && data get block 2161 100 2152 refinedstorage_autocrafting.lm
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+wait 1.1
+await-cmd 12 \bRFPROC_EMPTY_LOCKED$ && execute if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:750}} if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[{amount:250L,item:{fluid:"railways:paint",components:{Color:"red"}}}] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:750L}] run say RFPROC_EMPTY_LOCKED
+cmd save-all flush
+await 16 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 2156 2148 2170 2162
+await-cmd 30 \bRFPROC_COLD_WAIT$ && execute if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:750}} if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[{amount:250L,item:{fluid:"railways:paint",components:{Color:"red"}}}] run say RFPROC_COLD_WAIT
+cmd data merge block 2160 100 2152 {stored:90000L}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 2162.5 100 2154.5 180 20
+await 8 \[bot\] teleported to .*2162\.5.*2154\.5
+wait 0.4
+bot hotbar 8
+bot use 2162 100 2152 south
+bot expect inventory-within 8 slot 16 minecraft:glass_bottle 1
+await 8 expect inventory ok slot 16 glass_bottle 1
+bot inventory-click 46 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 expect inventory ok cursor railways:empty_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 8 expect inventory ok cursor railways:red_paint_pitcher 1
+bot inventory-click 46 left
+bot inventory-close
+await-cmd 16 \bRFPROC_EMPTY_PAID$ && execute if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:6,ProcessFill:438}}}] if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:250}} if data block 2161 100 2152 refinedstorage_autocrafting{locked:1b,lm:2} unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:750L}] run say RFPROC_EMPTY_PAID
+cmd tp tester 2162.5 100 2149.0 0 20
+await 8 \[bot\] teleported to .*2162\.5.*2149\.0
+wait 0.4
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+bot hotbar 0
+bot use 2162 100 2151 north
+bot expect inventory-within 8 slot 54 minecraft:emerald 1
+await 8 expect inventory ok slot 54 emerald 1
+bot inventory-click 54 left
+bot expect inventory-within 8 cursor minecraft:emerald 1
+await 8 expect inventory ok cursor emerald 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot inventory-close
+await-cmd 16 \bRFPROC_OUTPUT_TWO$ && execute unless data entity tester Inventory[{id:"minecraft:emerald"}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0] if data block 2161 100 2152 refinedstorage_autocrafting{locked:1b,lm:2} if data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:2L}] if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:250}} run say RFPROC_OUTPUT_TWO
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

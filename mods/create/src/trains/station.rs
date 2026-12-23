@@ -15,6 +15,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
     interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    player_transactions::require_atomic_give,
     saved_data::{Key, SavedData},
 };
 use serde::{Deserialize, Serialize};
@@ -1156,7 +1157,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
         return Some(result);
     }
     if context.with_item {
-        return Some(use_held_at_station(context));
+        return Some(use_held_at_station(context, content));
     }
     let world = context.world;
     let position = context.position;
@@ -1243,7 +1244,7 @@ pub(crate) fn use_station(context: &UseBlock<'_>, content: Content) -> Option<Bl
     }))
 }
 
-fn use_held_at_station(context: &UseBlock<'_>) -> BlockUseResult {
+fn use_held_at_station(context: &UseBlock<'_>, content: Content) -> BlockUseResult {
     let Some(bytes) = context.stack.read() else {
         return BlockUseResult::TryEmptyHand;
     };
@@ -1256,12 +1257,12 @@ fn use_held_at_station(context: &UseBlock<'_>) -> BlockUseResult {
     let Some(item) = crate::processing_recipes::item_id(&stack) else {
         return BlockUseResult::Pass;
     };
-    // The wrench uses the controls above, the map acts on shared map data,
-    // and a native schedule selects this station or pays its docked train.
-    if matches!(
-        item,
-        "create:wrench" | "minecraft:filled_map" | schedule::ID
-    ) {
+    // The map acts on its shared saved data, not on the Station's Depot.
+    if item == "minecraft:filled_map" {
+        return toggle_station_marker(context, content);
+    }
+    // The wrench uses the controls above; a schedule selects or pays the train.
+    if matches!(item, "create:wrench" | schedule::ID) {
         return BlockUseResult::Pass;
     }
     if !context.creative && context.player.is_none_or(|player| !player.may_build()) {
@@ -1279,6 +1280,27 @@ fn use_held_at_station(context: &UseBlock<'_>) -> BlockUseResult {
         return crate::door_control::open_station(context).unwrap_or(BlockUseResult::Fail);
     }
     BlockUseResult::Pass
+}
+
+fn toggle_station_marker(context: &UseBlock<'_>, content: Content) -> BlockUseResult {
+    let world = context.world;
+    let (Some(dimension), Some(stations), Ok(tracks), Ok(waypoint)) = (
+        world.dimension_id(),
+        read(world),
+        railway::read(&world),
+        moddedmc_api::interaction::require_held_map_waypoint(),
+    ) else {
+        return BlockUseResult::Fail;
+    };
+    let Some(station) = stations.at(dimension, context.position) else {
+        return BlockUseResult::Fail;
+    };
+    if directed_edge(&tracks, world, content, &station.selection()).is_none()
+        || !waypoint.toggle(context, pos(station.target), "station", &station.name)
+    {
+        return BlockUseResult::Fail;
+    }
+    BlockUseResult::Success
 }
 
 /// StationBlock.useItemOn returns the Depot's original, not an installed
@@ -1400,11 +1422,7 @@ pub(super) fn edit_assembly(
             if !can_enter_assembly(world, content, station) {
                 return Err("The station needs straight, level track");
             }
-            if let Some(train) = train {
-                // Never automatically pay an itinerary before a blocked disassembly.
-                if train.schedule.as_ref().is_some_and(|s| !s.automatic) {
-                    return Err("Reclaim the installed Train Schedule before disassembly");
-                }
+            if train.is_some() {
                 // Restore the station flag in the same placement batch as the physical
                 // carriages, so obstruction leaves both the dock and its train alone.
                 let flag = BlockUpdate {
@@ -1465,9 +1483,12 @@ fn use_assembly(
         {
             return Err("The driver must leave the train before disassembly");
         }
-        if let Some(schedule) = data.trains[index]
-            .schedule
-            .take_if(|schedule| !schedule.automatic)
+        // Keep the port's separate crouch-use pickup: the explicit assembly
+        // button, unlike this shortcut, must return the schedule after placement.
+        if docked_flag.is_none()
+            && let Some(schedule) = data.trains[index]
+                .schedule
+                .take_if(|schedule| !schedule.automatic)
         {
             let stack = schedule
                 .item_stack()
@@ -1496,6 +1517,29 @@ fn use_assembly(
             }
             return Ok(BlockUseResult::Success);
         }
+        let returned = data.trains[index]
+            .schedule
+            .as_ref()
+            .filter(|schedule| !schedule.automatic)
+            .map(|schedule| {
+                let stack = schedule
+                    .item_stack()
+                    .ok_or("Could not encode the Train Schedule")?;
+                let actor = player.ok_or("A player must receive the installed Train Schedule")?;
+                // The release uses Inventory.placeItemBackInInventory only
+                // when the main hand is empty (so a hotbar slot is available).
+                // A held item, even with a wholly full bag, returns the
+                // schedule as a zero-velocity item at the station center.
+                let selected = actor
+                    .player_selected_slot()
+                    .ok_or("Could not read the driver's main hand")?;
+                Ok((
+                    stack,
+                    actor,
+                    actor.player_inventory_item(selected).is_none(),
+                ))
+            })
+            .transpose()?;
         let train = data.trains.remove(index);
         let station_index = data
             .stations
@@ -1519,6 +1563,23 @@ fn use_assembly(
         // The physical seats have returned to the world; normal seat removal
         // must once again be allowed to discard their carriers.
         train.mark_train_seats(world, false);
+        if let Some((stack, actor, into_inventory)) = returned {
+            let inserted = into_inventory
+                && require_atomic_give().is_ok_and(|give| give.give(world, actor, &stack));
+            let delivered = inserted
+                || crate::STACKS.get().is_some_and(|stacks| {
+                    let center = coords(position).map(|coordinate| f64::from(coordinate) + 0.5);
+                    stacks.spawn(world, center, [0.0; 3], &stack).is_some()
+                });
+            if !delivered {
+                moddedmc_api::warn(
+                    "Disassembled a train but could not deliver its returned schedule",
+                );
+                if let Some(player) = actor.as_player() {
+                    player.action_bar("The Train Schedule could not be returned");
+                }
+            }
+        }
     } else if row >= 2 {
         let track = assembly_track(world, content, station)
             .ok_or("The station needs straight, level track")?;

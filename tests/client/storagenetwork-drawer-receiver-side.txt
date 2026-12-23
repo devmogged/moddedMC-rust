@@ -1,0 +1,121 @@
+# A Drawer on the Receiver side pays the actual marked Root-side Barrel, not a same-coordinate decoy.
+seed 82
+area 1023 145 1023 1033 156 1033
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+tick 60
+cmd execute if loaded 1028 150 1027 in minecraft:the_nether if loaded 1026 150 1027 run say RECEIVER_DRAWER_LOADED
+expect RECEIVER_DRAWER_LOADED$
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+# Clear the physical north approach into the Drawer room, including head height.
+cmd execute in minecraft:the_nether run fill 1025 150 1024 1028 153 1025 minecraft:air
+cmd setblock 1026 150 1026 storagenetwork:inventory
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd execute in minecraft:the_nether run setblock 1025 150 1027 storagenetwork:drawer[facing=north]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]}
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerPaid:61}}},{Slot:1b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{DrawerPaid:61}}}]}
+cmd setworldspawn 1026 150 1024
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+client camera {"pos":[1026.5,150,1024.5],"yaw":0,"pitch":20}
+cmd item replace entity TestClient hotbar.0 with storagenetwork:receiver
+client hotbar_select {"slot":0}
+client look_at {"pos":[1026.5,150.92,1027.55]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1027]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"storagenetwork:receiver"}].components."minecraft:custom_data"."moddedmc:data" run say RECEIVER_DRAWER_BIND
+expect RECEIVER_DRAWER_BIND$
+cmd execute in minecraft:the_nether run tp TestClient 1025.5 150 1025.5 0 20
+client wait_position {"pos":[1025.5,150,1025.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,149.95,1027.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,149,1027]}
+client-step 16 use {"ticks":1}
+cmd execute in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} unless data entity TestClient Inventory[{id:"storagenetwork:receiver"}] run say RECEIVER_DRAWER_RECEIVER
+expect RECEIVER_DRAWER_RECEIVER$
+cmd execute in minecraft:overworld run tp TestClient 1026.5 150 1024.5 0 20
+client wait_position {"pos":[1026.5,150,1024.5],"tolerance":0.35}
+client wait_chunks
+tick 35
+client hotbar_select {"slot":8}
+client look_at {"pos":[1026.5,150.55,1026.02]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/0/count","equals":64}
+client close_screen
+# Add the same-item competitor after the independent terminal control.
+cmd data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerPaid:61}}},{Slot:1b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{DrawerPaid:61}}},{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DrawerOther:62}}}]}
+cmd execute in minecraft:the_nether run tp TestClient 1025.5 150 1024.5 0 20
+client wait_position {"pos":[1025.5,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1025.5,150.55,1027.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1027]}
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald[minecraft:custom_data={DrawerImprint:60}]
+client-step 8 hotbar_select {"slot":0}
+client key_press {"mapping":"key.sneak","phase":"hold","ticks":1}
+client-step 12 use {"ticks":1}
+client key_press {"mapping":"key.sneak","phase":"release","ticks":1}
+cmd execute in minecraft:the_nether if data block 1025 150 1027 storagenetwork_filter.patterns[{components:{"minecraft:custom_data":{DrawerImprint:60}}}] if data entity TestClient Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerImprint:60}}}] run say RECEIVER_DRAWER_IMPRINT
+expect RECEIVER_DRAWER_IMPRINT$
+cmd item replace entity TestClient hotbar.0 with minecraft:air
+client-step 16 attack {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerPaid:61}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:overworld if data block 1028 150 1027 Items[{Slot:0b,count:63,components:{"minecraft:custom_data":{DrawerPaid:61}}}] run say RECEIVER_DRAWER_ONE
+expect RECEIVER_DRAWER_ONE$
+tick 20
+cmd execute in minecraft:the_nether run data get entity @e[type=minecraft:text_display,x=1025.5,y=150.5,z=1026.99,distance=..0.05,limit=1] text
+expect following entity data: .*\b73\b
+client-step 20 assert_world_text {"text":"73","visible":true}
+cmd setblock 1027 150 1027 minecraft:air
+tick 25
+client-step 16 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerPaid:61}}}] if data block 1028 150 1027 Items[{Slot:0b,count:63}] run say RECEIVER_DRAWER_CUT
+expect RECEIVER_DRAWER_CUT$
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+tick 25
+client-step 16 use {"ticks":1}
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:emerald"}] in minecraft:the_nether if data block 1025 150 1027 storagenetwork_filter.patterns[{components:{"minecraft:custom_data":{DrawerImprint:60}}}] in minecraft:overworld if data block 1028 150 1027 Items[{Slot:0b,count:64,components:{"minecraft:custom_data":{DrawerPaid:61}}}] run say RECEIVER_DRAWER_RETURNED
+expect RECEIVER_DRAWER_RETURNED$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+tick 45
+cmd execute in minecraft:the_nether run tp TestClient 1025.5 150 1024.5 0 20
+client wait_position {"pos":[1025.5,150,1024.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1025.5,150.55,1027.02]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1027]}
+cmd execute in minecraft:the_nether run data get entity @e[type=minecraft:text_display,x=1025.5,y=150.5,z=1026.99,distance=..0.05,limit=1] text
+expect following entity data: .*\b74\b
+client-step 20 assert_world_text {"text":"74","visible":true}
+client key_press {"mapping":"key.sneak","phase":"hold","ticks":1}
+client-step 16 attack {"ticks":1}
+client key_press {"mapping":"key.sneak","phase":"release","ticks":1}
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerPaid:61}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:overworld unless data block 1028 150 1027 Items[{Slot:0b}] if data block 1028 150 1027 Items[{Slot:1b,count:6,components:{"minecraft:custom_data":{DrawerPaid:61}}}] if data block 1028 150 1027 Items[{Slot:2b,count:4,components:{"minecraft:custom_data":{DrawerOther:62}}}] run say RECEIVER_DRAWER_COLD_STACK
+expect RECEIVER_DRAWER_COLD_STACK$
+tick 25
+cmd execute in minecraft:the_nether run data get entity @e[type=minecraft:text_display,x=1025.5,y=150.5,z=1026.99,distance=..0.05,limit=1] text
+expect following entity data: .*\b10\b
+client-step 20 assert_world_text {"text":"10","visible":true}
+client assert_no_render_errors
+client disconnect
+stop

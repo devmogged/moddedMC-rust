@@ -75,10 +75,15 @@ tick 45
 cmd execute if block 9 152 10 minecraft:dropper[facing=south,triggered=false] if block 6 152 10 minecraft:air if data block 7 152 11 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 8 152 11 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 9 152 11 {Items:[{id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 9 152 10 {Items:[{Slot:8b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{DispenseMark:77}}}]} if data block 9 151 9 {Items:[{Slot:4b,id:"minecraft:copper_ingot",count:5,components:{"minecraft:custom_data":{DispenseMark:79}}}]} unless data block 9 151 9 Items[{Slot:3b}] if data block 6 152 11 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] unless entity @e[type=minecraft:item,x=8.5,y=152.5,z=10.5,distance=..4]
 expect ^Test passed$
 client look_at {"pos":[7.0,153.0,18.5]}
+# Charge a genuine stationary redstone pulse before the piston can move.
+# The same paid tool must leave in the moved body's visit, not the old pulse.
+cmd setblock 6 152 17 minecraft:redstone_block
+cmd execute if block 6 152 18 minecraft:dispenser[facing=up,triggered=true] if data block 6 152 18 Items[{Slot:4b,id:"minecraft:wooden_hoe",count:1}]
+expect ^Test passed$
 cmd kinetics 5 150 18 -128
 client-step 20 assert_sound {"id":"minecraft:block.dispenser.dispense","since_tick":0}
 tick 24
-cmd execute if block 9 152 18 minecraft:dispenser[facing=up,triggered=false] unless data block 9 152 18 Items[0] if data entity @e[type=minecraft:item,x=7.5,y=153.5,z=18.5,distance=..7,limit=1] {Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{DispenseMark:82}}}}
+cmd execute if block 9 152 18 minecraft:dispenser[facing=up,triggered=false] if block 6 152 17 minecraft:redstone_block unless data block 9 152 18 Items[0] if data entity @e[type=minecraft:item,x=7.5,y=153.5,z=18.5,distance=..7,limit=1] {Item:{id:"minecraft:wooden_hoe",count:1,components:{"minecraft:custom_data":{DispenseMark:82}}}}
 expect ^Test passed$
 client assert_model {"pos":[9,152,18],"expected":"minecraft:block/dispenser_vertical"}
 client camera {"pos":[11.5,150,14.5],"yaw":32,"pitch":0}

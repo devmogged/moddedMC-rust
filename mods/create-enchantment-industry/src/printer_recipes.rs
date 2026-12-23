@@ -4,10 +4,7 @@
 //! ProcessingOutput stack (not a chance roll). Fabric amounts are droplets.
 //! Sequenced assembly and legacy nonempty SNBT require separate interfaces.
 
-use std::{
-    collections::HashMap,
-    sync::{Mutex, OnceLock, PoisonError},
-};
+use std::{collections::HashMap, sync::OnceLock};
 
 use fastnbt::Value;
 use moddedmc_api::{
@@ -20,13 +17,14 @@ use moddedmc_api::{
 use serde_json::Value as Json;
 
 type Tag = HashMap<String, Value>;
-const TYPE: &str = "create_enchantment_industry:printing";
-use crate::recipe_data::{Ingredient, UNITS_PER_MB, canonical};
+use crate::{
+    recipe_data::{Ingredient, UNITS_PER_MB, canonical},
+    release_machine_recipes::{self, RECIPE_TYPE},
+};
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
 static STACKS: OnceLock<ItemStacks> = OnceLock::new();
 static TAGS: OnceLock<Tags> = OnceLock::new();
 static FLUIDS: OnceLock<FluidRegistration> = OnceLock::new();
-static RECIPES: Mutex<Option<(u64, Vec<Recipe>)>> = Mutex::new(None);
 
 pub fn require() -> Result<(), InterfaceUnavailable> {
     let _ = RESOURCES.set(resources::require()?);
@@ -62,7 +60,7 @@ impl Ingredient {
 }
 
 #[derive(Debug)]
-struct Recipe {
+pub(crate) struct Recipe {
     base: Ingredient,
     template: Ingredient,
     fluid: Ingredient,
@@ -115,7 +113,7 @@ fn id(stack: &Tag) -> Option<&str> {
 
 impl Recipe {
     fn parse(value: &Json) -> Option<Self> {
-        if value.get("type")?.as_str()? != TYPE
+        if value.get("type")?.as_str()? != RECIPE_TYPE
             || value.get("fabric:load_conditions").is_some()
             || value.get("neoforge:conditions").is_some()
             || value.get("conditions").is_some()
@@ -188,30 +186,22 @@ impl Recipe {
     }
 }
 
+pub(crate) type Book = Vec<Recipe>;
+
+pub(crate) fn add_recipe(book: &mut Book, raw: &Json) {
+    if let Some(recipe) = Recipe::parse(raw) {
+        book.push(recipe);
+    }
+}
+
 pub(super) fn find(
     template: &Tag,
     base: &Tag,
     fluid: Option<&str>,
 ) -> Option<(i32, Tag, PrintSound)> {
-    let resources = RESOURCES.get()?;
-    let generation = resources.generation();
-    if generation == 0 {
-        return None;
-    }
-    let mut recipes = RECIPES.lock().unwrap_or_else(PoisonError::into_inner);
-    if recipes.as_ref().is_none_or(|(old, _)| *old != generation) {
-        let parsed = crate::recipe_data::paths(*resources)
-            .iter()
-            .filter_map(|path| {
-                let value = serde_json::from_slice(&resources.read(path)?).ok()?;
-                Recipe::parse(&value)
-            })
-            .collect();
-        *recipes = Some((generation, parsed));
-    }
+    let recipes = release_machine_recipes::current(*RESOURCES.get()?)?;
     let tags = TAGS.get()?;
     let stacks = STACKS.get()?;
-    let (_, recipes) = recipes.as_ref()?;
     let recipe = recipes.iter().find(|recipe| {
         recipe.matches(template, base, fluid, &|reg, tag, id| {
             tags.contains(reg, tag, id)

@@ -11,6 +11,13 @@
       },
       "sha256": "920b9d36b1e613897bff202f9ee263fb8ca5ae03f509a2d1a4c0749815520144"
     },
+    "drink_timing": {
+      "path": "src/release_drink_timing.rs",
+      "rules": {
+        "drink_timing-rules.json": "067bb3cd5336d775cf54ce8abe8d695aa59f5f73468dcbedfa523380bf944661"
+      },
+      "sha256": "c37954f97bc50fb47cb7f8eb2847599609e422c6df435f2861a9b89a4ea8c5da"
+    },
     "factory": {
       "path": "src/release_factories.rs",
       "rules": {
@@ -32,9 +39,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "2893f907da6fdff60770fac95815fb8765d66db3c259d27cd462ca680b2cc410"
+        "layouts-rules.json": "4502ceb8e667c1e5026725399f5cf068a851af8ab489f957a25097fda3044dd8"
       },
-      "sha256": "410b9e905e528ce0a4b63b80958053fdf86583ac82f820c8f741b5940a610af2"
+      "sha256": "166fa4361c6102ef3ad40235770c0957c95eb489f704ed8aed8bc74233696514"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -63,7 +70,14 @@
       "rules": {
         "machine-rules.json": "b3289f4ad6f7e502a7b24850d9a30b7477137e988663905ca6d48bdd0c824552"
       },
-      "sha256": "0c688525b16193dbdf33f3285bb5f088aa8e77c1a7c5c4d4d6bf0e5d03154e88"
+      "sha256": "1f69aad6c97b86cfd9bd7dd250d3c60804656b51275f3f714c6c6336e4a56b08"
+    },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "741c1684c8d7dbc3b6a071569d692994a7d968573e11c904ca4410ba623063dc"
+      },
+      "sha256": "cc62d2c0f17b1da4fb2dfb78b937f159ed1f8d419e952714b27c449bc4dce1d6"
     },
     "maps": {
       "path": "src/release_item_maps.rs",
@@ -86,6 +100,16 @@
       },
       "sha256": "af6747b6def9b04a0354adbf0dc8414e3b12041df2ed84791527abc9d68e7d99"
     },
+    "parts": {
+      "path": "src/release_display_parts.rs",
+      "resources": {
+        "resources/assets/create/moddedmc/display_parts.json": "c6d11222de7c10af891a4e0c32ccb266817c14fa2d391fa6df0df1fc38383465"
+      },
+      "rules": {
+        "parts-rules.json": "1a34e19aa4fa4eaef2601ece5281249d10e0d316a647585286b63f732b9606d8"
+      },
+      "sha256": "fc8ae510f13a0ac3f3cea6dda39907c54069f04f2eae2cf9bc717f130ae5bf15"
+    },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
@@ -96,9 +120,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "1b19c5bc3dcfa016732f86233ca161d5549a9fa777b988417efdb897b44ffed5"
+        "settings-rules.json": "203343497a644ba5395ee173ead980e2df05aa49ebce1d72c9544a4c490c2ade"
       },
-      "sha256": "949b45cc823ab02ffc72045fbf816bf14b1931dd3a0fbf982735fb4f7363091e"
+      "sha256": "d7959e0065f5af4ad6f3e82f7edaf5aa774d1d91d754691e564553c26b886fbe"
     },
     "stress": {
       "path": "src/release_stress.rs",
@@ -106,6 +130,13 @@
         "stress-rules.json": "fb97a3441cc24461842cc8e80c9c72338ba86aaf2610600d77bf5eb3936aa73f"
       },
       "sha256": "1fcb381260cc1d78f0b3966ce94f6f0bf5af3603ffc1db8866e198c23bf8ba37"
+    },
+    "support": {
+      "path": "src/release_support.rs",
+      "rules": {
+        "support-rules.json": "01b10ee1d64168b5c650e9645a08d322f10445a72f979ba3eef836bb10bf2ebb"
+      },
+      "sha256": "bbdca2a1ff09f30c9120a5ddb0cb1d0f4209879b3fedaa72d1a56956738faced"
     }
   },
   "package": "create",

@@ -1,0 +1,15 @@
+{
+  "rust_module": "nuclear_furnace",
+  "book": "Book",
+  "loader": "typed_items",
+  "return_generation": false,
+  "types": [
+    "alexscaves:nuclear_furnace"
+  ],
+  "registration": {
+    "owner": "com/github/alexmodguy/alexscaves/server/recipe/ACRecipeRegistry",
+    "field": "NUCLEAR_FURNACE",
+    "serializer": "net/minecraft/world/item/crafting/SimpleCookingSerializer",
+    "recipe": "com/github/alexmodguy/alexscaves/server/recipe/NuclearFurnaceRecipe"
+  }
+}

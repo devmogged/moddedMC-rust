@@ -175,10 +175,45 @@ unsafe fn compare_menu_as(
     let Some(view) = view else {
         return false;
     };
-    let Some(server) = world.server.upgrade() else {
+    let Some(outputs) = compare_outputs(world, player, archive, drops, mode) else {
         return false;
     };
-    let Some(outputs) = compare_outputs(world, player, archive, drops, mode) else {
+    pay_live_menu(
+        world,
+        player,
+        MenuPayment {
+            view,
+            slots,
+            cells: &cells,
+            cursor: (expected, replacement),
+            selected: edit.selected,
+            require_alive: mode == Mode::Overflow,
+            outputs,
+        },
+    )
+}
+
+struct MenuPayment<'a> {
+    view: crate::inventory_menu::ScreenView,
+    slots: Vec<Edit>,
+    cells: &'a [block::ContentEntitySettlement],
+    cursor: (ItemStack, ItemStack),
+    selected: u8,
+    require_alive: bool,
+    outputs: MenuOutputs<'a>,
+}
+
+fn pay_live_menu(world: &World, player: &Player, payment: MenuPayment<'_>) -> bool {
+    let MenuPayment {
+        view,
+        slots,
+        cells,
+        cursor: (expected, replacement),
+        selected,
+        require_alive,
+        outputs,
+    } = payment;
+    let Some(server) = world.server.upgrade() else {
         return false;
     };
     let committed =
@@ -188,8 +223,8 @@ unsafe fn compare_menu_as(
                 if !Arc::ptr_eq(&view, &*player.current_screen_handler.try_lock().ok()?)
                     || !std::ptr::eq(world, player.world().as_ref())
                     || player.get_entity().is_removed()
-                    || (mode == Mode::Overflow && !player.living_entity.is_alive())
-                    || player.inventory().get_selected_slot() != edit.selected
+                    || (require_alive && !player.living_entity.is_alive())
+                    || player.inventory().get_selected_slot() != selected
                     || !same(live_cursor, &expected)
                 {
                     return None;
@@ -210,10 +245,13 @@ unsafe fn compare_menu_as(
                 };
                 match outputs {
                     MenuOutputs::Existing(outputs) => block::settle_menu_result(
-                        world, &cells, outputs, player, checkpoint, publish,
+                        world, cells, outputs, player, checkpoint, publish,
                     ),
                     MenuOutputs::Overflow(item) => block::settle_catalogue_overflow(
-                        world, &cells, item, player, checkpoint, publish,
+                        world, cells, item, player, checkpoint, publish,
+                    ),
+                    MenuOutputs::HotbarDebit(witness) => block::settle_menu_hotbar_debit(
+                        world, cells, &witness, player, checkpoint, publish,
                     ),
                 }
                 .ok()
@@ -223,6 +261,131 @@ unsafe fn compare_menu_as(
     }
     sync_slot_edits(player, slots);
     true
+}
+
+/// The registered SWAP admits a count decrease only. Exact shell and archive
+/// preimages witness that choice; they are never content mutations.
+pub unsafe extern "C" fn compare_menu_hotbar_debit(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuHotbarArchiveDebit,
+) -> bool {
+    // SAFETY: the caller lends the live handles and complete bounded descriptor.
+    let (Some(world), Some(player), Some(edit)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            edit.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if saved_data::external_checkpoint().is_some()
+        || !matches!(
+            crate::interaction::transaction_hand(player),
+            Ok(crate::interaction::TransactionAccess::Live)
+        )
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !player.living_entity.is_alive()
+        || player.gamemode.load() != pumpkin_util::GameMode::Survival
+        || edit.ticket == 0
+        || edit.selected > 8
+        || edit.payer.slot > 8
+        || !(1..=2).contains(&edit.guard_count)
+        || edit.guards.is_null()
+        || edit.archive.expected.len == 0
+        || edit.archive.expected.len > abi::MAX_SAVED_DATA_BYTES
+        || edit.archive.expected.ptr.is_null()
+    {
+        return false;
+    }
+    // SAFETY: the non-null one/two guards and bounded archive bytes are borrowed above.
+    let Some(cells) = (unsafe { std::slice::from_raw_parts(edit.guards, edit.guard_count) })
+        .iter()
+        .map(block::decode_guard)
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let (Some(slots), Some(key)) = (
+        hotbar_debit_slots(edit),
+        saved_data::transfer_key_name(edit.archive.key),
+    ) else {
+        return false;
+    };
+    let [payer, ..] = slots.as_slice() else {
+        return false;
+    };
+    let selected = slots.get(1).unwrap_or(payer);
+    let Some(view) = crate::inventory_menu::hotbar_debit::consume(
+        player,
+        crate::inventory_menu::hotbar_debit::Request {
+            menu: (edit.kind, edit.inventory),
+            ticket: edit.ticket,
+            payer: u8::try_from(edit.payer.slot).unwrap_or(u8::MAX),
+            selected: edit.selected,
+            selected_stack: &selected.expected,
+            expected: &payer.expected,
+        },
+        |owner| {
+            key.split_once(':')
+                .is_some_and(|(prefix, _)| prefix == owner)
+                && cells_belong_to(owner, &cells)
+                && cells
+                    .iter()
+                    .all(|cell| crate::content::owns_block_in_tick(raw, cell.expected.state))
+        },
+    ) else {
+        return false;
+    };
+    let archive = saved_data::ArchiveWitness {
+        key,
+        // SAFETY: only the validated, borrowed expected archive is read.
+        expected: unsafe { edit.archive.expected.bytes() },
+    };
+    pay_live_menu(
+        world,
+        player,
+        MenuPayment {
+            view,
+            slots,
+            cells: &cells,
+            cursor: (ItemStack::EMPTY.clone(), ItemStack::EMPTY.clone()),
+            selected: edit.selected,
+            require_alive: true,
+            outputs: MenuOutputs::HotbarDebit(archive),
+        },
+    )
+}
+
+fn hotbar_debit_slots(edit: &abi::MenuHotbarArchiveDebit) -> Option<Vec<Edit>> {
+    let guard = abi::PlayerSlotEdit {
+        slot: u32::from(edit.selected),
+        expected: edit.selected_stack,
+        replacement: edit.selected_stack,
+    };
+    let plan = [edit.payer, guard];
+    let len = if edit.payer.slot == guard.slot { 1 } else { 2 };
+    let slots = parse_edits(&plan[..len], false)?;
+    let payer = slots.first()?;
+    if (len == 1 && !same(&payer.expected, &parse_stack(edit.selected_stack)?))
+        || !hotbar_decreases(&payer.expected, &payer.replacement)
+    {
+        return None;
+    }
+    Some(slots)
+}
+
+fn hotbar_decreases(before: &ItemStack, after: &ItemStack) -> bool {
+    if before.is_empty() || before.item_count <= after.item_count {
+        return false;
+    }
+    if after.is_empty() {
+        return true;
+    }
+    let mut expected_after = before.clone();
+    expected_after.item_count = after.item_count;
+    same(&expected_after, after)
 }
 
 /// Commit a result that has exactly one owner: the current player's NBT.
@@ -338,9 +501,10 @@ pub unsafe extern "C" fn compare_menu_player(
     true
 }
 
-enum MenuOutputs {
+enum MenuOutputs<'a> {
     Existing(Vec<TransferEdit>),
     Overflow(TransferEdit),
+    HotbarDebit(saved_data::ArchiveWitness<'a>),
 }
 
 fn compare_outputs(
@@ -349,7 +513,7 @@ fn compare_outputs(
     archive: Option<&abi::OutputArchiveEdit>,
     drops: &[abi::Str],
     mode: Mode,
-) -> Option<MenuOutputs> {
+) -> Option<MenuOutputs<'static>> {
     if mode == Mode::Overflow {
         let [drop] = drops else {
             return None;
@@ -381,8 +545,24 @@ fn menu_outputs(
 
 #[cfg(test)]
 mod tests {
-    use super::{Mode, abi, valid_cell_descriptor};
+    use super::{ItemStack, Mode, abi, hotbar_decreases, valid_cell_descriptor};
+    use pumpkin_data::item::Item;
     use std::ptr::{dangling, null};
+
+    #[test]
+    fn witnessed_hotbar_debit_has_no_output_or_replacement_variant() {
+        let original = ItemStack::new(5, &Item::HONEYCOMB_BLOCK);
+        let rest = ItemStack::new(2, &Item::HONEYCOMB_BLOCK);
+        assert!(hotbar_decreases(&original, &rest));
+        assert!(hotbar_decreases(&original, ItemStack::EMPTY));
+        assert!(!hotbar_decreases(&original, &original));
+        assert!(!hotbar_decreases(&rest, &original));
+        assert!(!hotbar_decreases(ItemStack::EMPTY, &rest));
+        assert!(!hotbar_decreases(
+            &original,
+            &ItemStack::new(2, &Item::HONEYCOMB)
+        ));
+    }
 
     #[test]
     fn only_new_typed_overflow_accepts_a_player_only_single_drop() {

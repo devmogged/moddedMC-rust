@@ -1,0 +1,47 @@
+# The map-use has a different result from the stocked Station's normal paid retrieval.
+mods target/mods/create.mmc
+start
+steps create-track-and-bogey
+steps create-assemble-train
+cmd gamemode survival tester
+cmd tp tester 2451.5 102.5 2450.5 0 90
+await 8 \[bot\] teleported to .*2451\.5.*2450\.5
+cmd item replace entity tester hotbar.0 with create:schedule[minecraft:custom_data={Waybill:37}]
+bot hotbar 0
+bot drop-item
+wait 0.4
+cmd tp tester 2451.5 101 2453.5 180 26
+await 8 \[bot\] teleported to .*2451\.5.*2453\.5
+cmd setblock 2451 100 2453 minecraft:stone
+await-cmd 12 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+cmd item replace entity tester hotbar.0 with minecraft:map
+wait 0.4
+bot use-item main
+await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
+bot look-at 2451.5 100.42 2450.52
+wait 0.4
+bot use 2451 100 2450 south
+await-cmd 8 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
+bot quit
+stop
+start
+botstart tester
+await 20 \[bot\] joined as tester
+await-cmd 16 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
+await-cmd 15 Docked Carriages=1 WheelPoints=2 Auto Schedule ready$ && station 2451 100 2450
+cmd tp tester 2451.5 101 2453.5 180 26
+await 8 \[bot\] teleported to .*2451\.5.*2453\.5
+cmd item replace entity tester hotbar.2 with minecraft:iron_ingot[minecraft:custom_data={StationKey:38}] 3
+bot hotbar 2
+bot look-at 2451.5 100.42 2450.52
+wait 0.4
+bot use 2451 100 2450 south
+await 8 Train Station schedule template returned
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"create:schedule",count:1,components:{"minecraft:custom_data":{Waybill:37}}}] if data entity tester Inventory[{Slot:2b,id:"minecraft:iron_ingot",count:3,components:{"minecraft:custom_data":{StationKey:38}}}]
+await-cmd 8 Found 1 matching item && clear tester create:schedule 0
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2451 100 2450
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,11 +1,16 @@
 //! Create 6.0.10's ordinary SchematicPrinter traversal and default requirements.
 use fastnbt::Value;
-use moddedmc_api::{Pos, content::Content, tags::Tags};
+use moddedmc_api::{
+    Pos,
+    content::{Content, World},
+    fluid_world,
+    tags::Tags,
+};
 use serde::{Deserialize, Serialize};
 
 use super::super::{
     KEY, SCHEMATIC,
-    template::{PaletteBlock, Template},
+    template::{Cell, PaletteBlock, Template},
     transform::{Placement, Transform},
 };
 
@@ -37,7 +42,9 @@ pub(super) struct Shot {
     pub at: Pos,
     pub state: u32,
     pub air: bool,
-    pub item: Option<(String, u32)>,
+    pub items: Vec<(String, u32)>,
+    pub assembler_mode: Option<i32>,
+    pub other: Option<(Pos, u32)>,
 }
 
 pub(super) struct Plan {
@@ -103,16 +110,40 @@ impl Plan {
     pub(super) fn cell(&self, index: usize) -> Option<(Pos, Option<&PaletteBlock>)> {
         let (position, at) = self.placement.cell(index)?;
         let block = self
+            .captured_cell(at)
+            .and_then(|cell| self.template.palette.get(cell.state));
+        Some((position, block))
+    }
+
+    fn captured_cell(&self, at: [i32; 3]) -> Option<&Cell> {
+        let index = self
             .template
             .cells
             .binary_search_by_key(&[at[1], at[2], at[0]], |c| [c.at[1], c.at[2], c.at[0]])
-            .ok()
-            .and_then(|i| self.template.palette.get(self.template.cells[i].state));
-        Some((position, block))
+            .ok()?;
+        self.template.cells.get(index)
     }
 
     pub(super) fn index(&self, at: [i32; 3]) -> Option<usize> {
         self.placement.index(at)
+    }
+
+    pub(super) fn wake_boundary_water(&self, world: World<'_>) {
+        let (Some(shell), Ok(fluids)) = (self.placement.outer_shell(), fluid_world::require())
+        else {
+            return;
+        };
+        // SchematicPrinter.sendBlockUpdates only schedules the native Water
+        // source fluid around the outline. Do not wake lava, flowing water,
+        // unloaded cells, or the interior of the placed plan.
+        for position in shell {
+            if fluids
+                .inspect(world, position)
+                .is_some_and(|cell| cell.source && cell.fluid.as_deref() == Some("minecraft:water"))
+            {
+                fluids.schedule_default_tick(world, position, "minecraft:water");
+            }
+        }
     }
 
     pub(super) fn has_finishing_blocks(&self, tags: Tags) -> bool {
@@ -133,34 +164,67 @@ impl Plan {
         if block.is_some_and(|cell| is_deferred(cell, tags)) != finishing {
             return None;
         }
-        self.shot_at(content, at, block)
+        self.shot_at(content, index, at, block)
     }
 
     pub(super) fn shot(&self, content: Content, index: usize) -> Option<Shot> {
         let (at, block) = self.cell(index)?;
-        self.shot_at(content, at, block)
+        self.shot_at(content, index, at, block)
     }
 
-    fn shot_at(&self, content: Content, at: Pos, block: Option<&PaletteBlock>) -> Option<Shot> {
+    fn state_for(&self, content: Content, block: &PaletteBlock) -> Option<u32> {
+        let placed = placement::normalize(block);
+        let state = if placed.properties.is_empty() {
+            content.state(&placed.id)?
+        } else {
+            let properties = placed
+                .properties
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join(",");
+            content.state(&format!("{}[{properties}]", placed.id))?
+        };
+        self.placement.transform.state(state)
+    }
+
+    fn other_half(
+        &self,
+        content: Content,
+        index: usize,
+        block: &PaletteBlock,
+    ) -> Option<(Pos, u32)> {
+        let (_, mut local) = self.placement.cell(index)?;
+        local[1] = local[1].checked_add(1)?;
+        let (position, other) = self.cell(self.index(local)?)?;
+        let other = other?;
+        let upper = placement::normalize(other);
+        let mut expected = placement::normalize(block);
+        expected.properties.insert("half".into(), "upper".into());
+        if upper.id != expected.id || upper.properties != expected.properties {
+            return None;
+        }
+        Some((position, self.state_for(content, other)?))
+    }
+
+    fn shot_at(
+        &self,
+        content: Content,
+        index: usize,
+        at: Pos,
+        block: Option<&PaletteBlock>,
+    ) -> Option<Shot> {
         let air = block.is_none_or(|b| b.id == "minecraft:air");
-        let (state, item) = if air {
-            (content.state("minecraft:air")?, None)
+        let (state, items, other, assembler_mode) = if air {
+            (content.state("minecraft:air")?, Vec::new(), None, None)
         } else {
             let block = block?;
-
-            let placed = placement::normalize(block);
-            let state = if placed.properties.is_empty() {
-                content.state(&placed.id)?
+            let state = self.state_for(content, block)?;
+            let other = if placement::plain_lower_half(block) {
+                Some(self.other_half(content, index, block)?)
             } else {
-                let properties = placed
-                    .properties
-                    .iter()
-                    .map(|(k, v)| format!("{k}={v}"))
-                    .collect::<Vec<_>>()
-                    .join(",");
-                content.state(&format!("{}[{properties}]", placed.id))?
+                None
             };
-            let state = self.placement.transform.state(state)?;
             let mapped;
             let actual_item = if let Some(item) = placement::item_alias(&block.id) {
                 item
@@ -169,13 +233,30 @@ impl Plan {
                 &mapped
             };
             let (id, count) = material(block, actual_item)?;
-            (state, Some((id.to_owned(), count)))
+            let mut items = vec![(id.to_owned(), count)];
+            let assembler_mode = if block.id == crate::cart_assembler_rail::ID {
+                // The original SpecialBlockItemRequirement orders the installed
+                // rail first and the actual assembler shell second.
+                let rail = crate::cart_assembler_rail::schematic_ingredient(state)?;
+                items.insert(0, (rail.to_owned(), 1));
+                let (_, local) = self.placement.cell(index)?;
+                Some(
+                    self.captured_cell(local)?
+                        .assembler_mode
+                        .unwrap_or_default(),
+                )
+            } else {
+                None
+            };
+            (state, items, other, assembler_mode)
         };
         Some(Shot {
             at,
             state,
             air,
-            item,
+            items,
+            assembler_mode,
+            other,
         })
     }
 }
@@ -220,10 +301,10 @@ fn material<'a>(block: &PaletteBlock, actual_item: &'a str) -> Option<(&'a str, 
             | "minecraft:piston_head"
             | "minecraft:moving_piston"
             | "create:belt"
-            | "create:cart_assembler"
             | "minecraft:tall_grass"
             | "minecraft:large_fern"
-    ) || matches!(property("half"), Some("upper" | "lower"))
+    ) || property("half") == Some("upper")
+        || (property("half") == Some("lower") && !placement::plain_lower_half(block))
         || property("part").is_some()
     {
         return None;
@@ -255,7 +336,6 @@ fn material<'a>(block: &PaletteBlock, actual_item: &'a str) -> Option<(&'a str, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schematic::template::Cell;
     use std::collections::BTreeMap;
 
     fn block(id: &str, fields: &[(&str, &str)]) -> PaletteBlock {
@@ -297,11 +377,18 @@ mod tests {
                 &block("create:cart_assembler", &[("rail_type", "powered_rail")]),
                 "create:cart_assembler"
             ),
-            None
+            Some(("create:cart_assembler", 1))
         );
         assert_eq!(
             material(
                 &block("minecraft:oak_door", &[("half", "lower")]),
+                "minecraft:oak_door"
+            ),
+            Some(("minecraft:oak_door", 1))
+        );
+        assert_eq!(
+            material(
+                &block("minecraft:oak_door", &[("half", "upper")]),
                 "minecraft:oak_door"
             ),
             None
@@ -328,6 +415,7 @@ mod tests {
                 cells: vec![Cell {
                     at: [0, 0, 1],
                     state: 0,
+                    assembler_mode: None,
                 }],
             },
         };

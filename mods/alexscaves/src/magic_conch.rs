@@ -13,7 +13,9 @@ use moddedmc_api::{
     mob_ai, mobs, stacks,
 };
 
-use crate::{abyssal_waves, deep_one_combat, deep_one_knight, deep_one_mage};
+use crate::{
+    abyssal_waves, deep_one_combat, deep_one_knight, deep_one_mage, weapon_enchantments::Levels,
+};
 
 pub(crate) const ID: &str = "alexscaves:magic_conch";
 const SAVE: &str = "alexscaves:conch";
@@ -30,20 +32,11 @@ struct ConchEnchantments {
 }
 
 fn enchantments(stack: &HashMap<String, Value>) -> ConchEnchantments {
-    let Some(Value::Compound(components)) = stack.get("components") else {
-        return ConchEnchantments::default();
-    };
-    let Some(Value::Compound(levels)) = components.get("minecraft:enchantments") else {
-        return ConchEnchantments::default();
-    };
-    let level = |id, max| match levels.get(id) {
-        Some(Value::Int(level)) => u16::try_from(*level).unwrap_or(0).min(max),
-        _ => 0,
-    };
+    let levels = Levels::from_stack(stack);
     ConchEnchantments {
-        charting: level("alexscaves:charting_call", 4),
-        morale: level("alexscaves:lasting_morale", 3),
-        taxing: level("alexscaves:taxing_bellow", 1) != 0,
+        charting: u16::from(levels.level("alexscaves:charting_call", 4)),
+        morale: u16::from(levels.level("alexscaves:lasting_morale", 3)),
+        taxing: levels.level("alexscaves:taxing_bellow", 1) != 0,
     }
 }
 
@@ -146,6 +139,10 @@ pub(crate) fn rejects_escort_target(world: World<'_>, escort: Entity<'_>, target
         .unwrap_or(true)
 }
 
+pub(crate) fn is_summoned(escort: Entity<'_>) -> bool {
+    stored(escort).is_some()
+}
+
 pub(crate) fn called_by(escort: Entity<'_>, player_uuid: [u8; 16]) -> bool {
     stored(escort)
         .is_some_and(|summon| abyssal_waves::read_uuid(&summon.owner) == Some(player_uuid))
@@ -179,7 +176,7 @@ fn column(world: World<'_>, content: Content, start: [i32; 3]) -> Option<[f64; 3
     Some([f64::from(x) + 0.5, f64::from(y) + 1., f64::from(z) + 0.5])
 }
 
-fn target_to_copy(world: World<'_>, owner: Entity<'_>) -> Option<i32> {
+pub(crate) fn target_to_copy(world: World<'_>, owner: Entity<'_>) -> Option<i32> {
     let entities = entities::require().ok()?;
     let mobs = mobs::require().ok()?;
     let (id, _) = mobs

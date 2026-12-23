@@ -1,0 +1,160 @@
+# Exact paid typed Processing into an ordinary Tank: append in Never, wait in Empty, and conserve through cold.
+# The empty legacy ID-only view is not absence of a component-aware machine.
+seed 62
+area 2156 95 2148 2170 106 2162
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+start
+cmd difficulty peaceful
+cmd forceload add 2156 2148 2170 2162
+cmd fill 2156 99 2148 2170 99 2160 minecraft:stone
+cmd fill 2156 100 2148 2170 105 2160 minecraft:air
+cmd setblock 2160 100 2152 refinedstorage:controller
+cmd data merge block 2160 100 2152 {stored:90000L}
+cmd setblock 2159 100 2152 refinedstorage:64b_fluid_storage_block
+cmd data merge block 2159 100 2152 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"railways:paint",amount:500L,components:{Color:"red"}},{id:"railways:paint",amount:750L,components:{Color:"blue"}}]}}
+cmd setblock 2160 100 2153 refinedstorage:pattern_grid
+cmd setblock 2160 100 2151 refinedstorage:1k_storage_block
+cmd setblock 2161 100 2152 refinedstorage:autocrafter[facing=east]
+cmd setblock 2161 100 2151 refinedstorage:importer[facing=east]
+cmd setblock 2162 100 2151 minecraft:barrel
+cmd setblock 2162 100 2152 sophisticatedstorage:tank[facing=north]
+cmd data merge block 2160 100 2153 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"railways:paint",components:{Color:"red"}},amount:20250L},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:emerald",count:1},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd setworldspawn 2160 100 2156
+tick 35
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data merge block 2160 100 2152 {stored:90000L}
+cmd item replace entity TestClient hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,ProcessFill:438}]
+cmd tp TestClient 2162.5 100 2154.5 180 20
+client wait_position {"pos":[2162.5,100,2154.5],"tolerance":0.35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[2162.5,100.72,2152.94]}
+client assert_result {"pointer":"/target/block_pos","equals":[2162,100,2152]}
+client-step 16 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/properties/model","equals":"railways:red_paint_pitcher"}
+client-step 14 slot_click {"slot":46,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":16,"button":0}
+client-step 14 slot_click {"slot":46,"button":0}
+client close_screen
+tick 30
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{ProcessFill:438}}}] if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:500}} if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:500L}] run say RFPROC_PHYSICAL_RED
+expect RFPROC_PHYSICAL_RED$
+cmd tp TestClient 2160.5 100 2155.5 180 23
+client wait_position {"pos":[2160.5,100,2155.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client-step 8 hotbar_select {"slot":0}
+client look_at {"pos":[2160.5,100.5,2153.9]}
+client assert_result {"pointer":"/target/block_pos","equals":[2160,100,2153]}
+client-step 16 use {"ticks":1}
+client look_at {"pos":[2161.5,100.6,2152.92]}
+client assert_result {"pointer":"/target/block_pos","equals":[2161,100,2152]}
+client-step 16 use {"ticks":1}
+cmd execute if data block 2161 100 2152 refinedstorage_autocrafting.patterns[0] unless data entity TestClient Inventory[{id:"refinedstorage:pattern"}] run say RFPROC_ACTUAL_PATTERN
+expect RFPROC_ACTUAL_PATTERN$
+client look_at {"pos":[2161.5,100.6,2152.92]}
+client assert_result {"pointer":"/target/block_pos","equals":[2161,100,2152]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":0,"button":0}
+client close_screen
+tick 35
+cmd execute if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:750}} if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:750L}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0] run say RFPROC_REFILLED_TYPED_TANK
+expect RFPROC_REFILLED_TYPED_TANK$
+cmd tp TestClient 2162.5 100 2149.5 0 24
+client wait_position {"pos":[2162.5,100,2149.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald
+client-step 8 hotbar_select {"slot":0}
+client look_at {"pos":[2162.5,100.55,2151.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[2162,100,2151]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":54,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":0,"button":0}
+client close_screen
+tick 36
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0] if data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:1L}] run say RFPROC_OUTPUT_ONE
+expect RFPROC_OUTPUT_ONE$
+cmd tp TestClient 2160.5 100 2155.5 180 23
+client wait_position {"pos":[2160.5,100,2155.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[2161.5,100.6,2152.92]}
+client assert_result {"pointer":"/target/block_pos","equals":[2161,100,2152]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":52,"button":0}
+client-step 14 slot_click {"slot":52,"button":0}
+cmd data get block 2161 100 2152 refinedstorage_autocrafting.lm
+expect following block data: 2$
+client-step 14 slot_click {"slot":0,"button":0}
+client close_screen
+tick 32
+cmd execute if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:750}} if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[{amount:250L,item:{fluid:"railways:paint",components:{Color:"red"}}}] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:750L}] run say RFPROC_EMPTY_LOCKED
+expect RFPROC_EMPTY_LOCKED$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd forceload add 2156 2148 2170 2162
+cmd data merge block 2160 100 2152 {stored:90000L}
+tick 45
+cmd execute if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:750}} if data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[{amount:250L,item:{fluid:"railways:paint",components:{Color:"red"}}}] run say RFPROC_COLD_WAIT
+expect RFPROC_COLD_WAIT$
+cmd tp TestClient 2162.5 100 2154.5 180 20
+client wait_position {"pos":[2162.5,100,2154.5],"tolerance":0.35}
+client wait_chunks
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[2162.5,100.72,2152.94]}
+client assert_result {"pointer":"/target/block_pos","equals":[2162,100,2152]}
+client-step 16 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/properties/model","equals":"railways:empty_paint_pitcher"}
+client-step 14 slot_click {"slot":46,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":16,"button":0}
+client-step 14 slot_click {"slot":46,"button":0}
+client close_screen
+tick 30
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:6,ProcessFill:438}}}] if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:250}} if data block 2161 100 2152 refinedstorage_autocrafting{locked:1b,lm:2} unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:750L}] run say RFPROC_EMPTY_PAID
+expect RFPROC_EMPTY_PAID$
+cmd tp TestClient 2162.5 100 2149.5 0 24
+client wait_position {"pos":[2162.5,100,2149.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:emerald
+client-step 8 hotbar_select {"slot":0}
+client look_at {"pos":[2162.5,100.55,2151.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[2162,100,2151]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/54/item","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":54,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":0,"button":0}
+client close_screen
+tick 36
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:emerald"}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0] if data block 2161 100 2152 refinedstorage_autocrafting{locked:1b,lm:2} if data block 2160 100 2151 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:2L}] if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:250}} run say RFPROC_OUTPUT_TWO
+expect RFPROC_OUTPUT_TWO$
+client assert_no_render_errors
+client disconnect
+stop

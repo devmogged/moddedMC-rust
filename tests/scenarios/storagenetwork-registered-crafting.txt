@@ -1,0 +1,115 @@
+# Two paid Survival crafts each refill from a registered linked Barrel; both ordinary return gestures pay the exact bank.
+mods target/mods/storagenetwork.mmc
+mods target/mods/sophisticated-storage.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 153 1032 minecraft:air
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd setblock 1026 150 1026 storagenetwork:request
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}},{Slot:8b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CraftDecoy:82}}}]}
+await-cmd 8 ^Test passed$ && execute if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory] if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6}]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1024.5
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.2 with minecraft:oak_log[minecraft:custom_data={RefillRelease:57}]
+bot hotbar 8
+bot look-at 1026.5 150.5 1026.0
+wait 0.45
+bot use 1026 150 1026 north
+bot expect inventory-within 6 slot 43 minecraft:chest 1
+await 8 expect inventory ok slot 43 chest 1
+bot inventory-click 43 left
+bot expect inventory-within 6 slot 43 minecraft:crafting_table 1
+await 8 expect inventory ok slot 43 crafting_table 1
+bot inventory-click 83 left
+bot expect inventory-within 6 cursor minecraft:oak_log 1
+await 8 expect inventory ok cursor oak_log 1
+bot inventory-click 28 left
+bot expect inventory-within 6 slot 41 minecraft:oak_planks 4
+await 8 expect inventory ok slot 41 oak_planks 4
+bot inventory-click 41 shift-left
+await-cmd 8 Found 4 matching item && clear tester minecraft:oak_planks 0
+await-cmd 8 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{RefillRelease:57}}}] unless data entity tester Inventory[{id:"minecraft:oak_log"}]
+bot expect inventory-within 6 slot 28 minecraft:oak_log 1
+await 8 expect inventory ok slot 28 oak_log 1
+# Shift-return the one actual marked ingredient rather than giving it to the player.
+bot inventory-click 28 shift-left
+bot expect inventory-within 6 slot 28 minecraft:air 0
+await 8 expect inventory ok slot 28 air 0
+await-cmd 8 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}] unless data entity tester Inventory[{id:"minecraft:oak_log"}]
+cmd item replace entity tester hotbar.2 with minecraft:oak_log[minecraft:custom_data={RefillRelease:57}]
+bot inventory-click 83 left
+bot expect inventory-within 6 cursor minecraft:oak_log 1
+await 8 expect inventory ok cursor oak_log 1
+bot inventory-click 28 left
+bot expect inventory-within 6 slot 41 minecraft:oak_planks 4
+await 8 expect inventory ok slot 41 oak_planks 4
+bot inventory-click 41 shift-left
+await-cmd 8 Found 8 matching item && clear tester minecraft:oak_planks 0
+await-cmd 8 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:5}]
+bot expect inventory-within 6 slot 28 minecraft:oak_log 1
+await 8 expect inventory ok slot 28 oak_log 1
+# The physical Clear button returns the second refill through the same provider.
+bot inventory-click 27 left
+bot expect inventory-within 6 slot 28 minecraft:air 0
+await 8 expect inventory ok slot 28 air 0
+await-cmd 8 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CraftDecoy:82}}}] unless data entity tester Inventory[{id:"minecraft:oak_log"}]
+bot inventory-close
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+await-cmd 30 ^Test passed$ && execute if loaded 1028 150 1027 if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CraftDecoy:82}}}]
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 8 Found 8 matching item && clear tester minecraft:oak_planks 0
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:oak_log"}]
+# Bind and craft again with a held remote after a cold restart.
+cmd tp tester 1026.5 150 1025.5
+await 10 \[bot\] teleported to
+cmd item replace entity tester hotbar.1 with storagenetwork:crafting_remote
+bot hotbar 1
+bot use 1026 150 1027 north
+await 8 Storage remote bound to network root
+cmd item replace entity tester hotbar.2 with minecraft:oak_log[minecraft:custom_data={RefillRelease:57}]
+bot use-item main
+bot expect inventory-within 6 slot 43 minecraft:chest 1
+await 8 expect inventory ok slot 43 chest 1
+bot inventory-click 43 left
+bot expect inventory-within 6 slot 43 minecraft:crafting_table 1
+await 8 expect inventory ok slot 43 crafting_table 1
+bot inventory-click 83 left
+bot inventory-click 28 left
+bot expect inventory-within 6 slot 41 minecraft:oak_planks 4
+await 8 expect inventory ok slot 41 oak_planks 4
+bot inventory-click 41 shift-left
+await-cmd 8 Found 12 matching item && clear tester minecraft:oak_planks 0
+await-cmd 8 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:5,components:{"minecraft:custom_data":{RefillRelease:57}}}] unless data entity tester Inventory[{id:"minecraft:oak_log"}]
+bot expect inventory-within 6 slot 28 minecraft:oak_log 1
+await 8 expect inventory ok slot 28 oak_log 1
+# A disconnected provider refuses the clear without taking the item off the grid.
+cmd setblock 1027 150 1027 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 1027 150 1027 minecraft:air
+bot inventory-click 27 left
+await 8 Crafting grid unchanged
+bot expect inventory-within 6 slot 28 minecraft:oak_log 1
+await 8 expect inventory ok slot 28 oak_log 1
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+await-cmd 8 ^Test passed$ && execute if block 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+bot inventory-click 27 left
+bot expect inventory-within 6 slot 28 minecraft:air 0
+await 8 expect inventory ok slot 28 air 0
+await-cmd 8 ^Test passed$ && execute if data block 1028 150 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{RefillRelease:57}}}] if data block 1028 150 1027 Items[{Slot:8b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{CraftDecoy:82}}}] unless data entity tester Inventory[{id:"minecraft:oak_log"}]
+bot inventory-close
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

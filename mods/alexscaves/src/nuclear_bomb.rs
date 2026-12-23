@@ -7,16 +7,17 @@ use std::{
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{
-        BlockUpdate, ENTITY_ALIVE, EntityChange, SET_MOTION, SOUND_BLOCKS, SOUND_NEUTRAL,
-        UPDATE_ALL,
+        BlockUpdate, ENTITY_ALIVE, ENTITY_SNEAKING, EntityChange, SET_MOTION, SOUND_BLOCKS,
+        SOUND_NEUTRAL, SeatPolicy, UPDATE_ALL, seat_rider,
     },
     block_ticks::{self, ScheduledBlock},
     content::{Content, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
     interaction::{BlockUseResult, UseBlock, UseMob, UseResult},
+    mobs::ProjectileImpact,
     native_entity::{self, Event, Phase},
-    projectile_world::{self, NamedProjectiles, ProjectileFactory},
+    projectile_world::{self, DispenseBehaviour, NamedProjectiles, ProjectileFactory},
     stacks::{self, ItemDisplay},
     tags,
 };
@@ -28,6 +29,7 @@ const FLINT: &str = "minecraft:flint_and_steel";
 const CHARGE: &str = "minecraft:fire_charge";
 const SHEARS: &str = "minecraft:shears";
 const FUSE: u16 = 300;
+const RIDER: usize = 0;
 
 static NAMED: OnceLock<NamedProjectiles> = OnceLock::new();
 static BLOCK_STACK: OnceLock<Vec<u8>> = OnceLock::new();
@@ -41,6 +43,12 @@ static LIVE_OUTCOME: Mutex<()> = Mutex::new(());
 struct Primed {
     actor: String,
     elapsed: u16,
+    // Initial parameters are consumed on first publication: neither is
+    // written to the original actor's extra save data for subsequent loads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    launch: Option<[f64; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    initial_elapsed: Option<u16>,
 }
 
 impl Primed {
@@ -48,6 +56,8 @@ impl Primed {
         Self {
             actor: ID.into(),
             elapsed: 0,
+            launch: None,
+            initial_elapsed: None,
         }
     }
 
@@ -94,9 +104,16 @@ fn queue_power(world: World<'_>, pos: Pos, _state: u32) {
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Signal)?;
     content.require_extension(WorldExtension::CompareTransition)?;
+    content.require_extension(WorldExtension::Random)?;
     block_ticks::require()?.require_neighbor()?;
     projectile_world::require_named_actors()?;
+    projectile_world::require()?;
+    projectile_world::require_cells()?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
+    entities::require()?.require_extension(EntitiesExtension::RidingQueries)?;
+    let actors = native_entity::require()?;
+    actors.require_seat_policies()?;
+    actors.require_passenger_fall_policy()?;
     stacks::require()?;
     stacks::require_displays()?;
     Ok(())
@@ -121,7 +138,10 @@ pub(crate) fn register(
         .register_physical::<Factory>(reg, ID, width, height)?;
     block_ticks::require()
         .map_err(unavailable)?
-        .register::<Block>(reg, ID)
+        .register::<Block>(reg, ID)?;
+    projectile_world::require()
+        .map_err(unavailable)?
+        .register_dispense::<Dispenser>(reg, ID)
 }
 
 fn transition(world: World<'_>, pos: Pos, expected: u32, state: u32) -> bool {
@@ -137,29 +157,48 @@ fn transition(world: World<'_>, pos: Pos, expected: u32, state: u32) -> bool {
 }
 
 pub(crate) fn prime(world: World<'_>, pos: Pos, state: u32, source: Option<i32>) -> bool {
-    let (Some(content), Some(named), Some(uuid), Some(data)) = (
-        crate::CONTENT.get(),
-        NAMED.get(),
-        crate::abyssal_waves::new_uuid(world),
-        Primed::new().encode(),
-    ) else {
+    let Some(at) = primed_cell(world, pos, state, &Primed::new()) else {
         return false;
     };
-    let Some(air) = content.state("minecraft:air") else {
-        return false;
+    ignition_cues(world, at, source);
+    true
+}
+
+/// The released block only changes on an actual permitted, burning projectile
+/// contact. Fire on a bow's saved stack is not evidence of a live hot arrow.
+pub(crate) fn projectile_hit(event: &ProjectileImpact<'_>) {
+    let Some(pos) = event
+        .block
+        .filter(|_| !event.world_border && event.target.is_none())
+    else {
+        return;
     };
-    if content.state(ID) != Some(state) || !transition(world, pos, state, air) {
-        return false;
+    let (Some(content), Some(state)) = (crate::CONTENT.get(), event.world.block_state(pos)) else {
+        return;
+    };
+    if content.state(ID) != Some(state)
+        || !projectile_world::require_cells()
+            .ok()
+            .and_then(|api| api.contact(event.world, event.projectile, pos))
+            .is_some_and(|hit| hit.burning && hit.may_interact)
+    {
+        return;
     }
-    let at = [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y),
-        f64::from(pos.z) + 0.5,
-    ];
-    if !named.spawn(world, ID, uuid, at, &data) {
-        transition(world, pos, air, state);
-        return false;
-    }
+    let source = event.projectile.projectile_owner().filter(|&owner| {
+        entities::require().ok().and_then(|api| {
+            api.with_entity(event.world, owner, |entity| {
+                entity.view().is_some_and(|view| {
+                    view.kind
+                        & (moddedmc_api::abi::ENTITY_LIVING | moddedmc_api::abi::ENTITY_PLAYER)
+                        != 0
+                })
+            })
+        }) == Some(true)
+    });
+    prime(event.world, pos, state, source);
+}
+
+fn ignition_cues(world: World<'_>, at: [f64; 3], source: Option<i32>) {
     if let Ok(audio) = effects::require() {
         audio.play_sound(
             world,
@@ -171,7 +210,81 @@ pub(crate) fn prime(world: World<'_>, pos: Pos, state: u32, source: Option<i32>)
         );
     }
     world.emit_game_event("minecraft:prime_fuse", at, source);
-    true
+}
+
+/// Tremorzilla's original beam creates the factory actor at the terminal
+/// time, without the normal fuse cue. It explodes on its next loaded tick.
+pub(crate) fn prime_from_beam(world: World<'_>, pos: Pos, state: u32) -> bool {
+    let mut primed = Primed::new();
+    primed.initial_elapsed = Some(FUSE);
+    primed_cell(world, pos, state, &primed).is_some()
+}
+
+fn center(pos: Pos) -> [f64; 3] {
+    [
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y),
+        f64::from(pos.z) + 0.5,
+    ]
+}
+
+fn spawn_primed(world: World<'_>, at: [f64; 3], primed: &Primed) -> bool {
+    let (Some(named), Some(uuid), Some(data)) = (
+        NAMED.get(),
+        crate::abyssal_waves::new_uuid(world),
+        primed.encode(),
+    ) else {
+        return false;
+    };
+    named.spawn(world, ID, uuid, at, &data)
+}
+
+fn primed_cell(world: World<'_>, pos: Pos, state: u32, primed: &Primed) -> Option<[f64; 3]> {
+    let content = crate::CONTENT.get()?;
+    let air = content.state("minecraft:air")?;
+    if content.state(ID) != Some(state) || !transition(world, pos, state, air) {
+        return None;
+    }
+    let at = center(pos);
+    if !spawn_primed(world, at, primed) {
+        transition(world, pos, air, state);
+        return None;
+    }
+    Some(at)
+}
+
+struct Dispenser;
+impl DispenseBehaviour for Dispenser {
+    fn dispense(world: World<'_>, pos: Pos, facing: u8, _: &[u8]) -> u8 {
+        let offsets = [
+            [0., -1., 0.],
+            [0., 1., 0.],
+            [0., 0., -1.],
+            [0., 0., 1.],
+            [-1., 0., 0.],
+            [1., 0., 0.],
+        ];
+        let (Some(offset), Some(random)) =
+            (offsets.get(usize::from(facing)), world.random_double())
+        else {
+            return 0;
+        };
+        let mut at = center(pos);
+        for (coordinate, step) in at.iter_mut().zip(offset) {
+            *coordinate += step;
+        }
+        // ACItemRegistry uses the position constructor here only. Block, redstone,
+        // projectile and beam creation use the ordinary zero-motion factory.
+        let mut primed = Primed::new();
+        let angle = random * f64::from(std::f32::consts::TAU);
+        let (sin, cos) = angle.sin_cos();
+        primed.launch = Some([-sin * 0.02, f64::from(0.2_f32), -cos * 0.02]);
+        if !spawn_primed(world, at, &primed) {
+            return 0;
+        }
+        ignition_cues(world, at, None);
+        1
+    }
 }
 
 fn fields(raw: &[u8]) -> Option<HashMap<String, fastnbt::Value>> {
@@ -307,6 +420,38 @@ fn model(event: &Event<'_>, at: [f64; 3]) {
     }
 }
 
+fn seat_height(elapsed: u16) -> f64 {
+    let time = f32::from(elapsed) / f32::from(FUSE);
+    let wave = (f64::from(time * time) * std::f64::consts::PI).sin() as f32;
+    let bounce = 1.0 + wave * 0.5 - time * 0.3;
+    f64::from(bounce) - f64::from(0.2_f32)
+}
+
+fn place_seat(actor: native_entity::Actor<'_>, elapsed: u16) -> bool {
+    actor.configure_seats(&[[0., seat_height(elapsed), 0.]], &[])
+}
+
+fn mount(event: &Event<'_>, elapsed: u16) -> bool {
+    let _outcome = LIVE_OUTCOME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let actor = event.actor.entity;
+    event
+        .player
+        .as_ref()
+        .and_then(|player| {
+            player.with_entity_context(|_, rider| {
+                actor.flags() & ENTITY_ALIVE != 0
+                    && rider.flags() & ENTITY_SNEAKING == 0
+                    && rider.vehicle().is_none()
+                    && actor.seat_occupant(RIDER).is_none()
+                    && place_seat(event.actor, elapsed)
+                    && event.actor.mount_seat(rider, RIDER, false)
+            })
+        })
+        .unwrap_or(false)
+}
+
 pub(crate) fn actor_event(event: &Event<'_>) -> bool {
     let actor = event.actor.entity;
     let Some(mut primed) = Primed::read(actor) else {
@@ -316,7 +461,27 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         Phase::Loaded => {
             // Both original extra-NBT methods are empty. Native position and
             // velocity survive, but the original tracked Time starts at zero.
-            if let Some(data) = Primed::new().encode() {
+            if !place_seat(event.actor, 0)
+                || !event.actor.set_passenger_fall_damage(false)
+                || !event.actor.set_seat_policies(&[SeatPolicy {
+                    allowed: seat_rider::PLAYER | seat_rider::LIVING,
+                    rotate: 0,
+                    floor_search: false,
+                    yaw_limit: 180.,
+                }])
+            {
+                return false;
+            }
+            if let Some(motion) = primed.launch {
+                actor.change(&EntityChange {
+                    mask: SET_MOTION,
+                    motion,
+                    ..EntityChange::default()
+                });
+            }
+            let mut live = Primed::new();
+            live.elapsed = primed.initial_elapsed.unwrap_or(0).min(FUSE);
+            if let Some(data) = live.encode() {
                 event.actor.set_data(&data);
             }
         }
@@ -329,7 +494,7 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                 displays.remove(event.world, id);
             }
         }
-        Phase::Used => return false,
+        Phase::Used => return mount(event, primed.elapsed),
         Phase::Tick => {
             let _outcome = LIVE_OUTCOME
                 .lock()
@@ -342,11 +507,18 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             };
             let mut motion = before.motion;
             motion[1] -= 0.04;
+            actor.change(&EntityChange {
+                mask: SET_MOTION,
+                motion,
+                ..EntityChange::default()
+            });
             actor.move_by(motion);
             let Some(after) = actor.view() else {
                 return true;
             };
-            motion = motion.map(|v| v * 0.98);
+            // The native mover may clip an axis or restitute against a block.
+            // The release damps that resulting velocity, not the requested step.
+            motion = after.motion.map(|v| v * 0.98);
             if after.on_ground {
                 for (axis, factor) in motion.iter_mut().zip([0.7, -0.7, 0.7]) {
                     *axis *= factor;
@@ -368,6 +540,12 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             }
             model(event, after.position);
             primed.elapsed += 1;
+            if let Some(rider) = actor.seat_occupant(RIDER)
+                && place_seat(event.actor, primed.elapsed)
+                && let Ok(api) = entities::require()
+            {
+                api.with_entity(event.world, rider, |rider| rider.reset_fall_distance());
+            }
             if let Some(data) = primed.encode() {
                 event.actor.set_data(&data);
             }

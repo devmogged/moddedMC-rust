@@ -1,0 +1,79 @@
+# Stock Survival pays for two real Minecarts and one coupling, then observes
+# the rear roll from its idle rail and the Wrench refund exactly once.
+seed 20261210
+area -8 149 -6 22 158 8
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd fill -8 151 -6 22 158 8 minecraft:air
+cmd fill -8 150 -6 22 150 8 minecraft:smooth_stone
+cmd fill -5 151 1 20 151 1 minecraft:rail[shape=east_west]
+tick 8
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:minecart 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[2.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[2.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,151,1]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:minecart 0
+expect No items were found
+cmd tag @e[type=minecraft:minecart,x=0.5,y=151,z=1.5,distance=..1,limit=1] add stock_link_rear
+cmd tag @e[type=minecraft:minecart,x=2.5,y=151,z=1.5,distance=..1,limit=1] add stock_link_lead
+cmd item replace entity TestClient hotbar.0 with create:minecart_coupling 2
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+client look_at {"pos":[0.5,151.36,1.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:minecart_coupling 0
+expect Found 2 matching item
+client camera {"pos":[2.5,151,-0.8],"yaw":0,"pitch":28}
+client look_at {"pos":[2.5,151.36,1.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:minecart_coupling 0
+expect Found 1 matching item
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+client look_at {"pos":[0.5,151.36,1.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+client camera {"pos":[2.5,151,-0.8],"yaw":0,"pitch":28}
+client look_at {"pos":[2.5,151.36,1.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:minecart_coupling 0
+expect Found 1 matching item
+cmd data merge entity @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+tick 46
+cmd execute if entity @e[type=minecraft:minecart,tag=stock_link_rear,x=3,y=151,z=1,dx=16,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=stock_link_lead,x=5,y=151,z=1,dx=15,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
+cmd tp @e[type=minecraft:minecart,tag=stock_link_rear,limit=1] 0.5 151.0625 1.5
+cmd tp @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] 2.5 151.0625 1.5
+cmd data merge entity @e[type=minecraft:minecart,tag=stock_link_rear,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+cmd data merge entity @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+# Let the real client receive and interpolate the two native cart teleports.
+tick 10
+cmd execute if entity @e[type=minecraft:minecart,tag=stock_link_rear,x=0,y=151,z=1,dx=1,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=stock_link_lead,x=2,y=151,z=1,dx=1,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.1 with create:wrench
+client hotbar_select {"slot":1}
+client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
+client look_at {"pos":[0.5,151.36,1.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:minecart_coupling 0
+expect Found 2 matching item
+cmd data merge entity @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+tick 38
+cmd execute if entity @e[type=minecraft:minecart,tag=stock_link_rear,x=0,y=151,z=1,dx=1,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=stock_link_lead,x=5,y=151,z=1,dx=15,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+stop

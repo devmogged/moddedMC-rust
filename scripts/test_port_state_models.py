@@ -42,6 +42,52 @@ class StateModels(unittest.TestCase):
                 z.writestr("assets/demo/textures/block/glass.png", b"\x89PNG\r\n\x1a\n")
         return str(jar)
 
+    def test_partial_id_uses_literal_factory_and_leaves_unowned_display_aliases(self):
+        owner = "example/models/Parts"
+        names = "example/mod/Example"
+        partial = "dev/engine_room/flywheel/lib/model/baked/PartialModel"
+        ident = "net/minecraft/resources/ResourceLocation"
+        string = "Ljava/lang/String;"
+        part, location = f"L{partial};", f"L{ident};"
+        init = (owner, "<clinit>", "()V")
+        helper = (owner, "block", f"({string}){part}")
+        as_resource = (names, "asResource", f"({string}){location}")
+        symbol = "PORT_MIDDLE"
+        declaration = [
+            ("STATIC",), ("STRING", "port/block_middle"), ("INVOKESTATIC", *helper),
+            ("PUTSTATIC", owner, symbol, part), ("RETURN",),
+        ]
+        body = [
+            ("STATIC",), ("LOAD", "0"), ("CONCAT", "block/$"), ("INVOKESTATIC", *as_resource),
+            ("INVOKESTATIC", partial, "of", f"({location}){part}"), ("ARETURN",),
+        ]
+        identifier = [
+            ("STATIC",), ("STRING", "example"), ("LOAD", "0"),
+            ("INVOKESTATIC", ident, "fromNamespaceAndPath", f"({string}{string}){location}"), ("ARETURN",),
+        ]
+        tables = {init: declaration, helper: body, as_resource: identifier,
+                  (owner, "<fields>", "-"): [("STATIC", symbol, part)]}
+        self.assertEqual(models.literal_partial(tables, owner, symbol), "example:block/port/block_middle")
+        with self.assertRaisesRegex(ValueError, "unverified partial model"):
+            models.literal_partial({**tables, helper: body[:2] + [("CONCAT", "block/$$")] + body[3:]}, owner, symbol)
+        with self.assertRaisesRegex(ValueError, "unverified partial model"):
+            models.literal_partial({**tables, init: declaration[:1] + [("GOTO", "4")] + declaration[1:]}, owner, symbol)
+        with self.assertRaisesRegex(ValueError, "unverified partial model"):
+            models.literal_partial({**tables, as_resource: identifier[:2] + [("POP",)] + identifier[2:]}, owner, symbol)
+        chosen = {"example:port": {"mode": "renderer", "parts": {"middle": "example:block/port/block_middle"}}}
+        generated = models.partial_models_module(chosen)
+        self.assertIn(b'"example:moddedmc/parts/port/middle"', generated)
+        prior = {"other": {"obj": "example:models/other.obj"}, "port/middle": "bad:block/model"}
+        projected = json.loads(models.partial_descriptor(json.dumps(prior).encode(), chosen))
+        self.assertEqual(projected, {**prior, "port/middle": "example:block/port/block_middle"})
+        stable = json.dumps(projected, separators=(",", ":")).encode()
+        self.assertEqual(models.partial_descriptor(stable, chosen), stable)
+        scoped = models.partial_aliases(chosen)
+        unrelated = json.dumps({**projected, "new/part": {"obj": "example:models/other.obj"}}).encode()
+        owned = json.dumps({**projected, "port/middle": "example:block/modified"}).encode()
+        self.assertEqual(models.partial_projection(stable, scoped), models.partial_projection(unrelated, scoped))
+        self.assertNotEqual(models.partial_projection(stable, scoped), models.partial_projection(owned, scoped))
+
     def test_posed_released_cartesian_variants_share_rotation_table(self):
         axes = {"direction": ["up_east", "west"], "active": ["true", "false"]}
         table = {

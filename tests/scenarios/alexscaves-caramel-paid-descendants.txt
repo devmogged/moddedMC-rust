@@ -1,0 +1,61 @@
+# Actual paid 2.0.2 Caramel Cube combat: poison, native XP, prepared children and terminal Caramel.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 40 ^Test passed$ && execute if loaded 1032 150 1032
+cmd fill 1026 149 1026 1044 149 1044 minecraft:smooth_stone
+cmd fill 1026 150 1026 1044 156 1044 minecraft:air
+botstart witness
+await 25 \[bot\] joined as witness
+bot physics manual
+cmd gamemode survival witness
+cmd tp witness 1033.5 150 1035.1 180 0
+await 15 \[bot\] teleported to .*1033\.5.*1035\.1
+cmd summon alexscaves:caramel_cube 1033.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["painted_caramel_parent"],CustomName:{text:"Burnt sugar",color:"gold"}}
+cmd data modify entity @e[tag=painted_caramel_parent,limit=1] data.moddedmc.state set value [B;1b,2b]
+await-cmd 10 16(?:\.0+)?$ && attribute @e[tag=painted_caramel_parent,limit=1] minecraft:max_health get
+cmd summon minecraft:pig 1035.5 150 1032.5 {NoAI:1b,Tags:["poisonable_control"]}
+cmd effect give @e[tag=poisonable_control,limit=1] minecraft:poison 15 0
+cmd effect give @e[tag=painted_caramel_parent,limit=1] minecraft:poison 15 0
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=poisonable_control,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity @e[tag=painted_caramel_parent,limit=1] active_effects[{id:"minecraft:poison"}]
+cmd data merge entity @e[tag=painted_caramel_parent,limit=1] {Health:1f}
+cmd item replace entity witness hotbar.0 with minecraft:netherite_sword[minecraft:custom_data={CaramelWitness:1}]
+bot hotbar 0
+bot look 180 0
+wait 1
+bot attack minecraft:slime 1033.5 150 1032.5
+await 8 \[bot\] did: attack
+await-cmd 14 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:caramel_cube,tag=!painted_caramel_parent,name="Burnt sugar",nbt={NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{state:[B;1b,1b]}}}]
+await-cmd 8 "gold"$ && data get entity @e[type=alexscaves:caramel_cube,name="Burnt sugar",tag=!painted_caramel_parent,limit=1] CustomName.color
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:caramel"}}] if data entity witness Inventory[{components:{"minecraft:damage":1,"minecraft:custom_data":{CaramelWitness:1}}}]
+cmd tp witness 1033.5 150 1032.5
+await-cmd 12 has 2 experience points && experience query witness points
+# An invulnerable original also copies that distinct field to both children.
+cmd summon alexscaves:caramel_cube 1037.5 150 1040.5 {NoAI:1b,Invulnerable:1b,Tags:["protected_caramel_parent"],CustomName:{text:"Candy guard",color:"light_purple"}}
+cmd data modify entity @e[tag=protected_caramel_parent,limit=1] data.moddedmc.state set value [B;1b,2b]
+await-cmd 10 16(?:\.0+)?$ && attribute @e[tag=protected_caramel_parent,limit=1] minecraft:max_health get
+cmd damage @e[tag=protected_caramel_parent,limit=1] 40 minecraft:out_of_world
+await-cmd 14 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:caramel_cube,tag=!protected_caramel_parent,name="Candy guard",nbt={Invulnerable:1b,NoAI:1b,data:{moddedmc:{state:[B;1b,1b]}}}]
+# The original low-size native loot roll can pay Caramel; no named command item.
+cmd summon alexscaves:caramel_cube 1040.5 150 1032.5 {NoAI:1b,DeathLootTableSeed:73L,Tags:["caramel_terminal"]}
+cmd data modify entity @e[tag=caramel_terminal,limit=1] data.moddedmc.state set value [B;1b,0b]
+await-cmd 10 4(?:\.0+)?$ && attribute @e[tag=caramel_terminal,limit=1] minecraft:max_health get
+cmd data merge entity @e[tag=caramel_terminal,limit=1] {Health:1f}
+cmd tp witness 1040.5 150 1035.1 180 0
+await 12 \[bot\] teleported to .*1040\.5.*1035\.1
+bot attack minecraft:slime 1040.5 150 1032.5
+await 8 \[bot\] did: attack
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=1040.5,y=150,z=1032.5,distance=..3,nbt={Item:{id:"alexscaves:caramel"}}]
+cmd tp witness 1040.5 150 1032.5
+await-cmd 12 ^Test passed$ && execute if data entity witness Inventory[{id:"alexscaves:caramel"}]
+await-cmd 12 has 4 experience points && experience query witness points
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1055 1055
+await-cmd 45 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:caramel_cube,name="Burnt sugar",nbt={NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{state:[B;1b,1b]}}}]
+await-cmd 8 "gold"$ && data get entity @e[type=alexscaves:caramel_cube,name="Burnt sugar",limit=1] CustomName.color
+reject-log (?i)panicked|failed to register|dependencies missing
+stop

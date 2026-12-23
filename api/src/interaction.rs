@@ -1048,7 +1048,54 @@ impl SecondaryBlockUse {
     }
 }
 
+/// Require authenticated growth and positioned drops before adopting this callback.
+pub fn require_use_ray_growth() -> Result<(), InterfaceUnavailable> {
+    if require()?
+        .0
+        .upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            settle_growth_at_use_ray
+        ))
+        .is_none()
+    {
+        return Err(InterfaceUnavailable {
+            name: abi::INTERACTION,
+            version: 1,
+        });
+    }
+    Ok(())
+}
+
 impl PreUseRay<'_> {
+    /// Grow or duplicate the outline's exact cell. Survival pays one physical
+    /// item, Creative retains it, and an optional output lands at the native
+    /// contact point. The growth cue follows only a successful settlement.
+    pub fn settle_growth(&self, state: u32, replacement_state: u32, output: Option<&[u8]>) -> bool {
+        let Ok(interaction) = require() else {
+            return false;
+        };
+        let Some(api) = interaction.0.upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            settle_growth_at_use_ray
+        )) else {
+            return false;
+        };
+        let edit = abi::UseRayGrowth {
+            state,
+            replacement_state,
+            expected_hand: abi::Str::new(self.stack_nbt),
+            output: abi::Str::new(output.unwrap_or_default()),
+        };
+        // SAFETY: the native use callback lends both handles and exact expected bytes.
+        unsafe {
+            ((&raw const (*api).settle_growth_at_use_ray).read())(
+                self.world.raw(),
+                self.player.raw(),
+                &raw const edit,
+            )
+        }
+    }
+
     /// Exchange a single noncreative item for the result. Creative keeps the
     /// input. The target's state and access are checked before inventory edits.
     /// Overflow from a survival exchange is journaled with the hand debit.
@@ -1514,7 +1561,7 @@ pub struct UseMob<'a> {
 }
 
 impl UseMob<'_> {
-    /// The exact entity-relative hit and native target facing for this click.
+    /// The exact entity-relative hit and native torso yaw (where available) for this click.
     pub fn hit(&self) -> Option<abi::EntityUseHit> {
         let api = self
             .api
@@ -2022,6 +2069,35 @@ impl HeldFacePattern {
 }
 
 #[derive(Clone, Copy)]
+pub struct HeldMapWaypoint(&'static abi::HeldMapWaypointV1);
+
+pub fn require_held_map_waypoint() -> Result<HeldMapWaypoint, InterfaceUnavailable> {
+    // SAFETY: v1 publishes the complete typed waypoint table.
+    unsafe { crate::require_interface(abi::HELD_MAP_WAYPOINT, 1) }.map(HeldMapWaypoint)
+}
+
+impl HeldMapWaypoint {
+    /// Toggle the native map's shared marker keyed by the actual hit block.
+    /// Draw on the map at an independent anchor, with the mod's own sprite.
+    /// Never changes or consumes the map stack.
+    pub fn toggle(self, event: &UseBlock<'_>, anchor: Pos, sprite: &str, caption: &str) -> bool {
+        if !event.with_item || event.player.is_none() || event.sneaking {
+            return false;
+        }
+        // SAFETY: the UseBlock callback owns the borrowed hand and both text views remain valid.
+        unsafe {
+            (self.0.toggle)(
+                event.raw_player,
+                event.stack.raw,
+                anchor,
+                abi::Str::new(sprite.as_bytes()),
+                abi::Str::new(caption.as_bytes()),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct BlockReplacementSelection(&'static abi::BlockReplacementSelectionV1);
 
 pub struct SelectedBlockReplacement {
@@ -2071,6 +2147,57 @@ impl BlockReplacementSelection {
         Some(SelectedBlockReplacement {
             state,
             entity: (!entity.is_empty()).then_some(entity),
+            place_sound: String::from_utf8(sound).ok()?,
+        })
+    }
+}
+
+/// State selection at a loaded explicit destination of a paid block use.
+#[derive(Clone, Copy)]
+pub struct BlockReplacementDestination(&'static abi::BlockReplacementSelectionV1Destination);
+
+pub fn require_block_replacement_destination()
+-> Result<BlockReplacementDestination, InterfaceUnavailable> {
+    // SAFETY: lookup checks the complete append-only destination table.
+    unsafe { crate::require_interface(abi::BLOCK_REPLACEMENT_SELECTION, 1) }
+        .map(BlockReplacementDestination)
+}
+
+impl BlockReplacementDestination {
+    /// Select a plain block for the exact use hand, clicked face, and
+    /// destination preimage. Unlike the legacy selector, both placement
+    /// selection and survival run at the destination. The caller still must
+    /// compare the destination/inventory together through a native transaction.
+    pub fn select_plain_at(
+        self,
+        ray: &PreUseRay<'_>,
+        clicked_state: u32,
+        destination: Pos,
+        expected: u32,
+        absolute_hit: [f64; 3],
+    ) -> Option<SelectedBlockReplacement> {
+        let mut state = 0;
+        let mut sound = Vec::new();
+        let selector = abi::PlainBlockReplacement {
+            position: destination,
+            clicked_state,
+            expected,
+            absolute_hit: abi::Vec3(absolute_hit),
+            held_stack: abi::Str::new(ray.stack_nbt),
+        };
+        // SAFETY: the active ray lends both handles, the exact hand bytes, and outputs.
+        let ok = unsafe {
+            (self.0.select_plain_at)(
+                ray.world.raw(),
+                ray.player.raw(),
+                &raw const selector,
+                &raw mut state,
+                crate::content::sink(&mut sound),
+            )
+        };
+        ok.then_some(SelectedBlockReplacement {
+            state,
+            entity: None,
             place_sound: String::from_utf8(sound).ok()?,
         })
     }

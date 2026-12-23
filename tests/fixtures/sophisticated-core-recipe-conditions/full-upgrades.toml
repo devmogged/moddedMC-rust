@@ -1,0 +1,8 @@
+# Shared Core list from the exact .2492 release. A disabled item remains a valid input.
+enabledItems = [
+  "sophisticatedbackpacks:advanced_alchemy_upgrade|false",
+  "sophisticatedbackpacks:copper_backpack|false",
+  "sophisticatedbackpacks:advanced_magnet_upgrade|false",
+  "sophisticatedbackpacks:sleeping_upgrade|false",
+  "sophisticatedstorage:advanced_alchemy_upgrade|false"
+]

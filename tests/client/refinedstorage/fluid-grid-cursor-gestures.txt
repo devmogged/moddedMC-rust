@@ -1,0 +1,102 @@
+# A stock 26.3 player selects and pays the genuine container on the cursor.
+# The native paired scenario also checks the registered Railways pitcher.
+seed 12345
+area -8 145 -8 8 158 8
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 154 6 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 1 refinedstorage:grid
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:61000L}]}}
+tick 15
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket 2
+cmd item replace entity TestClient hotbar.6 with minecraft:bucket 2
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,150.5,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:lava: 61000 mB"}
+# A selected lava row cannot fill the actual carried full water bucket.
+# Right deposits its water, not the selected lava or one of the spare buckets.
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+# A blank result always takes a deposit; no sorting assumption after row zero.
+client-step 12 slot_click {"slot":4,"button":1,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+cmd execute if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:61000L}]
+expect ^Test passed$
+client screen_click {"dx":-50,"dy":-102,"button":1}
+client type_text {"text":"water"}
+client-step 10 wait_ticks {"ticks":6}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 2000 mB"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":2}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:2}]
+expect ^Test passed$
+# Pay the real held Portable's own battery and physical disk, not the placed Grid.
+cmd item replace entity TestClient hotbar.7 with refinedstorage:portable_grid[minecraft:custom_data={GridMarker:94},minecraft:block_entity_data={id:"refinedstorage:portable_grid",stored:10L,inv:{id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMarker:94,refinedstorage_disk:{tier:"64b",fluids:[{id:"minecraft:water",amount:2000L}]}}}}}]
+client hotbar_select {"slot":7}
+client look_at {"pos":[0.5,156,-4.5]}
+client-step 12 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 2000 mB"}
+cmd execute if data entity TestClient Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:block_entity_data":{stored:5L}}}]
+expect ^Test passed$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":0,"button":1,"mode":"quick_move"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+# Its last fee hides the now-unpowered disk, not the completed cursor payout.
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,id:"refinedstorage:portable_grid",components:{"minecraft:custom_data":{GridMarker:94},"minecraft:block_entity_data":{stored:0L}}}] if data entity TestClient Inventory[{Slot:7b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"minecraft:water",amount:1000L}]
+expect ^Test passed$
+client disconnect
+client wait_ticks {"ticks":20,"timeout_ms":60000}
+restart
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_position {"pos":[0.5,150,3.5],"tolerance":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:2}] if data entity TestClient Inventory[{Slot:6b,id:"minecraft:bucket",count:2}]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:7b}].components."minecraft:block_entity_data".inv.components."minecraft:custom_data".refinedstorage_disk.fluids[{id:"minecraft:water",amount:1000L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:61000L}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

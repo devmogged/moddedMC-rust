@@ -1,7 +1,11 @@
 //! Paid Waste Drum taming and owner access of the released Tremorzilla.
 
+mod beam;
 mod combat;
+pub(crate) mod encounter;
 mod riding;
+mod tail;
+mod terrain;
 
 use std::{
     collections::HashMap,
@@ -14,7 +18,7 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     entities::{self, EntitiesExtension, Entity},
     interaction::{self, InteractionExtension, UseMob, UseResult},
-    mobs::{self, Mobs},
+    mobs::{self, Mobs, MobsExtension},
 };
 
 pub(crate) const ID: &str = "alexscaves:tremorzilla";
@@ -47,8 +51,10 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         entities.require_extension(field)?;
     }
     mobs::require_lifecycle()?;
+    mobs::require()?.require_extension(MobsExtension::Advancements)?;
     riding::require()?;
     combat::require()?;
+    beam::require(content)?;
     interaction::require()?.require_extension(InteractionExtension::BlockUse)
 }
 
@@ -62,10 +68,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
             Some(crate::mob_catalog::tick),
             Some(crate::mob_catalog::travel),
         )?;
-    combat::register(registry)
+    combat::register(registry)?;
+    beam::register(registry)
 }
 
 pub(crate) use riding::travel;
+
+pub(crate) fn is_sounding_sirens(mob: Entity<'_>) -> bool {
+    beam::is_sounding(mob)
+}
 
 #[derive(serde::Deserialize)]
 struct Held {
@@ -167,6 +178,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     let Some((key, tick, age)) = location(world, mob, api) else {
         return;
     };
+    beam::tick(world, mob, key, tick);
     combat::tick(world, mob, key, tick);
     let feeder = {
         let mut all = CHEWING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -203,6 +215,11 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         && api.update_native_pet(mob, feeder, false);
     if tamed {
         api.make_persistent(mob);
+        if let (Ok(entities), Some(player)) = (entities::require(), api.by_uuid(world, &feeder)) {
+            entities.with_entity(world, player, |owner| {
+                api.award_advancement(owner, "alexscaves:alexscaves/tame_tremorzilla", "killed");
+            });
+        }
     }
     api.tame_effect(world, mob, tamed);
 }

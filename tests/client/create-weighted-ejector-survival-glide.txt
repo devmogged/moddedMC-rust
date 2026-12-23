@@ -1,0 +1,106 @@
+# A real Survival fall starts the Create Elytra glide without the jump key.
+seed 20261210
+area -7 98 -5 43 125 29
+gamerules deterministic
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd fill -6 100 -5 42 100 28 minecraft:stone
+cmd fill -6 101 -5 42 114 28 minecraft:air
+cmd setblock 0 101 -1 create:creative_motor[facing=south]
+cmd setblock 0 101 0 create:weighted_ejector[facing=east]
+cmd setblock 0 101 9 create:creative_motor[facing=south]
+cmd setblock 0 101 10 create:weighted_ejector[facing=east]
+cmd setblock 0 101 19 create:creative_motor[facing=south]
+cmd setblock 0 101 20 create:weighted_ejector[facing=east]
+cmd setblock 0 101 24 create:creative_motor[facing=south]
+cmd setblock 0 101 25 create:weighted_ejector[facing=east]
+cmd setblock 0 101 27 create:creative_motor[facing=south]
+cmd setblock 0 101 28 create:weighted_ejector[facing=east]
+tick 18
+cmd data merge block 0 101 0 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
+cmd data merge block 0 101 10 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
+cmd data merge block 0 101 20 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
+cmd data merge block 0 101 25 {WeightedEjector:{Target:{horizontal:0,vertical:8,facing:5b}}}
+cmd data merge block 0 101 28 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
+cmd setworldspawn 4 101 6
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd tp TestClient 0.5 104.4 0.5 25 15
+client-step 16 wait_ticks {"ticks":16}
+cmd data get entity TestClient FallFlying
+expect entity data: 0b$
+cmd data get entity TestClient Rotation[1]
+expect entity data: 15(\.0)?f$
+cmd execute if entity @a[name=TestClient,x=3,y=102,z=0,dx=12,dy=12,dz=1]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"minecraft:block.wooden_trapdoor.close","since_tick":0}
+client assert_sound {"id":"minecraft:block.chest.open","since_tick":0}
+
+# The actual crouch control suppresses its own bounce, even while equipped.
+cmd item replace entity TestClient armor.chest with minecraft:elytra
+cmd tp TestClient 0.5 104.4 10.5 25 15
+client-step 20 key_press {"mapping":"key.sneak","phase":"hold","ticks":20}
+cmd execute if entity @a[name=TestClient,x=0,y=101,z=10,dx=1,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient FallFlying
+expect entity data: 0b$
+cmd tp TestClient 3.5 101 17.5 25 15
+client-step 5 key_press {"mapping":"key.sneak","phase":"release"}
+
+cmd tp TestClient 0.5 104.4 20.5 25 15
+client-step 16 wait_ticks {"ticks":16}
+cmd data get entity TestClient FallFlying
+expect entity data: 1b$
+cmd data get entity TestClient Rotation[0]
+expect entity data: (270|-90)(\.0)?f$
+cmd data get entity TestClient Rotation[1]
+expect entity data: -35(\.0)?f$
+cmd execute if entity @a[name=TestClient,x=1,y=102,z=20,dx=13,dy=12,dz=1]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient equipment.chest.id
+expect entity data: "minecraft:elytra"$
+cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate
+client-step 6 wait_ticks {"ticks":6}
+cmd data get entity TestClient FallFlying
+expect entity data: 0b$
+
+# A worn-out vanilla Elytra still receives the Ejector's authored aim, but
+# native glider admission refuses to keep it flying.
+cmd item replace entity TestClient armor.chest with minecraft:elytra[minecraft:damage=431]
+cmd tp TestClient 0.5 104.4 10.5 25 15
+client-step 16 wait_ticks {"ticks":16}
+cmd data get entity TestClient FallFlying
+expect entity data: 0b$
+cmd data get entity TestClient Rotation[1]
+expect entity data: -35(\.0)?f$
+
+# A restored vertical launcher centers the off-axis landing before it fires.
+cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate
+cmd tp TestClient 0.5 104.4 25.12 25 15
+client-step 22 wait_ticks {"ticks":22}
+cmd data get entity TestClient Pos
+cmd execute if entity @a[name=TestClient,x=0,y=106,z=25,dx=1,dy=10,dz=1]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Pos[2]
+expect entity data: 25\.5(0+)?d$
+
+# A crouching player may still be on a pad when another eligible occupant
+# trips it: the Pig does not grant the player permission to suppress the pad.
+cmd data get block 0 101 28 WeightedEjector.State
+expect block data: "CHARGED"$
+cmd tp TestClient 0.5 103.8 28.5 25 15
+client-step 18 key_press {"mapping":"key.sneak","phase":"hold","ticks":18}
+cmd execute if entity @a[name=TestClient,x=0,y=101,z=28,dx=1,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
+cmd summon minecraft:pig 0.5 105.2 28.5 {Tags:["ejector_other"],PersistenceRequired:1b}
+client-step 30 wait_ticks {"ticks":30}
+cmd data get entity @e[type=minecraft:pig,tag=ejector_other,limit=1] Pos
+cmd data get entity TestClient Pos[0]
+expect entity data: ([4-9]|[1-9][0-9]+)(\.\d+)?d$
+client-step 4 key_press {"mapping":"key.sneak","phase":"release"}
+client assert_no_render_errors
+stop

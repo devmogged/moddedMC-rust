@@ -33,6 +33,7 @@ mod paint_projectile;
 mod painting;
 mod palettes;
 mod radiator;
+mod release_drink_timing;
 mod release_factories;
 mod release_hardware;
 mod release_items;

@@ -11,6 +11,54 @@ const STRAIGHT_RAIL_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, register_
 const CART_CARGO_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mounted_cells);
 
 const PORTABLE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, place_portable);
+const FURNACE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, refill_furnace);
+const CART_CLICK_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, move_coupled_cart);
+const CART_PAIR_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mounted_pair);
+const PORTABLE_FAMILY_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, register_portable_family);
+const PORTABLE_DISPENSER_OFFSET: usize =
+    offset_of!(abi::NativeMinecartsV1, enable_portable_dispenser);
+const PORTABLE_SURVIVAL_OFFSET: usize =
+    offset_of!(abi::NativeMinecartsV1, configure_portable_survival);
+
+/// A real player clicked a native cart with one of the owner's tools.
+pub struct CartClick<'a> {
+    pub world: World<'a>,
+    pub player: crate::entities::Entity<'a>,
+    pub cart: crate::entities::Entity<'a>,
+    pub item: &'a str,
+    pub slot: u32,
+    pub creative: bool,
+}
+
+pub type CartClickHandler = fn(CartClick<'_>) -> bool;
+static CART_CLICK: OnceLock<CartClickHandler> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_click(raw: *const abi::NativeCartClick) -> bool {
+    crate::guard("native cart click", false, || {
+        // SAFETY: the Host lends the synchronous click descriptor and its handles.
+        let Some(raw) = (unsafe { raw.as_ref() }) else {
+            return false;
+        };
+        let (Some(world), Some(player), Some(cart), Some(handler)) = (
+            World::borrowed(raw.world),
+            crate::entities::Entity::borrowed(raw.player),
+            crate::entities::Entity::borrowed(raw.cart),
+            CART_CLICK.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: the native registered item ID is borrowed for this callback.
+        let item = unsafe { raw.item.str() };
+        handler(CartClick {
+            world,
+            player,
+            cart,
+            item,
+            slot: raw.slot,
+            creative: raw.creative,
+        })
+    })
+}
 
 /// The argument has no raw player/world/entity handle. The archive owner describes its
 /// released cargo only; the host handles the real interaction and physical item.
@@ -34,6 +82,34 @@ pub struct PortablePlan {
 
 pub type PortablePlanner = fn(PortableCart<'_>) -> Option<PortablePlan>;
 static PORTABLE: OnceLock<PortablePlanner> = OnceLock::new();
+
+pub type PortablePlaced = fn(World<'_>);
+static PORTABLE_PLACED: OnceLock<PortablePlaced> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_portable_placed(raw: abi::WorldRef) {
+    crate::guard("portable cart dispensed", (), || {
+        if let Some((world, callback)) = World::borrowed(raw).zip(PORTABLE_PLACED.get()) {
+            callback(world);
+        }
+    });
+}
+
+pub type PortablePickup = fn(crate::entities::Entity<'_>, &[u8]);
+static PORTABLE_PICKUP: OnceLock<PortablePickup> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_portable_pickup(raw: abi::EntityRef, body: abi::Str) {
+    crate::guard("portable cart picked up", (), || {
+        if body.ptr.is_null() || body.len == 0 || body.len > abi::MAX_STACK_DATA {
+            return;
+        }
+        if let Some((player, callback)) =
+            crate::entities::Entity::borrowed(raw).zip(PORTABLE_PICKUP.get())
+        {
+            // SAFETY: the Host lends the bounded committed body during the callback.
+            callback(player, unsafe { body.bytes() });
+        }
+    });
+}
 
 unsafe extern "C" fn dispatch_portable(
     raw: *const abi::NativePortableCart,
@@ -108,6 +184,167 @@ pub fn require() -> Result<Minecarts, InterfaceUnavailable> {
 }
 
 impl Minecarts {
+    /// Whether the host admits cargo transfers against two cart checkpoints.
+    pub fn supports_mounted_pairs(self) -> bool {
+        self.0.upto(CART_PAIR_OFFSET).is_some()
+    }
+
+    /// Commit precisely one mounted body while both real carts stay eligible.
+    pub fn settle_mounted_pair(
+        self,
+        world: World<'_>,
+        carts: [crate::entities::Entity<'_>; 2],
+        anchors: [Pos; 2],
+        action: u8,
+        cells: &[crate::block_output::CellEdit<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(api) = self.0.upto(CART_PAIR_OFFSET) else {
+            return false;
+        };
+        let Some((cells, archive)) = cargo_edits(cells, archive) else {
+            return false;
+        };
+        let pair = abi::NativeCartPair {
+            anchor_cart: carts[0].raw(),
+            peer: carts[1].raw(),
+            anchor: anchors[0],
+            peer_cell: anchors[1],
+            action,
+        };
+        // SAFETY: the suffix, borrowed handles and cell buffers are live here.
+        unsafe {
+            ((&raw const (*api).settle_mounted_pair).read())(
+                world.raw(),
+                &raw const pair,
+                cells.as_ptr(),
+                cells.len(),
+                &raw const archive,
+            )
+        }
+    }
+
+    /// Whether this host routes genuine native cart clicks to registered held tools.
+    pub fn supports_cart_clicks(self) -> bool {
+        self.0.upto(CART_CLICK_OFFSET).is_some()
+    }
+
+    /// Call after registering this module's cart cargo owner and both tool items.
+    pub fn on_cart_click(
+        self,
+        registry: &mut Registry<'_>,
+        item: &str,
+        wrench: &str,
+        archive: crate::saved_data::Key,
+        handler: CartClickHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(CART_CLICK_OFFSET)
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        CART_CLICK
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the full suffix, registration handle and item keys are live here.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_cart_click).read())(
+                registry.reg,
+                item.into(),
+                wrench.into(),
+                archive.0,
+                dispatch_click,
+            )
+        })
+    }
+
+    /// Inspect a real linked carrier on this archive owner's world tick.
+    pub fn coupled_cart(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        archive: crate::saved_data::Key,
+    ) -> Option<abi::NativeCoupledCart> {
+        let api = self.0.upto(CART_CLICK_OFFSET)?;
+        let mut state = abi::NativeCoupledCart::default();
+        // SAFETY: all handles and the writable result remain live for this checked suffix.
+        unsafe {
+            ((&raw const (*api).coupled_cart).read())(
+                world.raw(),
+                cart.raw(),
+                archive.0,
+                &mut state,
+            )
+        }
+        .then_some(state)
+    }
+
+    /// Apply a bounded physical correction, not a teleport, on the owner's world tick.
+    pub fn move_coupled_cart(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        archive: crate::saved_data::Key,
+        delta: [f64; 3],
+    ) -> bool {
+        let Some(api) = self.0.upto(CART_CLICK_OFFSET) else {
+            return false;
+        };
+        // SAFETY: the complete suffix is checked and both borrowed handles stay live.
+        unsafe {
+            ((&raw const (*api).move_coupled_cart).read())(
+                world.raw(),
+                cart.raw(),
+                archive.0,
+                abi::Vec3(delta),
+            )
+        }
+    }
+
+    /// Chest and Furnace Minecarts can carry mounted cargo on this host.
+    pub fn supports_furnace_cargo(self) -> bool {
+        self.0.upto(FURNACE_OFFSET).is_some()
+    }
+
+    /// Read the exact native furnace reservoir and current loaded rail.
+    pub fn furnace_state(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        key: crate::saved_data::Key,
+    ) -> Option<abi::NativeFurnaceState> {
+        let api = self.0.upto(FURNACE_OFFSET)?;
+        let mut state = abi::NativeFurnaceState::default();
+        // SAFETY: the complete suffix and borrowed actor/world are live for this call.
+        unsafe {
+            ((&raw const (*api).furnace_state).read())(world.raw(), cart.raw(), key.0, &mut state)
+        }
+        .then_some(state)
+    }
+
+    /// Settle one bounded, paid 3,600-tick refill while native fuel remains below five ticks.
+    ///
+    /// The owner removes a real fuel item from its preimage; the host keeps the
+    /// native push direction and admits only the same cart/reservoir on success.
+    pub fn refill_furnace(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        fuel: i16,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(api) = self.0.upto(FURNACE_OFFSET) else {
+            return false;
+        };
+        if archive.expected.is_none() {
+            return false;
+        }
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the suffix and borrowed descriptors stay live for settlement.
+        unsafe {
+            ((&raw const (*api).refill_furnace).read())(world.raw(), cart.raw(), fuel, &archive)
+        }
+    }
+
     pub fn require_portable(self) -> Result<Self, InterfaceUnavailable> {
         self.0
             .upto(PORTABLE_OFFSET)
@@ -145,6 +382,94 @@ impl Minecarts {
         PORTABLE
             .set(planner)
             .map_err(|_| RegistrationError::DuplicateId)
+    }
+
+    /// Register one shape planner for a portable body regardless of its native chassis.
+    /// Returns false on older hosts; in that case callers can register a rideable item.
+    pub fn register_portable_family(
+        self,
+        registry: &mut Registry<'_>,
+        wrench: &str,
+        rideable: &str,
+        chest: &str,
+        furnace: &str,
+        planner: PortablePlanner,
+    ) -> Result<bool, RegistrationError> {
+        let Some(api) = self.0.upto(PORTABLE_FAMILY_OFFSET) else {
+            return Ok(false);
+        };
+        if PORTABLE.get().is_some() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: this checked suffix exists; all IDs are borrowed for registration only.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).register_portable_family).read())(
+                registry.reg,
+                wrench.into(),
+                rideable.into(),
+                chest.into(),
+                furnace.into(),
+                dispatch_portable,
+            )
+        })?;
+        PORTABLE
+            .set(planner)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        Ok(true)
+    }
+
+    /// Enable the native item outlet after registering the portable family.
+    /// Older hosts continue to support ordinary player placement only.
+    pub fn enable_portable_dispenser(
+        self,
+        registry: &mut Registry<'_>,
+        placed: PortablePlaced,
+    ) -> Result<bool, RegistrationError> {
+        let Some(api) = self.0.upto(PORTABLE_DISPENSER_OFFSET) else {
+            return Ok(false);
+        };
+        if PORTABLE_PLACED.get().is_some() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the checked suffix is installed and the registrar is borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).enable_portable_dispenser).read())(
+                registry.reg,
+                dispatch_portable_placed,
+            )
+        })?;
+        PORTABLE_PLACED
+            .set(placed)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        Ok(true)
+    }
+
+    /// Apply the family's nested-item rule (Bundle and Shulker Box), leaving
+    /// ordinary block inventories untouched, and observe committed paid pickups.
+    pub fn configure_portable_survival(
+        self,
+        registry: &mut Registry<'_>,
+        allow_nested: bool,
+        picked_up: PortablePickup,
+    ) -> Result<bool, RegistrationError> {
+        let Some(api) = self.0.upto(PORTABLE_SURVIVAL_OFFSET) else {
+            return Ok(false);
+        };
+        if PORTABLE_PICKUP.get().is_some() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the checked suffix is installed and the registrar is borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).configure_portable_survival).read())(
+                registry.reg,
+                allow_nested,
+                dispatch_portable_pickup,
+            )
+        })?;
+        PORTABLE_PICKUP
+            .set(picked_up)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        Ok(true)
     }
 
     /// Request placement from the portable item's active ordinary on-block callback. The
@@ -258,7 +583,7 @@ impl Minecarts {
 
     /// Commit the marked cart's reserved source, or place live cargo in clear cells.
     ///
-    /// Use one owned archive and one to eight exact loaded cells near the cart.
+    /// Use one owned archive and a bounded structure of exact loaded cells near the cart.
     /// Native block entities use a full NBT preimage and incarnation zero;
     /// registered content block entities use their exact nonzero incarnation.
     /// Caller computes the actual released shape and opaque cargo accounting.
@@ -275,23 +600,9 @@ impl Minecarts {
         let Some(api) = self.0.upto(CART_CARGO_OFFSET) else {
             return false;
         };
-        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
-            || archive.expected.is_none()
-        {
+        let Some((cells, archive)) = cargo_edits(cells, archive) else {
             return false;
-        }
-        let cells: Vec<_> = cells
-            .iter()
-            .map(|cell| abi::OutputCellEdit {
-                position: cell.position,
-                state: cell.state,
-                incarnation: cell.incarnation,
-                expected: abi::Str::new(cell.expected.unwrap_or_default()),
-                replacement_state: cell.replacement_state,
-                replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
-            })
-            .collect();
-        let archive = crate::block_output::raw_archive(archive);
+        };
         // SAFETY: the full appended field and all descriptors remain live.
         unsafe {
             ((&raw const (*api).settle_mounted_cells).read())(
@@ -339,4 +650,27 @@ impl Minecarts {
             )
         }
     }
+}
+
+fn cargo_edits(
+    cells: &[crate::block_output::CellEdit<'_>],
+    archive: crate::block_output::ArchiveEdit<'_>,
+) -> Option<(Vec<abi::OutputCellEdit>, abi::OutputArchiveEdit)> {
+    if !(1..=abi::MAX_NATIVE_CART_STRUCTURE_CELLS).contains(&cells.len())
+        || archive.expected.is_none()
+    {
+        return None;
+    }
+    let cells = cells
+        .iter()
+        .map(|cell| abi::OutputCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+        })
+        .collect();
+    Some((cells, crate::block_output::raw_archive(archive)))
 }

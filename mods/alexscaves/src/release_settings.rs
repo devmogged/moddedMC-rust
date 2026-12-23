@@ -26,9 +26,21 @@ pub(crate) const CAVE_MAP_SEARCH_WIDTH: StartupScalar<i32> = StartupScalar {
     default: 64,
     bounds: Some((4, 256)),
 };
+pub(crate) const DEVASTATING_TREMORZILLA_BEAM: StartupScalar<bool> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "devastating_tremorzilla_beam",
+    default: true,
+    bounds: None,
+};
 pub(crate) const DROWNED_DIVING_GEAR_SPAWN_CHANCE: f64 = 0.2;
 pub(crate) const DROWNED_DIVING_GEAR_SPAWN_CHANCE_MIN: f64 = 0.0;
 pub(crate) const DROWNED_DIVING_GEAR_SPAWN_CHANCE_MAX: f64 = 1.0;
+pub(crate) const ENCHANTMENTS_IN_LOOT: StartupScalar<bool> = StartupScalar {
+    section: &["vanilla-changes"],
+    key: "enchantments_in_loot",
+    default: false,
+    bounds: None,
+};
 pub(crate) const FORLORN_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     section: &["vanilla-changes"],
     key: "forlorn_tablet_loot_chance",

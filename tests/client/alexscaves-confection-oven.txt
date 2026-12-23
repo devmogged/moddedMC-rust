@@ -1,0 +1,86 @@
+# Exact 2.0.2 shaped crafting, actual placement and lever, one red team.
+seed 12345
+area -6 187 -6 6 198 6
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:respawn_radius 0
+cmd forceload add -6 -6 6 6
+cmd fill -6 187 -6 6 198 6 minecraft:air
+cmd fill -6 188 -6 6 188 6 minecraft:stone
+cmd setblock 0 188 0 alexscaves:rock_candy_red
+cmd setblock 1 189 0 minecraft:lever[face=floor,facing=east,powered=false]
+cmd setblock 0 189 4 minecraft:crafting_table
+cmd setworldspawn 0 189 5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with alexscaves:gingerbread_crumbs 4
+cmd item replace entity TestClient hotbar.1 with alexscaves:radiant_essence
+cmd item replace entity TestClient hotbar.2 with alexscaves:candy_cane 2
+cmd item replace entity TestClient hotbar.3 with minecraft:smoker
+cmd item replace entity TestClient hotbar.4 with minecraft:redstone
+cmd tp TestClient 0.5 189 5.5 180 40
+client wait_position {"pos":[0.5,189,5.5],"tolerance":0.15}
+client hotbar_select {"slot":8}
+client look_at {"pos":[0.5,189.55,4.98]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,189,4]}
+client-step 15 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+# GEG/CSC/GRG is the actual release recipe, with nine paid inputs.
+client-step 6 slot_click {"slot":37,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":1,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":3,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":7,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":9,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":38,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":2,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":39,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":4,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":6,"button":1,"mode":"pickup"}
+client-step 6 slot_click {"slot":40,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":5,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":41,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":8,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 6 slot_click {"slot":37,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,count:1,id:"alexscaves:confection_oven"}] unless data entity TestClient Inventory[{id:"alexscaves:radiant_essence"}] unless data entity TestClient Inventory[{id:"alexscaves:gingerbread_crumbs"}] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane"}] unless data entity TestClient Inventory[{id:"minecraft:smoker"}] unless data entity TestClient Inventory[{id:"minecraft:redstone"}]
+expect ^Test passed$
+cmd effect give TestClient minecraft:resistance 120 3 true
+cmd tp TestClient 0.5 189 2.6 180 38
+client wait_position {"pos":[0.5,189,2.6],"tolerance":0.15}
+client look_at {"pos":[0.5,188.98,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,188,0]}
+client hotbar_select {"slot":0}
+client-step 15 use {"ticks":1}
+cmd execute if block 0 189 0 alexscaves:confection_oven if block 0 188 0 alexscaves:rock_candy_red unless data entity TestClient Inventory[{id:"alexscaves:confection_oven"}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1.5,189.18,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,189,0]}
+client-step 15 use {"ticks":1}
+cmd execute if block 1 189 0 minecraft:lever[powered=true] if block 0 189 0 alexscaves:confection_oven[powered=true,cookstate=1] if data block 0 189 0 {TeamColor:16711680}
+expect ^Test passed$
+# No command places the wave. The native right-click on the lever initiates it.
+tick 105
+cmd execute if block 0 189 0 alexscaves:confection_oven[cookstate=2] if data block 0 189 0 {GingerbreadSpawns:0}
+expect ^Test passed$
+cmd execute if entity @e[type=alexscaves:gingerbread_man,x=0,y=189,z=0,distance=..16]
+expect ^Test passed\. Count: 5$
+cmd data get entity @e[type=alexscaves:gingerbread_man,sort=nearest,limit=1] data."alexscaves:confection_oven_spawn".team
+expect following entity data: 16711680$
+client assert_no_render_errors
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 0 188 0 alexscaves:rock_candy_red if block 0 189 0 alexscaves:confection_oven[cookstate=2,powered=true] if data block 0 189 0 {GingerbreadSpawns:0,TeamColor:16711680}
+expect ^Test passed$
+client assert_no_render_errors
+stop

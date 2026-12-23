@@ -27,12 +27,15 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::Combat)?;
     ai.require_extension(MobAiExtension::RuntimeNavigator)?;
+    ai.require_extension(MobAiExtension::RandomGroundAway)?;
+    ai.require_extension(MobAiExtension::DirectionalSensing)?;
     mob_ai::require_goal_control()?;
     mob_ai::require_goals()?;
     mob_ai::require_stateful_goals()?;
     mob_ai::require_timed_goals()?;
     mobs::require_behavior()?;
     mobs::require_policies()?;
+    crate::deep_one_social::corner::require()?;
     effects::require()?.require_entity_sound()
 }
 
@@ -71,10 +74,8 @@ pub(crate) fn register_goals_with_navigator<G: StatefulGoal>(
         reg,
         kind,
         1,
-        NativeGoal::Revenge {
-            // Native Drowned group alerts cannot distinguish the original
-            // three Deep One classes from unrelated Drowned.
-            alert_others: false,
+        NativeGoal::FamilyRevenge {
+            members: &[ID, crate::deep_one_knight::ID, crate::deep_one_mage::ID],
         },
     )?;
     native.add(
@@ -87,6 +88,7 @@ pub(crate) fn register_goals_with_navigator<G: StatefulGoal>(
         },
     )?;
     native.add(reg, kind, 5, NativeGoal::LookAround)?;
+    crate::deep_one_social::register(reg, kind)?;
     mob_ai::require_timed_goals().map_err(missing)?.add_target(
         reg,
         kind,

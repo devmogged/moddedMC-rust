@@ -143,11 +143,40 @@ pub fn owned_guarded_archive(
     cells: &[block::ContentEntitySettlement],
     archive: &abi::OutputArchiveEdit,
 ) -> Option<Edit> {
+    if !archive.expected_present || archive.expected.len == 0 || archive.replacement.len == 0 {
+        return None;
+    }
+    owned_guarded_archive_key(world, cells, archive.key)?;
+    archive_edit(archive)
+}
+
+/// Authorize a read witness under the same owned-cell rule, without manufacturing an edit.
+pub fn owned_guarded_archive_witness<'a>(
+    world: WorldRef,
+    cells: &[block::ContentEntitySettlement],
+    archive: &'a abi::GuardedArchiveWitness,
+) -> Option<saved_data::ArchiveWitness<'a>> {
+    if archive.expected.len == 0
+        || archive.expected.len > abi::MAX_SAVED_DATA_BYTES
+        || archive.expected.ptr.is_null()
+    {
+        return None;
+    }
+    let key = owned_guarded_archive_key(world, cells, archive.key)?;
+    Some(saved_data::ArchiveWitness {
+        key,
+        // SAFETY: the caller lends the bounded descriptor through settlement.
+        expected: unsafe { archive.expected.bytes() },
+    })
+}
+
+fn owned_guarded_archive_key(
+    world: WorldRef,
+    cells: &[block::ContentEntitySettlement],
+    raw_key: u64,
+) -> Option<String> {
     let owner = content::owner(cells.first()?.expected.state)?;
     if !content::in_owned_tick(world, owner)
-        || !archive.expected_present
-        || archive.expected.len == 0
-        || archive.replacement.len == 0
         || cells.iter().any(|cell| {
             content::owner(cell.expected.state) != Some(owner)
                 || cell.expected.entity.as_ref() != Some(&cell.replacement)
@@ -155,14 +184,11 @@ pub fn owned_guarded_archive(
     {
         return None;
     }
-    let edit = archive_edit(archive)?;
-    let Target::Archive(key) = &edit.target else {
-        return None;
-    };
     let module = crate::module(owner)?;
+    let key = saved_data::output_archive_key(raw_key)?;
     key.split_once(':')
         .is_some_and(|(namespace, _)| namespace == module.id)
-        .then_some(edit)
+        .then_some(key)
 }
 
 pub fn archive_drop_transfer(archive: Edit, plan: &DropPlan) -> Option<Transfer> {
@@ -428,7 +454,7 @@ pub fn native_block_drops(
     plan_ground_items(world, count, items)
 }
 
-fn plan_ground_items(
+pub fn plan_ground_items(
     world: &World,
     count: usize,
     items: impl Iterator<Item = Option<(Vector3<f64>, ItemStack)>>,

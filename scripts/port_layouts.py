@@ -434,7 +434,164 @@ def unsided_wrapper(methods, rule):
     return wrapper
 
 
+def literal_slots(methods, owner, field, width):
+    # Read an immutable literal int array with exact order and no executed branches.
+    init = methods.get((owner, "<clinit>", "()V"), ())
+    put = ("PUTSTATIC", *field)
+    decl = methods.get((owner, "<fields>", "-"), ())
+    error = ValueError(f"{owner}.{field[1]}: not a bounded static final slot array")
+    if (field[0] != owner or field[2] != "[I" or ("STATIC", field[1], "[I") not in decl
+            or init.count(put) != 1 or init[:1] != [("STATIC",)] or init[-1:] != [("RETURN",)]
+            or any(op[0].startswith(("IF", "GOTO", "JSR", "TABLESWITCH", "LOOKUPSWITCH"))
+                   or op[0] in {"ATHROW", "RET", "?", "AASTORE"} for op in init)):
+        raise error
+    at = init.index(put)
+    first = next((i for i in reversed(range(2, at)) if init[i] == ("INT_ARRAY",)), 0)
+    if not first or init[first - 1][0] != "INT":
+        raise error
+    count = int(init[first - 1][1])
+    if not (1 <= count <= width) or at - first != 1 + 4 * count:
+        raise error
+    slots = []
+    for i in range(count):
+        start = first + 1 + 4 * i
+        dup, index, value, store = init[start:start + 4]
+        if (dup != ("DUP",) or index != ("INT", str(i)) or store != ("IASTORE",)
+                or value[0] != "INT" or not 0 <= int(value[1]) < width or int(value[1]) in slots):
+            raise error
+        slots.append(int(value[1]))
+    return slots
+
+
+def worldly_machine(methods, rule, widths):
+    # Validate the released WorldlyContainer guarded facing dispatch and access methods.
+    owner = rule["owner"]
+    facing, registration = rule["facing"], rule["registration"]
+    bank = rule["bank"]
+    width = constructor_width(methods, widths[bank])
+    dr, state = DIRECTION[1:-1], "net/minecraft/world/level/block/state/BlockState"
+    prop = "net/minecraft/world/level/block/state/properties"
+    cap = "net/minecraftforge/registries/RegistryObject"
+    load = lambda i: ("LOAD", str(i))
+    get = lambda n, d: methods.get((owner, n, d), [])
+    read = lambda i: ("GETSTATIC", owner, body[i][2], "[I")
+    error = ValueError(f"{owner}: review rotated WorldlyContainer admission")
+    parents = [ops for (cls, name, _), ops in methods.items() if cls == owner and name == "<type>"]
+    body = get("m_7071_", f"({DIRECTION})[I")
+    if (len(body) != 32 or any(len(body[i]) != 4 for i in (4, 22, 28, 30))
+            or not any(("IMPLEMENTS", "net/minecraft/world/WorldlyContainer") in ops for ops in parents)):
+        raise error
+    state_get = ("INVOKEVIRTUAL", owner, "m_58900_", f"()L{state};")
+    if body != [
+        ("INSTANCE",), load(1), ("GETSTATIC", dr, "DOWN", DIRECTION), ("IF_ACMPNE", "5"), read(4),
+        ("ARETURN",), load(0), state_get,
+        ("INVOKEVIRTUAL", state, "m_60734_", "()Lnet/minecraft/world/level/block/Block;"),
+        ("GETSTATIC", *registration, f"L{cap};"), ("INVOKEVIRTUAL", cap, "get", "()Ljava/lang/Object;"),
+        ("IF_ACMPNE", "29"), load(0), state_get, ("GETSTATIC", *facing, f"L{prop}/DirectionProperty;"),
+        ("INVOKEVIRTUAL", state, "m_61143_", f"(L{prop}/Property;)Ljava/lang/Comparable;"),
+        ("CHECKCAST", dr), ("STORE", "2"),
+        load(1), load(2), ("INVOKEVIRTUAL", dr, "m_122427_", "()" + DIRECTION), ("IF_ACMPNE", "23"),
+        read(22), ("ARETURN",),
+        load(1), load(2), ("INVOKEVIRTUAL", dr, "m_122428_", "()" + DIRECTION), ("IF_ACMPNE", "29"),
+        read(28), ("ARETURN",), read(30), ("ARETURN",),
+    ]:
+        raise error
+    sided = f"(I{STACK}{DIRECTION})Z"
+    placement = f"(I{STACK})Z"
+    recipe = rule["recipe"]
+    if (get("m_7155_", sided) != [("INSTANCE",), load(0), load(1), load(2),
+            ("INVOKEVIRTUAL", owner, "m_7013_", placement), ("IRETURN",)]
+            or get("m_7157_", sided) != [("INSTANCE",), ("INT", "1"), ("IRETURN",)]):
+        raise error
+    down, cw, ccw, default = [literal_slots(methods, owner, read(i)[1:], width) for i in (4, 22, 28, 30)]
+    if (len(down) != 2 or not all(len(bank) == 1 for bank in (cw, ccw, default))
+            or len(set(down + cw + ccw + default)) != width or default != [0]):
+        raise error
+    if get("m_7013_", placement) != [
+        ("INSTANCE",), load(1), ("IFNE", "7"), load(0), load(2),
+        ("INVOKEVIRTUAL", owner, recipe, f"({STACK})Ljava/util/Optional;"),
+        ("INVOKEVIRTUAL", "java/util/Optional", "isPresent", "()Z"), ("IFEQ", "15"),
+        load(1), ("INT", str(down[0])), ("IF_ICMPEQ", "15"), load(1), ("INT", str(down[1])),
+        ("IF_ICMPEQ", "15"), ("INT", "1"), ("GOTO", "16"), ("INT", "0"), ("IRETURN",),
+    ]:
+        raise error
+    return dict(worldly=dict(bottom=down, clockwise=cw, counterclockwise=ccw, ordinary=default,
+                             recipe_slot=default[0]), output=bank)
+
+
+def saved_bank(methods, width):
+    # Tie the read and write to the same runtime field proven by constructor extraction.
+    owner, field = width.get("field", width.get("store"))[:2]
+    tag = "net/minecraft/nbt/CompoundTag"
+    lookup = "Lnet/minecraft/core/HolderLookup$Provider;"
+    string = "Ljava/lang/String;"
+    tag_ref = f"L{tag};"
+    list_tag = "Lnet/minecraft/nbt/ListTag;"
+    load = lambda n: ("LOAD", str(n))
+    old = width.get("kind") == "fixed_empty_list"
+    ordered = width.get("kind") == "forwarded_container"
+    descriptor = f"({tag_ref})V" if old else f"({tag_ref}{lookup}Z)V"
+    save = methods.get((owner, "m_183515_" if old else "write", descriptor), [])
+    read = methods.get((owner, "m_142466_" if old else "read", descriptor), [])
+    invalid = ValueError(f"{owner}.{field}: unverified saved inventory bank")
+    if not save or not read:
+        raise invalid
+
+    def site(body, pattern):
+        found = []
+        for i in range(len(body) - len(pattern) + 1):
+            window = body[i:i + len(pattern)]
+            if all(expected == observed or expected is None and len(observed) == 2 and observed[0] == "STRING"
+                   for expected, observed in zip(pattern, window)):
+                found.append((i, next((op[1] for op, check in zip(window, pattern) if check is None), None)))
+        if len(found) != 1:
+            raise invalid
+        idx, key = found[0]
+        if any(op[0].startswith(("IF", "GOTO", "JSR", "RET", "TABLESWITCH", "LOOKUPSWITCH"))
+               or op[0] in {"ATHROW", "?"} for op in body[1:idx]):
+            raise invalid
+        if any(op[0].startswith(("IF", "GOTO")) and (len(op) != 2 or not op[1].isdigit() or int(op[1]) < idx)
+               for op in body[idx + len(pattern):]):
+            raise invalid
+        if key is not None and (not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", key)
+                                or body.count(("STRING", key)) != 1):
+            raise invalid
+        return key
+
+    if old:
+        nn = "Lnet/minecraft/core/NonNullList;"
+        helper = "net/minecraft/world/ContainerHelper"
+        value = ("GETFIELD", owner, field, nn)
+        site(save, [load(1), load(0), value, ("INT", "1"),
+                    ("INVOKESTATIC", helper, "m_18976_", f"({tag_ref}{nn}Z){tag_ref}"), ("POP",)])
+        site(read, [load(1), load(0), value,
+                    ("INVOKESTATIC", helper, "m_18980_", f"({tag_ref}{nn})V")])
+        return dict(layout="vanilla_slots", key="Items")
+
+    storage = "net/minecraft/world/SimpleContainer" if ordered else NF_ITEMS + "ItemStackHandler"
+    value = ("GETFIELD", owner, field, f"L{storage};")
+    put = ("INVOKEVIRTUAL", tag, "put", f"({string}Lnet/minecraft/nbt/Tag;)Lnet/minecraft/nbt/Tag;")
+    writer = "createTag" if ordered else "serializeNBT"
+    output = list_tag if ordered else tag_ref
+    save_key = site(save, [load(1), None, load(0), value, load(2),
+                          ("INVOKEVIRTUAL", storage, writer, f"({lookup}){output}"), put, ("POP",)])
+    if ordered:
+        # Standard Java 1.21.1 ClassFile spelling for Tag.TAG_COMPOUND, kept on the list lookup.
+        read_key = site(read, [load(0), value, load(1), None, load(1), ("POP",), ("INT", "10"),
+                              ("INVOKEVIRTUAL", tag, "getList", f"({string}I){list_tag}"), load(2),
+                              ("INVOKEVIRTUAL", storage, "fromTag", f"({list_tag}{lookup})V")])
+    else:
+        read_key = site(read, [load(0), value, load(2), load(1), None,
+                              ("INVOKEVIRTUAL", tag, "getCompound", f"({string}){tag_ref}"),
+                              ("INVOKEVIRTUAL", storage, "deserializeNBT", f"({lookup}{tag_ref})V")])
+    if read_key != save_key:
+        raise invalid
+    return dict(layout="ordered" if ordered else "handler", key=save_key)
+
+
 def machine_output(methods, rule, widths):
+    if "worldly" in rule:
+        return worldly_machine(methods, rule["worldly"], widths)
     owner = rule["registration"][0]
     wrapper = unsided_wrapper(methods, rule)
     def need(condition):
@@ -701,7 +858,7 @@ def value_box_target(methods, rule, library):
     return dict(faces=faces,radial=south,delta=delta,radius=library[1])
 
 def select(jar, policy, expected=None):
-    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "scroll_boards", "device_slots", "machine_ports", "value_box_targets", "value_box_library"}:
+    if not isinstance(policy, dict) or policy.keys() - {"grid", "screens", "sprites", "watch", "menus", "handlers", "constructor_widths", "scroll_boards", "device_slots", "machine_ports", "saved_banks", "value_box_targets", "value_box_library"}:
         raise ValueError("expected a grid, sprites, fixed screens or inventory handlers")
     fixed, watch = policy.get("screens", {}), policy.get("watch", [])
     if (not isinstance(fixed, dict) or not isinstance(watch, list)
@@ -753,10 +910,27 @@ def select(jar, policy, expected=None):
     widths = width_rules(policy.get("constructor_widths", {}))
     names.extend(widths)
     owners.extend(cls for rule in widths.values() for cls in width_sources(rule))
+    persisted_banks = policy.get("saved_banks", {})
+    if (not isinstance(persisted_banks, dict)
+            or any(not isinstance(k, str) or k not in widths for k in persisted_banks.values())
+            or len(set(persisted_banks.values())) != len(persisted_banks)):
+        raise ValueError("expected saved banks bound to distinct proved constructor fields")
+    names.extend(persisted_banks)
     machines = policy.get("machine_ports", {})
     if not isinstance(machines, dict):
         raise ValueError("expected named machine ports")
     for name, rule in machines.items():
+        if isinstance(rule, dict) and rule.keys() == {"worldly"}:
+            row = rule["worldly"]
+            if (not isinstance(row, dict) or row.keys() != {"owner", "registration", "facing", "bank", "recipe"}
+                    or any(not isinstance(row[k], str) or not row[k] for k in ("owner", "bank", "recipe"))
+                    or any(not isinstance(row[k], list) or len(row[k]) != 2
+                           or not all(isinstance(v, str) and v for v in row[k]) for k in ("registration", "facing"))
+                    or row["bank"] not in widths or widths[row["bank"]].get("field", [None])[0] != row["owner"]):
+                raise ValueError("expected a declared WorldlyContainer with a constructor bank and facing source")
+            owners.append(row["owner"])
+            names.extend([name + "_PORT", name + "_OUTPUT"])
+            continue
         if not isinstance(rule, dict) or set(rule) not in (
                 {"registration","wrapper","banks","recipe"}, {"registration","wrapper","banks","item_tag_enum"}):
             raise ValueError("expected a recipe bank or tagged machine port")
@@ -832,11 +1006,12 @@ def select(jar, policy, expected=None):
     for path in sorted(selected | watched):
         if ("class", path) not in release.hashes:
             raise ValueError(f"missing layout class {path}")
-    typed = next(method_groups([reg], "--device-slots" if devices else "--tables"))
+    int_arrays = bool(devices) or any("worldly" in rule for rule in machines.values())
+    typed = next(method_groups([reg], "--device-slots" if int_arrays else "--tables"))
     # Legacy method witnesses retain their original opcode spelling. One JVM scan
     # suffices even when an existing width pass and a device share their classes.
     methods = ({key: [("NEWARRAY",) if op == ("INT_ARRAY",) else op for op in body]
-                for key,body in typed.items()} if devices else typed)
+                for key,body in typed.items()} if int_arrays else typed)
     sizes = grids(methods, policy["grid"]) if "grid" in policy else {}
     for name, group in fixed.items():
         dims = [screen(methods, owner) for owner in group]
@@ -850,7 +1025,14 @@ def select(jar, policy, expected=None):
         hashes[atlas_name] = release.hashes["assets", atlas_name]
     result = dict(sizes=sizes, watched=hashes)
     if machines:
-        result["machine_ports"] = {name: machine_output(methods, rule, widths) for name,rule in sorted(machines.items())}
+        result["machine_ports"] = {
+            name: machine_output(typed if "worldly" in rule else methods, rule, widths)
+            for name, rule in sorted(machines.items())
+        }
+    if persisted_banks:
+        result["saved_banks"] = {
+            name: saved_bank(methods, widths[key]) for name, key in sorted(persisted_banks.items())
+        }
     if devices:
         result["device_slots"] = {name: port_menu_slots.physical_layout(typed, rule)
                                   for name,rule in sorted(devices.items())}
@@ -902,8 +1084,16 @@ def module(chosen):
         lines.append("use moddedmc_api::services::create_value_settings::ScrollBoard;")
     if chosen.get("value_box_targets"):
         lines.append("use moddedmc_api::services::create_value_settings::{ValueBoxFaces, ValueBoxTarget};")
-    if chosen.get("machine_ports"):
-        lines.append("use moddedmc_processing_results::MachineOutput;")
+    machine_ports = chosen.get("machine_ports", {})
+    worldly = any("worldly" in row for row in machine_ports.values())
+    bank_import = "use moddedmc_processing_results::banks::SavedItemBank;"
+    if chosen.get("saved_banks") and worldly:
+        lines.append(bank_import)
+    if machine_ports:
+        lines.append("use moddedmc_processing_results::{MachineOutput, WorldlyMachinePort};"
+                     if worldly else "use moddedmc_processing_results::MachineOutput;")
+    if chosen.get("saved_banks") and not worldly:
+        lines.append(bank_import)
     for name,row in sorted(chosen.get("value_box_targets", {}).items()):
         args = ", ".join([f'ValueBoxFaces::{row["faces"]}',
                           *(str(row[key]) for key in ("radial","delta","radius"))])
@@ -934,7 +1124,12 @@ def module(chosen):
     for name, handler in sorted(chosen.get("handlers", {}).items()):
         lines.append(f"pub(crate) const {name}_SLOTS: usize = {handler['slots']};")
         lines.append(f"pub(crate) const {name}_LIMIT: u8 = {handler['limit']};")
-    for name, row in sorted(chosen.get("machine_ports", {}).items()):
+    for name, row in sorted(machine_ports.items()):
+        if worldly := row.get("worldly"):
+            args = [f"&{worldly[k]}" for k in ("bottom", "clockwise", "counterclockwise", "ordinary")]
+            args.append(str(worldly["recipe_slot"]))
+            lines.extend([f"pub(crate) const {name}_PORT: WorldlyMachinePort =",
+                          f"    WorldlyMachinePort::new({', '.join(args)});"])
         start = row.get("skip", "0")
         end = (start + " + " if "skip" in row else "") + row["output"]
         name_line = f"pub(crate) const {name}_OUTPUT: MachineOutput ="
@@ -942,6 +1137,10 @@ def module(chosen):
         lines.append(name_line + (" " if len(name_line)+len(rhs)<100 else "\n    ") + rhs)
         if "tag" in row:
             lines.append(f'pub(crate) const {name}_ITEM_TAG: &str = "{row["tag"]}";')
+    for name, bank in sorted(chosen.get("saved_banks", {}).items()):
+        type_decl = f"pub(crate) const {name}: SavedItemBank ="
+        value = f'SavedItemBank::{bank["layout"]}("{bank["key"]}");'
+        lines.append(type_decl + (" " if len(type_decl)+len(value)<100 else "\n    ") + value)
     for name, width in sorted(chosen.get("constructor_widths", {}).items()):
         lines.append(f"pub(crate) const {name}: usize = {width};")
     return ("\n".join(lines) + "\n").encode()

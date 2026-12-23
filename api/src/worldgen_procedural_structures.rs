@@ -17,6 +17,7 @@ static TABLE: OnceLock<&'static abi::WorldgenProceduralStructuresV1> = OnceLock:
 static BIOME_SECTIONS: OnceLock<&'static abi::WorldgenProceduralStructuresV1BiomeSections> =
     OnceLock::new();
 static TERRAIN: OnceLock<&'static abi::WorldgenStructureTerrainV1> = OnceLock::new();
+static TERRAIN_SOLID: OnceLock<&'static abi::WorldgenStructureTerrainV1Solid> = OnceLock::new();
 static ENTITIES: OnceLock<&'static abi::WorldgenProceduralStructuresV2> = OnceLock::new();
 static PREPARED: OnceLock<&'static abi::WorldgenPreparedFloorsV1> = OnceLock::new();
 static CALLBACKS: Bindings<Handlers> = Bindings::new();
@@ -111,6 +112,20 @@ impl Structures {
         // SAFETY: this interface publishes the immutable terrain table.
         let table = unsafe { require_interface(abi::WORLDGEN_STRUCTURE_TERRAIN, 1) }?;
         TERRAIN.get_or_init(|| table);
+        Ok(())
+    }
+
+    /// Require the exact solid-material test on procedural generation terrain.
+    pub fn require_terrain_solid(self) -> Result<(), InterfaceUnavailable> {
+        // SAFETY: the full append-only suffix is checked before lending the reference.
+        let table = unsafe {
+            require_interface::<abi::WorldgenStructureTerrainV1Solid>(
+                abi::WORLDGEN_STRUCTURE_TERRAIN,
+                1,
+            )
+        }?;
+        TERRAIN.get_or_init(|| &table.base);
+        TERRAIN_SOLID.get_or_init(|| table);
         Ok(())
     }
 
@@ -487,6 +502,18 @@ impl Piece<'_> {
         let mut cell = abi::StructureTerrainCell::default();
         // SAFETY: the output and callback region are live during the query.
         unsafe { (table.sample)(self.raw, pos, &raw mut cell) }.then_some(cell)
+    }
+
+    /// Native material solidity, not inferred from collision or replaceability.
+    /// This uses the same owned terrain footprint and availability rules as terrain().
+    pub fn block_solid(&self, pos: Pos) -> Option<bool> {
+        let table = TERRAIN_SOLID.get()?;
+        // SAFETY: this piece borrows the live callback region for the bounded query.
+        match unsafe { (table.solid)(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     pub fn ocean_floor(&self, x: i32, z: i32) -> Option<i32> {

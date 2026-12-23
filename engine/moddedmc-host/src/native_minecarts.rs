@@ -27,6 +27,7 @@ mod block_use;
 pub mod cargo;
 mod portable;
 pub use block_use::{UseCart, tick};
+pub use portable::dispenser_transaction;
 
 const DATA_NAMESPACE: &str = "moddedmc";
 const VARIANT_KEY: &str = "minecart_variant";
@@ -51,11 +52,21 @@ pub static TABLE: abi::NativeMinecartsV1 = abi::NativeMinecartsV1 {
     settle_mounted_cells: cargo::settle,
     register_portable: portable::stage,
     place_portable: portable::place,
+    furnace_state: cargo::furnace_state,
+    refill_furnace: cargo::refill_furnace,
+    on_cart_click: cargo::stage_click,
+    coupled_cart: cargo::coupled_cart,
+    move_coupled_cart: cargo::move_coupled_cart,
+    settle_mounted_pair: cargo::settle_pair,
+    register_portable_family: portable::stage_family,
+    enable_portable_dispenser: portable::stage_dispenser,
+    configure_portable_survival: portable::stage_survival,
 };
 
 pub fn install() {
     block_use::install();
     cargo::install();
+    let _ = pumpkin_data::item_stack::install_native_container_item_rule(portable::allows_nested);
     let _ = install_native_rail_hooks(NativeRailHooks {
         axis: rail_axis,
         pass: rail_pass,

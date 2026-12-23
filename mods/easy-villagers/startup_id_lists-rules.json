@@ -1,0 +1,14 @@
+{
+  "owner": "de/maxhenkel/easyvillagers/ServerConfig",
+  "startup_id_lists": {
+    "crop_blacklist": {
+      "field": "farmCropsBlacklistSpec",
+      "key": "farmer.crop_blacklist",
+      "kind": "id_or_tag"
+    }
+  },
+  "archive": {
+    "sha256": "7048cf85f7661b9f085924afb7a0b9478103e96b4a34a581444b1b2a95084ff4",
+    "file": "easy-villagers-neoforge-1.1.49+26.3.jar"
+  }
+}

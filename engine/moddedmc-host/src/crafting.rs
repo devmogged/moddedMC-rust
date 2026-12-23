@@ -1,6 +1,8 @@
 //! The engine crafting matcher exposed to mods.
 
 mod catalog;
+mod paid;
+pub use paid::{PaidRegistration, register_paid_recipes};
 mod recipe_keys;
 mod selection;
 pub mod transfer;
@@ -1560,6 +1562,35 @@ unsafe extern "C" fn cooking_recipe(raw: WorldRef, kind: u8, input: Str, out: Si
     true
 }
 
+unsafe extern "C" fn cooking_experience_by_id(raw: WorldRef, key: Str, out: *mut f32) -> bool {
+    if key.len == 0 || key.len > 512 {
+        return false;
+    }
+    // SAFETY: the SDK lends the live world, recipe key and output for this call.
+    let (Some(world), Ok(id), Some(out)) = (
+        unsafe { world(raw) },
+        std::str::from_utf8(unsafe { key.bytes() }),
+        unsafe { out.as_mut() },
+    ) else {
+        return false;
+    };
+    if !id.contains(':') {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let provider = server.recipe_manager.as_ref();
+    let Some(amount) = cooking_at_one_revision(provider, || provider.cooking_experience(id)) else {
+        return false;
+    };
+    if !amount.is_finite() || amount < 0.0 {
+        return false;
+    }
+    *out = amount;
+    true
+}
+
 unsafe extern "C" fn cooking_fuel(kind: u8, input: Str, out: Sink) -> u32 {
     let (Some(_), Some(stack)) = (cooking_kind(kind), read_stack(input)) else {
         return 0;
@@ -1706,6 +1737,9 @@ pub static CRAFTING: abi::CraftingV1 = abi::CraftingV1 {
     menu_context,
     select_recipe_id,
     register_fallback_serializer,
+    cooking_experience_by_id,
+    register_paid_recipe: paid::register,
+    register_matched_paid_recipe: paid::register_matched,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1826,6 +1860,10 @@ unsafe fn stage_native_serializer(
 }
 
 fn native_serializer_registered(serializer: &str) -> bool {
+    paid::recipe_registered(serializer) || regular_serializer_registered(serializer)
+}
+
+fn regular_serializer_registered(serializer: &str) -> bool {
     NATIVE_SERIALIZERS
         .read()
         .unwrap_or_else(PoisonError::into_inner)
@@ -1836,16 +1874,20 @@ pub fn register_native_serializers(registrations: Vec<NativeRegistration>) {
     if registrations.is_empty() {
         return;
     }
-    let _ = pumpkin_inventory::crafting::crafting_screen_handler::set_native_crafting_matcher(
-        native_serializer_registered,
-        match_native,
-    );
+    install_native_matcher();
     let mut serializers = NATIVE_SERIALIZERS
         .write()
         .unwrap_or_else(PoisonError::into_inner);
     for entry in registrations {
         serializers.insert(entry.serializer.clone(), entry);
     }
+}
+
+fn install_native_matcher() {
+    let _ = pumpkin_inventory::crafting::crafting_screen_handler::set_native_crafting_matcher(
+        native_serializer_registered,
+        match_native,
+    );
 }
 
 fn match_native(
@@ -1859,6 +1901,11 @@ fn match_native(
         || width * height != inventory.size()
     {
         return None;
+    }
+    if paid::recipe_registered(serializer) {
+        return (serializer == recipe)
+            .then(|| paid::preview(recipe, inventory))
+            .flatten();
     }
     let (anchor, callback, mode) = {
         let serializers = NATIVE_SERIALIZERS

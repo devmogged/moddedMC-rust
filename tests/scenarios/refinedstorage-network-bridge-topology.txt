@@ -68,10 +68,13 @@ await Teleported tester
 wait 1
 await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=active]
 bot use 1026 100 1025
-wait 0.5
+bot expect inventory-within 8 slot 4 minecraft:lime_stained_glass_pane 1
+await 9 expect inventory ok slot 4 lime_stained_glass_pane 1
 cmd setblock 1030 100 1025 minecraft:air
 await Changed the block
 await-cmd 5 Test passed && execute if block 1026 100 1025 refinedstorage:network_transmitter[state=error]
+bot expect inventory-within 8 slot 4 minecraft:red_stained_glass_pane 1
+await 9 expect inventory ok slot 4 red_stained_glass_pane 1
 bot inventory-click 49 left
 wait 0.5
 bot inventory-close

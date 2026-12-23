@@ -1,0 +1,116 @@
+# Alex's Caves 2.0.2 slab fall: native two-tick launch with its state,
+# top-to-bottom merge, fluid residue, and real Soda contact during flight.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 0 -16 47 15
+await-cmd 25 ^Test passed$ && execute if loaded 18 239 0 if loaded 35 239 0
+cmd fill 10 219 -4 41 219 4 minecraft:bedrock
+cmd fill 10 220 -4 41 246 4 minecraft:air
+botstart witness
+bot physics manual
+await 25 \[bot\] joined as witness
+cmd gamemode creative witness
+cmd tp witness 25.5 225 3.5
+cmd setblock 18 220 0 alexscaves:frostmint[type=bottom,waterlogged=false]
+cmd tick freeze
+cmd setblock 18 240 0 alexscaves:frostmint[type=top,waterlogged=false]
+await-cmd 5 ^Test passed$ && execute if block 18 240 0 alexscaves:frostmint[type=top]
+cmd tick step 1
+wait 0.5
+await-cmd 5 ^Test passed$ && execute if block 18 240 0 alexscaves:frostmint[type=top] unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
+cmd tick step 2
+wait 0.5
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint",Properties:{type:"top",waterlogged:"false"}}}]
+cmd tick step 55
+wait 3
+await-cmd 8 ^Test passed$ && execute if block 18 240 0 minecraft:air if block 18 220 0 alexscaves:frostmint[type=double] unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
+# Departure leaves the native Water cell. The moving actor holds dry bottom.
+cmd setblock 35 240 0 alexscaves:frostmint[type=bottom,waterlogged=true]
+cmd tick step 4
+wait 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute if block 35 240 0 minecraft:water if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint",Properties:{type:"bottom",waterlogged:"false"}}}]
+cmd tick step 58
+wait 3
+await-cmd 8 ^Test passed$ && execute if block 35 220 0 alexscaves:frostmint[type=bottom] unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
+# Top also settles over an already solid native support, not just in free air.
+cmd setblock 14 220 0 alexscaves:frostmint[type=top]
+cmd tick step 12
+wait 0.7
+await-cmd 8 ^Test passed$ && execute if block 14 220 0 alexscaves:frostmint[type=bottom] unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
+# A full double retains both existing halves and the arriving half settles above.
+cmd setblock 32 220 0 alexscaves:frostmint[type=double,waterlogged=false]
+cmd setblock 32 238 0 alexscaves:frostmint[type=top,waterlogged=false]
+cmd tick step 55
+wait 3
+await-cmd 8 ^Test passed$ && execute if block 32 220 0 alexscaves:frostmint[type=double] if block 32 221 0 alexscaves:frostmint[type=bottom] unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
+# Remove a temporary support with the native strict flag, which deliberately
+# sends no neighbor update. A shot at the upper half must schedule the base.
+cmd setblock 12 224 0 minecraft:bedrock
+cmd setblock 12 225 0 alexscaves:frostmint[type=double]
+cmd setblock 12 226 0 alexscaves:frostmint[type=double]
+cmd tick step 8
+wait 0.6
+cmd setblock 12 224 0 minecraft:air strict
+cmd tick step 6
+wait 0.6
+await-cmd 8 ^Test passed$ && execute if block 12 224 0 minecraft:air if block 12 225 0 alexscaves:frostmint[type=double] if block 12 226 0 alexscaves:frostmint[type=double]
+cmd summon minecraft:arrow 10.5 226.65 0.5 {Motion:[2d,0d,0d],NoGravity:1b,Tags:["frost_column_shot"]}
+cmd tick step 1
+await 8 \[bot\] sound: entity\.arrow\.hit
+cmd data get entity @e[tag=frost_column_shot,limit=1] Pos
+await 8 following entity data: \[(?:11|12)\.[0-9]+d, 226\.[0-9]+d, 0\.5d\]
+cmd tick step 4
+wait 0.6
+await-cmd 8 ^Test passed\. Count: [12]$ && execute if block 12 225 0 minecraft:air if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint",Properties:{type:"double",waterlogged:"false"}}}]
+cmd tick step 45
+wait 2.5
+await-cmd 8 ^Test passed$ && execute if block 12 220 0 alexscaves:frostmint[type=double] if block 12 221 0 alexscaves:frostmint[type=double] unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
+# Real falling contact above the bottom, not a horizontal neighbor reaction
+# or substitution of Soda during ordinary settlement.
+cmd fill 26 220 0 26 224 0 minecraft:bedrock
+cmd fill 28 220 0 28 224 0 minecraft:bedrock
+cmd fill 27 220 -1 27 224 -1 minecraft:bedrock
+cmd fill 27 220 1 27 224 1 minecraft:bedrock
+cmd fill 27 220 0 27 224 0 alexscaves:purple_soda
+cmd tp witness 30.5 220 0.5
+cmd gamemode survival witness
+cmd attribute witness minecraft:max_health base set 100
+cmd effect give witness minecraft:instant_health 1 6 true
+cmd setblock 27 238 0 alexscaves:frostmint[type=bottom]
+cmd tick step 60
+wait 3.2
+await-cmd 8 ^Test passed$ && execute if block 27 220 0 alexscaves:purple_soda if block 27 224 0 alexscaves:purple_soda if block 26 224 0 minecraft:bedrock unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
+await-cmd 8 following entity data: 1[0-9][0-9]$ && data get entity witness TicksFrozen
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/frostmint_explosion=true,alexscaves:alexscaves/walk_on_rock_candy=false}]
+# Vanilla location sampling is periodic rather than a per-tick award.
+cmd setblock 37 219 3 alexscaves:rock_candy_yellow
+cmd tp witness 37.5 220 3.5
+cmd tick step 30
+wait 1.6
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/walk_on_rock_candy=true}]
+# Stop with a separate slab actor already airborne, not a saved source block
+# that merely schedules a fresh fall when the world reopens.
+cmd tp witness 38.5 222 3.5
+cmd gamemode creative witness
+cmd fill 39 246 -1 41 261 1 minecraft:air
+cmd setblock 40 260 0 alexscaves:frostmint[type=top]
+cmd tick step 4
+wait 0.5
+await-cmd 8 ^Test passed\. Count: 1$ && execute unless block 40 260 0 alexscaves:frostmint if entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint",Properties:{type:"top",waterlogged:"false"}}}]
+cmd save-all flush
+bot quit
+stop
+start
+cmd forceload add 32 -16 47 15
+await-cmd 30 ^Test passed$ && execute if loaded 40 220 0
+botstart witness
+bot physics manual
+await 25 \[bot\] joined as witness
+await-cmd 30 ^Test passed$ && execute if block 40 220 0 alexscaves:frostmint[type=bottom] unless block 40 260 0 alexscaves:frostmint unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/frostmint_explosion=true}]
+reject-log (?i)panicked|failed to register|unknown entity
+bot quit
+stop

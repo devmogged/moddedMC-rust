@@ -21,7 +21,7 @@ use crate::{
     oracle,
     process::{Server, ServerProgram},
     runner::{Bot, expect, rejection},
-    scenario::{self, Action, ClientAction, Scenario},
+    scenario::{self, Action, ClientAction, Fixture, Scenario},
 };
 
 const USERNAME: &str = "TestClient";
@@ -219,6 +219,11 @@ impl Run<'_> {
                 self.restarts += 1;
                 self.server = Some(server.restart_client(&self.options.subject, self.restarts)?);
                 self.elapsed = 0;
+                None
+            }
+            Action::UpdateConfig(file) => {
+                self.server.as_ref().ok_or("server is not running")?;
+                replace_config_fixture(&self.artifacts.directory.join("server"), file)?;
                 None
             }
             Action::Command(command) | Action::Probe(command) => {
@@ -574,6 +579,15 @@ fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> 
         .server_fixtures
         .iter_mut()
         .chain(&mut scenario.client_fixtures)
+        .chain(
+            scenario
+                .steps
+                .iter_mut()
+                .filter_map(|step| match &mut step.action {
+                    Action::UpdateConfig(file) => Some(file),
+                    _ => None,
+                }),
+        )
     {
         let source = canonical(&scenario_dir.join(&file.source))?;
         let metadata = fs::metadata(&source).map_err(|error| error.to_string())?;
@@ -587,6 +601,33 @@ fn resolve_fixtures(path: &Path, scenario: &mut Scenario) -> Result<(), String> 
         file.source = source;
     }
     Ok(())
+}
+
+// Only replace a regular, pre-staged file inside this runner's isolated server.
+fn replace_config_fixture(server: &Path, file: &Fixture) -> Result<(), String> {
+    let operation = || -> std::io::Result<()> {
+        let root = server.canonicalize()?.join("config");
+        let target = root.join(&file.dest);
+        let resolved = target.canonicalize()?;
+        let redirected = !resolved.starts_with(&root) || !fs::symlink_metadata(&target)?.is_file();
+        if redirected {
+            return Err(std::io::Error::other(
+                "config target is not a regular staged file",
+            ));
+        }
+        let parent = resolved
+            .parent()
+            .ok_or_else(|| std::io::Error::other("config has no parent"))?;
+        let mut pending = tempfile::NamedTempFile::new_in(parent)?;
+        let mut source = fs::File::open(&file.source)?;
+        if source.metadata()?.len() > MAX_FIXTURE_BYTES {
+            return Err(std::io::Error::other("config update exceeds 64 MiB"));
+        }
+        std::io::copy(&mut source, pending.as_file_mut())?;
+        pending.persist(resolved)?;
+        Ok(())
+    };
+    operation().map_err(|error| format!("updating config fixture {}: {error}", file.dest.display()))
 }
 
 fn stage_client_fixtures(

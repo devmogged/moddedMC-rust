@@ -21,7 +21,7 @@ use std::{
     sync::{LazyLock, Mutex},
 };
 
-pub const ID: &str = "storagenetwork:receiver";
+pub const ID: &str = crate::release_machine_owners::RECEIVER[0];
 type Compound = HashMap<String, Value>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -378,7 +378,12 @@ fn walk(
 
 /// Every loaded receiver seeds a walk from the master. Probe the live
 /// attachment before use, including when the cached reverse link is stale.
-pub fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, Error> {
+pub fn graph(
+    api: Runtime,
+    world: World<'_>,
+    origin: Pos,
+    foreign_links: bool,
+) -> Result<Network, Error> {
     let dimension = world.dimension_id().ok_or(Error::MissingTerminal)?;
     let mut budget = topology::MAX_NODES;
     let mut local = Segment::default();
@@ -459,7 +464,7 @@ pub fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, Err
             let Some(result) = loaded_worlds::require().ok().and_then(|worlds| {
                 worlds.with_world(&name, |target| {
                     extend(target, &mut segment)?;
-                    crate::connect(api, target, &mut segment);
+                    crate::connect(api, target, &mut segment, foreign_links);
                     Ok::<_, Error>(())
                 })
             }) else {
@@ -475,7 +480,7 @@ pub fn graph(api: Runtime, world: World<'_>, origin: Pos) -> Result<Network, Err
             }
         }
     }
-    crate::connect(api, world, &mut local);
+    crate::connect(api, world, &mut local, false);
     Ok(Network {
         origin: dimension.into(),
         root,

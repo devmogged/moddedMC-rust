@@ -1,4 +1,4 @@
-//! Create's held Extendo Grip block interaction range.
+//! Create's held Extendo Grip reach and wear after native player block work.
 
 use std::{
     collections::HashMap,
@@ -9,12 +9,14 @@ use std::{
 };
 
 use moddedmc_api::{
-    InterfaceUnavailable,
+    InterfaceUnavailable, RegistrationError, Registry,
     content::World,
+    entities::Entity,
     mobs::{self, AttributeModifiers, AttributeOperation},
+    player_transactions::{self, SlotEdit},
 };
 
-use crate::ENTITIES;
+use crate::{ENTITIES, STACKS, backtank, server_settings};
 
 pub(crate) const ID: &str = "create:extendo_grip";
 const OFFHAND: u32 = 40;
@@ -30,6 +32,54 @@ static HAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let _ = ATTRIBUTES.set(mobs::require_attribute_modifiers()?);
     Ok(())
+}
+
+pub(crate) fn register_mining(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+    if let Ok(mining) = moddedmc_api::player_block_mining::require() {
+        mining.observe(registry, |world, player, _, _, _| {
+            charge_block_action(world, player)
+        })?;
+    }
+    Ok(())
+}
+
+/// Main hand wins when both hands hold a Grip. Only worn positive pressure
+/// can fund it; a stack in the backpack or hotbar is never an air supplier.
+pub(crate) fn charge_block_action(world: World<'_>, player: Entity<'_>) {
+    let uses = server_settings::max_extendo_grip_actions();
+    if uses == 0 {
+        return;
+    }
+    let slot = player
+        .player_selected_slot()
+        .filter(|&slot| player.player_inventory_item(slot).as_deref() == Some(ID))
+        .or_else(|| {
+            (player.player_inventory_item(OFFHAND).as_deref() == Some(ID)).then_some(OFFHAND)
+        });
+    let Some(slot) = slot else {
+        return;
+    };
+    if !mobs::require().is_ok_and(|mobs| matches!(mobs.game_mode(player), Some(0 | 2))) {
+        return;
+    }
+    let Ok(transactions) = player_transactions::require() else {
+        return;
+    };
+    if let Some(debit) = backtank::spend_tool_air(player, uses) {
+        if transactions.compare_equipped(world, player, &[debit.edit()], None) {
+            backtank::PaidAir::play(world, player, debit.warnings());
+        }
+    } else if let Some(expected) = player.player_inventory_stack(slot)
+        && let Some(replacement) = STACKS.get().and_then(|stacks| stacks.damage(&expected, 1))
+        && replacement != expected
+    {
+        let edits = [SlotEdit {
+            slot,
+            expected: &expected,
+            replacement: &replacement,
+        }];
+        transactions.compare_equipped(world, player, &edits, None);
+    }
 }
 
 pub(crate) fn tick(world: World<'_>) {

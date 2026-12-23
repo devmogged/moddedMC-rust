@@ -17,7 +17,9 @@ impl Trajectory {
         if limit < 1 {
             return None;
         }
-        let h = f64::from(horizontal.clamp(1, limit));
+        // The placement UI enforces one, but the released saved launcher can
+        // carry zero. Its measured drift is small, not the one-block arc.
+        let h = f64::from(horizontal.clamp(0, limit));
         let v = f64::from(vertical.clamp(-limit, limit));
         let horizontal_correction = -0.0007 * (h + 0.5).powi(2) + 0.484
             - v.min(5.0) / 5.0 * (0.076 * h - 0.0014 * h * h).min(1.0);
@@ -36,6 +38,12 @@ impl Trajectory {
             initial_vertical,
             ticks,
         })
+    }
+
+    // EntityLauncher.applyMotion takes one more drag step than the
+    // initial velocity used to evaluate the virtual item-flight curve.
+    pub(super) fn launch_motion(self) -> [f64; 2] {
+        [self.initial_horizontal * 0.91, self.initial_vertical * 0.98]
     }
 
     pub(super) fn duration(self) -> f64 {
@@ -101,7 +109,7 @@ mod tests {
     #[test]
     fn guarded_target_clamp_and_start_velocity() {
         assert!(Trajectory::new(1, 0, 0).is_none());
-        let arc = Trajectory::new(0, 0, 4).unwrap();
+        let arc = Trajectory::new(1, 0, 4).unwrap();
         let start = arc.sample(0.0);
         near(start.horizontal, 0.0);
         near(start.vertical, 0.0);
@@ -116,5 +124,15 @@ mod tests {
             4.0,
         );
         assert!(arc.sample(arc.duration()).velocity_vertical < start.velocity_vertical);
+    }
+
+    #[test]
+    fn saved_vertical_route_keeps_the_released_near_vertical_launch() {
+        let arc = Trajectory::new(0, 8, 8).unwrap();
+        let [x, y] = arc.launch_motion();
+        assert!((0.001..0.003).contains(&x));
+        assert!(y > 1.2);
+        near(arc.sample(arc.duration()).horizontal, 0.0);
+        assert!(Trajectory::new(1, 8, 8).unwrap().launch_motion()[0] > x * 50.0);
     }
 }

@@ -1,0 +1,54 @@
+# Exact 2.0.2: one scheduled activation, including the dequeued batch over
+# 64 visits, the first wet neighbour choosing the family, and a flowing root.
+mods target/mods/alexscaves.mmc
+mods target/mods/create.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:water_source_conversion false
+cmd forceload add 1060 1020 1112 1041
+await-cmd 40 ^Test passed$ && execute if loaded 1080 106 1030 if loaded 1099 106 1030
+cmd tick freeze
+
+# A closed receiver still consumes the current inlet wave in the release.
+# Purple Soda stays in its enclosure without two neighbouring water sources
+# reconstituting cells between the cleanup and the measured scheduled tick.
+cmd fill 1074 103 1024 1086 107 1036 minecraft:smooth_stone
+cmd fill 1075 106 1025 1085 106 1035 alexscaves:purple_soda[level=0]
+cmd setblock 1080 105 1030 alexscaves:drain
+cmd setblock 1080 104 1030 alexscaves:purple_soda[level=0]
+cmd setblock 1080 105 1031 minecraft:redstone_block
+
+# The intake root contributes water; its north Honey neighbour sets the
+# visited family, so the east water source isn't part of this wave.
+cmd fill 1089 103 1028 1093 107 1032 minecraft:smooth_stone
+cmd setblock 1091 105 1030 alexscaves:drain
+cmd setblock 1091 104 1030 minecraft:air
+cmd setblock 1091 106 1030 minecraft:water[level=0]
+cmd setblock 1091 106 1029 create:honey[level=0]
+cmd setblock 1092 106 1030 minecraft:water[level=0]
+cmd setblock 1091 105 1031 minecraft:redstone_block
+
+# Introduce the already flowing state after the first 18 ticks so the
+# natural scheduled decay cannot race the drain's one activation.
+cmd fill 1097 103 1028 1101 107 1032 minecraft:smooth_stone
+cmd setblock 1099 105 1030 alexscaves:drain
+cmd setblock 1099 104 1030 minecraft:air
+cmd setblock 1099 106 1030 minecraft:air
+cmd setblock 1099 105 1031 minecraft:redstone_block
+cmd tick step 18
+wait 2
+cmd setblock 1099 106 1030 minecraft:water[level=4]
+cmd tick step 2
+await-cmd 4 ^Test passed$ && execute if block 1080 105 1030 alexscaves:drain[open=true] if block 1080 106 1030 minecraft:air if block 1081 106 1030 minecraft:air
+await-cmd 10 ^Test passed$ && execute if block 1080 105 1030 alexscaves:drain[open=true] if block 1078 106 1026 minecraft:air if block 1083 106 1027 minecraft:air if block 1075 106 1025 alexscaves:purple_soda[level=0] if block 1080 104 1030 alexscaves:purple_soda[level=0]
+await-cmd 10 ^Test passed$ && execute if block 1091 106 1030 minecraft:air if block 1091 106 1029 minecraft:air if block 1092 106 1030 minecraft:water[level=0] if block 1091 104 1030 minecraft:water[level=0]
+await-cmd 10 ^Test passed$ && execute if block 1099 106 1030 minecraft:water[level=4] if block 1099 104 1030 minecraft:water[level=4]
+cmd setblock 1080 105 1031 minecraft:smooth_stone
+cmd setblock 1091 105 1031 minecraft:smooth_stone
+cmd setblock 1099 105 1031 minecraft:smooth_stone
+stop
+
+start
+cmd forceload add 1060 1020 1112 1041
+await-cmd 40 ^Test passed$ && execute if block 1080 105 1030 alexscaves:drain[open=false] if block 1080 104 1030 alexscaves:purple_soda[level=0] if block 1075 106 1025 alexscaves:purple_soda[level=0] if block 1091 105 1030 alexscaves:drain[open=false] if block 1092 106 1030 minecraft:water[level=0] if block 1091 104 1030 minecraft:water[level=0]
+stop

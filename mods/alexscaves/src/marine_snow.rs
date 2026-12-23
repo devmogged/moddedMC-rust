@@ -1,15 +1,9 @@
 //! Exact loaded Marine Snow growth actions with journaled physical-hand debit.
-use std::collections::HashMap;
-
-use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    block_output::CellEdit,
-    entities::{self, EntitiesExtension},
-    fluid_world,
-    interaction::PreUseRay,
-    mobs, multi_entity_cas,
-    player_transactions::SlotEdit,
+    content::{Content, WorldExtension},
+    interaction::{PreUseRay, require_use_ray_growth},
+    mobs, tags,
 };
 
 use crate::{CONTENT, neodymium::relative};
@@ -17,12 +11,14 @@ use crate::{CONTENT, neodymium::relative};
 const CORALS: [&str; 5] = ["tube", "brain", "bubble", "fire", "horn"];
 const FORMS: [&str; 4] = ["_coral_block", "_coral", "_coral_fan", "_coral_wall_fan"];
 
-pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    entities::require()?.require_extension(EntitiesExtension::PlayerInventory)?;
+pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mobs::require()?.require_extension(mobs::MobsExtension::Taming)?;
-    fluid_world::require()?;
-    multi_entity_cas::require_player_cells()?;
-    Ok(())
+    tags::require()?;
+    content.require_random_tick()?;
+    content.require_extension(WorldExtension::Random)?;
+    content.require_extension(WorldExtension::FluidId)?;
+    content.require_extension(WorldExtension::CompareState)?;
+    require_use_ray_growth()
 }
 
 fn dead_coral_successor(id: &str) -> Option<String> {
@@ -56,84 +52,64 @@ fn growth_target(selector: &str) -> Option<String> {
     None
 }
 
-fn remainder(raw: &[u8], creative: bool) -> Option<Vec<u8>> {
-    let mut stack: HashMap<String, Value> = fastnbt::from_bytes(raw).ok()?;
-    if !matches!(stack.get("id"), Some(Value::String(id)) if id == "alexscaves:marine_snow") {
+fn duplicate_item(id: &str) -> Option<String> {
+    match id {
+        "minecraft:wet_sponge"
+        | "alexscaves:dusk_anemone"
+        | "alexscaves:twilight_anemone"
+        | "alexscaves:midnight_anemone" => return Some(id.into()),
+        _ => {}
+    }
+    let (family, suffix) = id.strip_prefix("minecraft:")?.split_once('_')?;
+    if !CORALS.contains(&family) || !FORMS.iter().any(|form| &form[1..] == suffix) {
         return None;
     }
-    let count = match stack.get("count") {
-        Some(Value::Int(count @ 1..)) => *count,
-        _ => return None,
-    };
-    if creative {
-        return Some(raw.to_vec());
-    }
-    if count == 1 {
-        return Some(Vec::new());
-    }
-    stack.insert("count".to_owned(), Value::Int(count - 1));
-    fastnbt::to_bytes(&stack).ok()
+    // The wall variant has no held form; the released stack is the floor fan.
+    Some(if suffix == "coral_wall_fan" {
+        format!("minecraft:{family}_coral_fan")
+    } else {
+        id.into()
+    })
 }
 
 fn wet(ray: &PreUseRay<'_>, pos: Pos) -> Option<bool> {
-    let fluids = fluid_world::require().ok()?;
+    let tags = tags::require().ok()?;
     Some(
         std::iter::once(pos)
             .chain((0..6).map(|face| relative(pos, face)))
             .any(|cell| {
-                fluids
-                    .inspect(ray.world, cell)
-                    .is_some_and(|fluid| fluid.fluid.as_deref() == Some("minecraft:water"))
+                ray.world
+                    .fluid_id(cell)
+                    .is_some_and(|fluid| tags.contains("fluid", "minecraft:water", &fluid))
             }),
     )
 }
 
 fn apply(ray: &PreUseRay<'_>) -> Option<bool> {
-    if !ray.may_build {
+    if !ray.may_build || !matches!(mobs::require().ok()?.game_mode(ray.player)?, 0 | 1) {
         return None;
     }
-    let mode = mobs::require().ok()?.game_mode(ray.player)?;
-    if !matches!(mode, 0 | 1) {
-        return None;
-    }
-    let rest = remainder(ray.stack_nbt, mode == 1)?;
     let (pos, _) = ray.block?;
     let before = ray.world.block_state(pos)?;
     let content = *CONTENT.get()?;
     let selected = content.describe_state(before)?;
+    let id = split_state(&selected)?.0;
     let next = if let Some(selector) = growth_target(&selected) {
-        content.state(&selector)?
+        Some(content.state(&selector)?)
     } else {
-        crate::cave_clusters::mussel_growth(before)?
+        crate::cave_clusters::mussel_growth(before)
     };
-    if next == before || !wet(ray, pos)? {
+    let duplicate = duplicate_item(id);
+    if (next.is_none() && duplicate.is_none()) || !wet(ray, pos)? {
         return None;
     }
-    let slot = if ray.main_hand {
-        ray.player.player_selected_slot().filter(|slot| *slot < 9)?
-    } else {
-        40
+    let drop = match duplicate {
+        Some(id) if ray.world.random_int(2)? == 0 => {
+            Some(fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1_i32})).ok()?)
+        }
+        _ => None,
     };
-    let hand = SlotEdit {
-        slot,
-        expected: ray.stack_nbt,
-        replacement: &rest,
-    };
-    let edit = CellEdit {
-        position: pos,
-        state: before,
-        replacement_state: next,
-        incarnation: 0,
-        expected: None,
-        replacement: None,
-    };
-    Some(multi_entity_cas::require_player_cells().ok()?.compare(
-        ray.world,
-        ray.player,
-        &[hand],
-        &[edit],
-        &[],
-    ))
+    Some(ray.settle_growth(before, next.unwrap_or(before), drop.as_deref()))
 }
 
 pub(crate) fn pre_use(ray: &PreUseRay<'_>) -> bool {
@@ -142,7 +118,29 @@ pub(crate) fn pre_use(ray: &PreUseRay<'_>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CORALS, FORMS, growth_target};
+    use super::{CORALS, FORMS, duplicate_item, growth_target};
+
+    #[test]
+    fn released_duplicate_shapes_choose_the_held_item_without_replacing_the_cell() {
+        for family in CORALS {
+            for form in FORMS {
+                let live = format!("minecraft:{family}{form}");
+                let held = live.replace("_wall_fan", "_fan");
+                assert_eq!(duplicate_item(&live), Some(held));
+                assert!(duplicate_item(&format!("minecraft:dead_{family}{form}")).is_none());
+            }
+        }
+        for block in [
+            "minecraft:wet_sponge",
+            "alexscaves:dusk_anemone",
+            "alexscaves:twilight_anemone",
+            "alexscaves:midnight_anemone",
+        ] {
+            assert_eq!(duplicate_item(block).as_deref(), Some(block));
+        }
+        assert_eq!(duplicate_item("minecraft:sponge"), None);
+        assert_eq!(duplicate_item("minecraft:sea_pickle"), None);
+    }
 
     #[test]
     fn dead_stock_forms_keep_target_properties_and_live_forms_are_not_edited() {

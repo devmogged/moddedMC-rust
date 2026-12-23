@@ -1,0 +1,83 @@
+# A real mounted rail Dispenser keeps Container, open rocket and Dropper custody distinct.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2703.5 101 2721.5
+await-cmd 20 ^Test passed$ && execute if loaded 2696 100 2712 if loaded 2710 105 2726
+cmd fill 2696 100 2712 2710 100 2726 minecraft:stone
+cmd fill 2696 101 2712 2710 105 2726 minecraft:air
+cmd fill 2697 101 2714 2705 101 2714 minecraft:rail[shape=east_west]
+cmd fill 2706 101 2715 2706 101 2723 minecraft:rail[shape=north_south]
+cmd setblock 2706 101 2714 minecraft:rail[shape=south_west]
+cmd setblock 2700 100 2714 minecraft:redstone_block
+cmd setblock 2700 101 2714 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]{ScrollValue:0}
+cmd setblock 2702 100 2714 minecraft:redstone_block
+cmd setblock 2702 101 2714 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2704 100 2714 minecraft:redstone_block
+cmd setblock 2704 101 2714 minecraft:powered_rail[shape=east_west,powered=true]
+cmd setblock 2706 100 2716 minecraft:redstone_block
+cmd setblock 2706 101 2716 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 100 2718 minecraft:redstone_block
+cmd setblock 2706 101 2718 minecraft:powered_rail[shape=north_south,powered=true]
+cmd setblock 2706 101 2721 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2722 minecraft:powered_rail[shape=north_south,powered=false]
+cmd setblock 2706 101 2723 minecraft:stone
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dispenser[facing=north,triggered=false]
+cmd item replace block 2700 103 2714 container.4 with minecraft:firework_rocket[minecraft:fireworks={flight_duration:3,explosions:[{shape:"star",colors:[I;16711680],fade_colors:[I;255],has_trail:true}]},minecraft:custom_data={RailRocketMark:73}] 3
+cmd setblock 2700 103 2713 minecraft:hopper[facing=down,enabled=false]{Items:[{Slot:0b,id:"minecraft:iron_ingot",count:64},{Slot:1b,id:"minecraft:iron_ingot",count:64},{Slot:2b,id:"minecraft:iron_ingot",count:64},{Slot:3b,id:"minecraft:iron_ingot",count:64},{Slot:4b,id:"minecraft:iron_ingot",count:64}]}
+cmd clone 2700 103 2713 2700 103 2713 2701 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2702 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2703 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2704 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2705 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2706 103 2713
+cmd clone 2700 103 2713 2700 103 2713 2707 103 2715
+cmd clone 2700 103 2713 2700 103 2713 2707 103 2716
+cmd clone 2700 103 2713 2700 103 2713 2707 103 2717
+cmd setblock 2702 103 2713 minecraft:barrel[facing=up,open=false]
+await-cmd 8 \brail_rocket_exact_ready$ && execute if data block 2700 103 2714 Items[{Slot:4b,id:"minecraft:firework_rocket",count:3,components:{"minecraft:custom_data":{RailRocketMark:73}}}] if data block 2707 103 2717 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] run say rail_rocket_exact_ready
+cmd tick rate 5
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["rocket_cart"],Motion:[0.4d,0d,0d]}
+await 9 \[bot\] sound: entity.firework_rocket.shoot
+cmd tick freeze
+await 8 The game is frozen
+await-cmd 8 \brail_rocket_body_turned$ && execute if block 2700 103 2714 minecraft:air if entity @e[type=minecraft:minecart,tag=rocket_cart,x=2705.5,y=101,z=2715,dx=1.5,dy=1,dz=6] if data block 2702 103 2713 Items[{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{RailRocketMark:73}}}] run say rail_rocket_body_turned
+await-cmd 5 \brail_rocket_one_exact_native_payload$ && execute if entity @e[type=minecraft:firework_rocket,x=2706.75,y=102,z=2704,dx=18,dy=3,dz=12,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{RailRocketMark:73},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;16711680],fade_colors:[I;255],has_trail:1b}]}}}}] run say rail_rocket_one_exact_native_payload
+await-cmd 5 \brail_rocket_full_receiver_preserved$ && execute if data block 2707 103 2717 Items[{Slot:4b,id:"minecraft:iron_ingot",count:64}] unless data block 2707 103 2717 Items[{id:"minecraft:firework_rocket"}] run say rail_rocket_full_receiver_preserved
+cmd tick rate 20
+cmd tick unfreeze
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=rocket_cart,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3]
+cmd tick freeze
+await 8 The game is frozen
+bot quit
+stop
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 20 \brail_rocket_and_receipt_survive_cold$ && execute if entity @e[type=minecraft:firework_rocket,x=2706.75,y=102,z=2704,dx=18,dy=3,dz=12,nbt={ShotAtAngle:1b,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{RailRocketMark:73},"minecraft:fireworks":{flight_duration:3,explosions:[{shape:"star",colors:[I;16711680],fade_colors:[I;255],has_trail:1b}]}}}}] if data block 2702 103 2713 Items[{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{RailRocketMark:73}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket",components:{"minecraft:custom_data":{RailRocketMark:73}}}}] run say rail_rocket_and_receipt_survive_cold
+cmd tick unfreeze
+await-cmd 16 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,tag=rocket_cart,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3]
+wait 3
+cmd damage @e[type=minecraft:minecart,tag=rocket_cart,limit=1] 12 minecraft:player_attack by tester
+wait 2
+await-cmd 24 \brail_rocket_one_private_exemplar_returns$ && execute unless entity @e[type=minecraft:minecart,tag=rocket_cart] if block 2706 103 2721 minecraft:dispenser[facing=east] if data block 2706 103 2721 Items[{Slot:4b,id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{RailRocketMark:73}}}] if data block 2702 103 2713 Items[{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{RailRocketMark:73}}}] run say rail_rocket_one_private_exemplar_returns
+
+# A Dropper on exactly the same curved road ejects the marked ordinary item
+# instead of constructing a native rocket.
+cmd setblock 2706 103 2721 minecraft:air
+cmd setblock 2706 102 2721 minecraft:air
+cmd setblock 2702 103 2713 minecraft:air
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dropper[facing=north,triggered=false]
+cmd item replace block 2700 103 2714 container.4 with minecraft:firework_rocket[minecraft:fireworks={flight_duration:3,explosions:[{shape:"star",colors:[I;16711680],fade_colors:[I;255],has_trail:true}]},minecraft:custom_data={RailRocketMark:74}] 2
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["dropper_rocket_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 14 ^Test passed\. Count: 1$ && execute if block 2700 103 2714 minecraft:air if entity @e[type=minecraft:minecart,tag=dropper_rocket_cart,x=2705.5,y=101,z=2720,dx=1.5,dy=1,dz=3]
+await-cmd 8 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:firework_rocket,x=2706.75,y=102,z=2704,dx=18,dy=3,dz=12] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:custom_data":{RailRocketMark:74}}}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

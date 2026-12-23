@@ -4,6 +4,13 @@
     "sophisticatedstorage"
   ],
   "modules": {
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "9b359f6695e414bcab6c37efca3b920fbc3363d5d9e2878a405d89a2f9aa3fb5"
+      },
+      "sha256": "e156cb198bb4f9b51f6d4d79a121a5b41de86ebaa153f79078b7e92867d10846"
+    },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
@@ -11,6 +18,13 @@
         "settings-rules.json": "ca5def809250c57a2f26d1560707572f5513c41d98b11d80610af3145abb4335"
       },
       "sha256": "48a737d92bb4c6ea795201f72346bbab868d8b90bef863fada5715acf01558d0"
+    },
+    "startup_id_lists": {
+      "path": "src/release_startup_id_lists.rs",
+      "rules": {
+        "startup_id_lists-rules.json": "fcbf8c80c816a78fa763166c689939052effeef679ee68caa73c6b9827decb90"
+      },
+      "sha256": "7c2a500e5a229138be03423d28ee5df2d56ea6e86a119745cf7f7ff4c30ffb75"
     }
   },
   "package": "sophisticated-storage",

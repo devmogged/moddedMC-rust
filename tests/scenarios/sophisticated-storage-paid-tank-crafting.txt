@@ -1,0 +1,178 @@
+# Released TankBlockItem + blank Ender Linker uses the same real paid recipe.
+mods target/mods/sophisticated-backpacks.mmc target/mods/sophisticated-storage.mmc
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 2316 2316 2323 2323
+await-cmd 35 CARRIED_TANK_ROOM && execute if loaded 2319 99 2319 run say CARRIED_TANK_ROOM
+cmd fill 2316 99 2316 2323 99 2323 minecraft:smooth_stone
+cmd fill 2316 100 2316 2323 105 2323 minecraft:air
+cmd setblock 2319 100 2319 minecraft:crafting_table
+botstart LinkCrafter
+await 30 \[bot\] joined as LinkCrafter
+cmd gamemode survival LinkCrafter
+cmd tp LinkCrafter 2319.5 100 2317.5 0 24
+await 10 Teleported LinkCrafter
+cmd item replace entity LinkCrafter hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={CraftKey:190}]
+cmd item replace entity LinkCrafter hotbar.1 with sophisticatedstorage:copper_barrel[minecraft:custom_data={CraftBarrel:191}]
+cmd item replace entity LinkCrafter hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_name="Tank workshop key",minecraft:custom_data={TankKey:192}]
+cmd item replace entity LinkCrafter hotbar.3 with sophisticatedstorage:copper_tank[minecraft:custom_name="Workshop Tank",minecraft:custom_data={TankShell:193}]
+bot hotbar 8
+bot use 2319 100 2319 north
+bot expect inventory-within 10 slot 37 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 37 .*ender_linker 1
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 38 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok cursor .*ender_linker 1
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot inventory-click 38 left
+await-cmd 12 CARRIED_TANK_BARREL_PAYS && execute if data entity LinkCrafter Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:1b,id:"sophisticatedstorage:copper_barrel"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" run say CARRIED_TANK_BARREL_PAYS
+bot inventory-click 39 left
+bot inventory-click 1 left
+bot inventory-click 40 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 1 .*ender_linker 1
+bot expect inventory-within 10 slot 2 sophisticatedstorage:copper_tank 1
+await 10 \[bot\] expect inventory ok slot 2 .*copper_tank 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok cursor .*ender_linker 1
+bot inventory-click 39 left
+bot inventory-click 2 left
+bot inventory-click 40 left
+await-cmd 12 CARRIED_TANK_CRAFT_PAID && execute if data entity LinkCrafter Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankKey:192}}}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:3b,id:"sophisticatedstorage:copper_tank",components:{"minecraft:custom_data":{TankShell:193}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say CARRIED_TANK_CRAFT_PAID
+await-cmd 12 ^Test passed$ && execute if data entity LinkCrafter Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankKey:192,"moddedmc:linker_target_name":"Workshop Tank"}}}] unless data entity LinkCrafter Inventory[{Slot:2b}].components."minecraft:custom_data"."moddedmc:linker_craft_preview"
+# A fresh key binds the carried primary without copying or replacing the endpoint.
+cmd item replace entity LinkCrafter hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={TankKey:194}]
+cmd item replace entity LinkCrafter hotbar.6 with sophisticatedstorage:iron_tank[minecraft:custom_data={TankShell:195}]
+bot expect inventory-within 10 slot 42 sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok slot 42 .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 1 left
+bot inventory-click 40 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok cursor .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 2 left
+bot inventory-click 40 left
+await-cmd 12 CARRIED_TANK_BOUND_SPARE && execute if data entity LinkCrafter Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankKey:194}}}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:3b,id:"sophisticatedstorage:copper_tank",components:{"minecraft:custom_data":{TankShell:193}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say CARRIED_TANK_BOUND_SPARE
+
+# A paid Barrel-bank key cannot be spent in the Tank factory.
+bot inventory-click 37 left
+bot inventory-click 1 left
+bot inventory-click 43 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 2 sophisticatedstorage:iron_tank 1
+await 12 \[bot\] expect inventory ok slot 2 .*iron_tank 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor air 0
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 42 left
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 0 sophisticatedstorage:iron_tank 1
+await 12 \[bot\] expect inventory ok slot 0 .*iron_tank 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_tank 1
+await 12 \[bot\] expect inventory ok cursor .*iron_tank 1
+bot inventory-click 43 left
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+await-cmd 12 CARRIED_TANK_JOIN_PAID && execute unless data entity LinkCrafter Inventory[{components:{"minecraft:custom_data":{TankKey:194}}}] if data entity LinkCrafter Inventory[{Slot:6b,id:"sophisticatedstorage:iron_tank",components:{"minecraft:custom_data":{TankShell:195}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member if data entity LinkCrafter Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" run say CARRIED_TANK_JOIN_PAID
+bot hotbar 3
+bot place 2318 99 2319 up
+await-cmd 12 CARRIED_TANK_PRIMARY_PLACED && execute if block 2318 100 2319 sophisticatedstorage:copper_tank if data block 2318 100 2319 tankFluid.Member unless data block 2318 100 2319 tankFluid.amount run say CARRIED_TANK_PRIMARY_PLACED
+bot hotbar 6
+bot place 2321 99 2319 up
+await-cmd 12 CARRIED_TANK_ALIAS_PLACED && execute if block 2321 100 2319 sophisticatedstorage:iron_tank if data block 2321 100 2319 tankFluid.Member unless data block 2321 100 2319 tankFluid.amount run say CARRIED_TANK_ALIAS_PLACED
+
+# Create an unrelated, genuine filled standalone carrier for the content controls.
+cmd item replace entity LinkCrafter hotbar.7 with sophisticatedstorage:gold_tank
+bot hotbar 7
+bot place 2321 99 2317 up
+await-cmd 12 CARRIED_TANK_FILLED_PLACED && execute if block 2321 100 2317 sophisticatedstorage:gold_tank unless data entity LinkCrafter Inventory[{Slot:7b}] run say CARRIED_TANK_FILLED_PLACED
+cmd item replace entity LinkCrafter hotbar.4 with minecraft:water_bucket
+bot hotbar 4
+bot use 2318 100 2319 north
+await-cmd 12 CARRIED_TANK_FIRST_BANK_FUNDED && execute if data entity LinkCrafter Inventory[{Slot:4b,id:"minecraft:bucket",count:1}] unless data block 2318 100 2319 tankFluid.amount run say CARRIED_TANK_FIRST_BANK_FUNDED
+cmd item replace entity LinkCrafter hotbar.5 with minecraft:lava_bucket
+bot hotbar 5
+bot use 2321 100 2317 west
+await-cmd 12 CARRIED_TANK_FILLED_PAID && execute if data block 2321 100 2317 {tankFluid:{id:"minecraft:lava",amount:1000}} if data entity LinkCrafter Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] run say CARRIED_TANK_FILLED_PAID
+cmd item replace entity LinkCrafter hotbar.7 with minecraft:diamond_pickaxe
+bot hotbar 7
+bot dig start 2321 100 2317 west
+wait 2
+bot dig finish
+await-cmd 12 CARRIED_TANK_FILLED_REMOVED && execute if block 2321 100 2317 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:gold_tank",count:1}}] run say CARRIED_TANK_FILLED_REMOVED
+cmd tp LinkCrafter 2321.5 100 2317.5
+await-cmd 12 CARRIED_TANK_FILLED_PICKED && execute if data entity LinkCrafter Inventory[{Slot:3b,id:"sophisticatedstorage:gold_tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid{id:"minecraft:lava",amount:1000} run say CARRIED_TANK_FILLED_PICKED
+cmd tp LinkCrafter 2319.5 100 2317.5 0 24
+bot hotbar 8
+bot use 2319 100 2319 north
+bot expect inventory-within 10 slot 40 sophisticatedstorage:gold_tank 1
+await 12 \[bot\] expect inventory ok slot 40 .*gold_tank 1
+bot inventory-click 39 left
+bot inventory-click 1 left
+bot inventory-click 40 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 2 sophisticatedstorage:gold_tank 1
+await 12 \[bot\] expect inventory ok slot 2 .*gold_tank 1
+# A charged key refuses to strand or discard the carried 1,000 mB.
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 \[bot\] expect inventory ok cursor air 0
+bot inventory-click 1 left
+bot inventory-click 39 left
+cmd item replace entity LinkCrafter hotbar.8 with sophisticatedcore:ender_linker[minecraft:custom_data={TankKey:196}]
+bot expect inventory-within 10 slot 45 sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok slot 45 .*ender_linker 1
+bot inventory-click 45 left
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 \[bot\] expect inventory ok cursor .*ender_linker 1
+bot inventory-click 45 left
+bot inventory-click 2 left
+bot inventory-click 40 left
+bot inventory-close
+await 12 \[bot\] did: inventory-close
+await-cmd 12 CARRIED_TANK_LAVA_ARCHIVED && execute if data entity LinkCrafter Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{TankKey:196}}}].components."minecraft:custom_data"."moddedmc:data" if data entity LinkCrafter Inventory[{Slot:3b,id:"sophisticatedstorage:gold_tank"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member unless data entity LinkCrafter Inventory[{Slot:3b,id:"sophisticatedstorage:gold_tank"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount run say CARRIED_TANK_LAVA_ARCHIVED
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart LinkCrafter
+await 30 \[bot\] joined as LinkCrafter
+cmd tp LinkCrafter 2319.5 100 2317.5 0 24
+bot hotbar 4
+bot use 2321 100 2319 north
+await-cmd 12 CARRIED_TANK_COLD_WATER && execute if data entity LinkCrafter Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say CARRIED_TANK_COLD_WATER
+bot hotbar 5
+bot use 2318 100 2319 north
+await-cmd 12 CARRIED_TANK_NO_SECOND_WATER && execute if data entity LinkCrafter Inventory[{Slot:5b,id:"minecraft:bucket",count:1}] if data entity LinkCrafter Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say CARRIED_TANK_NO_SECOND_WATER
+bot hotbar 3
+bot place 2321 99 2317 up
+await-cmd 12 CARRIED_TANK_COLD_GOLD && execute if block 2321 100 2317 sophisticatedstorage:gold_tank if data block 2321 100 2317 tankFluid.Member unless data block 2321 100 2317 tankFluid.amount run say CARRIED_TANK_COLD_GOLD
+bot hotbar 5
+bot use 2321 100 2317 west
+await-cmd 12 CARRIED_TANK_COLD_LAVA && execute if data entity LinkCrafter Inventory[{Slot:5b,id:"minecraft:lava_bucket",count:1}] if data entity LinkCrafter Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] run say CARRIED_TANK_COLD_LAVA
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

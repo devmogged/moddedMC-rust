@@ -1,0 +1,16 @@
+{
+  "namespace": "refinedstorage",
+  "owner": "com/refinedmods/refinedstorage/common/AbstractModInitializer",
+  "groups": [
+    "INTERFACE",
+    "STORAGE_MONITOR"
+  ],
+  "registration": "fabric_callback",
+  "fabric": {
+    "load": "registerContent",
+    "blocks": "registerBlocks",
+    "entities": "registerBlockEntities",
+    "capabilities": "registerCapabilities",
+    "item_ports": ["INTERFACE"]
+  }
+}

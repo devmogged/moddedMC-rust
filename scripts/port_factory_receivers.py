@@ -98,39 +98,47 @@ def writes_this(code, declaring, descriptor):
 class ClassIndex:
     """Hash-checked exact class members; never load a release class in the JVM."""
 
-    def __init__(self, archive, hashes, readers):
+    def __init__(self, archive, hashes, readers, *, max_classes=MAX_CLASSES):
         self.archive = archive
         self.hashes = hashes
         self.versioned = versioned_owners(archive, hashes)
         self.loaded = set()
+        self.max_classes = max_classes
         self.readers = readers
         self.tables = {mode: {} for mode in readers}
 
+    def read_class(self, owner):
+        if not OWNER.fullmatch(owner) or owner in self.versioned:
+            return
+        entry = owner + ".class"
+        digest = self.hashes.get(("class", entry))
+        if not digest:
+            return
+        member = self.archive.getinfo(entry)
+        if member.file_size > MAX_RECEIVER_CLASS:
+            return
+        body = self.archive.read(member)
+        if hashlib.sha256(body).hexdigest() != digest:
+            raise ValueError("release changed during receiver analysis")
+        return body
+
     def add(self, names):
         todo = sorted(set(names) - self.loaded)
-        if len(todo) + len(self.loaded) > MAX_CLASSES:
+        if len(todo) + len(self.loaded) > self.max_classes:
             return
         selected = {}
         for owner in todo:
-            if not OWNER.fullmatch(owner) or owner in self.versioned:
+            if (body := self.read_class(owner)) is None:
                 continue
             entry = owner + ".class"
-            digest = self.hashes.get(("class", entry))
-            if not digest:
-                continue
-            member = self.archive.getinfo(entry)
-            if member.file_size > MAX_RECEIVER_CLASS:
-                continue
-            body = self.archive.read(member)
-            if hashlib.sha256(body).hexdigest() != digest:
-                raise ValueError("release changed during receiver analysis")
             reader = Registrations()
             reader.markers = (b"",)
             reader("class", entry, body)
             selected[owner] = reader
         self.loaded.update(todo)
         for mode, marker in self.readers.items():
-            for owner, methods in zip(selected, method_groups(list(selected.values()), mode), strict=True):
+            options = mode if isinstance(mode, tuple) else (mode,)
+            for owner, methods in zip(selected, method_groups(list(selected.values()), *options), strict=True):
                 if not any(k[:2] == (owner, marker) for k in methods) or any(k[0] != owner for k in methods):
                     raise ValueError("class name differs from its release entry")
                 self.tables[mode].update(methods)

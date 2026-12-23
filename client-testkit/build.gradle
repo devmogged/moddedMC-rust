@@ -3,6 +3,16 @@ plugins {
 }
 
 repositories {
+    // Loom adds this repository before the normal Minecraft/Maven Central fallbacks.
+    // Keep Fabric's own modules and the installer mirrors used by the pinned loader;
+    // a Fabric Maven timeout must not block unrelated Minecraft library metadata.
+    named('Fabric') {
+        content {
+            includeGroupAndSubgroups('net.fabricmc')
+            includeGroup('org.ow2.asm')
+            includeModule('io.github.llamalad7', 'mixinextras-fabric')
+        }
+    }
     mavenCentral()
     maven {
         url = 'https://maven.blamejared.com'

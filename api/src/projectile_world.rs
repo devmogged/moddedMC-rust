@@ -2,7 +2,7 @@
 use crate::{
     InterfaceUnavailable, Pos, RegistrationError, Registry, abi,
     content::{self, World},
-    entities::Entity,
+    entities::{self, Entity},
     interaction::Stack,
     player_transactions::StackEdit,
     require_interface, s,
@@ -300,6 +300,145 @@ impl NamedProjectiles {
 pub struct ArrowStacks {
     pub ammunition: Vec<u8>,
     pub weapon: Option<Vec<u8>>,
+}
+
+/// Whether a native saved arrow has a distinct carrier, color or ammunition kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArrowAmmunition {
+    Plain,
+    Distinct,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum NativeArrowPickup {
+    Disallowed,
+    Allowed,
+    CreativeOnly,
+}
+
+pub struct NativeArrowShot<'a> {
+    pub position: [f64; 3],
+    pub velocity: [f64; 3],
+    pub ammunition: &'a [u8],
+    pub weapon: Option<&'a [u8]>,
+    /// Multiplier for the arrow's native base damage, before impact velocity.
+    pub damage_multiplier: f64,
+    pub pickup: NativeArrowPickup,
+}
+
+#[derive(Clone, Copy)]
+pub struct NativeArrows(&'static abi::ProjectileWorldV3);
+
+pub fn require_native_arrows() -> Result<NativeArrows, InterfaceUnavailable> {
+    content::require()?;
+    entities::require()?;
+    // SAFETY: v3 identifies the complete native-arrow table.
+    unsafe { require_interface(abi::PROJECTILE_WORLD, 3) }.map(NativeArrows)
+}
+
+impl NativeArrows {
+    pub fn ammunition_kind(self, ammunition: &[u8]) -> Option<ArrowAmmunition> {
+        // SAFETY: the saved stack remains borrowed for the call.
+        match unsafe { (self.0.arrow_ammo_kind)(abi::Str::new(ammunition)) } {
+            0 => Some(ArrowAmmunition::Plain),
+            1 => Some(ArrowAmmunition::Distinct),
+            _ => None,
+        }
+    }
+
+    /// Spawn an arrow with native flight, collisions, effects and pickup.
+    /// The caller still owns its ammunition and weapon payments.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        shooter: Entity<'_>,
+        shot: &NativeArrowShot<'_>,
+    ) -> Option<i32> {
+        let shot = abi::NativeArrowShot {
+            position: abi::Vec3(shot.position),
+            velocity: abi::Vec3(shot.velocity),
+            ammunition: abi::Str::new(shot.ammunition),
+            weapon: abi::Str::new(shot.weapon.unwrap_or_default()),
+            damage_multiplier: shot.damage_multiplier,
+            pickup: match shot.pickup {
+                NativeArrowPickup::Disallowed => 0,
+                NativeArrowPickup::Allowed => 1,
+                NativeArrowPickup::CreativeOnly => 2,
+            },
+        };
+        // SAFETY: all handles, descriptor and stack bytes are borrowed through return.
+        let id =
+            unsafe { (self.0.spawn_native_arrow)(world.raw(), shooter.raw(), &raw const shot) };
+        (id >= 0).then_some(id)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct NativeSplash(&'static abi::ProjectileWorldV4);
+
+pub struct NativeSplashShot<'a> {
+    pub position: [f64; 3],
+    pub direction: [f64; 3],
+    /// Complete saved stack for one `minecraft:splash_potion`.
+    pub stack: &'a [u8],
+    pub speed: f64,
+    pub uncertainty: f64,
+}
+
+pub fn require_native_splash() -> Result<NativeSplash, InterfaceUnavailable> {
+    content::require()?;
+    entities::require()?;
+    // SAFETY: version four identifies the complete native splash table.
+    unsafe { require_interface(abi::PROJECTILE_WORLD, 4) }.map(NativeSplash)
+}
+
+impl NativeSplash {
+    /// Start an ordinary owned splash projectile. The native carrier controls flight,
+    /// block/entity contact, dilution and persistence. The caller owns any stack debit.
+    pub fn throw_potion(
+        self,
+        world: World<'_>,
+        shooter: Entity<'_>,
+        shot: &NativeSplashShot<'_>,
+    ) -> Option<i32> {
+        let shot = abi::NativeSplashShot {
+            position: abi::Vec3(shot.position),
+            direction: abi::Vec3(shot.direction),
+            stack: abi::Str::new(shot.stack),
+            speed: shot.speed,
+            uncertainty: shot.uncertainty,
+        };
+        // SAFETY: all handles, descriptor and stack bytes are borrowed through return.
+        let id = unsafe { (self.0.throw_splash)(world.raw(), shooter.raw(), &raw const shot) };
+        (id >= 0).then_some(id)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct ProjectileCells(&'static abi::ProjectileWorldV5);
+
+pub fn require_cells() -> Result<ProjectileCells, InterfaceUnavailable> {
+    content::require()?;
+    entities::require()?;
+    // SAFETY: version five is the complete additive contact table.
+    unsafe { require_interface(abi::PROJECTILE_WORLD, 5) }.map(ProjectileCells)
+}
+
+impl ProjectileCells {
+    /// An observation, not a block edit. Native owner, spawn protection, border
+    /// and mob-grief rules decide whether this actual projectile may interact.
+    /// None means a stale/wrong-world projectile or an unloaded destination.
+    pub fn contact(
+        self,
+        world: World<'_>,
+        projectile: Entity<'_>,
+        position: Pos,
+    ) -> Option<abi::ProjectileCellContact> {
+        let mut state = abi::ProjectileCellContact::default();
+        // SAFETY: all handles and the output are borrowed for this synchronous call.
+        unsafe { (self.0.cell_contact)(world.raw(), projectile.raw(), position, &raw mut state) }
+            .then_some(state)
+    }
 }
 
 pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {
@@ -687,6 +826,56 @@ pub struct VanillaSpawn<'a> {
     pub data: Option<(&'a str, &'a [u8])>,
 }
 
+impl VanillaSpawn<'_> {
+    fn raw(&self) -> abi::VanillaProjectileSpawn {
+        let (key, data) = self.data.unwrap_or(("", &[]));
+        abi::VanillaProjectileSpawn {
+            kind: s(self.kind),
+            position: abi::Vec3(self.position),
+            velocity: abi::Vec3(self.velocity),
+            data_key: s(key),
+            data: abi::Str::new(data),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct JournaledItemLaunch(&'static abi::JournaledProjectileLaunchV3);
+
+pub fn require_journaled_item_launch() -> Result<JournaledItemLaunch, InterfaceUnavailable> {
+    // SAFETY: this is the published v3 table, including the selected-hand appearance.
+    unsafe { require_interface(abi::JOURNALED_PROJECTILE_LAUNCH, 3) }.map(JournaledItemLaunch)
+}
+
+impl JournaledItemLaunch {
+    /// Pay from the selected hand as before and render its exact one-count item in
+    /// flight. Only the Snowball carrier supports this; the visual is never an item drop.
+    pub fn consume_hand(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        stack: &mut Stack<'_>,
+        count: u8,
+        shot: &VanillaSpawn<'_>,
+    ) -> bool {
+        let Some(expected) = stack.read() else {
+            return false;
+        };
+        let shot = shot.raw();
+        // SAFETY: the staged hand and descriptor borrows last through settlement.
+        unsafe {
+            (self.0.consume_hand_with_display)(
+                world.raw(),
+                player.raw(),
+                stack.raw(),
+                abi::Str::new(&expected),
+                count,
+                &raw const shot,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct JournaledVanillaLaunch(&'static abi::JournaledProjectileLaunchV2);
 
@@ -709,14 +898,7 @@ impl JournaledVanillaLaunch {
         let Some(expected) = stack.read() else {
             return false;
         };
-        let (key, data) = shot.data.unwrap_or(("", &[]));
-        let shot = abi::VanillaProjectileSpawn {
-            kind: s(shot.kind),
-            position: abi::Vec3(shot.position),
-            velocity: abi::Vec3(shot.velocity),
-            data_key: s(key),
-            data: abi::Str::new(data),
-        };
+        let shot = shot.raw();
         // SAFETY: all handles and descriptors remain borrowed throughout settlement.
         unsafe {
             (self.0.consume_hand)(
@@ -726,6 +908,176 @@ impl JournaledVanillaLaunch {
                 abi::Str::new(&expected),
                 count,
                 &raw const shot,
+            )
+        }
+    }
+}
+
+/// One exact native rocket from a real stationary or mounted item payment.
+#[derive(Clone, Copy)]
+pub struct MachineFireworks(&'static abi::MachineFireworksV1);
+
+pub fn require_machine_fireworks() -> Result<MachineFireworks, InterfaceUnavailable> {
+    // SAFETY: this is the complete v1 table of the paid machine capability.
+    unsafe { crate::require_interface(abi::MACHINE_FIREWORKS, 1) }.map(MachineFireworks)
+}
+
+impl MachineFireworks {
+    /// Pay one exact rocket from bounded same-world owner cells, borrowing the
+    /// unchanged machine itself as a guard. The outlet chooses the spawn cell,
+    /// not the flight direction. The caller owns resource accounting.
+    pub fn place(
+        self,
+        world: World<'_>,
+        site: (crate::Pos, u32, u8),
+        payment: &[crate::multi_entity_cas::Participant<'_>],
+        rocket: &[u8],
+    ) -> bool {
+        let (position, state, face) = site;
+        if face >= 6 || rocket.is_empty() {
+            return false;
+        }
+        let Some(cells) = crate::multi_entity_cas::encode_participants(payment) else {
+            return false;
+        };
+        let site = abi::StationaryRocketSite {
+            position,
+            state,
+            face,
+        };
+        // SAFETY: the actual outlet, cell snapshots and stack are borrowed synchronously.
+        unsafe {
+            (self.0.place)(
+                world.raw(),
+                &raw const site,
+                cells.as_ptr(),
+                cells.len(),
+                abi::Str::new(rocket),
+            )
+        }
+    }
+
+    /// Pay the real mounted archive while staging the native angled shot.
+    /// Supply the actual activation cell, the transformed unit face and one
+    /// exact rocket; retain caller-owned placement/admission and post-payment cues.
+    pub fn mounted(
+        self,
+        world: World<'_>,
+        activation: crate::Pos,
+        face: [f64; 3],
+        rocket: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if rocket.is_empty() || archive.expected.is_none() {
+            return false;
+        }
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the owner archive descriptor and native stack are borrowed synchronously.
+        unsafe {
+            (self.0.mounted)(
+                world.raw(),
+                activation,
+                abi::Vec3(face),
+                &raw const archive,
+                abi::Str::new(rocket),
+            )
+        }
+    }
+}
+
+/// One exact ownerless vanilla output whose payment is a mounted inventory archive.
+#[derive(Clone, Copy)]
+pub struct MountedNativeDispensing(&'static abi::MountedNativeDispensingV1);
+
+pub fn require_mounted_native_dispensing() -> Result<MountedNativeDispensing, InterfaceUnavailable>
+{
+    // SAFETY: the named version identifies the complete mounted output table.
+    unsafe { crate::require_interface(abi::MOUNTED_NATIVE_DISPENSING, 1) }
+        .map(MountedNativeDispensing)
+}
+
+pub struct MountedDispenseSite {
+    pub activation: crate::Pos,
+    pub normal: [f64; 3],
+    pub carrier_motion: [f64; 3],
+}
+
+impl MountedDispenseSite {
+    fn raw(self) -> abi::MountedDispenseSite {
+        abi::MountedDispenseSite {
+            activation: self.activation,
+            normal: abi::Vec3(self.normal),
+            carrier_motion: abi::Vec3(self.carrier_motion),
+        }
+    }
+}
+
+impl MountedNativeDispensing {
+    /// Stage exactly one Splash Potion, Lingering Potion, fire charge, or primed
+    /// TNT after the real mounted owner inventory can pay. The caller owns
+    /// container admission; the Host emits the native cue only on payment.
+    pub fn dispense(
+        self,
+        world: World<'_>,
+        site: MountedDispenseSite,
+        unit: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if unit.is_empty() || archive.expected.is_none() {
+            return false;
+        }
+        let site = site.raw();
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the actual outlet, stack and exact archive bytes are borrowed synchronously.
+        unsafe {
+            (self.0.dispense)(
+                world.raw(),
+                &raw const site,
+                &raw const archive,
+                abi::Str::new(unit),
+            )
+        }
+    }
+}
+
+/// Exact registered egg dispatch on the same paid, owner-bound mounted outlet.
+#[derive(Clone, Copy)]
+pub struct MountedSpawnEggs(&'static abi::MountedNativeDispensingV2);
+
+pub fn require_mounted_spawn_eggs() -> Result<MountedSpawnEggs, InterfaceUnavailable> {
+    // SAFETY: the named version identifies the complete v2 mounted output table.
+    unsafe { require_interface(abi::MOUNTED_NATIVE_DISPENSING, 2) }.map(MountedSpawnEggs)
+}
+
+impl MountedSpawnEggs {
+    /// A mere `_spawn_egg` suffix or data component cannot register a creature.
+    pub fn recognizes(self, item: &str) -> bool {
+        // SAFETY: the identifier is borrowed for the call.
+        unsafe { (self.0.is_spawn_egg)(s(item)) }
+    }
+
+    /// Spawn one real creature from a fully described, funded archive change.
+    /// An accepting receiver transfers the egg itself, so callers must check
+    /// its actual outlet container before requesting an open-outlet spawn.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        site: MountedDispenseSite,
+        unit: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if unit.is_empty() || archive.expected.is_none() {
+            return false;
+        }
+        let site = site.raw();
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the actual outlet, stack and exact archive bytes are borrowed synchronously.
+        unsafe {
+            (self.0.spawn_egg)(
+                world.raw(),
+                &raw const site,
+                &raw const archive,
+                abi::Str::new(unit),
             )
         }
     }

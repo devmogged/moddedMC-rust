@@ -67,14 +67,21 @@ mod poison_potato;
 mod potted_plants;
 mod rainbow_lamps;
 mod redstone_randomizer;
+mod release_admission;
+mod release_entity_traits;
 mod release_goals;
+mod release_ground_routes;
 mod release_item_catalog;
 mod release_saved_fields;
+mod release_scaffold_settings;
 mod release_settings;
+mod release_support;
+mod release_tool_properties;
 mod release_trades;
 mod renewable_spore_blossoms;
 mod rope;
 mod safer_creatures;
+mod scaffold_replacement;
 mod seed_pouch;
 mod simple_harvest;
 mod slabs_to_blocks;
@@ -518,7 +525,11 @@ impl Mod for Quark {
         seed_pouch::require(content)?;
         animal_interactions::require(content)?;
         parrot_eggs::require(content)?;
-        if poison_potato::enabled() || slime_bucket::enabled() || animal_interactions::enabled() {
+        if poison_potato::enabled()
+            || slime_bucket::enabled()
+            || animal_interactions::enabled()
+            || parrot_eggs::active()
+        {
             use moddedmc_api::interaction::{self, InteractionExtension};
             interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
         }
@@ -547,6 +558,7 @@ impl Mod for Quark {
         endermosh::require()?;
         ambient_discs::require()?;
         bottled_cloud::require(content, physics)?;
+        scaffold_replacement::require()?;
         abacus::require()?;
         auto_walk::require()?;
         double_doors::require(content)?;
@@ -688,7 +700,11 @@ impl Mod for Quark {
         ancient_tomes::register(registry)?;
         slime_bucket::register(registry)?;
         seed_pouch::register(registry)?;
-        if poison_potato::enabled() || slime_bucket::enabled() || animal_interactions::enabled() {
+        if poison_potato::enabled()
+            || slime_bucket::enabled()
+            || animal_interactions::enabled()
+            || parrot_eggs::active()
+        {
             use moddedmc_api::interaction::{self, UseResult};
             interaction::require()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -696,6 +712,7 @@ impl Mod for Quark {
                     for handler in [
                         slime_bucket::capture,
                         poison_potato::feed,
+                        parrot_eggs::feed,
                         animal_interactions::interact,
                     ] {
                         match handler(args) {
@@ -843,6 +860,11 @@ impl Mod for Quark {
         redstone_randomizer::register_redstone(registry)?;
         world_vegetation::register(content, physics, registry)?;
         mob_catalogue::register(registry)?;
+        moddedmc_api::services::released_entity_traits::publish(
+            registry,
+            "quark",
+            release_entity_traits::contains,
+        )?;
         moddedmc_api::entities::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_entity_inside(registry, |world, pos, state, actor| {
@@ -960,7 +982,8 @@ impl Mod for Quark {
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_pre_use_ray(registry, |ray| {
                 furniture::stools::click(ray);
-                ladders::click(ray)
+                scaffold_replacement::click(ray)
+                    || ladders::click(ray)
                     || petals::click(ray)
                     || double_doors::click(ray)
                     || simple_harvest::click(ray)

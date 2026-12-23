@@ -600,6 +600,186 @@ def module(chosen):
     return ("\n".join(lines) + "\n").encode()
 
 
+PARTS_MODULE = "src/release_display_parts.rs"
+_PARTIAL_CLASS = "dev/engine_room/flywheel/lib/model/baked/PartialModel"
+_LOCATION_CLASS = "net/minecraft/resources/ResourceLocation"
+_TEXT = "Ljava/lang/String;"
+_LOCATION = f"L{_LOCATION_CLASS};"
+_PARTIAL = f"L{_PARTIAL_CLASS};"
+_LOCATION_PAIR = f"({_TEXT}{_TEXT})"
+_ID_FACTORY = ("INVOKESTATIC", _LOCATION_CLASS, "fromNamespaceAndPath", _LOCATION_PAIR + _LOCATION)
+_PARTIAL_OF = ("INVOKESTATIC", _PARTIAL_CLASS, "of", f"({_LOCATION}){_PARTIAL}")
+
+
+def literal_namespace(methods, helper):
+    """Take only an unchanged string literal passed to a Minecraft resource ID."""
+    if helper[2] != f"({_TEXT}){_LOCATION}":
+        return None
+    body = methods.get(helper, ())
+    if len(body) == 5 and body[2:] == [("LOAD", "0"), _ID_FACTORY, ("ARETURN",)]:
+        literal = body[1]
+    elif (len(body) == 7 and body[1:3] == [("NEW", _LOCATION_CLASS), ("DUP",)]
+          and body[4:] == [("LOAD", "0"), ("INVOKESPECIAL", _LOCATION_CLASS, "<init>", _LOCATION_PAIR + "V"),
+                          ("ARETURN",)]):
+        literal = body[3]
+    else:
+        return None
+    return literal[1] if body[0] == ("STATIC",) and literal[0] == "STRING" else None
+
+
+def literal_partial(methods, owner, field):
+    """Follow one pure name helper into an exact shipped PartialModel allocation."""
+    init = methods.get((owner, "<clinit>", "()V"), ())
+    fields = methods.get((owner, "<fields>", "-"), ())
+    put = ("PUTSTATIC", owner, field, _PARTIAL)
+    error = ValueError(f"{owner}.{field}: unverified partial model")
+    if (("STATIC", field, _PARTIAL) not in fields or init.count(put) != 1
+            or not init or init[0] != ("STATIC",) or init[-1] != ("RETURN",)):
+        raise error
+    at = init.index(put)
+    # This assignment precedes conditional work; later loops must not reenter it.
+    # Decoder switch targets are incomplete, so unmatched switch forms are refused.
+    branch = ("IF", "GOTO", "JSR", "TABLESWITCH", "LOOKUPSWITCH")
+    if (at < 3 or any(op[0].startswith(branch) or op[0].endswith("RETURN") or op[0] in ("RET", "ATHROW")
+                      for op in init[1:at])
+            or any(op[0] == "RET" or (op[0].startswith(branch) and (len(op) != 2 or not op[1].isdigit() or int(op[1]) < at))
+                   for op in init[at + 1:])):
+        raise error
+    literal, call = init[at - 2:at]
+    if literal[0] != "STRING" or call[0] != "INVOKESTATIC" or call[3] != f"({_TEXT}){_PARTIAL}":
+        raise error
+    fn = methods.get(call[1:], ())
+    if len(fn) not in (6, 7) or fn[0] != ("STATIC",) or fn[-2:] != [_PARTIAL_OF, ("ARETURN",)]:
+        raise error
+    if fn[-3] == _ID_FACTORY and len(fn) == 7 and fn[1][0] == "STRING":
+        namespace, path_ops = fn[1][1], fn[2:4]
+    elif len(fn) == 6 and fn[-3][0] == "INVOKESTATIC":
+        namespace, path_ops = literal_namespace(methods, fn[-3][1:]), fn[1:3]
+    else:
+        raise error
+    if (not namespace or path_ops[0] != ("LOAD", "0") or path_ops[1][0] != "CONCAT"
+            or path_ops[1][1].count("$") != 1):
+        raise error
+    model = namespace + ":" + path_ops[1][1].replace("$", literal[1])
+    if not valid_id(model):
+        raise error
+    return model
+
+
+def select_partials(jar, policy, *, expected=None):
+    from port_factory_receivers import ClassIndex
+    if (not isinstance(policy, dict) or policy.keys() != {"namespace", "owner", "groups"}
+            or not isinstance(policy["namespace"], str) or not valid_id(policy["namespace"] + ":x")
+            or not isinstance(policy["owner"], str) or not re.fullmatch(r"[\w$/]+", policy["owner"], re.ASCII)
+            or not isinstance(policy["groups"], dict) or not 1 <= len(policy["groups"]) <= 32):
+        raise ValueError("expected reviewed display partial groups")
+    release = Release(jar, normalize=False)
+    if expected is not None and release.sha256 != expected:
+        raise ValueError("release changed during display partial selection")
+    ns, owner, groups = (policy[k] for k in ("namespace", "owner", "groups"))
+    chosen = {}
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+        index.add([owner])
+        methods = index.tables["--tables"]
+        init = methods.get((owner, "<clinit>", "()V"), ())
+        for name, spec in sorted(groups.items()):
+            if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,79}", name)
+                    or name in {"super", "self", "type", "mod", "use", "fn"}
+                    or not isinstance(spec, dict) or spec.keys() != {"mode", "fields"}
+                    or spec["mode"] not in ("renderer", "provider", "attachments") or not isinstance(spec["fields"], dict)
+                    or not 1 <= len(spec["fields"]) <= 32):
+                raise ValueError("expected a bounded display partial group")
+            if spec["mode"] == "provider" and spec["fields"].keys() != {"middle", "middle_powered", "top"}:
+                raise ValueError(f"{name}: generic portable provider requires its three actual moving parts")
+            if spec["mode"] != "attachments" and ("assets", f"assets/{ns}/blockstates/{name}.json") not in release.hashes:
+                raise ValueError(f"{ns}:{name}: no blockstate in the pinned release")
+            parts = {}
+            for key, field in sorted(spec["fields"].items()):
+                if (not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key)
+                        or key == "block" or not isinstance(field, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]+", field)):
+                    raise ValueError(f"{name}: invalid display partial field")
+                stores = [i for i, op in enumerate(init) if op == ("PUTSTATIC", owner, field, _PARTIAL)]
+                if len(stores) == 1 and stores[0] > 1:
+                    source = init[stores[0] - 1]
+                    if source[0] == "INVOKESTATIC":
+                        index.add([source[1]])
+                        fn = methods.get(source[1:], ())
+                        if len(fn) == 6 and fn[-3][0] == "INVOKESTATIC":
+                            index.add([fn[-3][1]])
+                model = literal_partial(methods, owner, field)
+                if not model.startswith(ns + ":"):
+                    raise ValueError(f"{name}/{key}: partial model namespace changed")
+                path = f"assets/{ns}/models/{model.split(':', 1)[1]}.json"
+                digest = release.hashes.get(("assets", path))
+                if not digest or hashlib.sha256(archive.read(path)).hexdigest() != digest:
+                    raise ValueError(f"{path}: partial has no exact shipped model")
+                parts[key] = model
+            chosen[ns + ":" + name] = dict(mode=spec["mode"], parts=parts)
+    return chosen
+
+
+def partial_models_module(chosen):
+    lines = ["// Generated by scripts/port_state_models.py from released Flywheel model declarations."]
+    for block, binding in sorted(chosen.items()):
+        ns, group = block.split(":", 1)
+        lines += ["", f"pub(crate) mod {group} {{"]
+        if binding["mode"] != "attachments":
+            lines.append(f'    pub(crate) const BLOCK: &str = "{block}";')
+        if binding["mode"] != "provider":
+            for role in sorted(binding["parts"]):
+                prefix = "" if binding["mode"] == "attachments" else group + "/"
+                alias = f"{ns}:moddedmc/parts/{prefix}{role}"
+                append = f'    pub(crate) const {role.upper()}: &str = "{alias}";'
+                if len(append) > 100:
+                    lines += [f"    pub(crate) const {role.upper()}: &str =", f'        "{alias}";']
+                else:
+                    lines.append(append)
+        lines.append("}")
+    return ("\n".join(lines) + "\n").encode()
+
+
+def partial_aliases(chosen):
+    selected = {}
+    for qualified, binding in sorted(chosen.items()):
+        group = qualified.split(":", 1)[1]
+        for part, model in binding["parts"].items():
+            key = part if binding["mode"] == "attachments" else f"{group}/{part}"
+            if key in selected:
+                raise ValueError(f"{key}: one owner per display alias")
+            selected[key] = model
+    return selected
+
+
+def partial_projection(raw, keys):
+    # A module owns only its selected aliases, not the addition of another renderer.
+    descriptor = decode(raw, "display_parts.json")[0]
+    if not isinstance(descriptor, dict):
+        raise ValueError("expected display-part JSON object")
+    return json.dumps({key: descriptor.get(key) for key in sorted(keys)}, ensure_ascii=False).encode()
+
+
+def partial_descriptor(raw, chosen):
+    # Rewrite only selected aliases, not hand-authored other models or OBJ parts.
+    previous = decode(raw, "display_parts.json")[0]
+    if not isinstance(previous, dict):
+        raise ValueError("expected display-part JSON object")
+    current = dict(previous)
+    for key, model in partial_aliases(chosen).items():
+        if key in previous and not isinstance(previous[key], str):
+            raise ValueError(f"{key}: cannot overwrite a custom display descriptor")
+        current[key] = model
+    return (json.dumps(current, indent=2, ensure_ascii=False) + "\n").encode() if current != previous else raw
+
+
+def partial_products(jar, policy, port, *, expected=None):
+    chosen = select_partials(jar, policy, expected=expected)
+    descriptor = f"resources/assets/{policy['namespace']}/moddedmc/display_parts.json"
+    p = safe_path(Path(port) / descriptor)
+    raw = p.read_bytes().replace(b"\r\n", b"\n") if p.exists() else b"{}\n"
+    return chosen, {descriptor: partial_descriptor(raw, chosen)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
@@ -609,11 +789,25 @@ def main():
     parser.add_argument("--item-range", nargs=3, metavar=("KEY", "CAPACITY_INDEX", "EMPTY"),
                         help="suggest item rules for a reviewed saved-amount property")
     parser.add_argument("--range-class", action="append", help="reviewed Java binary name, repeat for helpers")
+    parser.add_argument("--parts", action="store_true", help="generate reviewed literal display parts instead of blockstates")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--write", action="store_true", help="create a reviewed module without overwriting edits")
     mode.add_argument("--check", action="store_true")
     args = parser.parse_args()
     try:
+        if args.parts:
+            if not args.port or args.item_range or args.range_class:
+                parser.error("--parts requires --port without item-range selects")
+            rules = safe_path(args.port / "parts-rules.json")
+            chosen, assets = partial_products(args.jar, decode(rules.read_bytes(), rules)[0], args.port)
+            files = {args.port / PARTS_MODULE: partial_models_module(chosen)}
+            files.update((args.port / name, data) for name, data in assets.items())
+            changes = changed_files(files, {}, args.write)
+            if args.write:
+                write_files(changes)
+            print(json.dumps(dict(groups=len(chosen), partials=sum(len(v["parts"]) for v in chosen.values()),
+                                  changed=bool(changes)), sort_keys=True))
+            return int(args.check and bool(changes))
         spec = None
         if args.item_range or args.range_class:
             if not (args.select and args.item_range and args.range_class):

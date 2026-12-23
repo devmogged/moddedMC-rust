@@ -1,0 +1,110 @@
+# Real potion admission, full loaded sleep (sprinted), and post-sleep Licoroot scratch.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 30 ^Test passed && execute if loaded 1032 101 1032 if loaded 1040 101 1036
+cmd fill 1026 100 1026 1048 107 1038 minecraft:stone hollow
+cmd setblock 1031 101 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 101 1032 container.0 with alexscaves:spawn_egg_gummy_bear
+cmd setblock 1031 102 1032 minecraft:redstone_block
+await-cmd 12 ^Test passed && execute positioned 1032.5 101 1032.5 if entity @e[type=minecraft:polar_bear,distance=..2,nbt={data:{moddedmc:{mob:"alexscaves:gummy_bear"}}}]
+# Remove both spawning blocks: the adult's 1.45-wide body reaches into x=1031.
+cmd setblock 1031 102 1032 minecraft:air
+cmd setblock 1031 101 1032 minecraft:air
+cmd execute positioned 1032.5 101 1032.5 run data merge entity @e[type=minecraft:polar_bear,distance=..2,limit=1] {NoAI:1b,PersistenceRequired:1b,Health:36f,Pos:[1032.5d,101d,1032.5d],Motion:[0d,0d,0d],Tags:["digesting_bear"]}
+botstart baker
+await 28 \[bot\] joined as baker
+bot physics manual
+cmd gamemode survival baker
+cmd tp baker 1032.5 101 1034.8
+# Interact only once the real bot has received the typed actor in the new chunk.
+await-all 20 \[bot\] teleported to .*1032\.5.*1034\.8 && \[bot\] entity dimensions polar_bear
+cmd item replace entity baker hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:healing"}]
+bot hotbar 0
+bot use-entity minecraft:polar_bear 1032.5 101 1032.5 main
+await-cmd 8 Found 1 matching item && clear baker minecraft:potion 0
+await-cmd 8 No items were found && clear baker minecraft:glass_bottle 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=baker,advancements={alexscaves:alexscaves/feed_gummy_bear=false,alexscaves:alexscaves/jelly_bean=false}]
+cmd tick freeze
+cmd item replace entity baker hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+bot use-entity minecraft:polar_bear 1032.5 101 1032.5 main
+await-cmd 10 Found 1 matching item && clear baker minecraft:glass_bottle 0
+await-cmd 8 No items were found && clear baker minecraft:potion 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=baker,advancements={alexscaves:alexscaves/feed_gummy_bear=true,alexscaves:alexscaves/jelly_bean=false}]
+await-cmd 8 following entity data: 1b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[0]
+# Exactly the two release sleep budgets (48,000/72,000) at admission, before active time advances.
+await-cmd 8 following entity data: (?:-128|64)b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[1]
+await-cmd 8 following entity data: (?:-69|25)b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2]
+# A duplicate offer while digesting must leave the second real potion in hand.
+cmd item replace entity baker hotbar.1 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
+bot hotbar 1
+bot use-entity minecraft:polar_bear 1032.5 101 1032.5 main
+await-cmd 8 Found 1 matching item && clear baker minecraft:potion 0
+await-cmd 8 Found 1 matching item && clear baker minecraft:glass_bottle 0
+cmd clear baker minecraft:potion
+cmd clear baker minecraft:glass_bottle
+# Keep the full admitted clock. Check the real first 18 ticks, then sprint in
+# the already loaded arena with the actual player still connected.
+cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:0b}
+cmd tick step 18
+wait 1.2
+await-cmd 8 following entity data: (?:110|46)b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[1]
+await-cmd 8 following entity data: 36(?:\.0)?f$ && data get entity @e[tag=digesting_bear,limit=1] Health
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+# Restart an actually paid, still sleeping bear before any Licoroot reward.
+cmd save-all flush
+await 60 Saved the game
+bot quit
+stop
+start
+cmd tick freeze
+botstart baker
+await 28 \[bot\] joined as baker
+bot physics manual
+cmd tp baker 1032.5 101 1034.8
+await 15 \[bot\] teleported to .*1032\.5.*1034\.8
+await-cmd 35 ^Test passed$ && execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear,nbt={Health:36f}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+await-cmd 8 following entity data: (?:-69|25)b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2]
+cmd tick sprint 72000t
+# Prove completion from the authoritative four-byte sleep header, not the
+# sprint summary chat (which can be emitted only to connected players).
+await-cmd 180 following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b, && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state
+cmd tick sprint stop
+await-cmd 8 following entity data: 36(?:\.0)?f$ && data get entity @e[tag=digesting_bear,limit=1] Health
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+cmd tick unfreeze
+wait 2
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+cmd fill 1039 101 1032 1039 104 1032 alexscaves:licoroot[axis=y]
+await-cmd 25 ^Test passed && execute positioned 1039.5 101 1032.5 if entity @e[tag=digesting_bear,distance=..3] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean",components:{"minecraft:potion_contents":{potion:"minecraft:swiftness"}}}}]
+wait 4
+cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state
+# Gather only already emitted, mature drops onto the test pad so random drop
+# velocities don't make manual-bot pickup conflate with the actual payout count.
+cmd tp @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] 1038.5 101 1032.5
+cmd tp baker 1038.5 101 1032.5
+await 15 \[bot\] teleported to .*1038\.5.*1032\.5
+await-cmd 12 Found (?:3|4) matching item && clear baker alexscaves:jelly_bean 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=baker,advancements={alexscaves:alexscaves/feed_gummy_bear=true,alexscaves:alexscaves/jelly_bean=true}]
+await-cmd 8 following entity data: 20$ && data get entity baker foodLevel
+bot hotbar 0
+bot use-item main
+wait 2
+await-cmd 8 minecraft:speed && data get entity baker active_effects
+await-cmd 8 Found (?:2|3) matching item && clear baker alexscaves:jelly_bean 0
+# A normal stop flushes the sprint-generated chunks and saved entities.
+# The restarted player must retain the actual remainder without another scratch.
+bot quit
+stop
+start
+botstart baker
+await 28 \[bot\] joined as baker
+await-cmd 35 ^Test passed$ && execute if loaded 1039 101 1032
+wait 4
+await-cmd 8 ^Test passed$ && execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
+await-cmd 8 Found (?:2|3) matching item && clear baker alexscaves:jelly_bean 0
+reject (?i)panicked|failed to register|dependencies missing
+bot quit
+stop

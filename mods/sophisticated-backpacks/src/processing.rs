@@ -164,6 +164,12 @@ pub(super) fn grid_stack(raw: &[u8]) -> bool {
     if id.starts_with("minecraft:") {
         return workstation_vanilla_stack(raw);
     }
+    if crate::release_crafting_materials::contains(id)
+        && simple_material_annotations(&fields)
+        && station_recipe_stack(raw)
+    {
+        return true;
+    }
     id.contains(':')
         && tier(id).is_none()
         && !id.ends_with("shulker_box")
@@ -188,6 +194,30 @@ pub(super) fn grid_stack(raw: &[u8]) -> bool {
         })
 }
 
+fn simple_material_annotations(fields: &HashMap<String, Value>) -> bool {
+    let Some(Value::Compound(components)) = fields.get("components") else {
+        return false;
+    };
+    let Some(Value::Compound(data)) = components.get("minecraft:custom_data") else {
+        return false;
+    };
+    // Only inert player labels on a released ordinary ingredient. Never
+    // accept portable contents or namespace-owned fields as paid stock.
+    data.iter().all(|(key, value)| {
+        !key.contains(':')
+            && matches!(
+                value,
+                Value::String(_)
+                    | Value::Byte(_)
+                    | Value::Short(_)
+                    | Value::Int(_)
+                    | Value::Long(_)
+                    | Value::Float(_)
+                    | Value::Double(_)
+            )
+    })
+}
+
 #[cfg(test)]
 mod crafting_component_tests {
     use super::*;
@@ -202,6 +232,40 @@ mod crafting_component_tests {
             ),
         ]))
         .unwrap()
+    }
+
+    #[test]
+    fn marked_crafting_materials_require_released_plain_items_and_inert_values() {
+        let labelled = |id, key: &str, value| {
+            input(
+                id,
+                "minecraft:custom_data",
+                Value::Compound(HashMap::from([(key.into(), value)])),
+            )
+        };
+        for id in [
+            "alexscaves:pewen_sap",
+            "create:andesite_alloy",
+            "farmersdelight:straw",
+        ] {
+            assert!(grid_stack(&labelled(id, "Sample", Value::Int(71))));
+            assert!(!grid_stack(&labelled(id, "moddedmc:data", Value::Int(71))));
+            assert!(!grid_stack(&labelled(
+                id,
+                "Nested",
+                Value::Compound(HashMap::new())
+            )));
+        }
+        assert!(!grid_stack(&labelled(
+            "storagenetwork:master",
+            "Sample",
+            Value::Int(71)
+        )));
+        assert!(!grid_stack(&labelled(
+            "alexscaves:scrap_metal",
+            "Sample",
+            Value::Int(71)
+        )));
     }
 
     #[test]
@@ -475,8 +539,15 @@ impl CraftGrid {
 }
 
 #[derive(Clone, Copy)]
+enum RecipePayout {
+    Craft,
+    Workshop,
+    Anvil,
+}
+
+#[derive(Clone, Copy)]
 struct RecipeStorage {
-    anvil: bool,
+    payout: RecipePayout,
     base: u32,
     infinity: u8,
     admin: bool,
@@ -601,7 +672,7 @@ fn split_shift_result(
 impl From<u32> for RecipeStorage {
     fn from(base: u32) -> Self {
         Self {
-            anvil: false,
+            payout: RecipePayout::Craft,
             base,
             infinity: 0,
             admin: false,
@@ -612,10 +683,17 @@ impl From<u32> for RecipeStorage {
 impl RecipeStorage {
     fn for_bag(bag: &Bag, admin: bool) -> Self {
         Self {
-            anvil: false,
+            payout: RecipePayout::Craft,
             base: stack_effects::base_limit(&bag.upgrades),
             infinity: bag.infinity(),
             admin,
+        }
+    }
+
+    fn for_workshop(bag: &Bag, admin: bool) -> Self {
+        Self {
+            payout: RecipePayout::Workshop,
+            ..Self::for_bag(bag, admin)
         }
     }
 
@@ -626,12 +704,13 @@ impl RecipeStorage {
         matches: impl Fn(&[u8], &[u8]) -> bool,
         max: impl Fn(&[u8]) -> Option<u32>,
     ) -> Option<u32> {
-        if self.anvil {
-            anvil_input(0, raw).then_some(())?;
-            distribute(slots, raw, matches, max)
-        } else {
-            insert_matching_remaining(slots, raw, matches, max)
-        }
+        let acceptable = match self.payout {
+            RecipePayout::Craft => grid_stack(raw),
+            RecipePayout::Workshop => station_recipe_stack(raw),
+            RecipePayout::Anvil => anvil_input(0, raw),
+        };
+        acceptable.then_some(())?;
+        distribute(slots, raw, matches, max)
     }
 
     fn insert(
@@ -907,7 +986,7 @@ impl Stonecutter {
         state
             .input
             .as_deref()
-            .is_none_or(|raw| workstation_vanilla_stack(raw) && amount(raw).is_some())
+            .is_none_or(|raw| station_recipe_stack(raw) && amount(raw).is_some())
             .then_some(state)
     }
 
@@ -929,7 +1008,7 @@ impl Stonecutter {
         if !same_stack(before, &self.input)
             || input
                 .as_deref()
-                .is_some_and(|raw| !workstation_vanilla_stack(raw) || amount(raw).is_none())
+                .is_some_and(|raw| !station_recipe_stack(raw) || amount(raw).is_none())
         {
             return false;
         }
@@ -950,7 +1029,7 @@ impl Stonecutter {
             .and_then(|craft| craft.stonecutting_results(world, &input, 45))
             .unwrap_or_default()
             .into_iter()
-            .filter(|raw| workstation_vanilla_stack(raw) && amount(raw).is_some())
+            .filter(|raw| station_recipe_stack(raw) && amount(raw).is_some())
             .map(|result| Choice {
                 result,
                 id: None,
@@ -1029,7 +1108,7 @@ pub fn execute_stone(
             return Err("Stonecutting result changed. Reopen the backpack.");
         }
         let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
-        let storage = RecipeStorage::for_bag(bag, admin);
+        let storage = RecipeStorage::for_workshop(bag, admin);
         let (next, mut after) = state
             .take_inputs(&choices, &bag.items, |items, raw| {
                 sources.take(items, raw, storage, &stacks)
@@ -1089,7 +1168,7 @@ impl Smithing {
             .slots
             .iter()
             .flatten()
-            .all(|raw| workstation_vanilla_stack(raw) && amount(raw).is_some())
+            .all(|raw| station_recipe_stack(raw) && amount(raw).is_some())
             .then_some(state)
     }
 
@@ -1135,7 +1214,7 @@ impl Smithing {
             || slots
                 .iter()
                 .flatten()
-                .any(|raw| !workstation_vanilla_stack(raw) || amount(raw).is_none())
+                .any(|raw| !station_recipe_stack(raw) || amount(raw).is_none())
         {
             return false;
         }
@@ -1166,7 +1245,7 @@ impl Smithing {
         let base = with_amount(self.slots[1].as_deref()?, 1)?;
         let addition = with_amount(self.slots[2].as_deref()?, 1)?;
         let result = recipe(&template, &base, &addition)?;
-        (workstation_vanilla_stack(&result) && amount(&result).is_some()).then_some(Choice {
+        (station_recipe_stack(&result) && amount(&result).is_some()).then_some(Choice {
             result,
             id: None,
             serializer: "minecraft:smithing".into(),
@@ -1213,7 +1292,7 @@ pub fn execute_smith(
     let mut items = bag.items.clone();
     output
         .insert(
-            RecipeStorage::for_bag(bag, false),
+            RecipeStorage::for_workshop(bag, false),
             &mut items,
             &current.result,
             stacks,
@@ -2195,10 +2274,10 @@ impl Anvil {
             }
             _ => return None,
         };
-        (state.slots.iter().all(|stack| {
-            stack
-                .as_deref()
-                .is_none_or(|raw| processing_stack(raw, true, true) && amount(raw).is_some())
+        (state.slots.iter().enumerate().all(|(slot, stack)| {
+            stack.as_deref().is_none_or(|raw| {
+                processing_stack(raw, StackPolicy::anvil(slot)) && amount(raw).is_some()
+            })
         }) && state.name.as_deref().is_none_or(valid_anvil_name)
             && (state.slots[0].is_some() || state.name.is_none()))
         .then_some(state)
@@ -2415,14 +2494,14 @@ pub fn icon(id: &str, label: &str) -> Stack {
 /// finishers and container stacks until their complete transaction contracts
 /// are available. Native ordinary vanilla recipes are still datapack driven.
 pub(super) fn safe_stack(raw: &[u8]) -> bool {
-    processing_stack(raw, false, false)
+    processing_stack(raw, StackPolicy::Vanilla)
 }
 
 /// The released slots delegate to the native AnvilMenu. Inert custom data
 /// stays on the base and on any unspent material. Other processing keeps its
 /// stricter recipe policy.
 pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
-    if slot >= 2 || !processing_stack(raw, true, true) {
+    if slot >= 2 || !processing_stack(raw, StackPolicy::anvil(slot)) {
         return false;
     }
     let Some(id) = item_id(raw) else {
@@ -2447,21 +2526,23 @@ pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
     let Some(info) = host.stacks.info(&plain) else {
         return false;
     };
-    if info.block || tier(&id).is_some() || upgrade(&id) {
+    if tier(&id).is_some() || upgrade(&id) {
         return false;
     }
-    // Only ordinary stackable repair inputs or registered equipment can enter
-    // the modded addition slot, not a singleton archive carrier.
+    // Some released repair ingredients are registered ordinary blocks. The
+    // stack policy has already rejected carried inventories and private donor
+    // state; the native quote, not the item/block distinction, owns matching.
+    // Likewise, a genuine durable mod tool may have no vanilla tool, weapon
+    // or equippable component. Check the immutable prototype rather than
+    // guessing from its carrier or accepting damage added to a plain item.
     (slot == 1 && info.max_count > 1)
-        || (info.max_count == 1
+        || (!info.block
+            && info.max_count == 1
             && amount(raw) == Some(1)
             && host
                 .stacks
                 .component(&plain, "minecraft:max_damage")
-                .is_some()
-            && ["minecraft:equippable", "minecraft:tool", "minecraft:weapon"]
-                .iter()
-                .any(|key| host.stacks.component(&plain, key).is_some()))
+                .is_some())
 }
 
 // The native Anvil owns damage, enchantments, prior work and an explicit rename.
@@ -2497,7 +2578,14 @@ fn same_anvil_equipment(base: &[u8], result: &[u8], rename: bool) -> bool {
 /// Ordinary vanilla annotations may travel through it; private carrier data and
 /// inline inventories must never become ordinary crafting or recipe stock.
 pub(super) fn workstation_vanilla_stack(raw: &[u8]) -> bool {
-    processing_stack(raw, false, true)
+    processing_stack(raw, StackPolicy::AnnotatedVanilla)
+}
+
+/// The placed and carried native workshop menus accept registered recipe
+/// stacks without interpreting another mod's private state. Apply the same
+/// policy to accepted inputs, saved inputs, native choices and the paid output.
+pub(super) fn station_recipe_stack(raw: &[u8]) -> bool {
+    processing_stack(raw, StackPolicy::RegisteredWorkshop)
 }
 
 /// Native input and fuel providers may match the item regardless of a player
@@ -2508,19 +2596,68 @@ pub(super) fn cooking_cargo_stack(raw: &[u8]) -> bool {
 
 /// A vanilla dose can carry inert owner labels without becoming a container.
 pub(super) fn alchemy_stack(raw: &[u8]) -> bool {
-    processing_stack(raw, false, true)
+    processing_stack(raw, StackPolicy::AnnotatedVanilla)
 }
 
-fn processing_stack(raw: &[u8], registered_equipment: bool, annotations: bool) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StackPolicy {
+    Vanilla,
+    AnnotatedVanilla,
+    RegisteredWorkshop,
+    AnvilBase,
+    AnvilAddition,
+}
+
+impl StackPolicy {
+    fn anvil(slot: usize) -> Self {
+        if slot == 0 {
+            Self::AnvilBase
+        } else {
+            Self::AnvilAddition
+        }
+    }
+
+    fn is_anvil(self) -> bool {
+        matches!(self, Self::AnvilBase | Self::AnvilAddition)
+    }
+
+    fn keeps_annotation(self, namespace: &str, key: &str) -> bool {
+        if self == Self::Vanilla || key.starts_with("moddedmc:") || key.starts_with("pumpkin:") {
+            return false;
+        }
+        if self.is_anvil() && namespace == "minecraft" {
+            return true;
+        }
+        let Some((owner, _)) = key.split_once(':') else {
+            return true;
+        };
+        // Only the retained base may have data belonging to the equipped
+        // mod. The paid result must preserve it exactly; nothing may copy
+        // opaque data from a consumed donor or take an archive carrier.
+        self == Self::AnvilBase && owner == namespace
+    }
+}
+
+fn processing_stack(raw: &[u8], policy: StackPolicy) -> bool {
     let Some(fields) = stack_fields(raw) else {
         return false;
     };
     let Some(Value::String(id)) = fields.get("id") else {
         return false;
     };
-    if (!registered_equipment && !id.starts_with("minecraft:"))
-        || id.ends_with("shulker_box")
-        || id.ends_with("bundle")
+    let Some((namespace, path)) = id.split_once(':') else {
+        return false;
+    };
+    if (namespace != "minecraft"
+        && !policy.is_anvil()
+        && (policy != StackPolicy::RegisteredWorkshop
+            || tier(id).is_some()
+            || upgrade(id)
+            || !fields
+                .keys()
+                .all(|k| matches!(k.as_str(), "id" | "count" | "components"))))
+        || path.ends_with("shulker_box")
+        || path.ends_with("bundle")
     {
         return false;
     }
@@ -2538,7 +2675,7 @@ fn processing_stack(raw: &[u8], registered_equipment: bool, annotations: bool) -
                         | "minecraft:charged_projectiles"
                 )
                 && (key != "minecraft:custom_data"
-                    || matches!(value, Value::Compound(data) if data.is_empty() || annotations && data.keys().all(|k| !k.starts_with("moddedmc:") && !k.starts_with("pumpkin:") && (registered_equipment && id.starts_with("minecraft:") || !k.contains(':')))))
+                    || matches!(value, Value::Compound(data) if data.keys().all(|key| policy.keeps_annotation(namespace, key))))
         }),
         _ => false,
     }
@@ -3052,6 +3189,13 @@ fn grew(old: &Stack, new: &Stack) -> bool {
     })
 }
 
+pub(super) fn has_insert_compaction(bag: &Bag) -> bool {
+    bag.upgrades
+        .iter()
+        .flatten()
+        .any(|raw| filters::kind(raw).is_some_and(|(kind, _, _)| kind == filters::Kind::Compacting))
+}
+
 pub(super) fn schedule_insert_compaction(bag: &mut Bag, before: &[Stack]) {
     if compacting_filters(bag, false).is_empty() {
         return;
@@ -3479,7 +3623,7 @@ pub(super) fn execute_anvil(
         .ok_or("Anvil input or rename changed.")?;
     let stacks = stacks::require().map_err(|_| "Native stack service unavailable.")?;
     let storage = RecipeStorage {
-        anvil: true,
+        payout: RecipePayout::Anvil,
         ..RecipeStorage::for_bag(bag, admin)
     };
     output

@@ -1,0 +1,31 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:jelly_bean"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.jelly_bean.title",
+      "fallback": "Not a Fan of the Red Flavor"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.jelly_bean.desc",
+      "fallback": "Obtain a Jelly Bean from a Gummy Bear that scratches against a Licoroot after hibernation"
+    },
+    "frame": "goal"
+  },
+  "parent": "alexscaves:alexscaves/feed_gummy_bear",
+  "criteria": {
+    "mussel": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "alexscaves:jelly_bean"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

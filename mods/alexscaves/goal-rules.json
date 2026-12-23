@@ -144,7 +144,10 @@
     "goals": [
       "SitWhenOrderedToGoal",
       "TemptGoal",
-      "RandomLookAroundGoal"
+      "RandomLookAroundGoal",
+      "target/HurtByTargetGoal",
+      "target/OwnerHurtByTargetGoal",
+      "target/OwnerHurtTargetGoal"
     ],
     "replace_carrier_goals": true
   },

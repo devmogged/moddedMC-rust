@@ -109,7 +109,7 @@ fn catalogue_clicks_preserve_the_cursor_and_reject_stale_samples() {
         &player,
         Arc::clone(&view),
         Arc::new(|_| true),
-        vec![(0, Arc::new(|_, _, _| {})), (1, Arc::new(|_, _, _| {}))],
+        vec![(0, Arc::new(|_, _| {})), (1, Arc::new(|_, _| {}))],
         &accepts,
         Arc::new(|_| 0),
         &[0; 9],

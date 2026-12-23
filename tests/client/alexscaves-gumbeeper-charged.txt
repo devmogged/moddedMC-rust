@@ -1,0 +1,63 @@
+# Paid manual ignition of a real lightning-charged Gumbeeper after cold load.
+# No command sets charge, explodes the mob or supplies a projectile.
+seed 12345
+area 1058 99 1058 1086 109 1080
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1056 1056 1087 1087
+cmd fill 1058 100 1058 1085 100 1080 minecraft:stone
+cmd fill 1058 101 1058 1085 109 1080 minecraft:air
+cmd setblock 1063 101 1065 minecraft:stone
+cmd setworldspawn 1066 101 1068
+cmd summon alexscaves:gumbeeper 1063.5 101 1067.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_charged_gumbeeper"]}
+cmd effect give @e[tag=stock_charged_gumbeeper,limit=1] minecraft:fire_resistance 120 0 true
+cmd effect give @e[tag=stock_charged_gumbeeper,limit=1] minecraft:resistance 120 2 true
+cmd summon minecraft:lightning_bolt 1063.5 101 1067.5
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1065.5 101 1067.5 90 14
+client wait_position {"pos":[1065.5,101,1067.5],"tolerance":0.25}
+client wait_chunks
+tick 105
+cmd execute if entity @e[tag=stock_charged_gumbeeper,nbt={powered:1b}] unless entity @e[type=minecraft:lightning_bolt]
+expect ^Test passed$
+cmd data get entity @e[tag=stock_charged_gumbeeper,limit=1] data."alexscaves:gumbeeper_charged"[0]
+expect entity data: 1b$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1065.5 101 1067.5 90 14
+client wait_position {"pos":[1065.5,101,1067.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 3
+cmd execute if entity @e[tag=stock_charged_gumbeeper,nbt={powered:1b}] unless entity @e[type=alexscaves:gumball]
+expect ^Test passed$
+cmd data get entity @e[tag=stock_charged_gumbeeper,limit=1] data."alexscaves:gumbeeper_charged"[0]
+expect entity data: 1b$
+cmd item replace entity TestClient hotbar.0 with minecraft:flint_and_steel[minecraft:damage=21]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1063.5,101.95,1067.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 2 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:flint_and_steel",components:{"minecraft:damage":22}}] if entity @e[tag=stock_charged_gumbeeper]
+expect ^Test passed\. Count: 1$
+client assert_sound {"id":"minecraft:item.flintandsteel.use","since_tick":0}
+tick 10
+cmd execute if entity @e[tag=stock_charged_gumbeeper] unless entity @e[type=alexscaves:gumball]
+expect ^Test passed$
+tick 13
+cmd execute if entity @e[type=alexscaves:gumball]
+expect ^Test passed\. Count: 3[0-4]$
+cmd execute unless entity @e[tag=stock_charged_gumbeeper] if block 1063 101 1065 minecraft:stone
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:gumbeeper_explode","since_tick":0}
+client screenshot {"name":"charged-gumbeeper-paid-scatter"}
+client assert_no_render_errors
+stop

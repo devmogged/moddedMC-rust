@@ -7,8 +7,8 @@ use moddedmc_api::{
 };
 
 use super::{
-    abyssal_ruins, cabins, cake_cave, dino_bowl, donut_arch, ferrocave, licowitch_tower,
-    ocean_trench, soda_bottle, volcano,
+    abyssal_ruins, cabins, cake_cave, dino_bowl, donut_arch, ferrocave, gingerbread_town,
+    licowitch_tower, ocean_trench, soda_bottle, volcano,
 };
 
 const CABIN_TAG: u64 = 2;
@@ -19,6 +19,7 @@ const SODA_BOTTLE_TAG: u64 = 6;
 const DONUT_ARCH_TAG: u64 = 7;
 const LICOWITCH_TOWER_TAG: u64 = 8;
 const VOLCANO_TAG: u64 = 9;
+const GINGERBREAD_TOWN_TAG: u64 = 10;
 
 const DINO_BOWL_TAG: u64 = 1;
 pub(super) const CHUNK_SIZE: i32 = 16;
@@ -48,6 +49,16 @@ pub(crate) fn register(
         VOLCANO_TAG,
         volcano::start,
         volcano::place,
+    )?;
+    structures
+        .require_terrain_solid()
+        .map_err(|_| RegistrationError::InvalidDefinition)?;
+    structures.register(
+        registry,
+        gingerbread_town::ID,
+        GINGERBREAD_TOWN_TAG,
+        start,
+        carve,
     )?;
     let prepared = structures
         .require_prepared_floors()
@@ -89,6 +100,7 @@ fn start(region: &mut Start<'_>, context: ProceduralStructureStart) -> Option<Po
         DONUT_ARCH_TAG => donut_arch::start(region, context),
         SODA_BOTTLE_TAG => soda_bottle::start(region, context),
         LICOWITCH_TOWER_TAG => licowitch_tower::start(region, context),
+        GINGERBREAD_TOWN_TAG => gingerbread_town::start(region, context),
         _ => ferrocave::start(region, context),
     }
 }
@@ -103,8 +115,23 @@ fn carve(region: &mut Piece<'_>, context: PieceContext<'_>) {
         DONUT_ARCH_TAG => donut_arch::place(region, context),
         SODA_BOTTLE_TAG => soda_bottle::place(region, context),
         LICOWITCH_TOWER_TAG => licowitch_tower::place(region, context),
+        GINGERBREAD_TOWN_TAG => gingerbread_town::place(region, context),
         _ => ferrocave::carve(region, context),
     }
+}
+
+// Both authored town/tower starts require all sampled Candy Cavity quarts
+// around chunk offset (9, 9) at absolute Y=-30; neither queries loaded chunks.
+pub(super) fn candy_plateau_site(region: &mut Start<'_>, x: i32, z: i32) -> bool {
+    (((x + 9 - 20) >> 2)..=((x + 9 + 20) >> 2)).all(|qx| {
+        (((z + 9 - 20) >> 2)..=((z + 9 + 20) >> 2)).all(|qz| {
+            region.biome(Pos {
+                x: qx,
+                y: -30 >> 2,
+                z: qz,
+            }) == Some(cake_cave::BIOME)
+        })
+    })
 }
 
 pub(super) fn add_pieces(

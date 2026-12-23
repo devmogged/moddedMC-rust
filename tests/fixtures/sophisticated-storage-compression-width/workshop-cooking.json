@@ -1,0 +1,4 @@
+{
+  "autoSmeltingUpgrade": {"smeltingSpeedMultiplier": 4.0},
+  "autoBlastingUpgrade": {"smeltingSpeedMultiplier": 4.0}
+}

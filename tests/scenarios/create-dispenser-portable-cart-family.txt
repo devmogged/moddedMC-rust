@@ -1,0 +1,72 @@
+# A normal redstone Dispenser routes a real paid portable cart onto a rail.
+# The ordinary Wrench creates the cart item; no native entity state is minted
+# directly by the test. A paid exit must return the same marked Barrel cargo.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-restorable-ride
+cmd data merge entity @e[tag=cart_candidate,limit=1] {CustomName:"Depot Return Cart"}
+cmd tp tester 2575.4 101 2568.4
+await 8 \[bot\] teleported to .*2575\.4.*2568\.4
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot look-at 2575.24 101.32 2570.5
+wait 0.5
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Depot Return Cart"}}] unless entity @e[tag=cart_candidate]
+cmd tp tester 2584.5 101 2574.5
+await 8 \[bot\] teleported to .*2584\.5.*2574\.5
+cmd item replace entity tester hotbar.8 with create:cart_assembler
+bot hotbar 8
+bot look-at 2584.5 101.07 2576.5
+wait 0.4
+bot use 2584 101 2576 up main 0.5 0.13 0.5
+await-cmd 8 No items were found && clear tester create:cart_assembler 0
+await-cmd 8 ^Test passed$ && execute if block 2584 101 2576 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
+cmd setblock 2579 101 2576 minecraft:dispenser[facing=north,triggered=false]
+cmd tp tester 2579.5 101 2574.5
+await 8 \[bot\] teleported to .*2579\.5.*2574\.5
+bot look-at 2579.5 101.4 2576.5
+wait 0.4
+bot use 2579 101 2576
+wait 0.4
+bot inventory-click 37 left
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 8 No items were found && clear tester create:minecart_contraption 0
+await-cmd 8 ^Test passed$ && execute if data block 2579 101 2576 Items[{Slot:0b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Depot Return Cart"}}]
+cmd setblock 2579 101 2577 minecraft:redstone_block
+# With no rail north of this outlet, ordinary dispenser ejection returns the
+# same encoded item. Paid pickup and reinsertion feed the valid eastwards rail.
+await-cmd 8 ^Test passed\. Count: 1$ && execute unless data block 2579 101 2576 Items[0] if entity @e[type=minecraft:item,x=2578,y=100,z=2573,dx=3,dy=3,dz=3,nbt={Item:{id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Depot Return Cart"}}}]
+wait 2.3
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"create:minecart_contraption",components:{"minecraft:custom_name":"Depot Return Cart"}}},limit=1] run tp tester ~ ~ ~
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Depot Return Cart"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_contraption"}}]
+cmd setblock 2579 101 2577 minecraft:air
+cmd setblock 2579 101 2576 minecraft:dispenser[facing=east,triggered=false]
+cmd tp tester 2579.5 101 2574.5
+await 8 \[bot\] teleported to .*2579\.5.*2574\.5
+bot look-at 2579.5 101.4 2576.5
+wait 0.4
+bot use 2579 101 2576
+wait 0.4
+bot inventory-click 37 left
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 2579 101 2576 Items[{Slot:0b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Depot Return Cart"}}]
+cmd setblock 2579 101 2577 minecraft:redstone_block
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,name="Depot Return Cart",x=2580,y=101,z=2576,dx=1,dy=1,dz=1]
+await-cmd 8 ^Test passed$ && execute unless data block 2579 101 2576 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_contraption"}}]
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2580,y=102,z=2576,dx=1,dy=2,dz=1]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,name="Depot Return Cart",x=2580,y=101,z=2576,dx=1,dy=1,dz=1]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2580,y=102,z=2576,dx=1,dy=2,dz=1]
+cmd data merge entity @e[type=minecraft:minecart,name="Depot Return Cart",limit=1] {Motion:[0.4d,0d,0d]}
+await-cmd 12 ^Test passed$ && execute if data block 2584 103 2576 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

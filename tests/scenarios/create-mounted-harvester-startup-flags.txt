@@ -1,0 +1,34 @@
+# Released startup flags let the real Harvester take immature as well as ripe crops,
+# leave both dry cells empty, and retain rather than spend the seed reserved for replanting.
+mods target/mods/create.mmc
+config-file ../fixtures/create-mounted-output/harvest-without-replant.toml create/server.toml
+start
+steps create-mounted-output-harvester-setup
+await-cmd 8 ^Test passed$ && execute if block 2627 281 2621 create:mechanical_harvester[facing=east]
+await-cmd 8 ^Test passed$ && execute if block 2624 281 2621 minecraft:air if block 2625 281 2621 minecraft:air if block 2624 280 2621 minecraft:farmland if block 2625 280 2621 minecraft:farmland
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat_seeds"}}] if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat"}}]
+await-cmd 8 following block data: 63$ && data get block 2626 282 2620 Inventory.Items[{Slot:19}].count
+bot quit
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 2624 281 2621 minecraft:air if block 2625 281 2621 minecraft:air if block 2627 281 2621 create:mechanical_harvester[facing=east]
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat_seeds"}}] if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat"}}]
+# Reverse travel brings the real machine back without cutting the bed. This
+# second paid visit removes a growing plant but must preserve its source fluid.
+cmd kinetics 2620 280 2620 128
+await-cmd 12 ^Test passed$ && execute if block 2622 281 2621 create:mechanical_harvester[facing=east] if block 2620 281 2620 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd setblock 2624 279 2621 minecraft:stone
+cmd setblock 2624 280 2621 minecraft:sand
+cmd setblock 2624 281 2621 minecraft:water[level=0]
+cmd setblock 2624 282 2621 minecraft:water[level=0]
+cmd setblock 2624 281 2621 minecraft:kelp[age=7]
+await-cmd 8 ^Test passed$ && execute if block 2624 281 2621 minecraft:kelp[age=7]
+cmd kinetics 2620 280 2620 -128
+await-cmd 12 ^Test passed$ && execute if block 2627 281 2621 create:mechanical_harvester[facing=east] if block 2624 281 2621 minecraft:water[level=0] if block 2624 280 2621 minecraft:sand
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:kelp"}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

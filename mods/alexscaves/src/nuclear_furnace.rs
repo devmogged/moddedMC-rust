@@ -4,6 +4,7 @@ pub(crate) mod processing;
 mod recipes;
 
 pub(crate) use processing::{on_changes, use_block};
+pub(crate) use recipes::Book;
 
 use std::sync::OnceLock;
 
@@ -15,7 +16,7 @@ use moddedmc_api::{
     loaded_volume,
 };
 
-pub(crate) const CORE: &str = "alexscaves:nuclear_furnace";
+pub(crate) const CORE: &str = crate::release_machine_owners::NUCLEAR_FURNACE[0];
 const COMPONENT: &str = "alexscaves:nuclear_furnace_component";
 const CUBE_SIZE: usize = 8;
 const FACINGS: [&str; 4] = ["north", "east", "south", "west"];

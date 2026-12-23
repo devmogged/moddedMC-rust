@@ -1,10 +1,11 @@
-//! Create's ordinary Minecart Contraption item. Only the Host spends the
+//! Create's three Minecart Contraption items. Only the Host spends the
 //! real Wrench interaction or the held stack; this planner transforms the
 //! already-funded body between its two mutually exclusive representations.
 use std::sync::LazyLock;
 
 use fastnbt::IntArray;
 use moddedmc_api::{
+    content::World,
     interaction::{UseOnBlock, UseResult},
     native_minecarts::{PortableCart, PortablePlan},
 };
@@ -12,7 +13,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{Blocks, Load, MAX_ASSEMBLY_DATA_BYTES, Mode, MountedArchive, SAVE};
 
-pub(crate) const ITEM: &str = "create:minecart_contraption";
+const RIDEABLE: &str = "create:minecart_contraption";
+const CHEST: &str = "create:chest_minecart_contraption";
+const FURNACE: &str = "create:furnace_minecart_contraption";
 const BODY_TYPE: &str = "create:mounted";
 const HEADINGS: [&str; 4] = ["NORTH", "WEST", "SOUTH", "EAST"];
 
@@ -38,15 +41,8 @@ fn mode_name(mode: Mode) -> &'static str {
 }
 
 fn survival_pickup(source: &str) -> bool {
-    toml::from_str::<toml::Value>(source)
-        .ok()
-        .and_then(|root| {
-            root.get("kinetics")?
-                .get("contraptions")?
-                .get("survivalContraptionPickup")?
-                .as_bool()
-        })
-        .unwrap_or(true)
+    let root = source.parse::<toml::Table>().unwrap_or_default();
+    crate::release_settings::SURVIVAL_CONTRAPTION_PICKUP.or_default(&root)
 }
 
 fn no_pickup(block: &str, section: Option<&toml::Value>) -> bool {
@@ -59,9 +55,36 @@ pub(crate) fn register(
     if let Some((_, rails, _)) = SAVE.get()
         && rails.require_portable().is_ok()
     {
-        rails.register_portable(reg, crate::WRENCH, ITEM, plan)?;
+        if rails.register_portable_family(reg, crate::WRENCH, RIDEABLE, CHEST, FURNACE, plan)? {
+            rails.enable_portable_dispenser(reg, refresh)?;
+            rails.configure_portable_survival(
+                reg,
+                crate::server_settings::minecart_contraption_in_containers(),
+                award_large_pickup,
+            )?;
+        } else {
+            rails.register_portable(reg, crate::WRENCH, RIDEABLE, plan)?;
+        }
     }
     Ok(())
+}
+
+fn award_large_pickup(player: moddedmc_api::entities::Entity<'_>, bytes: &[u8]) {
+    if !player.is_simulated_player()
+        && fastnbt::from_bytes::<Body>(bytes)
+            .is_ok_and(|body| body.kind == BODY_TYPE && body.blocks.block_list.len() > 200)
+        && let Ok(mobs) = moddedmc_api::mobs::require()
+    {
+        mobs.award_advancement(player, "create:cart_pickup", "0");
+    }
+}
+
+fn refresh(world: World<'_>) {
+    super::with_pending(world.id(), |pending| pending.refresh = true);
+}
+
+pub(crate) fn is_portable(item: &str) -> bool {
+    matches!(item, RIDEABLE | CHEST | FURNACE)
 }
 
 fn plan(ctx: PortableCart<'_>) -> Option<PortablePlan> {
@@ -91,7 +114,7 @@ fn convert(
         return None;
     }
     let payload = if ctx.placing {
-        if archive.loads.iter().any(|load| load.cart == ctx.cart)
+        if archive.loads.iter().any(|load| load.owns(ctx.cart))
             || ctx.payload.is_empty()
             || ctx.payload.len() > MAX_ASSEMBLY_DATA_BYTES
         {
@@ -127,6 +150,7 @@ fn convert(
             // not the original assembler's heading; retain both through cold load.
             placed_heading: Some((6 - ctx.facing) & 3),
             capture: None,
+            mate: None,
             blocks: body.blocks,
         });
         None
@@ -142,6 +166,7 @@ fn convert(
         let (index, load) = owned.next()?;
         if owned.next().is_some()
             || load.dimension != ctx.dimension
+            || load.mate.is_some()
             || !load.blocks.portable_native_cells()
         {
             return None;
@@ -181,7 +206,7 @@ pub(crate) fn place(context: &UseOnBlock<'_>) -> UseResult {
             .player
             .is_some_and(|player| rails.place_portable(player))
     {
-        super::with_pending(context.world.id(), |pending| pending.refresh = true);
+        refresh(context.world);
         UseResult::Success
     } else {
         UseResult::Fail
@@ -212,6 +237,7 @@ mod tests {
                 mode: Mode::Locked,
                 placed_heading: None,
                 capture: Some(37),
+                mate: None,
                 blocks,
             }],
             ..MountedArchive::default()

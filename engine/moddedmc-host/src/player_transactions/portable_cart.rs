@@ -1,5 +1,6 @@
 //! The paid native carrier is one participant with its registered archive and actual player.
 use pumpkin_core::entity::vehicle::minecart::{AbstractMinecart, MinecartType};
+use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use std::sync::atomic::Ordering;
 
 use super::{
@@ -9,17 +10,87 @@ use super::{
     spawn_from_player_at, sync_give,
 };
 
-fn plain_carrier_record(record: &pumpkin_nbt::compound::NbtCompound) -> bool {
+fn supported_carrier_record(record: &NbtCompound, chassis: MinecartType) -> bool {
     // Entity command Tags belong to the retiring cart, not its portable cargo.
-    !(["Items", "LootTable", "DisplayState", "DisplayOffset"]
+    let expected_inventory = if chassis == MinecartType::Chest {
+        record.get_list("Items").is_some()
+    } else {
+        record.get("Items").is_none()
+    };
+    expected_inventory
+        && !([
+            "LootTable",
+            "LootTableSeed",
+            "PumpkinPrivateContainerOwner",
+            "DisplayState",
+            "DisplayOffset",
+        ]
         .iter()
         .any(|key| record.get(key).is_some())
-        || record.get_bool("Invulnerable").unwrap_or(false)
-        || record.get_bool("NoGravity").unwrap_or(false))
+            || record.get_bool("Invulnerable").unwrap_or(false)
+            || record.get_bool("NoGravity").unwrap_or(false))
+}
+
+fn chest_image(slots: &[ItemStack]) -> Vec<NbtTag> {
+    slots
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, stack)| {
+            let mut tag = stack.to_nbt()?;
+            tag.put_byte("Slot", slot as i8);
+            Some(NbtTag::Compound(tag))
+        })
+        .collect()
+}
+
+/// A released Chest Minecart's own inventory is not part of the mounted body.
+/// Discarding its chassis scatters that inventory at the cart, once.
+fn settle_chassis(
+    world: &World,
+    cart: &AbstractMinecart,
+    record: &NbtCompound,
+    commit: impl FnOnce(Vec<TransferEdit>) -> Option<()>,
+) -> Option<()> {
+    if cart.minecart_type() != MinecartType::Chest {
+        return commit(Vec::new());
+    }
+    let inventory = cart.checkpoint_container_inventory()?;
+    let saved = record.get_list("Items")?;
+    let position = cart.get_entity().block_pos.load();
+    let mut commit = Some(commit);
+    inventory
+        .try_update_inventory(&mut |current, next| {
+            if current.len() != 27 || saved != chest_image(current).as_slice() {
+                return false;
+            }
+            let present = current.iter().filter(|item| !item.is_empty());
+            let children = crate::block_output::plan_ground_items(
+                world,
+                present.clone().count(),
+                present.map(|item| Some((World::block_drop_position(&position), item.clone()))),
+            );
+            let Some(outputs) = children.and_then(|drops| {
+                drops
+                    .iter()
+                    .map(super::publication)
+                    .collect::<Option<Vec<_>>>()
+            }) else {
+                return false;
+            };
+            if commit.take().and_then(|commit| commit(outputs)).is_none() {
+                return false;
+            }
+            next.fill(ItemStack::EMPTY.clone());
+            true
+        })
+        .then_some(())
 }
 
 fn can_pickup(player: &Player, world: &World, cart: &AbstractMinecart) -> bool {
-    !(player.is_spectator()
+    matches!(
+        cart.minecart_type(),
+        MinecartType::Rideable | MinecartType::Chest | MinecartType::Furnace
+    ) && !(player.is_spectator()
         || !player.living_entity.is_alive()
         || player.get_entity().is_removed()
         || !std::ptr::eq(world, player.world().as_ref())
@@ -61,8 +132,7 @@ pub fn capture(
                 return None;
             }
             let mutation = actor.try_checkpoint_mutation()?;
-            if cart.minecart_type() != MinecartType::Rideable
-                || !actor.is_alive()
+            if !actor.is_alive()
                 || actor.is_removed()
                 || actor.get_vehicle().is_some()
                 || actor.has_passengers()
@@ -75,7 +145,7 @@ pub fn capture(
                 return None;
             }
             let (mut storage, record) = entity::checkpoint_root(&server, world, &gate, actor)?;
-            if !plain_carrier_record(&record) {
+            if !supported_carrier_record(&record, cart.minecart_type()) {
                 return None;
             }
             let creative = player.is_creative();
@@ -114,16 +184,20 @@ pub fn capture(
             )?;
             transfer.edits.push(archive);
             transfer.edits.extend(outputs);
-            let mut storage = PublicationStorage {
-                world,
-                server: &server,
-                edits: &transfer.edits,
-                inner: &mut storage,
-            };
-            commit_actor_decision(&path, &transfer, &mut storage)?;
+            settle_chassis(world, cart, &record, |drops| {
+                transfer.edits.extend(drops);
+                let mut storage = PublicationStorage {
+                    world,
+                    server: &server,
+                    edits: &transfer.edits,
+                    inner: &mut storage,
+                };
+                commit_actor_decision(&path, &transfer, &mut storage)?;
+                actor.removed.store(true, Ordering::Release);
+                Some(())
+            })?;
             player.menu_checkpoint.store(metadata);
             prepared.commit(&edits);
-            actor.removed.store(true, Ordering::Release);
             drop(mutation);
             Some(edits)
         });
@@ -168,4 +242,38 @@ pub fn restore(
         (slot != PlayerInventory::OFF_HAND_SLOT).then_some(slot),
         Some((position, state, creative)),
     )
+}
+
+/// Settle the placed cart and owned archive (or one loose item) through the
+/// same paid native dispenser slot as other content outputs.
+pub fn dispense(
+    world: &World,
+    source: (moddedmc_api::Pos, BlockStateId, u32),
+    expected: ItemStack,
+    required: &[(BlockPos, BlockStateId)],
+    outputs: &[TransferEdit],
+) -> Option<()> {
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let mut block = menu_checkpoint::transfer::block::BlockStorage {
+        server: &server,
+        root: &world.level.level_folder.root_folder,
+    };
+    let mut storage = PublicationStorage {
+        world,
+        server: &server,
+        edits: outputs,
+        inner: &mut block,
+    };
+    crate::containers::dispense_from(
+        world,
+        &server,
+        &gate,
+        source,
+        expected,
+        required,
+        outputs,
+        &mut storage,
+    )
+    .then_some(())
 }

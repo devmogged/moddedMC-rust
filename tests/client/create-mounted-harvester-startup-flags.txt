@@ -1,0 +1,75 @@
+# A stock player picks up the crop and reserved seed that the configured moving Harvester leaves loose.
+seed 20261210
+area -3 148 4 18 158 17
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+config-file ../fixtures/create-mounted-output/harvest-without-replant.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd forceload add -3 4 18 17
+tick 30
+cmd fill -3 150 4 17 157 16 minecraft:air
+cmd fill -3 149 4 17 149 16 minecraft:stone
+cmd gamerule minecraft:random_tick_speed 0
+cmd setblock 5 150 11 create:creative_motor[facing=up]
+tick 10
+cmd kinetics 5 150 11 0
+cmd setblock 5 151 11 create:sticky_mechanical_piston[axis_along_first=true,facing=east,state=retracted]
+cmd fill 0 151 11 4 151 11 create:piston_extension_pole[facing=east,waterlogged=false]
+cmd setblock 6 151 11 minecraft:slime_block
+cmd setblock 6 151 12 minecraft:slime_block
+cmd setblock 7 151 12 create:mechanical_harvester[facing=east]
+cmd setblock 6 151 10 minecraft:chest[facing=north,type=single,waterlogged=false]
+cmd item replace block 6 151 10 container.26 with minecraft:emerald[minecraft:custom_data={MountedHarvestCargo:29}] 13
+cmd fill 9 150 12 10 150 12 minecraft:farmland[moisture=7]
+cmd setblock 9 151 12 minecraft:wheat[age=7]
+cmd setblock 10 151 12 minecraft:wheat[age=3]
+cmd setworldspawn 12 150 6
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 9 151 12 minecraft:wheat[age=7] if block 10 151 12 minecraft:wheat[age=3]
+expect ^Test passed$
+client camera {"pos":[12.5,150,9.0],"yaw":28,"pitch":-8}
+client look_at {"pos":[9.5,151.4,12.5]}
+cmd kinetics 5 150 11 -128
+client-step 110 wait_ticks {"ticks":110}
+cmd execute if block 12 151 12 create:mechanical_harvester[facing=east] if block 9 151 12 minecraft:air if block 10 151 12 minecraft:air if block 9 150 12 minecraft:farmland if block 10 150 12 minecraft:farmland
+expect ^Test passed$
+cmd execute if data block 11 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{MountedHarvestCargo:29}}}] unless data block 11 151 10 Items[{id:"minecraft:wheat"}] unless data block 11 151 10 Items[{id:"minecraft:wheat_seeds"}]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,x=7,y=148,z=10,dx=9,dy=6,dz=6,nbt={Item:{id:"minecraft:wheat",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=7,y=148,z=10,dx=9,dy=6,dz=6,nbt={Item:{id:"minecraft:wheat_seeds"}}]
+expect ^Test passed\. Count: [1-9][0-9]*$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 9 151 12 minecraft:air if block 10 151 12 minecraft:air if block 12 151 12 create:mechanical_harvester[facing=east]
+expect ^Test passed$
+cmd clear TestClient minecraft:wheat 0
+expect No items were found
+cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:wheat",count:1}},limit=1]
+client-step 20 wait_ticks {"ticks":20}
+cmd clear TestClient minecraft:wheat 0
+expect Found 1 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wheat",count:1}}]
+expect ^Test passed$
+client camera {"pos":[11.5,150,7.9],"yaw":0,"pitch":17}
+client look_at {"pos":[11.5,151.5,10.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[11,151,10]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Chest"}
+cmd execute if data block 11 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{MountedHarvestCargo:29}}}] unless data block 11 151 10 Items[{id:"minecraft:wheat_seeds"}]
+expect ^Test passed$
+client close_screen
+client assert_no_render_errors
+stop

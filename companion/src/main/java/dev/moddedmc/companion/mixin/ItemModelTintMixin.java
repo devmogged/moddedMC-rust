@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.moddedmc.companion.Companion;
+import dev.moddedmc.companion.ItemSpriteSubstitution;
 import dev.moddedmc.companion.TinyPotatoGlint;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.client.color.item.ItemTintSource;
@@ -24,7 +25,8 @@ abstract class ItemModelTintMixin {
     private void moddedmc$runeQuads(ItemStackRenderState.LayerRenderState layer, ItemQuads quads,
             Operation<Void> original, @Local(argsOnly = true) ItemStack stack,
             @Local(argsOnly = true) ItemStackRenderState state) {
-        var colored = TinyPotatoGlint.quads(stack, quads);
+        var retextured = ItemSpriteSubstitution.quads(stack, quads);
+        var colored = TinyPotatoGlint.quads(stack, retextured);
         if (colored != quads) state.appendModelIdentityElement(colored);
         original.call(layer, colored);
     }

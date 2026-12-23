@@ -1,0 +1,166 @@
+# 2.0.2 faction progression from paid Pearl barter, not a fake set-score.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if loaded 1031 200 1026
+cmd fill 1025 199 1023 1055 205 1040 minecraft:stone
+cmd fill 1026 200 1024 1054 204 1039 minecraft:air
+cmd setblock 1031 200 1026 alexscaves:abyssal_altar[active=false,waterlogged=false]
+cmd setblock 1032 200 1024 minecraft:dispenser[facing=south]
+cmd item replace block 1032 200 1024 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 1032 201 1024 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one_mage"$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] data.moddedmc.mob
+cmd data merge entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] {NoAI:1b,PersistenceRequired:1b}
+botstart Witness
+await 20 \[bot\] joined as Witness
+bot physics manual
+cmd tp Witness 1033.5 200 1030.5
+await 15 \[bot\] teleported to .*1033\.5.*1030\.5
+botstart Distant
+await 20 \[bot\] joined as Distant
+bot physics manual
+cmd tp Distant 1054.5 200 1028.5
+await 15 \[bot\] teleported to .*1054\.5.*1028\.5
+botstart donor
+await 20 \[bot\] joined as donor
+bot physics manual
+cmd gamemode survival donor
+cmd tp donor 1031.5 200 1028.5 180 30
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+cmd item replace entity donor hotbar.0 with minecraft:gold_ingot[minecraft:custom_data={NotAPearl:1}]
+bot hotbar 0
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if data block 1031 200 1026 {AbyssalOffering:{id:"minecraft:gold_ingot"}} if entity @a[name=donor,advancements={alexscaves:alexscaves/pearl_on_abyssal_altar=false,alexscaves:alexscaves/trade_with_deep_one=false}]
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
+cmd item replace entity donor hotbar.0 with alexscaves:pearl[minecraft:custom_data={FactionPaid:202}] 7
+bot hotbar 0
+# Exchange 1
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 20 following block data: "(minecraft:(raw_gold|diamond|nautilus_shell|experience_bottle|prismarine_shard|prismarine_crystals|prismarine|dark_prismarine|lapis_lazuli|enchanted_book|book|potion)|alexscaves:(sea_staff|glow_ink_bomb|sea_glass_shards))"$ && data get block 1031 200 1026 AbyssalOffering.id
+await-cmd 6 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if data entity donor Inventory[{Slot:0b,id:"alexscaves:pearl",count:6,components:{"minecraft:custom_data":{FactionPaid:202}}}]
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @a[name=donor,advancements={alexscaves:alexscaves/pearl_on_abyssal_altar=true,alexscaves:alexscaves/trade_with_deep_one=true,alexscaves:alexscaves/deep_ones_become_neutral=false}]
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @a[name=Witness,advancements={alexscaves:alexscaves/trade_with_deep_one=true,alexscaves:alexscaves/pearl_on_abyssal_altar=false,alexscaves:alexscaves/deep_ones_become_neutral=false}] if entity @a[name=Distant,advancements={alexscaves:alexscaves/trade_with_deep_one=false}]
+botselect Witness
+bot quit
+botselect Distant
+bot quit
+botselect donor
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalTradeClaim unless data block 1031 200 1026 AbyssalPendingReturn
+# Exchange 2
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 20 following block data: "(minecraft:(raw_gold|diamond|nautilus_shell|experience_bottle|prismarine_shard|prismarine_crystals|prismarine|dark_prismarine|lapis_lazuli|enchanted_book|book|potion)|alexscaves:(sea_staff|glow_ink_bomb|sea_glass_shards))"$ && data get block 1031 200 1026 AbyssalOffering.id
+await-cmd 6 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if data entity donor Inventory[{Slot:0b,id:"alexscaves:pearl",count:5,components:{"minecraft:custom_data":{FactionPaid:202}}}]
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalTradeClaim unless data block 1031 200 1026 AbyssalPendingReturn
+# Exchange 3
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 20 following block data: "(minecraft:(raw_gold|diamond|nautilus_shell|experience_bottle|prismarine_shard|prismarine_crystals|prismarine|dark_prismarine|lapis_lazuli|enchanted_book|book|potion)|alexscaves:(sea_staff|glow_ink_bomb|sea_glass_shards))"$ && data get block 1031 200 1026 AbyssalOffering.id
+await-cmd 6 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if data entity donor Inventory[{Slot:0b,id:"alexscaves:pearl",count:4,components:{"minecraft:custom_data":{FactionPaid:202}}}]
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @a[name=donor,advancements={alexscaves:alexscaves/deep_ones_become_neutral=true,alexscaves:alexscaves/deep_ones_become_helpful=false}]
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalTradeClaim unless data block 1031 200 1026 AbyssalPendingReturn
+# Two cold boots: the same UUID enters with four physically paid Pearls left.
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await-cmd 30 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if loaded 1031 200 1026
+botstart donor
+await 20 \[bot\] joined as donor
+bot physics manual
+cmd tp donor 1031.5 200 1028.5 180 30
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+bot hotbar 0
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @a[name=donor,advancements={alexscaves:alexscaves/deep_ones_become_neutral=true,alexscaves:alexscaves/deep_ones_become_helpful=false}] if data entity donor Inventory[{Slot:0b,id:"alexscaves:pearl",count:4,components:{"minecraft:custom_data":{FactionPaid:202}}}]
+# Exchange 4
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 20 following block data: "(minecraft:(raw_gold|diamond|nautilus_shell|experience_bottle|prismarine_shard|prismarine_crystals|prismarine|dark_prismarine|lapis_lazuli|enchanted_book|book|potion)|alexscaves:(sea_staff|glow_ink_bomb|sea_glass_shards))"$ && data get block 1031 200 1026 AbyssalOffering.id
+await-cmd 6 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if data entity donor Inventory[{Slot:0b,id:"alexscaves:pearl",count:3,components:{"minecraft:custom_data":{FactionPaid:202}}}]
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalTradeClaim unless data block 1031 200 1026 AbyssalPendingReturn
+# Exchange 5
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 20 following block data: "(minecraft:(raw_gold|diamond|nautilus_shell|experience_bottle|prismarine_shard|prismarine_crystals|prismarine|dark_prismarine|lapis_lazuli|enchanted_book|book|potion)|alexscaves:(sea_staff|glow_ink_bomb|sea_glass_shards))"$ && data get block 1031 200 1026 AbyssalOffering.id
+await-cmd 6 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if data entity donor Inventory[{Slot:0b,id:"alexscaves:pearl",count:2,components:{"minecraft:custom_data":{FactionPaid:202}}}]
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalTradeClaim unless data block 1031 200 1026 AbyssalPendingReturn
+# Exchange 6
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 20 following block data: "(minecraft:(raw_gold|diamond|nautilus_shell|experience_bottle|prismarine_shard|prismarine_crystals|prismarine|dark_prismarine|lapis_lazuli|enchanted_book|book|potion)|alexscaves:(sea_staff|glow_ink_bomb|sea_glass_shards))"$ && data get block 1031 200 1026 AbyssalOffering.id
+await-cmd 6 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if data entity donor Inventory[{Slot:0b,id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{FactionPaid:202}}}]
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalTradeClaim unless data block 1031 200 1026 AbyssalPendingReturn
+# Exchange 7
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 20 following block data: "(minecraft:(raw_gold|diamond|nautilus_shell|experience_bottle|prismarine_shard|prismarine_crystals|prismarine|dark_prismarine|lapis_lazuli|enchanted_book|book|potion)|alexscaves:(sea_staff|glow_ink_bomb|sea_glass_shards))"$ && data get block 1031 200 1026 AbyssalOffering.id
+await-cmd 6 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute unless data entity donor Inventory[{Slot:0b}]
+await-cmd 8 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @a[name=donor,advancements={alexscaves:alexscaves/deep_ones_become_helpful=true}]
+# A different, nonsummoned Deep One follows the newly helpful donor.
+cmd tp donor 1046.5 200 1028.5
+await 15 \[bot\] teleported to .*1046\.5.*1028\.5
+cmd setblock 1035 200 1027 minecraft:dispenser[facing=south]
+cmd item replace block 1035 200 1027 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1035 201 1027 minecraft:redstone_block
+await-cmd 10 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute positioned 1035.5 200 1028.5 if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},distance=..3]
+await-cmd 28 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute at donor if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},distance=..8.5]
+# It comes to defend a donor who actually gets hit, without attacking the donor.
+cmd execute at @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] run summon minecraft:zombie ~1.5 ~ ~ {NoAI:1b,PersistenceRequired:1b,Tags:["faction-threat"]}
+cmd damage donor 1 minecraft:mob_attack by @e[tag=faction-threat,limit=1]
+await 6 Applied 1 damage to donor
+await-cmd 20 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @e[tag=faction-threat,nbt=!{Health:20.0f}]
+await-cmd 5 following entity data: 19(?:\.0)?f$ && data get entity donor Health
+
+# An eighth physical barter keeps the donor Helpful after one accepted -5 hit.
+# An ordinary damage reaction must not forward this friendly grudge to idle peers.
+cmd kill @e[tag=faction-threat,limit=1]
+cmd tp donor 1031.5 200 1028.5 180 30
+await 15 \[bot\] teleported to .*1031\.5.*1028\.5
+bot hotbar 0
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed$ && execute unless data block 1031 200 1026 AbyssalOffering
+cmd item replace entity donor hotbar.0 with alexscaves:pearl[minecraft:custom_data={FactionPaid:208}] 1
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 20 following block data: "(minecraft:(raw_gold|diamond|nautilus_shell|experience_bottle|prismarine_shard|prismarine_crystals|prismarine|dark_prismarine|lapis_lazuli|enchanted_book|book|potion)|alexscaves:(sea_staff|glow_ink_bomb|sea_glass_shards))"$ && data get block 1031 200 1026 AbyssalOffering.id
+await-cmd 8 ^Test passed$ && execute unless data entity donor Inventory[{Slot:0b}]
+bot use 1031 200 1026 south main 0.5 0.85 1.0
+await-cmd 8 ^Test passed$ && execute unless data block 1031 200 1026 AbyssalOffering
+cmd kill @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}]
+cmd tp donor 1043.5 200.25 1028.8 0 0
+await 15 \[bot\] teleported to .*1043\.5.*1028\.8
+bot physics on
+cmd setblock 1043 201 1030 minecraft:dispenser[facing=down]
+cmd item replace block 1043 201 1030 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1043 202 1030 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one"$ && data get entity @e[type=minecraft:drowned,x=1043.5,y=200,z=1030.5,distance=..1,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:drowned,x=1043.5,y=200,z=1030.5,distance=..1,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] add friendly_alarm_victim
+cmd setblock 1043 202 1030 minecraft:air
+cmd setblock 1043 201 1030 minecraft:air
+cmd attribute @e[tag=friendly_alarm_victim,limit=1] minecraft:movement_speed base set 0
+cmd setblock 1026 201 1032 minecraft:dispenser[facing=down]
+cmd item replace block 1026 201 1032 container.0 with alexscaves:spawn_egg_deep_one_knight
+cmd setblock 1026 202 1032 minecraft:redstone_block
+await-cmd 12 following entity data: "alexscaves:deep_one_knight"$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] add friendly_alarm_knight
+cmd setblock 1026 202 1032 minecraft:air
+cmd setblock 1026 201 1032 minecraft:air
+cmd item replace entity @e[tag=friendly_alarm_knight,limit=1] weapon.mainhand with minecraft:trident
+cmd attribute @e[tag=friendly_alarm_knight,limit=1] minecraft:movement_speed base set 0
+cmd item replace entity donor hotbar.0 with minecraft:stone_sword[minecraft:custom_data={FriendlyAlarm:209}]
+bot hotbar 0
+bot look 0 0
+await-cmd 5 following entity data: \[1043\.5d, 200(?:\.0)?d, 1030\.5d\]$ && data get entity @e[tag=friendly_alarm_victim,limit=1] Pos
+bot attack minecraft:drowned 1043.5 200 1030.5
+await-cmd 10 ^Test passed$ && execute if data entity donor Inventory[{Slot:0b,id:"minecraft:stone_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{FriendlyAlarm:209}}}]
+await-cmd 10 data: (?:1[0-9]|2[0-9])(?:\.\d+)?f$ && data get entity @e[tag=friendly_alarm_victim,limit=1] Health
+wait 5
+await-cmd 8 following entity data: 19(?:\.0)?f$ && data get entity donor Health
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=friendly_alarm_knight,limit=1] equipment.mainhand unless entity @e[type=minecraft:trident]
+bot quit
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error
+stop

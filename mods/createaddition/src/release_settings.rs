@@ -495,3 +495,83 @@ impl StartupSettings {
         }
     }
 }
+
+pub(crate) const STARTUP_DEFAULTS_TOML: &str = r#"# Generated from the release startup configuration. Restart after editing.
+
+[accumulator]
+accumulator_capacity = 2000000
+accumulator_max_height = 5
+accumulator_max_input = 5000
+accumulator_max_output = 5000
+accumulator_max_width = 3
+
+[alternator]
+generator_capacity = 5000
+generator_efficiency = 0.75
+generator_max_output = 5000
+
+[compatibility]
+docking_connector_capacity = 80000
+
+[electric_motor]
+motor_capacity = 5000
+motor_max_input = 5000
+motor_min_consumption = 8
+motor_rpm_range = 256
+
+[electric_pump]
+pump_capacity = 5000
+pump_fe_at_max_rpm = 120
+pump_max_input = 5000
+pump_rpm_range = 256
+
+[general]
+audio_enabled = true
+fe_at_max_rpm = 480
+max_stress = 16384
+
+[liquid_blaze_burner]
+liquid_blaze_burner_max_heat_capacity = 10000
+liquid_blaze_burner_max_liquid_capacity = 1000
+
+[misc]
+amulet_effect_enabled = true
+barbed_wire_damage = 2.0
+capacitor_capacity = 5000
+capacitor_charge_rate = 500
+diamond_grit_sandpaper_uses = 1024
+electrum_amulet_charge_rate = 2
+
+[portable_energy_interface]
+pei_max_input = 5000
+pei_max_output = 5000
+
+[rolling_mill]
+rolling_mill_processing_duration = 120
+rolling_mill_stress = 8
+
+[tesla_coil]
+tesla_coil_capacity = 40000
+tesla_coil_charge_rate = 5000
+tesla_coil_effect_time_mob = 20
+tesla_coil_effect_time_player = 20
+tesla_coil_fire_cooldown = 20
+tesla_coil_hurt_energy_required = 1000
+tesla_coil_hurt_mob = 3
+tesla_coil_hurt_player = 2
+tesla_coil_hurt_range = 3
+tesla_coil_max_input = 10000
+tesla_coil_recipe_charge_rate = 2000
+
+[wires]
+connector_allow_passive_io = true
+connector_ignore_face_check = true
+connector_network_internal_buffer = 80000
+large_connector_max_input = 5000
+large_connector_max_output = 5000
+large_connector_wire_length = 32
+small_connector_max_input = 1000
+small_connector_max_output = 1000
+small_connector_wire_length = 16
+small_light_connector_consumption = 1
+"#;

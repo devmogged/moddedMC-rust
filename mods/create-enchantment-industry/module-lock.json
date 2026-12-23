@@ -4,6 +4,13 @@
     "create_enchantment_industry"
   ],
   "modules": {
+    "machine": {
+      "path": "src/release_machine_recipes.rs",
+      "rules": {
+        "machine-rules.json": "480fb444dfa17f3bfab00490a7a3323f5f0096da87157353b9276d320c228b28"
+      },
+      "sha256": "feff01ee25f6ad2c4aa654ef2a64d087f60118b5515ffc3b24d77b5b2f151af9"
+    },
     "trigger": {
       "path": "src/release_triggers.rs",
       "resources": {

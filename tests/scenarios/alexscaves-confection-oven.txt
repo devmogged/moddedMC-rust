@@ -1,0 +1,60 @@
+# Confection Oven native Survival placement and actual lever, exact 2.0.2 power path.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -6 -6 6 6
+await-cmd 90 ^Test passed$ && execute if loaded -6 188 -6 if loaded 6 188 6
+cmd fill -6 187 -6 6 198 6 minecraft:air
+cmd fill -6 188 -6 6 188 6 minecraft:stone
+cmd setblock 0 188 0 alexscaves:rock_candy_red
+cmd setblock 1 189 0 minecraft:lever[face=floor,facing=east,powered=false]
+botstart baker
+await 25 \[bot\] joined as baker
+bot physics manual
+cmd gamemode survival baker
+cmd tp baker 0.5 189 3.0 180 20
+await 20 \[bot\] teleported
+cmd item replace entity baker hotbar.0 with alexscaves:confection_oven
+bot hotbar 0
+bot use 0 188 0 up
+await-cmd 12 ^Test passed$ && execute if block 0 188 0 alexscaves:rock_candy_red if block 0 189 0 alexscaves:confection_oven unless data entity baker Inventory[{id:"alexscaves:confection_oven"}]
+# Freeze the installed oven before the paid lever edge; step real ticks.
+cmd tick freeze
+await 8 The game is frozen
+bot hotbar 8
+bot use 1 189 0 up
+await-cmd 12 ^Test passed$ && execute if block 1 189 0 minecraft:lever[powered=true]
+cmd tick step 19
+await-cmd 8 ^Test passed$ && execute if block 0 189 0 alexscaves:confection_oven[powered=true,cookstate=1] if data block 0 189 0 {Cooldown:-81,GingerbreadSpawns:5,TeamColor:16711680} unless entity @e[type=alexscaves:gingerbread_man]
+cmd tick step 1
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gingerbread_man]
+cmd tick step 20
+await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:gingerbread_man]
+cmd tick step 60
+await-cmd 10 ^Test passed$ && execute if block 0 189 0 alexscaves:confection_oven[cookstate=2] if data block 0 189 0 {Cooldown:299,GingerbreadSpawns:0}
+cmd execute if entity @e[type=alexscaves:gingerbread_man,x=0,y=189,z=0,distance=..16]
+await 8 ^Test passed\. Count: 5$
+cmd data get entity @e[type=alexscaves:gingerbread_man,sort=nearest,limit=1] data."alexscaves:confection_oven_spawn".team
+await 6 following entity data: 16711680$
+bot use 1 189 0 up
+await-cmd 6 ^Test passed$ && execute if block 1 189 0 minecraft:lever[powered=false]
+cmd tick step 1
+await-cmd 7 ^Test passed$ && execute if block 0 189 0 alexscaves:confection_oven[cookstate=2,powered=false]
+cmd tick unfreeze
+cmd damage @e[type=alexscaves:gingerbread_man,sort=nearest,limit=1] 30 minecraft:player_attack by baker
+wait 1.25
+await-cmd 6 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=0,y=189,z=0,distance=..16] unless entity @e[type=minecraft:experience_orb,x=0,y=189,z=0,distance=..16]
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add -6 -6 6 6
+await-cmd 60 ^Test passed$ && execute if loaded 0 189 0 if block 0 189 0 alexscaves:confection_oven[cookstate=2,powered=false] if data block 0 189 0 {GingerbreadSpawns:0,TeamColor:16711680}
+cmd execute if entity @e[type=alexscaves:gingerbread_man,x=0,y=189,z=0,distance=..16]
+await 8 ^Test passed\. Count: 4$
+await-cmd 25 ^Test passed$ && execute if block 0 189 0 alexscaves:confection_oven[cookstate=0,powered=false] unless entity @e[type=alexscaves:gingerbread_man,x=0,y=189,z=0,distance=..16] unless entity @e[type=minecraft:item,x=0,y=189,z=0,distance=..16] unless entity @e[type=minecraft:experience_orb,x=0,y=189,z=0,distance=..16]
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

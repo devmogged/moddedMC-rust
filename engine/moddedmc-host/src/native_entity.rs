@@ -185,7 +185,13 @@ unsafe extern "C" fn bind_actor_identity(raw: abi::EntityRef, id: Str, physics: 
 
 mod persistent_dismount;
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1EmptyHandPrediction =
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerFall =
+    abi::NativeEntitiesV1PassengerFall {
+        base: NATIVE_ENTITIES_PREFIX,
+        set_passenger_fall_damage,
+    };
+
+const NATIVE_ENTITIES_PREFIX: abi::NativeEntitiesV1EmptyHandPrediction =
     abi::NativeEntitiesV1EmptyHandPrediction {
       base: abi::NativeEntitiesV1PassengerSeats {
         base: abi::NativeEntitiesV1PersistentDismount {
@@ -202,7 +208,7 @@ pub static NATIVE_ENTITIES: abi::NativeEntitiesV1EmptyHandPrediction =
                                                     visual: abi::NativeEntitiesV1Visual {
                                                         base: abi::NativeEntitiesV1 {
                                                             size: size_of::<
-                                                                abi::NativeEntitiesV1EmptyHandPrediction,
+                                                                abi::NativeEntitiesV1PassengerFall,
                                                             >(
                                                             ),
                                                             register: stage,
@@ -247,6 +253,15 @@ pub static NATIVE_ENTITIES: abi::NativeEntitiesV1EmptyHandPrediction =
       },
       enable_empty_hand_only: crate::actor_prediction::enable_empty_hand_only,
     };
+
+unsafe extern "C" fn set_passenger_fall_damage(raw: abi::EntityRef, enable: bool) -> bool {
+    // SAFETY: the registered actor is borrowed through the call.
+    let Some(carrier) = (unsafe { content::entity(raw) }).and_then(seated_carrier) else {
+        return false;
+    };
+    carrier.set_passenger_fall_damage(enable);
+    true
+}
 
 unsafe extern "C" fn seat_policies(
     raw: abi::EntityRef,

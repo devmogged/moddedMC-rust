@@ -1,11 +1,15 @@
 //! Create 6.0.10's AbstractChassisBlock and ChassisBlockEntity.
 
-use std::collections::{HashSet, VecDeque};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeMap, BinaryHeap, HashSet, VecDeque},
+};
 
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, State, UNLOADED_STATE, World},
     interaction::{BlockUseResult, UseBlock},
+    services::create_value_settings as settings,
 };
 use serde::Deserialize;
 
@@ -20,8 +24,6 @@ const LINEAR: &str = "create:linear_chassis";
 const SECONDARY: &str = "create:secondary_linear_chassis";
 const RADIAL: &str = "create:radial_chassis";
 const BLOCKS: [&str; 3] = [LINEAR, SECONDARY, RADIAL];
-const MAX_CHASSIS_RANGE: i32 = 16;
-const DEFAULT_RANGE: i32 = MAX_CHASSIS_RANGE / 2;
 
 pub fn is_chassis(id: &str) -> bool {
     BLOCKS.contains(&id)
@@ -134,6 +136,14 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
             },
             Some(crate::placed_state),
         )?;
+        crate::value_settings::add_provider(
+            id,
+            "ScrollValue",
+            "Range of Sticky Sides",
+            true,
+            settings::read_board::<RangeBoard>,
+            settings::write_board::<RangeBoard>,
+        )?;
     }
     Ok(())
 }
@@ -157,6 +167,74 @@ fn read(world: World<'_>, pos: Pos) -> Option<PaletteEntry> {
     Some(PaletteEntry::parse(
         &CONTENT.get()?.describe_state(state[0])?,
     ))
+}
+
+/// Only matching chassis are part of the bulk setting. A radial chassis
+/// follows its axle, while both linear variants follow their own kind across
+/// all six faces. The released collector stops scanning a cell at the first
+/// unloaded neighbor, but keeps neighbors that were already queued.
+fn chassis_neighbors(
+    world: World<'_>,
+    pos: Pos,
+    entry: &PaletteEntry,
+    seen: &HashSet<Pos>,
+) -> Option<Vec<Pos>> {
+    let axis = axis(entry)?;
+    let linear = [0, 1, 2, 3, 4, 5];
+    let mut axle = axis_faces(axis);
+    axle.reverse();
+    let faces: &[u8] = if entry.name == RADIAL { &axle } else { &linear };
+    let mut neighbors = Vec::new();
+    let content = *CONTENT.get()?;
+    for &face in faces {
+        let neighbor = offset(pos, FACES[usize::from(face)]);
+        if entry.name != RADIAL && seen.contains(&neighbor) {
+            continue;
+        }
+        let mut state = [UNLOADED_STATE];
+        world.read(&[neighbor], &mut state);
+        if state[0] == UNLOADED_STATE {
+            break;
+        }
+        let Some(other) = content
+            .describe_state(state[0])
+            .map(|s| PaletteEntry::parse(&s))
+        else {
+            continue;
+        };
+        if other.name == entry.name && self::axis(&other) == Some(axis) && !seen.contains(&neighbor)
+        {
+            neighbors.push(neighbor);
+        }
+    }
+    Some(neighbors)
+}
+
+fn chassis_group(world: World<'_>, pos: Pos) -> Vec<(Pos, content::EntitySnapshot, PaletteEntry)> {
+    let mut group = Vec::new();
+    let mut frontier = VecDeque::from([pos]);
+    let mut seen = HashSet::new();
+    while let Some(pos) = frontier.pop_front() {
+        if !seen.insert(pos) {
+            continue;
+        }
+        let Some(state) = world.entity_snapshot(pos) else {
+            continue;
+        };
+        let Some(entry) = CONTENT
+            .get()
+            .and_then(|content| content.describe_state(state.state))
+            .map(|selector| PaletteEntry::parse(&selector))
+            .filter(|entry| is_chassis(&entry.name))
+        else {
+            continue;
+        };
+        if let Some(neighbors) = chassis_neighbors(world, pos, &entry, &seen) {
+            frontier.extend(neighbors);
+        }
+        group.push((pos, state, entry));
+    }
+    group
 }
 
 fn axis(entry: &PaletteEntry) -> Option<u8> {
@@ -300,6 +378,143 @@ struct ChassisData {
     range: i32,
 }
 
+fn default_range() -> i32 {
+    (crate::server_settings::contraption_limits().chassis_range / 2).max(1)
+}
+
+struct RangeBoard;
+
+fn board_snapshot(
+    world: World<'_>,
+    context: &settings::Context,
+) -> Option<(
+    content::EntitySnapshot,
+    crate::filtering::Compound,
+    settings::Reading,
+)> {
+    let snapshot = world.entity_snapshot(context.position)?;
+    if snapshot.state != context.state || snapshot.incarnation != context.incarnation {
+        return None;
+    }
+    let selector = CONTENT.get()?.describe_state(snapshot.state)?;
+    if !is_chassis(selector.split('[').next()?) {
+        return None;
+    }
+    match context.purpose {
+        settings::COPY => {}
+        settings::EDIT => {
+            // CenteredSideValueBoxTransform's released 8,8,15.5 voxel
+            // location rotates to every side of the Chassis.
+            let normal = FACES.get(usize::from(context.face))?;
+            let squared = context
+                .hit
+                .iter()
+                .zip(normal)
+                .map(|(&hit, &n)| (hit - (0.5 + n as f32 * 7.5 / 16.0)).powi(2))
+                .sum::<f32>();
+            if !squared.is_finite() || squared >= 0.25_f32.powi(2) {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+    let tag: crate::filtering::Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let configured = crate::server_settings::contraption_limits().chassis_range;
+    let saved = match tag.get("ScrollValue") {
+        Some(fastnbt::Value::Int(value)) => *value,
+        None => default_range(),
+        _ => return None,
+    };
+    let max = if context.purpose == settings::COPY {
+        configured.max(saved)
+    } else {
+        configured
+    };
+    Some((
+        snapshot,
+        tag,
+        settings::Reading {
+            value: saved.clamp(1, max),
+            min: 1,
+            max,
+            rows: 1,
+            step: 1,
+            row: 0,
+        },
+    ))
+}
+
+impl settings::BoardOwner for RangeBoard {
+    fn read(world: World<'_>, context: &settings::Context) -> Option<settings::Reading> {
+        board_snapshot(world, context).map(|(_, _, reading)| reading)
+    }
+
+    fn write(
+        world: World<'_>,
+        context: &settings::Context,
+        expected: settings::Reading,
+        row: i32,
+        value: i32,
+    ) -> Option<bool> {
+        let (snapshot, mut tag, reading) = board_snapshot(world, context)?;
+        if row != 0 || expected != reading {
+            return Some(false);
+        }
+        let value = clamped_range(value);
+        tag.insert("ScrollValue".into(), fastnbt::Value::Int(value));
+        let bytes = fastnbt::to_bytes(&tag).ok()?;
+        Some(world.compare_entity(context.position, &snapshot, &bytes))
+    }
+}
+
+fn clamped_range(value: i32) -> i32 {
+    value.clamp(
+        1,
+        crate::server_settings::contraption_limits().chassis_range,
+    )
+}
+
+pub(crate) fn write_group(
+    world: World<'_>,
+    context: &settings::Context,
+    expected: settings::Reading,
+    row: i32,
+    value: i32,
+) -> bool {
+    let Some((anchor, _, original)) = board_snapshot(world, context) else {
+        return false;
+    };
+    if row != 0 || original != expected {
+        return false;
+    }
+    let value = clamped_range(value);
+    let group = chassis_group(world, context.position);
+    if !group.first().is_some_and(|(_, captured, _)| {
+        captured.state == anchor.state
+            && captured.incarnation == anchor.incarnation
+            && captured.nbt == anchor.nbt
+    }) {
+        return false;
+    }
+    // The released action sets each existing behavior. A member replaced
+    // during the click must not inherit the old cell's setting.
+    let mut written = false;
+    for (pos, snapshot, _) in group {
+        let Ok(mut tag) = fastnbt::from_bytes::<crate::filtering::Compound>(&snapshot.nbt) else {
+            continue;
+        };
+        if tag.get("ScrollValue") == Some(&fastnbt::Value::Int(value)) {
+            written = true;
+            continue;
+        }
+        tag.insert("ScrollValue".into(), fastnbt::Value::Int(value));
+        if let Ok(bytes) = fastnbt::to_bytes(&tag) {
+            written |= world.compare_entity(pos, &snapshot, &bytes);
+        }
+    }
+    written
+}
+
 pub fn attachments(
     world: World<'_>,
     checks: &BlockMovementChecks,
@@ -315,7 +530,7 @@ pub fn attachments(
     let range = world
         .entity(pos)
         .and_then(|bytes| fastnbt::from_bytes::<ChassisData>(&bytes).ok())
-        .map_or(DEFAULT_RANGE, |data| data.range.clamp(1, MAX_CHASSIS_RANGE));
+        .map_or_else(default_range, |data| data.range.max(0));
     let mut included = Vec::new();
     for face in 0..6 {
         if radial && face_axis(face) != rotation_axis {
@@ -328,44 +543,146 @@ pub fn attachments(
             included.push(side);
         }
     }
-    if !radial {
-        for facing in axis_faces(rotation_axis) {
-            if forced != Some(facing) && !sticky(entry, rotation_axis, facing) {
+    walk_terrain(world, checks, pos, entry, range, forced, |cell, _| {
+        included.push(cell);
+        true
+    })?;
+    Some(included)
+}
+
+enum Terrain {
+    Gap,
+    Continue(PaletteEntry),
+}
+
+fn terrain(world: World<'_>, checks: &BlockMovementChecks, cell: Pos) -> Option<Terrain> {
+    Some(match checks.classify(world, cell)? {
+        BlockMovement::Air => Terrain::Gap,
+        BlockMovement::Immovable => Terrain::Continue(read(world, cell)?),
+        BlockMovement::Movable(entry) | BlockMovement::Unsupported(entry) => {
+            if entry.brittle_attachment_face().is_some() {
+                Terrain::Gap
+            } else {
+                Terrain::Continue(entry)
+            }
+        }
+    })
+}
+
+/// Report the smallest Chassis range that reaches a cell. For a radial
+/// plate this is the cheapest path's furthest point, not the distance to
+/// the destination (a real route can bend around an air gap).
+fn walk_terrain(
+    world: World<'_>,
+    checks: &BlockMovementChecks,
+    pos: Pos,
+    entry: &PaletteEntry,
+    limit: i32,
+    forced: Option<u8>,
+    mut visit: impl FnMut(Pos, i32) -> bool,
+) -> Option<()> {
+    let axis = axis(entry)?;
+    if entry.name != RADIAL {
+        for face in axis_faces(axis) {
+            if forced != Some(face) && !sticky(entry, axis, face) {
                 continue;
             }
-            for distance in 1..=range {
-                let position = offset(pos, FACES[usize::from(facing)].map(|axis| axis * distance));
-                if matches!(checks.classify(world, position)?, BlockMovement::Air) {
+            for range in 1..=limit {
+                let cell = offset(pos, FACES[usize::from(face)].map(|n| n * range));
+                let material = terrain(world, checks, cell)?;
+                if matches!(material, Terrain::Gap) {
                     break;
                 }
-                included.push(position);
+                if !visit(cell, range) {
+                    return Some(());
+                }
+                if !matches!(material, Terrain::Continue(block) if !block.is_not_supportive(face)) {
+                    break;
+                }
             }
         }
-        return Some(included);
+        return Some(());
     }
-    let limit_squared = (2 * range + 1).pow(2);
-    for face in 0..6 {
-        if !sticky(entry, rotation_axis, face) {
+    let mut visited = HashSet::from([pos]);
+    let mut frontier = BinaryHeap::new();
+    for face in (0..6).filter(|&face| sticky(entry, axis, face)) {
+        let cell = offset(pos, FACES[usize::from(face)]);
+        frontier.push(Reverse((1, [cell.x, cell.y, cell.z])));
+    }
+    while let Some(Reverse((range, [x, y, z]))) = frontier.pop() {
+        if range > limit {
+            break;
+        }
+        let cell = Pos { x, y, z };
+        if !visited.insert(cell) {
             continue;
         }
-        let mut frontier = VecDeque::from([offset(pos, FACES[usize::from(face)])]);
-        let mut visited = HashSet::from([pos]);
-        while let Some(cell) = frontier.pop_front() {
-            let squared =
-                (cell.x - pos.x).pow(2) + (cell.y - pos.y).pow(2) + (cell.z - pos.z).pow(2);
-            if 4 * squared >= limit_squared || !visited.insert(cell) {
-                continue;
-            }
-            if matches!(checks.classify(world, cell)?, BlockMovement::Air) {
-                continue;
-            }
-            included.push(cell);
-            for side in (0..6).filter(|&side| face_axis(side) != rotation_axis) {
-                frontier.push_back(offset(cell, FACES[usize::from(side)]));
+        let material = terrain(world, checks, cell)?;
+        if matches!(material, Terrain::Gap) {
+            continue;
+        }
+        if !visit(cell, range) {
+            return Some(());
+        }
+        let Terrain::Continue(block) = material else {
+            continue;
+        };
+        for face in (0..6).filter(|&face| face_axis(face) != axis && !block.is_not_supportive(face))
+        {
+            let next = offset(cell, FACES[usize::from(face)]);
+            if !visited.contains(&next) {
+                let squared = f64::from(next.x.abs_diff(pos.x)).powi(2)
+                    + f64::from(next.y.abs_diff(pos.y)).powi(2)
+                    + f64::from(next.z.abs_diff(pos.z)).powi(2);
+                let minimum = (squared.sqrt() - 0.5).ceil() as i32;
+                frontier.push(Reverse((range.max(minimum), [next.x, next.y, next.z])));
             }
         }
     }
-    Some(included)
+    Some(())
+}
+
+// A compact board view contains only cells the actual attached terrain walk
+// could reach. The client selects which minimum-range cohort to draw without
+// sending packets or changing a block as the mouse moves along the slider.
+pub(crate) fn range_preview(world: World<'_>, pos: Pos, limit: i32) -> Vec<[i32; 5]> {
+    const MAX_VISIBLE_CELLS: usize = 4096;
+    let Some(states) = crate::states() else {
+        return Vec::new();
+    };
+    let mut visible = BTreeMap::<[i32; 3], [i32; 2]>::new();
+    for (member, _, entry) in chassis_group(world, pos) {
+        let _ = walk_terrain(
+            world,
+            &states.contraption_blocks,
+            member,
+            &entry,
+            limit,
+            None,
+            |cell, range| {
+                let relative = [cell.x - pos.x, cell.y - pos.y, cell.z - pos.z];
+                let [single, bulk] = visible.entry(relative).or_default();
+                if member == pos {
+                    *single = range;
+                }
+                *bulk = if *bulk == 0 {
+                    range
+                } else {
+                    (*bulk).min(range)
+                };
+                visible.len() < MAX_VISIBLE_CELLS
+            },
+        );
+        // Do not advertise a partial selection as if it were exact for
+        // unusually large custom settings beyond the board's payload budget.
+        if visible.len() >= MAX_VISIBLE_CELLS {
+            return Vec::new();
+        }
+    }
+    visible
+        .into_iter()
+        .map(|([x, y, z], [single, bulk])| [x, y, z, single, bulk])
+        .collect()
 }
 
 pub fn apply_rotation(entry: &PaletteEntry, transform: StructureTransform) -> Option<PaletteEntry> {

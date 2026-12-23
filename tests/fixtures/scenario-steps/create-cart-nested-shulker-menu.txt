@@ -1,0 +1,10 @@
+# A real placed vanilla Shulker Box uses the native player menu.
+cmd setblock 2579 101 2574 minecraft:shulker_box[facing=up]
+cmd tp tester 2579.5 101 2572.5
+await 8 \[bot\] teleported to .*2579\.5.*2572\.5
+bot look-at 2579.5 101.4 2574.5
+wait 0.4
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 55 left
+bot inventory-click 0 left

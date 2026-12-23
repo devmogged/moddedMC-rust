@@ -55,6 +55,7 @@ impl Mod for CreateAddition {
         crate::config::load();
         let content = content::require()?;
         content.require_block_material()?;
+        content.require_block_entityless()?;
         crate::machines::require(content)?;
         crate::amulet::require()?;
         crate::shocking::require()?;
@@ -251,6 +252,10 @@ impl Mod for CreateAddition {
                 },
                 None,
             )?;
+        let content = CONTENT.get().ok_or(RegistrationError::InvalidDefinition)?;
+        for &id in crate::release_simple_terrain::ENTITYLESS {
+            content.set_block_entityless(registry, id)?;
+        }
         crate::release_item_maps::register(registry)?;
         // The released adapter has no state properties or autonomous tick.
         // Its sixteen text lines are transient, initially empty, and are
@@ -261,7 +266,7 @@ impl Mod for CreateAddition {
             .add_block(
                 registry,
                 &Block {
-                    id: "createaddition:digital_adapter",
+                    id: crate::release_machine_owners::DIGITAL_ADAPTER[0],
                     display_name: "Digital Adapter",
                     entity: "createaddition:digital_adapter",
                     item_model: "createaddition:item/digital_adapter",

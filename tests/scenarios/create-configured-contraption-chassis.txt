@@ -1,0 +1,40 @@
+# A new glued chassis uses half its exact authored maximum on first rotation.
+mods target/mods/create.mmc
+config-file ../fixtures/create-contraption-reach/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 2414.5 101 2412.5
+cmd forceload add 2406 2406 2425 2425
+await-cmd 15 ^Test passed$ && execute if loaded 2406 98 2406 if loaded 2425 105 2425
+cmd fill 2406 98 2406 2425 98 2425 minecraft:stone
+cmd fill 2406 99 2406 2425 105 2425 minecraft:air
+cmd setblock 2410 99 2410 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2410 99 2410
+cmd kinetics 2410 99 2410 0
+cmd setblock 2410 100 2410 create:mechanical_bearing[facing=up]
+cmd setblock 2410 101 2410 create:linear_chassis[axis=x,sticky_bottom=false,sticky_top=true]
+cmd setblock 2411 101 2410 minecraft:iron_block
+cmd setblock 2412 101 2410 minecraft:gold_block
+cmd setblock 2413 101 2410 minecraft:coal_block
+wait 0.4
+cmd kinetics 2410 99 2410 15
+await-cmd 8 ^Test passed$ && execute if block 2411 101 2410 minecraft:air if block 2412 101 2410 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2413 101 2410 minecraft:coal_block
+# The radial chassis uses the same default but its own in-plane inclusion scan.
+cmd setblock 2420 99 2420 create:creative_motor[facing=up]
+await-cmd 8 Speed=16 && kinetics 2420 99 2420
+cmd kinetics 2420 99 2420 0
+cmd setblock 2420 100 2420 create:mechanical_bearing[facing=up]
+cmd setblock 2420 101 2420 create:radial_chassis[axis=y,sticky_north=false,sticky_south=false,sticky_west=false,sticky_east=true]
+cmd setblock 2421 101 2420 minecraft:iron_block
+cmd setblock 2422 101 2420 minecraft:gold_block
+cmd setblock 2423 101 2420 minecraft:coal_block
+wait 0.4
+cmd kinetics 2420 99 2420 15
+await-cmd 8 ^Test passed$ && execute if block 2421 101 2420 minecraft:air if block 2422 101 2420 minecraft:air if block 2423 101 2420 minecraft:coal_block
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

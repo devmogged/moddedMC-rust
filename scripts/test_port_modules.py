@@ -21,6 +21,113 @@ from port_jar import Release
 from port_test_fixture import JavaFixture
 
 
+class IndependentGameplayModules(unittest.TestCase):
+    def test_adopt_independent_owner_without_replacing_existing_port_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            port = Path(tmp) / "trial"
+            (port / "src").mkdir(parents=True)
+            (port / "Cargo.toml").write_text("[package]\nname = 'trial'\n", encoding="utf-8")
+            data = b'pub(crate) const FIRST: [&str; 1] = ["trial:first"];\n'
+            mod = port_modules.OUTPUTS["machine_owners"]
+            (port / mod).write_bytes(data)
+            jar = port / "gameplay.jar"
+            sha = "a" * 64
+            rules = port / "machine_owners-rules.json"
+            rules.write_text(json.dumps(dict(archive=dict(file=jar.name, sha256=sha))), encoding="utf-8")
+            old = dict(format=1, package="trial", mods=["trial"], sha256="b" * 64,
+                       modules=dict(settings=dict(path=port_modules.OUTPUTS["settings"], sha256="c" * 64)))
+            record = port / port_modules.LOCK
+            record.write_text(json.dumps(old), encoding="utf-8")
+            current = dict(port=str(port), jar=jar, sha256=sha)
+
+            def render(entry, names):
+                self.assertEqual(names, {"machine_owners"})
+                return ({**old, "sha256": sha, "modules": {"machine_owners": dict(path=mod)}},
+                        {"machine_owners": data})
+
+            with patch.object(port_modules, "render", side_effect=render):
+                _, writes, lock = port_modules.prepare(port, current, None, ["machine_owners"])
+                self.assertEqual(set(writes), {record})
+                self.assertEqual(lock["sha256"], old["sha256"])
+                self.assertEqual(lock["modules"]["settings"], old["modules"]["settings"])
+                self.assertIn("machine_owners", lock["modules"])
+                (port / mod).write_bytes(b"locally changed")
+                with self.assertRaisesRegex(ValueError, "adoption requires an exact generated match"):
+                    port_modules.prepare(port, current, None, ["machine_owners"])
+            with self.assertRaises(ValueError):
+                port_modules.prepare(port, {**current, "sha256": "d" * 64}, None, ["machine_owners"])
+
+
+class ReleasedMachineBooks(unittest.TestCase):
+    def test_two_books_share_only_stable_data_and_keep_exact_types(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "machines.jar"
+            with zipfile.ZipFile(jar, "w") as archive:
+                for family in ("charge", "roll"):
+                    archive.writestr(f"data/demo/recipe/{family}.json", json.dumps({"type": f"demo:{family}"}))
+            release = Release(jar, normalize=False)
+            charging = dict(rust_module="charging", book="Book", loader="items",
+                            return_generation=True, types=["demo:charge"])
+            rolling = dict(rust_module="rolling", book="Book", loader="typed_items",
+                           return_generation=False, types=["demo:roll"])
+            rules = dict(charging, profiles={"rolling": rolling})
+            result = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, rules))
+            self.assertTrue(result.startswith(port_recipes.machine_recipe_module(charging)))
+            self.assertEqual(result.count(b"static CACHE: RecipeCache<Book>"), 2)
+            self.assertIn(b"pub(crate) mod rolling", result)
+            self.assertIn(b'demo:roll', result)
+            self.assertIn(b'item_recipe_book', result)
+            for invalid in (
+                dict(rolling, types=["demo:unknown"]),
+                dict(rolling, profiles={"recursive": rolling}),
+                dict(rolling, fluid_recipes={"namespace": "demo"}),
+                dict(rolling, types=["demo:roll", "demo:charge"]),
+            ):
+                with self.assertRaises(ValueError):
+                    port_recipes.machine_recipe_policy(release, dict(charging, profiles={"rolling": invalid}))
+
+    def test_machine_serializer_follows_the_stored_constructor_not_nearby_literals(self):
+        owner = "demo/CookingRecipes"
+        root = "net/minecraftforge/registries/DeferredRegister"
+        holder = "Lnet/minecraftforge/registries/RegistryObject;"
+        recipe = "demo/CustomerRecipe"
+        serializer = "net/minecraft/world/item/crafting/SimpleCookingSerializer"
+        factory = f"()L{serializer}$CookieBaker;"
+        supplier = (owner, "lambda$recipe$0", "()Lnet/minecraft/world/item/crafting/RecipeSerializer;")
+        static = (owner, "<clinit>", "()V")
+        rules = dict(owner=owner, field="FURNACE", serializer=serializer, recipe=recipe)
+        reg = [
+            ("STATIC",),
+            ("GETSTATIC", "net/minecraft/core/registries/Registries", "RECIPE_SERIALIZER",
+                "Lnet/minecraft/resources/ResourceKey;"),
+            ("STRING", "demo"),
+            ("INVOKESTATIC", root, "create", f"(Lnet/minecraft/resources/ResourceKey;Ljava/lang/String;)L{root};"),
+            ("PUTSTATIC", owner, "REGISTRAR", f"L{root};"),
+            ("GETSTATIC", owner, "REGISTRAR", f"L{root};"),
+            ("STRING", "furnace"),
+            ("LAMBDA", "get", "()Ljava/util/function/Supplier;", "STATIC", *supplier),
+            ("INVOKEVIRTUAL", root, "register", f"(Ljava/lang/String;Ljava/util/function/Supplier;){holder}"),
+            ("PUTSTATIC", owner, "FURNACE", holder),
+            ("RETURN",),
+        ]
+        build = [
+            ("STATIC",), ("NEW", serializer), ("DUP",),
+            ("LAMBDA", "cook", factory, "CONSTRUCTOR", recipe, "<init>", "()V"),
+            ("INT", "100"),
+            ("INVOKESPECIAL", serializer, "<init>", f"({factory[2:]}I)V"),
+            ("ARETURN",),
+        ]
+        self.assertEqual(port_recipes.recipe_serializer_source({static:reg, supplier:build}, rules,
+                                                                "demo:furnace"), {"default_ticks":100})
+        for registration, allocation, recipe_type in (
+            (reg[:5] + [("GETSTATIC", owner, "OTHER", f"L{root};")] + reg[6:], build, "demo:furnace"),
+            (reg, build[:4] + [("INT", "75"), ("IADD",)] + build[4:], "demo:furnace"),
+            (reg, build[:3] + [(*build[3][:4], "demo/OtherRecipe", *build[3][5:])] + build[4:], "demo:furnace"),
+            (reg, build, "unrelated:furnace"),
+        ):
+            with self.assertRaisesRegex(ValueError, "unverified machine serializer"):
+                port_recipes.recipe_serializer_source({static:registration, supplier:allocation}, rules, recipe_type)
+
 class ReleasedPlacement(unittest.TestCase):
     def test_property_receives_actual_direction_from_the_only_returning_path(self):
         b=port_blocks; side=("port/Barrel","FACING")
@@ -246,7 +353,7 @@ class ModuleUpdates(unittest.TestCase):
         for emitted in (wrapped, single, double):
             self.assertTrue(emitted.startswith(plain))
 
-    def test_unified_machine_codecs_are_pinned_and_legacy_output_is_stable(self):
+    def test_unified_machine_codecs_delegate_but_legacy_output_is_stable(self):
         jar = self.root / "codecs.jar"
         with zipfile.ZipFile(jar, "w") as z:
             z.writestr("fabric.mod.json", '{"id":"demo"}')
@@ -262,13 +369,26 @@ class ModuleUpdates(unittest.TestCase):
                 new["codec"] = codec
                 old_rust = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, old))
                 rendered = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, new))
-                self.assertTrue(rendered.startswith(old_rust))
-                # Only named release codecs adopt the shared runtime dependency.
+                # Old locked transitional adapters remain self-contained.
                 self.assertNotIn(b"moddedmc_processing_results", old_rust)
                 self.assertNotIn(b"moddedmc_processing_ingredients", old_rust)
+                self.assertIn(b"fn append_ingredient(", old_rust)
+                # Named releases bind an envelope but do not generate another decoder.
+                self.assertNotIn(b"fn append_ingredient(", rendered)
+                self.assertNotIn(b"fastnbt::", rendered)
+                self.assertIn(b"item_template as result_template, roll_processing_count", rendered)
                 self.assertEqual(rendered.count(b"moddedmc_processing_ingredients::RecipeInput::compile("), 1)
-                self.assertEqual(rendered.count(b"moddedmc_processing_results::item_template("), 1)
+                self.assertIn(b"moddedmc_processing_results::predicate_stack(", rendered)
                 self.assertIn(b"moddedmc_processing_results::predicate_component,", rendered)
+                self.assertIn(
+                    b"append_legacy_processing as append_ingredient" if codec == "create_processing"
+                    else b"strict_item_tag_union as ingredient_items",
+                    rendered,
+                )
+                if codec == "charging":
+                    self.assertIn(b"pub(crate) use moddedmc_processing_results::result_fields;", rendered)
+                elif codec == "energising":
+                    self.assertIn(b"Some((id, count, chance as f32))", rendered)
                 if codec == "create_processing":
                     self.assertIn(b'#[serde(alias = "heatRequirement")]', rendered)
                     self.assertIn(b'single_recipe_input(&self.ingredients, self.ingredient.as_ref())', rendered)

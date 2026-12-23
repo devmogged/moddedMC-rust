@@ -11,6 +11,7 @@ use moddedmc_api::{
     item_input::{HopperTransfer, Offer, Take},
     items::Item,
 };
+use moddedmc_processing_results::banks::SavedItemBank;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -18,10 +19,13 @@ use crate::{
     belt_inventory::{count, with_count},
     kinetics::{Kind, Kinetics},
     processing_recipes::{Process, RecipeBook},
-    release_layouts::{MILLSTONE_INPUT_SLOTS, MILLSTONE_OUTPUT, MILLSTONE_OUTPUT_SLOTS},
+    release_layouts::{
+        MILLSTONE_INPUT_SLOTS, MILLSTONE_OUTPUT, MILLSTONE_OUTPUT_SLOTS, MILLSTONE_SAVED_INPUT,
+        MILLSTONE_SAVED_OUTPUT,
+    },
 };
 
-pub const ID: &str = "create:millstone";
+pub const ID: &str = crate::release_machine_owners::MILLSTONE[0];
 const NO_RECIPE_RETRY: i32 = 100;
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -99,37 +103,27 @@ pub struct InventoryData {
 
 impl InventoryData {
     pub fn load<const N: usize>(self) -> [Option<Value>; N] {
-        let mut slots = std::array::from_fn(|_| None);
-        for mut item in self.items {
-            let Value::Compound(values) = &mut item else {
-                continue;
-            };
-            let Some(Value::Int(index)) = values.remove("Slot") else {
-                continue;
-            };
-            if let Some(slot) = usize::try_from(index)
-                .ok()
-                .and_then(|index| slots.get_mut(index))
-                && count(&item) > 0
-            {
-                *slot = Some(item);
-            }
-        }
-        slots
+        self.load_as(SavedItemBank::handler("Items"))
+    }
+
+    fn load_as<const N: usize>(self, bank: SavedItemBank) -> [Option<Value>; N] {
+        bank.read_rows(self.items, |fields| {
+            let item = Value::Compound(fields);
+            (count(&item) > 0).then_some(item)
+        })
     }
 
     pub fn save(slots: &[Option<Value>]) -> Self {
-        let items = slots
-            .iter()
-            .enumerate()
-            .filter_map(|(slot, item)| {
-                let Value::Compound(mut values) = item.clone()? else {
-                    return None;
-                };
-                values.insert("Slot".into(), Value::Int(slot as i32));
-                Some(Value::Compound(values))
+        Self::save_as(SavedItemBank::handler("Items"), slots)
+    }
+
+    fn save_as(bank: SavedItemBank, slots: &[Option<Value>]) -> Self {
+        let items = bank
+            .encode_rows(slots, |v| match v {
+                Value::Compound(fields) => Some(fields.clone()),
+                _ => None,
             })
-            .collect();
+            .unwrap_or_default();
         Self {
             size: slots.len() as i32,
             items,
@@ -150,11 +144,13 @@ impl Millstone {
     }
 
     pub fn load(data: MillstoneData) -> Self {
-        let [input] = data.input_inventory.load::<MILLSTONE_INPUT_SLOTS>();
+        let [input] = data
+            .input_inventory
+            .load_as::<MILLSTONE_INPUT_SLOTS>(MILLSTONE_SAVED_INPUT);
         Self {
             timer: data.timer,
             input,
-            output: data.output_inventory.load(),
+            output: data.output_inventory.load_as(MILLSTONE_SAVED_OUTPUT),
             pending_output: data.pending_output,
         }
     }
@@ -162,8 +158,11 @@ impl Millstone {
     pub fn save(&self) -> MillstoneData {
         MillstoneData {
             timer: self.timer,
-            input_inventory: InventoryData::save(std::slice::from_ref(&self.input)),
-            output_inventory: InventoryData::save(&self.output),
+            input_inventory: InventoryData::save_as(
+                MILLSTONE_SAVED_INPUT,
+                std::slice::from_ref(&self.input),
+            ),
+            output_inventory: InventoryData::save_as(MILLSTONE_SAVED_OUTPUT, &self.output),
             pending_output: self.pending_output.clone(),
         }
     }
@@ -396,7 +395,7 @@ pub(crate) fn take(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Opt
     crate::with_world(take.world, |kinetics| {
         let mill = kinetics.get_mut(take.position)?.millstone.as_deref_mut()?;
         let proposal = MILLSTONE_OUTPUT.quote(take.slot, &mill.output, take.expected)?;
-        if let Some((i, remaining)) = proposal.debit {
+        proposal.finish(|i, remaining| {
             let before = take.world.entity_snapshot(take.position)?;
             if before.state != take.state {
                 return None;
@@ -408,8 +407,8 @@ pub(crate) fn take(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Opt
                 return None;
             }
             *mill = next;
-        }
-        Some(proposal.item)
+            Some(())
+        })
     })
 }
 

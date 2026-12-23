@@ -1,0 +1,57 @@
+# A Survival-placed Rope Pulley stops just short of the maximum-depth
+# advancement. After the real obstruction goes away it crosses the boundary.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd gamemode survival tester
+cmd tp tester 2391.5 245 2391.5
+await 8 \[bot\] teleported to .*2391\.5.*2391\.5
+cmd forceload add 2387 2387 2395 2395
+await-cmd 20 \bpaid_pulley_columns_loaded$ && execute if loaded 2388 45 2390 if loaded 2393 244 2392 run say paid_pulley_columns_loaded
+cmd fill 2388 39 2388 2393 246 2393 minecraft:air
+cmd fill 2391 244 2391 2393 244 2393 minecraft:stone
+cmd setblock 2389 245 2390 create:creative_motor[facing=east]
+await-cmd 10 at 2389 245 2390 Speed=16 && kinetics 2389 245 2390
+cmd kinetics 2389 245 2390 0
+cmd item replace entity tester hotbar.0 with create:rope_pulley
+bot hotbar 0
+bot look-at 2389.98 245.50 2390.5
+wait 0.4
+bot place 2389 245 2390 east
+await-cmd 8 \bpaid_deep_pulley_installed$ && execute if block 2390 245 2390 create:rope_pulley[axis=x] unless data entity tester Inventory[{id:"create:rope_pulley"}] run say paid_deep_pulley_installed
+# Start with 199 real laid cable/magnet cells, so no timing/race at the
+# long end of the first stop can accidentally visit 200 before the control.
+cmd fill 2390 47 2390 2390 244 2390 create:rope[waterlogged=false]
+cmd setblock 2390 46 2390 create:pulley_magnet[waterlogged=false]
+cmd setblock 2390 45 2390 minecraft:slime_block
+cmd setblock 2391 45 2390 minecraft:cobblestone
+cmd setblock 2391 44 2390 minecraft:obsidian
+cmd setblock 2391 40 2390 minecraft:bedrock
+cmd kinetics 2389 245 2390 256
+wait 1
+await-cmd 8 \bdeep_pulley_parked_short$ && execute if block 2391 45 2390 minecraft:cobblestone if block 2390 46 2390 create:pulley_magnet[waterlogged=false] run say deep_pulley_parked_short
+await-cmd 8 \bdeep_pulley_short_of_award$ && execute if entity @a[name=tester,advancements={create:pulley_maxed=false}] run say deep_pulley_short_of_award
+cmd kinetics 2389 245 2390 0
+await-cmd 8 at 2389 245 2390 Speed=0 && kinetics 2389 245 2390
+# /kinetics reads the network immediately; let the Pulley see a stopped tick.
+wait 0.6
+cmd setblock 2391 44 2390 minecraft:air
+await-cmd 5 ^Test passed && execute if block 2391 44 2390 minecraft:air
+cmd kinetics 2389 245 2390 128
+await-cmd 8 at 2390 245 2390 Speed=128 && kinetics 2390 245 2390
+await-cmd 8 following block data: (?:20[0-4])(?:\.[0-9]+)?f$ && data get block 2390 245 2390 Pulley.Offset
+await-cmd 8 \bdeep_pulley_left_original_blocks$ && execute if block 2391 45 2390 minecraft:air if block 2390 46 2390 create:rope[waterlogged=false] run say deep_pulley_left_original_blocks
+await-cmd 8 \bdeep_pulley_earned_award$ && execute if entity @a[name=tester,advancements={create:pulley_maxed=true}] run say deep_pulley_earned_award
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 8 \bdeep_pulley_kept_award$ && execute if entity @a[name=tester,advancements={create:pulley_maxed=true}] run say deep_pulley_kept_award
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

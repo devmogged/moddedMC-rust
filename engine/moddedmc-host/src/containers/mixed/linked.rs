@@ -21,7 +21,10 @@ use pumpkin_inventory::inventory::Inventory;
 use std::sync::Arc;
 
 mod actions;
-pub use actions::LINKED_ITEM_ACTIONS;
+mod overflow;
+pub use actions::{LINKED_ITEM_ACTIONS, LINKED_ITEM_ACTIONS_V2};
+pub use overflow::TABLE as LINKED_OVERFLOW_DEBIT;
+pub(super) use overflow::contact as provider_contact;
 
 pub static LINKED_ITEM_TRANSFER: abi::LinkedItemTransferV1 = abi::LinkedItemTransferV1 {
     size: size_of::<abi::LinkedItemTransferV1>(),
@@ -86,7 +89,7 @@ impl End {
     }
 }
 
-fn shared_server(source: &World, destination: &World) -> Option<Arc<Server>> {
+pub fn shared_server(source: &World, destination: &World) -> Option<Arc<Server>> {
     let (Some(server), Some(other), Some(from), Some(to)) = (
         source.server.upgrade(),
         destination.server.upgrade(),
@@ -140,7 +143,15 @@ unsafe extern "C" fn compare(
     let Some(server) = shared_server(source, destination) else {
         return false;
     };
-    if std::ptr::eq(source, destination) {
+    if std::ptr::eq(source, destination)
+        || !crate::content::hopper_snapshots::admits_linked_payer(
+            source,
+            debit,
+            destination,
+            credit,
+            moved,
+        )
+    {
         return false;
     }
     let Some(moved) = read_exact_stack(moved).filter(|item| !item.is_empty()) else {

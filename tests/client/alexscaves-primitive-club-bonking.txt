@@ -1,0 +1,162 @@
+# Stock Java enters a real anvil, pays for Bonking, then wins head drops only
+# through paid Survival combat. No head, effect, or item payout is injected.
+seed 12345
+area 1025 149 1025 1040 167 1040
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_drops true
+cmd forceload add 1024 1024 1039 1039
+tick 35
+cmd fill 1026 159 1026 1038 159 1038 minecraft:smooth_stone
+cmd fill 1030 159 1029 1035 159 1036 minecraft:sea_lantern
+cmd fill 1026 160 1026 1038 165 1038 minecraft:air
+cmd setblock 1031 160 1030 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1031.5 162 1033.5 180 24
+client wait_position {"pos":[1031.5,162,1033.5],"tolerance":0.25}
+client wait_chunks
+cmd tp TestClient 1031.5 160 1033.5 180 24
+cmd gamemode survival TestClient
+client wait_position {"pos":[1031.5,160,1033.5],"tolerance":0.25}
+cmd experience set TestClient 35 levels
+cmd item replace entity TestClient hotbar.0 with alexscaves:primitive_club[minecraft:custom_data={BonkingStock:73}]
+cmd item replace entity TestClient hotbar.1 with minecraft:enchanted_book[minecraft:stored_enchantments={"alexscaves:bonking":1,"alexscaves:swiftwood":3}]
+client look_at {"pos":[1031.5,160.6,1030.5]}
+client assert_pick {"expected":{"type":"block","block_pos":[1031,160,1030]}}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client screenshot {"name":"primitive-club-bonking-anvil"}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":30,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:custom_data":{BonkingStock:73},"minecraft:enchantments":{"alexscaves:bonking":1,"alexscaves:swiftwood":3}}}] unless data entity TestClient Inventory[{id:"minecraft:enchanted_book"}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has (?:2[0-9]|3[0-4]) experience levels
+client hotbar_select {"slot":0}
+cmd tp TestClient 1031.5 160 1035.5 -90 0
+client wait_position {"pos":[1031.5,160,1035.5],"tolerance":0.25}
+client wait_chunks
+# The cohort kills a real mob each time, with built-in loot returning exactly one
+# tagged equipped item. The inherent head can only be produced by 2.0.2 Bonking.
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_1"],equipment:{head:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{GearOnce:73}}}},drop_chances:{head:2f}}
+tick 34
+client look_at {"pos":[1034.5,161.2,1035.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_1]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_2"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_2]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_3"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_3]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_4"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_4]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_5"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_5]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_6"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_6]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_7"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_7]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_8"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_8]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_9"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_9]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_10"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_10]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_11"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_11]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_12"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_12]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_13"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_13]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_14"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_14]
+expect ^Test passed$
+cmd summon minecraft:zombie 1034.5 160 1035.5 {Health:1f,NoAI:1b,PersistenceRequired:1b,Tags:["bonk_stock_15"]}
+tick 34
+client-step 6 attack {"ticks":1}
+tick 25
+cmd execute unless entity @e[tag=bonk_stock_15]
+expect ^Test passed$
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:damage":15,"minecraft:custom_data":{BonkingStock:73}}}]
+expect ^Test passed$
+cmd execute positioned 1034.5 160 1035.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:zombie_head"}}]
+expect ^Test passed\. Count: [1-9][0-9]*$
+cmd execute positioned 1034.5 160 1035.5 if entity @e[type=minecraft:item,distance=..4,nbt={Item:{id:"minecraft:iron_helmet",count:1,components:{"minecraft:custom_data":{GearOnce:73}}}}]
+expect ^Test passed\. Count: 1$
+client screenshot {"name":"primitive-club-bonking-head"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:primitive_club",components:{"minecraft:custom_data":{BonkingStock:73},"minecraft:enchantments":{"alexscaves:bonking":1},"minecraft:damage":15}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

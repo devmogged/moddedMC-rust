@@ -65,6 +65,55 @@ class Box extends AbstractContainerMenu {
 
 
 class LayoutTest(JavaFixture):
+    def test_saved_bank_pairs_literal_key_and_same_actual_handler_in_both_methods(self):
+        owner = "demo/Mill"
+        nbt = "net/minecraft/nbt/CompoundTag"
+        provider = "Lnet/minecraft/core/HolderLookup$Provider;"
+        ref = f"L{nbt};"
+        handler = port_layouts.NF_ITEMS + "ItemStackHandler"
+        field = ("GETFIELD", owner, "slots", f"L{handler};")
+        shape = f"({ref}{provider}Z)V"
+        save = (owner, "write", shape)
+        read = (owner, "read", shape)
+        save_body = [
+            ("INSTANCE",), ("LOAD", "1"), ("STRING", "Cargo"), ("LOAD", "0"), field, ("LOAD", "2"),
+            ("INVOKEVIRTUAL", handler, "serializeNBT", f"({provider}){ref}"),
+            ("INVOKEVIRTUAL", nbt, "put", "(Ljava/lang/String;Lnet/minecraft/nbt/Tag;)Lnet/minecraft/nbt/Tag;"),
+            ("POP",), ("RETURN",),
+        ]
+        read_body = [
+            ("INSTANCE",), ("LOAD", "0"), field, ("LOAD", "2"), ("LOAD", "1"), ("STRING", "Cargo"),
+            ("INVOKEVIRTUAL", nbt, "getCompound", f"(Ljava/lang/String;){ref}"),
+            ("INVOKEVIRTUAL", handler, "deserializeNBT", f"({provider}{ref})V"), ("RETURN",),
+        ]
+        rule = {"field": (owner, "slots"), "kind": "item_handler"}
+        both = {save: save_body, read: read_body}
+        self.assertEqual(port_layouts.saved_bank(both, rule), {"layout": "handler", "key": "Cargo"})
+        for unproven in (
+            read_body[:5] + [("STRING", "Other")] + read_body[6:],
+            read_body[:2] + [("GETFIELD", owner, "backup", field[-1])] + read_body[3:],
+            read_body[:1] + [("GOTO", "7")] + read_body[1:],
+        ):
+            with self.assertRaisesRegex(ValueError, "unverified saved inventory bank"):
+                port_layouts.saved_bank({**both, read: unproven}, rule)
+
+    def test_literal_sided_array_proves_width_order_and_full_initialization(self):
+        owner, field = "demo/Furnace", "BOTTOM"
+        put = ("PUTSTATIC", owner, field, "[I")
+        init = [("STATIC",), ("INT", "2"), ("INT_ARRAY",),
+                ("DUP",), ("INT", "0"), ("INT", "3"), ("IASTORE",),
+                ("DUP",), ("INT", "1"), ("INT", "4"), ("IASTORE",), put, ("RETURN",)]
+        fields = (owner, "<fields>", "-")
+        body = (owner, "<clinit>", "()V")
+        tables = {fields: [("STATIC", field, "[I")], body: init}
+        self.assertEqual(port_layouts.literal_slots(tables, owner, put[1:], 5), [3, 4])
+        for invalid in (init[:5] + [("INT", "5")] + init[6:],
+                        init[:8] + [("INT", "0")] + init[9:],
+                        init[:2] + [("NEWARRAY",)] + init[3:],
+                        init[:-1] + [put, ("RETURN",)]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                port_layouts.literal_slots({**tables, body: invalid}, owner, put[1:], 5)
+
     def test_centered_value_box_requires_authored_voxel_vector(self):
         draw = [("INSTANCE",), ("DOUBLE","8.0"), ("DOUBLE","8.0"), ("DOUBLE","12.5"),
                 ("INVOKESTATIC","net/createmod/catnip/math/VecHelper","voxelSpace",
