@@ -12831,6 +12831,30 @@ pub struct InventoryMenuExperienceV1 {
     pub commit: unsafe extern "C" fn(*mut c_void, u64, Str, u32) -> bool,
 }
 
+/// Bounded physical backing edits for a managed cooking result.
+#[repr(C)]
+pub struct ManagedContentExperience {
+    pub cells: *const ContentEntityEdit,
+    pub cell_count: usize,
+    pub archive: *const OutputArchiveEdit,
+    pub amount: u32,
+}
+
+/// Append a managed cell-backed result to the archive-only XP operation.
+#[repr(C)]
+pub struct InventoryMenuExperienceV2 {
+    pub base: InventoryMenuExperienceV1,
+    pub commit_content: unsafe extern "C" fn(*mut c_void, *const ManagedContentExperience) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(InventoryMenuExperienceV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(InventoryMenuExperienceV2, commit_content)
+            == size_of::<InventoryMenuExperienceV1>()
+    );
+};
+
 pub const INVENTORY_MENU: &str = "moddedmc:inventory_menu";
 pub const MENU_TAKE: u8 = 1;
 pub const MENU_INSERT: u8 = 2;

@@ -1101,6 +1101,11 @@ pub fn read_wide(bytes: &[u8]) -> Option<WideStack> {
 
 impl Pending {
     pub fn add_experience(&mut self, world: &World, amount: u32) -> Option<()> {
+        self.drops.extend(self.plan_experience(world, amount)?);
+        Some(())
+    }
+
+    pub fn plan_experience(&self, world: &World, amount: u32) -> Option<Vec<DropPlan>> {
         if amount == 0 || !self.trial.container_changed() {
             return None;
         }
@@ -1118,12 +1123,15 @@ impl Pending {
             index += 1;
             id
         });
-        self.drops
-            .extend(records.into_iter().map(|record| DropPlan {
-                dimension: dimension.clone(),
-                record,
-            }));
-        Some(())
+        Some(
+            records
+                .into_iter()
+                .map(|record| DropPlan {
+                    dimension: dimension.clone(),
+                    record,
+                })
+                .collect(),
+        )
     }
 
     pub fn prepare(player: &Player, transfer: &MenuTransfer<'_>) -> Option<Self> {

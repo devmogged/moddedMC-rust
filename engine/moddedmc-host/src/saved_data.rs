@@ -73,6 +73,15 @@ pub static MENU_EXPERIENCE: abi::InventoryMenuExperienceV1 = abi::InventoryMenuE
     commit: Transaction::commit_experience,
 };
 
+pub static MENU_CONTENT_EXPERIENCE: abi::InventoryMenuExperienceV2 =
+    abi::InventoryMenuExperienceV2 {
+        base: abi::InventoryMenuExperienceV1 {
+            size: size_of::<abi::InventoryMenuExperienceV2>(),
+            commit: Transaction::commit_experience,
+        },
+        commit_content: Transaction::commit_content_experience,
+    };
+
 pub static CHECKED_SAVED_DATA: abi::CheckedSavedDataV1Flush = abi::CheckedSavedDataV1Flush {
     base: abi::CheckedSavedDataV1 {
         size: size_of::<abi::CheckedSavedDataV1Flush>(),
@@ -350,6 +359,99 @@ impl Transaction {
             pending.drops.truncate(before);
         }
         committed
+    }
+
+    unsafe extern "C" fn commit_content_experience(
+        raw: *mut c_void,
+        edit: *const abi::ManagedContentExperience,
+    ) -> bool {
+        use crate::menu_checkpoint::transfer::block;
+        // SAFETY: the active managed callback lends its transaction and descriptor.
+        let (Some(transaction), Some(edit)) =
+            (unsafe { (raw.cast::<Self>().as_mut(), edit.as_ref()) })
+        else {
+            return false;
+        };
+        if transaction.committed
+            || transaction.has_world_drops()
+            || edit.cells.is_null()
+            || !(1..=2).contains(&edit.cell_count)
+            || !(1..=65_535).contains(&edit.amount)
+        {
+            return false;
+        }
+        // SAFETY: the bounded participant slice and optional archive are borrowed for this call.
+        let (cells, archive) = unsafe {
+            (
+                std::slice::from_raw_parts(edit.cells, edit.cell_count),
+                edit.archive.as_ref(),
+            )
+        };
+        let Some(cells) = cells
+            .iter()
+            .map(block::decode_participant)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        // SAFETY: the transaction owns this world handle until the callback returns.
+        let Some(world) = (unsafe { content::world(transaction.world) }) else {
+            return false;
+        };
+        let Some(pending) = transaction.checkpoint.as_ref() else {
+            return false;
+        };
+        let Some(player) = world.get_player_by_uuid(pending.player) else {
+            return false;
+        };
+        let at = player.living_entity.entity.pos.load();
+        if !player.living_entity.is_alive()
+            || !cells.iter().all(|cell| {
+                let pos = cell.position.0;
+                let dx = at.x - f64::from(pos.x) - 0.5;
+                let dy = at.y - f64::from(pos.y) - 0.5;
+                let dz = at.z - f64::from(pos.z) - 0.5;
+                content::block_owner(cell.expected.state.to_block()) == Some(transaction.owner)
+                    && dx.mul_add(dx, dy.mul_add(dy, dz * dz)) <= 81.0
+            })
+        {
+            return false;
+        }
+        let Some(plans) = pending.plan_experience(world, edit.amount) else {
+            return false;
+        };
+        let Some(mut outputs) = plans
+            .iter()
+            .map(crate::player_transactions::publication)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        if let Some(archive) = archive {
+            let Some(key) = transfer_key_name(archive.key) else {
+                return false;
+            };
+            if !archive.expected_present
+                || archive.expected.len == 0
+                || !key
+                    .split_once(':')
+                    .is_some_and(|(owner, _)| owner == transaction.owner)
+            {
+                return false;
+            }
+            let Some(edit) = crate::block_output::archive_edit(archive) else {
+                return false;
+            };
+            outputs.push(edit);
+        } else if cells
+            .iter()
+            .all(|cell| cell.expected.entity.as_ref() == Some(&cell.replacement))
+        {
+            return false;
+        }
+        transaction.persist_journaled_external(|_, _, _| {
+            block::settle_managed_menu_experience(world, &cells, outputs)
+        })
     }
 
     pub unsafe extern "C" fn commit(transaction: *mut c_void, key: u64, value: Str) -> bool {
