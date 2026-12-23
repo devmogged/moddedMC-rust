@@ -15,6 +15,12 @@ use crate::{CONTENT, ENTITIES, StateIds, TAGS};
 
 const KEY: &str = "create:seat";
 const TRAIN_KEY: &str = "create:train_seat";
+const STATIONARY_KEY: &str = "moddedmc:stationary_seat";
+
+static STATIONARY_RULE: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    fastnbt::to_bytes(&fastnbt::nbt!({"support_tag": "create:seats"}))
+        .expect("a literal Seat support rule is valid NBT")
+});
 
 const DEFAULT_SEAT_HOSTILE_MOBS: bool = true;
 
@@ -96,11 +102,30 @@ pub(crate) fn is_train_carrier(entity: Entity<'_>) -> bool {
     })
 }
 
+fn set_stationary(entity: Entity<'_>, stationary: bool) -> bool {
+    entity.set_data(
+        STATIONARY_KEY,
+        if stationary { &STATIONARY_RULE } else { &[] },
+    )
+}
+
 pub(crate) fn mark_train_carrier(entity: Entity<'_>, active: bool) -> bool {
-    entity.type_id() == "item_display"
-        && entity.data(KEY).is_some()
-        && fastnbt::to_bytes(&TrainSeatTag { active })
-            .is_ok_and(|bytes| entity.set_data(TRAIN_KEY, &bytes))
+    if entity.type_id() != "item_display" || entity.data(KEY).is_none() {
+        return false;
+    }
+    let Ok(tag) = fastnbt::to_bytes(&TrainSeatTag { active }) else {
+        return false;
+    };
+    let before = entity.data(STATIONARY_KEY);
+    if !set_stationary(entity, !active) {
+        return false;
+    }
+    if entity.set_data(TRAIN_KEY, &tag) {
+        true
+    } else {
+        entity.set_data(STATIONARY_KEY, before.as_deref().unwrap_or_default());
+        false
+    }
 }
 const COLORS: [&str; 16] = [
     "white",
@@ -401,10 +426,10 @@ pub(crate) fn board_train(
             return mounted.then_some(uuid);
         }
         let id = rider.map_or_else(
-            || sit_down(world, position, player),
+            || sit_down(world, position, player, false),
             |rider| {
                 entities
-                    .with_entity(world, rider, |mob| sit_down(world, position, mob))
+                    .with_entity(world, rider, |mob| sit_down(world, position, mob, false))
                     .flatten()
             },
         )?;
@@ -470,17 +495,25 @@ pub(crate) fn passenger_name(world: World<'_>, pos: Pos) -> Option<String> {
         .flatten()
 }
 
-fn sit_down(world: World<'_>, position: [f64; 3], rider: Entity<'_>) -> Option<i32> {
+fn sit_down(
+    world: World<'_>,
+    position: [f64; 3],
+    rider: Entity<'_>,
+    stationary: bool,
+) -> Option<i32> {
     let entities = ENTITIES.get()?;
     let carrier = entities
         .spawn_carrier(world, CARRIER_TAMEABLE_SEAT, position, KEY, TAG)
         .or_else(|| entities.spawn_carrier(world, CARRIER_SEAT, position, KEY, TAG))?;
-    if rider.start_riding(carrier, true) {
-        Some(carrier)
-    } else {
-        entities.with_entity(world, carrier, |seat| seat.discard());
-        None
+    if rider.start_riding(carrier, true)
+        && (!stationary
+            || entities.with_entity(world, carrier, |seat| set_stationary(seat, true))
+                == Some(true))
+    {
+        return Some(carrier);
     }
+    entities.with_entity(world, carrier, |seat| seat.discard());
+    None
 }
 
 #[derive(serde::Deserialize)]
@@ -573,11 +606,12 @@ pub fn use_item_on(context: &UseBlock<'_>, selector: &str) -> BlockUseResult {
         };
     }
     let seated = leashed_passenger(world, player).map_or_else(
-        || sit_down(world, pos, player).is_some(),
+        || sit_down(world, pos, player, true).is_some(),
         |rider| {
             ENTITIES.get().is_some_and(|entities| {
-                entities.with_entity(world, rider, |mob| sit_down(world, pos, mob).is_some())
-                    == Some(true)
+                entities.with_entity(world, rider, |mob| {
+                    sit_down(world, pos, mob, true).is_some()
+                }) == Some(true)
             })
         },
     );
@@ -609,7 +643,7 @@ pub(crate) fn on_landed(
             entity.start_riding(carrier, false);
         }
     } else {
-        sit_down(world, position, entity);
+        sit_down(world, position, entity, true);
     }
 }
 
