@@ -199,6 +199,7 @@ pub static FISH_BUCKETS: abi::FishBucketsV1 = abi::FishBucketsV1 {
     bind: bind_fish_bucket,
     bind_lava: bind_lava_fish_bucket,
     preserve_data: preserve_fish_bucket_data,
+    retain_main_hand: retain_fish_bucket_main_hand,
 };
 pub static NATIVE_FISH_BUCKETS: abi::FishBucketsV2 = abi::FishBucketsV2 {
     size: size_of::<abi::FishBucketsV2>(),
@@ -6337,6 +6338,27 @@ unsafe extern "C" fn preserve_fish_bucket_data(
     code::OK
 }
 
+unsafe extern "C" fn retain_fish_bucket_main_hand(reg: Reg, item: Str, item_tag: Str) -> i32 {
+    // SAFETY: the host owns this staging call and borrows its IDs.
+    let (staging, item, tag) = unsafe { (native::staging(reg), item.str(), item_tag.str()) };
+    if tag.len() > 256 || !crate::valid_resource_id(tag) {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(binding) = staging
+        .content_items
+        .iter_mut()
+        .find(|entry| entry.id == item)
+        .and_then(|entry| entry.fish_bucket.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if binding.main_hand_tag.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    binding.main_hand_tag = Some(tag.to_owned());
+    code::OK
+}
+
 fn stage_fish_buckets(
     staging: &mut crate::Staging<'_>,
     items: &[&str],
@@ -6375,6 +6397,7 @@ fn stage_fish_buckets(
             fluid_bucket: fluid_bucket.to_owned(),
             variant: variant_key.map(|key| (key.to_owned(), ordinal as i32)),
             data: None,
+            main_hand_tag: None,
         });
     }
     code::OK
@@ -7079,6 +7102,7 @@ struct FishBucketBinding {
     fluid_bucket: String,
     variant: Option<(String, i32)>,
     data: Option<FishBucketData>,
+    main_hand_tag: Option<String>,
 }
 
 #[derive(Default)]
@@ -7098,11 +7122,50 @@ struct FishRelease {
     fluid_bucket: &'static Item,
     variant: i32,
     data: Option<FishBucketData>,
+    main_hand_tag: Option<String>,
 }
 
 struct FishBucketData {
     key: String,
     restore: unsafe extern "C" fn(abi::EntityRef, Str),
+}
+
+const FISH_HAND: &str = "moddedmc:retained_main_hand";
+const FISH_OWNED: &str = "moddedmc:owned_bucket_data";
+
+fn fish_bucket_allows_hand(stack: &ItemStack, tag: &str) -> bool {
+    !stack.is_empty()
+        && stack.item_count <= stack.get_max_stack_size()
+        && stack.item.is_tagged_with(tag) == Some(true)
+}
+
+fn save_fish_bucket_hand(mob: &dyn EntityBase, tag: &str) -> Option<NbtCompound> {
+    let stack = mob.get_living_entity()?.held_item_from_equipment();
+    if !fish_bucket_allows_hand(&stack, tag) {
+        return None;
+    }
+    let saved = stack.to_nbt()?;
+    (Nbt::from(saved.clone()).write_canonical().len() <= abi::MAX_STACK_BYTES).then_some(saved)
+}
+
+fn restore_fish_bucket_hand(mob: &dyn EntityBase, tag: &str, saved: &NbtCompound) {
+    let Some(living) = mob.get_living_entity() else {
+        return;
+    };
+    if Nbt::from(saved.clone()).write_canonical().len() > abi::MAX_STACK_BYTES {
+        return;
+    }
+    let Some(stack) = ItemStack::read_item_stack(saved).filter(|stack| {
+        fish_bucket_allows_hand(stack, tag) && stack.to_nbt().as_ref() == Some(saved)
+    }) else {
+        return;
+    };
+    // This new actor is still staged; never overwrite a native hand.
+    let mut equipment = lock(&living.entity_equipment);
+    let slot = EquipmentSlot::MAIN_HAND;
+    if equipment.get(&slot).is_empty() {
+        let _ = equipment.put(&slot, stack);
+    }
 }
 
 impl CustomFishBuckets for FishBucketRegistry {
@@ -7133,21 +7196,44 @@ impl CustomFishBuckets for FishBucketRegistry {
     }
 
     fn save_state(&self, mob: &dyn EntityBase, item: &Item) -> Option<NbtCompound> {
-        let data = self.by_item.get(&item.id)?.data.as_ref()?;
-        lock(mob.get_entity().custom_data())
-            .get_compound(&data.key)
-            .cloned()
+        let release = self.by_item.get(&item.id)?;
+        let owned = release.data.as_ref().and_then(|data| {
+            lock(mob.get_entity().custom_data())
+                .get_compound(&data.key)
+                .cloned()
+        });
+        let Some(hand) = release
+            .main_hand_tag
+            .as_deref()
+            .and_then(|tag| save_fish_bucket_hand(mob, tag))
+        else {
+            return owned;
+        };
+        let mut state = NbtCompound::new();
+        if let Some(owned) = owned {
+            state.put_compound(FISH_OWNED, owned);
+        }
+        state.put_compound(FISH_HAND, hand);
+        Some(state)
     }
 
     fn restore_state(&self, mob: &dyn EntityBase, item: &Item, state: &NbtCompound) {
-        let Some(data) = self
-            .by_item
-            .get(&item.id)
-            .and_then(|release| release.data.as_ref())
-        else {
+        let Some(release) = self.by_item.get(&item.id) else {
             return;
         };
-        if Nbt::from(state.clone()).write_canonical().len() <= abi::MAX_ENTITY_DATA_BYTES {
+        let owned = if let (Some(tag), Some(saved)) = (
+            release.main_hand_tag.as_deref(),
+            state.get_compound(FISH_HAND),
+        ) {
+            restore_fish_bucket_hand(mob, tag, saved);
+            state.get_compound(FISH_OWNED)
+        } else {
+            // Preserve the legacy direct owner compound when no hand was retained.
+            Some(state)
+        };
+        if let (Some(data), Some(state)) = (release.data.as_ref(), owned)
+            && Nbt::from(state.clone()).write_canonical().len() <= abi::MAX_ENTITY_DATA_BYTES
+        {
             lock(mob.get_entity().custom_data()).put_compound(&data.key, state.clone());
             // SAFETY: the mob reference and registered key are borrowed for this callback.
             unsafe {
@@ -7275,6 +7361,7 @@ fn install_fish_buckets(bindings: Vec<(String, FishBucketBinding)>) -> io::Resul
                 fluid_bucket,
                 variant,
                 data: binding.data,
+                main_hand_tag: binding.main_hand_tag,
             },
         );
     }

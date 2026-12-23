@@ -3167,6 +3167,16 @@ and invoke the registered callback synchronously. Old buckets without the
 compound still use the carrier's default restoration. Require
 `FishBuckets::require_preserved_data` before using this operation.
 
+`retain_main_hand(reg, item, item_tag)` appends at offset 32 on 64-bit hosts.
+After binding an item, opt into transferring the actual native main-hand stack
+through the standard fish bucket. The bound fish saves it only when it matches
+the item tag; release validates the current tag and exact stack and never
+overwrites a new actor's nonempty hand. Components are preserved, not synthesized
+from a mod payload. Legacy buckets and unconfigured fish still work without a
+saved hand. This is independent of the retained owner compound and does not save
+a mod's transient timer. Require `FishBuckets::require_retained_main_hand`
+during startup before using the operation.
+
 ## Fish buckets (`moddedmc:fish_buckets` v2)
 
 Require `mobs::require_native_fish_buckets()` during startup. The v1 table

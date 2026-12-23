@@ -1667,6 +1667,34 @@ impl FishBuckets {
         Ok(())
     }
 
+    pub fn require_retained_main_hand(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, retain_main_hand))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:fish_buckets.retain_main_hand",
+                version: 1,
+            })
+    }
+
+    /// Preserve the fish's actual native main-hand stack through its bound bucket.
+    /// The same item-tag policy applies before capture and before a staged release.
+    pub fn retain_main_hand(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        item_tag: &str,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(std::mem::offset_of!(abi::FishBucketsV1, retain_main_hand))
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        // SAFETY: the checked field and both borrowed identifiers are valid.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).retain_main_hand).read())(reg.reg, s(item), s(item_tag))
+        })
+    }
+
     /// Bind a custom cod-bucket item to a registered fish mob. Both must be staged in
     /// the same registration call before binding. Each item and mob can have one binding.
     pub fn bind(
