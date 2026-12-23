@@ -4535,7 +4535,7 @@ unsafe extern "C" fn retire_actor_to_ground(
         PayloadKind::RetireActor,
         None,
         &[],
-        Some((expected, NbtTag::ByteArray(Vec::new()))),
+        Some((expected, NbtTag::ByteArray(Box::new([])))),
         Vec::new(),
         None,
         None,
