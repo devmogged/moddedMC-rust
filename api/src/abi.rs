@@ -5525,7 +5525,8 @@ pub struct CraftingV1 {
     pub cooking_experience_by_id: unsafe extern "C" fn(WorldRef, Str, *mut f32) -> bool,
     /// Enroll one exact native recipe, its physically paid anchor item and the
     /// owner's saved archive. Normal recipes and previews never publish a plan.
-    pub register_paid_recipe: unsafe extern "C" fn(Reg, Str, Str, u64, CraftingMatchFn, PaidCraftingPlanFn) -> i32,
+    pub register_paid_recipe:
+        unsafe extern "C" fn(Reg, Str, Str, u64, CraftingMatchFn, PaidCraftingPlanFn) -> i32,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.

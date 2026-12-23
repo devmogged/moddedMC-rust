@@ -1902,7 +1902,9 @@ fn match_native(
         return None;
     }
     if paid::recipe_registered(serializer) {
-        return (serializer == recipe).then(|| paid::preview(recipe, inventory)).flatten();
+        return (serializer == recipe)
+            .then(|| paid::preview(recipe, inventory))
+            .flatten();
     }
     let (anchor, callback, mode) = {
         let serializers = NATIVE_SERIALIZERS
