@@ -1,0 +1,127 @@
+# Two ordinary paid Survival tanks are one reservoir. Native automation contacts only the upper block.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1026 100 1026
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 105 1039 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:creative_controller
+cmd setblock 1025 100 1024 refinedstorage:grid[facing=north]
+cmd setblock 1026 100 1025 refinedstorage:64b_fluid_storage_block
+botstart painter
+await 25 \[bot\] joined as painter
+cmd gamemode survival painter
+cmd tp painter 1027.5 100 1027.5 180 25
+await 10 teleported to .*1027\.5
+cmd item replace entity painter hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1025 99 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1026 sophisticatedstorage:tank
+bot place 1025 100 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1025 100 1026 sophisticatedstorage:tank[form=bottom] if block 1025 101 1026 sophisticatedstorage:tank[form=top] unless data entity painter Inventory[{id:"sophisticatedstorage:tank"}]
+# One actual red Pitcher is spent before the machine connects to the upper Tank.
+cmd tp painter 1025.5 100 1022.5 0 15
+await 10 teleported to .*1025\.5.*1022\.5
+cmd item replace entity painter hotbar.1 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:30,ColumnInput:121}]
+bot hotbar 8
+bot use 1025 100 1024 north
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+await 10 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 10 slot 82 railways:red_paint_pitcher 1
+await 10 expect inventory ok slot 82 .*red_paint_pitcher 1
+# Wait for the new fluid view before using its player-slot quick-move rule.
+wait 0.8
+bot inventory-click 82 shift-left
+
+await-cmd 12 ^Test passed$ && execute if data entity painter Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ColumnInput:121}}}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}]
+bot inventory-close
+# A ghost sample selects the exact component variant, not merely the shared fluid ID.
+cmd setblock 1025 101 1025 refinedstorage:exporter[facing=south]
+cmd data merge block 1025 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute if data block 1025 100 1026 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1025 101 1026 {tankFluid:{id:"railways:paint",amount:750,components:{Color:"red"}}} unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+
+# The same upper face can also drain both paid partitions, not just accept them.
+cmd setblock 1025 101 1025 refinedstorage:importer[facing=south]
+cmd data merge block 1025 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute unless data block 1025 100 1026 tankFluid.amount unless data block 1025 101 1026 tankFluid.amount if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}]
+cmd setblock 1025 101 1025 refinedstorage:exporter[facing=south]
+cmd data merge block 1025 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute if data block 1025 100 1026 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1025 101 1026 {tankFluid:{id:"railways:paint",amount:750,components:{Color:"red"}}} unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+
+# An independently enrolled two-cell secondary has physical shell markers only.
+cmd setblock 1025 101 1025 minecraft:air
+cmd tp painter 1028.5 100 1028.5 180 20
+await 10 teleported to .*1028\.5.*1028\.5
+cmd item replace entity painter hotbar.0 with sophisticatedstorage:tank 2
+bot hotbar 0
+bot place 1028 99 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1026 sophisticatedstorage:tank
+bot place 1028 100 1026 up
+await-cmd 10 ^Test passed$ && execute if block 1028 100 1026 sophisticatedstorage:tank[form=bottom] if block 1028 101 1026 sophisticatedstorage:tank[form=top] unless data entity painter Inventory[{id:"sophisticatedstorage:tank"}]
+cmd item replace entity painter hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Workshop paint bank"]
+bot expect inventory-within 10 slot 36 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 36 .*ender_linker 1
+bot use 1025 101 1026 south
+await-cmd 10 ^Test passed$ && execute if data entity painter Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" if data block 1025 101 1026 tankFluid.Member unless data block 1025 100 1026 tankFluid.amount
+bot use 1028 101 1026 south
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1026 tankFluid.Member if data block 1028 101 1026 tankFluid.Member unless data entity painter Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker"}]
+cmd setblock 1026 101 1025 refinedstorage:cable
+cmd setblock 1027 101 1025 refinedstorage:cable
+# Restart before the only withdrawal. The paid colored resource is in neither shell nor a digital disk.
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+await-cmd 25 ^Test passed$ && execute if loaded 1026 100 1026
+await-cmd 12 ^Test passed$ && execute if data block 1028 101 1026 tankFluid.Member unless data block 1028 101 1026 tankFluid.amount unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+cmd setblock 1028 101 1025 refinedstorage:importer[facing=south]
+cmd data merge block 1028 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+wait 1.5
+await-cmd 12 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}] unless data block 1028 100 1026 tankFluid.amount
+cmd data merge block 1028 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}] unless data block 1025 100 1026 tankFluid.amount unless data block 1028 100 1026 tankFluid.amount
+# The remote upper face can also accept the exact typed paint back into the bank.
+cmd setblock 1028 101 1025 refinedstorage:exporter[facing=south]
+cmd data merge block 1028 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}] if data block 1028 101 1026 tankFluid.Member unless data block 1028 101 1026 tankFluid.amount
+cmd setblock 1028 101 1025 minecraft:air
+cmd setblock 1025 101 1025 refinedstorage:importer[facing=south]
+cmd data merge block 1025 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}] unless data block 1025 100 1026 tankFluid.amount unless data block 1028 100 1026 tankFluid.amount
+
+# Use the same marked empty Pitcher to recover the whole amount.
+botstart painter
+await 25 \[bot\] joined as painter
+cmd tp painter 1025.5 100 1022.5 0 15
+await 10 teleported to .*1025\.5.*1022\.5
+bot hotbar 8
+bot use 1025 100 1024 north
+bot expect inventory-within 10 slot 48 minecraft:water_bucket 1
+await 10 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 10 slot 0 minecraft:bucket 1
+await 10 expect inventory ok slot 0 bucket 1
+bot inventory-click 82 left
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 10 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 10 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 82 left
+await-cmd 12 ^Test passed$ && execute if data entity painter Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,ColumnInput:121}}}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+bot inventory-close
+# After paying the same bank once from the secondary, the primary has nothing more to pay.
+cmd setblock 1028 101 1025 refinedstorage:importer[facing=south]
+cmd data merge block 1028 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+wait 1.5
+await-cmd 12 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}] if data entity painter Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,ColumnInput:121}}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

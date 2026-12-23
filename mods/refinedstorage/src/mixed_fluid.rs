@@ -202,6 +202,11 @@ impl<'w> Sided<'w> {
         into_digital: bool,
         notify: Option<&Network>,
     ) -> bool {
+        if let Some(paid) =
+            self.exchange_live_provider(digital, resource, limit, into_digital, notify)
+        {
+            return paid;
+        }
         let Endpoint { pos, face } = self.endpoint;
         let banks = BankPlan {
             world: self.world,
@@ -236,6 +241,68 @@ impl<'w> Sided<'w> {
             !into_digital,
             &participants,
         )
+    }
+
+    /// Once a live provider owns this face, no smaller-quote rejection or
+    /// stale commit may fall through to the older single-cell lender.
+    fn exchange_live_provider(
+        &self,
+        digital: &[Target],
+        resource: &Resource,
+        limit: u32,
+        into_digital: bool,
+        notify: Option<&Network>,
+    ) -> Option<bool> {
+        use fluid_world::{LiveFluidOutcome, LiveFluidQuote};
+
+        let before = self.provider.as_ref()?;
+        let transfer = fluid_world::require_live_provider_transfer().ok()?;
+        let Some(fluid) = crate::fluid_storage::as_provider_fluid(resource) else {
+            return Some(false);
+        };
+        let contact = (self.endpoint.pos, self.endpoint.face, before);
+        let insert = !into_digital;
+        let quote = |limit| transfer.quote(self.world, contact, &fluid, limit, insert);
+        let (available, reserved) = match quote(limit) {
+            LiveFluidQuote::Unsupported => return None,
+            LiveFluidQuote::Refused => return Some(false),
+            LiveFluidQuote::Amount {
+                amount,
+                provider_cells,
+            } => (amount, provider_cells),
+        };
+        if !(1..=MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&reserved) {
+            return Some(false);
+        }
+        let banks = BankPlan {
+            world: self.world,
+            digital,
+            notify,
+            reserved,
+        };
+        let narrower = |limit| match quote(limit) {
+            LiveFluidQuote::Amount {
+                amount,
+                provider_cells,
+            } if (1..=reserved).contains(&provider_cells) => amount,
+            _ => 0,
+        };
+        let Some((amount, edits)) = match_sided_offer(limit, available, narrower, |amount| {
+            self.distribute(&banks, resource, amount, into_digital)
+        }) else {
+            return Some(false);
+        };
+        Some(matches!(
+            transfer.compare(
+                self.world,
+                contact,
+                &fluid,
+                amount,
+                insert,
+                &participants(&edits)
+            ),
+            LiveFluidOutcome::Applied
+        ))
     }
 
     fn quote(&self, resource: &Resource, limit: u32, into_digital: bool) -> u32 {
@@ -584,7 +651,17 @@ fn with_sided_amount<Plan>(
     quote: impl Fn(u32) -> u32,
     prepare: impl Fn(u32) -> (Plan, u32),
 ) -> Option<(u32, Plan)> {
-    let available = quote(limit);
+    match_sided_offer(limit, quote(limit), quote, prepare)
+}
+
+/// Reuse a genuine first provider quote rather than walking the same fluid
+/// cohort twice. A bank's shorter offer must still fit the provider exactly.
+fn match_sided_offer<Plan>(
+    limit: u32,
+    available: u32,
+    quote: impl Fn(u32) -> u32,
+    prepare: impl Fn(u32) -> (Plan, u32),
+) -> Option<(u32, Plan)> {
     if available == 0 || available > limit {
         return None;
     }
@@ -750,4 +827,25 @@ fn record_void(data: &[u8], amount: u64) -> Option<Vec<u8>> {
         fastnbt::Value::Long(previous.wrapping_add(amount as i64)),
     );
     fastnbt::to_bytes(&data).ok()
+}
+
+#[cfg(test)]
+mod sided_offer_tests {
+    use super::match_sided_offer;
+
+    #[test]
+    fn a_short_bank_offer_requotes_the_same_physical_quantity() {
+        let quoted = std::cell::Cell::new(0);
+        let paid = match_sided_offer(
+            625,
+            625,
+            |quantity| {
+                quoted.set(quantity);
+                375
+            },
+            |quantity| (quantity, quantity.min(400)),
+        );
+        assert_eq!(quoted.get(), 400);
+        assert_eq!(paid, Some((375, 375)));
+    }
 }

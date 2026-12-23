@@ -128,6 +128,163 @@ unsafe extern "C" fn exact_plan<P: ExactFluidPlan>(
     .is_some()
 }
 
+/// The live proposal has one borrowed world and one native-owned submission.
+pub type LiveFluidSubmit = unsafe extern "C" fn(
+    *mut c_void,
+    u32,
+    *const abi::ContentEntityEdit,
+    usize,
+    *const abi::OutputArchiveEdit,
+) -> bool;
+pub type LiveFluidCallback = unsafe extern "C" fn(
+    abi::WorldRef,
+    *const abi::FluidProviderEdit,
+    bool,
+    LiveFluidSubmit,
+    *mut c_void,
+);
+
+/// The optional owner service prefix extension. Publish this table under the
+/// existing `<provider>:fluid_transfer_plan` name and version.
+#[repr(C)]
+pub struct LivePlanTable {
+    pub base: PlanTable,
+    pub live: LiveFluidCallback,
+}
+
+impl LivePlanTable {
+    pub const fn exact<Ordinary: ExactFluidPlan, Live: LiveExactFluidPlan>() -> Self {
+        Self {
+            base: PlanTable {
+                size: size_of::<Self>(),
+                plan: exact_plan::<Ordinary>,
+            },
+            live: invoke_live::<Live>,
+        }
+    }
+}
+
+pub struct LivePlanRequest<'a> {
+    pub position: Pos,
+    pub face: u8,
+    pub expected: &'a crate::content::EntitySnapshot,
+    pub fluid: &'a str,
+    pub components: &'a [u8],
+    pub amount: u32,
+    pub insert: bool,
+    pub simulate: bool,
+}
+
+pub trait LiveExactFluidPlan {
+    /// Only stage a plan from the exact physical port. On simulation report
+    /// the amount actually retained/drained; on compare submit only the whole
+    /// requested amount. Never write cells, archives, or offer notifications
+    /// independently. Cached views may be refreshed after committed success.
+    fn plan(world: World<'_>, request: LivePlanRequest<'_>, decision: LiveFluidDecision<'_>);
+}
+
+/// A synchronous one-shot proposal, never an authorization to edit another owner.
+pub struct LiveFluidDecision<'a> {
+    callback: LiveFluidSubmit,
+    context: *mut c_void,
+    lifetime: std::marker::PhantomData<&'a mut ()>,
+}
+
+impl LiveFluidDecision<'_> {
+    pub fn submit(
+        self,
+        accepted: u32,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        archive: Option<crate::block_output::ArchiveEdit<'_>>,
+    ) -> bool {
+        let Some(raw) = crate::multi_entity_cas::encode_participants(cells) else {
+            return false;
+        };
+        let archive = archive.map(|archive| abi::OutputArchiveEdit {
+            key: archive.key.0,
+            expected_present: archive.expected.is_some(),
+            expected: abi::Str::new(archive.expected.unwrap_or_default()),
+            replacement: abi::Str::new(archive.replacement),
+        });
+        // SAFETY: the provider lends the exact images and the host's single decision only here.
+        unsafe {
+            (self.callback)(
+                self.context,
+                accepted,
+                raw.as_ptr(),
+                raw.len(),
+                archive
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn invoke_live<P: LiveExactFluidPlan>(
+    raw: abi::WorldRef,
+    edit: *const abi::FluidProviderEdit,
+    simulate: bool,
+    callback: LiveFluidSubmit,
+    context: *mut c_void,
+) {
+    // SAFETY: the native host borrows this descriptor until the provider returns.
+    let Some(edit) = (unsafe { edit.as_ref() }) else {
+        return;
+    };
+    if context.is_null()
+        || edit.face >= 6
+        || edit.amount == 0
+        || edit.incarnation == 0
+        || edit.expected.ptr.is_null()
+        || !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&edit.expected.len)
+        || edit.fluid.ptr.is_null()
+        || !(1..=1024).contains(&edit.fluid.len)
+        || edit.components.len > abi::MAX_STACK_BYTES
+        || (edit.components.len != 0 && edit.components.ptr.is_null())
+    {
+        return;
+    }
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: all bounded descriptor spans and the world live through this call.
+        let (fluid, saved, components) = unsafe {
+            (
+                edit.fluid.str(),
+                edit.expected.bytes(),
+                edit.components.bytes(),
+            )
+        };
+        let expected = crate::content::EntitySnapshot {
+            state: edit.state,
+            incarnation: edit.incarnation,
+            nbt: saved.to_vec(),
+        };
+        // SAFETY: the native host holds the world only for this synchronous proposal.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                P::plan(
+                    world,
+                    LivePlanRequest {
+                        position: edit.position,
+                        face: edit.face,
+                        expected: &expected,
+                        fluid,
+                        components,
+                        amount: edit.amount,
+                        insert: edit.insert,
+                        simulate,
+                    },
+                    LiveFluidDecision {
+                        callback,
+                        context,
+                        lifetime: std::marker::PhantomData,
+                    },
+                );
+            })
+        };
+    }));
+}
+
 pub const PLAN_VERSION: u32 = 1;
 
 /// A provider publishes this same table as `<package ID>:fluid_handlers`

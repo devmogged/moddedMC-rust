@@ -365,6 +365,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LINKED_FLUID_TRANSFER, 1) => {
             ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER).cast()
         }
+        (abi::MIXED_FLUID_TRANSFER, 6) => {
+            ptr::from_ref(&crate::fluid_world::LIVE_PROVIDER_TRANSFER).cast()
+        }
         (abi::MIXED_FLUID_TRANSFER, 5) => {
             ptr::from_ref(&crate::fluid_world::MACHINE_SOURCE_PLACEMENT).cast()
         }

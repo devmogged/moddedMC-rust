@@ -7178,7 +7178,39 @@ pub struct MixedFluidTransferV5 {
     pub place_machine_source: PlaceFluidSource,
 }
 
+/// A live owned fluid provider can distinguish absence from a refused quote.
+pub const LIVE_FLUID_UNSUPPORTED: u8 = 0;
+pub const LIVE_FLUID_REFUSED: u8 = 1;
+pub const LIVE_FLUID_ADMITTED: u8 = 2;
+
+/// The actual exact typed amount and provider cell budget, in one quote.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct LiveFluidQuote {
+    pub status: u8,
+    pub provider_cells: u8,
+    pub amount: u32,
+}
+
+/// Append optional live owned-group settlement. The previous single-cell
+/// plan, native fluid and machine placement offsets remain unchanged.
+#[repr(C)]
+pub struct MixedFluidTransferV6 {
+    pub base: MixedFluidTransferV5,
+    pub quote_live: unsafe extern "C" fn(WorldRef, *const FluidProviderEdit) -> LiveFluidQuote,
+    pub compare_live: unsafe extern "C" fn(
+        WorldRef,
+        *const FluidProviderEdit,
+        *const ContentEntityEdit,
+        usize,
+    ) -> u8,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MixedFluidTransferV6, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedFluidTransferV6, quote_live) == size_of::<MixedFluidTransferV5>()
+    );
     assert!(std::mem::offset_of!(MixedFluidTransferV5, base) == 0);
     assert!(
         std::mem::offset_of!(MixedFluidTransferV5, place_machine_source)
