@@ -5630,26 +5630,35 @@ fn open(
         let status = smelting_state
             .as_ref()
             .map(|(_, state)| state.screen_status());
-        let screen = host.screens.show_view(
-            &player,
-            kind,
-            ctx.menu,
-            moddedmc_api::native_screen::Layout {
-                width: 176,
-                height: 225,
-                inventory: [8, 143, 201],
-                slots: &screen_slots,
-            },
-            moddedmc_api::native_screen::State {
-                text: status.as_deref().unwrap_or_default(),
-                progress: battery_state.as_ref().map(|state| {
-                    let capacity = u64::from(battery::capacity(&bag)).max(1);
-                    (u64::from(state.stored) * 100 / capacity).min(100) as u8
-                }),
-                ..Default::default()
-            },
-        );
-        if ctx.settings_page().is_some_and(|(memory, _)| !memory) && !ctx.display_page() {
+        let no_sort_editor =
+            ctx.settings_page().is_some_and(|(memory, _)| !memory) && !ctx.display_page();
+        // Plain clients already use physical slot buttons. Do not install a
+        // phantom Companion layout on a legacy Host, which would disable
+        // that Host's otherwise available read-only gesture route.
+        let screen = (!no_sort_editor || host.screens.available(&player))
+            .then(|| {
+                host.screens.show_view(
+                    &player,
+                    kind,
+                    ctx.menu,
+                    moddedmc_api::native_screen::Layout {
+                        width: 176,
+                        height: 225,
+                        inventory: [8, 143, 201],
+                        slots: &screen_slots,
+                    },
+                    moddedmc_api::native_screen::State {
+                        text: status.as_deref().unwrap_or_default(),
+                        progress: battery_state.as_ref().map(|state| {
+                            let capacity = u64::from(battery::capacity(&bag)).max(1);
+                            (u64::from(state.stored) * 100 / capacity).min(100) as u8
+                        }),
+                        ..Default::default()
+                    },
+                )
+            })
+            .flatten();
+        if no_sort_editor {
             let samples = controls
                 .iter()
                 .filter(|control| {

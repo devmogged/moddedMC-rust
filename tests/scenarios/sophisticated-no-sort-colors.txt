@@ -121,6 +121,8 @@ await 12 expect inventory ok slot 2 pink_stained_glass_pane 1
 bot expect inventory-within 8 slot 1 minecraft:gray_stained_glass_pane 1
 await 12 expect inventory ok slot 1 gray_stained_glass_pane 1
 bot inventory-click 45 left
+bot expect inventory-within 8 slot 51 minecraft:barrier 1
+await 12 expect inventory ok slot 51 barrier 1
 bot expect inventory-within 8 slot 3 minecraft:iron_ingot 7
 await 12 expect inventory ok slot 3 iron_ingot 7
 bot inventory-click 3 swap-6

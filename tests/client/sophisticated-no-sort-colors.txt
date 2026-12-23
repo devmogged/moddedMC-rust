@@ -157,6 +157,8 @@ client assert_result {"pointer":"/slots/4/count","equals":7}
 client screen_move {"dx":170,"dy":-80}
 client screenshot {"name":"backpack-cold-pink"}
 client-step 16 slot_click {"slot":45,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/51/item","equals":"minecraft:barrier"}
 client-step 16 slot_click {"slot":4,"button":0}
 client-step 16 slot_click {"slot":87,"button":0}
 client close_screen
