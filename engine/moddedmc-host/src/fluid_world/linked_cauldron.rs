@@ -45,6 +45,8 @@ fn unchanged(cell: &ContentEntitySettlement) -> bool {
     cell.expected.entity.as_ref() == Some(&cell.replacement)
 }
 
+// Keeping the two checkpoint scopes together makes the single commit boundary explicit.
+#[allow(clippy::too_many_lines)]
 unsafe extern "C" fn compare_native_cell(
     local: WorldRef,
     tank: *const abi::LinkedNativeFluidEdit,
