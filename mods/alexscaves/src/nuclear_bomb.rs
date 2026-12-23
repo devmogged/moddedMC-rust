@@ -109,7 +109,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     projectile_world::require()?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::RidingQueries)?;
-    native_entity::require()?.require_seat_policies()?;
+    let actors = native_entity::require()?;
+    actors.require_seat_policies()?;
+    actors.require_passenger_fall_policy()?;
     stacks::require()?;
     stacks::require_displays()?;
     Ok(())
@@ -424,6 +426,7 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             // Both original extra-NBT methods are empty. Native position and
             // velocity survive, but the original tracked Time starts at zero.
             if !place_seat(event.actor, 0)
+                || !event.actor.set_passenger_fall_damage(false)
                 || !event.actor.set_seat_policies(&[SeatPolicy {
                     allowed: seat_rider::PLAYER | seat_rider::LIVING,
                     rotate: 0,

@@ -540,6 +540,16 @@ impl Actor<'_> {
         unsafe { (table.enable_empty_hand_only)(self.raw) }
     }
 
+    /// Configure whether this actor forwards its own fall to its passengers.
+    /// Invoke after configuring its seats, including when restored. This is
+    /// not a general immunity for the actor or its riders.
+    pub fn set_passenger_fall_damage(self, enable: bool) -> bool {
+        passenger_fall_policy().is_ok_and(|table| {
+            // SAFETY: the actor is borrowed for the duration of the native call.
+            unsafe { (table.set_passenger_fall_damage)(self.entity.raw(), enable) }
+        })
+    }
+
     /// Configure one seat per offset and ordered dismount candidates, in local blocks.
     /// Reapply on Loaded; the configuration is runtime state.
     pub fn configure_seats(self, seats: &[[f64; 3]], dismounts: &[[f64; 3]]) -> bool {
@@ -654,6 +664,12 @@ pub struct Event<'a> {
     pub world: World<'a>,
     pub player: Option<Player<'a>>,
     pub phase: Phase,
+}
+
+fn passenger_fall_policy()
+-> Result<&'static abi::NativeEntitiesV1PassengerFall, InterfaceUnavailable> {
+    // SAFETY: require_interface checks the complete appended table size.
+    unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }
 }
 
 pub type OnEvent = fn(Event<'_>) -> bool;
@@ -984,6 +1000,11 @@ impl Actors {
         let table = unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }?;
         let _ = EMPTY_HAND_PREDICTION.set(table);
         Ok(())
+    }
+
+    /// Require the opt-in native vehicle fall policy at startup.
+    pub fn require_passenger_fall_policy(self) -> Result<(), InterfaceUnavailable> {
+        passenger_fall_policy().map(|_| ())
     }
 
     /// Register a pure conversion planner after registering the actor kind.

@@ -11413,6 +11413,19 @@ const _: () = assert!(
         == size_of::<NativeEntitiesV1PassengerSeats>()
 );
 
+/// Native actor vehicle policy for forwarding the carrier's own fall.
+#[repr(C)]
+pub struct NativeEntitiesV1PassengerFall {
+    pub base: NativeEntitiesV1EmptyHandPrediction,
+    /// Set whether this mod-owned seated actor forwards its fall to passengers.
+    pub set_passenger_fall_damage: unsafe extern "C" fn(EntityRef, bool) -> bool,
+}
+
+const _: () = assert!(
+    std::mem::offset_of!(NativeEntitiesV1PassengerFall, set_passenger_fall_damage)
+        == size_of::<NativeEntitiesV1EmptyHandPrediction>()
+);
+
 #[repr(C)]
 pub struct NativeEntitiesV1PlayerSpawn {
     pub base: NativeEntitiesV1DamageRegion,
