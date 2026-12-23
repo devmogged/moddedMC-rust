@@ -62,8 +62,11 @@ cmd execute at TestClient if entity @e[type=minecraft:item,distance=..3,nbt={Ite
 expect RF_MONITOR_COLD_REGISTERED$
 cmd clear TestClient minecraft:cobblestone 64
 cmd tp TestClient @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}},sort=nearest,limit=1]
+client-step 30 wait_ticks {"ticks":20}
 cmd clear TestClient minecraft:water_bucket 0
 expect Found 1 matching item
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:water_bucket"}}]
+expect ^Test passed$
 cmd tp TestClient 0.5 150 -3.5 0 25
 client wait_position {"pos":[0.5,150,-3.5],"tolerance":0.35}
 client wait_chunks
