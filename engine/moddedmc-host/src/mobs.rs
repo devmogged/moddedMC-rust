@@ -5063,7 +5063,7 @@ unsafe extern "C" fn biome_spawner_position(
                 && row.r#type.strip_prefix("minecraft:").unwrap_or(row.r#type)
                     == id.strip_prefix("minecraft:").unwrap_or(id)
         }) && is_spawn_position_ok(&world, &position, ty)
-            && check_spawn_rules(ty, &world, &position, world.is_thundering(), reason)
+            && check_spawn_rules(ty, world.as_ref(), &position, world.is_thundering(), reason)
             && spawn_bounds_clear(
                 &world,
                 center,
@@ -5083,7 +5083,7 @@ unsafe extern "C" fn biome_spawner_position(
                 && (!entry.carrier_rules
                     || check_spawn_rules(
                         entry.carrier,
-                        &world,
+                        world.as_ref(),
                         &position,
                         world.is_thundering(),
                         reason,
