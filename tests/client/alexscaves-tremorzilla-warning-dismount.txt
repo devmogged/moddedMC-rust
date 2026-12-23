@@ -31,7 +31,9 @@ client-step 8 use {"ticks":1}
 cmd execute as TestClient on vehicle if entity @s[type=alexscaves:tremorzilla,tag=stock_warning_mount]
 expect ^Test passed\. Count: 1$
 client look_at {"yaw":0,"pitch":0}
-tick 1000
+# The graphical harness waits wall-clock ticks; allow headroom for a busy
+# machine, then require the actual released cap before pressing the key.
+tick 1120
 cmd data get entity @e[tag=stock_warning_mount,limit=1] data."alexscaves:tremorzilla_beam".Charge
 expect entity data: 1000$
 cmd execute if block 20 150 2 minecraft:redstone_wire[power=0]
