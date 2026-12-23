@@ -74,9 +74,18 @@ tick 6
 client look_at {"pos":[12.5,151.36,1.5]}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"ticks":1}
-cmd execute if block 8 153 1 minecraft:barrel if data block 8 153 1 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{PaidPairedStock:64}}}] if block 12 152 1 minecraft:slime_block if block 0 153 1 minecraft:air
+cmd execute if block 8 153 1 minecraft:barrel if data block 8 153 1 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{PaidPairedStock:64}}}] if block 12 152 1 minecraft:slime_block if block 0 153 1 minecraft:air unless entity @e[type=minecraft:block_display,x=-2,y=151,z=1,dx=23,dy=5,dz=1]
 expect ^Test passed$
 cmd clear TestClient create:minecart_coupling 0
 expect No items were found
+client hotbar_select {"slot":2}
+client camera {"pos":[8.5,151,-0.5],"yaw":0,"pitch":17}
+client look_at {"pos":[8.5,153.4,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,153,1]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:copper_ingot"}
+client assert_result {"pointer":"/slots/0/count","equals":3}
 client assert_no_render_errors
 stop

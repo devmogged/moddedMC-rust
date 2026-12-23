@@ -35,7 +35,7 @@ await-cmd 8 ^Test passed\. Count: 1$ && execute if block 2579 103 2570 minecraft
 cmd setblock 2583 101 2571 minecraft:air
 cmd tick step 20
 wait 1.3
-await-cmd 8 ^Test passed$ && execute if block 2579 103 2570 minecraft:barrel if data block 2579 103 2570 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 2583 102 2570 minecraft:slime_block if block 2571 103 2570 minecraft:air
+await-cmd 8 ^Test passed$ && execute if block 2579 103 2570 minecraft:barrel if data block 2579 103 2570 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}] if block 2583 102 2570 minecraft:slime_block if block 2571 103 2570 minecraft:air unless entity @e[type=minecraft:block_display,x=2567,y=102,z=2570,dx=20,dy=3,dz=1]
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
 bot quit
 stop
