@@ -283,7 +283,10 @@ impl Mod for AlexsCaves {
         let _ = LIGHT.set(block_light::require()?);
         let _ = ITEMS.set(items::require()?);
         let _ = BIOMES.set(worldgen_biomes::require()?);
-        let _ = CONFIGURED_FEATURES.set(worldgen_configured_features::require()?);
+        let configured = worldgen_configured_features::require()?;
+        configured.require_region_queries()?;
+        configured.require_region_collision()?;
+        let _ = CONFIGURED_FEATURES.set(configured);
         let structures = worldgen_procedural_structures::require()?;
         structures.require_biome_sections()?;
         structures.require_block_entities()?;

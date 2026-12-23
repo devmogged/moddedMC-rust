@@ -88,6 +88,11 @@ impl ConfiguredFeatures {
         .map(|_| ())
     }
 
+    /// Require the bounded full-collision-cube query for configured features.
+    pub fn require_region_collision(self) -> Result<(), InterfaceUnavailable> {
+        collision_table().map(|_| ())
+    }
+
     /// Register a codec type in this mod's namespace. The callback may run concurrently.
     pub fn register(
         self,
@@ -105,6 +110,18 @@ impl ConfiguredFeatures {
             (self.0.register)(registry.reg, s(id), radius, tag, place_callback)
         })
     }
+}
+
+fn collision_table()
+-> Result<&'static abi::WorldgenConfiguredFeaturesV1Collision, InterfaceUnavailable> {
+    static COLLISION: OnceLock<&'static abi::WorldgenConfiguredFeaturesV1Collision> =
+        OnceLock::new();
+    if let Some(table) = COLLISION.get() {
+        return Ok(table);
+    }
+    // SAFETY: the named extension is checked for the complete append-only table.
+    let table = unsafe { require_interface(abi::WORLDGEN_CONFIGURED_FEATURES, 1) }?;
+    Ok(COLLISION.get_or_init(|| table))
 }
 
 unsafe extern "C" fn place_callback(
@@ -182,6 +199,18 @@ impl Region<'_> {
         .ok()?;
         // SAFETY: the region is borrowed for the synchronous call.
         match unsafe { (table.block_solid)(self.raw, pos) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Native `isCollisionShapeFullBlock`, distinct from solidity and opacity.
+    /// Returns `None` for an unavailable or out-of-radius generation cell.
+    pub fn collision_full(&self, pos: Pos) -> Option<bool> {
+        let table = collision_table().ok()?;
+        // SAFETY: the region is borrowed for the duration of the read.
+        match unsafe { (table.collision_full)(self.raw, pos) } {
             0 => Some(false),
             1 => Some(true),
             _ => None,

@@ -12424,6 +12424,14 @@ pub struct WorldgenConfiguredFeaturesV1Queries {
     pub block_solid: unsafe extern "C" fn(*mut std::ffi::c_void, Pos) -> i32,
 }
 
+/// Collision geometry independent of legacy solidity in a configured feature.
+#[repr(C)]
+pub struct WorldgenConfiguredFeaturesV1Collision {
+    pub base: WorldgenConfiguredFeaturesV1Queries,
+    /// Full collision cube at a bounded available cell; -1 when unavailable.
+    pub collision_full: unsafe extern "C" fn(*mut std::ffi::c_void, Pos) -> i32,
+}
+
 const _: () = {
     assert!(
         std::mem::offset_of!(WorldgenConfiguredFeaturesV1Queries, fluid_at)
@@ -12434,6 +12442,10 @@ const _: () = {
         std::mem::offset_of!(WorldgenConfiguredFeaturesV1Queries, block_solid)
             == std::mem::offset_of!(WorldgenConfiguredFeaturesV1Queries, fluid_at)
                 + std::mem::size_of::<usize>()
+    );
+    assert!(
+        std::mem::offset_of!(WorldgenConfiguredFeaturesV1Collision, collision_full)
+            == std::mem::size_of::<WorldgenConfiguredFeaturesV1Queries>()
     );
 };
 
