@@ -4203,6 +4203,17 @@ player result or input and the charge; the opening device cannot fund the item
 gesture. Far-only actions keep their earlier route. No spill, foreign provider,
 archive, or uncharged fallback is admitted.
 
+### Ordinary relayed catalogue payments (`moddedmc:native_inventory_transfer` v20)
+
+`containers::require_relayed_catalogue()` pays one genuine uncharged catalogue
+gesture with the player and one changed owned item bank in the same world.
+The mod resolves the two installed cards and powered root; the host pins one
+direct adjacent terminal Grid/Receiver pair, one root Transmitter/Controller
+pair with an adjacent bank, and the two unchanged adjacent relay entities in
+the other loaded world of the same save. The active owner and gesture are
+revalidated before settlement. The relay receives no edits, and no archive,
+device charge, foreign provider or third world is admitted.
+
 Version 19 appends `containers::require_linked_catalogue_bucket_device_split()`.
 The actual typed plain-bucket gesture settles a complete measure against
 owned digital cells in both loaded worlds, plus the real opening-device
