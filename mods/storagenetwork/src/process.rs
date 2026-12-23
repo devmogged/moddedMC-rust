@@ -136,8 +136,20 @@ fn stage_link(
         };
         let from = store.in_world(world);
         // Repeated grid ingredients can share a slot. Re-read its exact image after each debit.
-        let Some(current) = from
-            .stack(entry.endpoint, entry.slot)
+        let remote = entry.dimension.is_some();
+        let raw = if remote && from.registered_snapshot(entry.endpoint).is_some() {
+            if !policy.process.crafting_grid.is_empty() {
+                return 0;
+            }
+            registered::view_snapshot(world, entry.endpoint).and_then(|view| {
+                view.occupied
+                    .into_iter()
+                    .find_map(|(slot, raw)| (slot == entry.slot).then_some(raw))
+            })
+        } else {
+            from.stack(entry.endpoint, entry.slot)
+        };
+        let Some(current) = raw
             .and_then(|raw| Stack::parse(&raw))
             .filter(|stack| stack.same_item(item) && stack.count >= item.count)
         else {
@@ -171,13 +183,17 @@ fn stage_item(
     let Some(offer) = staged.process.escrow.as_ref() else {
         return 0;
     };
+    let foreign = cable_world.dimension_id() != store.world.dimension_id();
     let registered = if let Some(before) = store.registered_snapshot(source) {
-        if cable_world.dimension_id() != store.world.dimension_id() {
-            return 0;
-        }
-        let Some((edit, paid)) =
+        let planned = if foreign {
+            let Ok(count) = u8::try_from(offer.count) else {
+                return 0;
+            };
+            registered::take_snapshot_slot(store.world, source, index, current, before, count)
+        } else {
             registered::take_slot(store, source, index, current, before, offer.count)
-        else {
+        };
+        let Some((edit, paid)) = planned else {
             return 0;
         };
         staged.process.escrow = Some(paid);
@@ -193,7 +209,13 @@ fn stage_item(
             index,
             expected: &current.raw,
         },
-        |edit| CheckpointSlot::Registered(edit.at()),
+        |edit| {
+            if foreign {
+                CheckpointSlot::LinkedRegistered(edit.at())
+            } else {
+                CheckpointSlot::Registered(edit.at())
+            }
+        },
     );
     if store.checkpoint_slot(
         cable_world,
@@ -334,7 +356,7 @@ pub(crate) fn run_phase(
         // A paid partial sample must settle before checking the operation
         // threshold again. It must not authorize starting a different row.
         if next.process.index != policy.process.index
-            && !inventory::operation_allows(store, net, &next)
+            && !inventory::linked_operation_allows(store, net, &next)
         {
             break;
         }
@@ -382,7 +404,7 @@ fn escrow_input(
     policy: &Filter,
     requested: &Stack,
 ) -> u32 {
-    let Some(entries) = inventory::linked_list(store, net) else {
+    let Some(entries) = inventory::processing_list(store, net) else {
         return 0;
     };
     let machine = Endpoint {
@@ -403,9 +425,16 @@ fn escrow_input(
             if entry.item.same_item(requested)
                 && (entry.dimension.is_some() || entry.endpoint.target != machine.target)
             {
-                short -= quote_link(store, entry.dimension, entry.endpoint, |from| {
-                    from.quote_take(entry.endpoint, entry.slot, &entry.item, short)
-                });
+                short -= quote_link(
+                    store,
+                    entry.dimension,
+                    entry.endpoint,
+                    LinkQuote::Take {
+                        slot: entry.slot,
+                        item: &entry.item,
+                    },
+                    short,
+                );
             }
         }
         if short != 0 || !accepts_amount(store, machine, requested, remaining) {
@@ -497,8 +526,8 @@ fn escrow_output(
             && !whole
             && !whole_return_fits(store, net, machine, &escrow, escrow.count)
         {
-            // The provider keeps the actual output until an authorized Link
-            // can accept it, whether that Link is local or a native far side.
+            // Keep the actual output until a physically connected Link has
+            // measured room, including an opted-in foreign provider.
             continue;
         }
         let mut replacement = policy.clone();
@@ -542,29 +571,54 @@ fn whole_return_fits(
         if (link.dimension.is_some() || link.endpoint.target != machine.target)
             && link.filter.is_none_or(|filter| filter.allows(item))
         {
-            missing -= quote_link(store, link.dimension, link.endpoint, |to| {
-                to.quote_put(link.endpoint, item, missing)
-            });
+            missing -= quote_link(
+                store,
+                link.dimension,
+                link.endpoint,
+                LinkQuote::Put(item),
+                missing,
+            );
         }
     }
     missing == 0
 }
 
-/// Native sided slots and owned Cradles can be quoted through the paid link.
-/// An arbitrary registered endpoint may only run in its own world tick, just
-/// as `stage_item` and `deliver_to` require for the corresponding settlement.
+enum LinkQuote<'a> {
+    Take { slot: u32, item: &'a Stack },
+    Put(&'a Stack),
+}
+
+/// Admit a whole recipe sample from the exact linked endpoints. A foreign
+/// registered provider may only answer from its current pure saved image.
 fn quote_link(
     store: &Live<'_>,
     dimension: Option<&str>,
     target: Endpoint,
-    quote: impl FnOnce(&Live<'_>) -> u32,
+    request: LinkQuote<'_>,
+    count: u32,
 ) -> u32 {
     with_storage(store.world, dimension, |world| {
         let side = store.in_world(world);
-        if dimension.is_some() && side.registered_snapshot(target).is_some() {
-            return 0;
+        if dimension.is_some()
+            && let Some(before) = side.registered_snapshot(target)
+        {
+            return match request {
+                LinkQuote::Take { slot, item } => u8::try_from(count)
+                    .ok()
+                    .and_then(|count| {
+                        registered::take_snapshot_slot(world, target, slot, item, before, count)
+                    })
+                    .map_or(0, |(_, paid)| paid.count),
+                LinkQuote::Put(item) => {
+                    registered::put_snapshot(world, target, before, item, count)
+                        .map_or(0, |(_, accepted)| accepted)
+                }
+            };
         }
-        quote(&side)
+        match request {
+            LinkQuote::Take { slot, item } => side.quote_take(target, slot, item, count),
+            LinkQuote::Put(item) => side.quote_put(target, item, count),
+        }
     })
     .unwrap_or(0)
 }
@@ -631,20 +685,22 @@ struct Delivery<'a> {
 fn deliver_to(store: &Live<'_>, cable_world: World<'_>, delivery: &Delivery<'_>) -> u32 {
     let Delivery { target, escrow, .. } = *delivery;
     if let Some(before) = store.registered_snapshot(target) {
-        if cable_world.dimension_id() != store.world.dimension_id() {
-            return 0;
-        }
-        return store
-            .container(target)
-            .and_then(|side| registered::put(&side, target.target, before, escrow, escrow.count))
-            .map_or(0, |(edit, accepted)| {
-                delivery.settle(
-                    store,
-                    cable_world,
-                    CheckpointSlot::Registered(edit.at()),
-                    accepted,
-                )
-            });
+        let foreign = cable_world.dimension_id() != store.world.dimension_id();
+        let planned = if foreign {
+            registered::put_snapshot(store.world, target, before, escrow, escrow.count)
+        } else {
+            store.container(target).and_then(|side| {
+                registered::put(&side, target.target, before, escrow, escrow.count)
+            })
+        };
+        return planned.map_or(0, |(edit, accepted)| {
+            let slot = if foreign {
+                CheckpointSlot::LinkedRegistered(edit.at())
+            } else {
+                CheckpointSlot::Registered(edit.at())
+            };
+            delivery.settle(store, cable_world, slot, accepted)
+        });
     }
     let Some(slots) = store.slots(target) else {
         return 0;

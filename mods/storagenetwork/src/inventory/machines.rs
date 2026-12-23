@@ -265,10 +265,17 @@ impl Live<'_> {
         let (slot, expected) = match slot {
             CheckpointSlot::Exact { index, expected } => (index, expected),
             CheckpointSlot::Registered(edit) => {
-                // The provider plan was authorized during this world's serial tick.
-                // Never reuse that admission for a Receiver in another dimension.
+                // A local plan may borrow its provider's actual sided callback.
                 return edit.position == endpoint.target
                     && cable_world.dimension_id() == self.world.dimension_id()
+                    && commit(Content(edit));
+            }
+            CheckpointSlot::LinkedRegistered(edit) => {
+                // A foreign pure quote is valid only for this exact linked
+                // inventory, and is paid together with the cable's escrow cell.
+                return edit.position == endpoint.target
+                    && endpoint.role == crate::topology::Role::Link
+                    && cable_world.dimension_id() != self.world.dimension_id()
                     && commit(Content(edit));
             }
         };

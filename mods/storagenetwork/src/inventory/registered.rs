@@ -124,7 +124,7 @@ pub(crate) fn put(
 
 /// A portable cross-dimension request may inspect only the provider's explicit
 /// pure snapshot opt-in, not the far world's tick-bound live item handler.
-pub(super) fn view_snapshot(
+pub(crate) fn view_snapshot(
     world: World<'_>,
     endpoint: Endpoint,
 ) -> Option<containers::ItemSnapshotView> {
@@ -163,7 +163,7 @@ pub(super) fn take_snapshot(
     )
 }
 
-pub(super) fn take_snapshot_slot(
+pub(crate) fn take_snapshot_slot(
     world: World<'_>,
     endpoint: Endpoint,
     slot: u32,
@@ -183,7 +183,7 @@ pub(super) fn take_snapshot_slot(
     Some((Edit::new(endpoint.target, before, paid.entity)?, item))
 }
 
-pub(super) fn put_snapshot(
+pub(crate) fn put_snapshot(
     world: World<'_>,
     endpoint: Endpoint,
     before: EntitySnapshot,

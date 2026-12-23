@@ -2677,9 +2677,10 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         if !should_run {
             continue;
         }
-        // Ordinary paid I/O can use foreign provider snapshots. Processing
-        // must retain its older graph until its distinct escrow path can too.
-        let foreign_links = matches!(definition.role, Role::Import | Role::Export);
+        // Standard Processing shares the paid linked provider graph. The
+        // vanilla Crafter pattern retains its distinct existing route.
+        let foreign_links = matches!(definition.role, Role::Import | Role::Export)
+            || definition.role == Role::Process && policy.process.crafting_grid.is_empty();
         let graph_index = if let Some(index) = networks.iter().position(|(quoted, net)| {
             *quoted == foreign_links && net.local.nodes.contains_key(&site)
         }) {
@@ -2705,7 +2706,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
         // A source debit can itself cross the operation threshold. Finish the
         // journaled delivery before testing whether to start another transfer.
         let operation_allows = if foreign_links {
-            inventory::ordinary_io_allows
+            inventory::linked_operation_allows
         } else {
             inventory::operation_allows
         };

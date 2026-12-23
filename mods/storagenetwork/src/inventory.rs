@@ -36,6 +36,7 @@ pub struct SlotCheckpoint<'a> {
 pub enum CheckpointSlot<'a> {
     Exact { index: u32, expected: &'a [u8] },
     Registered(Participant<'a>),
+    LinkedRegistered(Participant<'a>),
 }
 
 pub struct Live<'a> {
@@ -259,11 +260,16 @@ pub fn terminal_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry
     linked_entries(store, net, RemoteView::Terminal)
 }
 
+pub fn processing_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
+    linked_entries(store, net, RemoteView::Processing)
+}
+
 #[derive(Clone, Copy)]
 enum RemoteView {
     Legacy,
     Terminal,
     Automation,
+    Processing,
 }
 
 fn linked_entries<'a>(
@@ -342,13 +348,15 @@ fn list_link<'a>(
         }
         return Some(());
     }
-    if matches!(remote_view, RemoteView::Automation)
-        && dimension.is_some()
-        && store.registered_snapshot(endpoint).is_some()
-    {
-        // The exact foreign provider refused or vanished. Its stock is
-        // unknown, not zero for an Operation threshold.
-        return None;
+    if dimension.is_some() && store.registered_snapshot(endpoint).is_some() {
+        match remote_view {
+            // A refused provider is unknown, not zero for an Operation threshold.
+            RemoteView::Automation => return None,
+            // Known payable stock may still satisfy the whole processing row.
+            // Never use the unknown foreign provider's legacy callback.
+            RemoteView::Processing => return Some(()),
+            _ => (),
+        }
     }
     let Some(count) = store.slots(endpoint) else {
         return Some(());
@@ -839,7 +847,7 @@ pub fn operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> boo
     operation_allows_in(store, net, policy, RemoteView::Legacy)
 }
 
-pub fn ordinary_io_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> bool {
+pub fn linked_operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> bool {
     operation_allows_in(store, net, policy, RemoteView::Automation)
 }
 
