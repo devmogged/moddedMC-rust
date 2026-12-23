@@ -160,6 +160,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     crate::vesper::require(content)?;
     crate::brainiac::require(content)?;
     crate::tremorzilla::require(content)?;
+    crate::notor::require(content)?;
     crate::gammaroach::require(content)?;
     crate::gumbeeper::require(content)?;
     crate::candy_spawns::require(content)?;
@@ -191,6 +192,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::brainiac::register(registry)?;
     crate::primitive_club::register_death_observer(registry)?;
     crate::tremorzilla::register(registry)?;
+    crate::notor::register(registry, natural_spawn)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
@@ -216,6 +218,8 @@ fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
         world.monster_spawn_dark(check.position) == Some(true)
     } else if crate::candy_spawns::owns(check.kind) {
         crate::candy_spawns::allows(world, check)
+    } else if check.kind == crate::notor::ID {
+        crate::notor::allows(world, check)
     } else if check.kind == crate::gammaroach::ID {
         crate::gammaroach::natural_spawn(world, check)
     } else if crate::forlorn_spawns::owns(check.kind) {
@@ -248,7 +252,7 @@ pub(crate) fn interact(
 // The SDK keeps one callback per module even though each kind opts in separately.
 pub(crate) fn effect_allowed(_: World<'_>, mob: Entity<'_>, effect: &str, _: i32, _: u8) -> bool {
     match logical_entity_id(mob) {
-        crate::ferrouslime::ID => effect != crate::magnet::MAGNETIZING,
+        crate::ferrouslime::ID | crate::notor::ID => effect != crate::magnet::MAGNETIZING,
         crate::gammaroach::ID => crate::gammaroach::effect_allowed(effect),
         _ => true,
     }

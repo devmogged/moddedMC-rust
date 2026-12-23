@@ -90,6 +90,7 @@ mod mine_guardian;
 mod mob_catalog;
 mod muck;
 mod neodymium;
+mod notor;
 mod nuclear_bomb;
 mod nuclear_furnace;
 mod nuclear_siren;
