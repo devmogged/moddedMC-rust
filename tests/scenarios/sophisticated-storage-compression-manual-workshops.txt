@@ -58,6 +58,9 @@ await 12 expect inventory ok slot 19 bucket 1
 cmd experience query Cook points
 await 10 Cook has 0 experience points
 bot inventory-click 14 shift-left
+await-cmd 12 \bPAID_GOLD_TAKE$ && execute if data entity Cook Inventory[{id:"minecraft:gold_ingot",count:2}] run say PAID_GOLD_TAKE
+bot expect inventory-within 10 slot 14 minecraft:air 0
+await 12 expect inventory ok slot 14 air 0
 bot inventory-click 19 swap-1
 await-cmd 12 \bPAID_GOLD$ && execute if data entity Cook Inventory[{id:"minecraft:gold_ingot",count:2}] if data entity Cook Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] run say PAID_GOLD
 await-cmd 8 Cook has 2 experience points && experience query Cook points
@@ -94,6 +97,8 @@ cmd item replace entity Cook hotbar.3 with minecraft:charcoal
 bot expect inventory-within 12 slot 54 minecraft:beef 6
 await 14 expect inventory ok slot 54 beef 6
 bot inventory-click 54 shift-left
+bot expect inventory-within 12 slot 10 minecraft:beef 6
+await 14 expect inventory ok slot 10 beef 6
 bot inventory-click 57 shift-left
 await-cmd 12 \bPAID_SMOKER_INPUTS$ && execute unless data entity Cook Inventory[{Slot:0b}] unless data entity Cook Inventory[{Slot:3b}] if data entity Cook Inventory[{Slot:2b,id:"minecraft:raw_gold",components:{"minecraft:custom_data":{Kitchen:98}}}] run say PAID_SMOKER_INPUTS
 bot expect inventory-within 40 slot 14 minecraft:cooked_beef 6
@@ -139,6 +144,8 @@ bot inventory-click 52 left
 bot expect inventory-within 12 menu 63
 await 14 expect inventory ok menu 63
 bot inventory-click 57 shift-left
+bot expect inventory-within 12 slot 10 minecraft:raw_gold 2
+await 14 expect inventory ok slot 10 raw_gold 2
 bot inventory-click 58 shift-left
 await-cmd 12 \bPAID_BLAST_INPUTS$ && execute unless data entity Cook Inventory[{Slot:3b}] unless data entity Cook Inventory[{Slot:4b}] run say PAID_BLAST_INPUTS
 bot expect inventory-within 18 slot 14 minecraft:gold_ingot 2
@@ -154,6 +161,8 @@ await 14 expect inventory ok slot 14 gold_ingot 2
 cmd experience query Cook points
 await 10 Cook has 0 experience points
 bot inventory-click 59 left
+bot expect inventory-within 12 cursor minecraft:air 0
+await 14 expect inventory ok cursor air 0
 bot inventory-click 14 swap-3
 await-cmd 12 \bPAID_LINKED_BLAST$ && execute if data entity Cook Inventory[{Slot:3b,id:"minecraft:gold_ingot",count:2}] if data entity Cook Inventory[{Slot:5b,id:"minecraft:diamond",components:{"minecraft:custom_data":{Kitchen:104}}}] unless data block 1035 100 1028 UpgradeItems[0] unless data block 1038 100 1028 Items[0] run say PAID_LINKED_BLAST
 await-cmd 8 Cook has 2 experience points && experience query Cook points
