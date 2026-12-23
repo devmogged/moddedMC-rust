@@ -11,6 +11,7 @@ cmd forceload add -8 -8 14 11
 tick 25
 cmd fill -7 150 -7 13 150 10 minecraft:stone
 cmd fill -7 151 -7 13 158 10 minecraft:air
+cmd setblock -3 151 0 minecraft:stone
 cmd setblock 0 150 0 create:creative_motor[facing=up]
 tick 10
 cmd kinetics 0 150 0 0
