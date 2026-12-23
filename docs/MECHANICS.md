@@ -773,7 +773,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   A [native rideable route](../tests/scenarios/create-dispenser-portable-cart-family.txt) feeds the actual Dispenser from a paid Wrench pickup, recovers an unchanged ejected item at a rail-less outlet, and redeploys it onto a rail. After a cold restart, the real body returns its original marked Barrel to another paid Cart Assembler. The [Chest and Furnace routes](../tests/scenarios/create-dispenser-portable-cart-variants.txt) use lower and level rail outlets respectively, preserve each distinct marked body through restart, and leave the new Chest empty and Furnace unlit. Neither selected slot yields a loose duplicate.
 - [ ] The `minecartContraptionInContainers` setting controls whether a minecart contraption item can fit in container items.
 - [ ] Assembling a bearing contraption with at least 128 sail blocks awards the released maximum-windmill advancement.
-- [ ] A player flight of more than 30 blocks from a Weighted Ejector awards the released maximum-ejector advancement.
+- [ ] A Weighted Ejector actually launching a player with a configured horizontal/vertical distance whose squares sum to at least 625 awards the released maximum-ejector advancement.
 - [ ] Extending a Rope Pulley across 200 blocks of rope awards the released maximum-pulley advancement.
 - [ ] Wrenching up a mounted minecart contraption containing more than 200 blocks awards the released Cart Pickup advancement.
 - [ ] The released `kinetics.contraptions.maxBlocksMoved` setting changes the maximum moved-block count from its default of 2,048 for newly assembled contraptions.
