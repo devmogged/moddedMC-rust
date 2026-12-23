@@ -794,7 +794,7 @@ struct MountedChunks {
     dirty: HashMap<[i32; 2], usize>,
 }
 
-fn chunk_key(position: BlockPos) -> [i32; 2] {
+const fn chunk_key(position: BlockPos) -> [i32; 2] {
     let chunk = position.chunk_position();
     [chunk.x, chunk.y]
 }
@@ -1288,11 +1288,14 @@ impl MultiCellStorage<'_, '_> {
         }
         let [x, y, z] = pos;
         let position = BlockPos::new(x, y, z);
-        let index = match &self.mounted {
-            Some(mounted) => mounted.cells.get(&position).copied(),
-            None => self.cells.iter().position(|cell| cell.position == position),
-        }
-        .ok_or(ReplayError::Unavailable)?;
+        let index = self
+            .mounted
+            .as_ref()
+            .map_or_else(
+                || self.cells.iter().position(|cell| cell.position == position),
+                |mounted| mounted.cells.get(&position).copied(),
+            )
+            .ok_or(ReplayError::Unavailable)?;
         Ok((index, pos))
     }
 }
