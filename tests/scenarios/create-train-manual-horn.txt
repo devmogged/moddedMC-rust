@@ -1,4 +1,4 @@
-# The installed tuned Train whistle follows only the driver's real Sprint input.
+# The installed tuned Train whistle follows only the driver's real Sprint input. -Seed 20261210
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey

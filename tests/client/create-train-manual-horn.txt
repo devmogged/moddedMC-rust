@@ -81,6 +81,7 @@ cmd execute if entity @a[name=TestClient,advancements={create:train_whistle=true
 expect ^Test passed\. Count: 1$
 client-step 8 key_press {"mapping":"key.sprint","phase":"release"}
 client assert_sound {"id":"create:whistle_train_manual_low_end"}
+client assert_sound {"id":"create:whistle_train_manual_low","stopped":true,"since_tick":0}
 client-step 10 sneak {"ticks":6}
 client disconnect
 restart
