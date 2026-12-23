@@ -65,7 +65,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         target.register_active_filter(registry, id, proactive_target)?;
     }
     target.register_active_filter(registry, crate::watcher::ID, proactive_target)?;
-    Ok(())
+    target.register(registry, retaliation_target)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -255,6 +255,25 @@ pub(crate) fn friendly_to(
             || donor_points(world, uuid)
                 .is_some_and(|p| Reaction::from_points(p) == Reaction::Helpful)
     })
+}
+
+/// The nearest-target selector's filter does not run when a revenge goal
+/// attempts its native target change. Route both direct and family revenge
+/// reasons through the existing target-change veto, without filtering peers.
+fn retaliation_target(
+    world: World<'_>,
+    mob: entities::Entity<'_>,
+    candidate: entities::Entity<'_>,
+    reason: u32,
+) -> bool {
+    if !matches!(
+        reason,
+        target_reason::RETALIATION | target_reason::ALLY_RETALIATION
+    ) || !crate::abyssal_waves::is_deep_one(mob)
+    {
+        return true;
+    }
+    !friendly_to(world, mob, candidate)
 }
 
 fn proactive_target(

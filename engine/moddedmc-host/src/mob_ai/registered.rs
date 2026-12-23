@@ -90,7 +90,7 @@ unsafe extern "C" fn add_target(
     code::OK
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum Native {
     Swim,
     TryFindWater,
@@ -104,6 +104,7 @@ pub(super) enum Native {
     Defend,
     Assist,
     Revenge(bool),
+    FamilyRevenge(Arc<[String]>),
     Untamed(TargetMatch, bool),
     Nearest {
         target: &'static EntityType,
@@ -128,6 +129,17 @@ unsafe extern "C" fn add(reg: Reg, kind: Str, def: *const abi::NativeGoalDefinit
     let Some(goal) = Native::resolve(def, name) else {
         return code::INVALID_DEFINITION;
     };
+    if let Native::FamilyRevenge(members) = &goal {
+        // SAFETY: this is the active registration and the borrowed source species ID.
+        let (staged, source) = unsafe { (crate::native::staging(reg), kind.str()) };
+        if !members.iter().any(|member| member == source)
+            || members
+                .iter()
+                .any(|member| !crate::mobs::known(&staged.mobs, member))
+        {
+            return code::INVALID_DEFINITION;
+        }
+    }
     // SAFETY: the registry and species are borrowed for this synchronous call.
     let Some(ai) = (unsafe { super::staged(reg, kind) }) else {
         return code::INVALID_DEFINITION;
@@ -158,6 +170,7 @@ impl Native {
             id::OWNER_HURT_BY_TARGET => Self::Defend,
             id::OWNER_HURT_TARGET => Self::Assist,
             id::REVENGE => Self::Revenge(def.option),
+            id::FAMILY_REVENGE => Self::FamilyRevenge(revenge_family(name)?),
             id::UNTAMED_TARGET => Self::Untamed(
                 if name.is_empty() {
                     TargetMatch::Mob
@@ -216,6 +229,15 @@ impl Native {
                     }),
                 );
             }
+            Self::FamilyRevenge(members) => {
+                targets.add_goal(
+                    priority,
+                    Box::new(RevengeGoal::new(true).alerting_family(move |candidate| {
+                        crate::mobs::registered_kind(candidate)
+                            .is_some_and(|kind| members.iter().any(|member| member == kind))
+                    })),
+                );
+            }
             Self::Nearest {
                 target,
                 interval,
@@ -254,6 +276,18 @@ impl Native {
     }
 }
 
+fn revenge_family(names: &str) -> Option<Arc<[String]>> {
+    let mut members = Vec::new();
+    for name in names.split(',') {
+        if members.len() >= 8 || !crate::valid_id(name) || members.iter().any(|known| known == name)
+        {
+            return None;
+        }
+        members.push(name.to_owned());
+    }
+    (members.len() >= 2).then(|| members.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,5 +317,17 @@ mod tests {
         assert!(
             matches!(Native::resolve(&def, "minecraft:player"), Some(Native::Untamed(TargetMatch::Type(t), false)) if t == &EntityType::PLAYER)
         );
+    }
+
+    #[test]
+    fn revenge_family_requires_distinct_logical_species_and_never_a_carrier() {
+        assert!(matches!(
+            revenge_family("example:guard,example:scout").as_deref(),
+            Some([guard, scout]) if guard == "example:guard" && scout == "example:scout"
+        ));
+        assert!(revenge_family("example:guard").is_none());
+        assert!(revenge_family("example:guard,example:guard").is_none());
+        assert!(revenge_family("example:guard,minecraft:drowned").is_none());
+        assert!(revenge_family("example:guard,").is_none());
     }
 }

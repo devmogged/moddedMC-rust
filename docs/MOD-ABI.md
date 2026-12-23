@@ -1888,6 +1888,17 @@ Squid Ink, never arbitrary packet data. The native save reopens the
 effect group and elapsed radius together; existing single-effect saves
 and calls remain valid. A missing destination chunk is never loaded.
 
+### Logical family retaliation
+
+A staged `NativeGoal::FamilyRevenge` uses the ordinary native Revenge
+selector plus an opt-in, bounded list of registered logical mob IDs. ABI
+callers provide two to eight distinct IDs in the definition's
+comma-separated target field, including the source species. No vanilla
+carrier ID is permitted. The hurt mob must first accept its actual
+attacker, and idle admitted peers within the native follow-range box
+receive the ordinary nearby-retaliation target reason. Existing
+carrier-family and unalerted Revenge goals are unchanged.
+
 ### Native directional mob queries
 
 Require the `MobAiExtension::DirectionalSensing` v1 suffix before using its

@@ -1,0 +1,80 @@
+# Alex's Caves 2.0.2: one physical hit is a faction alarm, not a second grudge or an Aggressive reputation.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd time set midnight
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed$ && execute if loaded 1031 150 1032 if loaded 1041 150 1040
+cmd fill 1026 149 1026 1052 149 1048 minecraft:stone
+cmd fill 1026 150 1026 1052 158 1048 minecraft:air
+botstart diver
+await 25 \[bot\] joined as diver
+bot physics on
+cmd gamemode survival diver
+cmd tp diver 1031.5 150.25 1030.7 0 0
+await 15 \[bot\] teleported to .*1031\.5.*1030\.7
+cmd attribute diver minecraft:max_health base set 100
+cmd effect give diver minecraft:instant_health 1 6 true
+cmd item replace entity diver hotbar.0 with minecraft:stone_sword[minecraft:custom_data={FactionAlarm:13}]
+await-cmd 10 data: 100(?:\.0)?f$ && data get entity diver Health
+cmd setblock 1031 151 1032 minecraft:dispenser[facing=down]
+cmd item replace block 1031 151 1032 container.0 with alexscaves:spawn_egg_deep_one
+cmd setblock 1031 152 1032 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one"$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] add alarm_victim
+cmd setblock 1031 152 1032 minecraft:air
+cmd setblock 1031 151 1032 minecraft:air
+cmd attribute @e[tag=alarm_victim,limit=1] minecraft:movement_speed base set 0
+cmd setblock 1049 151 1034 minecraft:dispenser[facing=down]
+cmd item replace block 1049 151 1034 container.0 with alexscaves:spawn_egg_deep_one_knight
+cmd setblock 1049 152 1034 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one_knight"$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] add alarm_knight
+cmd setblock 1049 152 1034 minecraft:air
+cmd setblock 1049 151 1034 minecraft:air
+# Choose a released Knight gear roll. Distance >15 forces the released throw branch regardless of melee roll.
+cmd item replace entity @e[tag=alarm_knight,limit=1] weapon.mainhand with minecraft:trident
+cmd attribute @e[tag=alarm_knight,limit=1] minecraft:movement_speed base set 0
+cmd setblock 1039 151 1040 minecraft:dispenser[facing=down]
+cmd item replace block 1039 151 1040 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 1039 152 1040 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one_mage"$ && data get entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] add alarm_mage
+cmd setblock 1039 152 1040 minecraft:air
+cmd setblock 1039 151 1040 minecraft:air
+# A separate real Knight is in horizontal range but above the original ten-block alarm box.
+cmd fill 1036 162 1030 1041 162 1036 minecraft:stone
+cmd setblock 1038 164 1032 minecraft:dispenser[facing=down]
+cmd item replace block 1038 164 1032 container.0 with alexscaves:spawn_egg_deep_one_knight
+cmd setblock 1038 165 1032 minecraft:redstone_block
+await-cmd 10 following entity data: "alexscaves:deep_one_knight"$ && data get entity @e[type=minecraft:drowned,tag=!alarm_knight,y=163,x=1038.5,z=1032.5,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] data.moddedmc.mob
+cmd tag @e[type=minecraft:drowned,tag=!alarm_knight,y=163,x=1038.5,z=1032.5,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_knight"}}},limit=1] add above_family
+cmd setblock 1038 165 1032 minecraft:air
+cmd setblock 1038 164 1032 minecraft:air
+cmd item replace entity @e[tag=above_family,limit=1] weapon.mainhand with minecraft:trident
+cmd attribute @e[tag=above_family,limit=1] minecraft:movement_speed base set 0
+# Same native carrier: it cannot autonomously acquire our player outside its controlled range.
+cmd summon minecraft:drowned 1036.5 150 1035.5 {UUID:[I;531,2,3,4],PersistenceRequired:1b,Tags:["vanilla_alarm_control"]}
+cmd attribute @e[tag=vanilla_alarm_control,limit=1] minecraft:follow_range base set 2
+cmd attribute @e[tag=vanilla_alarm_control,limit=1] minecraft:movement_speed base set 0
+cmd item replace entity @e[tag=vanilla_alarm_control,limit=1] weapon.mainhand with minecraft:trident
+wait 2
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:trident] unless entity @e[type=alexscaves:wave] unless entity @e[type=alexscaves:water_bolt]
+await-cmd 8 data: 100(?:\.0)?f$ && data get entity diver Health
+bot hotbar 0
+bot look 0 0
+bot attack minecraft:drowned 1031.5 150 1032.5
+await-cmd 10 ^Test passed$ && execute if data entity diver Inventory[{Slot:0b,id:"minecraft:stone_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{FactionAlarm:13}}}]
+await-cmd 10 data: (?:1[0-9]|2[0-9])(?:\.\d+)?f$ && data get entity @e[tag=alarm_victim,limit=1] Health
+# Only the paid target was struck. Released gear and magic must actually fire from the idle listeners.
+await-cmd 16 ^Test passed(?:\. Count: 1)?$ && execute if entity @e[type=minecraft:trident]
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=alarm_knight,limit=1] data."alexscaves:deep_one_knight_trident".LastTridentUUID
+await-cmd 8 ^Test passed$ && execute if data entity @e[tag=above_family,limit=1] equipment.mainhand unless data entity @e[tag=above_family,limit=1] data."alexscaves:deep_one_knight_trident".LastTridentUUID
+await-cmd 25 ^Test passed(?:\. Count: [1-9][0-9]*)?$ && execute if entity @e[type=alexscaves:wave]
+await-cmd 8 data: (?:[0-9]|[1-9][0-9])(?:\.\d+)?f$ && data get entity diver Health
+await-cmd 8 ^Test passed$ && execute if entity @e[tag=vanilla_alarm_control,nbt={UUID:[I;531,2,3,4]}] unless entity @e[type=minecraft:trident,nbt={Owner:[I;531,2,3,4]}]
+reject-log (?i)panicked|failed to register|\[bot\] error|regard you with aggression
+bot quit
+stop
