@@ -67,7 +67,7 @@ botselect pilot
 bot quit
 stop
 start
-await-cmd 30 ^Test passed$ && execute at @e[tag=ink_hull,limit=1] if entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_new"}}]
+await-cmd 30 ^Test passed\. Count: 1$ && execute at @e[tag=ink_hull,limit=1] if entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_new"}}]
 botstart pilot
 await 25 \[bot\] joined as pilot
 bot physics manual
