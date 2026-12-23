@@ -147,12 +147,16 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
         }
         "alexscaves:tremorzilla" => {
             goals.add(registry, kind, 0, NativeGoal::SitWhenOrderedTo)?;
+            stateful.add::<crate::tremorzilla::encounter::Attack>(registry, &Goal { kind, key: 0x73d8_8781_2c43_1930, priority: 1, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::pet_commands::Follow>(registry, &Goal { kind, key: 0xdc46_5b07_7822_87f5, priority: 2, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::dinosaur_breeding::Courtship>(registry, &Goal { kind, key: 0xbf8e_59ca_149a_8f56, priority: 3, controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK })?;
             stateful.add::<crate::dinosaur_breeding::LayEgg>(registry, &Goal { kind, key: 0x5e5a_b7b2_9bc6_67aa, priority: 4, controls: goal_control::MOVE | goal_control::JUMP })?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:waste_drum", 5, 1.1, false)?;
             ai.add_vanilla_tempt(registry, kind, "alexscaves:nuclear_bomb", 5, 1.1, false)?;
             goals.add(registry, kind, 8, NativeGoal::LookAround)?;
+            goals.add(registry, kind, 1, NativeGoal::Revenge { alert_others: false })?;
+            goals.add(registry, kind, 2, NativeGoal::OwnerHurtByTarget)?;
+            goals.add(registry, kind, 3, NativeGoal::OwnerHurtTarget)?;
         }
         "alexscaves:trilocaris" => {
             stateful.add::<crate::aquatic_goals::TrilocarisMelee>(registry, &Goal { kind, key: 0x3660_c027_3108_46ea, priority: 0, controls: goal_control::MOVE | goal_control::REDUCED_TICK })?;

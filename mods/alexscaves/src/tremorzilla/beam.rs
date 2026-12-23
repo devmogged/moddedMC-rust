@@ -13,7 +13,7 @@ use moddedmc_api::{
     content::{Content, World, WorldExtension},
     effects,
     entities::{self, ENTITY_ALIVE, ENTITY_NON_LIVING, EntitiesExtension, Entity},
-    mobs,
+    mob_ai, mobs,
     player_actions::{self, ACTION_PRESSED},
 };
 use serde::{Deserialize, Serialize};
@@ -94,8 +94,9 @@ fn arm(power: &mut Power, phase: Phase, melee: bool) -> bool {
 fn step(
     power: &mut Power,
     phase: &mut Phase,
-    has_rider: bool,
+    can_prepare: bool,
     cannot_prepare: bool,
+    advance: u16,
     limit_draw: impl FnOnce() -> Option<u32>,
 ) -> Event {
     let event = match *phase {
@@ -103,8 +104,8 @@ fn step(
             power.pending = false;
             // Advance beamTime before asking for a pulse. On the first tick
             // beyond its limit, the release ends without another shot.
-            let next = tick + 1;
-            if next > limit || !has_rider {
+            let next = tick + advance;
+            if next > limit {
                 power.charge = 0;
                 *phase = Phase::Idle;
                 Event::Finish
@@ -118,7 +119,7 @@ fn step(
                 }
             }
         }
-        Phase::Prep(frame) if power.pending && has_rider => {
+        Phase::Prep(frame) if power.pending && can_prepare => {
             power.spikes = (power.spikes + SPIKE_STEP).min(1.);
             if frame >= WINDUP_FRAMES {
                 if let Some(draw) = limit_draw().filter(|r| *r < BEAM_TICK_SPAN) {
@@ -135,7 +136,7 @@ fn step(
                 Event::None
             }
         }
-        _ if power.pending && has_rider && power.charge == CHARGE_MAX => {
+        _ if power.pending && can_prepare && power.charge == CHARGE_MAX => {
             let event = if power.spikes >= SPIKE_READY && !cannot_prepare {
                 *phase = Phase::Prep(1);
                 Event::Prepare
@@ -167,6 +168,8 @@ const KILL_BEAM_TRIGGER: &str = "alexscaves:tremorzilla_kill_beam";
 const STUNNED: &str = "alexscaves:stunned";
 const START: &str = "alexscaves:tremorzilla_beam_start";
 const END: &str = "alexscaves:tremorzilla_beam_end";
+const CHARGE_STEP: &str = "alexscaves:tremorzilla_charge_normal";
+const CHARGE_COMPLETE: &str = "alexscaves:tremorzilla_charge_complete";
 
 type Pos = [f64; 3];
 use super::{Key, combat};
@@ -178,6 +181,8 @@ struct Active {
     aim: Option<Pos>,
     enemy_kills: u32,
     break_reach: f32,
+    missing_target_ticks: u16,
+    charge_sound_cooldown: u8,
 }
 
 static BODY: LazyLock<Mutex<HashMap<Key, Active>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -192,6 +197,54 @@ fn read(mob: Entity<'_>) -> Power {
 
 fn write(mob: Entity<'_>, power: Power) -> bool {
     fastnbt::to_bytes(&power).is_ok_and(|bytes| mob.set_data(DATA, &bytes))
+}
+
+pub(super) fn request_autonomous(mob: Entity<'_>, key: Key) -> bool {
+    let mut power = read(mob);
+    if power.charge != CHARGE_MAX || power.pending || has_animation(key) {
+        return false;
+    }
+    let Ok(api) = mobs::require() else {
+        return false;
+    };
+    if mob.combat_random_int(100) != Some(0)
+        || api.age(mob).is_none_or(|age| age < 0)
+        || api.ordered_to_sit(mob)
+    {
+        return false;
+    }
+    arm(&mut power, Phase::Idle, false) && write(mob, power)
+}
+
+pub(super) fn pending(mob: Entity<'_>) -> bool {
+    read(mob).pending
+}
+
+pub(super) fn is_sounding(mob: Entity<'_>) -> bool {
+    let power = read(mob);
+    // Siren lookup supplies a still-present entity, including a dying body.
+    power.charge == CHARGE_MAX && power.spikes > 0.
+}
+
+fn charge_cue(power: Power, cooldown: &mut u8) -> Option<(&'static str, f32)> {
+    if !power.pending || power.charge != CHARGE_MAX {
+        return None;
+    }
+    let progress = power.spikes * 6.;
+    let band = progress.floor() + f64::from(progress.fract()).powi(5) as f32;
+    let cue = if *cooldown == 0 && band <= 5. && (band - SPIKE_STEP).floor() != band.floor() {
+        *cooldown = 19;
+        let sound = if band > 4. {
+            CHARGE_COMPLETE
+        } else {
+            CHARGE_STEP
+        };
+        Some((sound, 0.7 + power.spikes * 0.7))
+    } else {
+        None
+    };
+    *cooldown = cooldown.saturating_sub(1);
+    cue
 }
 
 pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
@@ -262,6 +315,13 @@ pub(super) fn has_animation(key: Key) -> bool {
         .is_some_and(|body| body.phase.committed())
 }
 
+pub(super) fn is_firing(key: Key) -> bool {
+    BODY.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .is_some_and(|body| matches!(body.phase, Phase::Firing { .. }))
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
     if mob.flags() & ENTITY_ALIVE == 0 {
         BODY.lock()
@@ -280,12 +340,15 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
     let old = read(mob);
     let mut power = old;
     let melee = combat::melee_in_progress(key, now) || super::chewing(key, mob);
-    let rider = api.passengers(mob).first().and_then(|&id| {
+    let passengers = api.passengers(mob);
+    let rider = passengers.first().and_then(|&id| {
         es.with_entity(world, id, |player| combat::controlling(mob, player))
             .flatten()
     });
+    let quarry = target(world, mob);
+    let advance = firing_advance(!passengers.is_empty(), view.position, quarry);
     let stunned = fx.has_effect(mob, STUNNED) == Some(true);
-    let (event, aim, prior_kills, sweep) = {
+    let (event, aim, prior_kills, sweep, cue) = {
         let mut lock = BODY.lock().unwrap_or_else(PoisonError::into_inner);
         if now.rem_euclid(32) == 0 {
             lock.retain(|&(dimension, _, _), action| {
@@ -304,15 +367,19 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
                 *state = Active::default();
             }
             state.advanced = Some(now);
-            let pulse_tick = match state.phase {
-                Phase::Firing { tick, .. } => tick + 1,
-                _ => 0,
+            state.missing_target_ticks = if quarry.is_some() {
+                0
+            } else {
+                state.missing_target_ticks.saturating_add(1)
             };
+            let can_prepare =
+                rider.is_some() || (!api.ordered_to_sit(mob) && state.missing_target_ticks <= 100);
             let event = step(
                 &mut power,
                 &mut state.phase,
-                rider.is_some(),
+                can_prepare,
                 stunned || melee,
+                advance,
                 || {
                     mob.combat_random_int(BEAM_TICK_SPAN as i32)
                         .and_then(|draw| u32::try_from(draw).ok())
@@ -321,29 +388,36 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
             if event == Event::Fire {
                 state.enemy_kills = 0;
                 state.break_reach = REACH as f32;
+                state.aim = initial_aim(mob, view, rider.is_some(), quarry);
             }
-            let phase_has_beam = matches!(state.phase, Phase::Firing { .. });
-            if phase_has_beam
-                && !stunned
-                && let Some(rider) = rider
-            {
-                let desired = toward(muzzle(view), direction(rider), REACH);
-                state.aim = Some(state.aim.map_or(desired, |before| {
-                    std::array::from_fn(|axis| {
-                        before[axis] + (desired[axis] - before[axis]) * f64::from(0.2_f32)
-                    })
-                }));
-            }
+            let pulse_tick = match state.phase {
+                Phase::Firing { tick, limit } => {
+                    if event != Event::Fire && !stunned {
+                        state.aim = Some(track_aim(
+                            state.aim.unwrap_or(view.position),
+                            view,
+                            rider,
+                            quarry,
+                            mob.age().unwrap_or_default(),
+                            tick,
+                            limit,
+                        ));
+                    }
+                    tick
+                }
+                _ => 0,
+            };
             let aim = state.aim;
             let kills = state.enemy_kills;
             let sweep = Sweep {
                 tick: pulse_tick,
                 reach: state.break_reach,
             };
+            let cue = charge_cue(power, &mut state.charge_sound_cooldown);
             if !state.phase.committed() && !power.pending {
                 lock.remove(&key);
             }
-            (event, aim, kills, sweep)
+            (event, aim, kills, sweep, cue)
         } else {
             // No rider action or active projectile lives in the normal
             // recharge path. Saturated idle adults do not rewrite state.
@@ -357,11 +431,20 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
                     tick: 0,
                     reach: REACH as f32,
                 },
+                None,
             )
         }
     };
     if old != power && !write(mob, power) {
         return;
+    }
+    if power.pending
+        && power.charge == CHARGE_MAX
+        && mob
+            .age()
+            .is_some_and(|age| (i64::from(age) + i64::from(mob.id())) % 10 == 0)
+    {
+        crate::nuclear_siren::remote_tremorzilla(world, mob);
     }
     match event {
         Event::Prepare => {
@@ -395,6 +478,9 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
         }
         Event::None | Event::Fire | Event::Pulse => {}
     }
+    if let Some((sound, pitch)) = cue {
+        fx.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, 8., pitch);
+    }
 }
 
 fn direction(view: EntityView) -> Pos {
@@ -414,6 +500,110 @@ fn toward(from: Pos, unit: Pos, distance: f64) -> Pos {
 
 fn distance_sq(a: Pos, b: Pos) -> f64 {
     (0..3).map(|axis| (a[axis] - b[axis]).powi(2)).sum()
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Target {
+    pub feet: Pos,
+    pub eye: Pos,
+    pub width: f64,
+    kaiju: bool,
+}
+
+pub(super) fn target(world: World<'_>, mob: Entity<'_>) -> Option<Target> {
+    let id = mob_ai::require().ok()?.target(mob)?;
+    entities::require().ok()?.with_entity(world, id, |target| {
+        if target.flags() & ENTITY_ALIVE == 0 {
+            return None;
+        }
+        let feet = target.view()?.position;
+        let bounds = target.body()?;
+        Some(Target {
+            feet,
+            eye: [feet[0], feet[1] + target.eye_height()?, feet[2]],
+            width: bounds.max[0] - bounds.min[0],
+            kaiju: combat::is_kaiju(crate::mob_catalog::logical_entity_id(target)),
+        })
+    })?
+}
+
+fn firing_advance(vehicle: bool, from: Pos, target: Option<Target>) -> u16 {
+    if vehicle {
+        1
+    } else {
+        match target {
+            None => 3,
+            Some(target) if (distance_sq(target.feet, from).sqrt() as f32) > 100. => 8,
+            Some(_) => 1,
+        }
+    }
+}
+
+fn add(a: Pos, b: Pos) -> Pos {
+    std::array::from_fn(|axis| a[axis] + b[axis])
+}
+
+fn rotate_y([x, y, z]: Pos, yaw: f32) -> Pos {
+    let (sin, cos) = f64::from((-yaw).to_radians()).sin_cos();
+    [x * cos + z * sin, y, z * cos - x * sin]
+}
+
+fn initial_aim(
+    mob: Entity<'_>,
+    view: EntityView,
+    mounted: bool,
+    target: Option<Target>,
+) -> Option<Pos> {
+    let source = muzzle(view);
+    if let Some(target) = target {
+        let x = -100. + mob.combat_random_float()? * 200.;
+        let z = 15. + mob.combat_random_float()? * 15.;
+        let heading = view.body_yaw - 50. + mob.combat_random_float()? * 100.;
+        let origin = if target.kaiju {
+            target.eye
+        } else {
+            target.feet
+        };
+        Some(add(
+            origin,
+            rotate_y([f64::from(x), 0., f64::from(z)], heading),
+        ))
+    } else if mounted {
+        Some(add(source, rotate_y([0., 0., 10.], view.body_yaw)))
+    } else {
+        let y = if mob.combat_random_int(2)? == 0 {
+            100.
+        } else {
+            20.
+        };
+        Some(add(source, rotate_y([0., y, 6.], view.body_yaw)))
+    }
+}
+
+fn track_aim(
+    previous: Pos,
+    view: EntityView,
+    rider: Option<EntityView>,
+    target: Option<Target>,
+    age: i32,
+    tick: u16,
+    limit: u16,
+) -> Pos {
+    let source = muzzle(view);
+    let (desired, blend) = if let Some(rider) = rider {
+        (toward(source, direction(rider), REACH), f64::from(0.2_f32))
+    } else if let Some(target) = target {
+        let progress = f32::from(tick) / f32::from(limit);
+        let fade = f64::from(1. - progress.min(0.75) / 0.75);
+        let (sin, cos) = f64::from(age as f32 * 0.2).sin_cos();
+        let orbit = rotate_y([sin * 6. * fade, 0., -cos * 6. * fade], view.body_yaw);
+        (add(target.feet, orbit), f64::from(0.1_f32))
+    } else {
+        let sway = f64::from(age as f32 * 0.1).sin() * 10.;
+        let offset = rotate_y([sway, previous[1] - source[1], 6.], view.body_yaw);
+        (add(source, offset), f64::from(0.1_f32))
+    };
+    std::array::from_fn(|axis| previous[axis] + (desired[axis] - previous[axis]) * blend)
 }
 
 #[derive(Clone, Copy)]
@@ -559,12 +749,12 @@ mod tests {
         let mut phase = Phase::Idle;
         for _ in 0..999 {
             assert_eq!(
-                step(&mut power, &mut phase, true, false, || None),
+                step(&mut power, &mut phase, true, false, 1, || None),
                 Event::None
             );
         }
         assert!(!arm(&mut power, phase, false));
-        step(&mut power, &mut phase, true, false, || None);
+        step(&mut power, &mut phase, true, false, 1, || None);
         assert!(!arm(&mut power, phase, true));
         assert!(arm(&mut power, phase, false));
         assert!(!arm(&mut power, phase, false));
@@ -580,21 +770,21 @@ mod tests {
         let mut phase = Phase::Idle;
         assert!(arm(&mut power, phase, false));
         assert_eq!(
-            step(&mut power, &mut phase, true, true, || None),
+            step(&mut power, &mut phase, true, true, 1, || None),
             Event::None
         );
         assert_eq!(
-            step(&mut power, &mut phase, true, false, || None),
+            step(&mut power, &mut phase, true, false, 1, || None),
             Event::Prepare
         );
         for _ in 0..15 {
             assert_eq!(
-                step(&mut power, &mut phase, true, false, || None),
+                step(&mut power, &mut phase, true, false, 1, || None),
                 Event::None
             );
         }
         assert_eq!(
-            step(&mut power, &mut phase, true, false, || Some(149)),
+            step(&mut power, &mut phase, true, false, 1, || Some(149)),
             Event::Fire
         );
         for tick in 1_u16..=249 {
@@ -603,14 +793,56 @@ mod tests {
             } else {
                 Event::None
             };
-            assert_eq!(step(&mut power, &mut phase, true, false, || None), expect);
+            assert_eq!(
+                step(&mut power, &mut phase, true, false, 1, || None),
+                expect
+            );
         }
         assert_eq!(
-            step(&mut power, &mut phase, true, false, || None),
+            step(&mut power, &mut phase, true, false, 1, || None),
             Event::Finish
         );
         assert_eq!(power.charge, 1);
         assert!(!arm(&mut power, phase, false));
+    }
+
+    #[test]
+    fn firing_outlives_the_rider_and_uses_the_original_target_clock() {
+        let mut power = Power {
+            charge: CHARGE_MAX,
+            spikes: 1.,
+            pending: false,
+        };
+        let mut phase = Phase::Firing {
+            tick: 96,
+            limit: 100,
+        };
+        let distant = Target {
+            feet: [101., 0., 0.],
+            eye: [101., 1., 0.],
+            width: 1.,
+            kaiju: false,
+        };
+        assert_eq!(firing_advance(true, [0.; 3], None), 1);
+        assert_eq!(firing_advance(false, [0.; 3], None), 3);
+        assert_eq!(firing_advance(false, [0.; 3], Some(distant)), 8);
+        assert_eq!(firing_advance(false, [1., 0., 0.], Some(distant)), 1);
+        assert_eq!(
+            step(&mut power, &mut phase, false, false, 3, || None),
+            Event::Pulse
+        );
+        assert_eq!(
+            phase,
+            Phase::Firing {
+                tick: 99,
+                limit: 100
+            }
+        );
+        assert_eq!(power.charge, CHARGE_MAX);
+        assert_eq!(
+            step(&mut power, &mut phase, false, false, 3, || None),
+            Event::Finish
+        );
     }
 
     #[test]
