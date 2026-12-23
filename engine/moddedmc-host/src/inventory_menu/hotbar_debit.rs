@@ -1,4 +1,4 @@
-//! One native SWAP preimage, held by the actual managed view only.
+//! One real managed SWAP or cursor debit preimage, held only by its actual view.
 use super::{
     InventoryId, KINDS, Player, ScreenHandler, ScreenView, Uuid,
     managed::{is_open_view, screen::ManagedScreen},
@@ -14,7 +14,7 @@ pub(super) struct Capture {
     menu: InventoryId,
     control: usize,
     revision: u32,
-    payer: u8,
+    payer: Option<u8>,
     selected: u8,
     selected_stack: ItemStack,
     expected: ItemStack,
@@ -24,8 +24,9 @@ pub(super) fn capture(
     player: &Player,
     menu: InventoryId,
     control: usize,
-    payer: u8,
+    payer: Option<u8>,
     expected: ItemStack,
+    result: Option<&AtomicU64>,
 ) -> Option<u64> {
     let view = player.current_screen_handler.try_lock().ok()?.clone();
     let mut handler = view.try_lock().ok()?;
@@ -33,14 +34,16 @@ pub(super) fn capture(
         return None;
     }
     let screen = handler.as_any_mut().downcast_mut::<ManagedScreen>()?;
-    if !screen.allows_hotbar_control(control) {
+    if !allows(screen, control, payer)
+        || (payer.is_none() && result.is_none_or(|marker| !screen.is_result_from(control, marker)))
+    {
         return None;
     }
     let ticket = NEXT
         .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .ok()?;
     let selected = player.inventory().get_selected_slot();
-    let selected_stack = if selected == payer {
+    let selected_stack = if Some(selected) == payer {
         expected.clone()
     } else {
         player.inventory().get_slot(usize::from(selected))
@@ -59,11 +62,18 @@ pub(super) fn capture(
     Some(ticket)
 }
 
+fn allows(screen: &ManagedScreen, control: usize, payer: Option<u8>) -> bool {
+    match payer {
+        Some(_) => screen.allows_hotbar_control(control),
+        None => screen.allows_cursor_debit(control),
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Request<'a> {
     pub menu: (u64, u64),
     pub ticket: u64,
-    pub payer: u8,
+    pub payer: Option<u8>,
     pub selected: u8,
     pub selected_stack: &'a ItemStack,
     pub expected: &'a ItemStack,
@@ -93,7 +103,7 @@ pub fn consume(
         || debit.selected != request.selected
         || !crate::player_transactions::same(&debit.selected_stack, request.selected_stack)
         || debit.revision != screen.get_behaviour().revision.load(Ordering::Relaxed)
-        || !screen.allows_hotbar_control(debit.control)
+        || !allows(screen, debit.control, debit.payer)
         || !crate::player_transactions::same(&debit.expected, request.expected)
     {
         return None;

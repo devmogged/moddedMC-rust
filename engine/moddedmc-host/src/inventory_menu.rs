@@ -91,6 +91,7 @@ enum ControlPress<'a> {
     Click {
         quick_move: bool,
         result: Option<&'a AtomicU64>,
+        cursor_offer: Option<ItemStack>,
     },
     Hotbar(u8),
 }
@@ -101,6 +102,7 @@ struct HotbarActionContext {
     base: abi::InventoryMenuActionClick,
     hotbar: abi::InventoryMenuHotbarPress,
     debit_ticket: u64,
+    cursor_debit_ticket: u64,
 }
 type OpenInventory = Mutex<Option<LiveInventory>>;
 
@@ -950,6 +952,7 @@ fn open_menu(
                     ControlPress::Click {
                         quick_move: false,
                         result: None,
+                        cursor_offer: None,
                     },
                 );
             }),
@@ -1044,10 +1047,17 @@ fn menu_actions(
                 if world.uuid != id.0 {
                     return;
                 }
-                let (quick_move, hotbar, result) = match press {
-                    ControlPress::Click { quick_move, result } => (quick_move, u8::MAX, result),
-                    ControlPress::Hotbar(slot) => (false, slot, None),
+                let (quick_move, hotbar, result, cursor_offer) = match press {
+                    ControlPress::Click {
+                        quick_move,
+                        result,
+                        cursor_offer,
+                    } => (quick_move, u8::MAX, result, cursor_offer),
+                    ControlPress::Hotbar(slot) => (false, slot, None, None),
                 };
+                let cursor_debit_ticket = cursor_offer
+                    .and_then(|offer| hotbar_debit::capture(player, id, index, None, offer, result))
+                    .unwrap_or(0);
                 let stack = (hotbar < 9).then(|| player.inventory().get_slot(usize::from(hotbar)));
                 let mut debit_ticket = 0;
                 let offer = if let Some(stack) = stack.filter(|stack| !stack.is_empty()) {
@@ -1059,7 +1069,8 @@ fn menu_actions(
                         return;
                     }
                     debit_ticket =
-                        hotbar_debit::capture(player, id, index, hotbar, stack).unwrap_or(0);
+                        hotbar_debit::capture(player, id, index, Some(hotbar), stack, None)
+                            .unwrap_or(0);
                     bytes
                 } else {
                     Vec::new()
@@ -1079,6 +1090,7 @@ fn menu_actions(
                         stack: Str::new(&offer),
                     },
                     debit_ticket,
+                    cursor_debit_ticket,
                 };
                 let _scope = (hotbar == u8::MAX).then(|| {
                     BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move, result)
@@ -1113,6 +1125,12 @@ unsafe extern "C" fn action_hotbar(
 pub unsafe extern "C" fn action_hotbar_debit_ticket(raw: *const abi::InventoryMenuAction) -> u64 {
     // SAFETY: only the host's live menu callback lends the prefixed action.
     unsafe { raw.cast::<HotbarActionContext>().as_ref() }.map_or(0, |action| action.debit_ticket)
+}
+
+pub unsafe extern "C" fn action_cursor_debit_ticket(raw: *const abi::InventoryMenuAction) -> u64 {
+    // SAFETY: only the host's live menu callback lends the prefixed action.
+    unsafe { raw.cast::<HotbarActionContext>().as_ref() }
+        .map_or(0, |action| action.cursor_debit_ticket)
 }
 
 fn ghost_action(
@@ -1616,6 +1634,26 @@ unsafe extern "C" fn allow_hotbar_actions(
     let id = (player.world().uuid, kind, inventory);
     let handler = lock(&player.current_screen_handler).clone();
     managed::allow_hotbar_actions(&mut *lock(&handler), id, slots)
+}
+
+pub unsafe extern "C" fn allow_menu_cursor_debit(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    let mut live = lock(&handler);
+    if !managed::is_open_view(&*live, id) {
+        return false;
+    }
+    live.as_any_mut()
+        .downcast_mut::<managed::screen::ManagedScreen>()
+        .is_some_and(|screen| screen.allow_cursor_debit(slots))
 }
 
 unsafe extern "C" fn cursor(

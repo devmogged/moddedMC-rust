@@ -207,11 +207,16 @@ pub struct Action<'a> {
     pub quick_move: bool,
     hotbar: Option<HotbarPress<'a>>,
     hotbar_debit_ticket: Option<HotbarDebitTicket>,
+    cursor_debit_ticket: Option<CursorDebitTicket>,
 }
 
 /// Single-use native SWAP preimage tied to the current managed view.
 #[derive(Clone, Copy)]
 pub struct HotbarDebitTicket(pub(crate) std::num::NonZeroU64);
+
+/// One actual primary-button pickup receipt; cannot be synthesized by presentation.
+#[derive(Clone, Copy)]
+pub struct CursorDebitTicket(pub(crate) std::num::NonZeroU64);
 
 #[derive(Clone, Copy)]
 pub struct HotbarPress<'a> {
@@ -236,12 +241,18 @@ impl<'a> Action<'a> {
             quick_move,
             hotbar: None,
             hotbar_debit_ticket: None,
+            cursor_debit_ticket: None,
         }
     }
 
     /// One-use receipt for the same native hotbar action; absent on older hosts.
     pub const fn hotbar_debit_ticket(&self) -> Option<HotbarDebitTicket> {
         self.hotbar_debit_ticket
+    }
+
+    /// The one-use actual Pay/Primary cursor press, if this view enabled it.
+    pub const fn cursor_debit_ticket(&self) -> Option<CursorDebitTicket> {
+        self.cursor_debit_ticket
     }
 
     /// Exact physical hotbar offer at the opted-in native number-key action, not a client guess.
@@ -2165,6 +2176,8 @@ fn dispatch_action_with(raw: *const abi::InventoryMenuAction, callback: Option<&
             }),
             // SAFETY: the optional suffix borrows the live callback context.
             hotbar_debit_ticket: unsafe { crate::multi_entity_cas::hotbar_debit_ticket(raw) },
+            // SAFETY: synthetic contexts never carry this optional raw receipt.
+            cursor_debit_ticket: unsafe { crate::multi_entity_cas::cursor_debit_ticket(raw) },
         });
     });
 }

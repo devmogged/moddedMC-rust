@@ -400,6 +400,7 @@ pub(in crate::inventory_menu) struct ManagedScreen {
     cursor_actions: u64,
     result_actions: u64,
     hotbar_actions: u64,
+    cursor_debit_mask: u64,
     pub(in crate::inventory_menu) hotbar_debit: Option<super::super::hotbar_debit::Capture>,
     catalogue: Option<Catalogue>,
     pending_action: Option<MenuAction>,
@@ -466,7 +467,9 @@ impl ManagedScreen {
                 .presentation
                 .as_mut()
                 .is_some_and(|presentation| presentation.claim_input(token, sequence, slot))
-            && self.control_action(usize::from(slot), false).is_some()
+            && self
+                .control_action(usize::from(slot), false, false)
+                .is_some()
     }
 
     pub(in crate::inventory_menu) fn presentation_action(
@@ -477,10 +480,15 @@ impl ManagedScreen {
         if player.is_spectator() || !self.can_use(player) {
             return None;
         }
-        self.control_action(usize::from(slot), false)
+        self.control_action(usize::from(slot), false, false)
     }
 
-    fn control_action(&self, index: usize, quick_move: bool) -> Option<MenuAction> {
+    fn control_action(
+        &self,
+        index: usize,
+        quick_move: bool,
+        actual_pickup: bool,
+    ) -> Option<MenuAction> {
         let (_, callback) = self.actions.iter().find(|(slot, _)| *slot == index)?;
         let empty = lock(&self.inner.behaviour.cursor_stack).is_empty();
         let result = self.result_actions & (1 << index) != 0;
@@ -494,12 +502,16 @@ impl ManagedScreen {
             let callback = Arc::clone(callback);
             // This per-screen state is not shared even when a new viewer opens the same backing store.
             let marker = result.then(|| Arc::clone(&self.results));
+            let cursor_offer = (actual_pickup && self.allows_cursor_debit(index))
+                .then(|| lock(&self.inner.behaviour.cursor_stack).clone())
+                .filter(|stack| !stack.is_empty());
             let action: MenuAction = Arc::new(move |player| {
                 callback(
                     player,
                     super::super::ControlPress::Click {
                         quick_move,
                         result: marker.as_deref(),
+                        cursor_offer: cursor_offer.clone(),
                     },
                 );
             });
@@ -607,6 +619,7 @@ impl ManagedScreen {
             cursor_actions: 0,
             result_actions: 0,
             hotbar_actions: 0,
+            cursor_debit_mask: 0,
             hotbar_debit: None,
             catalogue: None,
             pending_action: None,
@@ -740,6 +753,34 @@ impl ManagedScreen {
         }
         self.hotbar_actions = slots;
         true
+    }
+
+    pub(in crate::inventory_menu) fn allow_cursor_debit(&mut self, slots: u64) -> bool {
+        if !self.has_controls(slots)
+            || self.result_actions & slots != slots
+            || self
+                .catalogue
+                .as_ref()
+                .is_some_and(|c| c.samples & slots != 0)
+            || !lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| read_only_slots(state, slots))
+        {
+            return false;
+        }
+        self.cursor_debit_mask = slots;
+        true
+    }
+
+    pub(in crate::inventory_menu) fn allows_cursor_debit(&self, index: usize) -> bool {
+        let Some(mask) = 1u64.checked_shl(u32::try_from(index).unwrap_or(u32::MAX)) else {
+            return false;
+        };
+        self.cursor_debit_mask & mask != 0
+            && self.result_actions & mask != 0
+            && lock(&self.view)
+                .as_ref()
+                .is_some_and(|state| read_only_slots(state, mask))
     }
 
     pub(in crate::inventory_menu) fn is_result_from(
@@ -1122,8 +1163,11 @@ impl ScreenHandler for ManagedScreen {
             && self.actions.iter().any(|(slot, _)| *slot == index)
         {
             if button == 0 && matches!(action, SlotActionType::Pickup | SlotActionType::QuickMove) {
-                self.pending_action =
-                    self.control_action(index, action == SlotActionType::QuickMove);
+                self.pending_action = self.control_action(
+                    index,
+                    action == SlotActionType::QuickMove,
+                    action == SlotActionType::Pickup,
+                );
             } else if action == SlotActionType::Swap {
                 self.pending_action = self.control_hotbar_action(index, button);
             }
