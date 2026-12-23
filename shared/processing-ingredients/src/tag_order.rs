@@ -106,14 +106,21 @@ where
         }
         *budget = budget.checked_sub(1)?;
         let (namespace, path) = id.split_once(':')?;
-        let live: HashSet<_> = (self.members)(id)?
-            .into_iter()
+        let declared = (self.members)(id)?;
+        let live: HashSet<_> = declared
+            .iter()
             .filter(|item| (self.known)(item))
+            .cloned()
             .collect();
-        if live.len() <= 1 {
+        if live.len() <= 1 && declared.len() == live.len() {
             return Some(live.into_iter().collect());
         }
         let files = (self.source)(&format!("{namespace}:tags/item/{path}.json"))?;
+        // Both layouts can feed the same native category. The distinct source
+        // stacks cannot prove their interleaving, even if their sets coincide.
+        if (self.source)(&format!("{namespace}:tags/items/{path}.json")).is_some() {
+            return None;
+        }
         let parsed = files
             .iter()
             .map(|file| serde_json::from_slice::<Json>(&file.bytes).ok())
@@ -209,6 +216,10 @@ mod tests {
                     fixture(r#"{"values":["stone"]}"#),
                     fixture(r#"{"replace":true,"values":["gold_ingot","iron_ingot"]}"#),
                 ],
+                "demo:tags/items/merged.json" => {
+                    vec![fixture(r#"{"values":["iron_ingot","gold_ingot"]}"#)]
+                }
+                path if path.contains(":tags/items/") => return None,
                 _ => vec![fixture(r#"{"values":["gold_ingot","iron_ingot"]}"#)],
             })
         };
@@ -231,6 +242,7 @@ mod tests {
             [item("gold_ingot"), item("iron_ingot")]
         );
         assert_eq!(read("minecraft:compiled"), None);
+        assert_eq!(read("demo:merged"), None);
     }
 
     #[test]
@@ -240,6 +252,7 @@ mod tests {
         let source = |path: &str| {
             Some(vec![fixture(match path {
                 "demo:tags/item/cycle.json" => r##"{"values":["#demo:cycle"]}"##,
+                path if path.contains(":tags/items/") => return None,
                 _ => r#"{"values":["stone","iron_ingot"]}"#,
             })])
         };
@@ -250,5 +263,30 @@ mod tests {
         };
         assert_eq!(order.read("demo:cycle", 0, &mut 64), None);
         assert_eq!(order.read("demo:inconsistent", 0, &mut 64), None);
+    }
+
+    #[test]
+    fn a_missing_required_member_is_not_an_ordered_singleton() {
+        let known = |id: &str| id == "minecraft:gold_ingot";
+        let members = |_: &str| Some(vec![item("gold_ingot"), "missing:ingot".into()]);
+        let source = |path: &str| {
+            Some(vec![fixture(match path {
+                "demo:tags/item/required.json" => r#"{"values":["gold_ingot","missing:ingot"]}"#,
+                "demo:tags/item/optional.json" => {
+                    r#"{"values":["gold_ingot",{"id":"missing:ingot","required":false}]}"#
+                }
+                _ => return None,
+            })])
+        };
+        let order = PackOrder {
+            source: &source,
+            members: &members,
+            known: &known,
+        };
+        assert_eq!(order.read("demo:required", 0, &mut 64), None);
+        assert_eq!(
+            order.read("demo:optional", 0, &mut 64).unwrap(),
+            [item("gold_ingot")]
+        );
     }
 }
