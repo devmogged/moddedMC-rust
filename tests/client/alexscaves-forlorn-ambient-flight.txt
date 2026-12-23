@@ -31,7 +31,13 @@ cmd item replace entity TestClient hotbar.0 with minecraft:netherite_pickaxe[min
 client hotbar_select {"slot":0}
 cmd summon alexscaves:vesper 1327.5 150 1320.5 {PersistenceRequired:1b,Tags:["stock_ambient_vesper"]}
 client look_at {"pos":[1327.5,157.0,1320.5]}
-live 65000
+live 120000
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
+client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":180}
 client wait_ticks {"ticks":180}
