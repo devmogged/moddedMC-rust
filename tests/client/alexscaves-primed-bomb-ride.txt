@@ -14,6 +14,8 @@ cmd fill 1024 150 1024 1053 167 1039 minecraft:air
 cmd setblock 1030 155 1033 minecraft:smooth_stone
 cmd setblock 1030 155 1030 minecraft:smooth_stone
 cmd setblock 1030 156 1030 alexscaves:nuclear_bomb
+cmd gamerule minecraft:respawn_radius 0
+cmd setworldspawn 1030 156 1033
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd gamemode spectator TestClient
@@ -35,6 +37,10 @@ client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 8 use {"phase":"tap"}
 cmd execute as TestClient on vehicle if entity @s[tag=stock_ride_bomb]
 expect ^Test passed\. Count: 1$
+cmd effect give TestClient minecraft:instant_health 1 0 true
+tick 24
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0+)?f$
 cmd setblock 1030 155 1030 minecraft:air
 tick 37
 cmd execute as TestClient on vehicle if entity @s[tag=stock_ride_bomb,x=1030.5,y=150,z=1030.5,distance=..1.5]
