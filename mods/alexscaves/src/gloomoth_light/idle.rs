@@ -210,10 +210,8 @@ impl StatefulGoal for FlyIdle {
     }
 
     fn start(&mut self, world: World<'_>, moth: Entity<'_>) {
-        if let (Some(target), Ok(ai), Ok(mobs)) =
-            (self.destination, mob_ai::require(), mobs::require())
-        {
-            mobs.set_no_gravity(moth, true);
+        if let (Some(target), Ok(ai)) = (self.destination, mob_ai::require()) {
+            super::set_flying(moth, true);
             ai.walk_to(moth, target.point, 1.);
         }
         self.path_grace = world.game_time().unwrap_or(0) + 8;
@@ -239,13 +237,10 @@ impl StatefulGoal for FlyIdle {
             return;
         };
         let distance = distance_sq(t.point, view.position);
-        if t.landing
-            && distance < 1.0
-            && let Ok(mobs) = mobs::require()
-        {
+        if t.landing && distance < 1.0 {
             // Let native gravity and collision own the final contact.
             ai.stop(moth);
-            mobs.set_no_gravity(moth, false);
+            super::set_flying(moth, false);
             return;
         }
         let bumped = moth.horizontal_collision() == Some(true)
@@ -257,9 +252,7 @@ impl StatefulGoal for FlyIdle {
             if let Some(next) = choose(world, moth, view.position) {
                 self.destination = Some(next);
                 self.path_grace = now + 8;
-                if let Ok(mobs) = mobs::require() {
-                    mobs.set_no_gravity(moth, true);
-                }
+                super::set_flying(moth, true);
                 ai.walk_to(moth, next.point, 1.);
             }
         }
@@ -270,11 +263,8 @@ impl StatefulGoal for FlyIdle {
         if let Ok(ai) = mob_ai::require() {
             ai.stop(moth);
         }
-        if moth.vehicle().is_none()
-            && moth.view().is_some_and(|v| v.on_ground)
-            && let Ok(mobs) = mobs::require()
-        {
-            mobs.set_no_gravity(moth, false);
+        if moth.vehicle().is_none() && moth.view().is_some_and(|v| v.on_ground) {
+            super::set_flying(moth, false);
         }
     }
 }
