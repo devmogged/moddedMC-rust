@@ -72,8 +72,8 @@ client close_screen
 tick 35
 cmd execute if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:750}} if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:250L}] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:750L}] unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0] run say RFPROC_REFILLED_TYPED_TANK
 expect RFPROC_REFILLED_TYPED_TANK$
-cmd tp TestClient 2162.5 100 2149 0 24
-client wait_position {"pos":[2162.5,100,2149],"tolerance":0.35}
+cmd tp TestClient 2162.5 100 2149.5 0 24
+client wait_position {"pos":[2162.5,100,2149.5],"tolerance":0.35}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with minecraft:emerald
 client-step 8 hotbar_select {"slot":0}
@@ -137,8 +137,8 @@ client close_screen
 tick 30
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:6,ProcessFill:438}}}] if data block 2162 100 2152 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:250}} if data block 2161 100 2152 refinedstorage_autocrafting{locked:1b,lm:2} unless data block 2161 100 2152 refinedstorage_autocrafting.tasks[0].internal[0] if data block 2159 100 2152 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"blue"},amount:750L}] run say RFPROC_EMPTY_PAID
 expect RFPROC_EMPTY_PAID$
-cmd tp TestClient 2162.5 100 2149 0 24
-client wait_position {"pos":[2162.5,100,2149],"tolerance":0.35}
+cmd tp TestClient 2162.5 100 2149.5 0 24
+client wait_position {"pos":[2162.5,100,2149.5],"tolerance":0.35}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with minecraft:emerald
 client-step 8 hotbar_select {"slot":0}
