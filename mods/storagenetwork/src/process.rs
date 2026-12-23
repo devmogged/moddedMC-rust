@@ -335,12 +335,32 @@ fn escrow_input(
         face: policy.process.input_face,
         ..cable
     };
+    let remaining = requested.count.saturating_sub(policy.process.progress);
+    if requested.count > 1 && net.remote.is_empty() {
+        // A released local recipe sample requires the whole remaining count.
+        // Prove actual sided debit and complete machine space before staging
+        // any of this sample, even if it spans several linked inventories.
+        let mut short = remaining;
+        for entry in &entries {
+            if short == 0 {
+                break;
+            }
+            if entry.dimension.is_none()
+                && entry.endpoint.target != machine.target
+                && entry.item.same_item(requested)
+            {
+                short -= store.quote_take(entry.endpoint, entry.slot, &entry.item, short);
+            }
+        }
+        if short != 0 || store.quote_put(machine, requested, remaining) != remaining {
+            return 0;
+        }
+    }
     let registered_machine = store.registered_snapshot(machine).is_some();
     for entry in entries {
         if !policy.matches(&entry.item, requested) {
             continue;
         }
-        let remaining = requested.count.saturating_sub(policy.process.progress);
         let amount = remaining.min(entry.item.count);
         let Some(moved) = entry.item.with_count(amount) else {
             continue;
@@ -376,8 +396,30 @@ fn escrow_output(
     let Some(slots) = store.slots(machine) else {
         return 0;
     };
+    let slots = slots.min(256);
+    let remaining = output.count.saturating_sub(policy.process.progress);
+    if output.count > 1 && net.remote.is_empty() {
+        let mut missing = remaining;
+        for slot in 0..slots {
+            if missing == 0 {
+                break;
+            }
+            let Some(stack) = store
+                .stack(machine, slot)
+                .and_then(|raw| Stack::parse(&raw))
+            else {
+                continue;
+            };
+            if stack.same_item(output) {
+                missing -= store.quote_take(machine, slot, &stack, missing);
+            }
+        }
+        if missing != 0 || !whole_return_fits(store, net, machine, output, remaining) {
+            return 0;
+        }
+    }
     let registered_machine = store.registered_snapshot(machine).is_some();
-    for slot in 0..slots.min(256) {
+    for slot in 0..slots {
         let Some(raw) = store.stack(machine, slot) else {
             continue;
         };
@@ -387,7 +429,6 @@ fn escrow_output(
         if !policy.matches(&stack, output) {
             continue;
         }
-        let remaining = output.count.saturating_sub(policy.process.progress);
         let amount = remaining.min(stack.count);
         let Some(moved) = stack.with_count(amount) else {
             continue;
@@ -427,15 +468,28 @@ fn escrow_output(
 }
 
 fn accepts(store: &Live<'_>, target: Endpoint, item: &Stack) -> bool {
-    if let Some(before) = store.registered_snapshot(target) {
-        return store
-            .container(target)
-            .and_then(|side| registered::put(&side, target.target, before, item, item.count))
-            .is_some_and(|(_, accepted)| accepted == item.count);
+    store.quote_put(target, item, item.count) == item.count
+}
+
+fn whole_return_fits(
+    store: &Live<'_>,
+    net: &Network,
+    machine: Endpoint,
+    item: &Stack,
+    mut missing: u32,
+) -> bool {
+    for link in net.links(store.world) {
+        if missing == 0 {
+            break;
+        }
+        if link.dimension.is_none()
+            && link.endpoint.target != machine.target
+            && link.filter.is_none_or(|filter| filter.allows(item))
+        {
+            missing -= store.quote_put(link.endpoint, item, missing);
+        }
     }
-    store
-        .insert(target, &item.raw, true)
-        .is_some_and(|remainder| remainder.is_empty())
+    missing == 0
 }
 
 fn deliver_escrow(

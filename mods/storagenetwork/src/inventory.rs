@@ -67,6 +67,52 @@ impl Live<'_> {
             .flatten()
     }
 
+    pub(crate) fn quote_take(
+        &self,
+        endpoint: Endpoint,
+        slot: u32,
+        item: &Stack,
+        limit: u32,
+    ) -> u32 {
+        if limit == 0 {
+            return 0;
+        }
+        if endpoint.is_cradle() {
+            return cradle::plan(self.world, endpoint.target, item, limit, false)
+                .map_or(0, |edit| edit.moved);
+        }
+        if let Some(before) = self.registered_snapshot(endpoint) {
+            return registered::take_slot(self, endpoint, slot, item, before, limit)
+                .map_or(0, |(_, paid)| paid.count);
+        }
+        self.container(endpoint)
+            .and_then(|side| side.extract(slot, limit, true))
+            .and_then(|raw| Stack::parse(&raw))
+            .filter(|paid| paid.same_item(item) && paid.count <= limit)
+            .map_or(0, |paid| paid.count)
+    }
+
+    pub(crate) fn quote_put(&self, target: Endpoint, item: &Stack, limit: u32) -> u32 {
+        if let Some(before) = self.registered_snapshot(target) {
+            return self
+                .container(target)
+                .and_then(|side| registered::put(&side, target.target, before, item, limit))
+                .map_or(0, |(_, accepted)| accepted);
+        }
+        let Some(raw) = item.with_count(limit) else {
+            return 0;
+        };
+        self.insert(target, &raw, true).map_or(0, |remainder| {
+            if remainder.is_empty() {
+                limit
+            } else {
+                Stack::parse(&remainder)
+                    .filter(|rest| rest.same_item(item) && rest.count <= limit)
+                    .map_or(0, |rest| limit - rest.count)
+            }
+        })
+    }
+
     fn portable(&self, endpoint: Endpoint) -> Option<cradle::View> {
         cradle::view(self.world, endpoint.target)
     }
