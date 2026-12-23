@@ -4455,13 +4455,16 @@ The marker compound contains the exact canonical UUID in `Cart` and the native
 dimension identifier in `Dimension`. Atomically bind it with a reservation using
 `Entity::compare_data_archive`; the reservation does not own the source cells.
 
-`settle_mounted_cells` accepts one to eight exact loaded cells in the marked cart's
-world and the registering module's one archive. Use the owner's ordinary serial
-world tick to capture the actual cells or install cargo in clear cells. During an
-admitted native cart pre-destroy callback only placement for that exact cart is
-available. A native block entity uses exact NBT and zero incarnation. The same
-existing transfer settlement makes the cell and archive effects durable before it
-returns success. It does not pick a shape, replace an obstruction or invent cargo.
+`settle_mounted_cells` accepts up to 2,048 distinct, loaded structure cells
+in the marked cart's world and the registering module's one existing archive.
+A cell is at most 16 blocks away on each axis and strictly above the rail.
+Use the owner's ordinary serial world tick to capture the actual cells or
+install cargo in clear cells. During an admitted native cart pre-destroy
+callback only placement for that exact cart is available. A native block
+entity uses exact NBT and zero incarnation. Larger structures share chunk
+writes under the same existing settlement; unrelated cell transactions keep
+their own lower limits. Older hosts refuse more than eight cells. This call
+does not pick a shape, replace an obstruction or invent cargo.
 
 The optional callback is only for marked native cart cargo receiving an
 already-admitted damage removal, with unmarked/other carts untouched.
