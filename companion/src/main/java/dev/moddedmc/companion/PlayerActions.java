@@ -584,24 +584,24 @@ public final class PlayerActions {
     }
 
     private static Definition matchingMountAttack(Minecraft client) {
-        if (mountAttacks.isEmpty() || client.player == null) return null;
+        if (!enabled || client.getConnection() == null || mountAttacks.isEmpty() || client.player == null
+                || !client.player.isAlive() || client.gui.screen() != null) return null;
         var vehicle = client.player.getVehicle();
         if (vehicle == null || vehicle.getFirstPassenger() != client.player) return null;
         return mountAttacks.get(MobPresentation.registryIdentity(vehicle));
     }
 
     public static boolean suppressAttack(Minecraft client) {
-        return mountedEligible(client) && (matchingMountAttack(client) != null || mounted.containsKey(ATTACK));
+        return matchingMountAttack(client) != null || mountedEligible(client) && mounted.containsKey(ATTACK);
     }
 
     public static boolean suppressAttackPress(Minecraft client) {
-        if (!mountedEligible(client)) return false;
         if (matchingMountAttack(client) != null) {
             // Vanilla may have consumed a quick click before the mounted tick.
             clickedMountAttack = true;
             return true;
         }
-        return mounted.containsKey(ATTACK);
+        return mountedEligible(client) && mounted.containsKey(ATTACK);
     }
 
     public static boolean suppressUse(Minecraft client) {
@@ -828,8 +828,12 @@ public final class PlayerActions {
             var query = ByteBuffer.allocate(6).put((byte) VERSION).put((byte) 3).putInt(vehicle);
             client.getConnection().send(new ServerboundCustomPayloadPacket(new Packet(query.array())));
         }
-        if (!confirmedVehicle || vehicle == 0) return;
-        var inventory = mounted.get(INVENTORY);
+        if (vehicle == 0) return;
+        // A tracked, server-identified actor can have a scoped attack even
+        // when the older query declines general registered-mob controls.
+        var scopedAttack = matchingMountAttack(client);
+        if (!confirmedVehicle && scopedAttack == null) return;
+        var inventory = confirmedVehicle ? mounted.get(INVENTORY) : null;
         // Use the player's vanilla inventory mapping (including rebindings).
         // If vanilla opened it before this tick, replace it as the release does.
         var screen = client.gui.screen();
@@ -846,12 +850,11 @@ public final class PlayerActions {
             }
         }
         boolean eligible = mountedEligible(client);
-        var scopedAttack = eligible ? matchingMountAttack(client) : null;
         var attack = scopedAttack == null ? mounted.get(ATTACK) : scopedAttack;
         boolean quickAttack = scopedAttack != null && clickedMountAttack;
         clickedMountAttack = false;
         var use = mounted.get(USE);
-        if (attack != null) mouse(client, attack, client.options.keyAttack, 0, eligible, quickAttack);
+        if (attack != null) mouse(client, attack, client.options.keyAttack, 0, eligible || scopedAttack != null, quickAttack);
         else mountedInput.mouse(0, false, false, ignored -> {});
         if (use != null) mouse(client, use, client.options.keyUse, 1, eligible && scopedUse(client) == null, false);
         if (!eligible) {

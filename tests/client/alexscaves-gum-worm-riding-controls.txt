@@ -49,12 +49,14 @@ cmd data merge entity @e[tag=controlled,limit=1] {NoAI:0b}
 cmd execute if entity @e[tag=controlled] unless entity @e[tag=controlled,nbt={NoAI:1b}] run say worm-ai-restored
 expect worm-ai-restored$
 cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~0.25 ~0.2 ~0.1 {NoAI:1b,Tags:["bite_target"]}
+cmd execute if entity @e[tag=bite_target,nbt={Health:10f}]
+expect ^Test passed\. Count: 1$
 client-step 7 key_press {"mapping":"key.attack","phase":"tap","ticks":1}
 tick 6
-cmd execute if entity @e[tag=bite_target] unless entity @e[tag=bite_target,nbt={Health:20f}] if data entity TestClient {Health:20f} run say genuine-worm-attack
+cmd execute if entity @e[tag=bite_target] if entity @e[tag=bite_target,nbt={Health:1f}] if data entity TestClient {Health:20f} run say genuine-worm-attack
 expect genuine-worm-attack$
 cmd data get entity @e[tag=bite_target,limit=1] Health
-expect following entity data: (?:11|2)f$
+expect following entity data: 1f$
 cmd data get entity @e[tag=controlled,limit=1] Pos
 cmd data get entity TestClient Pos
 client-step 12 key_press {"mapping":"key.jump","phase":"hold","ticks":10}
