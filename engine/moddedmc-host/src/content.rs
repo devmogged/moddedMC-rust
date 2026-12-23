@@ -2108,6 +2108,7 @@ pub struct Registration {
     hopper_entity_output: Option<abi::HopperEntityOutputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
+    item_snapshot_view: Option<abi::ContainerSnapshotViewFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
@@ -2313,6 +2314,7 @@ struct RuntimeBlockCallbacks {
     hopper_entity_output: Option<abi::HopperEntityOutputFn>,
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
+    item_snapshot_view: Option<abi::ContainerSnapshotViewFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
@@ -2343,6 +2345,7 @@ impl RuntimeBlockCallbacks {
             && self.hopper_entity_output.is_none()
             && self.item_insert_plan.is_none()
             && self.item_extract_plan.is_none()
+            && self.item_snapshot_view.is_none()
             && self.item_output.is_none()
             && self.item_output_candidates.is_none()
             && self.item_output_view.is_none()
@@ -2430,6 +2433,7 @@ impl RuntimeBlock {
             hopper_entity_output: block.hopper_entity_output,
             item_insert_plan: block.item_insert_plan,
             item_extract_plan: block.item_extract_plan,
+            item_snapshot_view: block.item_snapshot_view,
             item_output: block.item_output,
             item_output_candidates: block.item_output_candidates,
             item_output_view: block.item_output_view,
@@ -3609,6 +3613,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         hopper_entity_output: None,
         item_insert_plan: None,
         item_extract_plan: None,
+        item_snapshot_view: None,
         item_output: None,
         item_output_candidates: None,
         item_output_view: None,
@@ -3710,6 +3715,29 @@ pub unsafe extern "C" fn add_item_extract_plan(
         return code::INVALID_DEFINITION;
     }
     block.item_extract_plan = Some(plan);
+    code::OK
+}
+
+pub unsafe extern "C" fn add_item_snapshot_view(
+    reg: Reg,
+    block: Str,
+    view: abi::ContainerSnapshotViewFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and the id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging_block_mut(staging, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_snapshot_view.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.item_insert_plan.is_none() || block.item_extract_plan.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    block.item_snapshot_view = Some(view);
     code::OK
 }
 
@@ -9925,6 +9953,19 @@ pub fn item_extract_plan(block: &Block) -> Option<abi::ContainerExtractPlanFn> {
     runtime_block(block.id)?.callbacks()?.item_extract_plan
 }
 
+pub fn item_snapshot_view(block: &Block) -> Option<abi::ContainerSnapshotViewFn> {
+    runtime_block(block.id)?.callbacks()?.item_snapshot_view
+}
+
+/// A pure read/quote may use a different loaded dimension of the active
+/// save. It still does not grant entry to that world's legacy callbacks.
+pub fn cross_mod_snapshot(world: &World, block: BlockId) -> bool {
+    in_save_tick(world)
+        && runtime_block(block).is_some_and(|block| {
+            TICK_OWNER.with(|owner| owner.get().is_some_and(|owner| owner != block.owner()))
+        })
+}
+
 pub fn item_output_view(block: &Block) -> Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)> {
     runtime_block(block.id)?.callbacks()?.item_output_view
 }
@@ -15295,6 +15336,7 @@ mod carrier_tests {
                 hopper_entity_output: None,
                 item_insert_plan: None,
                 item_extract_plan: None,
+                item_snapshot_view: None,
                 item_output: None,
                 item_output_candidates: None,
                 item_output_view: None,

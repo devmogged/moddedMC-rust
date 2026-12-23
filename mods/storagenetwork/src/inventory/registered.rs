@@ -1,7 +1,11 @@
 //! A registered sided inventory supplies its complete, side-effect-free
 //! after-image. Do not mistake a virtual output slot for a vanilla slot.
 use super::{Endpoint, Entry, Live, Stack};
-use moddedmc_api::{Pos, containers, content::EntitySnapshot, multi_entity_cas::Participant};
+use moddedmc_api::{
+    Pos, containers,
+    content::{EntitySnapshot, World},
+    multi_entity_cas::Participant,
+};
 type Compound = std::collections::HashMap<String, fastnbt::Value>;
 
 pub(crate) struct Edit {
@@ -116,4 +120,68 @@ pub(crate) fn put(
     // No public retained stock for an unchanged/fully voided result in this
     // path. Leave the player's matched source untouched instead.
     Some((Edit::new(position, before, replacement)?, accepted))
+}
+
+/// A portable cross-dimension request may inspect only the provider's explicit
+/// pure snapshot opt-in, not the far world's tick-bound live item handler.
+pub(super) fn view_snapshot(
+    world: World<'_>,
+    endpoint: Endpoint,
+) -> Option<containers::ItemSnapshotView> {
+    let before = world.entity_snapshot(endpoint.target)?;
+    containers::require_snapshot_item_plans()
+        .ok()?
+        .view(snapshot_cell(world, endpoint, &before))
+}
+
+fn snapshot_cell<'a>(
+    world: World<'a>,
+    endpoint: Endpoint,
+    before: &'a EntitySnapshot,
+) -> containers::ItemSnapshotCell<'a> {
+    containers::ItemSnapshotCell {
+        world,
+        position: endpoint.target,
+        face: endpoint.face,
+        before,
+    }
+}
+
+pub(super) fn take_snapshot(
+    world: World<'_>,
+    entry: &Entry<'_>,
+    before: EntitySnapshot,
+    count: u8,
+) -> Option<(Edit, Stack)> {
+    let endpoint = entry.endpoint;
+    let paid = containers::require_snapshot_item_plans().ok()?.extract(
+        snapshot_cell(world, endpoint, &before),
+        entry.slot,
+        count,
+    )?;
+    let item = Stack::parse(&paid.stack)?;
+    if !item.same_item(&entry.item) || item.count == 0 || item.count > u32::from(count) {
+        return None;
+    }
+    Some((Edit::new(endpoint.target, before, paid.entity)?, item))
+}
+
+pub(super) fn put_snapshot(
+    world: World<'_>,
+    endpoint: Endpoint,
+    before: EntitySnapshot,
+    item: &Stack,
+    count: u32,
+) -> Option<(Edit, u32)> {
+    let plans = containers::require_snapshot_item_plans().ok()?;
+    let (accepted, replacement) =
+        crate::release_admission::LINK_DELIVERY.plan(count.min(99), |count| {
+            plans
+                .insert(
+                    snapshot_cell(world, endpoint, &before),
+                    &item.with_count(count)?,
+                )
+                .filter(|next| next != &before.nbt)
+        })?;
+    Some((Edit::new(endpoint.target, before, replacement)?, accepted))
 }

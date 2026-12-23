@@ -610,7 +610,7 @@ fn show_catalogue(
     if refresh.is_none() {
         page.shape = panel::Shape::Large.enabled(player);
     }
-    let Some((visible, pages)) = page.load(api, source, &net, sorting, VISIBLE) else {
+    let Some((visible, pages)) = page.load(api, source, &net, sorting, VISIBLE, true) else {
         return false;
     };
     let mut slots = vec![None; MENU_SLOTS];
@@ -2269,7 +2269,7 @@ fn transfer_catalogue(
         } else {
             item.count
         };
-        inventory::deposit(&store, net, &item, limit, |world, credit, _, before| {
+        inventory::terminal_deposit(&store, net, &item, limit, |world, credit, _, before| {
             let Some(source) = item.with_count(before) else {
                 return false;
             };
