@@ -764,11 +764,31 @@ impl Store {
         self.nested(id)
             .then_some("Backpack storage is referenced by another stored carrier.")
     }
+    fn viewed_bank(&self, ctx: Context) -> u64 {
+        self.canonical(if ctx.parent.is_some() && ctx.link.is_some() {
+            ctx.bag
+        } else {
+            ctx.root().0
+        })
+    }
+
     fn idle_upgrade_root(&self, id: u64) -> bool {
         self.canonical(id) == id
-            && ACTIVE
-                .try_lock()
-                .is_ok_and(|views| views.keys().all(|endpoint| self.canonical(*endpoint) != id))
+            && ACTIVE.try_lock().is_ok_and(|views| {
+                views
+                    .values()
+                    .all(|view| self.viewed_bank(view.context) != id)
+            })
+    }
+
+    fn linked_child_allowed(&self, child: u64, parent: u64) -> bool {
+        let canonical = self.canonical(child);
+        canonical != parent
+            && self.group_view(parent, 0).is_none()
+            && self
+                .bags
+                .get(&canonical)
+                .is_some_and(|bag| bag.valid() && !bag.has_inception() && !bag.has_children())
     }
     fn lockout(&self, id: u64, tier: u8, parent: Option<Parent>) -> Option<&'static str> {
         parent.map_or_else(
@@ -823,8 +843,10 @@ impl Store {
         {
             return Some("Nested backpack carrier changed or is missing.");
         }
-        if self.group_view(id, tier).is_some() {
-            return Some("Linked backpack cannot be nested.");
+        if self.group_view(id, tier).is_some()
+            && (placed || !inception::active(root) || !self.linked_child_allowed(id, parent.bag))
+        {
+            return Some("This linked child no longer has an eligible carried Inception parent.");
         }
         if self.bags[&id].has_inception() {
             return Some("Nested backpack cannot have an Inception upgrade.");
@@ -905,19 +927,9 @@ impl Store {
             }
             return None;
         }
-        let lockout = self.lockout(
-            ctx.bag,
-            if ctx.link.is_some() {
-                carrier_tier
-            } else {
-                ctx.tier
-            },
-            ctx.parent,
-        );
+        let lockout = self.lockout(ctx.bag, ctx.carrier_tier(), ctx.parent);
         lockout.or_else(|| {
-            if self.group_view(ctx.bag, carrier_tier) != ctx.link
-                || (ctx.parent.is_some() && ctx.link.is_some())
-            {
+            if self.group_view(ctx.bag, ctx.carrier_tier()) != ctx.link {
                 return Some("Linked storage changed. Reopen the backpack.");
             }
             (self.bags[&self.canonical(ctx.bag)].tier != ctx.tier)
@@ -1099,7 +1111,8 @@ impl Store {
             if let Identity::Existing(child) = identity
                 && (child == ctx.bag
                     || self.placed.contains_key(&child)
-                    || self.group_view(child, child_tier).is_some()
+                    || (self.group_view(child, child_tier).is_some()
+                        && (ctx.placed.is_some() || !self.linked_child_allowed(child, ctx.bag)))
                     || proposed.items.iter().enumerate().any(|(other, raw)| {
                         other != index
                             && raw
@@ -1184,11 +1197,10 @@ impl Context {
         self.menu == inventory && self.owner.uuid == player_uuid
     }
     fn root(self) -> (u64, u8) {
-        if let Some(link) = self.link {
-            return (self.bag, link.carrier_tier);
-        }
+        // A linked child resolves its own bank, but the one physical lease
+        // remains the ordinary parent worn or carried by the consenting player.
         self.parent
-            .map_or((self.bag, self.tier), |p| (p.bag, p.tier))
+            .map_or((self.bag, self.carrier_tier()), |p| (p.bag, p.tier))
     }
     fn carrier_tier(self) -> u8 {
         self.link.map_or(self.tier, |link| link.carrier_tier)
@@ -1740,7 +1752,7 @@ fn guest_destination_supported(ctx: Context, destination: Destination) -> bool {
         Destination::HoveredChild(slot, _) => {
             guest_can_select_child(ctx) && ctx.page < UPGRADES && slot < ctx.slots
         }
-        Destination::Parent => ctx.link.is_none() && ctx.parent.is_some() && ctx.page < UPGRADES,
+        Destination::Parent => ctx.parent.is_some() && ctx.page < UPGRADES,
         _ => false,
     }
 }
@@ -3400,7 +3412,7 @@ fn open(
     if let Ok(views) = ACTIVE.lock() {
         if views.values().any(|view| {
             (guest_holder.is_some() || view.context.guest_holder.is_some())
-                && store.canonical(view.context.root().0) == store.canonical(root_id)
+                && store.viewed_bank(view.context) == store.canonical(root_id)
                 && view.context.owner != owner
         }) {
             return false;
@@ -3971,14 +3983,14 @@ fn open(
         };
         if views.values().any(|view| {
             view.context.root().0 != root_id
-                && store.canonical(view.context.root().0) == link.canonical
+                && store.viewed_bank(view.context) == link.canonical
                 && store.valid_context(view.context)
                 && (linked_live_page(page) || linked_live_page(view.context.page))
         }) {
             return false;
         }
     }
-    if link.is_some() && parent.is_some() {
+    if link.is_some() && parent.is_some() && placed.is_some() {
         return false;
     }
     let owner_templates = template_view
@@ -6919,7 +6931,7 @@ fn exclusive_linked_cooking_view(
 ) -> bool {
     let mut matching = contexts
         .into_iter()
-        .filter(|ctx| store.canonical(ctx.root().0) == link.canonical);
+        .filter(|ctx| store.viewed_bank(*ctx) == link.canonical);
     matching.next().is_some_and(|ctx| {
         ctx.bag == id
             && cooking_view_of(ctx, owner)
@@ -7458,7 +7470,7 @@ fn tick_placed_processing(world: World<'_>, host: &Host, now: u64) {
         let active_page = active_context.map(|ctx| ctx.page);
         if linked.is_some()
             && views.values().any(|view| {
-                view.context.root().0 != id && store.canonical(view.context.root().0) == canonical
+                view.context.root().0 != id && store.viewed_bank(view.context) == canonical
             })
         {
             continue;

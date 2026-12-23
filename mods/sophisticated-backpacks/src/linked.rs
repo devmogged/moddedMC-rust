@@ -495,6 +495,31 @@ impl Store {
         Some(())
     }
 
+    // A linked endpoint can be held loose, placed, or kept in one physical
+    // item slot of an ordinary Inception bag. The reference never becomes a
+    // second endpoint and must not put one shared bank inside another.
+    fn valid_linked_member_location(&self, endpoint: u64, tier: u8) -> bool {
+        let mut holders = self.bags.iter().flat_map(|(&id, bag)| {
+            bag.references()
+                .filter(move |&child| child == endpoint)
+                .map(move |_| (id, bag))
+        });
+        let Some((holder, bag)) = holders.next() else {
+            return true;
+        };
+        holders.next().is_none()
+            && bag.valid()
+            && bag.has_inception()
+            && !self.nested(holder)
+            && !self.placed.contains_key(&endpoint)
+            && self.linked_child_allowed(endpoint, holder)
+            && bag
+                .items
+                .iter()
+                .flatten()
+                .any(|raw| single_bag(raw) == Some((endpoint, tier)))
+    }
+
     pub fn valid_groups(&self) -> bool {
         let mut seen = BTreeSet::new();
         self.groups.iter().all(|(&id, group)| {
@@ -504,12 +529,12 @@ impl Store {
                 && group.endpoints.contains(&group.primary)
                 && group.endpoints.iter().all(|endpoint| {
                     seen.insert(*endpoint)
-                        && !self.nested(*endpoint)
                         && self.bags.get(endpoint).is_some_and(|bag| {
                             bag.valid()
                                 && !bag.has_children()
                                 && !bag.has_inception()
                                 && (*endpoint == group.primary || empty_except(bag, None))
+                                && self.valid_linked_member_location(*endpoint, bag.tier)
                         })
                 })
         })
@@ -702,6 +727,36 @@ mod tests {
             ),
         ]))
         .unwrap()
+    }
+
+    #[test]
+    fn linked_child_survives_save_reopen_without_allowing_a_second_reference() {
+        let mut store = Store::default();
+        store.bags.insert(1, Bag::new(1));
+        store.bags.insert(2, Bag::new(0));
+        store.bags.insert(3, Bag::new(2));
+        let key = store.enroll(1, [0; 16], &blank(1), None).unwrap().unwrap();
+        assert!(store.enroll(2, [0; 16], &key, None).unwrap().is_none());
+        let paid = with_new_identity(
+            &marker("sophisticatedbackpacks:copper_backpack").unwrap(),
+            1,
+        )
+        .unwrap();
+        let holder = store.bags.get_mut(&3).unwrap();
+        holder.upgrades[0] = marker(INCEPTION);
+        holder.items[0] = Some(paid.clone());
+        let reopened = Store::decode(&store.encode().unwrap()).unwrap();
+        assert_eq!(reopened.canonical(2), 1);
+        assert!(reopened.nested(1));
+        assert_eq!(reopened.bags[&3].items[0].as_deref(), Some(paid.as_slice()));
+
+        let mut duplicate = reopened.clone();
+        duplicate.bags.get_mut(&3).unwrap().items[1] = Some(paid.clone());
+        assert!(Store::decode(&duplicate.encode().unwrap()).is_none());
+
+        let mut stacked = reopened;
+        stacked.bags.get_mut(&3).unwrap().items[0] = Some(transfers::counted(&paid, 2).unwrap());
+        assert!(Store::decode(&stacked.encode().unwrap()).is_none());
     }
 
     #[test]
