@@ -309,8 +309,10 @@ struct Machines<'a, 'w> {
     failed: &'a Flag<bool>,
 }
 
-/// A batch that needs both registered capabilities must see the same machine.
-fn registered_mixed_inputs(
+/// Both fluid-only and mixed recipes compose exact proposals against one
+/// registered sided receiver, never publish an accepted prefix, and only
+/// require an item handler when the batch actually contains an item.
+fn registered_fluid_inputs(
     api: Runtime,
     world: World<'_>,
     target: crate::transfer::Endpoint,
@@ -318,7 +320,13 @@ fn registered_mixed_inputs(
     inputs: &[(Resource, u64)],
     empty: bool,
 ) -> Option<Vec<u8>> {
-    let slots = crate::item_exchange::ExternalSlots::open_readonly(api, world, target)?;
+    let slots = if inputs.iter().any(|(resource, _)| resource.item().is_some()) {
+        Some(crate::item_exchange::ExternalSlots::open_readonly(
+            api, world, target,
+        )?)
+    } else {
+        None
+    };
     let tanks = fluid_handlers::require()
         .ok()?
         .tanks(world, target.pos, target.face)?;
@@ -330,7 +338,10 @@ fn registered_mixed_inputs(
     for row in inputs {
         match &row.0 {
             Resource::Item(_) => {
-                staged.nbt = slots.machine_batch(api, &staged, std::slice::from_ref(row), empty)?
+                staged.nbt =
+                    slots
+                        .as_ref()?
+                        .machine_batch(api, &staged, std::slice::from_ref(row), empty)?
             }
             Resource::Fluid(resource) => {
                 let n = u32::try_from(row.1).ok().filter(|v| *v > 0)?;
@@ -392,9 +403,7 @@ impl Machines<'_, '_> {
             let after = interface::Interface::plan_processing_batch(&before.nbt, inputs)?;
             return Some(Staged::Interface(Cell { pos, before, after }));
         }
-        if inputs.iter().any(|(r, _)| r.item().is_some())
-            && inputs.iter().any(|(r, _)| matches!(r, Resource::Fluid(_)))
-        {
+        if inputs.len() > 1 && inputs.iter().any(|(r, _)| matches!(r, Resource::Fluid(_))) {
             let before = world
                 .entity_snapshot(pos)
                 .filter(|cell| cell.state == state[0])?;
@@ -403,7 +412,7 @@ impl Machines<'_, '_> {
             if empty && crate::machine_empty(api, world, root) != Some(true) {
                 return None;
             }
-            let after = registered_mixed_inputs(api, world, target, &before, inputs, empty)?;
+            let after = registered_fluid_inputs(api, world, target, &before, inputs, empty)?;
             return Some(Staged::Storage(Cell { pos, before, after }));
         }
         // A registered, single-cell sided storage can receive more than one
