@@ -18,7 +18,7 @@ pub struct Definition {
 
 pub const BLOCKS: &[Definition] = &[
     Definition {
-        id: "storagenetwork:master",
+        id: crate::release_machine_owners::MASTER[0],
         label: "Storage Network Root",
         role: Role::Root,
         model: "storagenetwork:block/master",
@@ -30,37 +30,37 @@ pub const BLOCKS: &[Definition] = &[
         model: "minecraft:block/iron_block",
     },
     Definition {
-        id: "storagenetwork:storage_kabel",
+        id: crate::release_machine_owners::STORAGE_KABEL[0],
         label: "Link Cable",
         role: Role::Link,
         model: "minecraft:block/copper_block",
     },
     Definition {
-        id: "storagenetwork:filter_kabel",
+        id: crate::release_machine_owners::FILTER_KABEL[0],
         label: "Filtered Link Cable",
         role: Role::Link,
         model: "minecraft:block/redstone_block",
     },
     Definition {
-        id: "storagenetwork:import_kabel",
+        id: crate::release_machine_owners::IMPORT_KABEL[0],
         label: "Import Cable",
         role: Role::Import,
         model: "minecraft:block/hopper",
     },
     Definition {
-        id: "storagenetwork:import_filter_kabel",
+        id: crate::release_machine_owners::IMPORT_FILTER_KABEL[0],
         label: "Filtered Import Cable",
         role: Role::Import,
         model: "minecraft:block/hopper",
     },
     Definition {
-        id: "storagenetwork:export_kabel",
+        id: crate::release_machine_owners::EXPORT_KABEL[0],
         label: "Export Cable",
         role: Role::Export,
         model: "minecraft:block/hopper",
     },
     Definition {
-        id: "storagenetwork:process_kabel",
+        id: crate::release_machine_owners::PROCESS_KABEL[0],
         label: "Processing Cable",
         role: Role::Process,
         model: "minecraft:block/redstone_lamp",
@@ -84,7 +84,7 @@ pub const BLOCKS: &[Definition] = &[
         model: "storagenetwork:block/inventory",
     },
     Definition {
-        id: "storagenetwork:collector",
+        id: crate::release_machine_owners::COLLECTOR[0],
         label: "Network Collection Interface",
         role: Role::Collector,
         model: "storagenetwork:block/collector",

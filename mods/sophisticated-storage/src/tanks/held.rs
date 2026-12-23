@@ -21,7 +21,7 @@ use crate::{
 
 use super::{
     BUCKET, FLUID, MAX_AMOUNT, Tank, UPGRADE_SLOTS, bucket_effects, columns, fluid_effects, is_id,
-    is_state, partitions, plan_transfer_to_columns, targets, tier,
+    is_state, partitions, plan_transfer_to_columns, queue, targets, tier,
 };
 
 mod cauldron;
@@ -203,14 +203,17 @@ fn transfer_endpoint(
         return None;
     }
     let tanks = targets(event.world, event.position, snapshot);
-    let fluid = if dispense || carried.amount != 0 {
-        carried.fluid.clone()
+    let (fluid, components) = if dispense || carried.amount != 0 {
+        (carried.fluid.clone(), carried.components.clone())
     } else {
-        // An empty carrier picks one fluid in network order. All withdrawals
-        // in the same gesture must use that exact ID, including later columns.
+        // An empty carrier chooses the first usable resource in network order.
+        // The same full variant must satisfy every debit in this gesture.
         tanks.iter().find_map(|column| {
             let (present, amount, _) = column.total()?;
-            (amount != 0).then(|| present.to_owned())
+            if amount == 0 {
+                return None;
+            }
+            Some((present.to_owned(), column.components()?.clone()))
         })?
     };
     let requested = if dispense {
@@ -222,8 +225,15 @@ fn transfer_endpoint(
     if requested == 0 {
         return None;
     }
-    let (moved, edits) = plan_transfer_to_columns(tanks, &fluid, requested, dispense);
-    if moved == 0 || carried.exchange(&fluid, moved, !dispense) != moved {
+    let (moved, edits) =
+        plan_transfer_to_columns(tanks, (&fluid, &components), requested, dispense);
+    let capacity = carried.capacity;
+    if moved == 0
+        || carried
+            .tank
+            .exchange_resource(&fluid, &components, moved, !dispense, capacity)
+            != moved
+    {
         return None;
     }
     commit_transfer(
@@ -284,14 +294,22 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
         let mut root = Tank::read(&fastnbt::to_bytes(cells.first()?).ok()?)?;
         root.amount = 0;
         root.fluid.clear();
+        root.components.clear();
         for cell in &cells {
             let segment = Tank::read(&fastnbt::to_bytes(cell).ok()?)?;
+            if root.amount != 0
+                && segment.amount != 0
+                && (root.fluid != segment.fluid || root.components != segment.components)
+            {
+                return None;
+            }
             root.amount = root
                 .amount
                 .checked_add(segment.amount)
                 .filter(|&sum| sum <= MAX_AMOUNT)?;
             if segment.amount != 0 {
                 root.fluid = segment.fluid;
+                root.components = segment.components;
             }
         }
         return Some((
@@ -310,6 +328,7 @@ fn carried_stack(held: &Compound) -> Option<(Compound, Carried)> {
             bank_height: None,
             data: Compound::from([("id".into(), Value::String(tier.id.into()))]),
             fluid: String::new(),
+            components: Compound::new(),
             amount: 0,
             tier,
         },
@@ -405,37 +424,61 @@ fn transfer_provider(ctx: &PreUseRay<'_>, held: &Compound, (pos, face): (Pos, u8
 
 struct Provider {
     handlers: fluid_handlers::FluidHandlers,
-    contents: Vec<(item_fluid::Fluid, u32)>,
+    tanks: Vec<item_fluid::Tank>,
+    typed: bool,
 }
 
 impl Provider {
     fn read(world: World<'_>, pos: Pos, face: u8) -> Option<Self> {
         let handlers = fluid_handlers::require().ok()?;
-        let contents = if let Some(tanks) = handlers.resources(world, pos, face) {
-            tanks
-                .into_iter()
-                .filter_map(|t| Some((t.fluid?, t.amount)))
-                .collect()
+        let (tanks, typed) = if let Some(tanks) = handlers.resources(world, pos, face) {
+            (tanks, true)
         } else {
-            handlers
+            let tanks = handlers
                 .tanks(world, pos, face)?
                 .into_iter()
-                .map(|t| {
-                    (
-                        item_fluid::Fluid {
-                            id: t.fluid,
-                            components: Vec::new(),
-                        },
-                        t.amount,
-                    )
+                .map(|t| item_fluid::Tank {
+                    fluid: (!t.fluid.is_empty()).then_some(item_fluid::Fluid {
+                        id: t.fluid,
+                        components: Vec::new(),
+                    }),
+                    amount: t.amount,
+                    capacity: t.capacity,
                 })
-                .collect()
+                .collect();
+            (tanks, false)
         };
-        Some(Self { handlers, contents })
+        Some(Self {
+            handlers,
+            tanks,
+            typed,
+        })
     }
 
-    // Simulate the provider's actual side and use its own pure plan. Both
-    // storage owner types share this logic; the caller settles its own source.
+    fn typed_limit(&self, id: &str, components: &Compound, insert: bool) -> u32 {
+        if !self.typed {
+            return 0;
+        }
+        self.tanks
+            .iter()
+            .map(|tank| {
+                let matches = tank.fluid.as_ref().is_some_and(|fluid| {
+                    fluid.id == id && queue::component_image(fluid).as_ref() == Some(components)
+                });
+                if insert && (matches || tank.fluid.is_none()) {
+                    tank.capacity.saturating_sub(tank.amount)
+                } else if !insert && matches {
+                    tank.amount
+                } else {
+                    0
+                }
+            })
+            .fold(0, u32::saturating_add)
+    }
+
+    // The old callback quotes ID-only fluids. A typed handler instead exposes
+    // exact matching slots and must approve the resulting pure owned edit.
+    // The caller settles this provider and its real hand/archive together.
     fn quote(
         self,
         world: World<'_>,
@@ -446,33 +489,42 @@ impl Provider {
     ) -> Option<(String, Vec<u8>)> {
         let (pos, face, _) = target;
         let candidates = if dispense {
-            vec![(
-                item_fluid::Fluid {
-                    id: tank.fluid.clone(),
-                    components: Vec::new(),
-                },
-                tank.amount,
-            )]
+            vec![(queue::Contents::bank(tank).item_fluid()?, tank.amount)]
         } else {
-            self.contents
+            self.tanks
+                .iter()
+                .filter_map(|t| Some((t.fluid.clone()?, t.amount)))
+                .collect()
         };
         let plans = fluid_world::require_provider_plans().ok()?;
         for (fluid, available) in candidates {
-            if !fluid.components.is_empty()
-                || fluid.id.is_empty()
-                || (!dispense && tank.amount != 0 && tank.fluid != fluid.id)
+            let Some(components) = queue::component_image(&fluid) else {
+                continue;
+            };
+            if !super::valid_fluid(&fluid.id)
+                || (!dispense
+                    && tank.amount != 0
+                    && (tank.fluid != fluid.id || tank.components != components))
             {
                 continue;
             }
-            let limit = available.min(BUCKET).min(if dispense {
+            let carrier_room = if dispense {
                 tank.amount
             } else {
                 capacity.saturating_sub(tank.amount)
-            });
+            };
+            let visible = if components.is_empty() {
+                available
+            } else {
+                self.typed_limit(&fluid.id, &components, dispense)
+            };
+            let limit = BUCKET.min(carrier_room).min(visible);
             if limit == 0 {
                 continue;
             }
-            let quote = if dispense {
+            let quote = if !components.is_empty() {
+                limit
+            } else if dispense {
                 self.handlers
                     .insert(world, pos, face, &fluid.id, limit, true)
             } else {
@@ -485,7 +537,8 @@ impl Provider {
             let Some(replacement) = plans.plan(world, target, &fluid, quote, dispense) else {
                 continue;
             };
-            return (tank.exchange_with_capacity(&fluid.id, quote, !dispense, capacity) == quote)
+            return (tank.exchange_resource(&fluid.id, &components, quote, !dispense, capacity)
+                == quote)
                 .then_some((fluid.id, replacement));
         }
         None
@@ -710,6 +763,7 @@ fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
         cells[0] = root.data;
         let amount = root.amount;
         let fluid = root.fluid;
+        let components = root.components;
         let height = cells.len();
         let mut order: Vec<_> = (0..height).collect();
         if columns::rises(&fluid) {
@@ -729,6 +783,7 @@ fn encode(mut one: Compound, carried: Carried) -> Option<Vec<u8>> {
                 bank_height: None,
                 data: std::mem::take(&mut cells[index]),
                 fluid: fluid.clone(),
+                components: components.clone(),
                 amount: portion,
                 tier: root.tier,
             };

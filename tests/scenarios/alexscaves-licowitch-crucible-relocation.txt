@@ -1,0 +1,61 @@
+# Alex's Caves 2.0.2. The original caster's remembered bowl is across
+# a wall too tall and long for its bounded ground navigator. The loaded
+# bowl is real; mode, teleport and thrown ingredient must arise in-game.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add -32 -32 47 31
+await-cmd 25 ^Test passed$ && execute if loaded 23 150 0
+cmd fill 1 149 -10 39 149 10 minecraft:smooth_stone
+cmd fill 1 150 -10 39 162 10 minecraft:air
+cmd fill 1 150 -11 39 154 -11 minecraft:stone
+cmd fill 1 150 11 39 154 11 minecraft:stone
+cmd fill 1 150 -11 1 154 11 minecraft:stone
+cmd fill 39 150 -11 39 154 11 minecraft:stone
+cmd fill 13 150 -11 13 158 11 minecraft:stone
+cmd setblock 23 150 0 alexscaves:conversion_crucible
+# No cardinal landing initially fits the same native body.
+cmd fill 22 150 0 22 152 0 minecraft:stone
+cmd fill 24 150 0 24 152 0 minecraft:stone
+cmd fill 23 150 -1 23 152 -1 minecraft:stone
+cmd fill 23 150 1 23 152 1 minecraft:stone
+cmd setblock 9 150 1 alexscaves:conversion_crucible
+cmd data merge block 9 150 1 {FilledLevel:1,ConvertingToBiome:"alexscaves:candy_cavity"}
+botstart witness
+bot physics manual
+await 25 \[bot\] joined as witness
+cmd gamemode creative witness
+cmd tp witness 30.5 150 2.5
+cmd summon alexscaves:licowitch 8.5 150 0.5 {PersistenceRequired:1b,Tags:["crucible_crosser"],data:{"alexscaves:licowitch_crucible":[B;23b,0b,0b,0b,-106b,0b,0b,0b,0b,0b,0b,0b]}}
+await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=crucible_crosser,x=1,y=150,z=-11,dx=11,dy=6,dz=22]
+await-cmd 5 ^Test passed$ && execute unless data block 23 150 0 WitchModeDuration
+wait 12
+await-cmd 5 ^Test passed$ && execute if entity @e[tag=crucible_crosser,x=1,y=150,z=-11,dx=11,dy=6,dz=22] unless data block 23 150 0 WitchModeDuration
+cmd fill 22 150 0 22 152 0 minecraft:air
+cmd fill 24 150 0 24 152 0 minecraft:air
+cmd fill 23 150 -1 23 152 -1 minecraft:air
+cmd fill 23 150 1 23 152 1 minecraft:air
+await-cmd 30 ^Test passed\. Count: 1$ && execute if entity @e[tag=crucible_crosser,x=22,y=150,z=-1,dx=2,dy=2,dz=2]
+await-cmd 18 block data: [1-6]$ && data get block 23 150 0 FilledLevel
+await-cmd 5 ^Test passed$ && execute if data block 9 150 1 ConvertingToBiome unless data block 9 150 1 WitchModeDuration
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+botstart witness
+await 25 \[bot\] joined as witness
+bot physics manual
+cmd gamemode creative witness
+cmd tp witness 30.5 150 2.5
+cmd forceload add -32 -32 47 31
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[tag=crucible_crosser,x=14,y=150,z=-10,dx=24,dy=4,dz=20]
+await-cmd 5 entity data: \[B; 23b, 0b, 0b, 0b, -106b, 0b, 0b, 0b, 0b, 0b, 0b, 0b\]$ && data get entity @e[tag=crucible_crosser,limit=1] data."alexscaves:licowitch_crucible"
+await-cmd 18 block data: [1-6]$ && data get block 23 150 0 FilledLevel
+await-cmd 5 ^Test passed$ && execute if data block 9 150 1 ConvertingToBiome unless data block 9 150 1 WitchModeDuration
+cmd kill @e[tag=crucible_crosser]
+await-cmd 8 ^Test passed$ && execute unless data block 23 150 0 WitchModeDuration
+reject-log (?i)panicked|failed to register|unknown entity
+bot quit
+stop

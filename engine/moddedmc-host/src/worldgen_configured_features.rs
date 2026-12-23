@@ -40,25 +40,32 @@ impl Registrations {
 
 static PENDING: Mutex<Registrations> = Mutex::new(Registrations::new());
 
-pub static TABLE: abi::WorldgenConfiguredFeaturesV1Queries =
-    abi::WorldgenConfiguredFeaturesV1Queries {
-        base: abi::WorldgenConfiguredFeaturesV1PlacementFilters {
-            base: abi::WorldgenConfiguredFeaturesV1 {
-                size: size_of::<abi::WorldgenConfiguredFeaturesV1Queries>(),
-                register,
-                read,
-                replace,
-                replaceable,
-                has_water,
-                face_sturdy,
-                ocean_floor_height,
-                next_int,
-                next_float,
+pub static TABLE: abi::WorldgenConfiguredFeaturesV1Entities =
+    abi::WorldgenConfiguredFeaturesV1Entities {
+        base: abi::WorldgenConfiguredFeaturesV1Collision {
+            base: abi::WorldgenConfiguredFeaturesV1Queries {
+                base: abi::WorldgenConfiguredFeaturesV1PlacementFilters {
+                    base: abi::WorldgenConfiguredFeaturesV1 {
+                        size: size_of::<abi::WorldgenConfiguredFeaturesV1Entities>(),
+                        register,
+                        read,
+                        replace,
+                        replaceable,
+                        has_water,
+                        face_sturdy,
+                        ocean_floor_height,
+                        next_int,
+                        next_float,
+                    },
+                    register_placement_filter,
+                },
+                fluid_at,
+                block_solid,
             },
-            register_placement_filter,
+            collision_full,
         },
-        fluid_at,
-        block_solid,
+        replace_with_block_entity,
+        next_i64,
     };
 
 pub static SPRINGS: abi::WorldgenSpringFiltersV1 = abi::WorldgenSpringFiltersV1 {
@@ -244,6 +251,24 @@ unsafe extern "C" fn replace(raw: *mut c_void, pos: Pos, expected: u32, next: u3
         .is_some_and(|placement| placement.replace(vector(pos), expected, next))
 }
 
+unsafe extern "C" fn replace_with_block_entity(
+    raw: *mut c_void,
+    pos: Pos,
+    expected: u32,
+    next: u32,
+    payload: Str,
+) -> bool {
+    // SAFETY: the native callback owns this placement borrow, and read_payload bounds its bytes.
+    let Some((placement, data)) = (unsafe {
+        raw.cast::<Placement<'_>>()
+            .as_mut()
+            .zip(crate::worldgen_block_entities::read_payload(payload))
+    }) else {
+        return false;
+    };
+    placement.replace_with_block_entity(vector(pos), expected, next, data)
+}
+
 unsafe extern "C" fn replaceable(raw: *mut c_void, pos: Pos) -> bool {
     // SAFETY: caller borrows the placement passed to its callback.
     unsafe { raw.cast::<Placement<'_>>().as_ref() }
@@ -289,6 +314,13 @@ unsafe extern "C" fn block_solid(raw: *mut c_void, pos: Pos) -> i32 {
         .map_or(-1, |state| i32::from(state.to_state().is_solid()))
 }
 
+unsafe extern "C" fn collision_full(raw: *mut c_void, pos: Pos) -> i32 {
+    // SAFETY: the region is borrowed for this synchronous bounded read.
+    unsafe { raw.cast::<Placement<'_>>().as_ref() }
+        .and_then(|placement| placement.read(vector(pos)))
+        .map_or(-1, |state| i32::from(state.to_state().is_full_cube()))
+}
+
 unsafe extern "C" fn face_sturdy(raw: *mut c_void, pos: Pos, face: u8) -> bool {
     let Ok(face) = BlockDirection::try_from(i32::from(face)) else {
         return false;
@@ -310,6 +342,17 @@ unsafe extern "C" fn next_int(raw: *mut c_void, exclusive: i32) -> i32 {
     unsafe { raw.cast::<Placement<'_>>().as_mut() }
         .and_then(|placement| placement.next_int(exclusive))
         .unwrap_or(-1)
+}
+
+unsafe extern "C" fn next_i64(raw: *mut c_void, value: *mut i64) -> bool {
+    // SAFETY: the region and the output slot are borrowed for this synchronous call.
+    let Some((placement, value)) =
+        (unsafe { raw.cast::<Placement<'_>>().as_mut().zip(value.as_mut()) })
+    else {
+        return false;
+    };
+    *value = placement.next_i64();
+    true
 }
 
 unsafe extern "C" fn next_float(raw: *mut c_void) -> f32 {

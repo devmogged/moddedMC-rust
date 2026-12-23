@@ -892,6 +892,72 @@ impl DurableOverflowGive {
     }
 }
 
+/// Publish a funded native actor's item at its live position when no inventory admits it.
+#[derive(Clone, Copy)]
+pub struct ActorItemReturn(&'static abi::ActorItemReturnV1);
+
+pub fn require_actor_item_return() -> Result<ActorItemReturn, InterfaceUnavailable> {
+    // SAFETY: this is the published v1 actor item return table.
+    unsafe { crate::require_interface(abi::ACTOR_ITEM_RETURN, 1) }.map(ActorItemReturn)
+}
+
+impl ActorItemReturn {
+    /// Supply the actual live recipient or explicitly choose a ground-only return.
+    /// False leaves the exact actor payload and all destinations unchanged. True
+    /// durably commits the transfer; do not create a second loose item yourself.
+    pub fn settle(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: &[u8; 16],
+        recipient: Option<Entity<'_>>,
+        stack: &[u8],
+        payload: crate::native_entity::PayloadEdit<'_>,
+    ) -> bool {
+        let payload = abi::ActorPayloadEdit {
+            expected: abi::Str::new(payload.expected),
+            replacement: abi::Str::new(payload.replacement),
+        };
+        // SAFETY: world, actor, recipient and source bytes are borrowed for the call.
+        unsafe {
+            (self.0.settle)(
+                world.raw(),
+                actor.raw(),
+                uuid,
+                recipient.map_or(std::ptr::null(), Entity::raw),
+                abi::Str::new(stack),
+                &raw const payload,
+            )
+        }
+    }
+    /// Retire an exact loaded actor and publish every stack together at its
+    /// origin, with no player inventory participant. Refusal pays nothing.
+    pub fn retire_to_ground(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: &[u8; 16],
+        expected: &[u8],
+        stacks: &[&[u8]],
+    ) -> bool {
+        if !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&stacks.len()) {
+            return false;
+        }
+        let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
+        // SAFETY: the actor, exact payload and all stack images are borrowed.
+        unsafe {
+            (self.0.retire_to_ground)(
+                world.raw(),
+                actor.raw(),
+                uuid,
+                abi::Str::new(expected),
+                stacks.as_ptr(),
+                stacks.len(),
+            )
+        }
+    }
+}
+
 /// Durable give or drop from an exact loaded custom block entity.
 #[derive(Clone, Copy)]
 pub struct DurableBlockOverflowGive(&'static abi::AtomicGiveV4);

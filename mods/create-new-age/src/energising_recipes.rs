@@ -34,9 +34,7 @@ impl Output {
     }
 
     fn encode(&self, count: i32) -> Option<Vec<u8>> {
-        let mut stack = self.stack.clone();
-        stack.insert("count".into(), Nbt::Int(count));
-        fastnbt::to_bytes(&stack).ok()
+        moddedmc_processing_results::stack_bytes(self.stack.clone(), count)
     }
 }
 

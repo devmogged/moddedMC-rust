@@ -1,5 +1,5 @@
-# Stock 26.3: an actual charged throw pays one Frostmint Spear, damages and
-# freezes nearby living actors without removing the impact wall, then recovers.
+# Stock 26.3: an actual charged throw pays one Frostmint Spear; the wave
+# freezes without hurting bystanders or breaking the wall, then the spear is recovered.
 seed 12345
 area 0 146 0 31 159 15
 properties gamemode=survival
@@ -8,6 +8,8 @@ gamerules deterministic
 start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
+# Isolate immediate wave injury from the independent native cold-damage timer.
+cmd gamerule minecraft:freeze_damage false
 cmd forceload add 0 0 31 15
 cmd fill 1 149 1 30 149 14 minecraft:smooth_stone
 cmd fill 1 150 1 30 156 14 minecraft:air
@@ -18,8 +20,10 @@ cmd summon minecraft:cow 22.5 150 7.2 {NoAI:1b,PersistenceRequired:1b,Tags:["sto
 cmd summon minecraft:item 14.5 151 8.9 {Item:{id:"minecraft:diamond",count:2},PickupDelay:32767s}
 cmd attribute @e[tag=stock_mint_open,limit=1] minecraft:max_health base set 60
 cmd attribute @e[tag=stock_mint_screened,limit=1] minecraft:max_health base set 60
+cmd attribute @e[tag=stock_mint_far,limit=1] minecraft:max_health base set 60
 cmd data merge entity @e[tag=stock_mint_open,limit=1] {Health:60f}
 cmd data merge entity @e[tag=stock_mint_screened,limit=1] {Health:60f}
+cmd data merge entity @e[tag=stock_mint_far,limit=1] {Health:60f}
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd tp TestClient 6.5 150 6.5 -90 0
@@ -35,12 +39,16 @@ client wait_ticks {"ticks":10}
 freeze
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if entity @e[type=alexscaves:frostmint_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5]
 expect ^Test passed\. Count: 1$
-cmd execute if block 16 151 6 minecraft:stone if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}}] if entity @e[tag=stock_mint_far,nbt={Health:10f}] unless entity @e[tag=stock_mint_open,nbt={Health:60f}]
-expect ^Test passed(?:\. Count: 1)?$
+cmd execute if block 16 151 6 minecraft:stone run say frost-impact-wall-intact
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}}] run say frost-loot-retained
+expect frost-impact-wall-intact
+expect frost-loot-retained
+cmd data get entity @e[tag=stock_mint_far,limit=1] Health
+expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_screened,limit=1] Health
-expect following entity data: 5[89]f$
+expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_open,limit=1] Health
-expect following entity data: (?:[1-4]?[0-9]|5[0-7])f$
+expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_open,limit=1] TicksFrozen
 expect following entity data: (?:[7-9][0-9]|1[0-9][0-9]|200)$
 cmd data get entity @e[tag=stock_mint_screened,limit=1] TicksFrozen

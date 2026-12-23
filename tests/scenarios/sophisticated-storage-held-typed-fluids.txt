@@ -1,0 +1,202 @@
+# A held Tank pays one exact typed fluid through ordinary and joined Tank sides.
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/sophisticated-storage.mmc target/mods/refinedstorage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 moddedmc: loaded railways
+await 25 moddedmc: loaded refinedstorage
+await 25 moddedmc: loaded sophisticated-storage
+cmd forceload add 1020 1020 1031 1031
+await-cmd 30 ^Test passed$ && execute if loaded 1025 100 1025
+cmd difficulty peaceful
+cmd fill 1020 99 1020 1031 99 1031 minecraft:stone
+cmd fill 1020 100 1020 1031 104 1031 minecraft:air
+cmd setblock 1025 100 1025 sophisticatedstorage:tank[facing=north]
+botstart alice
+await 20 \[bot\] joined as alice
+cmd gamemode survival alice
+cmd tp alice 1025.5 100 1023.5 0 20
+await 10 \[bot\] teleported to .*1025\.5.*1023\.5
+cmd item replace entity alice hotbar.0 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:4,TypedGauge:971}]
+cmd item replace entity alice hotbar.1 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:2,TypedGauge:972}]
+cmd item replace entity alice hotbar.6 with sophisticatedstorage:tank
+bot hotbar 6
+bot place 1025 100 1025 up
+await-cmd 12 ^Test passed$ && execute if block 1025 100 1025 sophisticatedstorage:tank[form=bottom] if block 1025 101 1025 sophisticatedstorage:tank[form=top] unless data entity alice Inventory[{Slot:6b}]
+bot hotbar 8
+bot use 1025 101 1025 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+await 12 expect inventory ok slot 16 bucket 1
+bot inventory-click 45 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 16 left
+await-cmd 12 \bPAINT_GAUGE_CREDIT$ && execute if data block 1025 100 1025 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} run say PAINT_GAUGE_CREDIT
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 45 left
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+bot inventory-close
+await 10 did: inventory-close
+cmd setblock 1028 100 1025 sophisticatedstorage:tank[facing=north]
+cmd item replace entity alice hotbar.3 with sophisticatedstorage:tank[minecraft:custom_data={"sophisticatedstorage:tank_item_mode":"collect_fluid",TypedCarrier:991}]
+bot hotbar 3
+await-cmd 12 ^Test passed$ && execute if data entity alice {SelectedItemSlot:3} if data block 1025 100 1025 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}}
+bot use 1025 101 1025 north
+await-cmd 12 \bTYPED_CARRIED$ && execute unless data block 1025 100 1025 tankFluid if data entity alice Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{TypedCarrier:991,"pumpkin:portable_block_entity":{tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}}}}}] run say TYPED_CARRIED
+bot input sneak
+bot action sophisticatedstorage:tank_next_mode pressed
+await-cmd 12 ^Test passed$ && execute if data entity alice Inventory[{Slot:3b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}]
+bot input none
+cmd tp alice 1028.5 100 1023.5 0 20
+await 12 \[bot\] teleported to .*1028\.5.*1023\.5
+# Blue is separately paid into the destination. The charged red Tank cannot
+# place a block, replace the charge or discard either contributor on refusal.
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+await 12 expect inventory ok slot 16 bucket 1
+bot inventory-click 46 left
+bot expect inventory-within 10 cursor railways:blue_paint_pitcher 1
+await 12 expect inventory ok cursor .*blue_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 46 left
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}}
+bot hotbar 3
+bot use 1028 100 1025 north
+wait 0.5
+await-cmd 12 \bTYPED_MIX_REFUSED$ && execute if block 1028 100 1024 minecraft:air if data block 1028 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity alice Inventory[{Slot:3b,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}}}}}] run say TYPED_MIX_REFUSED
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 16 minecraft:glass_bottle 1
+await 12 expect inventory ok slot 16 glass_bottle 1
+bot inventory-click 46 left
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 10 cursor railways:blue_paint_pitcher 1
+await 12 expect inventory ok cursor .*blue_paint_pitcher 1
+bot inventory-click 46 left
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 3
+bot use 1028 100 1025 north
+await-cmd 12 \bTYPED_DELIVERED$ && execute if data block 1028 100 1025 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} if data entity alice Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{TypedCarrier:991}}}] unless data entity alice Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" run say TYPED_DELIVERED
+
+# The ordinary provider path must present a typed quote, not ask Refined's
+# legacy identifier callback to accept a fluid absent from the world registry.
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded refinedstorage
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1025
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1028.5 100 1023.5 0 20
+await 12 \[bot\] teleported to .*1028.5.*1023.5
+cmd item replace entity alice hotbar.4 with refinedstorage:interface
+bot hotbar 4
+bot place 1029 99 1025 up
+await-cmd 12 ^Test passed$ && execute if block 1029 100 1025 refinedstorage:interface unless data entity alice Inventory[{Slot:4b}]
+bot hotbar 3
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 12 ^Test passed$ && execute if data entity alice Inventory[{Slot:3b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}]
+bot input none
+bot use 1028 100 1025 north
+await-cmd 12 \bPAINT_BACK_IN_HAND$ && execute unless data block 1028 100 1025 tankFluid if data entity alice Inventory[{Slot:3b,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}}}}}] run say PAINT_BACK_IN_HAND
+bot input sneak
+bot action sophisticatedstorage:tank_next_mode pressed
+await-cmd 12 ^Test passed$ && execute if data entity alice Inventory[{Slot:3b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}]
+bot input none
+bot use 1029 100 1025 north
+await-cmd 12 \bTYPED_PROVIDER_PAID$ && execute if data block 1029 100 1025 refinedstorage_interface.stock."0"[{id:"railways:paint",amount:500L,components:{Color:"red"}}] unless data entity alice Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" run say TYPED_PROVIDER_PAID
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded refinedstorage
+await-cmd 20 ^Test passed$ && execute if loaded 1029 100 1025
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1028.5 100 1023.5 0 20
+await 12 \[bot\] teleported to .*1028.5.*1023.5
+bot hotbar 3
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 12 ^Test passed$ && execute if data entity alice Inventory[{Slot:3b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}]
+bot input none
+bot use 1029 100 1025 north
+await-cmd 12 \bTYPED_PROVIDER_COLD$ && execute unless data block 1029 100 1025 refinedstorage_interface.stock."0" unless data block 1028 100 1025 tankFluid unless data block 1025 100 1025 tankFluid if data entity alice Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{TypedCarrier:991,"pumpkin:portable_block_entity":{tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}}}}}] if data entity alice Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,TypedGauge:972}}}] run say TYPED_PROVIDER_COLD
+
+# Stage one Ender bank through real Linker uses and mine its secondary. Its
+# carried member pays the same credit into the previously empty tall group.
+cmd setblock 1030 100 1025 sophisticatedstorage:tank[facing=north]
+cmd item replace entity alice hotbar.4 with sophisticatedcore:ender_linker
+bot hotbar 4
+bot use 1028 100 1025 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1025 tankFluid.Member if data entity alice Inventory[{Slot:4b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+bot use 1030 100 1025 north
+await-cmd 12 ^Test passed$ && execute if data block 1030 100 1025 tankFluid.Member unless data entity alice Inventory[{Slot:4b}]
+bot hotbar 3
+bot input sneak
+bot action sophisticatedstorage:tank_next_mode pressed
+await-cmd 12 ^Test passed$ && execute if data entity alice Inventory[{Slot:3b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}]
+bot input none
+bot use 1028 100 1025 north
+await-cmd 12 \bTYPED_TO_ENDER$ && execute unless data entity alice Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" if data block 1028 100 1025 tankFluid.Member unless data block 1028 100 1025 tankFluid.amount unless data block 1030 100 1025 tankFluid.amount run say TYPED_TO_ENDER
+cmd item replace entity alice hotbar.5 with minecraft:diamond_pickaxe
+bot hotbar 5
+bot dig start 1030 100 1025 north
+wait 2
+bot dig finish
+await-cmd 12 ^Test passed\. Count: 1$ && execute if block 1030 100 1025 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:tank",count:1}}]
+cmd tp alice 1030.5 100 1025.5
+await-cmd 12 ^Test passed$ && execute if data entity alice Inventory[{Slot:2b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member unless data entity alice Inventory[{Slot:2b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.amount
+cmd tp alice 1025.5 100 1023.5 0 20
+await 12 \[bot\] teleported to .*1025\.5.*1023\.5
+bot hotbar 2
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 12 ^Test passed$ && execute if data entity alice Inventory[{Slot:2b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"dispense_fluid"}}}]
+bot input none
+bot use 1025 101 1025 north
+await-cmd 12 \bSKY_GROUP_PAID$ && execute if data block 1025 100 1025 {tankFluid:{id:"railways:paint",amount:500,components:{Color:"red"}}} unless data block 1025 101 1025 tankFluid.amount run say SKY_GROUP_PAID
+bot input sneak
+bot action sophisticatedstorage:tank_previous_mode pressed
+await-cmd 12 ^Test passed$ && execute if data entity alice Inventory[{Slot:2b,components:{"minecraft:custom_data":{"sophisticatedstorage:tank_item_mode":"collect_fluid"}}}]
+bot input none
+bot use 1025 101 1025 north
+await-cmd 12 \bSKY_GROUP_REFUNDED$ && execute unless data block 1025 100 1025 tankFluid.amount unless data block 1025 101 1025 tankFluid.amount if data entity alice Inventory[{Slot:2b,id:"sophisticatedstorage:tank",count:1}].components."minecraft:custom_data"."pumpkin:portable_block_entity".tankFluid.Member run say SKY_GROUP_REFUNDED
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 20 ^Test passed$ && execute if loaded 1028 100 1025
+botstart alice
+await 20 \[bot\] joined as alice
+cmd tp alice 1028.5 100 1023.5 0 20
+await 12 \[bot\] teleported to .*1028\.5.*1023\.5
+bot hotbar 8
+bot use 1028 100 1025 north
+bot expect inventory-within 10 slot 16 minecraft:glass_bottle 1
+await 12 expect inventory ok slot 16 glass_bottle 1
+bot inventory-click 45 left
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 45 left
+bot inventory-close
+await 12 did: inventory-close
+await-cmd 12 \bSKY_GROUP_COLD$ && execute if data entity alice Inventory[{Slot:0b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedGauge:971}}}] if data entity alice Inventory[{Slot:1b,id:"railways:blue_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,TypedGauge:972}}}] if data entity alice Inventory[{Slot:3b,id:"sophisticatedstorage:tank",count:1,components:{"minecraft:custom_data":{TypedCarrier:991}}}] unless data entity alice Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity" unless data block 1029 100 1025 refinedstorage_interface.stock."0" unless data block 1028 100 1025 tankFluid.amount unless data block 1025 100 1025 tankFluid.amount run say SKY_GROUP_COLD
+
+reject-log (?i)panicked|failed.*recovery|\[bot\] error:
+bot quit
+stop

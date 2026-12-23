@@ -1,5 +1,6 @@
 # Four real Magnetic Lights route a paid Quarry Smasher. A missing corner keeps
-# the floor unchanged; a complete rectangle can mine only its highest interior.
+# the floor unchanged; the complete machine pays its native payout regardless
+# of mob griefing. The same paid actor now proves exact hits and terminal salvage.
 mods target/mods/alexscaves.mmc
 start
 cmd difficulty normal
@@ -35,14 +36,10 @@ cmd tick sprint 120t
 await 25 commands.tick.sprint.report
 await-cmd 8 missing-corner-pauses$ && execute if block 1041 151 1045 minecraft:oak_planks run say missing-corner-pauses
 await-cmd 8 no-incomplete-credit$ && execute if entity @a[name=miner,advancements={alexscaves:alexscaves/finished_quarry=false}] run say no-incomplete-credit
-cmd setblock 1044 150 1049 alexscaves:magnetic_light[facing=up,waterlogged=false]
-cmd gamerule minecraft:mob_griefing false
-cmd tick sprint 120t
-await 25 commands.tick.sprint.report
-await-cmd 8 protection-still-applies$ && execute if block 1041 151 1045 minecraft:oak_planks run say protection-still-applies
 cmd tp miner 1065.5 150 1042.5
 await 12 \[bot\] teleported to .*1065\.5.*1042\.5
-cmd gamerule minecraft:mob_griefing true
+cmd gamerule minecraft:mob_griefing false
+cmd setblock 1044 150 1049 alexscaves:magnetic_light[facing=up,waterlogged=false]
 cmd tick sprint 180t
 await 25 commands.tick.sprint.report
 await-cmd 8 only-interior-worked$ && execute if block 1041 151 1045 minecraft:air if block 1044 151 1045 minecraft:birch_planks if block 1042 151 1045 minecraft:bedrock if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:oak_planks"}}] run say only-interior-worked
@@ -51,6 +48,73 @@ await-cmd 8 distant-player-not-credited$ && execute if entity @a[name=miner,adva
 cmd tp miner 1040.5 150 1042.5
 await 12 \[bot\] teleported to .*1040\.5.*1042\.5
 await-cmd 12 returning-player-gets-completion$ && execute if entity @a[name=miner,advancements={alexscaves:alexscaves/finished_quarry=true}] run say returning-player-gets-completion
+# Two fractional hits must not round up to a lethal total. A full 500-tick
+# span later there is exactly one less point, not if the miner moves away.
+# Move the same paid actor onto the fixture's solid inspection floor.
+cmd tp @e[type=alexscaves:quarry_smasher,limit=1] 1046.5 150 1046.5
+cmd tp miner 1044.5 150 1046.5 -90 0
+cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 5.9 minecraft:player_attack by miner
+await 8 ^Applied 5\.9 damage
+cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 4.9 minecraft:player_attack by miner
+await 8 ^Applied 4\.9 damage
+await-cmd 8 smasher-truncated-nine$ && execute if entity @e[type=alexscaves:quarry_smasher] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot"}}] run say smasher-truncated-nine
+cmd tick sprint 500t
+await 30 commands.tick.sprint.report
+cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 1 minecraft:player_attack by miner
+await 8 ^Applied 1(?:\.0+)? damage
+await-cmd 8 smasher-decayed-one$ && execute if entity @e[type=alexscaves:quarry_smasher] run say smasher-decayed-one
+cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 1 minecraft:player_attack by miner
+# A synchronously retired interaction cannot emit a normal damage receipt.
+await-cmd 8 paid-smasher-retired$ && execute unless entity @e[type=alexscaves:quarry_smasher] run say paid-smasher-retired
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot",count:1}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot",count:1}}]
+# Pay a second actor in an isolated location, leave it at nine, then verify
+# cold load resets that live-only accumulator rather than cashing it twice.
+cmd tp miner 1062.5 150 1042.5 0 45
+await 12 \[bot\] teleported to .*1062\.5.*1042\.5
+cmd item replace entity miner hotbar.0 with alexscaves:quarry_smasher
+bot hotbar 0
+bot look 0 45
+bot use-item main
+await-cmd 10 paid-cold-smasher$ && execute if entity @e[type=alexscaves:quarry_smasher] unless data entity miner Inventory[{id:"alexscaves:quarry_smasher"}] run say paid-cold-smasher
+bot release-item
+cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 9 minecraft:player_attack by miner
+await 8 ^Applied 9(?:\.0+)? damage
+cmd save-all flush
+await 25 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1071 1055
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:quarry_smasher]
+cmd tp @e[type=alexscaves:quarry_smasher,limit=1] 1064.5 150 1046.5
+botstart miner
+await 25 \[bot\] joined as miner
+bot physics manual
+cmd tp miner 1062.5 150 1042.5 0 45
+await 12 \[bot\] teleported to .*1062\.5.*1042\.5
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:quarry_smasher]
+cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 1 minecraft:player_attack by miner
+await 8 ^Applied 1(?:\.0+)? damage
+await-cmd 8 cold-load-cleared-live-wear$ && execute if entity @e[type=alexscaves:quarry_smasher] run say cold-load-cleared-live-wear
+# Exercise actual Java attack packets on the cold-reopened paid native
+# machine as well, not only exact fractional console inputs.
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot"}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot"}}]
+cmd tp miner 1062.5 150 1046.5 -90 0
+await 10 \[bot\] teleported to .*1062\.5.*1046\.5
+cmd item replace entity miner hotbar.0 with minecraft:iron_sword[minecraft:custom_data={QuarrySword:24}]
+bot hotbar 0
+cmd tick sprint 25t
+await 20 commands.tick.sprint.report
+bot attack minecraft:interaction 1064.5 150 1046.5
+await-cmd 10 ^Test passed$ && execute if data entity miner Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{QuarrySword:24}}}]
+cmd tick sprint 25t
+await 20 commands.tick.sprint.report
+bot attack minecraft:interaction 1064.5 150 1046.5
+await-cmd 10 ^Test passed$ && execute if data entity miner Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":2,"minecraft:custom_data":{QuarrySword:24}}}] unless entity @e[type=alexscaves:quarry_smasher]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot",count:1}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot",count:1}}]
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop

@@ -1,0 +1,21 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:pearl"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.stalked_by_deep_one.title",
+      "fallback": "The Shadow Over Mine's Craft"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.stalked_by_deep_one.desc",
+      "fallback": "See something you weren't supposed to..."
+    }
+  },
+  "parent": "alexscaves:alexscaves/pearl",
+  "criteria": {
+    "stalked_by_deep_one": {
+      "trigger": "alexscaves:stalked_by_deep_one"
+    }
+  }
+}

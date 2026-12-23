@@ -5,6 +5,7 @@ use std::{
     sync::{LazyLock, Mutex, PoisonError},
 };
 
+use crate::weapon_enchantments::Levels;
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -14,7 +15,8 @@ use moddedmc_api::{
     interaction::{self, ItemUse, ItemUseControl, ItemUseStagePhase},
     mobs,
     player_transactions::{self, SlotEdit},
-    projectile_world, stacks,
+    projectile_world::{self, ArrowAmmunition, NativeArrowPickup, NativeArrowShot, NativeArrows},
+    stacks,
 };
 
 mod flight;
@@ -57,6 +59,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     }
     projectile_world::require_actor_contact()?;
     projectile_world::require_named_commands()?;
+    projectile_world::require_native_arrows()?;
     player_transactions::require()?.require_item_use()?;
     effects::require()?.require_entity_sound()?;
     stacks::require()?.require_damage()
@@ -66,13 +69,6 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .item_use_animation(reg, ID, 1_200)
-}
-
-fn nested<'a>(root: &'a Compound, key: &str) -> Option<&'a Compound> {
-    match root.get(key)? {
-        Value::Compound(value) => Some(value),
-        _ => None,
-    }
 }
 
 fn compound_mut<'a>(root: &'a mut Compound, key: &str) -> Option<&'a mut Compound> {
@@ -100,12 +96,8 @@ impl Charge {
         if !matches!(stack.get("id"), Some(Value::String(id)) if id == ID) {
             return None;
         }
-        let enchantments = nested(&stack, "components")
-            .and_then(|components| nested(components, "minecraft:enchantments"));
-        let level = |name| match enchantments.and_then(|enchantments| enchantments.get(name)) {
-            Some(Value::Int(level)) => (*level).clamp(0, 255),
-            _ => 0,
-        };
+        let levels = Levels::from_stack(&stack);
+        let level = |name| i32::from(levels.level(name, u8::MAX));
         Some(Self {
             quick: level(DARK_NOCK),
             auto: level(RELENTLESS) != 0,
@@ -193,7 +185,12 @@ impl Rain {
         })
     }
 
-    fn trajectory(self, world: World<'_>, precise: bool) -> Option<([f64; 3], [f64; 3])> {
+    fn trajectory(
+        self,
+        world: World<'_>,
+        precise: bool,
+        distinct: bool,
+    ) -> Option<([f64; 3], [f64; 3])> {
         let sample = || {
             Some([
                 self.roof[0] + f64::from(world.random_float()? * 16. - 8.),
@@ -215,7 +212,7 @@ impl Rain {
         let mut spread = if precise {
             0.
         } else {
-            20. + world.random_float()? * 10.
+            (if distinct { 5. } else { 20. }) + world.random_float()? * 10.
         };
         if !precise && world.random_float()? < 0.25 {
             spread = world.random_float()?;
@@ -226,35 +223,18 @@ impl Rain {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AmmoKind {
-    Plain,
-    Typed,
-}
-
 struct Ammo {
-    kind: AmmoKind,
+    kind: ArrowAmmunition,
     slot: u32,
     before: Vec<u8>,
     stack: Compound,
 }
 
 impl Ammo {
-    fn read(player: Entity<'_>, slot: u32) -> Option<Self> {
+    fn read(player: Entity<'_>, slot: u32, arrows: NativeArrows) -> Option<Self> {
         let before = player.player_inventory_stack(slot)?;
+        let kind = arrows.ammunition_kind(&before)?;
         let stack: Compound = fastnbt::from_bytes(&before).ok()?;
-        let kind = match stack.get("id")? {
-            Value::String(id) if id == ARROW => AmmoKind::Plain,
-            Value::String(id)
-                if matches!(
-                    id.as_str(),
-                    "minecraft:tipped_arrow" | "minecraft:spectral_arrow"
-                ) =>
-            {
-                AmmoKind::Typed
-            }
-            _ => return None,
-        };
         Some(Self {
             kind,
             slot,
@@ -265,10 +245,20 @@ impl Ammo {
 
     fn select(player: Entity<'_>) -> Option<Self> {
         let selected = player.player_selected_slot()?;
+        let arrows = projectile_world::require_native_arrows().ok()?;
         [40, selected]
             .into_iter()
             .chain((0..36).filter(|&slot| slot != selected))
-            .find_map(|slot| Self::read(player, slot))
+            .find_map(|slot| Self::read(player, slot, arrows))
+    }
+
+    fn display_entity(&self) -> &'static str {
+        if matches!(self.stack.get("id"), Some(Value::String(id)) if id == "minecraft:spectral_arrow")
+        {
+            "minecraft:spectral_arrow"
+        } else {
+            ARROW
+        }
     }
 
     fn debit(&self) -> Option<Vec<u8>> {
@@ -319,6 +309,40 @@ fn heading(yaw: f32, pitch: f32) -> [f64; 3] {
     [-sy * cp, -sp, cy * cp]
 }
 
+fn archive_projectiles(
+    plan: Vec<([f64; 3], [f64; 3])>,
+    owner: [u8; 16],
+    distinct: bool,
+    dark_damage: f32,
+    perfect: bool,
+) -> Option<Vec<Projectile>> {
+    plan.into_iter()
+        .enumerate()
+        .map(|(i, (at, velocity))| {
+            if distinct {
+                return Some(Projectile::Native {
+                    at,
+                    velocity,
+                    pickup: if i == 0 {
+                        NativeArrowPickup::Allowed
+                    } else {
+                        NativeArrowPickup::CreativeOnly
+                    },
+                    damage_multiplier: if perfect { 2. } else { 1. },
+                });
+            }
+            let mut uuid = rand::random::<[u8; 16]>();
+            uuid[6] = uuid[6] & 0x0f | 0x40;
+            uuid[8] = uuid[8] & 0x3f | 0x80;
+            Some(Projectile::Dark {
+                uuid,
+                at,
+                saved: DarkArrow::new(Some(owner), velocity, dark_damage, perfect).save()?,
+            })
+        })
+        .collect()
+}
+
 fn prepare(
     ctx: &ItemUse<'_, ItemUseStagePhase>,
     player: Entity<'_>,
@@ -336,18 +360,20 @@ fn prepare(
     let direction = heading(view.yaw, view.pitch);
     let shaded = shaded(world, player, view.position, charge);
     let ammo = Ammo::select(player);
-    // Typed arrows keep their vanilla component, effects and native pickup economics.
-    // Never silently convert (or spend) one until that separate native launch is supported.
-    match ammo.as_ref() {
-        Some(Ammo {
-            kind: AmmoKind::Typed,
-            ..
-        }) => return None,
-        None if !ctx.creative && !shaded => return None,
-        _ => {}
+    if ammo.is_none() && !ctx.creative && !shaded {
+        return None;
     }
+    let native_ammo = ammo
+        .as_ref()
+        .filter(|ammo| ammo.kind == ArrowAmmunition::Distinct)
+        .map(|ammo| ammo.before.clone());
+    let distinct = native_ammo.is_some();
     let launch = if charge.auto {
-        let shots = 1 + world.random_int(2)?;
+        let shots = if distinct {
+            1
+        } else {
+            1 + world.random_int(2)?
+        };
         let mut plan = Vec::with_capacity(shots as usize);
         for i in 0..shots {
             let origin = [
@@ -366,13 +392,13 @@ fn prepare(
             return None;
         }
         let rain = Rain::find(world, player, eye, direction, power)?;
-        let shots = (power * 30.).ceil() as usize;
+        let shots = (power * if distinct { 8. } else { 30. }).ceil() as usize;
         let plan = (0..shots)
-            .map(|_| rain.trajectory(world, charge.precise))
+            .map(|_| rain.trajectory(world, charge.precise, distinct))
             .collect::<Option<Vec<_>>>()?;
         (
             plan,
-            Some(rain.target),
+            (!distinct).then_some(rain.target),
             if charge.precise { 2. } else { 3. },
             charge.perfect(elapsed),
         )
@@ -383,7 +409,8 @@ fn prepare(
     } else {
         stacks::require().ok()?.damage(before, 1)?
     };
-    let paid = !ctx.creative && !shaded;
+    // Shaded Respite waives bow wear, but only plain ammo becomes free.
+    let paid = !ctx.creative && (!shaded || distinct);
     let mut payment = vec![OwnedEdit {
         slot: if ctx.main_hand {
             player.player_selected_slot()?
@@ -403,33 +430,34 @@ fn prepare(
     }
 
     let owner = mobs::require().ok()?.uuid(player)?;
-    let projectiles = launch
-        .0
-        .into_iter()
-        .map(|(at, velocity)| {
-            let mut uuid = rand::random::<[u8; 16]>();
-            uuid[6] = uuid[6] & 0x0f | 0x40;
-            uuid[8] = uuid[8] & 0x3f | 0x80;
-            Some(Projectile {
-                uuid,
-                at,
-                saved: DarkArrow::new(Some(owner), velocity, launch.2, launch.3).save()?,
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
+    let projectiles = archive_projectiles(launch.0, owner, distinct, launch.2, launch.3)?;
     Some(Volley {
         owner,
         rain: launch.1,
         projectiles,
+        native_ammo,
         payment,
         paid,
     })
 }
 
-struct Projectile {
-    uuid: [u8; 16],
-    at: [f64; 3],
-    saved: Vec<u8>,
+enum Projectile {
+    Dark {
+        uuid: [u8; 16],
+        at: [f64; 3],
+        saved: Vec<u8>,
+    },
+    Native {
+        at: [f64; 3],
+        velocity: [f64; 3],
+        pickup: NativeArrowPickup,
+        damage_multiplier: f64,
+    },
+}
+
+enum Published {
+    Dark([u8; 16]),
+    Native(i32),
 }
 
 struct OwnedEdit {
@@ -458,6 +486,7 @@ struct Volley {
     owner: [u8; 16],
     rain: Option<[f64; 3]>,
     projectiles: Vec<Projectile>,
+    native_ammo: Option<Vec<u8>>,
     payment: Vec<OwnedEdit>,
     paid: bool,
 }
@@ -470,6 +499,7 @@ impl Volley {
     fn publish(self, world: World<'_>, player: Entity<'_>, staged: bool) -> Option<()> {
         let api = entities::require().ok()?;
         let spawn = projectile_world::require_named().ok()?;
+        let arrows = projectile_world::require_native_arrows().ok()?;
         let payment = player_transactions::require().ok()?;
         let audio = effects::require().ok()?;
         let breaks = self.payment[0].after.is_empty();
@@ -479,9 +509,32 @@ impl Volley {
         let accepted = self
             .projectiles
             .iter()
-            .take_while(|shot| spawn.spawn(world, PROJECTILE, shot.uuid, shot.at, &shot.saved))
-            .count();
-        let matches = accepted == self.projectiles.len()
+            .map_while(|shot| match shot {
+                Projectile::Dark { uuid, at, saved } => spawn
+                    .spawn(world, PROJECTILE, *uuid, *at, saved)
+                    .then_some(Published::Dark(*uuid)),
+                Projectile::Native {
+                    at,
+                    velocity,
+                    pickup,
+                    damage_multiplier,
+                } => arrows
+                    .spawn(
+                        world,
+                        player,
+                        &NativeArrowShot {
+                            position: *at,
+                            velocity: *velocity,
+                            ammunition: self.native_ammo.as_deref()?,
+                            weapon: None,
+                            damage_multiplier: *damage_multiplier,
+                            pickup: *pickup,
+                        },
+                    )
+                    .map(Published::Native),
+            })
+            .collect::<Vec<_>>();
+        let matches = accepted.len() == self.projectiles.len()
             && (!self.paid
                 || if staged {
                     payment.compare_item_use(world, player, &edits)
@@ -489,8 +542,15 @@ impl Volley {
                     payment.compare(world, player, &edits, None)
                 });
         if !matches {
-            for shot in &self.projectiles[..accepted] {
-                api.with_entity_uuid(world, shot.uuid, |_, actor| actor.discard());
+            for shot in accepted {
+                match shot {
+                    Published::Dark(uuid) => {
+                        api.with_entity_uuid(world, uuid, |_, actor| actor.discard());
+                    }
+                    Published::Native(id) => {
+                        api.with_entity(world, id, |arrow| arrow.discard());
+                    }
+                }
             }
             return None;
         }
@@ -565,12 +625,16 @@ pub(crate) fn tick(world: World<'_>) {
     }
 }
 
-fn remembers_ammunition(ctx: &mut ItemUse<'_, ItemUseStagePhase>, before: &[u8]) -> Option<()> {
+fn remembers_ammunition(
+    ctx: &mut ItemUse<'_, ItemUseStagePhase>,
+    before: &[u8],
+    carrier: &str,
+) -> Option<()> {
     let mut stack: Compound = fastnbt::from_bytes(before).ok()?;
     let components = compound_mut(&mut stack, "components")?;
     let data = compound_mut(components, "minecraft:custom_data")?;
-    if !matches!(data.get("LastUsedArrowType"), Some(Value::String(id)) if id == ARROW) {
-        data.insert("LastUsedArrowType".into(), Value::String(ARROW.into()));
+    if !matches!(data.get("LastUsedArrowType"), Some(Value::String(id)) if id == carrier) {
+        data.insert("LastUsedArrowType".into(), Value::String(carrier.into()));
         let after = fastnbt::to_bytes(&stack).ok()?;
         ctx.stack.write(&after).then_some(())?;
     }
@@ -587,15 +651,14 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -
     match ctx.phase {
         ItemUseStagePhase::Start => {
             let ammo = Ammo::select(player);
-            if matches!(
-                ammo,
-                Some(Ammo {
-                    kind: AmmoKind::Plain,
-                    ..
-                })
-            ) || (ctx.creative && ammo.is_none())
-            {
-                if remembers_ammunition(ctx, &before).is_some() {
+            if ammo.is_some() || ctx.creative {
+                if remembers_ammunition(
+                    ctx,
+                    &before,
+                    ammo.as_ref().map_or(ARROW, Ammo::display_entity),
+                )
+                .is_some()
+                {
                     ItemUseControl::Start(USE_TICKS)
                 } else {
                     ItemUseControl::Handled

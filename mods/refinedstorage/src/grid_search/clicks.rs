@@ -6,7 +6,7 @@ use crate::{
     mixed_export::native_stack,
     notify_inserted, player_storage,
     security_manager::{self, Permission},
-    show_view,
+    show_view_scoped,
     stack::ViewType,
     storage_policy, transfer,
     wireless_energy::{Charge, Cost},
@@ -16,6 +16,8 @@ use moddedmc_api::{
     containers::{self, CatalogueEnd, CatalogueView, NativeSlotCredit, NativeSlotDebit},
     inventory_menu::{CATALOGUE_SINGLE, GhostClick, GhostClickKind},
 };
+
+mod charged_cohort;
 
 fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
     let Some(grid) = &session.grid else { return };
@@ -53,16 +55,14 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
             return;
         };
         if record.total == 0 || grid.preferences.view == ViewType::Autocraftable {
-            if session.wired_grid.is_some() {
-                return;
-            }
-            show_view(
+            show_view_scoped(
                 &ctx.player,
                 ctx.world,
                 session.site,
                 session.page,
                 session.opened,
                 ViewMode::Request(autocrafting::Resource::Item(record.sample.clone()), 1),
+                session.wired_grid,
             );
             return;
         }
@@ -119,6 +119,10 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
 }
 
 pub(crate) fn click(ctx: GhostClick<'_>) {
+    dispatch(ctx, false);
+}
+
+pub(super) fn dispatch(ctx: GhostClick<'_>, serial: bool) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
         return;
     };
@@ -133,6 +137,10 @@ pub(crate) fn click(ctx: GhostClick<'_>) {
         return;
     };
     if ctx.context != ctx.inventory.to_le_bytes() {
+        return;
+    }
+    if !serial && session.grid.as_ref().is_some_and(|grid| grid.serial) {
+        super::deferred::click(&ctx, session.site);
         return;
     }
     click_inner(api, &ctx, &session);
@@ -165,6 +173,13 @@ struct Gesture {
     item: Stack,
     amount: u32,
     direction: Direction,
+}
+
+struct ItemOutcome {
+    moved: u32,
+    stored: u32,
+    voided: u32,
+    completed: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -219,22 +234,62 @@ impl Gesture {
         if session.opened.wireless() && charge.is_none() {
             return;
         }
-        let Some(targets) = storage_policy::targets(api, world, net, insert) else {
+        let paid_wireless = session.wired_grid.is_some_and(|wire| wire.wireless());
+        let Some(mut targets) = storage_policy::targets(api, world, net, insert) else {
             return;
         };
-        let external = transfer::external_connections(world, net);
+        let external = if paid_wireless {
+            targets.retain(|target| !target.is_interface());
+            Vec::new()
+        } else {
+            transfer::external_connections(world, net)
+        };
         let providers = transfer::providers(&external, &targets, insert);
+        if paid_wireless
+            && remote
+            && let (Some(device), Ok(cohort)) = (
+                charge.as_ref(),
+                containers::require_linked_catalogue_cohort(),
+            )
+        {
+            // Do not fall back after an offered, refused or stale cohort.
+            let moved =
+                charged_cohort::pay(cohort, self, backend, ctx, session, &providers, device)
+                    .unwrap_or_default();
+            self.finish(
+                backend,
+                ctx,
+                session,
+                ItemOutcome {
+                    moved,
+                    stored: moved,
+                    voided: 0,
+                    completed: moved != 0,
+                },
+            );
+            return;
+        }
         let Some(other_bank) = session.grid.as_ref().map_or_else(
-            || Some(Vec::new()),
+            || Some(crate::bridge::OutboundStock::default()),
             |grid| grid.scope.targets(api, world, net),
         ) else {
             return;
+        };
+        let local_external = match session.wired_grid {
+            Some(link) if !link.wireless() => {
+                let Some(providers) = link.receiver_external(api, ctx.world) else {
+                    return;
+                };
+                providers
+            }
+            _ => Vec::new(),
         };
         let key = autocrafting::Resource::Item(self.item.clone());
         let mut moved = 0;
         let mut stored = 0;
         let mut voided = 0;
         let ready = !insert
+            || paid_wireless
             || claim_outputs(
                 world,
                 net,
@@ -253,72 +308,155 @@ impl Gesture {
                     true
                 },
             );
-        let mut apply = |current: Backend<'_, '_>, skip, providers: &[transfer::Provider<'_>]| {
-            let route = Route {
-                api,
-                world: current.world,
-                actor: ctx.player.name(),
-                skip,
-                providers,
-                insert,
-            };
-            route
-                .apply(&self.item, self.amount - moved, |change, part, _| {
-                    self.settle(current, ctx, &mut charge, change, moved, part.accepted)
-                        .then_some(())?;
-                    moved += part.accepted;
-                    // Keep local task notifications about local stock. Remote
-                    // autocrafting is a separate topology/settlement surface.
-                    if current.remote == remote {
-                        stored += part.stored;
-                    }
-                    voided += part.accepted - part.stored;
-                    Some(())
-                })
+        let mut apply =
+            |current: Backend<'_, '_>, skip, providers: &[transfer::Provider<'_>], foreign| {
+                let route = Route {
+                    api,
+                    world: current.world,
+                    actor: ctx.player.name(),
+                    skip,
+                    providers,
+                    insert,
+                };
+                let remaining = self.amount - moved;
+                let mut commit =
+                    |change: Change<'_>, part: crate::storage_policy::Moved, _: u32| {
+                        self.settle(current, ctx, &mut charge, change, moved, part.accepted)
+                            .then_some(())?;
+                        moved += part.accepted;
+                        // Keep local task notifications about local stock. Remote
+                        // autocrafting is a separate topology/settlement surface.
+                        if current.remote == remote {
+                            stored += part.stored;
+                        }
+                        voided += part.accepted - part.stored;
+                        Some(())
+                    };
+                if foreign {
+                    route.apply_foreign(&self.item, remaining, &mut commit)
+                } else {
+                    route.apply(&self.item, remaining, &mut commit)
+                }
                 .is_some()
-        };
+            };
         let local_skip = (!remote).then_some(session.site);
         let completed = if !ready {
             false
-        } else if other_bank.is_empty() {
-            apply(backend, local_skip, &providers)
+        } else if other_bank.digital.is_empty()
+            && other_bank.external.is_empty()
+            && local_external.is_empty()
+        {
+            apply(backend, local_skip, &providers, false)
         } else {
+            enum Location {
+                Controller,
+                Player,
+                Linked(crate::bridge::Outbound),
+                Foreign(crate::bridge::Outbound),
+            }
             let mut scoped = providers
                 .into_iter()
-                .map(|provider| (None, provider))
-                .chain(other_bank.iter().map(|target| {
+                .map(|provider| (Location::Controller, provider))
+                .chain(other_bank.digital.iter().map(|target| {
                     (
-                        Some(target.link),
+                        Location::Linked(target.link),
                         transfer::Provider::Digital(&target.target),
                     )
+                }))
+                .chain(other_bank.external.iter().map(|target| {
+                    (
+                        Location::Foreign(target.link),
+                        transfer::Provider::Physical(target.endpoint, &target.policy),
+                    )
+                }))
+                .chain(local_external.iter().map(|(at, policy)| {
+                    (Location::Player, transfer::Provider::Physical(*at, policy))
                 }))
                 .collect::<Vec<_>>();
             // Stable ties preserve source order within the same provider kind.
             scoped.sort_by_key(|(_, provider)| provider.order(insert));
-            scoped.into_iter().all(|(link, provider)| {
+            scoped.into_iter().all(|(location, provider)| {
                 let one = &[provider];
-                if let (Some(link), [transfer::Provider::Digital(target)]) = (link, one.as_slice())
-                {
-                    link.with_target(api, world, target.site, |source| {
-                        Some(apply(
-                            Backend {
-                                world: source,
-                                // On a receiver-side Grid the added bank is
-                                // beside the player, not beside the Controller.
-                                remote: !remote,
-                                ..backend
-                            },
-                            None,
-                            one,
-                        ))
-                    })
-                    .unwrap_or(true)
-                } else {
-                    apply(backend, local_skip, one)
+                match (location, one.as_slice()) {
+                    (Location::Player, _) => apply(
+                        Backend {
+                            world: ctx.world,
+                            remote: false,
+                            ..backend
+                        },
+                        Some(session.site),
+                        one,
+                        false,
+                    ),
+                    (Location::Linked(link), [transfer::Provider::Digital(target)]) => link
+                        .with_target(api, world, target.site, |source| {
+                            Some(apply(
+                                Backend {
+                                    world: source,
+                                    // On a receiver-side Grid the added bank is
+                                    // beside the player, not beside the Controller.
+                                    remote: !remote,
+                                    ..backend
+                                },
+                                None,
+                                one,
+                                false,
+                            ))
+                        })
+                        .unwrap_or(true),
+                    (Location::Foreign(link), [transfer::Provider::Physical(at, quoted)]) => link
+                        .with_external(api, world, *at, |source, policy| {
+                            if policy.priority != quoted.priority {
+                                return Some(false);
+                            }
+                            Some(apply(
+                                Backend {
+                                    world: source,
+                                    remote: true,
+                                    ..backend
+                                },
+                                None,
+                                &[transfer::Provider::Physical(*at, policy)],
+                                true,
+                            ))
+                        })
+                        .unwrap_or(true),
+                    (Location::Controller, _) => apply(backend, local_skip, one, false),
+                    (Location::Linked(_) | Location::Foreign(_), _) => false,
                 }
             })
         };
-        if insert {
+        self.finish(
+            backend,
+            ctx,
+            session,
+            ItemOutcome {
+                moved,
+                stored,
+                voided,
+                completed,
+            },
+        );
+    }
+
+    fn finish(
+        &self,
+        backend: Backend<'_, '_>,
+        ctx: &GhostClick<'_>,
+        session: &Session,
+        outcome: ItemOutcome,
+    ) {
+        let Backend {
+            api, world, net, ..
+        } = backend;
+        let ItemOutcome {
+            moved,
+            stored,
+            voided,
+            completed,
+        } = outcome;
+        if matches!(self.direction, Direction::Deposit { .. }) {
+            let key = autocrafting::Resource::Item(self.item.clone());
             notify_inserted(world, net, &key, stored);
             ctx.player
                 .action_bar(&format!("Deposited {moved} items ({voided} voided)"));
@@ -398,6 +536,32 @@ impl Gesture {
             cursor,
         };
         if backend.remote {
+            if let Some(device_charge) = charge.as_ref() {
+                // One exact owned cell and the physical device must pay together.
+                // Do not partially pay a multi-bank gesture or use the free route
+                // if this host does not admit the charged transaction.
+                let (Ok(transfer), containers::LinkedItemEnd::Content(cell)) = (
+                    containers::require_linked_catalogue_device(),
+                    change.storage(),
+                ) else {
+                    return false;
+                };
+                if previous != 0
+                    || count != self.amount
+                    || !transfer.transfer(
+                        backend.world,
+                        view,
+                        cell,
+                        &moved,
+                        end,
+                        player_storage::device(device_charge),
+                    )
+                {
+                    return false;
+                }
+                player_storage::paid(charge);
+                return true;
+            }
             return linked_delivery(backend.world, view, change, &moved, end, count);
         }
         let accepted = backend.api.catalogue_transfer.transfer(

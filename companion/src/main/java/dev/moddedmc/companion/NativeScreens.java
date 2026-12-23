@@ -130,6 +130,8 @@ final class NativeScreens {
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 17})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 21})));
                 listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 23})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 25})));
+                listener.send(new ServerboundCustomPayloadPacket(new Packet(new byte[]{VERSION, 27})));
             }
         });
         ClientPlayNetworking.registerGlobalReceiver(Packet.TYPE, (packet, context) -> receive(context.client(), packet.bytes));
@@ -137,6 +139,35 @@ final class NativeScreens {
 
     private static void receive(Minecraft client, byte[] bytes) {
         if (!Companion.negotiated() || client.player == null) return;
+        if (bytes.length >= 2 && bytes[0] == VERSION && bytes[1] == 28) {
+            if (bytes.length > MAX) return;
+            try {
+                var open = GSON.fromJson(new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_8),
+                        ManagedSlotStyles.Open.class);
+                if (open != null && client.gui.screen() instanceof ManagedSlotStyles.View view
+                        && client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen
+                        && screen.getMenu() instanceof ChestMenu menu && menu == client.player.containerMenu
+                        && open.menu() == menu.containerId && open.valid(menu.getRowCount() * 9))
+                    view.moddedmc$attachSlotStyles(open);
+            } catch (RuntimeException invalid) {
+                // Never apply a partial style to a different menu.
+            }
+            return;
+        }
+        if (bytes.length >= 2 && bytes[0] == VERSION && bytes[1] == 26) {
+            if (bytes.length > MAX) return;
+            try {
+                var open = GSON.fromJson(new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_8),
+                        PhysicalInventorySearch.Open.class);
+                if (open != null && open.valid() && client.gui.screen() instanceof PhysicalInventorySearch.View view
+                        && client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen
+                        && screen.getMenu() == client.player.containerMenu && open.menu() == screen.getMenu().containerId)
+                    view.moddedmc$attachPhysicalSearch(open);
+            } catch (RuntimeException invalid) {
+                // Invalid opt-in data leaves the currently installed native screen alone.
+            }
+            return;
+        }
         var nativeParent = DependencyTreeScreen.liveParent(client);
         if (bytes.length >= 2 && bytes[0] == VERSION && bytes[1] == 24) {
             if (nativeParent != null) DependencyTreeScreen.receive(client, nativeParent, bytes);

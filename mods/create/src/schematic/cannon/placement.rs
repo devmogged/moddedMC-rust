@@ -47,6 +47,16 @@ pub(super) fn deferred(block: &PaletteBlock, brittle: impl FnOnce(&str) -> bool)
     brittle(id)
 }
 
+pub(super) fn plain_lower_half(block: &PaletteBlock) -> bool {
+    block
+        .properties
+        .get("half")
+        .is_some_and(|half| half == "lower")
+        && block.id.strip_prefix("minecraft:").is_some_and(|id| {
+            id.ends_with("_door") || matches!(id, "sunflower" | "lilac" | "rose_bush" | "peony")
+        })
+}
+
 pub(super) fn normalize(block: &PaletteBlock) -> PaletteBlock {
     let mut placed = block.clone();
     for (property, new) in [

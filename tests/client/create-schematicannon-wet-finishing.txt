@@ -1,0 +1,107 @@
+# Create 6.0.10 Include Air: a paid plan only wakes the water beside the print when it finishes.
+seed 10027
+area 0 149 0 24 158 18
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 150 0 24 150 18 minecraft:smooth_stone
+cmd fill 0 151 0 24 157 18 minecraft:air
+cmd fill 17 151 8 17 154 17 minecraft:stone
+cmd setblock 4 151 6 minecraft:oak_planks
+cmd setblock 6 151 6 minecraft:stone_bricks
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder 3
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[6.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[6.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,151,6]}
+client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Wet Workshop"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":25}
+client look_at {"pos":[12.5,150.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,9]}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Wet Workshop",Deployed:1b,Anchor:[11,151,9]}}}}]
+expect ^Test passed$
+cmd setblock 11 151 9 minecraft:oak_planks
+cmd setblock 12 151 9 minecraft:smooth_stone
+cmd setblock 9 151 10 minecraft:stone
+cmd setblock 11 151 10 minecraft:stone
+cmd setblock 10 151 9 minecraft:stone
+cmd setblock 10 151 11 minecraft:stone
+cmd setblock 18 151 12 minecraft:stone
+cmd setblock 20 151 12 minecraft:stone
+cmd setblock 19 151 11 minecraft:stone
+cmd setblock 19 151 13 minecraft:stone
+cmd setblock 10 151 10 minecraft:water[level=0]
+cmd setblock 19 151 12 minecraft:water[level=0]
+tick 25
+cmd setblock 9 151 10 minecraft:air strict
+cmd setblock 19 151 13 minecraft:air strict
+tick 25
+cmd execute if block 10 151 10 minecraft:water[level=0] if block 9 151 10 minecraft:air if block 19 151 12 minecraft:water[level=0] if block 19 151 13 minecraft:air
+expect ^Test passed$
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+client-step 8 screen_click {"label":"Mode: Replace any with blocks"}
+client-step 8 screen_click {"label":"Play"}
+client-step 8 close_screen
+tick 55
+cmd execute if block 11 151 9 minecraft:oak_planks if block 12 151 9 minecraft:air if block 13 151 9 minecraft:air if block 9 151 10 minecraft:air if block 19 151 13 minecraft:air if data block 14 151 12 Schematicannon{Running:1b,Finished:0b,Replace:"IncludeAir"}
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 13 151 9 minecraft:air if block 9 151 10 minecraft:air if block 19 151 13 minecraft:air if data block 14 151 12 Schematicannon{Running:1b,Finished:0b,Replace:"IncludeAir"}
+expect ^Test passed$
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with minecraft:stone_bricks[minecraft:custom_data={WetWorkshop:17}] 2
+client camera {"pos":[15.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[15.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[15,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client-step 4 slot_click {"slot":54,"button":0}
+client-step 4 slot_click {"slot":1,"button":0}
+client-step 8 close_screen
+tick 65
+client assert_sound {"id":"minecraft:block.note_block.bell","since_tick":0}
+cmd execute if block 13 151 9 minecraft:stone_bricks if block 9 151 10 minecraft:water[level=1] if block 19 151 12 minecraft:water[level=0] if block 19 151 13 minecraft:air if data block 15 151 12 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{WetWorkshop:17}}}] if data block 14 151 12 Schematicannon{Running:0b,Finished:1b,EmptySchematics:1}
+expect ^Test passed$
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.5,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Empty Schematic"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{id:"create:empty_schematic",count:1}] if data block 14 151 12 Schematicannon{EmptySchematics:0}
+expect ^Test passed$
+client assert_no_render_errors
+stop

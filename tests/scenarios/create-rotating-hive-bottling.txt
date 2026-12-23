@@ -1,0 +1,29 @@
+# A rotating dispenser bottles a hive north of its swept path even though
+# the carried block's original facing is east.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 2791.5 281 2792.5
+await-cmd 20 ^Test passed$ && execute if loaded 2787 279 2784 if loaded 2796 286 2795
+cmd fill 2787 280 2784 2796 286 2795 minecraft:air
+cmd fill 2787 280 2784 2796 280 2795 minecraft:stone
+cmd setblock 2790 279 2790 create:creative_motor[facing=up]
+await-cmd 10 Speed=0 Stress= && kinetics 2790 279 2790 0
+cmd setblock 2790 280 2790 create:mechanical_bearing[facing=up]
+cmd setblock 2790 281 2790 minecraft:slime_block
+cmd fill 2790 282 2790 2792 282 2790 minecraft:slime_block
+cmd setblock 2793 282 2790 minecraft:dispenser[facing=east,triggered=false]
+cmd item replace block 2793 282 2790 container.4 with minecraft:glass_bottle 2
+cmd setblock 2791 282 2786 minecraft:beehive[facing=north,honey_level=5]
+cmd data merge block 2791 282 2786 {bees:[{entity_data:{id:"minecraft:bee",Tags:["turned_hive_bee"],HasNectar:1b,NoAI:1b},ticks_in_hive:0,min_ticks_in_hive:2400}]}
+await-cmd 8 ^Test passed$ && execute if block 2791 282 2786 minecraft:beehive[honey_level=5] if data block 2793 282 2790 Items[{Slot:4b,id:"minecraft:glass_bottle",count:2}]
+cmd kinetics 2790 279 2790 8
+await-cmd 12 ^Test passed$ && execute if block 2793 282 2790 minecraft:air if block 2791 282 2786 minecraft:beehive[honey_level=0] if data block 2790 280 2790 Bearing.Contraption.Blocks.BlockList[{Data:{id:"minecraft:dispenser",Items:[{id:"minecraft:honey_bottle",count:1},{Slot:4b,id:"minecraft:glass_bottle",count:1}]}}]
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:bee,tag=turned_hive_bee,nbt={HasNectar:1b},limit=1]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+bot quit
+stop

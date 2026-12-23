@@ -388,8 +388,9 @@ def main(argv=None):
     parser.add_argument("--port", type=Path, help="bind factories from a single reviewed release")
     parser.add_argument("--write", action="store_true", help="create a reviewed module or append a check")
     operation = parser.add_mutually_exclusive_group()
-    operation.add_argument("--item-properties", "--tools", dest="tools", action="store_true", help="generate registered durability, foil and fire resistance from exact gameplay factories")
+    operation.add_argument("--item-properties", "--tools", dest="tools", action="store_true", help="generate registered durability, foil, fire resistance and enchantability from exact gameplay factories")
     operation.add_argument("--repair", action="store_true", help="generate native item/field-repair material selectors")
+    operation.add_argument("--drink-timing", action="store_true", help="generate pinned native drink timelines")
     operation.add_argument("--link-check", metavar="PATH", help="bind a server scenario to a reviewed factory")
     operation.add_argument("--cover", nargs="+", metavar="PATH", help="append scenarios to reviewed factories")
     parser.add_argument("--like", metavar="SIBLING", help="reuse this binding's Rust module and mechanic")
@@ -411,6 +412,19 @@ def main(argv=None):
                 raise ValueError("registered tool module is stale")
             print(f"checked {target}")
             return 0
+        if args.drink_timing:
+            from port_item_profiles import DRINK_TIMING_MODULE, DRINK_TIMING_RULES, released_drink_module
+            if not args.port or args.like or args.scenario or args.review or args.json:
+                parser.error("--drink-timing requires --port and an optional --write")
+            policy = safe_path(args.port / DRINK_TIMING_RULES)
+            output = safe_path(args.port / DRINK_TIMING_MODULE)
+            rules, _ = decode(policy.read_bytes(), policy)
+            result = released_drink_module(args.source, rules)
+            files = changed_files({output: result}, {}, args.write)
+            if args.write:
+                write_files(files)
+            print(f"{output}: {len(files)} changed")
+            return int(bool(files) and not args.write)
         if args.repair:
             from port_food_predicates import release_repair_module
             if not args.port or args.like or args.scenario or args.review or args.json:

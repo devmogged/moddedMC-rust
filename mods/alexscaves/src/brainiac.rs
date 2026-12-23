@@ -17,6 +17,10 @@ mod barrel;
 pub(crate) mod barrel_projectile;
 
 pub(crate) const ID: &str = "alexscaves:brainiac";
+pub(crate) fn extra_death_drops(death: &moddedmc_api::living_death::Death<'_>) -> Vec<Vec<u8>> {
+    barrel::death(death)
+}
+
 const ATTACK: &str = "alexscaves:brainiac_attack";
 const LICK: &str = "alexscaves:brainiac_lick";
 const THROW: &str = "alexscaves:brainiac_throw";

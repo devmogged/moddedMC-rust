@@ -4,6 +4,24 @@ use fastnbt::Value;
 
 const KEY: &str = "sophisticatedstorage:memorySlots";
 const NO_SORT: &str = "sophisticatedstorage:noSortSlots";
+const NO_SORT_COLOR: &str = "sophisticatedstorage:noSortColor";
+
+fn no_sort_color(data: &Compound) -> sophisticated_template_data::NoSortColor {
+    match data.get(NO_SORT_COLOR) {
+        Some(Value::String(name)) => {
+            sophisticated_template_data::NoSortColor::from_name(name).unwrap_or_default()
+        }
+        _ => Default::default(),
+    }
+}
+
+fn set_no_sort_color(data: &mut Compound, color: sophisticated_template_data::NoSortColor) {
+    if color == Default::default() {
+        data.remove(NO_SORT_COLOR);
+    } else {
+        data.insert(NO_SORT_COLOR.into(), Value::String(color.name().into()));
+    }
+}
 
 pub(crate) fn no_sort_slots(data: &Compound) -> impl Iterator<Item = usize> + '_ {
     let slots: &[i32] = match data.get(NO_SORT) {
@@ -220,13 +238,60 @@ const REMEMBER_ALL: usize = 49;
 const CLEAR_ALL: usize = 50;
 const TEMPLATES: usize = 47;
 const STRICT: &str = "sophisticatedstorage:memoryExact";
+const SEARCH_PHRASE: &str = "sophisticatedstorage:searchPhrase";
+const MAIN_CONTEXT: &str = "sophisticatedstorage:mainSettingsContext";
+const FORGET_SEARCH: &str = "sophisticatedstorage:forgetSearchInContainer";
+
+pub(crate) fn search_settings(data: &Compound) -> sophisticated_template_data::SearchSettings {
+    use sophisticated_template_data::{MainSettingsContext, SearchSettings};
+    let phrase = match data.get(SEARCH_PHRASE) {
+        Some(Value::String(phrase)) if SearchSettings::valid(phrase) => phrase.clone(),
+        _ => String::new(),
+    };
+    let context = match data.get(MAIN_CONTEXT) {
+        Some(Value::String(value)) => MainSettingsContext::from_wire(value).unwrap_or_default(),
+        _ => MainSettingsContext::default(),
+    };
+    SearchSettings {
+        phrase,
+        context,
+        forget_in_container: matches!(data.get(FORGET_SEARCH), Some(Value::Byte(1))),
+    }
+}
+
+pub(crate) fn set_search_settings(
+    data: &mut Compound,
+    search: sophisticated_template_data::SearchSettings,
+) {
+    use sophisticated_template_data::MainSettingsContext;
+    if search.forget_in_container {
+        data.insert(FORGET_SEARCH.into(), Value::Byte(1));
+    } else {
+        data.remove(FORGET_SEARCH);
+    }
+    if search.phrase.is_empty() {
+        data.remove(SEARCH_PHRASE);
+    } else {
+        data.insert(SEARCH_PHRASE.into(), Value::String(search.phrase));
+    }
+    if search.context == MainSettingsContext::default() {
+        data.remove(MAIN_CONTEXT);
+    } else {
+        data.insert(
+            MAIN_CONTEXT.into(),
+            Value::String(search.context.wire().into()),
+        );
+    }
+}
 
 /// A personal preset carries only authored settings, not stock or upgrade data.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PersonalPreset {
     memory: Compound,
     no_sort: Vec<usize>,
+    no_sort_color: sophisticated_template_data::NoSortColor,
     exact: bool,
+    search: sophisticated_template_data::SearchSettings,
 }
 
 impl PersonalPreset {
@@ -249,35 +314,28 @@ impl PersonalPreset {
         Self {
             memory,
             no_sort,
+            no_sort_color: no_sort_color(data),
             exact,
+            search: search_settings(data),
         }
     }
 
     pub(crate) fn from_datapack(
+        world: World<'_>,
+        view: View,
         inventory: &Inventory,
         template: &sophisticated_template_data::Template,
     ) -> Option<Self> {
         let capacity = inventory.capacity();
         let mut preset = Self::capture(inventory.entity_data(), capacity);
         if let Some(memory) = &template.memory {
-            let stacks = crate::API.get()?.stacks;
             preset.exact = !memory.ignore_components;
-            preset.memory = memory
-                .applicable(capacity, stacks, |slot| {
-                    inventory.preview(slot).map(|(_, raw)| raw)
-                })
-                .map(|(slot, sample)| {
-                    let value = if memory.ignore_components {
-                        Value::String(sample.id.clone())
-                    } else {
-                        Value::Compound(decode_stack(&sample.raw)?)
-                    };
-                    Some((slot.to_string(), value))
-                })
-                .collect::<Option<_>>()?;
+            preset.memory = applicable_template_memory(world, view, inventory, memory)?;
         }
-        if let Some(slots) = &template.no_sort {
-            preset.no_sort = slots
+        if let Some(selection) = &template.no_sort {
+            preset.no_sort_color = selection.color;
+            preset.no_sort = selection
+                .slots
                 .iter()
                 .copied()
                 .filter(|&slot| slot < capacity)
@@ -300,12 +358,65 @@ impl PersonalPreset {
         Value::Compound(data)
     }
 
+    fn settings_memory(&self) -> Option<sophisticated_template_data::Memory> {
+        use sophisticated_template_data::Memory;
+        let samples = self
+            .memory
+            .iter()
+            .map(|(slot, sample)| {
+                let slot = slot.parse().ok()?;
+                let raw = match sample {
+                    Value::String(id) => {
+                        fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1i32})).ok()?
+                    }
+                    Value::Compound(fields) => fastnbt::to_bytes(fields).ok()?,
+                    _ => return None,
+                };
+                Some((slot, raw))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Memory::from_settings_samples(!self.exact, samples)
+    }
+
+    pub(crate) fn matching_target(
+        &self,
+        world: World<'_>,
+        view: View,
+        inventory: &Inventory,
+    ) -> Option<Self> {
+        let mut result = self.clone();
+        result.memory =
+            applicable_template_memory(world, view, inventory, &self.settings_memory()?)?;
+        result.no_sort.retain(|&slot| slot < inventory.capacity());
+        Some(result)
+    }
+
+    pub(crate) fn export_settings(&self) -> Option<String> {
+        use sophisticated_template_data::{NoSort, Template, encode_settings_snbt};
+        let template = Template {
+            memory: Some(self.settings_memory()?),
+            no_sort: Some(NoSort {
+                slots: self.no_sort.clone(),
+                color: self.no_sort_color,
+            }),
+            item_display: None,
+        };
+        encode_settings_snbt(&template, self.search.context, &self.search.phrase)
+    }
+
     pub(crate) fn sample_id(&self, slot: usize) -> Option<&str> {
         match self.memory.get(&slot.to_string())? {
             Value::String(id) => Some(id),
             Value::Compound(stack) => item_id(stack),
             _ => None,
         }
+    }
+
+    pub(crate) fn selected_no_sort_color(
+        &self,
+        slot: usize,
+    ) -> Option<sophisticated_template_data::NoSortColor> {
+        self.keeps(slot).then_some(self.no_sort_color)
     }
 
     pub(crate) fn keeps(&self, slot: usize) -> bool {
@@ -323,6 +434,7 @@ impl PersonalPreset {
         }
         if template.no_sort.is_some() {
             set_no_sort(data, self.no_sort);
+            set_no_sort_color(data, self.no_sort_color);
         }
     }
 
@@ -335,8 +447,44 @@ impl PersonalPreset {
         data.insert(KEY.into(), Value::Compound(memory));
         data.insert(STRICT.into(), Value::Byte(i8::from(self.exact)));
         set_no_sort(data, self.no_sort.into_iter().filter(|&i| i < capacity));
+        set_no_sort_color(data, self.no_sort_color);
+        set_search_settings(data, self.search);
     }
 }
+fn applicable_template_memory(
+    world: World<'_>,
+    view: View,
+    inventory: &Inventory,
+    memory: &sophisticated_template_data::Memory,
+) -> Option<Compound> {
+    let bank = if view.compression {
+        Some(crate::compression::template_admission(world, inventory)?)
+    } else {
+        None
+    };
+    memory
+        .applicable(inventory.capacity(), crate::API.get()?.stacks, |slot| {
+            if let Some(sample) = bank.as_ref().and_then(|bank| bank.samples.get(&slot)) {
+                return fastnbt::to_bytes(sample).ok();
+            }
+            inventory.preview(slot).map(|(_, raw)| raw)
+        })
+        .filter(|(slot, _)| {
+            !bank
+                .as_ref()
+                .is_some_and(|bank| bank.inaccessible.contains(slot))
+        })
+        .map(|(slot, sample)| {
+            let value = if memory.ignore_components {
+                Value::String(sample.id.clone())
+            } else {
+                Value::Compound(decode_stack(&sample.raw)?)
+            };
+            Some((slot.to_string(), value))
+        })
+        .collect()
+}
+
 type Open = HashMap<(usize, String), (View, bool)>;
 static OPEN: LazyLock<Mutex<Open>> = LazyLock::new(Mutex::default);
 
@@ -364,8 +512,9 @@ fn sample_click(event: GhostClick<'_>) {
             _ => return None,
         };
         let view = View::decode(event.context)?;
-        if editor_id(view, false) != event.inventory
-            || OPEN.lock().ok()?.get(&key(event.world, &event.player)) != Some(&(view, false))
+        let protect = event.inventory & NO_SORT_TAB != 0;
+        if editor_id(view, protect) != event.inventory
+            || OPEN.lock().ok()?.get(&key(event.world, &event.player)) != Some(&(view, protect))
         {
             return None;
         }
@@ -378,7 +527,7 @@ fn sample_click(event: GhostClick<'_>) {
             return None;
         }
         let (container, page) = load(event.world, &event.player, view)?;
-        let slot = page.range().nth(event.slot?)?;
+        let index = event.slot?;
         let mut inventory = container.inventory()?;
         let limited = container.storage.is_limited();
         let filters = partition_samples(event.world, view, &inventory)?;
@@ -387,16 +536,24 @@ fn sample_click(event: GhostClick<'_>) {
             compressed: view.compression,
             filters: &filters,
         };
-        let before = settings_stacks(page, &inventory, false, presentation)?;
-        let exact = limited || exact(&inventory);
-        if !set_selection(&mut inventory, &filters, slot, select_slot, exact)? {
+        let before = settings_stacks(page, &inventory, protect, presentation)?;
+        let changed = if protect && presentation.auxiliary() {
+            click_no_sort(&mut inventory, page, index, Some(select_slot))?
+        } else if !protect {
+            let exact = limited || exact(&inventory);
+            let slot = page.range().nth(index)?;
+            set_selection(&mut inventory, &filters, slot, select_slot, exact)?
+        } else {
+            return None;
+        };
+        if !changed {
             return Some(());
         }
         let filters = partition_samples(event.world, view, &inventory)?;
         let after = settings_stacks(
             page,
             &inventory,
-            false,
+            protect,
             Presentation {
                 filters: &filters,
                 ..presentation
@@ -503,8 +660,8 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
             .then_some(())?;
     }
     let controls = (0..page.range().len())
-        .chain((REMEMBER_ALL..=BACK).filter(|&slot| slot != MODE || (!limited && !protect)))
-        .chain((can_sort && page.item_count() <= TEMPLATES).then_some(TEMPLATES))
+        .chain((REMEMBER_ALL..=BACK).filter(|&slot| slot != MODE || !limited))
+        .chain((presentation.templates() && page.item_count() <= TEMPLATES).then_some(TEMPLATES))
         .chain(
             can_sort
                 .then_some(tab_slot(page))
@@ -542,9 +699,21 @@ fn open_tab(world: World<'_>, player: &Player<'_>, view: View, protect: bool) ->
             || Some(stacks),
         )
         .then_some(())?;
-    if !protect && let Ok(gestures) = inventory_menu::require_managed_catalogue() {
-        let samples = (1_u64 << page.range().len()) - 1;
-        gestures.allow(player, menu, editor_id(view, false), samples, 0, false);
+    if protect && can_sort {
+        moddedmc_api::native_screen::projected_slot_style(
+            player,
+            menu,
+            editor_id(view, protect),
+            ((1_u64 << page.range().len()) - 1) | (1 << MODE),
+            0,
+        );
+    }
+    if let Ok(gestures) = inventory_menu::require_managed_catalogue() {
+        let mut samples = (1_u64 << page.range().len()) - 1;
+        if protect && can_sort {
+            samples |= 1 << MODE;
+        }
+        gestures.allow(player, menu, editor_id(view, protect), samples, 0, false);
     }
     Some(())
 }
@@ -570,6 +739,10 @@ impl Presentation<'_> {
     fn auxiliary(self) -> bool {
         !self.limited && !self.compressed
     }
+
+    fn templates(self) -> bool {
+        !self.limited
+    }
 }
 
 fn settings_stacks(
@@ -582,7 +755,9 @@ fn settings_stacks(
     if bounds.len() > REMEMBER_ALL {
         return None;
     }
+    use sophisticated_template_data::{SlotImage, no_sort_sample};
     let mut stacks = vec![None; 54];
+    let color = no_sort_color(inv.entity_data());
     let selected: std::collections::BTreeSet<_> = if protect {
         no_sort_slots(inv.entity_data()).collect()
     } else {
@@ -591,10 +766,15 @@ fn settings_stacks(
     for (menu_slot, slot) in bounds.enumerate() {
         if protect {
             stacks[menu_slot] = if selected.contains(&slot) {
-                Some(control_stack(
-                    "minecraft:lime_dye",
-                    "Kept in place (click to clear)",
-                )?)
+                if let Some((_, bytes)) = inv.preview(slot) {
+                    Some(no_sort_sample(&bytes, Some(color), SlotImage::Item)?)
+                } else {
+                    let icon = control_stack(
+                        &format!("minecraft:{}_dye", color.name()),
+                        "Kept in place (right-click to clear)",
+                    )?;
+                    Some(no_sort_sample(&icon, Some(color), SlotImage::Empty)?)
+                }
             } else if let Some((_, bytes)) = inv.preview(slot) {
                 Some(control_stack(
                     item_id(&decode_stack(&bytes)?)?,
@@ -640,13 +820,13 @@ fn settings_stacks(
     )?);
     stacks[NEXT] = Some(control_stack(
         "minecraft:arrow",
-        if presentation.auxiliary() && page.item_count() > TEMPLATES {
+        if presentation.templates() && page.item_count() > TEMPLATES {
             "Next storage page (shift-click for personal templates)"
         } else {
             "Next storage page"
         },
     )?);
-    if presentation.auxiliary() && page.item_count() <= TEMPLATES {
+    if presentation.templates() && page.item_count() <= TEMPLATES {
         stacks[TEMPLATES] = Some(control_stack(
             "minecraft:bookshelf",
             "Personal storage templates",
@@ -677,7 +857,14 @@ fn settings_stacks(
     if protect {
         stacks[REMEMBER_ALL] = Some(control_stack("minecraft:book", "Keep all slots in place")?);
         stacks[CLEAR_ALL] = Some(control_stack("minecraft:paper", "Clear all No Sort slots")?);
-        stacks[MODE] = None;
+        let swatch = control_stack(
+            &format!("minecraft:{}_dye", color.name()),
+            &format!(
+                "No Sort color: {} (left: next, right: previous)",
+                color.name().replace('_', " ")
+            ),
+        )?;
+        stacks[MODE] = Some(no_sort_sample(&swatch, Some(color), SlotImage::Swatch)?);
     }
     Some(stacks)
 }
@@ -755,6 +942,30 @@ fn remember_all(
     Some(true)
 }
 
+fn click_no_sort(
+    inv: &mut Inventory,
+    page: Page,
+    index: usize,
+    select: Option<bool>,
+) -> Option<bool> {
+    if index == MODE {
+        let color = no_sort_color(inv.entity_data()).cycle(select == Some(false));
+        set_no_sort_color(inv.entity_data_mut(), color);
+        return Some(true);
+    }
+    let slot = page.range().nth(index)?;
+    let mut selected: std::collections::BTreeSet<_> = no_sort_slots(inv.entity_data()).collect();
+    let changed = if select.unwrap_or_else(|| !selected.contains(&slot)) {
+        selected.insert(slot)
+    } else {
+        selected.remove(&slot)
+    };
+    if changed {
+        set_no_sort(inv.entity_data_mut(), selected);
+    }
+    Some(changed)
+}
+
 pub(crate) fn action(
     world: World<'_>,
     player: &Player<'_>,
@@ -785,7 +996,7 @@ pub(crate) fn action(
         filters: &filters,
     };
     let match_components = limited || exact(&inv);
-    if presentation.auxiliary()
+    if presentation.templates()
         && ((!quick && slot == TEMPLATES as u64 && page.item_count() <= TEMPLATES)
             || (quick && slot == NEXT as u64 && page.item_count() > TEMPLATES))
     {
@@ -831,6 +1042,9 @@ pub(crate) fn action(
             inv.entity_data_mut()
                 .insert(KEY.into(), Value::Compound(Compound::new()));
         }
+        MODE if protect => {
+            click_no_sort(&mut inv, page, MODE, None)?;
+        }
         MODE => {
             if container.storage.is_limited() {
                 return None;
@@ -862,13 +1076,7 @@ pub(crate) fn action(
             data.insert(KEY.into(), Value::Compound(updated));
         }
         index if protect => {
-            let slot = page.range().nth(index)?;
-            let mut selected: std::collections::BTreeSet<_> =
-                no_sort_slots(inv.entity_data()).collect();
-            if !selected.remove(&slot) {
-                selected.insert(slot);
-            }
-            set_no_sort(inv.entity_data_mut(), selected);
+            click_no_sort(&mut inv, page, index, None)?;
         }
         index => {
             let slot = page.range().nth(index)?;
@@ -913,6 +1121,25 @@ pub(crate) fn action(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preserves_live_search_phrase_and_context() {
+        let data = Compound::from([
+            (
+                "sophisticatedstorage:searchPhrase".into(),
+                Value::String("@minecraft #field Pocket".into()),
+            ),
+            (
+                "sophisticatedstorage:mainSettingsContext".into(),
+                Value::String("player".into()),
+            ),
+        ]);
+        let snbt = PersonalPreset::capture(&data, 27)
+            .export_settings()
+            .unwrap();
+        assert!(snbt.contains(r#""searchPhrase":"@minecraft #field Pocket""#));
+        assert!(snbt.contains(r#""mainSettingsContext":"player""#));
+    }
 
     #[test]
     fn no_sort_stays_local_on_join_split_and_bulk_clear() {
@@ -1072,7 +1299,10 @@ mod personal_preset_tests {
         let mut destination = original.clone();
         let template = sophisticated_template_data::Template {
             memory: None,
-            no_sort: Some(vec![2]),
+            no_sort: Some(sophisticated_template_data::NoSort {
+                slots: vec![2],
+                color: Default::default(),
+            }),
             item_display: None,
         };
         let preset = PersonalPreset {

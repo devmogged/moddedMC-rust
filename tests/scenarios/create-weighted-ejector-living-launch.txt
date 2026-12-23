@@ -1,0 +1,31 @@
+# An ordinary falling mob should be launched by the charged, unpowered
+# Weighted Ejector. Identical motion onto a powered neighbor is held.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 2521.5 101 2524.5
+await 8 \[bot\] teleported to .*2521\.5.*2524\.5
+cmd forceload add 2517 2517 2552 2536
+await-cmd 20 \bweighted_runway_loaded$ && execute if loaded 2518 101 2519 if loaded 2551 105 2534 run say weighted_runway_loaded
+cmd fill 2518 100 2518 2552 100 2533 minecraft:stone
+cmd fill 2518 101 2518 2552 109 2533 minecraft:air
+cmd setblock 2520 101 2519 create:creative_motor[facing=south]
+cmd setblock 2520 101 2520 create:weighted_ejector[facing=east]
+cmd setblock 2520 101 2529 create:creative_motor[facing=south]
+cmd setblock 2520 101 2530 create:weighted_ejector[facing=east]
+cmd setblock 2519 101 2530 minecraft:redstone_block
+await-cmd 8 block data: "CHARGED"$ && data get block 2520 101 2530 WeightedEjector.State
+cmd data merge block 2520 101 2520 {WeightedEjector:{Target:{horizontal:25,vertical:0,facing:5b}}}
+cmd data merge block 2520 101 2530 {WeightedEjector:{Target:{horizontal:25,vertical:0,facing:5b}}}
+await-cmd 8 block data: 25$ && data get block 2520 101 2520 WeightedEjector.Target.horizontal
+cmd summon minecraft:pig 2520.5 106.0 2530.5 {Tags:["spring_held"],PersistenceRequired:1b}
+await-cmd 8 \bpowered_spring_holds_pig$ && execute if entity @e[type=minecraft:pig,tag=spring_held,x=2520,y=101,z=2530,dx=1,dy=1,dz=1] run say powered_spring_holds_pig
+cmd summon minecraft:pig 2520.5 106.0 2520.5 {Tags:["spring_rider"],PersistenceRequired:1b}
+await-cmd 8 \bcharged_spring_launches_pig$ && execute if entity @e[type=minecraft:pig,tag=spring_rider,x=2533,y=101,z=2519,dx=15,dy=7,dz=2] run say charged_spring_launches_pig
+await-cmd 8 \bpowered_spring_keeps_pig$ && execute if entity @e[type=minecraft:pig,tag=spring_held,x=2520,y=101,z=2530,dx=1,dy=1,dz=1] unless entity @e[type=minecraft:pig,tag=spring_held,x=2533,y=101,z=2529,dx=15,dy=7,dz=2] run say powered_spring_keeps_pig
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

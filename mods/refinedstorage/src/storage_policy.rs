@@ -185,9 +185,6 @@ impl Policy {
         });
         found == self.allowlist
     }
-    fn change(&self, cell: &mut dyn Cell, item: &Stack, amount: u32, insert: bool) -> Moved {
-        self.change_as(cell, item, amount, insert, None)
-    }
     fn change_as(
         &self,
         cell: &mut dyn Cell,
@@ -637,24 +634,6 @@ impl Target {
             world.compare_entity(self.site, snapshot, replacement)
         })
         .map_or_else(Moved::default, |(_, _, moved)| moved)
-    }
-    /// Simulate a batch on one working copy so capacity is shared across the items.
-    pub fn simulate_insert(
-        &self,
-        world: World<'_>,
-        items: &[Stack],
-        remaining: &[u32],
-    ) -> Option<Vec<u32>> {
-        self.prepare(world, |cell| {
-            Some(
-                items
-                    .iter()
-                    .zip(remaining)
-                    .map(|(item, amount)| self.policy.change(cell, item, *amount, true).accepted)
-                    .collect(),
-            )
-        })
-        .map(|(_, _, amounts)| amounts)
     }
     pub fn records(&self, world: World<'_>) -> Option<Vec<disk::Record>> {
         if !self.active(world) {

@@ -9,6 +9,8 @@
     "caveMapSearchAttempts": {"path": ["item-behavior", "cave_map_search_attempts"], "rule": ["i32", 64, 2147483647]},
     "caveMapSearchWidth": {"path": ["item-behavior", "cave_map_search_width"], "rule": ["i32", 4, 256]},
     "candyTabletLootChance": {"path": ["vanilla-changes", "candy_cavity_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "devastatingTremorzillaBeam": {"path": ["mob-behavior", "devastating_tremorzilla_beam"], "rule": ["bool"]},
+    "enchantmentsInLoot": {"path": ["vanilla-changes", "enchantments_in_loot"], "rule": ["bool"]},
     "forlornTabletLootChance": {"path": ["vanilla-changes", "forlorn_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
     "lootChestInWitchHuts": {"path": ["vanilla-changes", "loot_chest_in_witch_huts"], "rule": ["bool"]},
     "magneticTabletLootChance": {"path": ["vanilla-changes", "magnetic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
@@ -17,6 +19,7 @@
     "nucleeperFuseTime": {"path": ["mob-behavior", "nucleeper_fuse_time"], "rule": ["i32", 20, 2147483647]},
     "onlyOneResearchNeeded": {"path": ["item-behavior", "only_one_research_needed"], "rule": ["bool"]},
     "primordialTabletLootChance": {"path": ["vanilla-changes", "primordial_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]},
+    "totemOfPossessionPlayers": {"path": ["item-behavior", "totem_of_possession_works_on_players"], "rule": ["bool"]},
     "toxicTabletLootChance": {"path": ["vanilla-changes", "toxic_tablet_loot_chance"], "rule": ["f64", 0.0, 1.0]}
   }
 }

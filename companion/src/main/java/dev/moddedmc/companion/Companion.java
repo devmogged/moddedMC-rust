@@ -121,6 +121,8 @@ public final class Companion implements ClientModInitializer {
         CustomParticles.register();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
                 .register(MusketPresentation::tick);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
+                .register(BacktankHud::tick);
         ScreenShake.register();
         RemoteView.register();
         DragonDebug.register();

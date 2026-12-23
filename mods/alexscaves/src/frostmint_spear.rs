@@ -1,8 +1,9 @@
-//! The 2.0.2 FrostmintExplosion from a spear, not a normal destructive explosion.
+//! The released FrostmintExplosion. A spear's wave only pushes and freezes;
+//! reacting Soda uses the larger damaging wave and its own terrain profile.
 use fastnbt::Value;
 use moddedmc_api::{
     InterfaceUnavailable,
-    abi::{ENTITY_ALIVE, ENTITY_ITEM, ENTITY_LIVING, ENTITY_PLAYER, EntityChange, SET_MOTION},
+    abi::{ENTITY_ALIVE, ENTITY_LIVING, ENTITY_PLAYER, EntityChange, SET_MOTION},
     content::World,
     effects,
     entities::{self, EntitiesExtension, Entity},
@@ -12,6 +13,8 @@ use moddedmc_api::{
 };
 
 const DIAMETER: f64 = 4.;
+const SODA_POWER: f32 = 4.;
+const TERRAIN_STOP: &str = "alexscaves:unmovable";
 const FREEZE_TICKS: i32 = 200;
 pub(crate) const ID: &str = "alexscaves:frostmint_spear";
 
@@ -65,8 +68,8 @@ pub(crate) fn exposure(
     f64::from(seen as f32 / total as f32)
 }
 
-fn damage(exposure: f64) -> f32 {
-    (((exposure * exposure + exposure) / 2. * 7. * DIAMETER) + 1.) as i32 as f32
+fn damage(exposure: f64, diameter: f64) -> f32 {
+    (((exposure * exposure + exposure) / 2. * 7. * diameter) + 1.) as i32 as f32
 }
 
 fn blast_level(data: &[u8]) -> Option<i32> {
@@ -104,7 +107,22 @@ pub(crate) fn blast_knockback(target: Entity<'_>, strength: f64) -> f64 {
     strength * (1. - f64::from(level as f32 * 0.15_f32))
 }
 
-pub(crate) fn explode(world: World<'_>, spear: Entity<'_>, owner: Option<i32>, center: [f64; 3]) {
+pub(crate) fn explode(world: World<'_>, spear: Entity<'_>, center: [f64; 3]) {
+    if let Ok(fx) = effects::require() {
+        fx.emit_game_event(world, "minecraft:explode", center, Some(spear.id()));
+    }
+    wave(world, Some(spear.id()), center, DIAMETER, false);
+}
+
+pub(crate) fn soda_burst(world: World<'_>, source: Option<i32>, center: [f64; 3]) {
+    let Ok(native) = effects::require_world_explosion() else {
+        return;
+    };
+    wave(world, source, center, f64::from(SODA_POWER) * 2., true);
+    native.fluid_transparent_terrain(world, center, SODA_POWER, TERRAIN_STOP);
+}
+
+fn wave(world: World<'_>, source: Option<i32>, center: [f64; 3], diameter: f64, damaging: bool) {
     let (Ok(entities), Ok(mobs), Ok(contact), Ok(fx)) = (
         entities::require(),
         mobs::require(),
@@ -113,14 +131,10 @@ pub(crate) fn explode(world: World<'_>, spear: Entity<'_>, owner: Option<i32>, c
     ) else {
         return;
     };
-    fx.emit_game_event(world, "minecraft:explode", center, owner);
     fx.particles(world, "minecraft:snowflake", center, [0.34; 3], 0.13, 18);
-    let min = center.map(|v| (v - DIAMETER - 1.).floor());
-    let max = center.map(|v| (v + DIAMETER + 1.).floor());
-    for id in entities.entities_matching(world, min, max, spear.id(), 0) {
-        if Some(id) == owner {
-            continue;
-        }
+    let min = center.map(|v| (v - diameter - 1.).floor());
+    let max = center.map(|v| (v + diameter + 1.).floor());
+    for id in entities.entities_matching(world, min, max, source.unwrap_or(-1), 0) {
         entities.with_entity(world, id, |target| {
             let (Some(view), Some(body)) = (target.view(), target.body()) else {
                 return;
@@ -133,7 +147,7 @@ pub(crate) fn explode(world: World<'_>, spear: Entity<'_>, owner: Option<i32>, c
             }
             let delta: [f64; 3] = std::array::from_fn(|i| view.position[i] - center[i]);
             let distance = delta.into_iter().map(|v| v * v).sum::<f64>().sqrt();
-            if distance > DIAMETER {
+            if distance > diameter {
                 return;
             }
             let jitter = || f64::from(world.random_float().unwrap_or(0.5) - 0.5);
@@ -147,17 +161,9 @@ pub(crate) fn explode(world: World<'_>, spear: Entity<'_>, owner: Option<i32>, c
                 return;
             }
             let strength =
-                (1. - distance / DIAMETER) * exposure(world, contact, center, body.min, body.max);
-            // Spear blasts leave loose loot safe, but still push it.
-            if view.kind & ENTITY_ITEM == 0 {
-                let amount = damage(strength);
-                if let Some(owner) = owner {
-                    entities.with_entity(world, owner, |owner| {
-                        mobs.hurt_from(target, owner, owner, "minecraft:player_explosion", amount);
-                    });
-                } else {
-                    target.hurt("minecraft:explosion", amount);
-                }
+                (1. - distance / diameter) * exposure(world, contact, center, body.min, body.max);
+            if damaging {
+                target.hurt("minecraft:explosion", damage(strength, diameter));
             }
             let living = view.kind & (ENTITY_PLAYER | ENTITY_LIVING) != 0;
             let knockback = if living {
@@ -187,8 +193,8 @@ mod tests {
     #[test]
     fn native_grid_preserves_released_endpoints_and_minimum_damage() {
         assert_eq!(samples(0.25).collect::<Vec<_>>(), [0., 0.25, 0.5, 0.75, 1.]);
-        assert_eq!(damage(0.), 1.);
-        assert_eq!(damage(0.5), 11.);
-        assert_eq!(damage(1.), 29.);
+        assert_eq!(damage(0., 8.), 1.);
+        assert_eq!(damage(0.5, 8.), 22.);
+        assert_eq!(damage(1., 8.), 57.);
     }
 }

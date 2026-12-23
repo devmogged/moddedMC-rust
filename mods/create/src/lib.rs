@@ -68,6 +68,7 @@ mod brass_tunnel;
 mod cart_assembler_mounted;
 mod cart_assembler_movement;
 mod cart_assembler_rail;
+mod cart_couplings;
 mod chain_drive;
 mod chassis;
 mod chute;
@@ -117,15 +118,18 @@ mod release_armor;
 mod release_block_components;
 mod release_catalog;
 mod release_comparators;
+mod release_drink_timing;
 mod release_factories;
 mod release_fluids;
 mod release_item_maps;
 mod release_layouts;
+mod release_machine_owners;
 mod release_machine_recipes;
 mod release_repair;
 mod release_saved_fields;
 mod release_settings;
 mod release_stress;
+mod release_support;
 mod release_tool_properties;
 mod sequenced_gearshift;
 mod server_settings;
@@ -179,8 +183,10 @@ mod potato_cannon;
 mod press;
 mod processing_recipes;
 mod pulley;
+mod release_display_parts;
 mod release_materials;
 mod release_models;
+mod release_simple_terrain;
 mod sail;
 mod sandpaper;
 mod saw;
@@ -328,6 +334,7 @@ impl Mod for Create {
         release_catalog::require()?;
         schematic::cannon::require()?;
         weighted_ejector::custody::require()?;
+        weighted_ejector::living::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
@@ -381,6 +388,8 @@ impl Mod for Create {
         entities.require_registry_id()?;
         entities.require_extension(EntitiesExtension::Player)?;
         entities.require_extension(EntitiesExtension::Players)?;
+        entities.require_extension(EntitiesExtension::PlayerInventory)?;
+        entities.require_extension(EntitiesExtension::PlayerFlight)?;
         entities.require_extension(EntitiesExtension::Movement)?;
         entities.require_extension(EntitiesExtension::Data)?;
         entities.require_extension(EntitiesExtension::MayBuild)?;
@@ -538,6 +547,9 @@ impl Mod for Create {
         release_armor::register(registry)?;
         diving::register(registry)?;
         release_catalog::register(*content, registry)?;
+        for &id in release_simple_terrain::ENTITYLESS {
+            content.set_block_entityless(registry, id)?;
+        }
         cart_assembler_mounted::register(registry)?;
         fluids::world_liquids::register(registry)?;
         metal_ladder::register(*content, registry)?;
@@ -767,6 +779,7 @@ impl Mod for Create {
                 },
             )?;
         cart_assembler_mounted::portable::register(registry)?;
+        cart_couplings::register(registry)?;
         ITEMS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -815,6 +828,7 @@ impl Mod for Create {
         logistics_package_entity::register(registry)?;
         potato_cannon::register(registry)?;
         symmetry_wand::register(registry)?;
+        extendo_grip::register_mining(registry)?;
         interaction.on_vanilla_use_on_block(registry, manual_application::use_on_block)?;
         interaction.on_use_block(registry, use_block)?;
         interaction.on_redstone(registry, redstone_signal, redstone_connects)?;
@@ -2596,6 +2610,7 @@ impl Level for WorldLevel<'_> {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
+    cart_couplings::tick(world);
     extendo_grip::tick(world);
     linked_controller::editor::tick(world);
     toolbox::tick(world);
@@ -3013,6 +3028,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let valve_changed = fluids::runtime::tick_valves(world, kinetics);
         fluids::hose_pulley::tick(world, kinetics);
         fluids::runtime::pressure_tick(world, kinetics, events, valve_changed);
+        portable_interface::tick_energy_visuals(world, kinetics);
         fluids::spout::tick(world, &mut kinetics.spouts, time);
         funnel::update_states(world, states, kinetics);
         belt_tunnel::update(world, states, kinetics, events);
@@ -3161,7 +3177,21 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
     }
 }
 
+// BlockPhysics uses one landing trampoline per module. Seats and
+// Weighted Ejectors keep their individual behaviour behind that callback.
+fn on_content_landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>, distance: f64) {
+    if matches!(
+        states().and_then(|states| states.kind(state)),
+        Some(Kind::WeightedEjector(_))
+    ) {
+        weighted_ejector::living::on_landed(world, pos, state, entity);
+    } else {
+        seat::on_landed(world, pos, state, entity, distance);
+    }
+}
+
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
+    schematic::cannon::player_placed(world, player, pos, state);
     if let Some(states) = states() {
         elevator::player_placed(world, pos, state, states);
         if states
@@ -3388,7 +3418,7 @@ fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
-    if context.item == cart_assembler_mounted::portable::ITEM {
+    if cart_assembler_mounted::portable::is_portable(context.item) {
         return cart_assembler_mounted::portable::place(context);
     }
     if let Some(result) = states().and_then(|states| redstone_memory::wrench(context, states)) {
@@ -3727,6 +3757,24 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = fluids::runtime::use_smart_pipe(context) {
         return result;
     }
+    // The vanilla interaction has a distinct empty-hand phase. The bearing
+    // and rope controls use it to assemble/disassemble, not just the
+    // item-use phase exercised by the protocol bot's explicit block use.
+    if let Some(states) = states() {
+        match states.kind(context.state) {
+            Some(Kind::Bearing(_) | Kind::Windmill(_) | Kind::Clockwork(_)) => {
+                return with_world(context.world, |kinetics| {
+                    bearing::use_item_on(kinetics, &states.contraption_blocks, context)
+                });
+            }
+            Some(Kind::Pulley(_) | Kind::Elevator(_)) => {
+                return with_world(context.world, |kinetics| {
+                    pulley::use_item_on(kinetics, context)
+                });
+            }
+            _ => {}
+        }
+    }
     if !context.with_item {
         if let Some(states) = states()
             && states
@@ -3818,11 +3866,6 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         Some(Kind::Crafter(block)) => with_world(context.world, |kinetics| {
             crafter::use_item_on(kinetics, states, block, context)
         }),
-        Some(Kind::Bearing(_) | Kind::Windmill(_) | Kind::Clockwork(_)) => {
-            with_world(context.world, |kinetics| {
-                bearing::use_item_on(kinetics, &states.contraption_blocks, context)
-            })
-        }
         Some(Kind::Piston(block)) => with_world(context.world, |kinetics| {
             piston::use_item_on(kinetics, block, context)
         }),
@@ -3831,9 +3874,6 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }),
         Some(Kind::GantryCarriage(_)) => with_world(context.world, |kinetics| {
             gantry::use_item_on(kinetics, context)
-        }),
-        Some(Kind::Pulley(_) | Kind::Elevator(_)) => with_world(context.world, |kinetics| {
-            pulley::use_item_on(kinetics, context)
         }),
         _ => BlockUseResult::TryEmptyHand,
     }

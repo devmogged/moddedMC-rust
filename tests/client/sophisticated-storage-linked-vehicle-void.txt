@@ -1,0 +1,118 @@
+# Paid ordinary Survival: the installed linked item Hopper fills the bank before fully discarding a vehicle offer.
+seed 1965
+area 1 148 0 16 156 13
+properties save-player-data=true
+gamerules deterministic
+config-file ../fixtures/sophisticated-storage-compression-width/vehicle-five-slots.json sophisticated-storage/storage-slots.json
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+cmd difficulty peaceful
+cmd fill 1 149 0 16 149 13 minecraft:smooth_stone
+cmd fill 1 150 0 16 156 13 minecraft:air
+cmd setworldspawn 5 150 2
+cmd setblock 5 150 5 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 13 150 5 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 5 150 5 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+client camera {"pos":[5.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[5.5,150.57,5.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={CartBank:611}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={CartBank:612,"sophisticatedstorage:filter_settings":{void_type:"storage_overflow",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={CartBank:613,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[]}}]
+cmd item replace entity TestClient hotbar.3 with sophisticatedcore:ender_linker[minecraft:custom_data={CartBank:614}]
+client hotbar_select {"slot":0}
+client-step 18 use {"ticks":1}
+cmd execute if data block 5 150 5 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{CartBank:611}}}] unless data entity TestClient Inventory[{Slot:0b}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client-step 18 use {"ticks":1}
+cmd execute if data block 5 150 5 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_void_upgrade",components:{"minecraft:custom_data":{CartBank:612}}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+client-step 18 use {"ticks":1}
+cmd execute if data block 5 150 5 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{CartBank:613}}}] unless data entity TestClient Inventory[{Slot:2b}]
+expect ^Test passed$
+cmd data merge block 5 150 5 {Items:[{Slot:0b,id:"minecraft:honeycomb_block",count:64},{Slot:1b,id:"minecraft:honeycomb",count:62},{Slot:3b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{CartBank:615}}}]}
+cmd execute if data block 5 150 5 Items[{Slot:1b,count:62}] if data block 5 150 5 Items[{Slot:3b,count:7}] unless data block 5 150 5 Items[{Slot:4b}]
+expect ^Test passed$
+client hotbar_select {"slot":3}
+client-step 18 use {"ticks":1}
+cmd execute if data block 5 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 5 150 5 Items[0]
+expect ^Test passed$
+client camera {"pos":[13.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[13.5,150.57,5.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[13,150,5]}
+client-step 18 use {"ticks":1}
+cmd execute if data block 13 150 5 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity TestClient Inventory[{Slot:3b}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/3/count","equals":7}
+client assert_result {"pointer":"/slots/4/count","equals":0}
+cmd summon minecraft:chest_minecart 6.5 150.0625 5.5 {Tags:["java_cart_supply"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:honeycomb",count:7}]}
+client-step 80 wait_ticks {"ticks":80}
+cmd execute unless data entity @e[tag=java_cart_supply,limit=1] Items[0] unless data block 5 150 5 Items[0] unless data block 13 150 5 Items[0]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":5}
+cmd data merge entity @e[tag=java_cart_supply,limit=1] {Items:[{Slot:0b,id:"minecraft:honeycomb",count:59}]}
+client-step 100 wait_ticks {"ticks":100}
+cmd execute unless data entity @e[tag=java_cart_supply,limit=1] Items[0]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":64}
+cmd setblock 6 150 5 minecraft:chest[facing=north]
+cmd data merge entity @e[tag=java_cart_supply,limit=1] {Items:[{Slot:0b,id:"minecraft:honeycomb",count:5},{Slot:1b,id:"minecraft:honeycomb",count:6,components:{"minecraft:custom_data":{CartBank:616}}}]}
+cmd summon minecraft:chest_minecart 14.5 150.0625 5.5 {Tags:["java_cart_alias"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:honeycomb",count:4}]}
+tick 60
+cmd execute if data entity @e[tag=java_cart_supply,limit=1] Items[{Slot:0b,count:5}] if data entity @e[tag=java_cart_alias,limit=1] Items[{Slot:0b,count:4}]
+expect ^Test passed$
+cmd item replace block 6 150 5 container.0 with minecraft:honeycomb 1
+tick 50
+cmd execute unless data block 6 150 5 Items[0] if data entity @e[tag=java_cart_supply,limit=1] Items[{Slot:0b,count:5}]
+expect ^Test passed$
+cmd setblock 6 150 5 minecraft:air
+client-step 80 wait_ticks {"ticks":80}
+cmd execute unless data entity @e[tag=java_cart_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=java_cart_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:6,components:{"minecraft:custom_data":{CartBank:616}}}] if data entity @e[tag=java_cart_alias,limit=1] Items[{Slot:0b,count:4}]
+expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/slots/4/count","equals":64}
+client-step 12 close_screen
+# A real second vehicle retains its marked remainder without rewriting the same linked reserve.
+cmd tp @e[tag=java_cart_supply,limit=1] 9.5 150.0625 5.5
+cmd summon minecraft:oak_chest_boat 6.5 150.11 5.5 {Tags:["java_boat_supply"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:honeycomb",count:3},{Slot:1b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{CartBank:617}}}]}
+tick 80
+cmd execute unless data entity @e[tag=java_boat_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=java_boat_supply,limit=1] Items[{Slot:1b,count:2,components:{"minecraft:custom_data":{CartBank:617}}}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute unless data entity @e[tag=java_cart_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=java_cart_supply,limit=1] Items[{Slot:1b,count:6,components:{"minecraft:custom_data":{CartBank:616}}}] unless data entity @e[tag=java_boat_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=java_boat_supply,limit=1] Items[{Slot:1b,count:2,components:{"minecraft:custom_data":{CartBank:617}}}] if data entity @e[tag=java_cart_alias,limit=1] Items[{Slot:0b,count:4}] unless data block 5 150 5 Items[0] unless data block 13 150 5 Items[0]
+expect ^Test passed$
+client camera {"pos":[13.5,150,2.5],"yaw":0,"pitch":25}
+client look_at {"pos":[13.5,150.57,5.01]}
+client hotbar_select {"slot":8}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/3/count","equals":7}
+client assert_result {"pointer":"/slots/4/count","equals":64}
+client-step 18 slot_click {"slot":3,"button":0,"mode":"quick_move"}
+client-step 10 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{CartBank:615}}}]
+expect ^Test passed$
+cmd clear TestClient minecraft:gold_ingot 0
+expect ^Found 7 matching item
+client assert_no_render_errors
+client disconnect
+stop

@@ -6,11 +6,13 @@ mod menu;
 mod placement;
 mod plan;
 mod storage;
+mod visual;
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     block_output::{self, BreakDecision, NonPlayerBreak, PlayerBreak},
     content::{self, ContentEvent, World, WorldExtension},
+    entities::{ENTITY_SNEAKING, Entity},
     interaction::{BlockUseResult, UseBlock},
 };
 use std::{
@@ -61,6 +63,17 @@ pub(crate) fn use_block(context: &mut UseBlock<'_>) -> Option<BlockUseResult> {
     menu::open(context)
 }
 
+pub(crate) fn player_placed(world: World<'_>, player: Entity<'_>, position: Pos, state: u32) {
+    if !is_cannon(state) {
+        return;
+    }
+    if let (Some(view), Some(mut machine)) = (player.view(), Machine::read(world, position)) {
+        machine.data.default_yaw =
+            visual::placement_yaw(view.yaw, player.flags() & ENTITY_SNEAKING != 0);
+        let _ = machine.write(world, position);
+    }
+}
+
 pub(super) fn watch_checklist(world: World<'_>, position: Pos, deadline: i64) {
     let mut all = WATCHED.lock().unwrap_or_else(PoisonError::into_inner);
     all.entry(world.id())
@@ -93,10 +106,13 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             let watched = if event.reason == content::UNLOADED || !is_cannon(event.state) {
                 None
             } else {
-                let checklist =
-                    Machine::read(world, event.position).map_or(0, |m| m.data.checklist_due);
-                let flying = SavedFeed::read(world, event.position)
-                    .is_some_and(|feed| !feed.feed().flights.is_empty());
+                let machine = Machine::read(world, event.position);
+                let checklist = machine.as_ref().map_or(0, |m| m.data.checklist_due);
+                let yaw = machine.map_or(0.0, |m| m.data.default_yaw);
+                let saved = SavedFeed::read(world, event.position);
+                let feed = saved.as_ref().map(SavedFeed::feed).unwrap_or_default();
+                let flying = !feed.flights.is_empty();
+                visual::loaded(world, event.position, yaw, now, &feed);
                 Some(Watched { checklist, flying })
             };
             (event.position, watched)
@@ -109,8 +125,8 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         for (position, watched) in updates {
             if let Some(watched) = watched {
                 live.insert(position, watched);
-            } else if live.remove(&position).is_some_and(|watched| watched.flying) {
-                hidden.push(position);
+            } else if let Some(watched) = live.remove(&position) {
+                hidden.push((position, watched.flying));
             }
         }
         let ready = live
@@ -126,8 +142,11 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         ACTIVE.store(!all.is_empty(), Ordering::Relaxed);
         (ready, hidden)
     };
-    for position in hidden {
-        flight::draw(world, position, now, &[]);
+    for (position, flying) in hidden {
+        visual::clear(world, position);
+        if flying {
+            flight::draw(world, position, now, &[]);
+        }
     }
     for (position, paper, flying) in due {
         if world.entity_ticking(position) != Some(true) {

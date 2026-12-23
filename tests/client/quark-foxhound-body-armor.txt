@@ -1,0 +1,87 @@
+# Quark's coal-tamed pet inherits a real Wolf's armor from the shared engine.
+# Use ordinary Survival mouse clicks; the only forced gameplay value is the taming roll.
+# Scope visuals to the actual Foxhound carrier. Full-pack optional asset
+# diagnostics (including Tiny Potato models) are a separate render check.
+seed 12345
+area 127 148 127 144 156 144
+properties gamemode=survival
+gamerules deterministic
+config-file ../fixtures/quark-world/foxhound-tame.json quark/foxhounds.json
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 128 128
+cmd fill 128 149 128 143 149 143 minecraft:stone
+cmd fill 128 150 128 143 154 143 minecraft:air
+cmd setworldspawn 132 150 130
+cmd summon minecraft:wolf 132.5 150 132.5 {NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,5148],Tags:["stock_foxhound"],data:{moddedmc:{mob:"quark:foxhound"}}}
+client join
+client wait_resource_pack
+cmd gamemode spectator TestClient
+cmd tp TestClient 132.5 150 129.8 0 15
+client wait_position {"pos":[132.5,150,129.8],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 3
+cmd effect give TestClient minecraft:fire_resistance 120 0 true
+cmd item replace entity TestClient hotbar.0 with minecraft:coal 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[132.5,150.4,132.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity @e[tag=stock_foxhound,limit=1] Owner if data entity TestClient Inventory[{Slot:0b,id:"minecraft:coal",count:1}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:wolf_armor[minecraft:damage=20,minecraft:custom_data={FoxhoundArmor:380}]
+client-step 8 use {"ticks":1}
+cmd execute if data entity @e[tag=stock_foxhound,limit=1] equipment.body.components{"minecraft:damage":20,"minecraft:custom_data":{FoxhoundArmor:380}} unless data entity TestClient Inventory[{id:"minecraft:wolf_armor"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:armadillo_scute 2
+client-step 8 use {"ticks":1}
+cmd execute if entity @e[tag=stock_foxhound,nbt={Sitting:1b}] if data entity @e[tag=stock_foxhound,limit=1] equipment.body.components{"minecraft:damage":12,"minecraft:custom_data":{FoxhoundArmor:380}} if data entity TestClient Inventory[{Slot:0b,id:"minecraft:armadillo_scute",count:1}]
+expect ^Test passed$
+client assert_sound {"id":"minecraft:item.wolf_armor.repair","since_tick":0}
+cmd damage @e[tag=stock_foxhound,limit=1] 16.25 minecraft:mob_attack at 132.5 150 132.5
+tick 2
+cmd execute if entity @e[tag=stock_foxhound,nbt={Health:30f}] if data entity @e[tag=stock_foxhound,limit=1] equipment.body.components{"minecraft:damage":29}
+expect ^Test passed$
+client assert_sound {"id":"minecraft:item.wolf_armor.crack","since_tick":0}
+# Foxhound overrides Wolf's hurt sound; the vanilla crack is still inherited.
+tick 22
+cmd damage @e[tag=stock_foxhound,limit=1] 2 minecraft:magic
+cmd execute if entity @e[tag=stock_foxhound,nbt={Health:28f}] if data entity @e[tag=stock_foxhound,limit=1] equipment.body.components{"minecraft:damage":29}
+expect ^Test passed$
+client screenshot {"name":"coal-tamed-foxhound-body-armor","hide_hud":true}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd gamemode spectator TestClient
+cmd tp TestClient 132.5 150 129.8 0 15
+client wait_position {"pos":[132.5,150,129.8],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 3
+cmd execute if data entity @e[tag=stock_foxhound,limit=1] Owner if data entity @e[tag=stock_foxhound,limit=1] equipment.body.components{"minecraft:damage":29,"minecraft:custom_data":{FoxhoundArmor:380}}
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.0 with minecraft:shears[minecraft:damage=5]
+client hotbar_select {"slot":0}
+client look_at {"pos":[132.5,150.4,132.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 8 use {"ticks":1}
+cmd execute unless data entity @e[tag=stock_foxhound,limit=1] equipment.body if data entity TestClient Inventory[{Slot:0b,id:"minecraft:shears",components:{"minecraft:damage":6}}]
+expect ^Test passed$
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:wolf_armor",count:1,components:{"minecraft:damage":29,"minecraft:custom_data":{FoxhoundArmor:380}}}}]
+expect ^Test passed\. Count: 1$
+cmd item replace entity TestClient hotbar.0 with minecraft:wolf_armor[minecraft:damage=63]
+client-step 8 use {"ticks":1}
+cmd execute if data entity @e[tag=stock_foxhound,limit=1] equipment.body.components{"minecraft:damage":63} unless data entity TestClient Inventory[{id:"minecraft:wolf_armor"}]
+expect ^Test passed$
+cmd damage @e[tag=stock_foxhound,limit=1] 15 minecraft:mob_attack at 132.5 150 132.5
+cmd execute if entity @e[tag=stock_foxhound,nbt={Health:28f}] unless data entity @e[tag=stock_foxhound,limit=1] equipment.body
+expect ^Test passed$
+tick 22
+cmd damage @e[tag=stock_foxhound,limit=1] 3 minecraft:mob_attack at 132.5 150 132.5
+cmd execute if entity @e[tag=stock_foxhound,nbt={Health:25f}]
+expect ^Test passed\. Count: 1$
+client entity_bounds {"entity":"00000000-0000-0000-0000-00000000141c","expected":{"pickable":true}}
+stop

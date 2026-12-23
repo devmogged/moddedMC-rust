@@ -4,6 +4,7 @@ use super::{Resource, Runtime, network, registered_slots, transfer};
 use crate::{Stack, blocks, task::List};
 use moddedmc_api::{
     Pos,
+    containers::{self, ItemSnapshotCell},
     content::{self, ContentEvent, EntitySnapshot, World},
 };
 use std::{
@@ -24,6 +25,56 @@ struct Key {
 struct Quote {
     source: EntitySnapshot,
     stock: Vec<Stack>,
+    bucket: Option<Vec<u8>>,
+    linked_bucket: Option<Option<u32>>,
+}
+
+pub(crate) struct BucketDebit {
+    pub before: EntitySnapshot,
+    pub replacement: Vec<u8>,
+}
+
+/// A fresh exact empty view may fall through to lower-priority stock.
+pub(crate) enum LinkedBucketQuote {
+    Empty,
+    Slot { before: EntitySnapshot, slot: u32 },
+}
+
+pub(crate) fn linked_bucket_quote(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: transfer::Endpoint,
+) -> Option<LinkedBucketQuote> {
+    let (key, before) = source(api, world, endpoint)?;
+    let slot = request(key, &before, |quote| quote.linked_bucket)??;
+    Some(match slot {
+        Some(slot) => LinkedBucketQuote::Slot { before, slot },
+        None => LinkedBucketQuote::Empty,
+    })
+}
+
+// Only the real serial callback borrows this explicit pure snapshot. A
+// matching occupied slot whose extraction refuses is not an empty source.
+fn exact_linked_bucket(cell: ItemSnapshotCell<'_>, plain: &Stack) -> Option<Option<u32>> {
+    let plans = containers::require_snapshot_item_plans().ok()?;
+    let mut present = false;
+    for (slot, bytes) in plans.view(cell)?.occupied {
+        if !Stack::parse(&bytes)?.same_item(plain) {
+            continue;
+        }
+        present = true;
+        if plans.extract(cell, slot, 1).is_some_and(|plan| {
+            Stack::parse(&plan.stack).is_some_and(|paid| paid.count == 1 && paid.same_item(plain))
+                && crate::item_exchange::changed_image(&cell.before.nbt, &plan.entity)
+        }) {
+            return Some(Some(slot));
+        }
+    }
+    (!present).then_some(None)
+}
+
+fn same_source(a: &EntitySnapshot, b: &EntitySnapshot) -> bool {
+    a.incarnation == b.incarnation && a.state == b.state && a.nbt == b.nbt
 }
 #[derive(Default)]
 struct Views {
@@ -52,19 +103,34 @@ fn source(
     ))
 }
 
-fn request(key: Key, before: &EntitySnapshot, visit: impl FnOnce(&[Stack])) {
-    let Ok(mut views) = VIEWS.lock() else { return };
-    if let Some(q) = views.ready.get(&key)
-        && q.source.incarnation == before.incarnation
-        && q.source.state == before.state
-        && q.source.nbt == before.nbt
+fn request<T>(key: Key, before: &EntitySnapshot, visit: impl FnOnce(&Quote) -> T) -> Option<T> {
+    let mut views = VIEWS.lock().ok()?;
+    if let Some(quote) = views.ready.get(&key)
+        && same_source(&quote.source, before)
     {
-        visit(&q.stock);
-    } else {
-        views.ready.remove(&key);
-        views.pending.insert(key);
-        PENDING.store(true, Ordering::Release);
+        return Some(visit(quote));
     }
+    views.ready.remove(&key);
+    views.pending.insert(key);
+    PENDING.store(true, Ordering::Release);
+    None
+}
+
+/// A legacy Grid may consume the provider's already planned after-image only
+/// by including its exact live preimage in the normal menu transaction.
+/// No fresh quote means defer, not assume a higher-priority provider is empty.
+pub(crate) fn bucket_quote(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: transfer::Endpoint,
+) -> Option<Option<BucketDebit>> {
+    let (key, before) = source(api, world, endpoint)?;
+    request(key, &before, |quote| {
+        quote.bucket.clone().map(|replacement| BucketDebit {
+            before: before.clone(),
+            replacement,
+        })
+    })
 }
 
 pub(crate) fn warm(api: Runtime, world: World<'_>, net: &network::Network) {
@@ -72,7 +138,7 @@ pub(crate) fn warm(api: Runtime, world: World<'_>, net: &network::Network) {
         if policy.can_extract
             && let Some((key, before)) = source(api, world, endpoint)
         {
-            request(key, &before, |_| {});
+            let _ = request(key, &before, |_| {});
         }
     }
 }
@@ -87,8 +153,9 @@ pub(super) fn quote(
     let Some((key, before)) = source(api, world, endpoint) else {
         return false;
     };
-    request(key, &before, |items| {
-        for item in items
+    let _ = request(key, &before, |quote| {
+        for item in quote
+            .stock
             .iter()
             .filter(|item| policy.can_extract && policy.allows(item))
         {
@@ -115,23 +182,54 @@ fn capture(api: Runtime, world: World<'_>, key: Key) -> Option<Quote> {
         return None;
     }
     let (_, before) = source(api, world, endpoint)?;
-    let slots = registered_slots(api, world, endpoint)?;
     // Record only what this owner exposes and can actually extract. The live
     // bridge filter is applied at each read and again before committing.
     let open = transfer::External::default();
-    let stock = (0..slots.size)
-        .filter_map(|slot| {
-            let sample = slots.sample(slot)??;
-            let (paid, seen, _) = slots.task_extract(slot, &open, &sample, sample.count)?;
-            (seen.incarnation == before.incarnation
-                && seen.state == before.state
-                && seen.nbt == before.nbt)
-                .then_some(paid)
-        })
-        .collect();
+    let plain = Stack::of("minecraft:bucket")?;
+    let linked_bucket = containers::require_linked_registered_bucket()
+        .ok()
+        .and_then(|_| {
+            exact_linked_bucket(
+                ItemSnapshotCell {
+                    world,
+                    position: endpoint.pos,
+                    face: endpoint.face,
+                    before: &before,
+                },
+                &plain,
+            )
+        });
+    let mut bucket = None;
+    let mut stock = Vec::new();
+    let slots = registered_slots(api, world, endpoint)?;
+    for slot in 0..slots.size {
+        let Some(Some(sample)) = slots.sample(slot) else {
+            continue;
+        };
+        let Some((paid, seen, after)) = slots.task_extract(slot, &open, &sample, sample.count)
+        else {
+            continue;
+        };
+        if !same_source(&seen, &before) {
+            return None;
+        }
+        if bucket.is_none() && paid.same_item(&plain) {
+            bucket = if paid.count == 1 {
+                Some(after)
+            } else {
+                slots
+                    .task_extract(slot, &open, &plain, 1)
+                    .filter(|(item, seen, _)| item.count == 1 && same_source(seen, &before))
+                    .map(|(_, _, after)| after)
+            };
+        }
+        stock.push(paid);
+    }
     Some(Quote {
         source: before,
         stock,
+        bucket,
+        linked_bucket,
     })
 }
 

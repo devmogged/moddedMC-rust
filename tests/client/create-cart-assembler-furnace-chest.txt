@@ -1,0 +1,94 @@
+# Paid Survival placement of both native carrier types, visible moving cargo,
+# and recovery of the exact fueled/ordinary contents after a regular exit.
+seed 20261210
+area -8 149 -6 23 158 12
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd weather clear
+cmd fill -8 151 -6 23 158 12 minecraft:air
+cmd fill -8 150 -6 23 150 12 minecraft:smooth_stone
+cmd fill -6 151 1 22 151 1 minecraft:rail[shape=east_west,waterlogged=false]
+cmd fill -6 151 7 22 151 7 minecraft:rail[shape=east_west,waterlogged=false]
+tick 10
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:cart_assembler 4
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[12.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[12.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,151,1]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[0.5,151,5.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,7]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[10.5,151,5.5],"yaw":0,"pitch":35}
+client look_at {"pos":[10.5,151.05,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[10,151,7]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:cart_assembler 0
+expect No items were found
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=regular,shape=east_west,powered=false] if block 12 151 1 create:cart_assembler[rail_type=regular,shape=east_west,powered=false] if block 0 151 7 create:cart_assembler[rail_type=regular,shape=east_west,powered=false] if block 10 151 7 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
+expect ^Test passed$
+cmd setblock 0 152 1 minecraft:slime_block
+cmd setblock 0 153 1 minecraft:barrel[facing=up,open=false]
+cmd item replace block 0 153 1 container.0 with minecraft:charcoal[minecraft:custom_data={CarrierFuel:39}] 3
+cmd item replace block 0 153 1 container.1 with minecraft:oak_planks[minecraft:custom_data={NotCarrierFuel:40}] 4
+cmd setblock 0 151 2 minecraft:redstone_block
+cmd setblock 0 152 7 minecraft:slime_block
+cmd setblock 0 153 7 minecraft:barrel[facing=up,open=false]
+cmd item replace block 0 153 7 container.0 with minecraft:gold_ingot[minecraft:custom_data={ChestBarrel:72}] 2
+cmd setblock 0 151 8 minecraft:redstone_block
+tick 8
+cmd item replace entity TestClient hotbar.0 with minecraft:chest_minecart
+client camera {"pos":[-1.5,151,5.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-1.5,151.05,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,151,7]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:chest_minecart 0
+expect No items were found
+cmd tag @e[type=minecraft:chest_minecart,x=-1.5,y=151,z=7.5,distance=..1,limit=1] add mounted_chest
+cmd data merge entity @e[type=minecraft:chest_minecart,tag=mounted_chest,limit=1] {Items:[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CartHold:73}}}]}
+cmd item replace entity TestClient hotbar.0 with minecraft:furnace_minecart
+client camera {"pos":[-1.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[-1.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2,151,1]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient minecraft:furnace_minecart 0
+expect No items were found
+cmd tag @e[type=minecraft:furnace_minecart,x=-1.5,y=151,z=1.5,distance=..1,limit=1] add mounted_furnace
+cmd data get entity @e[type=minecraft:furnace_minecart,tag=mounted_furnace,limit=1] Fuel
+expect following entity data: 0s$
+cmd data merge entity @e[type=minecraft:furnace_minecart,tag=mounted_furnace,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+cmd data merge entity @e[type=minecraft:chest_minecart,tag=mounted_chest,limit=1] {Motion:[0.4d,0.0d,0.0d]}
+tick 16
+cmd execute if block 0 153 1 minecraft:air if block 0 153 7 minecraft:air if entity @e[type=minecraft:block_display,x=0,y=152,z=1,dx=10,dy=2,dz=1] if entity @e[type=minecraft:block_display,x=0,y=152,z=7,dx=10,dy=2,dz=1]
+expect ^Test passed\. Count: 2$
+cmd data get entity @e[type=minecraft:furnace_minecart,tag=mounted_furnace,limit=1] Fuel
+expect following entity data: 3[4-6]\d{2}s$
+tick 88
+cmd execute if block 12 153 1 minecraft:barrel if data block 12 153 1 Items[{Slot:0b,id:"minecraft:charcoal",count:2,components:{"minecraft:custom_data":{CarrierFuel:39}}}] if data block 12 153 1 Items[{Slot:1b,id:"minecraft:oak_planks",count:4,components:{"minecraft:custom_data":{NotCarrierFuel:40}}}] if block 10 153 7 minecraft:barrel if data block 10 153 7 Items[{Slot:0b,id:"minecraft:gold_ingot",count:2,components:{"minecraft:custom_data":{ChestBarrel:72}}}] unless entity @e[type=minecraft:block_display,x=0,y=152,z=1,dx=22,dy=3,dz=7]
+expect ^Test passed$
+cmd execute if data entity @e[type=minecraft:chest_minecart,tag=mounted_chest,limit=1] Items[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{CartHold:73}}}]
+expect ^Test passed$
+client camera {"pos":[12.5,151,-0.5],"yaw":0,"pitch":17}
+client look_at {"pos":[12.5,153.4,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,153,1]}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Barrel"}
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:charcoal"}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
+client assert_result {"pointer":"/slots/1/count","equals":4}
+client assert_no_render_errors
+stop

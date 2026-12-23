@@ -1,11 +1,20 @@
 //! Loaded fluid cells and scheduled ticks for drop-in mods.
 
 pub mod archive_bucket;
+mod linked_cauldron;
+pub mod live_provider;
+pub mod stock_view;
+pub use linked_cauldron::{
+    LINKED_FLUID_TRANSFER, LINKED_FLUID_TRANSFER_V3, LINKED_FLUID_TRANSFER_V4,
+    LINKED_FLUID_TRANSFER_V5,
+};
+pub use live_provider::TABLE as LIVE_PROVIDER_TRANSFER;
 
 use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use moddedmc_api::services::fluid_handlers::{
     PLAN_VERSION, PlanTable, ResourceTable, Table, TankVisit,
 };
+use pumpkin_core::block::entities::campfire::CampfireBlockEntity;
 use pumpkin_core::item::items::bucket::{
     BucketWaterlogging, bucket_can_replace, bucket_waterlogging,
 };
@@ -83,8 +92,11 @@ const fn source_placement(size: usize) -> abi::MixedFluidTransferV4 {
 }
 
 fn machine_waterlogging(before: BlockStateId) -> Option<BucketWaterlogging> {
-    // A block with its own live entity cannot be rewritten as a plain cell.
-    if before.to_state().has_block_entity() || pumpkin_core::world::is_protected_cell(before) {
+    // Campfires use a native checkpoint which preserves their live cooking
+    // state. Other block entities are not valid destinations for this plan.
+    if (before.to_state().has_block_entity() && !CampfireBlockEntity::is_campfire(before))
+        || pumpkin_core::world::is_protected_cell(before)
+    {
         return None;
     }
     bucket_waterlogging(before).filter(|fill| {
@@ -111,6 +123,18 @@ pub fn admitted_machine_source(before: BlockStateId, after: BlockStateId) -> boo
         || machine_waterlogging(before).is_some_and(|fill| fill.state == after)
         || replaceable_machine_flow(before, after)
         || machine_displacement(before, after)
+}
+
+/// The plain-cell subset of the original machine placement rules.
+fn linked_plain_machine_source(before: BlockStateId, fluid: &str) -> Option<BlockStateId> {
+    let source = match fluid {
+        WATER => Block::WATER.default_state.id,
+        LAVA => Block::LAVA.default_state.id,
+        _ => return None,
+    };
+    (!contains_source(before)
+        && (plain_source(before, source) || replaceable_machine_flow(before, source)))
+    .then_some(source)
 }
 
 /// Fabric 3.2.1 checks the existing fluid for a source, not for a family

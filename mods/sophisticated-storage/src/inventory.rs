@@ -275,8 +275,17 @@ impl Inventory {
         bytes: &[u8],
         limit: u32,
     ) -> Option<usize> {
-        let (slot, remaining) = self.insert_in_range(range, bytes, limit, false)?;
+        let (slot, remaining) = self.offer_ordinary_range(range, bytes, limit)?;
         (remaining == 0).then_some(slot).flatten()
+    }
+
+    pub(crate) fn offer_ordinary_range(
+        &mut self,
+        range: Range<usize>,
+        bytes: &[u8],
+        limit: u32,
+    ) -> Option<(Option<usize>, i32)> {
+        self.insert_in_range(range, bytes, limit, false)
     }
 
     fn insert_in_range(
@@ -571,8 +580,20 @@ impl Inventory {
     }
 
     pub(crate) fn contains_full(&self, template: &Compound, limit: u32) -> bool {
-        self.any_stack(|stored| {
-            matching_count(stored, template).is_some_and(|count| count >= limit)
+        self.contains_full_in(template, limit, |_| true)
+    }
+
+    pub(crate) fn contains_full_in(
+        &self,
+        template: &Compound,
+        limit: u32,
+        physical: impl Fn(usize) -> bool,
+    ) -> bool {
+        self.slots.iter().enumerate().any(|(index, slot)| {
+            physical(index)
+                && slot.as_ref().is_some_and(|stored| {
+                    matching_count(stored, template).is_some_and(|count| count >= limit)
+                })
         })
     }
 
@@ -652,7 +673,7 @@ impl Inventory {
     }
 }
 
-fn matching_count(stored: &Compound, template: &Compound) -> Option<u32> {
+pub(crate) fn matching_count(stored: &Compound, template: &Compound) -> Option<u32> {
     let Value::Int(count) = *stored.get("count")? else {
         return None;
     };

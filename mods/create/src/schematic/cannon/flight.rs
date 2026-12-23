@@ -21,19 +21,46 @@ pub(super) struct Flight {
     pub launched: i64,
     pub arrives: i64,
     pub materials: Vec<ByteArray>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other: Option<FlightCell>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assembler_mode: Option<i32>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+pub(super) struct FlightCell {
+    target: [i32; 3],
+    pub before: String,
+    pub after: String,
+}
+
+impl FlightCell {
+    pub(super) fn position(&self) -> Pos {
+        let [x, y, z] = self.target;
+        Pos { x, y, z }
+    }
 }
 
 impl Flight {
     pub(super) fn new(
         cannon: Pos,
         shot: &Shot,
-        before: u32,
+        (before, other_before): (u32, Option<u32>),
         time: i64,
         materials: Vec<ByteArray>,
     ) -> Option<Self> {
         let content = crate::CONTENT.get()?;
         let target = [shot.at.x, shot.at.y, shot.at.z];
         let duration = duration(cannon, shot.at);
+        let other = match (shot.other, other_before) {
+            (None, None) => None,
+            (Some((at, after)), Some(before)) => Some(FlightCell {
+                target: [at.x, at.y, at.z],
+                before: content.describe_state(before)?,
+                after: content.describe_state(after)?,
+            }),
+            _ => return None,
+        };
         Some(Self {
             target,
             before: content.describe_state(before)?,
@@ -43,6 +70,8 @@ impl Flight {
             // placement takes effect on its next loaded tick.
             arrives: time.saturating_add(i64::from(duration) + 1),
             materials,
+            other,
+            assembler_mode: shot.assembler_mode,
         })
     }
 

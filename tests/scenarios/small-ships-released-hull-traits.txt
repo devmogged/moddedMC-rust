@@ -1,0 +1,107 @@
+# Survival pays for two hulls, rejects the Galley claim, then checks original Drakkar ice and saved shield fitting.
+mods target\mods\small-ships.mmc
+start
+botstart captain
+await 15 \[bot\] joined as captain
+cmd op captain
+await 15 Made captain a server operator
+cmd gamemode creative captain
+await 15 Set captain's game mode to Creative Mode
+cmd tp captain 1025.5 303 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*303\.0.*1020\.5
+cmd forceload add 1008 1008
+await 15 Marked chunk \[63, 63\]
+cmd forceload add 1008 1024
+await 15 Marked chunk \[63, 64\]
+cmd forceload add 1024 1008
+await 15 Marked chunk \[64, 63\]
+cmd forceload add 1024 1024
+await 15 Marked chunk \[64, 64\]
+await-cmd 30 ^Test passed$ && execute if block 1016 300 1016 minecraft:air if block 1016 300 1035 minecraft:air if block 1035 300 1016 minecraft:air if block 1035 300 1035 minecraft:air
+cmd fill 1016 298 1016 1035 298 1035 minecraft:stone
+await 30 Successfully filled 400 block
+cmd fill 1016 299 1016 1035 299 1035 minecraft:water
+await 30 Successfully filled 400 block
+cmd setblock 1025 300 1020 minecraft:stone
+await 15 Changed the block at 1025, 300, 1020
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd gamemode survival captain
+await 15 Set captain's game mode to Survival Mode
+# spruce brigg
+# birch galley
+cmd item replace entity captain hotbar.0 with smallships:birch_galley 1
+await 15 Replaced a slot on captain with \[birch galley\]
+wait 1
+bot hotbar 0
+bot expect slot 36 minecraft:oak_boat 1
+await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
+cmd clear captain smallships:birch_galley 0
+await 15 Found 1 matching item
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:birch_galley 0
+wait 1
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+await 15 \[bot\] expect entity ok
+bot expect entity minecraft:block_display near 1025.5 299.99 1024.3 within 1 count 4
+await 15 \[bot\] expect entity ok
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36 air 0
+# A Galley is not IceBreakable. Keep the ice and the marked payments.
+cmd setblock 1025 300 1027 minecraft:ice
+await-cmd 8 ^Test passed$ && execute if block 1025 300 1027 minecraft:ice
+wait 1
+await-cmd 8 ^Test passed$ && execute if block 1025 300 1027 minecraft:ice
+cmd setblock 1025 300 1027 minecraft:air
+cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
+cmd item replace entity captain hotbar.0 with minecraft:shield[minecraft:custom_data={galley_control:1b}]
+bot use-entity interaction 1025.5 299.99 1024.3 main
+await-cmd 8 Found 1 matching item && clear captain minecraft:shield[minecraft:custom_data={galley_control:1b}] 0
+await-cmd 8 ^Test passed$ && execute unless data entity @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1,limit=1] data."smallships:shields"
+bot input sneak
+wait 1
+bot input none
+cmd tp captain 1025.5 301 1020.5
+await 15 \[bot\] teleported to .*1025\.5.*301\.0.*1020\.5
+cmd kill @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1,limit=1]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1,limit=1]
+# bamboo drakkar
+cmd item replace entity captain hotbar.0 with smallships:bamboo_drakkar 1
+await 15 Replaced a slot on captain with \[bamboo drakkar\]
+wait 1
+bot hotbar 0
+bot expect slot 36 minecraft:oak_boat 1
+await 15 \[bot\] expect inventory ok slot 36 oak_boat 1
+cmd clear captain smallships:bamboo_drakkar 0
+await 15 Found 1 matching item
+bot look 0 35
+bot use-item main
+await-cmd 15 No items were found on player captain && clear captain smallships:bamboo_drakkar 0
+wait 1
+bot expect entity minecraft:interaction near 1025.5 299.99 1024.3 within 1 count 1
+await 15 \[bot\] expect entity ok
+bot expect entity minecraft:block_display near 1025.5 299.99 1024.3 within 1 count 4
+await 15 \[bot\] expect entity ok
+bot expect slot 36 minecraft:air 0
+await 15 \[bot\] expect inventory ok slot 36 air 0
+cmd tp captain 1025.5 300.1 1023.5
+await 15 \[bot\] teleported to .*1025\.5.*300\.1.*1023\.5
+# Drakkar inherits both real release traits.
+cmd setblock 1025 300 1027 minecraft:ice
+await-cmd 8 ^Test passed$ && execute if block 1025 300 1027 minecraft:water
+cmd setblock 1025 300 1027 minecraft:air
+cmd item replace entity captain hotbar.0 with minecraft:shield[minecraft:custom_data={drakkar_fit:1b}]
+bot use-entity interaction 1025.5 299.99 1024.3 main
+await-cmd 8 No items were found && clear captain minecraft:shield[minecraft:custom_data={drakkar_fit:1b}] 0
+await-cmd 8 ^Test passed$ && execute if data entity @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1,limit=1] data."smallships:shields"
+cmd save-all flush
+bot quit
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 25 ^Test passed$ && execute if loaded 1025 300 1024
+await-cmd 15 ^Test passed$ && execute if data entity @e[type=minecraft:interaction,x=1025.5,y=299.99,z=1024.3,distance=..1,limit=1] data."smallships:shields"
+reject-log (?i)panicked|failed to register
+stop

@@ -1,5 +1,4 @@
-//! Ordinary rider-directed melee from Alex's Caves 2.0.2. Tail/beam and
-//! the original mob-griefing block pass use different release mechanics.
+//! Rider and autonomous melee share the released hit, immunity and terrain paths.
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
@@ -13,11 +12,12 @@ use moddedmc_api::{
     content::World,
     effects,
     entities::{self, ENTITY_ALIVE, ENTITY_LIVING, Entity},
+    mob_ai,
     mobs::{self, Mobs, TameFamily},
     player_actions::{self, ACTION_HELD, ACTION_PRESSED, ACTION_RELEASED},
 };
 
-use super::{ID, Key};
+use super::{ID, Key, tail, terrain};
 
 const ACTION: &str = "alexscaves:tremorzilla_attack";
 // The companion sends a renewal every four client ticks while held and a
@@ -29,6 +29,8 @@ enum Attack {
     Scratch,
     Stomp(bool),
     Bite,
+    Tail(bool),
+    Roar(bool),
 }
 
 impl Attack {
@@ -37,7 +39,12 @@ impl Attack {
     }
 
     fn duration(self) -> i64 {
-        if self == Self::Bite { 25 } else { 35 }
+        match self {
+            Self::Bite => 25,
+            Self::Tail(_) => 40,
+            Self::Roar(_) => 60,
+            _ => 35,
+        }
     }
 
     fn sound(self) -> &'static str {
@@ -45,14 +52,15 @@ impl Attack {
             Self::Scratch => "alexscaves:tremorzilla_scratch_attack",
             Self::Stomp(_) => "alexscaves:tremorzilla_stomp_attack",
             Self::Bite => "alexscaves:tremorzilla_bite",
+            Self::Tail(_) => "alexscaves:tremorzilla_tail_attack",
+            Self::Roar(_) => "alexscaves:tremorzilla_roar",
         }
     }
 
     /// Local strike centre, radius, knockback, horizontal distance only.
-    fn geometry(self) -> ([f64; 3], f64, f64, bool) {
-        // Only adult owners enter the ride path; adult release scale is one.
+    fn geometry(self, scale: f64) -> ([f64; 3], f64, f64, bool) {
         match self {
-            Self::Scratch => ([0., 5., 6.], 6., 2., true),
+            Self::Scratch => ([0., 5. * scale, 6. * scale], 6., 2., true),
             Self::Stomp(left) => (
                 [
                     if left {
@@ -67,7 +75,26 @@ impl Attack {
                 0.5,
                 false,
             ),
-            Self::Bite => ([0., 7., 5.], 7.5, 2., true),
+            Self::Bite => ([0., 7. * scale, 5. * scale], 7.5, 2., true),
+            Self::Tail(_) | Self::Roar(_) => unreachable!("not an ordinary strike"),
+        }
+    }
+
+    fn wild(
+        random: f32,
+        water: bool,
+        adult: bool,
+        side: impl FnOnce() -> Option<bool>,
+    ) -> Option<Self> {
+        if random < 0.25 {
+            let _ = side()?;
+            Some(Self::Scratch)
+        } else if random < 0.5 && adult && !water {
+            Some(Self::Stomp(side()?))
+        } else if random < 0.75 && adult && !water {
+            Some(Self::Tail(side()?))
+        } else {
+            Some(Self::Bite)
         }
     }
 
@@ -89,6 +116,7 @@ impl Attack {
 struct Windup {
     what: Attack,
     began: i64,
+    initial_yaw: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -102,12 +130,18 @@ struct Combat {
     last_advanced: Option<i64>,
     held: Option<Held>,
     strike: Option<Windup>,
+    roar_ready: i64,
+    last_scare: i64,
+    tail: Option<tail::Pose>,
+    prior_body_yaw: Option<f32>,
+    swim_blend: f32,
 }
 
 static LIVE: LazyLock<Mutex<HashMap<Key, Combat>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(super) fn require() -> Result<(), InterfaceUnavailable> {
     player_actions::require()?;
+    moddedmc_api::loaded_volume::require_movement_shapes()?;
     effects::require()?.require_entity_sound()
 }
 
@@ -124,7 +158,7 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         )
 }
 
-fn controlling(mob: Entity<'_>, player: Entity<'_>) -> Option<EntityView> {
+pub(super) fn controlling(mob: Entity<'_>, player: Entity<'_>) -> Option<EntityView> {
     let api = mobs::require().ok()?;
     if api.kind(mob) != Some(ID)
         || mob.flags() & ENTITY_ALIVE == 0
@@ -137,6 +171,14 @@ fn controlling(mob: Entity<'_>, player: Entity<'_>) -> Option<EntityView> {
     }
     let owner = api.pet_owner(mob)?;
     (api.uuid(player) == Some(owner)).then(|| player.view())?
+}
+
+pub(super) fn melee_in_progress(key: Key, now: i64) -> bool {
+    LIVE.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .and_then(|combat| combat.strike)
+        .is_some_and(|strike| (0..strike.what.duration()).contains(&(now - strike.began)))
 }
 
 fn reset_after_gap(state: &mut Combat, now: i64) {
@@ -161,7 +203,83 @@ fn begin(mob: Entity<'_>, view: EntityView, now: i64) -> Option<Windup> {
         ..Default::default()
     });
     mob.set_pitch(view.pitch);
-    Some(Windup { what, began: now })
+    Some(Windup {
+        what,
+        began: now,
+        initial_yaw: view.body_yaw,
+    })
+}
+
+pub(super) fn fixes_wild_look(key: Key, now: i64) -> bool {
+    LIVE.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .and_then(|combat| combat.strike)
+        .is_some_and(|strike| {
+            (0..strike.what.duration()).contains(&(now - strike.began))
+                && matches!(strike.what, Attack::Stomp(_) | Attack::Tail(_))
+        })
+}
+
+/// Carry on the animation after the selector moves or loses its target.
+/// Do not start another while the mounted lease, chew or beam owns the body.
+pub(super) fn wild_begin(world: World<'_>, mob: Entity<'_>, key: Key, now: i64, close: bool) {
+    let (Ok(mobs), Some(view)) = (mobs::require(), mob.view()) else {
+        return;
+    };
+    if super::chewing(key, mob) || super::beam::has_animation(key) {
+        return;
+    }
+    let adult = mobs.age(mob).is_some_and(|age| age >= 0);
+    let mut live = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
+    let state = live.entry(key).or_default();
+    reset_after_gap(state, now);
+    if state
+        .strike
+        .is_some_and(|s| now - s.began < s.what.duration())
+    {
+        return;
+    }
+    state.strike = None;
+    let what = if close {
+        let (Some(random), Some(depths)) = (mob.combat_random_float(), mob.fluid_depths()) else {
+            return;
+        };
+        let Some(attack) = Attack::wild(random, depths[0] > 0., adult, || {
+            mob.combat_random_int(2).map(|value| value == 0)
+        }) else {
+            return;
+        };
+        attack
+    } else {
+        if !adult
+            || now < state.roar_ready
+            || super::beam::pending(mob)
+            || effects::require()
+                .is_ok_and(|fx| fx.has_effect(mob, "alexscaves:stunned") == Some(true))
+        {
+            return;
+        }
+        // Both animation variants have distinct active fear windows and
+        // share the released 300..699 loaded-tick cooldown.
+        let (Some(alt), Some(delay)) = (mob.combat_random_int(2), mob.combat_random_int(400))
+        else {
+            return;
+        };
+        state.roar_ready = now.saturating_add(300 + i64::from(delay));
+        Attack::Roar(alt == 0)
+    };
+    state.strike = Some(Windup {
+        what,
+        began: now,
+        initial_yaw: view.body_yaw,
+    });
+    drop(live);
+    if matches!(what, Attack::Roar(_))
+        && let Ok(fx) = effects::require()
+    {
+        fx.play_entity_sound(world, mob.id(), what.sound(), SOUND_NEUTRAL, 8., 1.);
+    }
 }
 
 fn on_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
@@ -204,22 +322,45 @@ fn on_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
     });
 }
 
+enum Impact {
+    Ordinary(Attack),
+    Tail([[f64; 3]; 5]),
+    Scare { reset: bool },
+}
+
 pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
+    let (Some(mut view), Some(body), Some(depths), Ok(api)) =
+        (mob.view(), mob.body(), mob.fluid_depths(), mobs::require())
+    else {
+        return;
+    };
+    let swimming = depths.into_iter().any(|depth| depth > 2.);
+    let sitting = api.ordered_to_sit(mob);
+    let adult = api.age(mob).is_some_and(|age| age >= 0);
+    let height = body.max[1] - body.min[1];
+    let previous_yaw = view.body_yaw;
     let (sound, impact) = {
         let mut live = LIVE.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(state) = live.get_mut(&key) else {
+        if mob.flags() & ENTITY_ALIVE == 0 {
+            live.remove(&key);
             return;
-        };
+        }
+        if now.rem_euclid(32) == 0 {
+            live.retain(|&(dimension, _, _), state| {
+                dimension != key.0
+                    || state
+                        .last_advanced
+                        .or(state.strike.map(|s| s.began))
+                        .is_some_and(|last| now.saturating_sub(last) <= 40)
+            });
+        }
+        let state = live.entry(key).or_default();
         // A lifecycle callback may be repeated within one game tick.
         if state.last_advanced == Some(now) {
             return;
         }
         reset_after_gap(state, now);
         state.last_advanced = Some(now);
-        if mob.flags() & ENTITY_ALIVE == 0 {
-            live.remove(&key);
-            return;
-        }
         if let Some(strike) = state.strike
             && now - strike.began >= strike.what.duration()
         {
@@ -230,31 +371,134 @@ pub(super) fn tick(world: World<'_>, mob: Entity<'_>, key: Key, now: i64) {
         {
             state.held = None;
         }
-        if state.strike.is_none() {
-            if let Some(held) = state.held
-                && let Ok(entities) = entities::require()
-                && let Some(Some(view)) =
-                    entities.with_entity(world, held.rider, |player| controlling(mob, player))
-                && !super::chewing(key, mob)
-            {
-                state.strike = begin(mob, view, now);
-            } else {
-                live.remove(&key);
-                return;
-            }
+        if state.strike.is_none()
+            && let Some(held) = state.held
+            && let Ok(entities) = entities::require()
+            && let Some(Some(view)) =
+                entities.with_entity(world, held.rider, |player| controlling(mob, player))
+            && !super::chewing(key, mob)
+            && !super::beam::has_animation(key)
+        {
+            state.strike = begin(mob, view, now);
         }
+
+        let tail_frame = state.strike.and_then(|s| match s.what {
+            Attack::Tail(left) => Some((s.initial_yaw, left, now - s.began)),
+            _ => None,
+        });
+        if let Some((initial_yaw, left, frame)) = tail_frame {
+            view.body_yaw = tail::whip_yaw(
+                initial_yaw,
+                state.prior_body_yaw.unwrap_or(view.body_yaw),
+                left,
+                frame,
+            );
+        }
+        state.prior_body_yaw = Some(view.body_yaw);
+        state.swim_blend = (state.swim_blend + if swimming { 0.2 } else { -0.2 }).clamp(0., 1.);
+        let tail = state
+            .tail
+            .get_or_insert_with(|| tail::Pose::new(view.body_yaw));
+        if !swimming {
+            tail.settle_feet(
+                world,
+                mob,
+                view,
+                previous_yaw,
+                if adult { 1. } else { 0.15 },
+            );
+        }
+        tail.step(
+            view,
+            tail::TailStep {
+                age: mob.age().unwrap_or_default(),
+                swimming,
+                swim_blend: state.swim_blend,
+                sitting,
+                whip: tail_frame.map(|(yaw, _, frame)| (yaw, frame)),
+            },
+        );
         let Some(strike) = state.strike else { return };
         let frame = now - strike.began;
+        let impact = match strike.what {
+            Attack::Tail(_) if (10..25).contains(&frame) => Some(Impact::Tail(tail.centres(
+                view,
+                height,
+                swimming,
+                tail.leg_offset(state.swim_blend),
+            ))),
+            Attack::Roar(second) if ((if second { 16 } else { 11 })..50).contains(&frame) => {
+                let reset = now.saturating_sub(state.last_scare) > 5;
+                if reset {
+                    state.last_scare = now;
+                }
+                Some(Impact::Scare { reset })
+            }
+            Attack::Tail(_) | Attack::Roar(_) => None,
+            attack if frame == attack.impact() => Some(Impact::Ordinary(attack)),
+            _ => None,
+        };
         (
-            (frame == 2).then_some(strike.what.sound()),
-            (frame == strike.what.impact()).then_some(strike.what),
+            (frame == 2 && !matches!(strike.what, Attack::Roar(_))).then_some(strike.what.sound()),
+            impact,
         )
     };
-    if let (Some(sound), Ok(effects)) = (sound, effects::require()) {
-        effects.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, 4., 1.);
+    if view.body_yaw != previous_yaw {
+        mob.change(&EntityChange {
+            mask: SET_BODY_YAW,
+            body_yaw: view.body_yaw,
+            ..Default::default()
+        });
     }
-    if let Some(attack) = impact {
-        hit(world, mob, attack);
+    if let (Some(sound), Ok(effects)) = (sound, effects::require()) {
+        let pitch = (if adult { 1. } else { 1.5 })
+            + (mob.combat_random_float().unwrap_or(0.5) - mob.combat_random_float().unwrap_or(0.5))
+                * 0.2;
+        effects.play_entity_sound(world, mob.id(), sound, SOUND_NEUTRAL, 4., pitch);
+    }
+    match impact {
+        Some(Impact::Ordinary(attack)) => {
+            let (local, radius, strength, horizontal) =
+                attack.geometry(if adult { 1. } else { f64::from(0.15_f32) });
+            let location = centre(view, local);
+            hit(
+                world,
+                mob,
+                location,
+                radius,
+                strength,
+                horizontal,
+                !matches!(attack, Attack::Stomp(_)),
+            );
+            match attack {
+                Attack::Scratch => terrain::melee(world, mob, location, 3.),
+                Attack::Bite => terrain::melee(world, mob, location, 4.),
+                _ => {}
+            }
+        }
+        Some(Impact::Tail(centres)) => {
+            for (i, center) in centres.into_iter().enumerate() {
+                hit(
+                    world,
+                    mob,
+                    center,
+                    if i < 3 { 4. } else { 3. },
+                    2.,
+                    true,
+                    true,
+                );
+            }
+            for (i, center) in centres.into_iter().enumerate() {
+                terrain::melee(world, mob, center, if i < 3 { 2. } else { 1. });
+            }
+        }
+        Some(Impact::Scare { reset }) => {
+            if let Ok(ai) = mob_ai::require() {
+                use crate::tremorsaurus_hunt::{Roar, scare};
+                scare(world, mob, ai, reset, Roar::LargeKaiju);
+            }
+        }
+        None => {}
     }
 }
 
@@ -270,7 +514,7 @@ fn centre(view: EntityView, local: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-const fn is_kaiju(id: &str) -> bool {
+pub(super) const fn is_kaiju(id: &str) -> bool {
     // These release classes implement KaijuMob directly or via SauropodBase.
     matches!(
         id.as_bytes(),
@@ -283,13 +527,19 @@ const fn is_kaiju(id: &str) -> bool {
     )
 }
 
-fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack) {
+fn hit(
+    world: World<'_>,
+    mob: Entity<'_>,
+    location: [f64; 3],
+    radius: f64,
+    strength: f64,
+    horizontal: bool,
+    hits_kaiju: bool,
+) {
     let (Some(view), Ok(api), Ok(entities)) = (mob.view(), mobs::require(), entities::require())
     else {
         return;
     };
-    let (local, radius, strength, horizontal) = attack.geometry();
-    let location = centre(view, local);
     let owner = api.pet_owner(mob);
     for id in entities.entities_in(
         world,
@@ -304,7 +554,7 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack) {
             if target.kind & ENTITY_LIVING == 0
                 || other.flags() & ENTITY_ALIVE == 0
                 || kind == ID
-                || kaiju && matches!(attack, Attack::Stomp(_))
+                || kaiju && !hits_kaiju
                 || protected(world, entities, api, mob, other, kind, owner)
                 || api.game_mode(other) == Some(3)
                 || !in_reach(location, target.position, radius, horizontal)
@@ -334,7 +584,7 @@ fn hit(world: World<'_>, mob: Entity<'_>, attack: Attack) {
     }
 }
 
-fn protected(
+pub(super) fn protected(
     world: World<'_>,
     entities: entities::Entities,
     api: Mobs,
@@ -383,7 +633,7 @@ fn in_reach(centre: [f64; 3], target: [f64; 3], radius: f64, horizontal: bool) -
     dx * dx + dz * dz + if horizontal { 0. } else { dy * dy } <= radius * radius
 }
 
-fn knockback(view: EntityView, target: [f64; 3], strength: f64) -> Option<[f64; 3]> {
+pub(super) fn knockback(view: EntityView, target: [f64; 3], strength: f64) -> Option<[f64; 3]> {
     if strength <= 0. {
         return None;
     }
@@ -431,9 +681,31 @@ mod tests {
             (18, 35)
         );
         assert_eq!((Attack::Bite.impact(), Attack::Bite.duration()), (10, 25));
-        assert!(Attack::Stomp(true).geometry().0[0] > 0.);
-        assert!(Attack::Stomp(false).geometry().0[0] < 0.);
-        assert!((Attack::Stomp(true).geometry().1 - 7.3).abs() < 0.00001);
+        assert!(Attack::Stomp(true).geometry(1.).0[0] > 0.);
+        assert!(Attack::Stomp(false).geometry(1.).0[0] < 0.);
+        assert!((Attack::Stomp(true).geometry(1.).1 - 7.3).abs() < 0.00001);
+    }
+
+    #[test]
+    fn wild_quarters_do_not_draw_a_side_for_juvenile_or_wet_fallbacks() {
+        assert_eq!(
+            Attack::wild(0.249, true, false, || Some(true)),
+            Some(Attack::Scratch)
+        );
+        assert_eq!(
+            Attack::wild(0.25, false, true, || Some(false)),
+            Some(Attack::Stomp(false))
+        );
+        assert_eq!(
+            Attack::wild(0.5, false, true, || Some(true)),
+            Some(Attack::Tail(true))
+        );
+        for (draw, water, adult) in [(0.3, true, true), (0.6, false, false), (0.75, false, true)] {
+            assert_eq!(
+                Attack::wild(draw, water, adult, || unreachable!()),
+                Some(Attack::Bite)
+            );
+        }
     }
 
     #[test]
@@ -445,7 +717,7 @@ mod tests {
             motion: [0.2, 0., 0.],
             ..Default::default()
         };
-        let scratch = centre(view, Attack::Scratch.geometry().0);
+        let scratch = centre(view, Attack::Scratch.geometry(1.).0);
         assert!((scratch[0] - 4.).abs() < 0.0001 && (scratch[2] - 20.).abs() < 0.0001);
         assert!(!in_reach(scratch, [4., 3., 20.], 6., false));
         assert!(in_reach(scratch, [4., 3., 20.], 6., true));

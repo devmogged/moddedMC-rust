@@ -154,7 +154,17 @@ const SPECIES: &[Species] = &[
     },
 ];
 
+static VANILLA_ADVANCEMENTS: std::sync::OnceLock<mobs::VanillaMobAdvancements> =
+    std::sync::OnceLock::new();
+
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
+    if (module_enabled("foxhounds.json")
+        || module_enabled("wraiths.json")
+        || module_enabled("forgotten.json"))
+        && let Ok(rules) = mobs::require_vanilla_advancements()
+    {
+        let _ = VANILLA_ADVANCEMENTS.set(rules);
+    }
     if module_enabled("stonelings.json")
         || module_enabled("toretoises.json")
         || module_enabled("crabs.json")
@@ -251,6 +261,11 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         )?;
         eggs.bind(reg, &egg, &id)?;
         mobs.on_death(reg, &id, select_loot)?;
+        if matches!(id.as_str(), FOXHOUND | WRAITH | forgotten::ID)
+            && let Some(rules) = VANILLA_ADVANCEMENTS.get()
+        {
+            rules.set_membership(reg, &id, true, id == FOXHOUND)?;
+        }
         if id == SHIBA {
             dogs::register(reg, SHIBA, &crate::world_generation::read(species.config))?;
             continue;

@@ -35,6 +35,18 @@ pub(crate) const FLUID_TANK_MAX_HEIGHT: StartupScalar<i32> = StartupScalar {
     default: 32,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const HARVEST_PARTIALLY_GROWN: StartupScalar<bool> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "harvestPartiallyGrown",
+    default: false,
+    bounds: None,
+};
+pub(crate) const HARVESTER_REPLANTS: StartupScalar<bool> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "harvesterReplants",
+    default: true,
+    bounds: None,
+};
 pub(crate) const HOSE_PULLEY_BLOCK_THRESHOLD: StartupScalar<i32> = StartupScalar {
     section: &["fluids"],
     key: "hosePulleyBlockThreshold",
@@ -45,6 +57,48 @@ pub(crate) const HOSE_PULLEY_RANGE: StartupScalar<i32> = StartupScalar {
     section: &["fluids"],
     key: "hosePulleyRange",
     default: 128,
+    bounds: Some((1, 2147483647)),
+};
+pub(crate) const MAX_BLOCKS_MOVED: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxBlocksMoved",
+    default: 2048,
+    bounds: Some((1, 2147483647)),
+};
+pub(crate) const MAX_CART_COUPLING_LENGTH: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxCartCouplingLength",
+    default: 32,
+    bounds: Some((1, 2147483647)),
+};
+pub(crate) const MAX_CHASSIS_RANGE: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxChassisRange",
+    default: 16,
+    bounds: Some((1, 2147483647)),
+};
+pub(crate) const MAX_EXTENDO_GRIP_ACTIONS: StartupScalar<i32> = StartupScalar {
+    section: &["equipment"],
+    key: "maxExtendoGripActions",
+    default: 1000,
+    bounds: Some((0, 2147483647)),
+};
+pub(crate) const MAX_PISTON_POLES: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxPistonPoles",
+    default: 64,
+    bounds: Some((1, 2147483647)),
+};
+pub(crate) const MAX_POTATO_CANNON_SHOTS: StartupScalar<i32> = StartupScalar {
+    section: &["equipment"],
+    key: "maxPotatoCannonShots",
+    default: 200,
+    bounds: Some((0, 2147483647)),
+};
+pub(crate) const MAX_ROPE_LENGTH: StartupScalar<i32> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "maxRopeLength",
+    default: 384,
     bounds: Some((1, 2147483647)),
 };
 pub(crate) const MAX_SYMMETRY_WAND_RANGE: StartupScalar<i32> = StartupScalar {
@@ -65,6 +119,24 @@ pub(crate) const MECHANICAL_PUMP_RANGE: StartupScalar<i32> = StartupScalar {
     default: 16,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const MINECART_CONTRAPTION_IN_CONTAINERS: StartupScalar<bool> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "minecartContraptionInContainers",
+    default: false,
+    bounds: None,
+};
+pub(crate) const MOVE_ITEMS_TO_STORAGE: StartupScalar<bool> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "moveItemsToStorage",
+    default: true,
+    bounds: None,
+};
+pub(crate) const SURVIVAL_CONTRAPTION_PICKUP: StartupScalar<bool> = StartupScalar {
+    section: &["kinetics", "contraptions"],
+    key: "survivalContraptionPickup",
+    default: true,
+    bounds: None,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StartupSettings {
@@ -72,11 +144,15 @@ pub(crate) struct StartupSettings {
     pub(crate) fluid_tank_max_height: i32,
     pub(crate) mechanical_pump_range: u32,
     pub(crate) mechanical_arm_range: i32,
+    pub(crate) harvest_partially_grown: bool,
+    pub(crate) harvester_replants: bool,
     pub(crate) symmetry_wand_range: u32,
     pub(crate) hose_pulley_range: u32,
     pub(crate) hose_pulley_block_threshold: i32,
     pub(crate) backtank_air: i32,
     pub(crate) enchanted_backtank_capacity: i32,
+    pub(crate) max_extendo_grip_actions: i32,
+    pub(crate) max_potato_cannon_shots: i32,
 }
 
 #[rustfmt::skip]
@@ -86,11 +162,15 @@ impl StartupSettings {
         fluid_tank_max_height: FLUID_TANK_MAX_HEIGHT.default,
         mechanical_pump_range: MECHANICAL_PUMP_RANGE.default as u32,
         mechanical_arm_range: MECHANICAL_ARM_RANGE.default,
+        harvest_partially_grown: HARVEST_PARTIALLY_GROWN.default,
+        harvester_replants: HARVESTER_REPLANTS.default,
         symmetry_wand_range: MAX_SYMMETRY_WAND_RANGE.default as u32,
         hose_pulley_range: HOSE_PULLEY_RANGE.default as u32,
         hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.default,
         backtank_air: AIR_IN_BACKTANK.default,
         enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.default,
+        max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.default,
+        max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.default,
     };
 
     pub(crate) fn read(root: &toml::Table) -> Self {
@@ -99,11 +179,15 @@ impl StartupSettings {
             fluid_tank_max_height: FLUID_TANK_MAX_HEIGHT.or_default(root),
             mechanical_pump_range: MECHANICAL_PUMP_RANGE.or_default(root) as u32,
             mechanical_arm_range: MECHANICAL_ARM_RANGE.or_default(root),
+            harvest_partially_grown: HARVEST_PARTIALLY_GROWN.or_default(root),
+            harvester_replants: HARVESTER_REPLANTS.or_default(root),
             symmetry_wand_range: MAX_SYMMETRY_WAND_RANGE.or_default(root) as u32,
             hose_pulley_range: HOSE_PULLEY_RANGE.or_default(root) as u32,
             hose_pulley_block_threshold: HOSE_PULLEY_BLOCK_THRESHOLD.or_default(root),
             backtank_air: AIR_IN_BACKTANK.or_default(root),
             enchanted_backtank_capacity: ENCHANTED_BACKTANK_CAPACITY.or_default(root),
+            max_extendo_grip_actions: MAX_EXTENDO_GRIP_ACTIONS.or_default(root),
+            max_potato_cannon_shots: MAX_POTATO_CANNON_SHOTS.or_default(root),
         }
     }
 }

@@ -8,6 +8,7 @@ use std::{
 use moddedmc_api::{
     Player, Pos,
     abi::SOUND_BLOCKS,
+    containers,
     content::{EntitySnapshot, World},
     effects,
     entities::Entity,
@@ -25,6 +26,15 @@ struct Target<'w, 'a> {
     site: Pos,
     view: &'a EntitySnapshot,
     net: &'a Network,
+    serial: bool,
+}
+
+impl Target<'_, '_> {
+    fn needs_serial(&self) -> bool {
+        self.net.local.missing_link
+            || (containers::require_snapshot_item_plans().is_ok()
+                && self.net.remote.values().any(|segment| segment.missing_link))
+    }
 }
 
 pub(crate) struct Deferred {
@@ -46,14 +56,19 @@ enum Transfer {
 }
 
 impl Deferred {
+    fn root_incarnation(world: World<'_>, root: &crate::receiver::Address) -> Option<u64> {
+        let here = world.dimension_id()?;
+        let dimension = (here != root.dimension).then_some(root.dimension.as_str());
+        crate::topology::with_storage(world, dimension, |root_world| {
+            Some(root_world.entity_snapshot(root.pos)?.incarnation)
+        })?
+    }
+
     fn for_target(target: &Target<'_, '_>, imprint: Stack, intent: Transfer) -> Option<Self> {
-        // Existing cross-dimension native paths stay unchanged. Only a
-        // same-world partial topology can be completed by this serial tick.
+        // The gesture runs where the player actually touches the Drawer.
+        // Witness the Root in the graph's dimension, never at a local lookalike.
         let root = target.net.root.clone();
-        if target.world.dimension_id() != Some(root.dimension.as_str()) {
-            return None;
-        }
-        let root_incarnation = target.world.entity_snapshot(root.pos)?.incarnation;
+        let root_incarnation = Self::root_incarnation(target.world, &root)?;
         Some(Self {
             root,
             root_incarnation,
@@ -73,13 +88,13 @@ impl Deferred {
         let player = actor.as_player()?;
         let (policy, view) = filter::load_snapshot(world, site, ID)?;
         let imprint = policy.patterns.first()?;
-        if !imprint.same_item(&self.imprint)
-            || world.entity_snapshot(self.root.pos)?.incarnation != self.root_incarnation
-        {
+        if !imprint.same_item(&self.imprint) {
             return None;
         }
-        let net = graph(api, world, site).ok()?;
-        if net.root != self.root {
+        let net = crate::receiver::graph(api, world, site, true).ok()?;
+        if net.root != self.root
+            || Self::root_incarnation(world, &net.root)? != self.root_incarnation
+        {
             return None;
         }
         let drawer = Target {
@@ -87,6 +102,7 @@ impl Deferred {
             site,
             view: &view,
             net: &net,
+            serial: true,
         };
         match &self.intent {
             Transfer::Store {
@@ -293,8 +309,9 @@ pub(crate) fn use_held(
         site: ctx.position,
         view: &view,
         net: &net,
+        serial: false,
     };
-    if net.local.missing_link
+    if drawer.needs_serial()
         && let Some(request) = Deferred::for_target(
             &drawer,
             imprint.clone(),
@@ -324,15 +341,12 @@ fn store(
         site,
         view,
         net,
+        serial,
     } = drawer;
     let store = live(api, world);
     let deposit = |slot, item: &Stack| {
-        inventory::deposit(
-            &store,
-            net,
-            item,
-            item.count,
-            |destination, credit, moved, before| {
+        let commit =
+            |destination: World<'_>, credit: inventory::Credit<'_>, moved: &[u8], before| {
                 if !world.entity_snapshot(site).is_some_and(|current| {
                     current.state == view.state && current.incarnation == view.incarnation
                 }) {
@@ -348,8 +362,12 @@ fn store(
                     moved,
                     (slot, &source),
                 )
-            },
-        )
+            };
+        if serial {
+            inventory::terminal_deposit(&store, net, item, item.count, commit)
+        } else {
+            inventory::deposit(&store, net, item, item.count, commit)
+        }
     };
     let accepted = if bulk {
         // The released gesture scans only the physical main inventory slots.
@@ -451,8 +469,9 @@ pub(crate) fn attack(ctx: &BlockAttackStart<'_>) -> bool {
         site: ctx.position,
         view: &view,
         net: &net,
+        serial: false,
     };
-    if net.local.missing_link
+    if drawer.needs_serial()
         && let Some(request) = Deferred::for_target(
             &drawer,
             imprint.clone(),
@@ -478,8 +497,14 @@ fn take(
         site,
         view,
         net,
+        serial,
     } = drawer;
-    let Some(entries) = inventory::linked_list(&live(api, world), net) else {
+    let read = if serial {
+        inventory::terminal_list
+    } else {
+        inventory::linked_list
+    };
+    let Some(entries) = read(&live(api, world), net) else {
         return;
     };
     let mut remaining = requested;
@@ -507,7 +532,11 @@ fn take(
         {
             break;
         }
-        let delivered = inventory::deliver_entry(api, world, player, entry, remaining);
+        let delivered = if serial {
+            inventory::deliver_terminal_entry(api, world, player, entry, remaining)
+        } else {
+            inventory::deliver_entry(api, world, player, entry, remaining)
+        };
         if delivered != 0 {
             sample.get_or_insert(&entry.item);
             remaining = remaining.saturating_sub(delivered);

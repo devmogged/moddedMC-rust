@@ -1019,6 +1019,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
         Target::Block { .. }
         | Target::Cell { .. }
         | Target::FluidCell { .. }
+        | Target::MountedCell { .. }
         | Target::BucketCell { .. } => transfer_available(values, target),
     }
 }
@@ -1066,6 +1067,10 @@ impl<S: Storage> Storage for TransferStorage<'_, S> {
             return Err(ReplayError::Stale);
         }
         self.external.apply(edit)
+    }
+
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        self.external.finish()
     }
 }
 
@@ -1243,7 +1248,7 @@ pub fn commit_transfer(
     transfer: &Transfer,
     external: &mut impl Storage,
 ) -> TransferOutcome {
-    commit_transfer_inner(path, transfer, external, false)
+    commit_transfer_inner(path, transfer, external, false, None)
 }
 
 /// A caller-owned stack must already have a durable archive preimage before
@@ -1253,7 +1258,22 @@ pub fn commit_persisted_archive_transfer(
     transfer: &Transfer,
     external: &mut impl Storage,
 ) -> TransferOutcome {
-    commit_transfer_inner(path, transfer, external, true)
+    commit_transfer_inner(path, transfer, external, true, None)
+}
+
+pub struct ArchiveWitness<'a> {
+    pub key: String,
+    pub expected: &'a [u8],
+}
+
+/// Compare an unchanged owned archive within the native debit's existing save fence.
+pub fn commit_archive_witness_transfer(
+    path: &Path,
+    transfer: &Transfer,
+    external: &mut impl Storage,
+    witness: &ArchiveWitness<'_>,
+) -> TransferOutcome {
+    commit_transfer_inner(path, transfer, external, false, Some(witness))
 }
 
 fn commit_transfer_inner(
@@ -1261,22 +1281,37 @@ fn commit_transfer_inner(
     transfer: &Transfer,
     external: &mut impl Storage,
     require_persisted_archive: bool,
+    witness: Option<&ArchiveWitness<'_>>,
 ) -> TransferOutcome {
     let _flush = FLUSH.lock().unwrap_or_else(PoisonError::into_inner);
     let mut all = saves();
     let Loaded::Ready(save) = get_or_load(&mut all, path) else {
         return TransferOutcome::Rejected(ReplayError::Unavailable);
     };
-    if require_persisted_archive && save.dirty {
+    if let Some(witness) = witness {
+        let target = Target::Archive(witness.key.clone());
+        if save.values.get(&witness.key).map(Vec::as_slice) != Some(witness.expected)
+            || !target_available(&save.values, &target)
+            || transfer
+                .edits
+                .iter()
+                .any(|edit| edit.target.overlaps(&target))
+        {
+            return TransferOutcome::Rejected(ReplayError::Stale);
+        }
+    }
+    if (require_persisted_archive || witness.is_some()) && save.dirty {
         let Some(durable) = read_bounded(path)
             .ok()
             .and_then(|bytes| decode(&bytes).ok())
         else {
             return TransferOutcome::Rejected(ReplayError::Unavailable);
         };
-        if transfer.edits.iter().any(|edit| {
-            matches!(&edit.target, Target::Archive(key) if durable.get(key) != edit.before.as_ref())
-        }) {
+        if witness.is_some_and(|witness| durable.get(&witness.key).map(Vec::as_slice) != Some(witness.expected))
+            || (require_persisted_archive && transfer.edits.iter().any(|edit| {
+                matches!(&edit.target, Target::Archive(key) if durable.get(key) != edit.before.as_ref())
+            }))
+        {
             return TransferOutcome::Rejected(ReplayError::Stale);
         }
     }

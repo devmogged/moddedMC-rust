@@ -1,4 +1,6 @@
 //! Released Luxtructosaurus encounter phases and attacks (2.0.2).
+mod terrain;
+
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -138,12 +140,15 @@ fn active(key: Key, now: i64) -> Option<Beat> {
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::GameTime)?;
+    terrain::require(content)?;
     crate::amber_monolith::require(content)?;
     tags::require()?;
     let es = entities::require()?;
     for feature in [
         EntitiesExtension::Movement,
         EntitiesExtension::CollisionBox,
+        EntitiesExtension::Carriers,
+        EntitiesExtension::CombatEffects,
         EntitiesExtension::CombatRandom,
         EntitiesExtension::IncomingDamage,
         EntitiesExtension::DamageAccepted,
@@ -158,6 +163,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ] {
         ai.require_extension(feature)?;
     }
+    ai.require_native_panic_state()?;
     mob_ai::require_goals()?;
     mob_ai::require_goal_control()?;
     mob_ai::require_timed_goals()?;
@@ -539,6 +545,17 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     match beat.action {
         Action::Roar if elapsed == 2 => play(world, mob, ROAR, 5., voice_pitch(mob)),
+        Action::Roar if (11..50).contains(&elapsed) => {
+            if let Ok(ai) = mob_ai::require() {
+                crate::tremorsaurus_hunt::scare(
+                    world,
+                    mob,
+                    ai,
+                    (elapsed - 11) % 6 == 0,
+                    crate::tremorsaurus_hunt::Roar::LargeKaiju,
+                );
+            }
+        }
         Action::Breath if elapsed == 10 => play(world, mob, BREATH, 5., voice_pitch(mob)),
         Action::Breath if (11..70).contains(&elapsed) => breath(world, mob, beat.neck),
         Action::Tail { .. } if (21..30).contains(&elapsed) => {
@@ -647,6 +664,7 @@ fn breath(world: World<'_>, mob: Entity<'_>, neck: Joint) {
     let yaw = view.body_yaw + neck.yaw;
     for (distance, radius) in [(0., 2.), (2., 3.), (5., 4.), (9., 5.)] {
         let at = offset(head, [0., distance], 0., yaw);
+        terrain::breath(world, mob, at, distance as f32);
         damage_at(
             world,
             mob,

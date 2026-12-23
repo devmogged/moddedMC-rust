@@ -588,11 +588,7 @@ fn classify_external_fluid<'w>(
     }
     let quota = transfer_quota(disk, &state.policy);
     let prepared = |resource: &Resource, available: u64| {
-        if !resource.valid()
-            || !resource.components.is_empty()
-            || !state.allows_fluid(resource)
-            || !policy.allows_fluid(resource)
-        {
+        if !resource.valid() || !state.allows_fluid(resource) || !policy.allows_fluid(resource) {
             return None;
         }
         let (cartridge, (before, bytes), _) = prepare_pair(

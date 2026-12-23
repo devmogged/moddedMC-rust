@@ -1,0 +1,123 @@
+# A linked Fluid Grid deposits whole buckets into the loaded Controller world, not the viewing world.
+seed 46
+area -8 95 -8 8 109 8
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -5 -5 6 6
+cmd execute in minecraft:the_nether run forceload add -5 -5 6 6
+tick 40
+cmd fill -4 99 -4 5 99 5 minecraft:stone
+cmd fill -4 100 -4 5 105 5 minecraft:air
+cmd execute in minecraft:the_nether run fill -4 99 -4 5 99 5 minecraft:stone
+cmd execute in minecraft:the_nether run fill -4 100 -4 5 105 5 minecraft:air
+cmd setblock 0 100 0 refinedstorage:controller
+cmd data merge block 0 100 0 {stored:90000L}
+cmd setblock -1 100 0 refinedstorage:1k_storage_block
+cmd data merge block -1 100 0 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}]}}
+cmd setblock 0 100 -1 refinedstorage:64b_fluid_storage_block
+cmd data merge block 0 100 -1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:63500L}]}}
+cmd setblock 0 100 1 refinedstorage:64b_fluid_storage_block
+cmd data merge block 0 100 1 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:63500L}]}}
+cmd setblock 1 100 0 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 0 100 0 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 2 100 0 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock -1 100 0 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]}
+cmd setworldspawn 1 100 -3
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd execute in minecraft:the_nether run tp TestClient 1.5 100 -2.5 0 21
+client wait_position {"pos":[1.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[0.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1.5 100 -2.5 0 21
+client wait_position {"pos":[1.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+cmd clear TestClient refinedstorage:network_card 0
+expect No items were found
+cmd execute in minecraft:the_nether run setblock 0 100 -1 minecraft:water_cauldron[level=3]
+tick 20
+cmd execute in minecraft:the_nether if block 2 100 0 refinedstorage:grid[active=true]
+expect ^Test passed
+cmd execute in minecraft:the_nether run tp TestClient 2.5 100 -2.5 0 21
+client wait_position {"pos":[2.5,100,-2.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[2.5,100.5,0.15]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,100,0]}
+client-step 10 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":8}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/0/count","equals":5}
+cmd item replace entity TestClient hotbar.1 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.2 with minecraft:water_bucket
+cmd item replace entity TestClient hotbar.3 with minecraft:bucket[minecraft:custom_data={UnpaidMarkedBucket:53}]
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:lava: 127000 mB"}
+# Selected lava is not the fluid carried; Control explicitly pours a real water bucket.
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client key_press {"mapping":"key.sprint","phase":"hold","ticks":1}
+client-step 12 screen_click {"dx":-72,"dy":-84,"button":0,"control":true}
+client key_press {"mapping":"key.sprint","phase":"release","ticks":1}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+cmd execute if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] in minecraft:the_nether if block 0 100 -1 minecraft:water_cauldron[level=3]
+expect ^Test passed$
+client-step 10 slot_click {"slot":82,"button":0,"mode":"pickup"}
+# The connected banks are both full. The physical-slot gesture cannot spend its payer.
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}]
+expect ^Test passed$
+# Make one bucket of room, preserving the world and component decoys.
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client-step 10 slot_click {"slot":85,"button":0,"mode":"pickup"}
+cmd execute unless data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water"}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 0 minecraft:air
+tick 15
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
+tick 20
+client-step 10 use {"ticks":1}
+client-step 10 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{UnpaidMarkedBucket:53}}}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect {"timeout_ms":60000}
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data block 0 100 -1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 0 100 1 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] in minecraft:the_nether if block 0 100 -1 minecraft:water_cauldron[level=3]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

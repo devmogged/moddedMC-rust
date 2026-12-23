@@ -1,0 +1,72 @@
+# Crash after one paid batch is committed, before its physical results publish.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd difficulty peaceful
+cmd forceload add 2344 2344 2352 2352
+await-cmd 35 SHIFT_CRASH_AREA && execute if loaded 2347 100 2347 run say SHIFT_CRASH_AREA
+cmd fill 2344 99 2344 2352 99 2352 minecraft:smooth_stone
+cmd fill 2344 100 2344 2352 105 2352 minecraft:air
+botstart ShiftRecovery
+await 30 \[bot\] joined as ShiftRecovery
+cmd gamemode survival ShiftRecovery
+cmd tp ShiftRecovery 2347.5 100 2345.5 0 24
+await 10 Teleported ShiftRecovery
+cmd item replace entity ShiftRecovery hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={CraftKey:91}]
+cmd item replace entity ShiftRecovery hotbar.1 with sophisticatedbackpacks:backpack[minecraft:custom_data={CraftBag:92}]
+bot hotbar 8
+bot expect inventory-within 10 slot 36 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 36 .*ender_linker 1
+bot inventory-click 36 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok cursor .*ender_linker 1
+bot inventory-click 36 left
+bot inventory-click 2 left
+bot inventory-click 37 left
+await-cmd 12 SHIFT_CRASH_PRIMARY && execute if data entity ShiftRecovery Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:91}}}].components."minecraft:custom_data"."moddedmc:data" if data entity ShiftRecovery Inventory[{Slot:1b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{CraftBag:92}}}].components."minecraft:custom_data"."moddedmc:data" run say SHIFT_CRASH_PRIMARY
+bot quit
+stop
+
+start-crash host_after_transfer_commit
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart ShiftRecovery
+await 30 \[bot\] joined as ShiftRecovery
+cmd item replace entity ShiftRecovery hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={CraftKey:93}] 2
+bot expect inventory-within 10 slot 38 sophisticatedcore:ender_linker 2
+await 10 \[bot\] expect inventory ok slot 38 .*ender_linker 2
+bot inventory-click 38 left
+bot inventory-click 1 left
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 shift-left
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+
+start
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart ShiftRecovery
+await 30 \[bot\] joined as ShiftRecovery
+await-cmd 12 SHIFT_CRASH_BOTH && execute if data entity ShiftRecovery Inventory[{Slot:7b,count:1,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:93}}}].components."minecraft:custom_data"."moddedmc:data" if data entity ShiftRecovery Inventory[{Slot:8b,count:1,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:93}}}].components."minecraft:custom_data"."moddedmc:data" if data entity ShiftRecovery Inventory[{count:1,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{CraftBag:92}}}].components."minecraft:custom_data"."moddedmc:data" run say SHIFT_CRASH_BOTH
+await-cmd 12 ^Found 3 matching item && clear ShiftRecovery sophisticatedcore:ender_linker 0
+await-cmd 12 ^Found 1 matching item && clear ShiftRecovery sophisticatedbackpacks:backpack 0
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart ShiftRecovery
+await 30 \[bot\] joined as ShiftRecovery
+await-cmd 12 ^Found 3 matching item && clear ShiftRecovery sophisticatedcore:ender_linker 0
+await-cmd 12 ^Found 1 matching item && clear ShiftRecovery sophisticatedbackpacks:backpack 0
+await-cmd 12 SHIFT_CRASH_NO_REPLAY && execute if data entity ShiftRecovery Inventory[{Slot:7b,count:1,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:93}}}].components."minecraft:custom_data"."moddedmc:data" if data entity ShiftRecovery Inventory[{Slot:8b,count:1,id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:93}}}].components."minecraft:custom_data"."moddedmc:data" run say SHIFT_CRASH_NO_REPLAY
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|failed to register

@@ -3,8 +3,8 @@
 use crate::{
     Runtime,
     autocrafting::Resource,
-    decorated,
-    fluid_storage::{self, Resource as Fluid},
+    bridge, decorated,
+    fluid_storage::{self, BucketTargets, Resource as Fluid},
     indicator,
     network::{self, Network},
     player_storage,
@@ -17,6 +17,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
     content::{ContentEvent, EntitySnapshot, UNLOADED_STATE, World},
+    fluid_world::{self, LinkedNativeFluidCell},
     interaction::{BlockUseResult, PlayerWillDestroy, UseBlock},
     inventory_menu::{Action, Control},
     multi_entity_cas::Participant,
@@ -30,6 +31,9 @@ const KEY: &str = "refinedstorage_constructor";
 const SCHEDULE: u64 = 1870;
 const DROP: u64 = 1871;
 pub const AUTOCRAFTING_UPGRADE: &str = "refinedstorage:autocrafting_upgrade";
+const ACTOR: &str =
+    "com.refinedmods.refinedstorage.common.constructordestructor.ConstructorNetworkNode";
+const ROCKET: &str = "minecraft:firework_rocket";
 const SPEED: &str = "refinedstorage:speed_upgrade";
 const STACK: &str = "refinedstorage:stack_upgrade";
 
@@ -794,6 +798,52 @@ fn place(
     DropResult::Missing
 }
 
+/// Fabric's Fireworks strategy uses the actual one paid stack, even when
+/// the facing cell is occupied. Do not route it through ordinary block placement.
+fn launch_firework(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+    (site, face): (Pos, u8),
+    filter: &Stack,
+) -> DropResult {
+    let Ok(launch) = moddedmc_api::projectile_world::require_machine_fireworks() else {
+        return DropResult::Skipped;
+    };
+    let (Some(machine), Some(sources), Some(rocket)) = (
+        world.entity_snapshot(site),
+        storage_policy::targets(api, world, net, false),
+        filter.with_count(1),
+    ) else {
+        return DropResult::Skipped;
+    };
+    for source in sources {
+        let Some((before, replacement, paid)) = source.prepare_move(world, filter, 1, false) else {
+            continue;
+        };
+        let payment = [
+            Participant {
+                position: site,
+                expected: &machine,
+                replacement: &machine.nbt,
+            },
+            Participant {
+                position: source.site,
+                expected: &before,
+                replacement: &replacement,
+            },
+        ];
+        return if paid.accepted == 1
+            && launch.place(world, (site, machine.state, face), &payment, &rocket)
+        {
+            DropResult::Success
+        } else {
+            DropResult::Skipped
+        };
+    }
+    DropResult::Missing
+}
+
 /// Refined Storage's Fabric placement strategy requires one whole source.
 /// The host couples every planned debit to native placement and flow; no
 /// preimage is changed if either the destination or any source disagrees.
@@ -804,6 +854,34 @@ fn place_fluid(
     destination: (Pos, u32),
     fluid: &Fluid,
 ) -> DropResult {
+    let Ok(placement) = moddedmc_api::fluid_world::require_machine_source_placement()
+        .or_else(|_| moddedmc_api::fluid_world::require_source_placement())
+    else {
+        return DropResult::Skipped;
+    };
+    let Some(sources) = BucketTargets::network(api, world, net, false) else {
+        return DropResult::Skipped;
+    };
+    place_funded_fluid(
+        api,
+        world,
+        (world, &sources),
+        destination.0,
+        fluid,
+        |banks| placement.place(world, destination, &fluid.id, banks),
+    )
+}
+
+/// A complete native source and its sound belong to the destination world,
+/// while the exact full-bucket quote belongs to the paying network.
+fn place_funded_fluid(
+    api: Runtime,
+    destination_world: World<'_>,
+    (source_world, sources): (World<'_>, &BucketTargets),
+    target: Pos,
+    fluid: &Fluid,
+    compare: impl FnOnce(&[Participant<'_>]) -> bool,
+) -> DropResult {
     if !fluid.components.is_empty() {
         return DropResult::Skipped;
     }
@@ -812,20 +890,7 @@ fn place_fluid(
         "minecraft:lava" => "minecraft:item.bucket.empty_lava",
         _ => return DropResult::Skipped,
     };
-    let Ok(placement) = moddedmc_api::fluid_world::require_machine_source_placement()
-        .or_else(|_| moddedmc_api::fluid_world::require_source_placement())
-    else {
-        return DropResult::Skipped;
-    };
-    let Some(sources) = fluid_storage::BucketTargets::network(api, world, net, false) else {
-        return DropResult::Skipped;
-    };
-    let Some(edits) = sources.prepare(
-        world,
-        fluid,
-        false,
-        Some("com.refinedmods.refinedstorage.common.constructordestructor.ConstructorNetworkNode"),
-    ) else {
+    let Some(edits) = sources.prepare(source_world, fluid, false, Some(ACTOR)) else {
         return DropResult::Missing;
     };
     let participants: Vec<_> = edits
@@ -836,14 +901,20 @@ fn place_fluid(
             replacement: &cell.replacement,
         })
         .collect();
-    if !placement.place(world, destination, &fluid.id, &participants) {
+    if !compare(&participants) {
         return DropResult::Skipped;
     }
-    let at = center(destination.0);
+    let at = center(target);
+    api.effects.play_sound(
+        destination_world,
+        at,
+        cue,
+        moddedmc_api::abi::SOUND_BLOCKS,
+        1.0,
+        1.0,
+    );
     api.effects
-        .play_sound(world, at, cue, moddedmc_api::abi::SOUND_BLOCKS, 1.0, 1.0);
-    api.effects
-        .emit_game_event(world, "minecraft:fluid_place", at, None);
+        .emit_game_event(destination_world, "minecraft:fluid_place", at, None);
     DropResult::Success
 }
 
@@ -877,44 +948,47 @@ fn ensure_one(
     }
 }
 
+fn placement_target(world: World<'_>, site: Pos, face: u8) -> Option<(Pos, u32)> {
+    let target = network::neighbor(site, face)?;
+    let mut loaded = [UNLOADED_STATE];
+    (world.read(&[target], &mut loaded) && loaded[0] != UNLOADED_STATE)
+        .then_some((target, loaded[0]))
+}
+
+fn work_seed(site: Pos, now: u64) -> u64 {
+    now ^ (site.x as u64).rotate_left(17) ^ (site.z as u64).rotate_left(39) ^ site.y as u64
+}
+
 pub fn work(
     api: Runtime,
     world: World<'_>,
     site: Pos,
     face: u8,
     net: &Network,
-    mut state: Constructor,
+    state: Constructor,
     now: u64,
 ) {
     let unplanned_items = transfer::has_unplanned_external(world, net);
     if unplanned_items && state.fluid_filters.iter().all(Option::is_none) {
         return;
     }
-    let Some(target) = network::neighbor(site, face) else {
+    let Some(destination @ (target, _)) = placement_target(world, site, face) else {
         return;
     };
-    let mut loaded = [UNLOADED_STATE];
-    if !world.read(&[target], &mut loaded) || loaded[0] == UNLOADED_STATE {
-        return;
-    }
     let quota = state.quota();
     let drop_items = state.drop_items;
     let autocraft = state.upgrades.iter().any(|u| u.id == AUTOCRAFTING_UPGRADE);
-    let index = state.index;
-    let seed =
-        now ^ (site.x as u64).rotate_left(17) ^ (site.z as u64).rotate_left(39) ^ site.y as u64;
+    let seed = work_seed(site, now);
     let mut motion = DispenseMotion::new(site, target, seed ^ 0x4b60_04e2_f00d_2259);
-    let Some(snapshot) = world.entity_snapshot(site) else {
-        return;
-    };
-    let mut attempted = Vec::new();
-    state.execute(seed, |index, filter| {
+    run_schedule(world, site, state, seed, |filter| {
         let result = match filter {
-            Filter::Fluid(fluid) => place_fluid(api, world, net, (target, loaded[0]), fluid),
+            Filter::Fluid(fluid) => place_fluid(api, world, net, destination, fluid),
             Filter::Item(_) if unplanned_items => DropResult::Skipped,
             Filter::Item(filter) => {
                 if drop_items {
                     dispense(api, world, net, &mut motion, filter, quota)
+                } else if filter.id == ROCKET {
+                    launch_firework(api, world, net, (site, face), filter)
                 } else {
                     place(api, world, net, target, face, filter)
                 }
@@ -925,6 +999,96 @@ pub fn work(
             DropResult::Missing if autocraft => ensure_one(api, world, site, net, filter),
             DropResult::Missing => ResultIndicator::Missing,
         };
+        (result, indicator)
+    });
+}
+
+/// The physical target and its actual work tick stay at the Receiver. Only
+/// the loaded sender's owned digital banks fund this native fluid placement.
+pub fn work_linked(
+    api: Runtime,
+    local: World<'_>,
+    site: Pos,
+    face: u8,
+    state: Constructor,
+    now: u64,
+) {
+    if state.fluid_filters.iter().all(Option::is_none) {
+        return;
+    }
+    let Ok(placement) = fluid_world::require_linked_machine_source_placement() else {
+        return;
+    };
+    let Some((target, expected_state)) = placement_target(local, site, face) else {
+        return;
+    };
+    bridge::with_receiver_device(
+        api,
+        local,
+        site,
+        network::Role::Constructor,
+        None,
+        |remote, net, link| {
+            let targets = storage_policy::targets(api, remote, net, false)?;
+            if targets.iter().any(storage_policy::Target::is_interface)
+                || transfer::external_connections(remote, net)
+                    .iter()
+                    .any(|(_, policy)| policy.can_extract)
+            {
+                // Do not skip a higher-priority source we cannot quote in this tick.
+                return None;
+            }
+            let sources = BucketTargets::digital(targets);
+            let local_route = bridge::route_witnesses(local, [site, link.receiver_guard()])?;
+            let local_guards = bridge::route_participants(&local_route);
+            let remote_route = bridge::route_witnesses(remote, link.source_guards())?;
+            run_schedule(local, site, state, work_seed(site, now), |filter| {
+                let Filter::Fluid(fluid) = filter else {
+                    return (DropResult::Skipped, ResultIndicator::None);
+                };
+                let result =
+                    place_funded_fluid(api, local, (remote, &sources), target, fluid, |banks| {
+                        placement.compare(
+                            local,
+                            LinkedNativeFluidCell {
+                                position: target,
+                                face: face ^ 1,
+                                expected_state,
+                                fluid: &fluid.id,
+                                amount: fluid_storage::BUCKET as u32,
+                                insert: true,
+                            },
+                            &local_guards,
+                            remote,
+                            &bridge::with_route(banks, &remote_route),
+                        )
+                    });
+                let indicator = if result == DropResult::Missing {
+                    ResultIndicator::Missing
+                } else {
+                    ResultIndicator::None
+                };
+                (result, indicator)
+            });
+            Some(())
+        },
+    );
+}
+
+fn run_schedule(
+    world: World<'_>,
+    site: Pos,
+    mut state: Constructor,
+    seed: u64,
+    mut run: impl FnMut(Filter<'_>) -> (DropResult, ResultIndicator),
+) {
+    let index = state.index;
+    let Some(snapshot) = world.entity_snapshot(site) else {
+        return;
+    };
+    let mut attempted = Vec::new();
+    state.execute(seed, |index, filter| {
+        let (result, indicator) = run(filter);
         attempted.push((index, indicator));
         result == DropResult::Success
     });

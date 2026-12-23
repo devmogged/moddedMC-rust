@@ -1,0 +1,79 @@
+# Opt in through the native startup config, not a changed gameplay definition.
+seed 12345
+area 2 147 2 10 158 10
+gamerules deterministic
+config-file ../fixtures/alexscaves-enchantment-acquisition/enabled.toml alexscaves-general.toml
+world-file ../fixtures/alexscaves-enchantment-acquisition/pack.mcmeta datapacks/acquisition/pack.mcmeta
+world-file ../fixtures/alexscaves-enchantment-acquisition/in_enchanting_table.json datapacks/acquisition/data/minecraft/tags/enchantment/in_enchanting_table.json
+world-file ../fixtures/alexscaves-enchantment-acquisition/direct_book_loot.json datapacks/acquisition/data/admission/loot_table/direct_book.json
+world-file ../fixtures/alexscaves-enchantment-acquisition/random_book_loot.json datapacks/acquisition/data/admission/loot_table/random_book.json
+world-file ../fixtures/alexscaves-enchantment-acquisition/remove_vanilla_tradeable.json datapacks/acquisition/data/minecraft/tags/enchantment/on_random_loot.json
+world-file ../fixtures/alexscaves-enchantment-acquisition/remove_vanilla_tradeable.json datapacks/acquisition/data/minecraft/tags/enchantment/tradeable.json
+world-file ../fixtures/alexscaves-enchantment-acquisition/in_enchanting_table.json datapacks/acquisition/data/alexscaves/tags/enchantment/weapon_enchantments.json
+world-file ../fixtures/alexscaves-enchantment-acquisition/librarian_level_1.json datapacks/acquisition/data/minecraft/trade_set/librarian/level_1.json
+world-file ../fixtures/alexscaves-enchantment-acquisition/rolled_book.json datapacks/acquisition/data/admission/villager_trade/rolled_book.json
+world-file ../fixtures/alexscaves-enchantment-acquisition/neutral_bread.json datapacks/acquisition/data/admission/villager_trade/neutral_bread.json
+properties save-player-data=true
+properties gamemode=survival
+start
+cmd difficulty peaceful
+cmd fill 2 149 2 10 158 10 minecraft:air
+cmd fill 2 149 2 10 149 10 minecraft:smooth_stone
+cmd fill 3 150 3 7 150 3 minecraft:bookshelf
+cmd fill 3 150 7 7 150 7 minecraft:bookshelf
+cmd fill 3 150 4 3 150 6 minecraft:bookshelf
+cmd fill 7 150 4 7 150 6 minecraft:bookshelf
+cmd setblock 5 150 7 minecraft:air
+cmd setblock 5 150 5 minecraft:enchanting_table
+client join
+client wait_resource_pack
+client wait_chunks
+cmd experience set TestClient 40 levels
+cmd item replace entity TestClient hotbar.0 with minecraft:book[minecraft:custom_data={Marker:21065}]
+cmd item replace entity TestClient hotbar.1 with minecraft:lapis_lazuli 3
+client camera {"pos":[5.5,150,8.5],"yaw":180,"pitch":24}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client-step 8 use {"ticks":3}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.EnchantmentScreen"}
+client-step 5 slot_click {"slot":29,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":30,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen
+client assert_result {"pointer":"/enchantment_offers/2/id","equals":"alexscaves:taxing_bellow"}
+client-step 10 screen_click {"dx":15,"dy":-22}
+client assert_result {"pointer":"/handled","equals":true}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":29,"button":0}
+client close_screen
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:stored_enchantments"."alexscaves:taxing_bellow"
+expect entity data: 1$
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".Marker
+expect entity data: 21065$
+cmd experience query TestClient levels
+expect TestClient has 37 experience levels
+cmd clear TestClient minecraft:lapis_lazuli 0
+expect ^No items were found
+cmd loot give TestClient loot admission:direct_book
+cmd data get entity TestClient Inventory[{Slot:1b,id:"minecraft:enchanted_book"}].components."minecraft:stored_enchantments"."alexscaves:taxing_bellow"
+expect entity data: 1$
+cmd clear TestClient minecraft:enchanted_book 0
+expect ^Found 2 matching item
+cmd loot give TestClient loot admission:random_book
+cmd data get entity TestClient Inventory[{Slot:2b,id:"minecraft:enchanted_book"}].components."minecraft:stored_enchantments"."alexscaves:taxing_bellow"
+expect entity data: 1$
+cmd summon minecraft:villager 6.5 150 8.5 {Tags:["book_admission"],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:1}}
+client camera {"pos":[6.5,150,10.5],"yaw":180,"pitch":12}
+client-step 16 use {"ticks":5}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.MerchantScreen"}
+cmd execute if data entity @e[type=minecraft:villager,tag=book_admission,limit=1] Offers.Recipes[{sell:{id:"minecraft:enchanted_book",components:{"minecraft:stored_enchantments":{"alexscaves:taxing_bellow":1}}}}]
+expect ^Test passed$
+client close_screen
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:stored_enchantments"."alexscaves:taxing_bellow"
+expect entity data: 1$
+client assert_no_render_errors
+stop

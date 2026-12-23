@@ -2,6 +2,7 @@
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry, abi,
     content::{Content, World, WorldExtension},
+    effects,
     entities::{self, EntitiesExtension, Entity},
     equipment::SpawnRandom,
     mob_ai::{self, Goal, MobAiExtension, NearestTarget, StatefulGoal, goal_control},
@@ -156,6 +157,8 @@ const DEATH_TICK: u8 = 20;
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::Random)?;
     crate::melted_caramel::require(content)?;
+    mobs::require_registered_slime_splits()?;
+    effects::require()?.require_effect_veto()?;
     let entities = entities::require()?;
     for ext in [
         EntitiesExtension::Movement,
@@ -191,6 +194,12 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
     let registry = mobs::require().map_err(missing)?;
+    mobs::require_behavior()
+        .map_err(missing)?
+        .set_experience_reward(reg, ID, 2)?;
+    effects::require()
+        .map_err(missing)?
+        .on_effect(reg, ID, crate::mob_catalog::effect_allowed)?;
     entities::require().map_err(missing)?.on_damage_accepted(
         reg,
         ID,
@@ -328,11 +337,12 @@ fn death_tick(world: World<'_>, mob: Entity<'_>, age: u8) {
     if age != DEATH_TICK {
         return;
     }
-    let (Some(size), Some(view), Ok(registry), Ok(entities)) = (
+    let (Some(size), Some(view), Ok(registry), Ok(entities), Ok(split)) = (
         size_of(mob),
         mob.view(),
         mobs::require(),
         entities::require(),
+        mobs::require_registered_slime_splits(),
     ) else {
         return;
     };
@@ -345,12 +355,13 @@ fn death_tick(world: World<'_>, mob: Entity<'_>, age: u8) {
     };
     let mut seen = Vec::with_capacity(children.len());
     for child in children {
-        let Some(id) = registry.spawn_with_reason(
-            world,
-            ID,
-            child.position,
-            abi::vanilla_spawn_reason::MOB_SUMMONED,
-        ) else {
+        let Some(id) = split.spawn_child(mob, child.position, |entity| {
+            child.initialize(entity).is_some()
+                && size_of(entity) == Some(child.size)
+                && registry
+                    .health(entity)
+                    .is_some_and(|(hp, max)| hp == child.size.profile().health && hp == max)
+        }) else {
             rollback_children(world, entities, registry, &seen);
             return;
         };
@@ -359,26 +370,19 @@ fn death_tick(world: World<'_>, mob: Entity<'_>, age: u8) {
                 if registry.kind(entity) != Some(ID) {
                     return None;
                 }
-                let uuid = registry.uuid(entity)?;
-                let initialized = child.initialize(entity).is_some()
-                    && size_of(entity) == Some(child.size)
-                    && registry
-                        .health(entity)
-                        .is_some_and(|(hp, max)| hp == child.size.profile().health && hp == max);
-                Some((ChildIdentity { id, uuid }, initialized))
+                Some(ChildIdentity {
+                    id,
+                    uuid: registry.uuid(entity)?,
+                })
             })
             .flatten();
-        let Some((identity, initialized)) = registered else {
+        let Some(identity) = registered else {
             rollback_children(world, entities, registry, &seen);
             // Missing/foreign IDs aren't safe to discard. No crash or broader
             // spawn atomicity claim follows from the ordinary refusal path.
             return;
         };
         seen.push(identity);
-        if !initialized {
-            rollback_children(world, entities, registry, &seen);
-            return;
-        }
     }
 }
 fn floating(mob: Entity<'_>) -> Option<bool> {

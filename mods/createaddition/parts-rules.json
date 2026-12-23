@@ -1,0 +1,14 @@
+{
+  "namespace": "createaddition",
+  "owner": "com/mrh0/createaddition/index/CAPartials",
+  "groups": {
+    "portable_energy_interface": {
+      "mode": "provider",
+      "fields": {
+        "middle": "PORTABLE_ENERGY_INTERFACE_MIDDLE",
+        "middle_powered": "PORTABLE_ENERGY_INTERFACE_MIDDLE_POWERED",
+        "top": "PORTABLE_ENERGY_INTERFACE_TOP"
+      }
+    }
+  }
+}
