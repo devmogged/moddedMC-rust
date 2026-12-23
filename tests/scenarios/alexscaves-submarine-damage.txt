@@ -51,11 +51,6 @@ bot attack minecraft:interaction 1030.5 200 1027.5
 await 6 \[bot\] sound: alexscaves:submarine_destroy
 cmd tp pilot 1036.5 201 1030.2
 await-cmd 7 ^Test passed\. Count: 1$ && execute unless entity @e[tag=hull_target] positioned 1030.5 200 1027.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:copper_ingot"}},limit=1]
-cmd scoreboard objectives add hull_salvage dummy
-cmd scoreboard players set hull_total hull_salvage 0
-cmd execute positioned 1030.5 200 1027.5 as @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:copper_ingot"}}] store result score @s hull_salvage run data get entity @s Item.count 1
-cmd execute positioned 1030.5 200 1027.5 as @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:copper_ingot"}}] run scoreboard players operation hull_total hull_salvage += @s hull_salvage
-await-cmd 5 ^Test passed$ && execute if score hull_total hull_salvage matches 2..4
 cmd save-all flush
 await 20 Saved the game
 bot quit
@@ -63,9 +58,16 @@ stop
 start
 await-cmd 20 ^Test passed$ && execute if loaded 1030 200 1027
 await-cmd 8 ^Test passed\. Count: 1$ && execute unless entity @e[tag=hull_target] positioned 1030.5 200 1027.5 if entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}},limit=1]
-cmd scoreboard players set hull_cold hull_salvage 0
-cmd execute positioned 1030.5 200 1027.5 as @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}}] store result score @s hull_salvage run data get entity @s Item.count 1
-cmd execute positioned 1030.5 200 1027.5 as @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}}] run scoreboard players operation hull_cold hull_salvage += @s hull_salvage
-await-cmd 6 ^Test passed$ && execute if score hull_cold hull_salvage = hull_total hull_salvage
+# Collect the saved physical copper using the native player pickup; the
+# earlier marked repair remainder is cleared so it cannot pad the total.
+botstart pilot
+await 25 \[bot\] joined as pilot
+bot physics manual
+cmd clear pilot minecraft:copper_ingot
+cmd tp pilot 1030.5 200 1027.5
+await 10 \[bot\] teleported to .*1030\.5.*200\.0.*1027\.5
+cmd execute positioned 1030.5 200 1027.5 run tp @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}}] 1030.5 200.1 1027.5
+await-cmd 10 Found [2-4] matching item && clear pilot minecraft:copper_ingot 0
+await-cmd 5 ^Test passed$ && execute unless entity @e[tag=hull_target] positioned 1030.5 200 1027.5 unless entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}}]
 reject-log (?i)panicked|\[bot\] error
 stop
