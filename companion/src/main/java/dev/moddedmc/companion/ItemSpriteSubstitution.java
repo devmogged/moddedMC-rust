@@ -14,6 +14,7 @@ import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.RandomSource;
@@ -23,6 +24,7 @@ import net.minecraft.world.item.component.CustomData;
 /** Retile bounded parts of an authored item model using already baked block materials. */
 public final class ItemSpriteSubstitution {
     private static final String KEY = "moddedmc:item_sprite_substitutions";
+    private static final CompoundTag REQUEST_MARKER = requestMarker();
     private static final int MAX_PARTS = 8;
     private static final int MAX_MODELS = 256;
     private static final Map<CustomData, Map<Identifier, Identifier>> REQUESTS = new WeakHashMap<>();
@@ -35,9 +37,15 @@ public final class ItemSpriteSubstitution {
 
     private ItemSpriteSubstitution() {}
 
+    private static CompoundTag requestMarker() {
+        var tag = new CompoundTag();
+        tag.put(KEY, new CompoundTag());
+        return tag;
+    }
+
     public static ItemQuads quads(ItemStack stack, ItemQuads original) {
         var custom = stack.get(DataComponents.CUSTOM_DATA);
-        if (custom == null || custom.isEmpty() || original.isEmpty()) return original;
+        if (custom == null || original.isEmpty() || !custom.matchedBy(REQUEST_MARKER)) return original;
         synchronized (MODELS) {
             var substitutions = REQUESTS.computeIfAbsent(custom, ItemSpriteSubstitution::read);
             if (substitutions.isEmpty()) return original;
