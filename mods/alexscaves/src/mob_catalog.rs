@@ -81,6 +81,7 @@ pub(crate) fn move_control(
     match logical_entity_id(mob) {
         crate::ferrouslime::ID => crate::ferrouslime::move_control(world, mob, wanted),
         crate::watcher::ID => crate::watcher::move_control(mob, wanted),
+        crate::magnetron::ID => crate::magnetron::move_control(world, mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
         crate::aquatic_life::SWEETISH => crate::aquatic_goals::vertical_move(mob, wanted, 0.7, 10.),
         crate::deep_one_mage::ID => crate::deep_one_mage::move_control(mob, wanted),
