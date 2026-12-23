@@ -502,7 +502,39 @@ pub unsafe extern "C" fn hurt_by(
     damage_type: Str,
     amount: f32,
 ) -> bool {
-    if !amount.is_finite() || amount < 0.0 || damage_type.len == 0 || damage_type.len > 256 {
+    // SAFETY: the handles and key are lent by the same SDK action.
+    unsafe { hurt_by_inner(raw, attacker, damage_type, amount, 0) }
+}
+
+pub unsafe extern "C" fn hurt_by_disabling_shield(
+    raw: abi::EntityRef,
+    attacker: i32,
+    damage_type: Str,
+    amount: f32,
+    ticks: u32,
+) -> bool {
+    let Ok(ticks) = i32::try_from(ticks) else {
+        return false;
+    };
+    if !(1..=1200).contains(&ticks) || amount <= 0.0 {
+        return false;
+    }
+    // SAFETY: the handles and key are lent by the same SDK action.
+    unsafe { hurt_by_inner(raw, attacker, damage_type, amount, ticks) }
+}
+
+unsafe fn hurt_by_inner(
+    raw: abi::EntityRef,
+    attacker: i32,
+    damage_type: Str,
+    amount: f32,
+    shield_cooldown: i32,
+) -> bool {
+    if !amount.is_finite()
+        || amount < 0.0
+        || damage_type.ptr.is_null()
+        || !(1..=256).contains(&damage_type.len)
+    {
         return false;
     }
     // SAFETY: the entity and damage type are borrowed for this call.
@@ -525,14 +557,16 @@ pub unsafe extern "C" fn hurt_by(
             pumpkin_data::damage::DamageType::from_name(name)
         })
         .is_some_and(|damage| {
-            target.damage_with_context(
-                target,
-                amount,
-                damage,
-                None,
-                Some(attacker.as_ref()),
-                Some(attacker.as_ref()),
-            )
+            let attacker = Some(attacker.as_ref());
+            if shield_cooldown > 0
+                && let Some(player) = target.get_player()
+                && player
+                    .living_entity
+                    .would_block_damage(target, &damage, amount, None, attacker)
+            {
+                crate::equipment::disable_blocking_player(player, shield_cooldown);
+            }
+            target.damage_with_context(target, amount, damage, None, attacker, attacker)
         })
 }
 

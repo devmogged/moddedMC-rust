@@ -666,9 +666,87 @@ def literal_partial(methods, owner, field):
     return model
 
 
+_LERP = "net/createmod/catnip/animation/LerpedFloat"
+_CHASER = _LERP + "$Chaser"
+_TRANSLATE = ("INVOKEINTERFACE", "net/createmod/catnip/render/SuperByteBuffer", "translate",
+              "(FFF)Ldev/engine_room/flywheel/lib/transform/Translate;")
+
+
+def _motion_number(op, kind, low, high):
+    if len(op) != 2 or op[0] != kind:
+        raise ValueError("expected a literal animation operand")
+    value = int(op[1]) if kind == "INT" else float(op[1])
+    if not math.isfinite(value) or not low <= value <= high:
+        raise ValueError("animation operand outside reviewed bounds")
+    return value
+
+
+def collar_motion(methods, controller, renderer, movement):
+    """Decode a whole stationary formula and paired, bounded actor chases."""
+    error = ValueError("unverified portable collar motion")
+    lerp = f"L{_LERP};"
+    distance = ("GETFIELD", controller, "distance", "F")
+    connected = methods.get((controller, "isConnected", "()Z"), [])
+    get_timer = ("GETFIELD", controller, "transferTimer", "I")
+    if (len(connected) != 19 or connected[:7] != [
+            ("INSTANCE",), ("LOAD", "0"),
+            ("INVOKEVIRTUAL", controller, "getTransferTimeout", "()Ljava/lang/Integer;"),
+            ("INVOKEVIRTUAL", "java/lang/Integer", "intValue", "()I"), ("STORE", "1"),
+            ("LOAD", "0"), get_timer]
+            or connected[8:12] != [("IF_ICMPLT", "16"), ("LOAD", "0"), get_timer, ("LOAD", "1")]
+            or connected[13:] != [("IADD",), ("IF_ICMPGT", "16"), ("INT", "1"),
+                                  ("GOTO", "17"), ("INT", "0"), ("IRETURN",)]
+            or connected[7] != connected[12]):
+        raise error
+    ramp = _motion_number(connected[7], "INT", 1, 32)
+    ext = methods.get((controller, "getExtensionDistance", "(F)F"), [])
+    if (len(ext) != 16 or ext[:6] != [
+            ("INSTANCE",), ("LOAD", "0"), ("GETFIELD", controller, "connectionAnimation", lerp),
+            ("LOAD", "1"), ("INVOKEVIRTUAL", _LERP, "getValue", "(F)F"), ("F2D",)]
+            or ext[7:12] != [("INVOKESTATIC", "java/lang/Math", "pow", "(DD)D"), ("LOAD", "0"),
+                              distance, ("F2D",), ("DMUL",)]
+            or ext[13:] != [("DDIV",), ("D2F",), ("FRETURN",)]):
+        raise error
+    exponent = _motion_number(ext[6], "DOUBLE", 0.25, 4.0)
+    divisor = _motion_number(ext[12], "DOUBLE", 0.25, 8.0)
+
+    chase = ("INVOKEVIRTUAL", _LERP, "chase", f"(DDL{_CHASER};){lerp}")
+    linear = ("GETSTATIC", _CHASER, "LINEAR", f"L{_CHASER};")
+    calls = [(name, body[i - 6:i + 2]) for (owner, name, _), body in methods.items()
+             if owner == movement for i, op in enumerate(body) if op == chase and i >= 6]
+    if len(calls) != 2 or {name for name, _ in calls} != {"findInterface", "reset"}:
+        raise error
+    chase_find, chase_reset = (dict(calls)[key] for key in ("findInterface", "reset"))
+    if (len(chase_find) != 8 or len(chase_reset) != 8
+            or chase_find[:4] != [("INVOKEVIRTUAL", controller, "getConnectionDistance", "()F"),
+                                   ("FLOAT", str(divisor)), ("FDIV",), ("F2D",)]
+            or chase_find[4:] != chase_reset[4:] or chase_find[5:] != [linear, chase, ("POP",)]
+            or chase_reset[3] != ("DOUBLE", "0.0") or chase_reset[2][:3] != (
+                "INVOKESTATIC", movement, "getAnimation")):
+        raise error
+    step = _motion_number(chase_find[4], "DOUBLE", 0.015625, 2.0)
+
+    render = [body for (owner, name, desc), body in methods.items()
+              if owner == renderer and name == "render" and desc.startswith(
+                  "(Lnet/minecraft/world/level/block/state/BlockState;ZF")]
+    if len(render) != 1:
+        raise error
+    calls = [render[0][i - 8:i + 2] for i, op in enumerate(render[0]) if op == _TRANSLATE and i >= 8]
+    if (len(calls) != 2 or calls[0][:3] != [("LOAD", "5"), ("FLOAT", "0.0"), ("LOAD", "2")]
+            or calls[0][4:5] != [("FMUL",)] or calls[0][6:] != [
+                ("FADD",), ("FLOAT", "0.0"), _TRANSLATE, ("POP",)]
+            or calls[1][-6:] != [("LOAD", "6"), ("FLOAT", "0.0"), ("LOAD", "2"),
+                                  ("FLOAT", "0.0"), _TRANSLATE, ("POP",)]):
+        raise error
+    scale = _motion_number(calls[0][3], "FLOAT", 0.0, 2.0)
+    offset = _motion_number(calls[0][5], "FLOAT", 0.0, 2.0)
+    return dict(ramp=ramp, exponent=exponent, divisor=divisor, step=step, scale=scale, offset=offset)
+
+
+
 def select_partials(jar, policy, *, expected=None):
     from port_factory_receivers import ClassIndex
-    if (not isinstance(policy, dict) or policy.keys() != {"namespace", "owner", "groups"}
+    if (not isinstance(policy, dict) or not {"namespace", "owner", "groups"} <= policy.keys() <= {"namespace", "owner", "groups", "collar", "archive"}
             or not isinstance(policy["namespace"], str) or not valid_id(policy["namespace"] + ":x")
             or not isinstance(policy["owner"], str) or not re.fullmatch(r"[\w$/]+", policy["owner"], re.ASCII)
             or not isinstance(policy["groups"], dict) or not 1 <= len(policy["groups"]) <= 32):
@@ -676,12 +754,24 @@ def select_partials(jar, policy, *, expected=None):
     release = Release(jar, normalize=False)
     if expected is not None and release.sha256 != expected:
         raise ValueError("release changed during display partial selection")
+    if pin := policy.get("archive"):
+        if (not isinstance(pin, dict) or pin !=
+                {"file": Path(jar).name, "sha256": release.sha256}):
+            raise ValueError("display partial archive differs from the reviewed source")
     ns, owner, groups = (policy[k] for k in ("namespace", "owner", "groups"))
     chosen = {}
     with zipfile.ZipFile(jar) as archive:
         index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
         index.add([owner])
         methods = index.tables["--tables"]
+        motion = None
+        if source := policy.get("collar"):
+            if (not isinstance(source, dict) or source.keys() != {"controller", "renderer", "movement"}
+                    or any(not isinstance(cls, str) or not re.fullmatch(r"[\w$/]+", cls, re.ASCII)
+                           for cls in source.values())):
+                raise ValueError("expected a reviewed portable collar controller, renderer and movement")
+            index.add(sorted(source.values()))
+            motion = collar_motion(methods, **source)
         init = methods.get((owner, "<clinit>", "()V"), ())
         for name, spec in sorted(groups.items()):
             if (not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,79}", name)
@@ -716,6 +806,10 @@ def select_partials(jar, policy, *, expected=None):
                     raise ValueError(f"{path}: partial has no exact shipped model")
                 parts[key] = model
             chosen[ns + ":" + name] = dict(mode=spec["mode"], parts=parts)
+            if motion is not None:
+                if parts.keys() != {"middle", "middle_powered", "top"}:
+                    raise ValueError("animation requires exactly the three portable collar parts")
+                chosen[ns + ":" + name]["motion"] = motion
     return chosen
 
 
@@ -735,6 +829,11 @@ def partial_models_module(chosen):
                     lines += [f"    pub(crate) const {role.upper()}: &str =", f'        "{alias}";']
                 else:
                     lines.append(append)
+        if motion := binding.get("motion"):
+            lines.extend(["    pub(crate) const MOTION: moddedmc_api::services::create_mounted_energy::CollarProfile =",
+                          "        moddedmc_api::services::create_mounted_energy::CollarProfile {"])
+            lines.extend(f"            {key}: {value}," for key, value in motion.items())
+            lines.append("        };")
         lines.append("}")
     return ("\n".join(lines) + "\n").encode()
 

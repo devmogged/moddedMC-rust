@@ -18,5 +18,10 @@
         "top": "PORTABLE_STORAGE_INTERFACE_TOP"
       }
     }
+  },
+  "collar": {
+    "controller": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceBlockEntity",
+    "renderer": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceRenderer",
+    "movement": "com/simibubi/create/content/contraptions/actors/psi/PortableStorageInterfaceMovement"
   }
 }

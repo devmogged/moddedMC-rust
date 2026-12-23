@@ -338,6 +338,10 @@ unsafe extern "C" fn disable_active_shield(raw: abi::EntityRef, ticks: u32) -> b
     ) else {
         return false;
     };
+    disable_blocking_player(player, ticks)
+}
+
+pub fn disable_blocking_player(player: &Player, ticks: i32) -> bool {
     let living = &player.living_entity;
     let Some((_, stack)) = active_player_shield(player).filter(|_| ticks > 0) else {
         return false;
