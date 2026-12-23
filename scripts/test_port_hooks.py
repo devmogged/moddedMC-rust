@@ -388,3 +388,34 @@ class HookTest(JavaFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GroundRouteTest(unittest.TestCase):
+    def test_forge_drop_requires_an_item_entity_read_of_the_exact_bound_holder(self):
+        e = "net/minecraft/world/entity/item/ItemEntity"
+        stack = "net/minecraft/world/item/ItemStack"
+        reg = "net/minecraftforge/registries/RegistryObject"
+        item = "net/minecraft/world/item/Item"
+        holder = ("demo/Items", "REAGENT", f"L{reg};")
+        body = [
+            ("STATIC",), ("LOAD", "0"),
+            ("INVOKEVIRTUAL", e, "m_32055_", f"()L{stack};"),
+            ("GETSTATIC", *holder),
+            ("INVOKEVIRTUAL", reg, "get", "()Ljava/lang/Object;"),
+            ("CHECKCAST", item),
+            ("INVOKEVIRTUAL", stack, "m_150930_", f"(L{item};)Z"),
+            ("IRETURN",),
+        ]
+        self.assertEqual(port_hooks.ground_item_reads(body), {holder})
+        for wrong in (body[:2] + [("INVOKEVIRTUAL", "demo/Foreign", *body[2][2:])] + body[3:],
+                      body[:4] + [("INVOKEVIRTUAL", reg, "get", "()Lother/Thing;")] + body[5:],
+                      body[:5] + [("CHECKCAST", "other/Thing")] + body[6:]):
+            self.assertFalse(port_hooks.ground_item_reads(wrong))
+
+    def test_ground_module_emits_scoped_admission_using_sdk_item_route(self):
+        spec = {"catalyst": ["example:b", "example:a"], "ordinary": ["example:c"]}
+        rust = port_hooks.ground_module(spec).decode()
+        self.assertIn('pub(crate) fn catalyst(', rust)
+        self.assertLess(rust.index('"example:a"'), rust.index('"example:b"'))
+        self.assertIn('ground.on_item_tick(registry, id, max_y_exclusive, tick)?;', rust)
+        self.assertNotIn('world', rust)
