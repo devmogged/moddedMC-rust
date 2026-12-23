@@ -58,8 +58,8 @@ cmd data get entity TestClient Rotation[1]
 expect entity data: -35(\.0)?f$
 cmd execute if entity @a[name=TestClient,x=1,y=102,z=20,dx=13,dy=12,dz=1]
 expect ^Test passed\. Count: 1$
-cmd execute if items entity TestClient armor.chest minecraft:elytra
-expect ^Test passed\. Count: 1$
+cmd data get entity TestClient equipment.chest.id
+expect entity data: "minecraft:elytra"$
 cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate
 client-step 6 wait_ticks {"ticks":6}
 cmd data get entity TestClient FallFlying
