@@ -36,6 +36,14 @@ class RegistrationTest(JavaFixture):
             return list(r.plain_terrain_registrations(methods, [owner], declared))
 
         self.assertEqual(found(entries + tail), ["demo:stone"])
+
+        exact = found(entries + tail)
+        pin = "a" * 64
+        tag = json.loads(port_blocks.simple_terrain_output(exact, pin))
+        self.assertEqual(tag, {"replace": False, "values": [{"id": "demo:stone", "required": False}]})
+        native = port_blocks.simple_terrain_output(exact, pin, entityless_rust=True).decode()
+        self.assertIn(f"Released source SHA-256: {pin}", native)
+        self.assertTrue(native.endswith('pub(crate) const ENTITYLESS: &[&str] = &["demo:stone"];\n'))
         self.assertEqual(found(entries + tail, ("unowned",)), [])
         self.assertEqual(found(entries + after + tail), [])
         self.assertEqual(found(entries[:3] + [callback[:4] + ("demo/CustomStone", *callback[5:]), method] + tail), [])

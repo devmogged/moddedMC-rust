@@ -2659,8 +2659,11 @@ add-on that calls the core Create transform implementation can pass
 Unknown transforms, multiple candidates and subclasses are not published. The
 Backpack camp still refuses an accessible-looking surface with a native block
 entity or inventory; a release class identity alone cannot grant that bypass.
-Create zinc, Crafts & Additions electrum and New Age thorium use these
-generated release tags alongside the existing Forge sources.
+Use `--entityless-rust` with the same release pin to emit the owning port's
+registration constants. Create, Crafts & Additions and New Age publish their
+exact base blocks as entityless, not as Host's lazy default block entity.
+Review every consuming port's runtime callbacks before adopting this output.
+Their generated camp tags are combined with the existing Forge sources.
 
 For Puzzles Lib v3 families, the reader can also follow a NeoForge loader through `ModConstructor` to the registration loop. It expands finite enum tables, captured suppliers, vanilla replacements and supported material helpers without loading Java classes. It requires an unambiguous entry point and a corresponding ordinary block item for every generated holder. An unknown branch, mutable field, unsupported supplier or size limit leaves the table under review. Labels, models, supported block states and self-drop loot still have to pass the per-block checks. Inspect custom callbacks and configuration separately.
 

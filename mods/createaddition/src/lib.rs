@@ -30,6 +30,7 @@ mod release_materials;
 mod release_models;
 mod release_saved_fields;
 mod release_settings;
+mod release_simple_terrain;
 mod release_stress;
 mod rolling_mill;
 mod rolling_runtime;

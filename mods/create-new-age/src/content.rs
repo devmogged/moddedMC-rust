@@ -148,7 +148,9 @@ impl Mod for CreateNewAge {
     fn start(&self) -> Result<(), InterfaceUnavailable> {
         crate::config::load();
         let _ = ITEMS_API.set(items::require()?);
-        let _ = CONTENT.set(content::require()?);
+        let content = content::require()?;
+        content.require_block_entityless()?;
+        let _ = CONTENT.set(content);
         let _ = PHYSICS.set(block_physics::require()?);
         let _ = COMMANDS.set(commands::require()?);
         let _ = KINETICS.set(moddedmc_api::services::create_kinetics::require()?);
@@ -262,6 +264,9 @@ impl Mod for CreateNewAge {
             if name == "thorium_ore" {
                 content.skip_tick_events(registry, &id)?;
             }
+        }
+        for &id in crate::release_simple_terrain::ENTITYLESS {
+            content.set_block_entityless(registry, id)?;
         }
         crate::wiring::register(*items, *content, registry)?;
         block_physics::MaterialProfile::register(
