@@ -1,0 +1,47 @@
+# A paid curved dispenser produces native Fire Charge and primed TNT outputs.
+# A container on the same route takes the paid TNT item intact.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+botstart tester
+await 20 \[bot\] joined as tester
+steps create-cart-native-output-road
+cmd item replace block 2700 103 2714 container.4 with minecraft:fire_charge[minecraft:custom_data={MountedFireCharge:83}] 2
+cmd tick rate 5
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["mounted_fire_charge_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 16 \bmounted_fire_charge_exact_native$ && execute if entity @e[type=minecraft:small_fireball,x=2706.6,y=101,z=2704,dx=22,dy=8,dz=12,nbt={Item:{id:"minecraft:fire_charge",count:1,components:{"minecraft:custom_data":{MountedFireCharge:83}}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:fire_charge",components:{"minecraft:custom_data":{MountedFireCharge:83}}}}] run say mounted_fire_charge_exact_native
+cmd tick rate 20
+# Test teardown only: the marked native output was verified before killing this spent carrier.
+cmd kill @e[type=minecraft:minecart,tag=mounted_fire_charge_cart,limit=1]
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dispenser[facing=north,triggered=false]
+cmd setblock 2702 103 2713 minecraft:barrel[facing=up,open=false]
+cmd item replace block 2700 103 2714 container.4 with minecraft:tnt[minecraft:custom_data={MountedTntReceiver:94}] 2
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["mounted_tnt_container_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 14 \bmounted_tnt_pays_native_container_only$ && execute if data block 2702 103 2713 Items[{id:"minecraft:tnt",count:1,components:{"minecraft:custom_data":{MountedTntReceiver:94}}}] unless entity @e[type=minecraft:tnt] run say mounted_tnt_pays_native_container_only
+cmd kill @e[type=minecraft:minecart,tag=mounted_tnt_container_cart,limit=1]
+cmd setblock 2700 102 2714 minecraft:slime_block
+cmd setblock 2700 103 2714 minecraft:dispenser[facing=north,triggered=false]
+cmd clone 2700 103 2713 2700 103 2713 2702 103 2713
+cmd setblock 2709 103 2713 minecraft:red_wool
+cmd item replace block 2700 103 2714 container.4 with minecraft:tnt[minecraft:custom_data={MountedTnt:95}] 2
+cmd tick rate 5
+cmd summon minecraft:minecart 2698.5 101.0625 2714.5 {Tags:["mounted_tnt_cart"],Motion:[0.4d,0d,0d]}
+await-cmd 16 \bmounted_tnt_primes_at_the_turn$ && execute if entity @e[type=minecraft:tnt,x=2706.75,y=101,z=2709,dx=5,dy=4,dz=6] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:tnt",components:{"minecraft:custom_data":{MountedTnt:95}}}}] run say mounted_tnt_primes_at_the_turn
+cmd tick freeze
+await 8 The game is frozen
+bot quit
+stop
+
+start frozen
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 15 \bmounted_tnt_fuse_survives_cold$ && execute if entity @e[type=minecraft:tnt,x=2706.75,y=101,z=2709,dx=5,dy=4,dz=6] if block 2709 103 2713 minecraft:red_wool run say mounted_tnt_fuse_survives_cold
+cmd tick rate 20
+cmd tick unfreeze
+await-cmd 12 \bmounted_tnt_physical_explosion$ && execute unless block 2709 103 2713 minecraft:red_wool unless entity @e[type=minecraft:tnt] run say mounted_tnt_physical_explosion
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

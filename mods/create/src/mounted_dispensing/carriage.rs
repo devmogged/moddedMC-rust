@@ -2,7 +2,10 @@
 //! paid cargo must share one decision. Never emit first and save the train later.
 use super::*;
 use moddedmc_api::fluid_world::{ArchiveBucketAction, ArchiveBucketOverflow};
-use moddedmc_api::{block_output::ArchiveEdit, containers, saved_data, stacks};
+use moddedmc_api::{
+    block_output::ArchiveEdit, containers, projectile_world::MountedDispenseSite, saved_data,
+    stacks,
+};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Visit {
@@ -32,6 +35,10 @@ pub(crate) enum Effect {
         normal: [f64; 3],
         offered: Vec<u8>,
     },
+    MountedNative {
+        site: MountedDispenseSite,
+        offered: Vec<u8>,
+    },
     Hive {
         target: (Pos, u32),
         overflow: Option<SpawnPlan>,
@@ -59,6 +66,13 @@ impl PaidBucketAction {
             Self::Registered { fluid, place } => (fluid, *place),
         }
     }
+}
+
+#[derive(Clone, Copy)]
+enum OpenOutlet {
+    Loose,
+    Rocket,
+    Native,
 }
 
 enum BucketPlacement {
@@ -98,10 +112,14 @@ impl Visit {
             return fallback(changed);
         };
         let paid = stack_without_slot(&raw, 1);
-        let firework = matches!(action, Action::Firework);
+        let outlet = match action {
+            Action::Firework => OpenOutlet::Rocket,
+            Action::NativeDispense => OpenOutlet::Native,
+            _ => OpenOutlet::Loose,
+        };
         let effect = match action {
-            Action::Ordinary | Action::Firework => {
-                let Some(effect) = self.delivery(world, &paid, firework) else {
+            Action::Ordinary | Action::Firework | Action::NativeDispense => {
+                let Some(effect) = self.delivery(world, &paid, outlet) else {
                     return fallback(changed);
                 };
                 effect
@@ -162,8 +180,8 @@ impl Visit {
         };
         debit(body, self.block, slot, &raw)?;
         // DefaultMountedDispenseBehavior has no animation or sound on a direct
-        // Firework transfer to a receiver. Its special cue belongs to firing.
-        Some((effect, !firework))
+        // transfer of these native payloads to a receiver; their cues belong to firing.
+        Some((effect, matches!(outlet, OpenOutlet::Loose)))
     }
 
     fn place(self, world: World<'_>, fluid: &str) -> Option<BucketPlacement> {
@@ -260,7 +278,7 @@ impl Visit {
         })
     }
 
-    fn delivery(self, world: World<'_>, item: &Value, firework: bool) -> Option<Effect> {
+    fn delivery(self, world: World<'_>, item: &Value, outlet: OpenOutlet) -> Option<Effect> {
         let target = self.outlet.target();
         let state = world.block_state(target)?;
         let containers = CONTAINERS.get()?;
@@ -276,14 +294,21 @@ impl Visit {
             {
                 return None;
             }
-            return if firework {
-                Some(Effect::Firework {
+            return match outlet {
+                OpenOutlet::Rocket => Some(Effect::Firework {
                     activation: self.outlet.origin,
                     normal: self.outlet.normal,
                     offered: fastnbt::to_bytes(item).ok()?,
-                })
-            } else {
-                self.spawn(world, item).map(Effect::Spawn)
+                }),
+                OpenOutlet::Native => Some(Effect::MountedNative {
+                    site: MountedDispenseSite {
+                        activation: self.outlet.origin,
+                        normal: self.outlet.normal,
+                        carrier_motion: self.outlet.motion,
+                    },
+                    offered: fastnbt::to_bytes(item).ok()?,
+                }),
+                OpenOutlet::Loose => self.spawn(world, item).map(Effect::Spawn),
             };
         }
         if !other_half_admitted(journal, world, target, face, state) {
@@ -392,6 +417,14 @@ impl Effect {
                 }
                 committed
             }
+            Self::MountedNative { site, offered } => edit.expected.is_some_and(|before| {
+                moddedmc_api::projectile_world::require_mounted_native_dispensing().is_ok_and(
+                    |api| {
+                        saved_data::flush_funded(world, edit.key, before)
+                            && api.dispense(world, site, &offered, edit)
+                    },
+                )
+            }),
             Self::Hive {
                 target: (position, expected),
                 overflow,

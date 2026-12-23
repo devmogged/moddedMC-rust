@@ -207,6 +207,7 @@ fn closest_face(normal: [f64; 3]) -> usize {
 enum Action {
     Ordinary,
     Firework,
+    NativeDispense,
     EmptyBucket,
     Bottle,
     FilledBucket(String),
@@ -217,6 +218,10 @@ impl Action {
         let id = item_id(item)?;
         Some(match id {
             "minecraft:firework_rocket" => Self::Firework,
+            "minecraft:splash_potion"
+            | "minecraft:lingering_potion"
+            | "minecraft:fire_charge"
+            | "minecraft:tnt" => Self::NativeDispense,
             "minecraft:bucket" => Self::EmptyBucket,
             "minecraft:glass_bottle" => Self::Bottle,
             "minecraft:water_bucket" => Self::FilledBucket("minecraft:water".into()),
@@ -552,7 +557,7 @@ fn visit(
     match action {
         // Non-rail actors do not yet have native projectile settlement. They
         // must not turn fireworks into loose items or debit an unpaid slot.
-        Action::Firework => return Some(()),
+        Action::Firework | Action::NativeDispense => return Some(()),
         Action::Ordinary => {
             let item = fastnbt::to_bytes(&paid).ok()?;
             if !deliver(world, origin, normal, motion, &item) {
@@ -622,7 +627,7 @@ fn select_stack(
     body: &mut Blocks,
     index: usize,
     dropper: bool,
-    archive_rocket: bool,
+    archive_outputs: bool,
     changed: &mut bool,
 ) -> Option<(usize, Value, Action)> {
     let stacks = STACKS.get()?;
@@ -644,7 +649,7 @@ fn select_stack(
             continue;
         };
         if amount <= 0
-            || (!archive_rocket && matches!(action, Action::Firework))
+            || (!archive_outputs && matches!(action, Action::Firework | Action::NativeDispense))
             || (matches!(action, Action::FilledBucket(_)) && amount != 1)
         {
             continue;
