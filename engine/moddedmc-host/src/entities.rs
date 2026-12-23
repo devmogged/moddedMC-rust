@@ -2299,11 +2299,10 @@ pub unsafe extern "C" fn set_player_look(raw: abi::EntityRef, yaw: f32, pitch: f
         return false;
     }
     let yaw = wrap_degrees(yaw);
-    {
-        let _mutation = entity.checkpoint_mutation();
-        entity.yaw.store(yaw);
-        entity.pitch.store(pitch);
-    }
+    let mutation = entity.checkpoint_mutation();
+    entity.yaw.store(yaw);
+    entity.pitch.store(pitch);
+    drop(mutation);
     player.try_send_client_packet(&CPlayerRotation::new(yaw, pitch));
     true
 }
