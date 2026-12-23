@@ -94,7 +94,8 @@ pub fn require() -> Result<(), InterfaceUnavailable> {
     ] {
         content.require_extension(extension)?;
     }
-    effects::require()?.require_entity_sound()
+    effects::require()?;
+    effects::require_world_explosion()?.require_native_mob_terrain()
 }
 
 fn length(v: [f64; 3]) -> f64 {
@@ -222,9 +223,9 @@ fn tick(event: &Event<'_>, key: Key, from: [f64; 3], mut flight: Flight) {
     };
     let (world, actor) = (event.world, event.actor.entity);
     if flight.age == 0 {
-        fx.play_entity_sound(
+        fx.play_sound(
             world,
-            actor.id(),
+            from,
             WHISTLE,
             SOUND_BLOCKS,
             8.0,
@@ -251,30 +252,22 @@ fn tick(event: &Event<'_>, key: Key, from: [f64; 3], mut flight: Flight) {
                 })
             };
         if let Some(mut center) = impact {
-            center[1] += f64::from(flight.max_scale) * 0.15;
-            if owner
-                .and_then(|id| {
-                    entities.with_entity(world, id, |living| {
-                        apply_impact(
-                            world,
-                            actor,
-                            living,
-                            center,
-                            f64::from(1.0 + flight.max_scale) * 2.0,
-                            false,
-                        );
-                    })
-                })
-                .is_none()
-            {
-                apply_impact(
-                    world,
-                    actor,
-                    actor,
-                    center,
-                    f64::from(1.0 + flight.max_scale) * 2.0,
-                    false,
-                );
+            center[1] += 0.3;
+            let power = 1.0 + flight.max_scale;
+            let range = f64::from(power) * 2.0;
+            if let Ok(blast) = effects::require_world_explosion() {
+                blast.native_mob_terrain_with(actor, center, power, || {
+                    if owner
+                        .and_then(|id| {
+                            entities.with_entity(world, id, |living| {
+                                apply_impact(world, actor, living, center, range, false);
+                            })
+                        })
+                        .is_none()
+                    {
+                        apply_impact(world, actor, actor, center, range, false);
+                    }
+                });
             }
             actor.discard();
             return;
@@ -361,7 +354,9 @@ fn apply_impact(
     ) else {
         return;
     };
-    fx.emit_game_event(world, "minecraft:explode", center, Some(source.id()));
+    if spear {
+        fx.emit_game_event(world, "minecraft:explode", center, Some(source.id()));
+    }
     let rng = || world.random_float().unwrap_or(0.5);
     fx.play_sound(
         world,

@@ -4513,7 +4513,28 @@ pub struct WorldExplosionV3 {
     pub exact_cell_without_loot: unsafe extern "C" fn(WorldRef, Pos, u32, Vec3, f32) -> bool,
 }
 
+/// Optional ordinary native terrain dispatch for an impact with its own
+/// entity effects and presentation, without new fire or a second cue.
+#[repr(C)]
+pub struct WorldExplosionV4 {
+    pub base: WorldExplosionV3,
+    /// Resolve ordinary terrain using mob-grief and drop-decay rules. Call
+    /// the supplied gameplay effect once before any terrain is written.
+    pub native_mob_terrain_with: unsafe extern "C" fn(
+        EntityRef,
+        Vec3,
+        f32,
+        *mut c_void,
+        unsafe extern "C" fn(*mut c_void),
+    ) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(WorldExplosionV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(WorldExplosionV4, native_mob_terrain_with)
+            == size_of::<WorldExplosionV3>()
+    );
     assert!(std::mem::offset_of!(WorldExplosionV3, base) == 0);
     assert!(
         std::mem::offset_of!(WorldExplosionV3, exact_cell_without_loot)

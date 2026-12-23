@@ -2376,16 +2376,51 @@ fn valid_explosion_power(power: f32) -> bool {
     power.is_finite() && power > 0.0 && power <= 64.0
 }
 
-pub static WORLD_EXPLOSION: abi::WorldExplosionV3 = abi::WorldExplosionV3 {
-    base: abi::WorldExplosionV2 {
-        base: abi::WorldExplosionV1 {
-            size: size_of::<abi::WorldExplosionV3>(),
-            explode_keep: world_explosion_keep,
+pub static WORLD_EXPLOSION: abi::WorldExplosionV4 = abi::WorldExplosionV4 {
+    base: abi::WorldExplosionV3 {
+        base: abi::WorldExplosionV2 {
+            base: abi::WorldExplosionV1 {
+                size: size_of::<abi::WorldExplosionV4>(),
+                explode_keep: world_explosion_keep,
+            },
+            fluid_transparent_terrain,
         },
-        fluid_transparent_terrain,
+        exact_cell_without_loot,
     },
-    exact_cell_without_loot,
+    native_mob_terrain_with,
 };
+
+unsafe extern "C" fn native_mob_terrain_with(
+    raw: abi::EntityRef,
+    position: abi::Vec3,
+    power: f32,
+    context: *mut std::ffi::c_void,
+    before_terrain: unsafe extern "C" fn(*mut std::ffi::c_void),
+) -> bool {
+    use pumpkin_core::world::explosion::ExplosionInteraction;
+
+    if !valid_explosion_power(power) || context.is_null() {
+        return false;
+    }
+    // SAFETY: source is lent by its own current callback.
+    let (Some(source), Some(position)) = (unsafe { crate::content::entity(raw) }, finite(position))
+    else {
+        return false;
+    };
+    let world = source.get_entity().world.load_full();
+    let block = BlockPos::floored_v(position);
+    if !world.is_in_build_limit(block) || world.get_block_state_id_if_loaded(&block).is_none() {
+        return false;
+    }
+    let explosion = Explosion::new(
+        power,
+        position,
+        world.get_block_interaction(ExplosionInteraction::Mob),
+    )
+    .with_source(source);
+    // SAFETY: source and callback context remain live during this synchronous phase.
+    world.run_terrain_explosion(&explosion, || unsafe { before_terrain(context) })
+}
 
 unsafe extern "C" fn exact_cell_without_loot(
     raw: WorldRef,

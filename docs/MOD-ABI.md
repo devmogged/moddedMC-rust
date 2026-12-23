@@ -366,7 +366,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:wandering_trades` | v1 | `register` |
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
-| [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1, v2, v3 | `exact_cell_without_loot` |
+| [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1, v2, v3, v4 | `native_mob_terrain_with` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1, v2 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
@@ -3808,6 +3808,12 @@ height as air. Mods retain missile motion and pierce limits.
 ## `moddedmc:world_explosion` v1
 
 `effects::require_world_explosion()` exposes `explode_keep(world, position, power)`.
+
+The optional v4 suffix, `native_mob_terrain_with(source, position, power, effect)`, applies
+ordinary loaded resistance, mob-griefing, drops and plugin protection. It computes its native
+terrain plan first and runs the synchronous supplied entity effect before terrain changes.
+It sends no second blast damage, velocity, fire or generic explosion presentation. Use
+`require_native_mob_terrain()` before relying on it.
 The center must be finite and in a loaded, buildable cell. Power must be finite
 and in the interval (0, 64]. The explosion uses native entity damage, knockback,
 sound and particles with no source entity, block destruction or ignition. A

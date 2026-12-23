@@ -656,6 +656,55 @@ impl WorldExplosion {
             )
         }
     }
+    /// Require the optional ordinary native terrain-only impact suffix.
+    pub fn require_native_mob_terrain(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::WorldExplosionV4, native_mob_terrain_with))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:world_explosion.native_mob_terrain_with",
+                version: 1,
+            })
+    }
+
+    /// Resolve native terrain rays and run the authored entity effect on the
+    /// unchanged terrain after admission, before native destruction. Honors
+    /// ordinary resistance, mob griefing, drop decay and protection. The
+    /// native stage does not also damage entities or play a generic cue.
+    pub fn native_mob_terrain_with<F: FnOnce()>(
+        self,
+        source: Entity<'_>,
+        position: [f64; 3],
+        power: f32,
+        before_terrain: F,
+    ) -> bool {
+        unsafe extern "C" fn invoke<F: FnOnce()>(raw: *mut std::ffi::c_void) {
+            guard("mob terrain impact", (), || {
+                // SAFETY: the host lends the in-place closure synchronously.
+                if let Some(callback) = unsafe { &mut *raw.cast::<Option<F>>() }.take() {
+                    callback();
+                }
+            });
+        }
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::WorldExplosionV4, native_mob_terrain_with))
+        else {
+            return false;
+        };
+        let api = api.cast::<abi::WorldExplosionV4>();
+        let mut before_terrain = Some(before_terrain);
+        // SAFETY: source and callback are borrowed for the synchronous native impact.
+        unsafe {
+            ((&raw const (*api).native_mob_terrain_with).read())(
+                source.raw(),
+                abi::Vec3(position),
+                power,
+                (&raw mut before_terrain).cast(),
+                invoke::<F>,
+            )
+        }
+    }
 }
 
 impl Effects {
