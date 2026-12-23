@@ -37,7 +37,7 @@ use crate::{
 };
 
 pub const ID: &str = "create:crushing_wheel";
-const CONTROLLER: &str = "create:crushing_wheel_controller";
+const CONTROLLER: &str = crate::release_machine_owners::CRUSHING_WHEEL_CONTROLLER[0];
 const DOWN: u8 = 0;
 const UP: u8 = 1;
 const SLOTS: usize = 32;

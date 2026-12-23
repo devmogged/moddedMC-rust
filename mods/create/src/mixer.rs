@@ -19,7 +19,7 @@ use crate::{
 mod brewing;
 use brewing::Brew;
 
-pub const ID: &str = "create:mechanical_mixer";
+pub const ID: &str = crate::release_machine_owners::MECHANICAL_MIXER[0];
 const MINIMUM_RPM: f32 = 30.0;
 const PROCESSING_STROKE: u8 = 20;
 const STROKE_END: u8 = 40;

@@ -1,0 +1,84 @@
+# Alex's Caves 2.0.2 keeps spectral and colored arrows native. A paid full
+# volley admits one Survival pickup; its other arrows cannot mint ammunition.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:advance_time false
+cmd time set day
+cmd forceload add 1024 1024 1071 1055
+await-cmd 35 ^Test passed$ && execute if loaded 1033 150 1040 if loaded 1048 174 1040
+cmd fill 1027 149 1035 1060 149 1048 minecraft:smooth_stone
+cmd fill 1027 150 1035 1060 195 1048 minecraft:air
+cmd setworldspawn 1033 150 1040
+botstart bowman
+await 22 \[bot\] joined as bowman
+bot physics manual
+cmd gamemode survival bowman
+cmd tp bowman 1032.5 150 1040.5 -90 10
+await 10 \[bot\] teleported to .*1032\.5.*1040\.5
+cmd item replace entity bowman hotbar.0 with alexscaves:dreadbow[minecraft:enchantments={"alexscaves:precise_volley":1}]
+cmd item replace entity bowman weapon.offhand with minecraft:spectral_arrow[minecraft:custom_data={ReleasedSpectral:320}] 2
+bot hotbar 0
+bot look -90 10
+bot use-item main
+wait 2.3
+bot release-item
+await-cmd 8 one-marked-spectral-paid$ && execute if data entity bowman Inventory[{Slot:-106b,id:"minecraft:spectral_arrow",count:1,components:{"minecraft:custom_data":{ReleasedSpectral:320}}}] if data entity bowman Inventory[{Slot:0b,components:{"minecraft:damage":1}}] run say one-marked-spectral-paid
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:1b,item:{components:{"minecraft:custom_data":{ReleasedSpectral:320}}}}]
+await-cmd 12 ^Test passed\. Count: 7$ && execute if entity @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:2b,item:{components:{"minecraft:custom_data":{ReleasedSpectral:320}}}}]
+cmd save-all flush
+await 18 Saved the game
+bot quit
+stop
+start
+cmd forceload add 1024 1024 1071 1055
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:1b,item:{components:{"minecraft:custom_data":{ReleasedSpectral:320}}}}]
+botstart bowman
+await 22 \[bot\] joined as bowman
+bot physics on
+cmd execute at @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:1b},limit=1] run tp bowman ~ ~ ~
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=minecraft:spectral_arrow,nbt={pickup:1b}]
+await-cmd 8 Found 2 matching item && clear bowman minecraft:spectral_arrow[minecraft:custom_data={ReleasedSpectral:320}] 0
+# Distinct tipped ammo still costs one under Shaded Respite even though the
+# held bow pays no wear. The struck ordinary mob receives the real potion.
+cmd time set midnight
+cmd fill 1030 153 1045 1034 153 1047 minecraft:stone
+cmd summon minecraft:cow 1041.5 150 1046.5 {NoAI:1b,PersistenceRequired:1b,Tags:["typed_potion_target"]}
+cmd attribute @e[tag=typed_potion_target,limit=1] minecraft:max_health base set 200
+cmd attribute @e[tag=typed_potion_target,limit=1] minecraft:scale base set 3
+cmd attribute @e[tag=typed_potion_target,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=typed_potion_target,limit=1] {Health:200f}
+cmd tp bowman 1032.5 150 1046.5 -90 0
+await 8 \[bot\] teleported to .*1032\.5.*1046\.5
+cmd item replace entity bowman hotbar.0 with alexscaves:dreadbow[minecraft:custom_data={ShadedTyped:321},minecraft:enchantments={"alexscaves:precise_volley":1,"alexscaves:shaded_respite":1}]
+cmd item replace entity bowman weapon.offhand with minecraft:tipped_arrow[minecraft:potion_contents={potion:"minecraft:long_slowness"},minecraft:custom_data={ReleasedPotion:321}]
+bot hotbar 0
+bot look -90 0
+bot use-item main
+wait 2.3
+bot release-item
+await-cmd 8 shade-only-waives-bow-wear$ && execute unless data entity bowman Inventory[{id:"minecraft:tipped_arrow"}] if data entity bowman Inventory[{Slot:0b,components:{"minecraft:custom_data":{ShadedTyped:321}}}] unless data entity bowman Inventory[{Slot:0b,components:{"minecraft:damage":1}}] run say shade-only-waives-bow-wear
+await-cmd 12 true-tipped-arrow-applies-slowness$ && execute if data entity @e[tag=typed_potion_target,limit=1] active_effects[{id:"minecraft:slowness"}] run say true-tipped-arrow-applies-slowness
+# Relentless Darkness fires one distinct native arrow per paid pulse, while
+# still held. A real struck target glows and no dark fallback is published.
+cmd kill @e[tag=typed_potion_target]
+cmd kill @e[type=minecraft:arrow,nbt={item:{components:{"minecraft:custom_data":{ReleasedPotion:321}}}}]
+cmd time set day
+cmd fill 1030 153 1045 1034 153 1047 minecraft:air
+cmd summon minecraft:cow 1041.5 150 1046.5 {NoAI:1b,PersistenceRequired:1b,Tags:["typed_relentless_target"]}
+cmd attribute @e[tag=typed_relentless_target,limit=1] minecraft:max_health base set 200
+cmd attribute @e[tag=typed_relentless_target,limit=1] minecraft:scale base set 3
+cmd data merge entity @e[tag=typed_relentless_target,limit=1] {Health:200f}
+cmd clear bowman minecraft:spectral_arrow
+cmd item replace entity bowman hotbar.0 with alexscaves:dreadbow[minecraft:custom_data={RelentlessTyped:322},minecraft:enchantments={"alexscaves:relentless_darkness":1}]
+cmd item replace entity bowman weapon.offhand with minecraft:spectral_arrow[minecraft:custom_data={ReleasedSpectral:322}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if data entity bowman Inventory[{Slot:0b,components:{"minecraft:custom_data":{RelentlessTyped:322}}}] if data entity bowman Inventory[{Slot:-106b,id:"minecraft:spectral_arrow",count:1,components:{"minecraft:custom_data":{ReleasedSpectral:322}}}] if entity @e[tag=typed_relentless_target,nbt={Health:200f}]
+bot look -90 0
+bot use-item main
+await-cmd 8 held-native-spectral-pays-once$ && execute unless data entity bowman Inventory[{id:"minecraft:spectral_arrow"}] if data entity bowman Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{RelentlessTyped:322}}}] run say held-native-spectral-pays-once
+await-cmd 8 held-native-spectral-applies-glowing$ && execute if data entity @e[tag=typed_relentless_target,limit=1] active_effects[{id:"minecraft:glowing"}] unless entity @e[type=alexscaves:dark_arrow] run say held-native-spectral-applies-glowing
+bot release-item
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop

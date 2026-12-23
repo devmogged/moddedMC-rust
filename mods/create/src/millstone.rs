@@ -25,7 +25,7 @@ use crate::{
     },
 };
 
-pub const ID: &str = "create:millstone";
+pub const ID: &str = crate::release_machine_owners::MILLSTONE[0];
 const NO_RECIPE_RETRY: i32 = 100;
 
 pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {

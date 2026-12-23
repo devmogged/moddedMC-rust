@@ -183,3 +183,199 @@ def resolve(release, methods, rows, families):
                                 service_declaration=dict(path=path, sha256=digest), sources=sources,
                                 review="archive-local declaration only; external selection and behavior unresolved"))
     return sorted(results, key=lambda x: x["id"])
+
+
+# Registrate binds the type to its valid physical blocks separately from the
+# constructor. Keep the released order, not field-name guesses or client art.
+MACHINE_OUTPUT = "src/release_machine_owners.rs"
+REG_API = "com/tterrag/registrate"
+REG_BUILDER = REG_API + "/builders/BlockEntityBuilder"
+CREATE_BUILDER = "com/simibubi/create/foundation/data/CreateBlockEntityBuilder"
+REG_SUPPLIER = REG_API + "/util/nullness/NonNullSupplier"
+REG_FACTORY = f"L{REG_BUILDER}$BlockEntityFactory;"
+REG_ENTRY = f"L{REG_API}/util/entry/BlockEntityEntry;"
+REG_BLOCK_ENTRY = f"L{REG_API}/util/entry/BlockEntry;"
+REG_ARGS = f"(L{TYPE};" + INIT_ARGS[1:]
+REG_MAKE = f"(Ljava/lang/String;{REG_FACTORY})L{CREATE_BUILDER};"
+REG_VALID = ("INVOKEVIRTUAL", CREATE_BUILDER, "validBlocks", f"([L{REG_SUPPLIER};)L{REG_BUILDER};")
+REG_REGISTER = ("INVOKEVIRTUAL", REG_BUILDER, "register", "()" + REG_ENTRY)
+
+
+def initializer_field(code, owner, field, desc):
+    site = ("PUTSTATIC", owner, field, desc)
+    if code[:1] != [("STATIC",)] or code.count(site) != 1:
+        return []
+    end = code.index(site)
+    start = next((n + 1 for n in range(end - 1, 0, -1) if code[n][0] == "PUTSTATIC"), 1)
+    return code[start:end]
+
+
+def presentation(body, owner, method, *, boolean=False):
+    call = ("INVOKEVIRTUAL", owner, method, f"(L{REG_SUPPLIER};)L{owner};")
+    if len(body) >= 2 and body[0][:4] == ("LAMBDA", "get", f"()L{REG_SUPPLIER};", "STATIC"):
+        if body[1] == call:
+            return body[2:]
+        if (boolean and len(body) >= 3 and body[1] in {("INT", "0"), ("INT", "1")}
+                and body[2] == (*call[:3], f"(L{REG_SUPPLIER};Z)L{owner};")):
+            return body[3:]
+    return body
+
+
+def registrate_machine_chain(code, owner, field):
+    """Read a constructor reference and literal validBlocks, ignoring only client decoration."""
+    chain = initializer_field(code, owner, field, REG_ENTRY)
+    if not 11 <= len(chain) <= 80:
+        return
+    registry, name, factory, create, *rest = chain
+    if (len(registry) != 4 or registry[0] != "GETSTATIC" or name[0] != "STRING"
+            or not re.fullmatch(r"[a-z][a-z0-9_]*", name[1]) or len(factory) != 7
+            or factory[:3] != ("LAMBDA", "create", "()" + REG_FACTORY) or len(create) != 4
+            or create[:1] != ("INVOKEVIRTUAL",) or create[2:] != ("blockEntity", REG_MAKE)
+            or registry[3] != f"L{create[1]};"):
+        return
+    rest = presentation(rest, CREATE_BUILDER, "visual", boolean=True)
+    if (len(rest) < 8 or rest[0][0] != "INT"
+            or rest[1] != ("ARRAY", REG_SUPPLIER) or not 1 <= (count := int(rest[0][1])) <= 16):
+        return
+    rest = rest[2:]
+    if len(rest) < 4 * count + 2:
+        return
+    fields = []
+    for n in range(count):
+        dup, offset, read, put = rest[n * 4:n * 4 + 4]
+        if (dup != ("DUP",) or offset != ("INT", str(n)) or put != ("AASTORE",)
+                or len(read) != 4 or read[0] != "GETSTATIC" or read[3] != REG_BLOCK_ENTRY):
+            return
+        fields.append(read[1:])
+    rest = rest[4 * count:]
+    if (len(set(fields)) != count or rest[0] != REG_VALID
+            or presentation(rest[1:], REG_BUILDER, "renderer") != [REG_REGISTER]):
+        return
+    return {"name": name[1], "registry": registry, "factory": factory, "blocks": fields}
+
+
+def machine_target(index, factory):
+    _, _, _, dispatch, owner, method, desc = factory
+    index.add([owner])
+    methods = index.tables["--tables"]
+    if dispatch == "CONSTRUCTOR" and method == "<init>" and desc == REG_ARGS + "V" and methods.get((owner, method, desc)):
+        return owner
+    result = desc.removeprefix(REG_ARGS)
+    if dispatch != "STATIC" or not desc.startswith(REG_ARGS) or not re.fullmatch(REFERENCE, result):
+        return
+    target = result[1:-1]
+    index.add([target])
+    body = methods.get((owner, method, desc), [])
+    if (6 <= len(body) <= 19 and body[:3] == [("STATIC",), ("NEW", target), ("DUP",)]
+            and body[-1] == ("ARETURN",) and body[-2][:3] == ("INVOKESPECIAL", target, "<init>")
+            and methods.get(body[-2][1:]) and all(op[0] in {"LOAD", "INT", "FLOAT", "DOUBLE", "GETSTATIC"}
+                                              for op in body[3:-2])):
+        return target
+
+
+def inherited_registry(index, holder, name, desc):
+    """The release-local subtype may not override the Registrate entry point."""
+    from port_registrate import REGISTRATE
+    owner = holder[3][1:-1]
+    index.add([holder[1], owner])
+    if owner == REGISTRATE:
+        return True
+    methods = index.tables["--tables"]
+    return ((owner, "<type>", REGISTRATE) in methods and (owner, name, desc) not in methods
+            and all(not (cls == owner and method == name) for cls, method, _ in methods))
+
+
+def machine_registry_namespace(index, holder):
+    from port_registrate import CREATE, REGISTRATE, registered_namespace
+    methods = index.tables["--tables"]
+    index.add([holder[1], CREATE])
+    if holder[3] == f"L{REGISTRATE};":
+        return registered_namespace(methods, holder)
+    subtype = holder[3][1:-1]
+    init = initializer_field(methods.get((holder[1], "<clinit>", "()V"), []), *holder[1:])
+    if (len(init) == 4 and init[:2] == [("NEW", subtype), ("DUP",)] and init[2][0] == "STRING"
+            and init[3] == ("INVOKESPECIAL", subtype, "<init>", "(Ljava/lang/String;)V")):
+        body = methods.get((subtype, "<init>", "(Ljava/lang/String;)V"), [])
+        if body[:4] == [("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"),
+                       ("INVOKESPECIAL", REGISTRATE, "<init>", "(Ljava/lang/String;)V")]:
+            return init[2][1]
+
+
+def machine_block(index, holder, namespace):
+    from port_registrate import BLOCK_BUILDER, BLOCK_REGISTER, REGISTRATE, registered_block_chains
+    index.add([holder[0]])
+    methods = index.tables["--tables"]
+    key = holder[0], "<clinit>", "()V"
+    code = methods.get(key, [])
+    chain = initializer_field(code, *holder)
+    block = f"(Ljava/lang/String;L{REG_API}/util/nullness/NonNullFunction;)L{BLOCK_BUILDER};"
+    if not 5 <= len(chain) <= 200 or chain[-1] != BLOCK_REGISTER:
+        return
+    registry = chain[0]
+    rest = chain[1:]
+    tooltip = ("INVOKEVIRTUAL", REGISTRATE, "setTooltipModifierFactory",
+               f"(Ljava/util/function/Function;)L{REGISTRATE};")
+    if len(rest) >= 5 and rest[0][:4] == ("LAMBDA", "apply", "()Ljava/util/function/Function;", "STATIC") and rest[1] == tooltip:
+        rest = rest[2:]
+    name, factory, build = rest[:3]
+    if (len(registry) != 4 or registry[0] != "GETSTATIC" or name[0] != "STRING"
+            or factory[:3] != ("LAMBDA", "apply", f"()L{REG_API}/util/nullness/NonNullFunction;")
+            or build != ("INVOKEVIRTUAL", registry[3][1:-1], "block", block)
+            or not inherited_registry(index, registry, "block", block)
+            or machine_registry_namespace(index, registry) != namespace):
+        return
+    # Preserve the already-reviewed block builder rules; normalize only this proved inherited call.
+    canonical = ("INVOKEVIRTUAL", REGISTRATE, "block", block)
+    view = {key: [canonical if op == build else op for op in code]}
+    if name[1] in registered_block_chains(view, holder[0], [name[1]]):
+        return name[1]
+
+
+def machine_owners(jar, policy, *, expected):
+    """Resolve machine owners to the released block holders used by real native registration."""
+    from port_jar import Release
+    from port_probe import java_ids
+    if (not isinstance(policy, dict) or policy.keys() != {"namespace", "owner", "groups"}
+            or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+", policy["namespace"])
+            or not isinstance(policy["owner"], str) or not OWNER.fullmatch(policy["owner"])
+            or not isinstance(policy["groups"], list) or not 1 <= len(policy["groups"]) <= 16
+            or not all(isinstance(k, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,39}", k) for k in policy["groups"])
+            or len(set(policy["groups"])) != len(policy["groups"])):
+        raise ValueError("expected a reviewed machine owner and distinct machine fields")
+    namespace, owner = policy["namespace"], policy["owner"]
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected or java_ids(jar) != {namespace}:
+        raise ValueError("machine owner release or namespace changed")
+    results = {}
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+        index.add([owner])
+        code = index.tables["--tables"].get((owner, "<clinit>", "()V"), [])
+        for field in policy["groups"]:
+            chain = registrate_machine_chain(code, owner, field)
+            if (not chain or not inherited_registry(index, chain["registry"], "blockEntity", REG_MAKE)
+                    or machine_registry_namespace(index, chain["registry"]) != namespace
+                    or not (target := machine_target(index, chain["factory"]))):
+                raise ValueError(f"{owner}.{field}: review changed machine factory")
+            ids = [machine_block(index, holder, namespace) for holder in chain["blocks"]]
+            if (not all(ids) or len(set(ids)) != len(ids) or any(
+                    ("assets", f"assets/{namespace}/blockstates/{block}.json") not in release.hashes for block in ids)):
+                raise ValueError(f"{owner}.{field}: unproved valid block owner")
+            results[field] = {"blocks": [f"{namespace}:{block}" for block in ids], "factory": target}
+    return results
+
+
+def machine_module(rows):
+    import json
+    lines = ["// Generated by scripts/port_factory_block_entities.py from released machine factories.", ""]
+    for name, row in sorted(rows.items()):
+        ids = row["blocks"]
+        prefix = f"pub(crate) const {name}: [&str; {len(ids)}] ="
+        value = "[" + ", ".join(map(json.dumps, ids)) + "];"
+        if len(prefix) + 1 + len(value) <= 100:
+            lines.append(prefix + " " + value)
+        elif len(ids) == 1:
+            lines.extend([prefix, "    " + value])
+        else:
+            lines.extend([prefix + " [", *(f"    {json.dumps(ident)}," for ident in ids), "];"])
+    return ("\n".join(lines) + "\n").encode()

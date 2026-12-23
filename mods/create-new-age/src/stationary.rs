@@ -1,5 +1,6 @@
 //! Released stationary FE capabilities, routed via Create's shared service.
 //! Leaf callbacks own physical stores; connectors compose sided receivers.
+use crate::{machines::BRUSH, release_machine_owners::ENERGISER};
 use std::sync::OnceLock;
 
 use moddedmc_api::{
@@ -17,11 +18,11 @@ const ENDPOINTS: [&str; 9] = [
     "create_new_age:basic_motor",
     "create_new_age:advanced_motor",
     "create_new_age:reinforced_motor",
-    "create_new_age:basic_energiser",
-    "create_new_age:advanced_energiser",
-    "create_new_age:reinforced_energiser",
+    ENERGISER[0],
+    ENERGISER[1],
+    ENERGISER[2],
     "create_new_age:street_light",
-    "create_new_age:carbon_brushes",
+    BRUSH,
     "create_new_age:electrical_connector",
 ];
 
@@ -82,16 +83,12 @@ pub(crate) fn register() -> Result<(), RegistrationError> {
             service.declare_identified(id, access, transfer, quote)
         };
         if !declared
-            || (!matches!(
-                id,
-                "create_new_age:electrical_connector" | "create_new_age:carbon_brushes"
-            ) && !settlement::declare::<StoredEnergy>(id))
+            || (!matches!(id, "create_new_age:electrical_connector" | BRUSH)
+                && !settlement::declare::<StoredEnergy>(id))
         {
             return Err(RegistrationError::InvalidDefinition);
         }
-        if (id.ends_with("_energiser") || id == "create_new_age:carbon_brushes")
-            && !service.declare_extractor(id, extract_to)
-        {
+        if (ENERGISER.contains(&id) || id == BRUSH) && !service.declare_extractor(id, extract_to) {
             return Err(RegistrationError::InvalidDefinition);
         }
     }

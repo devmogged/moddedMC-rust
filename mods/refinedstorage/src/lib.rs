@@ -1436,6 +1436,18 @@ fn show_view(
     opened: Opened,
     view: ViewMode<'_>,
 ) -> bool {
+    show_view_scoped(player, world, site, page, opened, view, None)
+}
+
+fn show_view_scoped(
+    player: &Player<'_>,
+    world: World<'_>,
+    site: Pos,
+    page: usize,
+    opened: Opened,
+    view: ViewMode<'_>,
+    expected_wired: Option<bridge::WiredGrid>,
+) -> bool {
     let (query, update) = match &view {
         ViewMode::GridSearch(query) => (*query, None),
         ViewMode::PatternEdit(query, id) => (*query, Some(*id)),
@@ -1506,13 +1518,15 @@ fn show_view(
     };
     let wired_grid = (role == Role::Grid
         && opened == Opened::AtBlock
-        && request.is_none()
         && matches!(
             raw_graph(api, world, site),
             Err(network::Error::MissingController)
         ))
-    .then(|| bridge::with_wired_grid(api, world, site, None, |_, _, link| Some(link)))
+    .then(|| bridge::with_wired_grid(api, world, site, expected_wired, |_, _, link| Some(link)))
     .flatten();
+    if expected_wired.is_some() && wired_grid.is_none() {
+        return false;
+    }
     if !security_manager::can_open(api, world, site, definition.role, player)
         || (wired_grid.is_some()
             && !with_grid_network(api, world, site, wired_grid, |source, net| {
@@ -1641,15 +1655,19 @@ fn show_view(
             let Some((resource, amount)) = &request else {
                 return false;
             };
-            let Some(built) = request::build(
-                api,
-                world,
-                site,
-                (resource, *amount),
-                &mut preview_browser,
-                &mut slots,
-                &mut controls,
-            ) else {
+            let Some(built) =
+                request::with_owner(api, world, site, player, wired_grid, |source, owner| {
+                    request::build(
+                        api,
+                        source,
+                        owner,
+                        (resource, *amount),
+                        &mut preview_browser,
+                        &mut slots,
+                        &mut controls,
+                    )
+                })
+            else {
                 return false;
             };
             if moddedmc_api::native_screen::live_preview_available(player) {
@@ -4381,19 +4399,37 @@ fn action(ctx: Action<'_>) {
             return;
         }
         if ctx.tag == request::START {
-            match request::start_resource(
+            let result = request::with_owner(
                 api,
                 ctx.world,
                 session.site,
-                resource.clone(),
-                amount.planning_units(resource.item().is_none()),
-            ) {
+                &ctx.player,
+                session.wired_grid,
+                |source, at| {
+                    Some(request::start_resource(
+                        api,
+                        source,
+                        at,
+                        resource.clone(),
+                        amount.planning_units(resource.item().is_none()),
+                    ))
+                },
+            )
+            .unwrap_or(Err("Autocrafter unavailable"));
+            match result {
                 Ok(()) => {
                     ctx.player.action_bar("Autocrafting task started");
                     if session.role != Role::StorageMonitor
                         && matches!(resource, autocrafting::Resource::Fluid(_))
                     {
-                        fluid_storage::show(api, &ctx, session.site, session.opened, None, "");
+                        fluid_storage::show(
+                            api,
+                            &ctx,
+                            session.site,
+                            session.opened,
+                            session.wired_grid,
+                            "",
+                        );
                     } else {
                         let _ = show(
                             &ctx.player,
@@ -4407,24 +4443,31 @@ fn action(ctx: Action<'_>) {
                 Err(reason) => ctx.player.action_bar(reason),
             }
         } else if let Some(browser) = session.preview_browser.navigate(ctx.tag) {
-            let _ = show_view(
+            let _ = show_view_scoped(
                 &ctx.player,
                 ctx.world,
                 session.site,
                 session.page,
                 session.opened,
                 ViewMode::ExactRequest(resource.clone(), *amount, browser),
+                session.wired_grid,
             );
-        } else if let Some(amount) =
-            request::amount(api, ctx.world, session.site, resource, *amount, ctx.tag)
-        {
-            let _ = show_view(
+        } else if let Some(amount) = request::with_owner(
+            api,
+            ctx.world,
+            session.site,
+            &ctx.player,
+            session.wired_grid,
+            |source, at| request::amount(api, source, at, resource, *amount, ctx.tag),
+        ) {
+            let _ = show_view_scoped(
                 &ctx.player,
                 ctx.world,
                 session.site,
                 session.page,
                 session.opened,
                 ViewMode::ExactRequest(resource.clone(), amount, browser),
+                session.wired_grid,
             );
         }
         return;
@@ -6629,6 +6672,7 @@ fn work_receiver_port(
         let nearby = link.receiver_targets(api)?;
         let fluids = mixed_fluid::LinkedBanks {
             world: source,
+            network: net,
             digital: &targets,
             local: [site, link.receiver_guard()],
             remote: link.source_guards(),

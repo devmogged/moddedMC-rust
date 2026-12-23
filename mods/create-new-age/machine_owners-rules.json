@@ -1,0 +1,11 @@
+{
+  "namespace": "create_new_age",
+  "owner": "org/antarcticgardens/cna/CNABlockEntityTypes",
+  "groups": [
+    "ENERGISER",
+    "GENERATOR_COIL",
+    "CARBON_BRUSHES",
+    "HEAT_PIPE",
+    "BASIC_SOLAR_HEATING_PLATE"
+  ]
+}
