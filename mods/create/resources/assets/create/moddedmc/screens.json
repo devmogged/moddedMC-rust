@@ -256,7 +256,7 @@
     "tabs": [],
     "lists": [
       {
-        "source": "rows", "x": 12, "y": 38, "width": 196, "count": 1, "spacing": 20,
+        "source": "rows", "x": 12, "y": 38, "width": 196, "count": 2, "spacing": 15,
         "field": "label", "actionField": "action", "inputActionField": "typed", "closeField": "close"
       }
     ],

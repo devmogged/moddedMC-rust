@@ -401,6 +401,22 @@ final class StandalonePackScreen extends Screen {
 
     private void sendRow(StandaloneLayout.Rows list, JsonElement row) {
         String action = string(row, list.actionField());
+        if (id.equals(SchematicFiles.QUILL_SCREEN) && "true".equals(string(row, "local_file"))) {
+            if (waiting || action.isEmpty()) return;
+            var region = state.get("local_bounds");
+            var label = input == null ? "" : input.getValue().trim();
+            String file = SchematicFiles.saveQuill(minecraft,
+                    region != null && region.isJsonArray() ? region.getAsJsonArray() : null, label);
+            if (file == null) {
+                if (minecraft.player != null) minecraft.player.sendSystemMessage(Component.literal("Could not save the local schematic."));
+                return;
+            }
+            waiting = true;
+            PackScreens.click(token, action, "");
+            minecraft.player.sendSystemMessage(Component.literal("Saved as " + file));
+            minecraft.gui.setScreen(null);
+            return;
+        }
         String typedAction = string(row, list.inputActionField());
         String value = input == null || typedAction.isEmpty() ? "" : input.getValue().trim();
         boolean freeText = "true".equals(string(row, "free_text"));
