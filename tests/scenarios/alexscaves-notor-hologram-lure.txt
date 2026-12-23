@@ -38,10 +38,19 @@ await 15 \[bot\] teleported to .*1037\.5.*1032\.5
 # An ordinary Husk cannot initially independently target across this distance.
 # After the recorded projection the real hostile (not a synthetic damage event)
 # must pursue the same player and actually land a hit.
+cmd attribute spelunker minecraft:max_health base set 100
+cmd effect give spelunker minecraft:instant_health 1 5 true
+cmd effect give spelunker minecraft:resistance 70 1 true
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity spelunker Health
+cmd data merge entity @e[tag=scan_notor,limit=1] {NoAI:1b}
 cmd summon minecraft:husk 1046.5 151 1032.5 {PersistenceRequired:1b,attributes:[{id:"minecraft:follow_range",base:2d}],Tags:["lured_husk"]}
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[tag=lured_husk,x=1046.5,y=151,z=1032.5,distance=..1]
+cmd tick sprint 120t
+await 25 commands.tick.sprint.report
+await-cmd 8 following entity data: 100(?:\.0)?f$ && data get entity spelunker Health
+cmd data merge entity @e[tag=scan_notor,limit=1] {NoAI:0b}
 cmd tick sprint 900t
-await-cmd 115 following entity data: (?:[0-9]|1[0-9])(?:\.[0-9]+)?f$ && data get entity spelunker Health
+await-cmd 115 following entity data: (?:[1-9]|[1-9][0-9])(?:\.[0-9]+)?f$ && data get entity spelunker Health
 cmd tick sprint stop
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=lured_husk,x=1037.5,y=151,z=1032.5,distance=..4]
 reject-log (?i)panicked|failed to register|\[bot\] error
