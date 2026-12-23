@@ -139,7 +139,7 @@ Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
 | --- | --- | --- |
-| `moddedmc:accessory_cell_settlement` | v1 | `compare` |
+| [moddedmc:accessory_cell_settlement](#accessory-cell-settlement-moddedmcaccessory_cell_settlement-v1) | v1 | `compare` |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1-and-v2) | v1, v2 | `slots`, `stack`, `accepts` |
 | [moddedmc:actor_item_return](#actor-item-return-moddedmcactor_item_return-v1) | v1 | `settle`, `retire_to_ground` |
@@ -4288,7 +4288,7 @@ as the debit. This path supports the engine's replayable barrel and shulker
 box records. The caller chooses the final state and handles placement effects
 such as sound.
 
-## Accessory cell settlement (moddedmc:accessory_cell_settlement v1)
+## Accessory cell settlement (`moddedmc:accessory_cell_settlement` v1)
 
 The optional Curios storage service v2 compares one actual equipped slot and
 lends its exact persisted equipment archive plus the requesting mod's existing

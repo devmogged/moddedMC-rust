@@ -137,9 +137,9 @@ pub fn publish_cells(reg: &mut Registry<'_>, commit: CommitCells) -> Result<(), 
         return Ok(());
     }
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
-    if !ptr::fn_addr_eq(*CELL_HANDLER.get_or_init(|| commit), commit) {
-        return Err(RegistrationError::InvalidDefinition);
-    }
+    CELL_HANDLER
+        .set(commit)
+        .map_err(|_| RegistrationError::DuplicateId)?;
     // SAFETY: the table is complete, immutable and registered for the application's lifetime.
     unsafe { host.publish(reg, NAME, 2, (&raw const CELL_TABLE).cast()) }
 }
@@ -357,6 +357,7 @@ unsafe extern "C" fn exchange_cells(
         let (Some(world), Some(actor), Some(edit), Some(commit)) = (
             World::borrowed(world),
             crate::entities::Entity::borrowed(actor),
+            // SAFETY: the sender borrows this initialized descriptor and its bytes.
             unsafe { edit.as_ref().and_then(|edit| edit.data()) },
             CELL_HANDLER.get(),
         ) else {
