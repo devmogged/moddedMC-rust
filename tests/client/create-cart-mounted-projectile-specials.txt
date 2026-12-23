@@ -103,8 +103,9 @@ cmd setblock 0 152 1 minecraft:slime_block
 cmd setblock 0 153 1 minecraft:dispenser[facing=north,triggered=false]
 cmd item replace entity TestClient hotbar.0 with minecraft:lingering_potion[minecraft:potion_contents={potion:"minecraft:swiftness"},minecraft:custom_data={StockMountedCloud:61}]
 client hotbar_select {"slot":0}
-client camera {"pos":[0.5,151,-1.5],"yaw":0,"pitch":-20}
-client look_at {"pos":[0.5,153.5,1.06]}
+client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":-20}
+client look_at {"pos":[0.5,153.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,153,1]}
 client-step 8 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Dispenser"}
@@ -118,6 +119,34 @@ client look_at {"pos":[7.5,153.5,6.5]}
 cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["stock_cloud_cart"],Motion:[0.4d,0d,0d]}
 client-step 56 wait_ticks {"ticks":56}
 cmd execute if entity @e[type=minecraft:area_effect_cloud,x=6.5,y=149,z=-22,dx=30,dy=7,dz=25] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:lingering_potion",components:{"minecraft:custom_data":{StockMountedCloud:61}}}}]
+expect ^Test passed(?:\. Count: 1)?$
+# Pay actual TNT through the open Dispenser screen, hear the native fuse
+# and watch one previously placed block disappear at this same rail mouth.
+cmd kill @e[type=minecraft:minecart,tag=stock_cloud_cart,limit=1]
+cmd setblock 0 152 1 minecraft:slime_block
+cmd setblock 0 153 1 minecraft:dispenser[facing=north,triggered=false]
+cmd setblock 9 153 0 minecraft:red_wool
+cmd item replace entity TestClient hotbar.0 with minecraft:tnt[minecraft:custom_data={StockMountedTnt:84}] 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":-20}
+client look_at {"pos":[0.5,153.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,153,1]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Dispenser"}
+client-step 4 slot_click {"slot":36,"button":0}
+client-step 4 slot_click {"slot":4,"button":0}
+client close_screen
+cmd execute if data block 0 153 1 Items[{Slot:4b,id:"minecraft:tnt",count:2,components:{"minecraft:custom_data":{StockMountedTnt:84}}}]
+expect ^Test passed$
+client camera {"pos":[9.6,151,7.0],"yaw":90,"pitch":0}
+client look_at {"pos":[7.5,153.5,1.9]}
+cmd summon minecraft:minecart -1.5 151.0625 1.5 {Tags:["stock_tnt_cart"],Motion:[0.4d,0d,0d]}
+client-step 32 assert_sound {"id":"minecraft:entity.tnt.primed","since_tick":0}
+cmd execute if entity @e[type=minecraft:tnt,x=6.6,y=150,z=-3,dx=4,dy=7,dz=8] if block 9 153 0 minecraft:red_wool
+expect ^Test passed(?:\. Count: 1)?$
+client-step 92 wait_ticks {"ticks":92}
+cmd execute unless block 9 153 0 minecraft:red_wool unless entity @e[type=minecraft:tnt]
 expect ^Test passed(?:\. Count: 1)?$
 client assert_no_render_errors
 stop
