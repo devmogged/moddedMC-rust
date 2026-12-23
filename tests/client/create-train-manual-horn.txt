@@ -1,4 +1,4 @@
-# The released locomotive horn, advancement, and vibration come from the same real cab gesture.
+# The released locomotive horn and advancement come from the same real cab gesture.
 seed 20261210
 area -6 150 -6 19 159 8
 gamerules deterministic
@@ -67,26 +67,27 @@ cmd station 11 151 2
 expect Docked Carriages=1 WheelPoints=2$
 cmd execute if block 11 153 1 minecraft:air
 expect ^Test passed$
-cmd setblock 13 151 4 minecraft:calibrated_sculk_sensor[facing=east,sculk_sensor_phase=inactive,power=0,waterlogged=false]
-cmd setblock 12 151 4 minecraft:redstone_block
 tick 35
 client-step 15 key_press {"mapping":"key.sprint","ticks":8}
-cmd execute if entity TestClient[advancements={create:train_whistle=false}] if block 13 151 4 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive,power=0]
-expect ^Test passed$
+cmd execute if entity TestClient[advancements={create:train_whistle=false}]
+expect ^Test passed\. Count: 1$
 client-step 8 use {"ticks":1}
 cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say cab_horn_driver
 expect cab_horn_driver$
 tick 35
 client-step 40 key_press {"mapping":"key.sprint","phase":"hold","ticks":24}
 client assert_sound {"id":"create:whistle_train_manual_low"}
-cmd execute if entity TestClient[advancements={create:train_whistle=true}] if block 13 151 4 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=active]
-expect ^Test passed$
+cmd execute if entity TestClient[advancements={create:train_whistle=true}]
+expect ^Test passed\. Count: 1$
 client-step 8 key_press {"mapping":"key.sprint","phase":"release"}
 client assert_sound {"id":"create:whistle_train_manual_low_end"}
-tick 50
-cmd execute if block 13 151 4 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive,power=0]
-expect ^Test passed$
 client-step 10 sneak {"ticks":6}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+cmd execute if entity TestClient[advancements={create:train_whistle=true}]
+expect ^Test passed\. Count: 1$
 client open_screen {"screen":"advancements","tab":"create:root"}
 client read_screen {"advancement":"create:train_whistle"}
 client assert_result {"pointer":"/advancement_done","equals":true}

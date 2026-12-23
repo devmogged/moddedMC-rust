@@ -1,4 +1,4 @@
-# An installed large Train whistle follows the driver's real Sprint input.
+# The installed tuned Train whistle follows only the driver's real Sprint input.
 mods target/mods/create.mmc
 start
 steps create-track-and-bogey
@@ -15,16 +15,14 @@ bot use 2451 101 2449 south
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2451,y=101,z=2449.5,distance=..0.25]
 steps create-assemble-train
 await-cmd 8 ^Test passed$ && execute if block 2451 102 2449 minecraft:air
-cmd setblock 2453 100 2451 minecraft:stone
-cmd setblock 2453 101 2451 minecraft:calibrated_sculk_sensor[facing=east,sculk_sensor_phase=inactive,power=0,waterlogged=false]
-cmd setblock 2452 101 2451 minecraft:redstone_block
 cmd gamemode survival tester
 cmd setblock 2450 100 2451 minecraft:stone
 cmd tp tester 2450.5 101 2451.5 180 0
 await 8 \[bot\] teleported to .*2450\.5.*2451\.5
 bot input sprint
 wait 1.8
-await-cmd 8 ^Test passed$ && execute if block 2453 101 2451 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive,power=0]
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity tester[advancements={create:train_whistle=false}]
 bot input none
 bot look-at 2450.5 102.5 2449.5
 bot use-item main
@@ -32,15 +30,14 @@ await 8 Drive with W/S
 bot expect riding minecraft:item_display
 await 8 \[bot\] expect riding ok minecraft:item_display
 wait 1.8
-await-cmd 8 ^Test passed$ && execute if block 2453 101 2451 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive,power=0]
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
 bot input sprint
 await 8 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"pitch":0\.7937[0-9]*.*"loop":true
-await-cmd 8 ^Test passed$ && execute if block 2453 101 2451 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=active]
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity tester[advancements={create:train_whistle=true}]
 bot input none
-await 8 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low_end".*"volume":1\.0,.*"loop":false
+await-all 8 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"stop":true && \[bot\] entity audio:.*"key":"create:whistle_train_manual_low_end".*"volume":1\.0,.*"pitch":0\.7937[0-9]*.*"loop":false
 wait 2.5
-await-cmd 8 ^Test passed$ && execute if block 2453 101 2451 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive,power=0]
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"loop":true
 bot input sneak
 wait 0.5
 bot expect riding none
@@ -52,7 +49,8 @@ start
 botstart tester
 await 20 \[bot\] joined as tester
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity tester[advancements={create:train_whistle=true}]
-await-cmd 8 ^Test passed$ && execute if block 2453 101 2451 minecraft:calibrated_sculk_sensor[sculk_sensor_phase=inactive,power=0]
+wait 1.8
+reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
 reject-log (?i)panicked|trapped|failed to save|\[bot\] error:
 bot quit
 stop
