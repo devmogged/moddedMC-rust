@@ -13,7 +13,8 @@ botstart diver
 await 20 \[bot\] joined as diver
 bot physics manual
 cmd gamemode spectator diver
-cmd tp diver 4117.4 156.55 4111.4 -90 1
+# The submerged arrow drops before reaching the narrow last tail section.
+cmd tp diver 4117.4 156.95 4111.4 -90 -1
 cmd setblock 4120 157 4122 minecraft:dispenser[facing=down]
 cmd item replace block 4120 157 4122 container.0 with alexscaves:spawn_egg_hullbreaker
 cmd setblock 4120 158 4122 minecraft:redstone_block
@@ -28,7 +29,7 @@ cmd effect give diver minecraft:water_breathing 120 0 true
 cmd item replace entity diver hotbar.0 with minecraft:bow[minecraft:custom_data={RearWitness:1}]
 cmd item replace entity diver hotbar.1 with minecraft:arrow 1
 bot hotbar 0
-bot look -90 1
+bot look -90 -1
 bot use-item main
 wait 0.65
 bot release-item
