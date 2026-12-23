@@ -1172,7 +1172,8 @@ class ReadRegistrations {
 
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
-        boolean privateMembers = args.length == 2 && args[0].equals("--tables") && args[1].equals("--private-members");
+        boolean privateMembers = args.length == 2 && Set.of("--tables", "--typed-tables").contains(args[0])
+                && args[1].equals("--private-members");
         boolean pinnedSources = args.length == 2 && args[1].equals("--source-digest")
                 && Set.of("--tables", "--entities", "--guarded-item-use").contains(args[0]);
         MessageDigest sourceDigests = null;

@@ -68,6 +68,7 @@ mod potted_plants;
 mod rainbow_lamps;
 mod redstone_randomizer;
 mod release_admission;
+mod release_block_landings;
 mod release_entity_traits;
 mod release_goals;
 mod release_ground_routes;

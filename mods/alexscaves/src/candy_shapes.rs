@@ -113,6 +113,13 @@ pub(crate) fn register(
             ..CANDY
         },
     )?;
+    let (living, nonliving) = crate::release_block_landings::REBOUND;
+    physics.set_landing_bounce(registry, SUNDROP, living, nonliving)?;
+    physics.set_landing_damage_multiplier(
+        registry,
+        SUNDROP,
+        crate::release_block_landings::FALL.1,
+    )?;
     content.set_block_entityless(registry, SUNDROP)?;
     place.set(
         registry,

@@ -115,6 +115,183 @@ def fall(owner, parent, body, methods):
     return dict(operation=STATE_OP, distance=1.0, **value, state={selector: True}, superclass=parent)
 
 
+VEC = MC + "world/phys/Vec3"
+LIVING = MC + "world/entity/LivingEntity"
+HELPER = f"(L{ENTITY};)V"
+DIRECTIONAL = MC + "world/level/block/DirectionalBlock"
+REBOUND_PARENTS = {*PARENTS, DIRECTIONAL}
+SUPPRESS = ("INVOKEVIRTUAL", ENTITY, "isSuppressingBounce", "()Z")
+METHOD_NAMES = {"m_5548_": "updateEntityAfterFallOn", "m_142072_": "fallOn"}
+ALIASES = {
+    (ENTITY, "m_20162_"): "isSuppressingBounce",
+    (ENTITY, "m_20184_"): "getDeltaMovement",
+    (ENTITY, "m_20334_"): "setDeltaMovement",
+    (ENTITY, "m_142535_"): "causeFallDamage",
+    (LEVEL, "m_269111_"): "damageSources",
+    (SOURCES, "m_268989_"): "fall",
+    (VEC, "f_82479_"): "x", (VEC, "f_82480_"): "y", (VEC, "f_82481_"): "z",
+    **{(parent, raw): name for parent in REBOUND_PARENTS for raw, name in METHOD_NAMES.items()},
+}
+
+
+def rebound_ops(body):
+    for op in body:
+        if len(op) == 4 and op[0] in ("GETFIELD", "INVOKEVIRTUAL", "INVOKESPECIAL"):
+            yield (*op[:2], ALIASES.get(op[1:3], op[2]), op[3])
+        else:
+            yield op
+
+
+def movement(body, start, entity):
+    """Prove that only downward Y changes, preserving both horizontal fields."""
+    load = lambda local: ("LOAD", local)
+    field = lambda axis: ("GETFIELD", VEC, axis, "D")
+    end = start + 27
+    for scaled in (False, True):
+        ret = end + 2 * scaled - 1
+        code = body[start:ret + 1]
+        if len(code) != 27 + 2 * scaled or code[-1] != ("RETURN",):
+            continue
+        if any(len(code[i]) != 2 for i in (2, 14)):
+            continue
+        velocity, factor = code[2][1], code[14][1]
+        if not velocity.isdecimal() or not factor.isdecimal() or len({entity, velocity, factor}) != 3:
+            continue
+        prefix = [load(entity), ("INVOKEVIRTUAL", ENTITY, "getDeltaMovement", f"()L{VEC};"),
+                  ("STORE", velocity), load(velocity), field("y"), ("DOUBLE", "0.0"), ("DCMPG",),
+                  ("IFGE", str(ret - 1)), load(entity), ("INSTANCEOF", LIVING),
+                  ("IFEQ", str(start + 12)), code[11], ("GOTO", str(start + 13)),
+                  code[13], ("STORE", factor), load(entity), load(velocity), field("x"),
+                  load(velocity), field("y"), ("DNEG",)]
+        if code[:21] != prefix:
+            continue
+        common = 1.0
+        rest = code[21:]
+        if scaled:
+            if rest[1] != ("DMUL",) or len(rest[0]) != 2 or rest[0][0] != "DOUBLE":
+                continue
+            common = scale(("FLOAT", rest[0][1]))
+            rest = rest[2:]
+        if rest != [load(factor), ("DMUL",), load(velocity), field("z"),
+                    ("INVOKEVIRTUAL", ENTITY, "setDeltaMovement", "(DDD)V"), ("RETURN",)]:
+            continue
+        if any(len(code[i]) != 2 or code[i][0] != "DOUBLE" for i in (11, 13)):
+            continue
+        living, nonliving = (scale(("FLOAT", code[i][1])) for i in (11, 13))
+        return common * living, common * nonliving, ret
+    raise ValueError("unsupported negative-Y velocity branch")
+
+
+def prove_rebound(owner, parent, body, methods):
+    body = list(rebound_ops(body))
+    if (parent not in REBOUND_PARENTS or not body or body[0] != ("INSTANCE",)
+            or any(op[0] in ("SWITCH", "TABLESWITCH", "LOOKUPSWITCH", "JSR", "RET") for op in body)):
+        raise ValueError("unrecognized block rebound control flow")
+    super_call = ("INVOKESPECIAL", parent, "updateEntityAfterFallOn", REBOUND)
+    gates = [i for i in range(1, len(body) - 8) if body[i:i + 7] ==
+             [("LOAD", "2"), SUPPRESS, ("IFEQ", str(i + 7)),
+              ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), super_call]]
+    if len(gates) != 1:
+        raise ValueError("expected one recognized vanilla sneak fallback")
+    i = gates[0]
+    if body[i + 7] == ("RETURN",):
+        living, nonliving, end = movement(body, i + 8, "2")
+        # Another policy (such as boarding a seat) may bypass this entire
+        # fallback. It must not enter the middle with an unproven operand stack.
+        for at, op in enumerate(body):
+            if i <= at <= end or not op[0].startswith(("IF", "GOTO")):
+                continue
+            if len(op) != 2 or not op[1].isdecimal() or i < int(op[1]) + 1 <= end:
+                raise ValueError("an unreviewed branch enters the rebound fallback")
+        return dict(living=living, nonliving=nonliving, fallback_only=i != 1 or end != len(body) - 1)
+    if (i != 1 or len(body) != 13 or body[8:11] != [("GOTO", "11"), ("LOAD", "0"), ("LOAD", "2")]
+            or body[12] != ("RETURN",)):
+        raise ValueError("unsupported rebound helper dispatch")
+    call = body[11]
+    if len(call) != 4 or call[:2] != ("INVOKEVIRTUAL", owner) or call[3] != HELPER:
+        raise ValueError("expected a same-owner rebound helper")
+    if (owner, "<private>", call[2] + HELPER) not in methods:
+        raise ValueError("the rebound helper can be overridden")
+    helper = list(rebound_ops(methods.get(call[1:], ())))
+    if not helper or helper[0] != ("INSTANCE",):
+        raise ValueError("missing instance rebound helper")
+    living, nonliving, end = movement(helper, 1, "1")
+    if end != len(helper) - 1:
+        raise ValueError("unobserved helper tail")
+    return dict(living=living, nonliving=nonliving, fallback_only=False)
+
+
+def profile_fall(owner, parent, body, methods):
+    body = list(rebound_ops(body))
+    super_call = ("INVOKESPECIAL", parent, "fallOn", FALL)
+    if (len(body) == 21 and body[:4] == [("INSTANCE",), ("LOAD", "4"), SUPPRESS, ("IFEQ", "11")]
+            and body[4:12] == [*FORWARD, super_call, ("GOTO", "19")] and body[-1] == ("RETURN",)):
+        row = damage(body[12:-1])
+        if "damage" not in row:
+            raise ValueError("unknown multiplier in sneak-gated cushioning")
+        return dict(distance=1.0, damage=row["damage"], sneak_fallback=True)
+    row = fall(owner, parent, body, methods)
+    if "state" in row or "damage" not in row or row["operation"] != STATE_OP:
+        raise ValueError("review the separate fall-damage contract")
+    return dict(distance=row["distance"], damage=row["damage"], sneak_fallback=False)
+
+
+def rebound_profile(jar, owner):
+    reader = Registrations()
+    reader.markers = (REBOUND.encode(),)
+    shadowed = False
+
+    def visit(kind, name, raw):
+        nonlocal shadowed
+        if kind != "class":
+            return
+        if name == owner + ".class":
+            if reader.classes:
+                raise ValueError("duplicate rebound owner")
+            reader(kind, name, raw)
+        elif re.fullmatch(r"META-INF/versions/[0-9]+/" + re.escape(owner) + r"\.class", name):
+            shadowed = True
+
+    release = Release(jar, visit, normalize=False)
+    if not reader.classes or shadowed:
+        raise ValueError("missing or version-dependent rebound owner")
+    methods = next(method_groups([reader], "--typed-tables", "--private-members"))
+    parents = [parent for found, method, parent in methods if found == owner and method == "<type>"]
+    if len(parents) != 1 or parents[0] not in REBOUND_PARENTS:
+        raise ValueError("expected an observed vanilla-derived block")
+    parent, = parents
+    results = {}
+    for (found, name, desc), code in methods.items():
+        name = METHOD_NAMES.get(name, name)
+        if found != owner or OVERRIDES.get(name) != desc:
+            continue
+        if name in results:
+            raise ValueError("ambiguous block landing override")
+        results[name] = (prove_rebound(owner, parent, code, methods) if name == "updateEntityAfterFallOn"
+                         else profile_fall(owner, parent, code, methods))
+    if results.keys() != OVERRIDES.keys():
+        raise ValueError("the release does not prove both parts of the landing profile")
+    return release.sha256, results["fallOn"], results["updateEntityAfterFallOn"]
+
+
+def rebound_rust(jar, owner):
+    digest, impact, bounce = rebound_profile(jar, owner)
+    guard = ("This is only the fallback; custom admission remains owned by the mod."
+             if bounce["fallback_only"] else "The matching native bounce API preserves the sneak fallback.")
+    if impact["sneak_fallback"]:
+        fall_comment = "Use the bounce-aware block damage multiplier so sneaking falls back to vanilla."
+    else:
+        fall_comment = "Apply this distance and damage pair to the actual placed states."
+    return (
+        f"// Generated by scripts/port_landings.py --profile {owner}.\n"
+        f"// Release SHA-256: {digest}\n"
+        f"// {guard}\n"
+        f"pub(crate) const REBOUND: (f64, f64) = ({bounce['living']!r}, {bounce['nonliving']!r});\n"
+        f"// {fall_comment}\n"
+        f"pub(crate) const FALL: (f32, f32) = ({impact['distance']!r}, {impact['damage']!r});\n"
+    )
+
+
 def inspect(methods, versioned=()):
     parents = {owner: parent for owner, method, parent in methods if method == "<type>"}
     for (owner, name, desc), body in sorted(methods.items()):
@@ -181,9 +358,26 @@ def plan(events, report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jar", type=Path)
-    parser.add_argument("--check", type=Path, help="compare the local static landing receipt")
+    parser.add_argument("--profile", help="emit a native landing profile from this exact registered Java class")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--check", type=Path, help="compare the static receipt or generated Rust module")
+    output.add_argument("--write", type=Path, help="write the selected native landing profile")
     args = parser.parse_args()
     try:
+        if args.profile:
+            if not re.fullmatch(r"[A-Za-z0-9_$/]+", args.profile):
+                raise ValueError("use the JVM internal class name")
+            rust = rebound_rust(args.jar, args.profile)
+            if args.write:
+                safe_path(args.write).write_text(rust, encoding="utf-8", newline="\n")
+            elif args.check:
+                if safe_path(args.check).read_text(encoding="utf-8") != rust:
+                    raise ValueError("generated landing profile differs")
+            else:
+                print(rust, end="")
+            return
+        if args.write:
+            raise ValueError("--write requires a selected native profile")
         result = scan(args.jar)
         if args.check:
             expected, _ = decode(safe_path(args.check).read_bytes(), args.check)

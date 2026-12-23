@@ -221,11 +221,12 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 content.set_client_player_collision(registry, &selector, &PLAYER_COLLISION)?;
             }
             // SeatBlock halves distance before the vanilla safe-fall threshold.
-            host.landing.set(registry, &selector, 0.5, 1.0)?;
+            let (distance, damage) = crate::release_block_landings::FALL;
+            host.landing.set(registry, &selector, distance, damage)?;
         }
-        let rebound = f64::from(0.66_f32);
+        let (living, nonliving) = crate::release_block_landings::REBOUND;
         host.physics
-            .set_landing_bounce(registry, id, rebound, rebound * 0.8)?;
+            .set_landing_bounce(registry, id, living, nonliving)?;
     }
     let blocks: Vec<_> = IDS
         .into_iter()
