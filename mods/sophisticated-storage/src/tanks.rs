@@ -1179,15 +1179,7 @@ pub(crate) fn linkable(
     secondary: bool,
 ) -> Option<Vec<u8>> {
     let tank = read_snapshot(cell)?;
-    let queue = queue::read(&tank.data)?;
-    let upgrades =
-        stack_upgrades::movable_slots(&tank.data, usize::from(tank.tier.slots(&tank.data)))?;
-    if columns::grouped(&tank.data)
-        || upgrades
-            .iter()
-            .flatten()
-            .any(|item| secondary || !linked_supported_now(item))
-        || (secondary && (tank.amount != 0 || queue.iter().any(Option::is_some)))
+    if !single_linkable(&tank, secondary)?
         || crate::MENU.get().is_some_and(|menu| {
             API.get().is_some_and(|api| {
                 api.menus
@@ -1197,6 +1189,27 @@ pub(crate) fn linkable(
     {
         return None;
     }
+    tank.encode()
+}
+
+fn single_linkable(tank: &Tank, secondary: bool) -> Option<bool> {
+    let queue = queue::read(&tank.data)?;
+    let upgrades =
+        stack_upgrades::movable_slots(&tank.data, usize::from(tank.tier.slots(&tank.data)))?;
+    if columns::grouped(&tank.data)
+        || upgrades
+            .iter()
+            .flatten()
+            .any(|item| secondary || !linked_supported_now(item))
+    {
+        return Some(false);
+    }
+    Some(!secondary || (tank.amount == 0 && queue.iter().all(Option::is_none)))
+}
+
+pub(crate) fn carried_linkable(shell: &Compound, secondary: bool) -> Option<Vec<u8>> {
+    let tank = Tank::read(&fastnbt::to_bytes(shell).ok()?)?;
+    (single_linkable(&tank, secondary)? && tank.amount <= tank.capacity(1)).then_some(())?;
     tank.encode()
 }
 
