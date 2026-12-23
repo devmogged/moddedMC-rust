@@ -47,7 +47,7 @@ expect ^Test passed$
 cmd data get entity TestClient Inventory[{Slot:1b}].components."minecraft:damage"
 expect following entity data: 1$
 tick 35
-cmd execute if block 18 220 0 alexscaves:purple_soda if block 18 224 0 alexscaves:purple_soda if block 19 224 0 minecraft:bedrock unless entity @e[type=minecraft:falling_block] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint"}}]
+cmd execute if block 18 220 0 alexscaves:purple_soda if block 18 224 0 alexscaves:purple_soda if block 19 224 0 minecraft:bedrock unless entity @e[type=minecraft:falling_block,nbt={BlockState:{Name:"alexscaves:frostmint"}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:frostmint"}}]
 expect ^Test passed$
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/frostmint_explosion=true}]
 expect ^Test passed\. Count: 1$
