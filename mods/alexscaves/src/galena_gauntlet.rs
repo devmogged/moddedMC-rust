@@ -573,6 +573,19 @@ fn return_item(
         return Step::Keep;
     };
     let stack = cargo.stack();
+    if recipient.is_none() {
+        return if api.retire_to_ground(
+            event.world,
+            event.actor.entity,
+            &event.actor.uuid,
+            expected,
+            &[&stack],
+        ) {
+            Step::Remove
+        } else {
+            Step::Keep
+        };
+    }
     cargo.set_stack(Vec::new());
     if cargo.save().is_some_and(|replacement| {
         api.settle(

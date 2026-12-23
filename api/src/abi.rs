@@ -8526,6 +8526,9 @@ pub struct ActorItemReturnV1 {
         Str,
         *const ActorPayloadEdit,
     ) -> bool,
+    /// Retire one exact loaded actor and publish a bounded native drop batch.
+    pub retire_to_ground:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const [u8; 16], Str, *const Str, usize) -> bool,
 }
 
 /// One exact saved compound edit. Empty expected/replacement denotes absence.

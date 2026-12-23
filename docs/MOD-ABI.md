@@ -132,7 +132,7 @@ Calls are the functions in the newest version's table.
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1-and-v2) | v1, v2 | `slots`, `stack`, `accepts` |
-| [moddedmc:actor_item_return](#actor-item-return-moddedmcactor_item_return-v1) | v1 | `settle` |
+| [moddedmc:actor_item_return](#actor-item-return-moddedmcactor_item_return-v1) | v1 | `settle`, `retire_to_ground` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
 | [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
@@ -2715,6 +2715,11 @@ return. The caller prepares the exact debited actor payload and owns its account
 The existing durable actor transaction commits the payload, optional inventory
 credit and single ground publication together. A refused call leaves all owners
 untouched. A successful call authorizes actor retirement without a second drop.
+
+`retire_to_ground` instead compares the exact loaded actor and payload, then
+removes its native save record and publishes the whole bounded stack batch at
+that actor in the same decision. There is no recipient or independent discard;
+local feature tracking and cues remain the caller's responsibility.
 
 ### Actor-owned tool mining (`moddedmc:actor_tool_mining` v1)
 

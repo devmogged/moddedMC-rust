@@ -930,6 +930,32 @@ impl ActorItemReturn {
             )
         }
     }
+    /// Retire an exact loaded actor and publish every stack together at its
+    /// origin, with no player inventory participant. Refusal pays nothing.
+    pub fn retire_to_ground(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: &[u8; 16],
+        expected: &[u8],
+        stacks: &[&[u8]],
+    ) -> bool {
+        if !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&stacks.len()) {
+            return false;
+        }
+        let stacks: Vec<_> = stacks.iter().map(|stack| abi::Str::new(stack)).collect();
+        // SAFETY: the actor, exact payload and all stack images are borrowed.
+        unsafe {
+            (self.0.retire_to_ground)(
+                world.raw(),
+                actor.raw(),
+                uuid,
+                abi::Str::new(expected),
+                stacks.as_ptr(),
+                stacks.len(),
+            )
+        }
+    }
 }
 
 /// Durable give or drop from an exact loaded custom block entity.
