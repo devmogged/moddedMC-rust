@@ -40,25 +40,28 @@ impl Registrations {
 
 static PENDING: Mutex<Registrations> = Mutex::new(Registrations::new());
 
-pub static TABLE: abi::WorldgenConfiguredFeaturesV1Queries =
-    abi::WorldgenConfiguredFeaturesV1Queries {
-        base: abi::WorldgenConfiguredFeaturesV1PlacementFilters {
-            base: abi::WorldgenConfiguredFeaturesV1 {
-                size: size_of::<abi::WorldgenConfiguredFeaturesV1Queries>(),
-                register,
-                read,
-                replace,
-                replaceable,
-                has_water,
-                face_sturdy,
-                ocean_floor_height,
-                next_int,
-                next_float,
+pub static TABLE: abi::WorldgenConfiguredFeaturesV1Collision =
+    abi::WorldgenConfiguredFeaturesV1Collision {
+        base: abi::WorldgenConfiguredFeaturesV1Queries {
+            base: abi::WorldgenConfiguredFeaturesV1PlacementFilters {
+                base: abi::WorldgenConfiguredFeaturesV1 {
+                    size: size_of::<abi::WorldgenConfiguredFeaturesV1Collision>(),
+                    register,
+                    read,
+                    replace,
+                    replaceable,
+                    has_water,
+                    face_sturdy,
+                    ocean_floor_height,
+                    next_int,
+                    next_float,
+                },
+                register_placement_filter,
             },
-            register_placement_filter,
+            fluid_at,
+            block_solid,
         },
-        fluid_at,
-        block_solid,
+        collision_full,
     };
 
 pub static SPRINGS: abi::WorldgenSpringFiltersV1 = abi::WorldgenSpringFiltersV1 {
@@ -287,6 +290,13 @@ unsafe extern "C" fn block_solid(raw: *mut c_void, pos: Pos) -> i32 {
     unsafe { raw.cast::<Placement<'_>>().as_ref() }
         .and_then(|placement| placement.read(vector(pos)))
         .map_or(-1, |state| i32::from(state.to_state().is_solid()))
+}
+
+unsafe extern "C" fn collision_full(raw: *mut c_void, pos: Pos) -> i32 {
+    // SAFETY: the region is borrowed for this synchronous bounded read.
+    unsafe { raw.cast::<Placement<'_>>().as_ref() }
+        .and_then(|placement| placement.read(vector(pos)))
+        .map_or(-1, |state| i32::from(state.to_state().is_full_cube()))
 }
 
 unsafe extern "C" fn face_sturdy(raw: *mut c_void, pos: Pos, face: u8) -> bool {
