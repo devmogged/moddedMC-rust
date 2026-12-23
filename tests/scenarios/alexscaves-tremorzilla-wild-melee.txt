@@ -1,0 +1,59 @@
+# A real hit provokes an uncharged wild body. A fore strike reaches the
+# keeper, then the released tail windup and rear segment sweep reach a
+# witness outside the body and outside all three ordinary front strikes.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 0 -32 47 31
+await-cmd 40 ^Test passed$ && execute if loaded 15 150 0 if loaded 15 150 -18
+cmd fill 2 149 -18 43 149 20 minecraft:bedrock
+cmd fill 2 150 -18 43 167 20 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd attribute keeper minecraft:max_health base set 400
+cmd effect give keeper minecraft:instant_health 1 7 true
+await-cmd 6 entity data: 400(?:\.0)?f$ && data get entity keeper Health
+cmd tp keeper 15.5 150 3.6 180 0
+await 10 \[bot\] teleported to .*15\.5.*150\.0.*3\.6
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {PersistenceRequired:1b,Rotation:[0f,0f],Tags:["wild_melee"]}
+cmd attribute @e[tag=wild_melee,limit=1] minecraft:movement_speed base set 0
+cmd summon minecraft:iron_golem 20.5 151.5 -7.5 {NoAI:1b,NoGravity:1b,Tags:["rear_witness"]}
+cmd summon minecraft:iron_golem 38.5 150 0.5 {NoAI:1b,NoGravity:1b,Tags:["outside_witness"]}
+cmd setblock 16 151 -3 minecraft:stone
+cmd item replace entity keeper weapon.mainhand with minecraft:diamond_sword
+bot expect entity-within 12 minecraft:ravager near 15.5 150 0.5 within 0.3 count 1
+await 14 \[bot\] did: expect entity-within 12 minecraft:ravager
+bot attack minecraft:ravager 15.5 150 0.5
+await-cmd 6 entity data: 4[0-9][0-9](?:\.\d+)?f$ && data get entity @e[tag=wild_melee,limit=1] Health
+await 30 \[bot\] entity sound: alexscaves:tremorzilla_(?:scratch_attack|stomp_attack|bite)
+await-cmd 5 entity data: (?:39[0-9]|3[0-8][0-9])(?:\.\d+)?f$ && data get entity keeper Health
+await 30 \[bot\] entity sound: alexscaves:tremorzilla_tail_attack
+await-cmd 10 entity data: (?:[1-8][0-9]|90)(?:\.0)?f$ && data get entity @e[tag=rear_witness,limit=1] Health
+await-cmd 5 entity data: 100(?:\.0)?f$ && data get entity @e[tag=outside_witness,limit=1] Health
+await-cmd 5 ^Test passed$ && execute if block 16 151 -3 minecraft:stone
+# A rear volume is outside all three ordinary front strike block
+# footprints. Compare its exact cells with a separately loaded reference.
+cmd fill 11 150 -8 22 153 -3 minecraft:stone
+cmd fill 26 150 -28 37 153 -23 minecraft:stone
+cmd setblock 15 154 -3 minecraft:obsidian
+cmd setblock 38 151 -10 minecraft:stone
+await-cmd 5 ^Test passed && execute if blocks 11 150 -8 22 153 -3 26 150 -28 all
+cmd gamerule minecraft:mob_griefing true
+await 20 \[bot\] entity sound: alexscaves:tremorzilla_tail_attack
+await-cmd 16 ^Test passed$ && execute unless blocks 11 150 -8 22 153 -3 26 150 -28 all
+await-cmd 5 ^Test passed$ && execute if block 15 154 -3 minecraft:obsidian if block 38 151 -10 minecraft:stone
+cmd gamerule minecraft:mob_griefing false
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+start
+await-cmd 20 ^Test passed$ && execute if loaded 16 151 -3 if loaded 26 151 -24
+await-cmd 5 ^Test passed$ && execute unless blocks 11 150 -8 22 153 -3 26 150 -28 all
+await-cmd 5 ^Test passed$ && execute if block 15 154 -3 minecraft:obsidian if block 38 151 -10 minecraft:stone
+reject-log (?i)panicked|\[bot\] error|tremorzilla_beam_start
+stop

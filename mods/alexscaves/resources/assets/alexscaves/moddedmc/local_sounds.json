@@ -168,6 +168,8 @@
   "tremorzilla_death",
   "tremorzilla_hurt",
   "tremorzilla_idle",
+  "tremorzilla_roar",
+  "tremorzilla_tail_attack",
   "tremorzilla_scratch_attack",
   "tremorzilla_stomp_attack",
   "trilocaris_death",

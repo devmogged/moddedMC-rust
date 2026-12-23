@@ -1,4 +1,4 @@
-//! The released beam's exact loaded-cell terrain branch, not an area explosion.
+//! Released loaded-cell terrain for the beam and close-range attacks.
 use std::sync::OnceLock;
 
 use moddedmc_api::{
@@ -13,7 +13,6 @@ use crate::{discovery, nuclear_bomb, release_settings, worldgen};
 
 const NUKE_PROOF: &str = "alexscaves:nuke_proof";
 const BOMB: &str = "alexscaves:nuclear_bomb";
-const DROP_CHANCE: f32 = 0.08;
 const MAX_RESISTANCE: f32 = 15.;
 const CALLBACK_POWER: f32 = 10.;
 static DEVASTATING: OnceLock<bool> = OnceLock::new();
@@ -46,6 +45,23 @@ pub(super) fn allowed(world: World<'_>, mob: Entity<'_>) -> bool {
 }
 
 pub(super) fn cut(world: World<'_>, mob: Entity<'_>, center: [f64; 3], radius: f64) -> bool {
+    cut_with(world, mob, center, radius, 0.08, true)
+}
+
+pub(super) fn melee(world: World<'_>, mob: Entity<'_>, center: [f64; 3], radius: f64) {
+    if allowed(world, mob) {
+        cut_with(world, mob, center, radius, 0.6, false);
+    }
+}
+
+fn cut_with(
+    world: World<'_>,
+    mob: Entity<'_>,
+    center: [f64; 3],
+    radius: f64,
+    drop_chance: f32,
+    prime_bomb: bool,
+) -> bool {
     let (Ok(tags), Ok(explosion)) = (tags::require(), effects::require_world_explosion()) else {
         return false;
     };
@@ -83,9 +99,9 @@ pub(super) fn cut(world: World<'_>, mob: Entity<'_>, center: [f64; 3], radius: f
                 let Some(roll) = mob.combat_random_float() else {
                     continue;
                 };
-                changed |= if kind == BOMB {
+                changed |= if prime_bomb && kind == BOMB {
                     nuclear_bomb::prime_from_beam(world, pos, state)
-                } else if roll <= DROP_CHANCE {
+                } else if kind != BOMB && roll <= drop_chance {
                     world.break_block_as_entity(mob, pos, state, true) == Some(true)
                 } else {
                     // The released unowned callback context is constructed before

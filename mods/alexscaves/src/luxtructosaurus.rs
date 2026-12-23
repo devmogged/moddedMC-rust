@@ -552,7 +552,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
                     mob,
                     ai,
                     (elapsed - 11) % 6 == 0,
-                    crate::tremorsaurus_hunt::Roar::Luxtructosaurus,
+                    crate::tremorsaurus_hunt::Roar::LargeKaiju,
                 );
             }
         }

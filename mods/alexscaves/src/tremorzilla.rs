@@ -4,6 +4,8 @@ mod beam;
 mod combat;
 pub(crate) mod encounter;
 mod riding;
+mod tail;
+mod terrain;
 
 use std::{
     collections::HashMap,

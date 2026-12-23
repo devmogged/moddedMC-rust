@@ -1,0 +1,41 @@
+# A genuine paid hit by this adult's Survival owner acquires an enemy
+# beyond melee measure. The resulting kaiju roar scares and weakens
+# ordinary nearby creatures but not the keeper or released resistant type.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add -32 -32 63 63
+await-cmd 40 ^Test passed$ && execute if loaded 15 150 0 if loaded 15 150 18
+cmd fill 1 149 -14 45 149 44 minecraft:bedrock
+cmd fill 4 150 -12 42 158 41 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 15.5 150 21.2 180 0
+await 10 \[bot\] teleported to .*15\.5.*150\.0.*21\.2
+cmd summon alexscaves:tremorzilla 15.5 150 0.5 {PersistenceRequired:1b,Rotation:[0f,0f],Tags:["roar_tremor"]}
+cmd data modify entity @e[tag=roar_tremor,limit=1] "moddedmc:PetOwner" set from entity keeper UUID
+cmd attribute @e[tag=roar_tremor,limit=1] minecraft:movement_speed base set 0
+cmd summon minecraft:iron_golem 15.5 150 18.5 {NoAI:1b,NoGravity:1b,Tags:["roar_target"]}
+cmd summon minecraft:cow 20.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["roar_cow"]}
+cmd summon alexscaves:tremorsaurus 27.5 150 0.5 {NoAI:1b,PersistenceRequired:1b,Tags:["roar_resistant"]}
+cmd item replace entity keeper weapon.mainhand with minecraft:diamond_sword
+await-cmd 5 entity data: 100(?:\.0)?f$ && data get entity @e[tag=roar_target,limit=1] Health
+bot expect entity-within 12 minecraft:iron_golem near 15.5 150 18.5 within 0.3 count 1
+await 14 \[bot\] did: expect entity-within 12 minecraft:iron_golem
+await-cmd 5 ^Test passed\. Count: 1$ && execute positioned 15.5 150 0.5 if entity @e[tag=roar_cow,distance=4.9..5.1]
+cmd data merge entity @e[tag=roar_cow,limit=1] {NoAI:0b}
+bot attack minecraft:iron_golem 15.5 150 18.5
+wait 0.45
+cmd data get entity @e[tag=roar_target,limit=1] Health
+await-all 12 entity data: (?:8[0-9]|9[0-9])(?:\.\d+)?f$ && \[bot\] entity sound: alexscaves:tremorzilla_roar
+await-cmd 6 ^Test passed$ && execute if data entity @e[tag=roar_cow,limit=1] active_effects[{id:"minecraft:weakness"}]
+await-cmd 6 ^Test passed$ && execute if data entity @e[tag=roar_target,limit=1] active_effects[{id:"minecraft:weakness"}]
+await-cmd 6 ^Test passed$ && execute unless data entity keeper active_effects[{id:"minecraft:weakness"}]
+await-cmd 6 ^Test passed$ && execute unless data entity @e[tag=roar_resistant,limit=1] active_effects[{id:"minecraft:weakness"}]
+await-cmd 7 ^Test passed\. Count: 1$ && execute positioned 15.5 150 0.5 if entity @e[tag=roar_cow,distance=7..]
+reject-log (?i)panicked|\[bot\] error
+stop

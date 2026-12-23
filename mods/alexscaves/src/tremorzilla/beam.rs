@@ -18,8 +18,6 @@ use moddedmc_api::{
 };
 use serde::{Deserialize, Serialize};
 
-mod terrain;
-
 const CHARGE_MAX: i32 = 1000;
 const SPIKE_READY: f32 = 0.95;
 const SPIKE_STEP: f32 = 0.005;
@@ -172,7 +170,7 @@ const CHARGE_STEP: &str = "alexscaves:tremorzilla_charge_normal";
 const CHARGE_COMPLETE: &str = "alexscaves:tremorzilla_charge_complete";
 
 type Pos = [f64; 3];
-use super::{Key, combat};
+use super::{Key, combat, terrain};
 
 #[derive(Default)]
 struct Active {

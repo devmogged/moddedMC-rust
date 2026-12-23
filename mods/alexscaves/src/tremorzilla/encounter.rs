@@ -7,7 +7,7 @@ use moddedmc_api::{
     mobs,
 };
 
-use super::beam;
+use super::{beam, combat};
 
 #[derive(Default)]
 pub(crate) struct Attack {
@@ -34,7 +34,7 @@ impl StatefulGoal for Attack {
         ) else {
             return;
         };
-        let Some((key, _, _)) = super::location(world, mob, api) else {
+        let Some((key, now, _)) = super::location(world, mob, api) else {
             return;
         };
         if beam::is_firing(key) {
@@ -42,7 +42,7 @@ impl StatefulGoal for Attack {
             return;
         }
         beam::request_autonomous(mob, key);
-        if !beam::pending(mob) {
+        if !beam::pending(mob) && !combat::fixes_wild_look(key, now) {
             ai.look_at(mob, target.eye);
         }
         let width = body.max[0] - body.min[0];
@@ -50,12 +50,12 @@ impl StatefulGoal for Attack {
         let moved = self
             .last_path_target
             .is_none_or(|prior| distance(prior, target.feet) > width - 1.);
-        let stopped_far =
-            !ai.navigating(mob) && distance(view.position, target.feet) > width + target.width + 1.;
+        let quarry_distance = distance(view.position, target.feet);
+        let reach = width + target.width;
+        let stopped_far = !ai.navigating(mob) && quarry_distance > reach + 1.;
         if (moved || stopped_far) && ai.walk_to(mob, target.feet, 1.) {
             self.last_path_target = Some(target.feet);
         }
-        // Original multipart tail strokes and wild close-range selections
-        // are not approximated with a carrier attack while this goal is active.
+        combat::wild_begin(world, mob, key, now, quarry_distance < reach + 3.);
     }
 }
