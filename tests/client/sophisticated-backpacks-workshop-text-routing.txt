@@ -92,7 +92,7 @@ client screen_click {"dx":-45,"dy":-90}
 client type_text {"text":"Workshop route"}
 client-step 20 screen_click {"dx":58,"dy":-90}
 client read_screen {"tooltip_slot":28}
-client assert_result {"pointer":"/slots/28/tooltip/0","equals":"Datapack: testclient_soph_templates: Workshop route"}
+client assert_result {"pointer":"/slots/28/tooltip/0","equals":"Datapack: testclient_soph_templates: Workshop Route"}
 client close_screen
 client disconnect
 restart
