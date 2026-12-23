@@ -115,7 +115,8 @@ bot use 1025 101 1029
 wait 0.5
 bot use 1027 101 1029
 await 12 \[bot\] sound: block\.note_block\.xylophone
-await-cmd 20 energy=0 .*rpm=0 && createaddition_energy 1024 101 1029
+# Native connectors pull 10 FE per tick; 5000 takes 500 ticks at normal TPS.
+await-cmd 75 energy=0 .*rpm=0 && createaddition_energy 1024 101 1029
 await-cmd 20 nodes=1 healthy=true input=0 output=0 && createaddition_wire 1027 101 1029
 await-cmd 10 block data: 37L$ && data get block 1033 101 1029 stored
 bot quit
