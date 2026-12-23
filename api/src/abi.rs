@@ -3429,6 +3429,10 @@ pub struct EntitiesV1 {
     pub player_has_item_prefix: unsafe extern "C" fn(entity: EntityRef, prefix: Str) -> bool,
     /// Native fire immunity from the entity type and its registered override; -1 if unavailable.
     pub fire_immune: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Set a loaded player's actual look and synchronize it to their Java client.
+    pub set_player_look: unsafe extern "C" fn(EntityRef, f32, f32) -> bool,
+    /// Ask native equipped-glider admission without installing a mod flight lease.
+    pub try_start_player_glide: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]

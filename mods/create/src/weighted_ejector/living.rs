@@ -29,17 +29,17 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 
 fn actor_view(entity: Entity<'_>) -> Option<EntityView> {
     let flags = entity.flags();
-    let skip = ENTITY_SNEAKING
-        | ENTITY_HANGING
-        | ENTITY_FLYING
-        | ENTITY_PASSENGER
-        | ENTITY_PUSH_IGNORED
-        | ENTITY_NO_PHYSICS;
+    let skip =
+        ENTITY_HANGING | ENTITY_FLYING | ENTITY_PASSENGER | ENTITY_PUSH_IGNORED | ENTITY_NO_PHYSICS;
     let view = entity.view()?;
     (flags & ENTITY_ALIVE != 0 && flags & skip == 0 && view.kind & ENTITY_ITEM == 0).then_some(view)
 }
 
 pub(crate) fn on_landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
+    // Suppress your own bounce, not a different occupant's activation.
+    if entity.flags() & ENTITY_SNEAKING != 0 {
+        return;
+    }
     let Some(view) = actor_view(entity) else {
         return;
     };
@@ -54,25 +54,30 @@ pub(crate) fn on_landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'
     let Some(snapshot) = world.entity_snapshot(pos) else {
         return;
     };
-    if snapshot.state != state
-        || !super::load(&snapshot, facing).is_some_and(|(_, data)| data.state == Lid::Charged)
-    {
+    let Some((_, saved)) = super::load(&snapshot, facing) else {
+        return;
+    };
+    if snapshot.state != state || saved.state != Lid::Charged || saved.powered {
         return;
     }
-    let centre = [
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.9375,
-        f64::from(pos.z) + 0.5,
-    ];
-    let delta: [f64; 3] = std::array::from_fn(|i| centre[i] - view.position[i]);
-    if view.on_ground && delta.iter().map(|d| d * d).sum::<f64>() > 0.25_f64.powi(2) {
-        entity.set_position(std::array::from_fn(|i| view.position[i] + 0.5 * delta[i]));
+    // The midpoint adjustment belongs only to the released saved H=0 route.
+    // A normal aimed pad launches outright and centers in the deferred launch.
+    if saved.target.horizontal == 0 && view.on_ground {
+        let centre = [
+            f64::from(pos.x) + 0.5,
+            f64::from(pos.y) + 0.9375,
+            f64::from(pos.z) + 0.5,
+        ];
+        let delta: [f64; 3] = std::array::from_fn(|i| centre[i] - view.position[i]);
         entity.change(&EntityChange {
             mask: SET_MOTION | SET_ON_GROUND,
             motion: [0.0, -0.125, 0.0],
             ..EntityChange::default()
         });
-        return;
+        if delta.iter().map(|d| d * d).sum::<f64>() > 0.25_f64.powi(2) {
+            entity.set_position(std::array::from_fn(|i| view.position[i] + 0.5 * delta[i]));
+            return;
+        }
     }
     // The movement callback may re-enter while a Create world tick holds
     // its machine state. Only queue this cell's current native incarnation.
@@ -136,9 +141,14 @@ pub(super) fn launch(world: World<'_>, pos: Pos, target: Target, occupants: Vec<
             };
             entity.set_position([
                 f64::from(pos.x) + 0.5,
-                view.position[1],
+                f64::from(pos.y) + 1.0,
                 f64::from(pos.z) + 0.5,
             ]);
+            let motion = if view.kind & ENTITY_PLAYER != 0 {
+                glide_from_ejector(entity, target.facing, motion)
+            } else {
+                motion
+            };
             if entity.change(&EntityChange {
                 mask: SET_MOTION | SET_ON_GROUND,
                 motion,
@@ -152,4 +162,36 @@ pub(super) fn launch(world: World<'_>, pos: Pos, target: Target, occupants: Vec<
             }
         });
     }
+}
+
+fn glide_from_ejector(entity: Entity<'_>, facing: u8, motion: [f64; 3]) -> [f64; 3] {
+    // Java player inventory chest equipment (not the held item or hotbar).
+    let has_elytra = entity
+        .player_inventory_stack(38)
+        .and_then(|stack| fastnbt::from_bytes::<fastnbt::Value>(&stack).ok())
+        .is_some_and(|stack| {
+            crate::processing_recipes::item_id(&stack) == Some("minecraft:elytra")
+        });
+    if !has_elytra {
+        return motion;
+    }
+    let yaw = match facing {
+        2 => 180.0,
+        3 => 0.0,
+        4 => 90.0,
+        5 => -90.0,
+        _ => return motion,
+    };
+    if !entity.set_player_look(yaw, -35.0) {
+        return motion;
+    }
+    entity.change(&EntityChange {
+        mask: SET_ON_GROUND,
+        ..EntityChange::default()
+    });
+    // Vanilla retains authority over admission, damage and landing. In
+    // particular it may immediately refuse a worn-out glider; the authored
+    // Elytra launch still aimed and reduced its movement based on the item.
+    entity.try_start_player_glide();
+    motion.map(|part| part * 0.75)
 }

@@ -28,7 +28,7 @@ client-step 16 wait_ticks {"ticks":16}
 cmd data get entity TestClient FallFlying
 expect entity data: 0b$
 cmd data get entity TestClient Rotation[1]
-expect entity data: 15\.0f$
+expect entity data: 15(\.0)?f$
 cmd execute if entity @a[name=TestClient,x=3,y=102,z=0,dx=12,dy=12,dz=1]
 expect ^Test passed\. Count: 1$
 
@@ -48,9 +48,9 @@ client-step 16 wait_ticks {"ticks":16}
 cmd data get entity TestClient FallFlying
 expect entity data: 1b$
 cmd data get entity TestClient Rotation[0]
-expect entity data: (270|-90)\.0f$
+expect entity data: (270|-90)(\.0)?f$
 cmd data get entity TestClient Rotation[1]
-expect entity data: -35\.0f$
+expect entity data: -35(\.0)?f$
 cmd execute if entity @a[name=TestClient,x=1,y=102,z=20,dx=13,dy=12,dz=1]
 expect ^Test passed\. Count: 1$
 cmd execute if items entity TestClient armor.chest minecraft:elytra

@@ -38,7 +38,7 @@ impl Target {
     fn new(horizontal: i32, vertical: i32, facing: u8, reach: i32) -> Option<Self> {
         if reach < 1
             || !(2..=5).contains(&facing)
-            || horizontal < 1
+            || horizontal < 0
             || horizontal > reach
             || !(-reach..=reach).contains(&vertical)
         {
@@ -55,7 +55,7 @@ impl Target {
         Trajectory::new(
             self.horizontal,
             self.vertical,
-            self.horizontal.max(self.vertical.checked_abs()?),
+            self.horizontal.max(self.vertical.checked_abs()?).max(1),
         )
     }
 }

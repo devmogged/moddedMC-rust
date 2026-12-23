@@ -14577,6 +14577,8 @@ pub static ENTITIES: abi::EntitiesV1 = abi::EntitiesV1 {
     reset_player_floating_ticks: crate::entities::reset_player_floating_ticks,
     player_has_item_prefix: crate::entities::player_has_item_prefix,
     fire_immune: crate::entities::fire_immune,
+    set_player_look: crate::entities::set_player_look,
+    try_start_player_glide: crate::entities::try_start_player_glide,
 };
 
 unsafe extern "C" fn on_entity_inside(reg: Reg, callback: abi::EntityInside) -> i32 {
