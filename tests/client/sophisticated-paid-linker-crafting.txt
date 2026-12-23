@@ -95,24 +95,30 @@ client-step 10 slot_click {"slot":43,"button":0}
 client-step 10 slot_click {"slot":4,"button":0}
 client-step 10 slot_click {"slot":40,"button":0}
 client-step 10 slot_click {"slot":1,"button":0}
-client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client read_screen {"include_item_properties":true,"include_tooltips":true}
+client assert_result {"pointer":"/slots/1/tooltip/0","equals":"Depot key"}
+client assert_result {"pointer":"/slots/4/tooltip/0","equals":"Copper remote"}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Copper remote"}
+client-step 16 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/4/item","equals":"minecraft:air"}
-# An unrelated paid vanilla craft must still reach the existing native result handler.
-cmd item replace entity TestClient hotbar.8 with minecraft:oak_log
-client-step 10 slot_click {"slot":45,"button":0}
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:304}}}] if data entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{CraftBarrel:307}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+expect ^Test passed$
+# Quick-move can deliver the paid Barrel into the old seed slot (hotbar 8).
+# Use a verified empty physical slot for the unrelated vanilla control.
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:air"}
+cmd item replace entity TestClient inventory.0 with minecraft:oak_log
+client-step 10 slot_click {"slot":10,"button":0}
 client-step 10 slot_click {"slot":8,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:oak_planks"}
 client assert_result {"pointer":"/slots/0/count","equals":4}
 client-step 10 slot_click {"slot":0,"button":0}
-client-step 10 slot_click {"slot":45,"button":0}
+client-step 10 slot_click {"slot":10,"button":0}
 client-step 10 close_screen
-cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:oak_planks",count:4}]
-expect ^Test passed$
-cmd data get entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:304}}}]
-cmd data get entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel",components:{"minecraft:custom_data":{CraftBarrel:307}}}]
-cmd execute unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:304}}}] if data entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{CraftBarrel:307}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+cmd execute if data entity TestClient Inventory[{Slot:9b,id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{CraftKey:304}}}] if data entity TestClient Inventory[{id:"sophisticatedstorage:copper_barrel",count:1,components:{"minecraft:custom_data":{CraftBarrel:307}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
 expect ^Test passed$
 client assert_no_render_errors
 client disconnect
