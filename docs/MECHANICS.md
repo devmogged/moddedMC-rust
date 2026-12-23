@@ -1357,8 +1357,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A worn Backpack renders its selected Item Display sample on the player’s backpack layer.
 - [ ] Client parity
 
-- [ ] A carried Backpack runs its paid Compacting Upgrade when quick-stashing from either cursor orientation, directly or through an Ender-linked alias.
-  The [native Survival case](../tests/scenarios/sophisticated-backpacks-stateful-quick-stash.txt) stashes five loose flint into a Basic wrapper and nineteen copper ingots into the linked Advanced wrapper. Three boots preserve two shells, two copper blocks, both exact one-item remainders, and the separate marked copper sample without a second payout.
+- [x] A carried Backpack runs its paid Compacting Upgrade when quick-stashing from either cursor orientation, directly or through an Ender-linked alias.
+  The [native Survival case](../tests/scenarios/sophisticated-backpacks-stateful-quick-stash.txt) stashes five loose flint into a Basic wrapper and nineteen copper ingots into the linked Advanced wrapper. Three boots preserve two shells, two copper blocks, both exact one-item remainders, and the separate marked copper sample without a second payout. The [stock Java case](../tests/client/sophisticated-backpacks-stateful-quick-stash.txt) checks the same two outputs, loose remainders and exact marked sample after restart, then finds the canonical view empty after withdrawal.
 - [ ] The placed primary's open Backpack screen updates when another player quick-stashes through its carried Ender-linked alias.
   In the same native case a second player watches the placed primary become stocked without closing its screen or supplying the offered inputs.
 

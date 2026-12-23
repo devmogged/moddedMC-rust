@@ -214,10 +214,13 @@ client assert_result {"pointer":"/slots/2/item","equals":"minecraft:air"}
 client close_screen
 # Move the two real endpoints to different players without creating another key.
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24.13}
-client look_at {"pos":[0.5,148.99,0.5]}
 client hotbar_select {"slot":2}
 client-step 12 key_press {"mapping":"key.sneak","phase":"hold","ticks":5}
+client look_at {"pos":[0.5,148.99,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,148,0]}
+client assert_result {"pointer":"/target/face","equals":"up"}
 client-step 24 use {"ticks":1}
+tick 8
 client-step 12 key_press {"mapping":"key.sneak","phase":"release"}
 cmd execute if block 0 149 0 sophisticatedbackpacks:copper_backpack_block unless data entity TestClient Inventory[{Slot:2b,id:"sophisticatedbackpacks:copper_backpack"}]
 expect ^Test passed$
