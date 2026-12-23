@@ -33,7 +33,9 @@ use super::{
     runtime,
     save::RailwayData,
     signal, station,
-    targeting::{self, Selection, TargetUse, coords, pos, state_at},
+    targeting::{
+        self, Selection, TargetUse, coords, pos, same_track_window as same_track, state_at,
+    },
 };
 
 pub(crate) const ID: &str = "create:track_observer";
@@ -141,17 +143,6 @@ fn write_claims(world: World<'_>, claims: &Claims) -> bool {
     save.write(&world, key, &bytes)
 }
 
-fn same_track(left: &Selection, right: &Selection) -> bool {
-    if left.dimension != right.dimension || left.target != right.target {
-        return false;
-    }
-    match (left.curve, right.curve) {
-        (None, None) => true,
-        (Some(a), Some(b)) => a.end == b.end && a.segment.abs_diff(b.segment) <= 1,
-        _ => false,
-    }
-}
-
 pub(super) fn claimed(world: World<'_>, content: Content, target: &Selection) -> bool {
     claims(world).is_none_or(|claims| {
         claims.entries.iter().any(|claim| {
@@ -206,11 +197,10 @@ fn forget_claims(world: World<'_>, removed: &HashSet<[i32; 3]>) {
 }
 
 fn available(world: World<'_>, content: Content, target: &Selection) -> bool {
-    (target.curve.is_some()
-        || (!station::claimed(world, target)
-            && !signal::claimed(world, target)
-            && !super::switches::claimed(world, target)
-            && !super::couplers::claimed(world, target)))
+    !station::claimed(world, target)
+        && !signal::claimed(world, target)
+        && !super::switches::claimed(world, target)
+        && !super::couplers::claimed(world, target)
         && !claimed(world, content, target)
 }
 
@@ -221,21 +211,9 @@ fn select_curve(
     stack: &mut Stack<'_>,
     sneaking: bool,
 ) -> bool {
-    let changed = if sneaking && stack.data().is_some() {
-        stack.set_data(&[])
-    } else {
+    targeting::select_curve(world, target, stack, sneaking, || {
         available(world, content, target)
-            && fastnbt::to_bytes(target).is_ok_and(|bytes| stack.set_data(&bytes))
-    };
-    if changed {
-        targeting::sound(
-            world,
-            pos(target.target),
-            "minecraft:block.lever.click",
-            if sneaking { 0.5 } else { 1.0 },
-        );
-    }
-    changed
+    })
 }
 
 pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> ItemUseResult {
@@ -318,13 +296,6 @@ fn bind(world: World<'_>, position: Pos, binding: &Binding) -> bool {
         return false;
     };
     fields.insert(BINDING.into(), value);
-    if let Some(curve) = binding.target.curve {
-        let key = std::array::from_fn::<_, 3, _>(|axis| curve.end[axis] - coords(position)[axis]);
-        fields.insert(
-            "Bezier".into(),
-            fastnbt::nbt!({"Key": IntArray::new(key.to_vec()), "Segment": i32::from(curve.segment)}),
-        );
-    }
     fastnbt::to_bytes(&fields).is_ok_and(|bytes| world.set_entity(position, &bytes))
 }
 
