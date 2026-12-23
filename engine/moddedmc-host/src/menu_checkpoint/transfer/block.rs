@@ -1547,6 +1547,11 @@ pub enum MixedDestination<'a> {
     GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
+    /// A native source with its unchanged adjacent machine and route witnesses.
+    GuardedFluidSource {
+        guards: &'a [ContentEntitySettlement],
+        placement: &'a pumpkin_core::block::registry::JournaledPlacementCell,
+    },
 }
 
 pub fn with_mixed_destination(
@@ -1698,6 +1703,9 @@ pub fn with_fenced_destination(
             (cells, &[][..])
         }
         MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
+        MixedDestination::GuardedFluidSource { guards, placement } => {
+            (guards, std::slice::from_ref(placement))
+        }
     };
     let mut edits = if entities.is_empty() {
         Vec::new()
@@ -1725,6 +1733,20 @@ pub fn with_fenced_destination(
     {
         return None;
     }
+    let fluid_position = if let MixedDestination::GuardedFluidSource { placement, .. } = destination
+    {
+        let tail = edits.last_mut()?;
+        let Target::Cell { dimension, pos } = &tail.target else {
+            return None;
+        };
+        tail.target = Target::FluidCell {
+            dimension: dimension.clone(),
+            pos: *pos,
+        };
+        Some(placement.position)
+    } else {
+        None
+    };
     let positions = native_positions
         .iter()
         .copied()
@@ -1739,12 +1761,29 @@ pub fn with_fenced_destination(
                 return false;
             }
         }
+        let fluid = if let Some(position) = fluid_position {
+            let Some(loaded) = world
+                .level
+                .loaded_chunks
+                .try_get(&position.chunk_position())
+                .try_unwrap()
+            else {
+                return false;
+            };
+            Some(FluidDestination {
+                world,
+                position,
+                chunk: loaded.value().clone(),
+            })
+        } else {
+            None
+        };
         let mut storage = MultiCellStorage {
             server: &server,
             checkpoints: content,
             dimension: &dimension,
             cells: &cells,
-            fluid: None,
+            fluid,
             mounted: None,
         };
         operation(&server, &dimension, gate, native, edits, &mut storage)

@@ -6278,60 +6278,6 @@ fn notify_inserted(world: World<'_>, net: &Network, key: &autocrafting::Resource
     }
 }
 
-/// `RootStorageImpl.insert` of a non-player-owned stack: waiting tasks take their
-/// child outputs first, then count root outputs that went in. Returns how many
-/// of the stack the network took.
-fn network_insert(api: Runtime, world: World<'_>, net: &Network, item: &Stack) -> u32 {
-    let Some(targets) = storage_policy::targets(api, world, net, true) else {
-        return 0;
-    };
-    let mut waiting = waiting_tasks(world, net);
-    let key = autocrafting::Resource::Item(item.clone());
-    let claimed = waiting.as_mut().map_or(0, |waiting| {
-        waiting.notify(&key, u64::from(item.count), |task, item, left| {
-            task.before_insert(item, left)
-        })
-    });
-    let claimed = u32::try_from(claimed).unwrap_or(item.count);
-    let mut remainder = item.count - claimed;
-    let mut stored = 0;
-    for target in targets {
-        if remainder == 0 {
-            break;
-        }
-        let moved = target.move_items(world, item, remainder, true);
-        remainder -= moved.accepted;
-        stored += moved.stored;
-    }
-    let accepted = item.count - remainder;
-    if let Some(mut waiting) = waiting {
-        if stored > 0 {
-            waiting.notify(&key, u64::from(stored), |task, item, left| {
-                task.after_insert(item, left)
-            });
-        }
-        waiting.save(world);
-    }
-    accepted
-}
-
-/// The source's `Action.SIMULATE` insert into the drives and storage blocks: whether
-/// they take all of `items`. Nothing is saved.
-fn network_accepts(api: Runtime, world: World<'_>, net: &Network, items: &[Stack]) -> bool {
-    let mut left: Vec<u32> = items.iter().map(|item| item.count).collect();
-    let Some(targets) = storage_policy::targets(api, world, net, true) else {
-        return false;
-    };
-    for target in targets {
-        if let Some(accepted) = target.simulate_insert(world, items, &left) {
-            for (left, moved) in left.iter_mut().zip(accepted) {
-                *left -= moved;
-            }
-        }
-    }
-    left.iter().all(|&left| left == 0)
-}
-
 fn autocrafters(net: &Network) -> Vec<Pos> {
     let mut sites: Vec<Pos> = net
         .nodes
@@ -7066,6 +7012,12 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                             &mut policy,
                             now,
                         );
+                    }
+                    continue;
+                }
+                Err(network::Error::MissingController) if definition.role == Role::Constructor => {
+                    if let Some(config) = constructor {
+                        constructor::work_linked(api, world, site, face, config, now);
                     }
                     continue;
                 }

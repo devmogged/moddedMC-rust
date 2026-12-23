@@ -1,4 +1,4 @@
-//! One owned linked machine exchanges exact fluid with a local cauldron.
+//! Same-save owned fluid transfers through an adjacent native machine.
 
 use moddedmc_api::abi::{self, Pos, WorldRef};
 use pumpkin_util::math::position::BlockPos;
@@ -7,7 +7,7 @@ use crate::{
     containers::mixed::linked_world_server,
     content::{block_owner, block_pos, owns_block_in_tick, world},
     menu_checkpoint::transfer::{
-        Transfer,
+        Edit, ReplayError, Storage, Target, Transfer,
         block::{
             ContentEntitySettlement, LiveCellStorage, MixedDestination, decode_participant,
             with_fenced_content, with_fenced_destination,
@@ -16,11 +16,14 @@ use crate::{
     saved_data::{self, TransferOutcome},
 };
 
-use super::{LAVA, WATER, exact_world_transfer};
+use super::{LAVA, WATER, exact_world_transfer, linked_plain_machine_source};
 
-pub static LINKED_FLUID_TRANSFER: abi::LinkedFluidTransferV1 = abi::LinkedFluidTransferV1 {
-    size: size_of::<abi::LinkedFluidTransferV1>(),
-    compare_native_cell,
+pub static LINKED_FLUID_TRANSFER: abi::LinkedFluidTransferV2 = abi::LinkedFluidTransferV2 {
+    base: abi::LinkedFluidTransferV1 {
+        size: size_of::<abi::LinkedFluidTransferV2>(),
+        compare_native_cell: compare_linked_cell::<false>,
+    },
+    compare_machine_source: compare_linked_cell::<true>,
 };
 
 /// The touched face is on the cauldron, pointing toward its paying machine.
@@ -47,7 +50,7 @@ fn unchanged(cell: &ContentEntitySettlement) -> bool {
 
 // Keeping the two checkpoint scopes together makes the single commit boundary explicit.
 #[allow(clippy::too_many_lines)]
-unsafe extern "C" fn compare_native_cell(
+unsafe extern "C" fn compare_linked_cell<const SOURCE: bool>(
     local: WorldRef,
     tank: *const abi::LinkedNativeFluidEdit,
     local_guards: *const abi::ContentEntityEdit,
@@ -78,6 +81,7 @@ unsafe extern "C" fn compare_native_cell(
     };
     if std::ptr::eq(native_world, stock_world)
         || tank.amount == 0
+        || (SOURCE && (!tank.insert || tank.amount != 1000))
         || tank.fluid.ptr.is_null()
         || !(1..=1024).contains(&tank.fluid.len)
         || linked_world_server(native_world, stock_world).is_none()
@@ -124,15 +128,20 @@ unsafe extern "C" fn compare_native_cell(
     let Some(before) = native_world.get_block_state_id_if_loaded(&position) else {
         return false;
     };
-    if before.as_u32() != tank.expected_state
-        || !matches!(
-            before.to_block().name,
-            "cauldron" | "water_cauldron" | "lava_cauldron"
-        )
-    {
+    if before.as_u32() != tank.expected_state {
         return false;
     }
-    let Some(after) = exact_world_transfer(before, fluid, tank.amount, tank.insert) else {
+    let after = if SOURCE {
+        linked_plain_machine_source(before, fluid)
+    } else if matches!(
+        before.to_block().name,
+        "cauldron" | "water_cauldron" | "lava_cauldron"
+    ) {
+        exact_world_transfer(before, fluid, tank.amount, tank.insert)
+    } else {
+        None
+    };
+    let Some(after) = after else {
         return false;
     };
     let (Some(local_gate), Some(remote_gate)) = (
@@ -148,6 +157,40 @@ unsafe extern "C" fn compare_native_cell(
         &[],
         &remote_cells,
         |_, _, _, _, mut edits, stock| {
+            if SOURCE {
+                let placement = pumpkin_core::block::registry::JournaledPlacementCell {
+                    position,
+                    before,
+                    after,
+                    entity: None,
+                };
+                let outcome = with_fenced_destination(
+                    native_world,
+                    &local_gate,
+                    &[],
+                    MixedDestination::GuardedFluidSource {
+                        guards: &local_guards,
+                        placement: &placement,
+                    },
+                    |_, _, _, _, local_edits, destination| {
+                        // Refuse a busy border and keep its admission stable through the commit.
+                        let Ok(border) = native_world.worldborder.try_lock() else {
+                            return false;
+                        };
+                        if !border.contains_block(tank.position.x, tank.position.z) {
+                            return false;
+                        }
+                        let mut coupled = LinkedSourceStorage { destination, stock };
+                        edits.extend(local_edits);
+                        commit(native_world, edits, &mut coupled)
+                    },
+                );
+                let Some((true, changes)) = outcome else {
+                    return false;
+                };
+                published = changes;
+                return true;
+            }
             let Some((true, changes)) = with_fenced_destination(
                 native_world,
                 &local_gate,
@@ -176,21 +219,7 @@ unsafe extern "C" fn compare_native_cell(
                         return false;
                     };
                     edits.push(edit);
-                    let transfer = Transfer {
-                        id: uuid::Uuid::new_v4(),
-                        edits,
-                    };
-                    match saved_data::commit_transfer(
-                        &saved_data::world_save_path(native_world),
-                        &transfer,
-                        &mut storage,
-                    ) {
-                        TransferOutcome::Rejected(_) => false,
-                        TransferOutcome::Applied => true,
-                        TransferOutcome::CommittedPending(_) => {
-                            saved_data::fail_stop("linked native fluid transfer requires recovery")
-                        }
-                    }
+                    commit(native_world, edits, &mut storage)
                 },
             ) else {
                 return false;
@@ -201,11 +230,60 @@ unsafe extern "C" fn compare_native_cell(
     );
     drop((local_gate, remote_gate));
     if committed {
+        if SOURCE {
+            native_world
+                .level
+                .chunks_with_scheduled_ticks
+                .insert(position.chunk_position());
+        }
         for change in published {
             change.publish(native_world);
         }
     }
     committed
+}
+
+fn commit(
+    world: &pumpkin_core::world::World,
+    edits: Vec<Edit>,
+    storage: &mut impl Storage,
+) -> bool {
+    let transfer = Transfer {
+        id: uuid::Uuid::new_v4(),
+        edits,
+    };
+    match saved_data::commit_transfer(&saved_data::world_save_path(world), &transfer, storage) {
+        TransferOutcome::Rejected(_) => false,
+        TransferOutcome::Applied => true,
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("linked native fluid transfer requires recovery")
+        }
+    }
+}
+
+/// The local placement is the sole fluid cell; the remote side only owns
+/// registered digital entity cells under its own world fence.
+struct LinkedSourceStorage<'a> {
+    destination: &'a mut dyn Storage,
+    stock: &'a mut dyn Storage,
+}
+
+impl Storage for LinkedSourceStorage<'_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        if matches!(target, Target::FluidCell { .. }) {
+            self.destination.read(target)
+        } else {
+            self.stock.read(target)
+        }
+    }
+
+    fn apply(&mut self, edit: &Edit) -> Result<(), ReplayError> {
+        if matches!(edit.target, Target::FluidCell { .. }) {
+            self.destination.apply(edit)
+        } else {
+            self.stock.apply(edit)
+        }
+    }
 }
 
 #[cfg(test)]

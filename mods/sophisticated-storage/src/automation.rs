@@ -206,6 +206,29 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
             ) {
                 return None;
             }
+            if voiding::installed(&inventory) {
+                let insertion = compression::insert_processed(
+                    offer.world,
+                    storage,
+                    &mut inventory,
+                    offer.stack,
+                )?;
+                if matches!(insertion, Insertion::Voided) && container.shared_bank_id().is_some() {
+                    return None;
+                }
+                return Some(
+                    offer.simulate
+                        || hopper.is_some()
+                            && persist_insert(
+                                offer.world,
+                                &container,
+                                inventory,
+                                insertion,
+                                offer.stack,
+                                hopper,
+                            )?,
+                );
+            }
             let base = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
             let slot = compression::quote_offer(offer.world, &mut inventory, base, offer.stack)
                 .map(|(slot, _)| slot)
@@ -574,6 +597,12 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             }
             let limit = stack_limit(base_limit, offer.stack, info.max_count);
             let insertion = match priority {
+                _ if compressed && voiding::installed(&inventory) => compression::insert_processed(
+                    offer.world,
+                    container.storage,
+                    &mut inventory,
+                    offer.stack,
+                ),
                 _ if compressed => {
                     compression::quote_offer(offer.world, &mut inventory, base_limit, offer.stack)
                         .map(|(slot, _)| Insertion::Stored(slot))
@@ -607,6 +636,12 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
                 _ => voiding::insert(&mut inventory, container.storage, offer.stack, limit),
             };
             let Some(insertion) = insertion else { continue };
+            if compressed
+                && matches!(insertion, Insertion::Voided)
+                && container.shared_bank_id().is_some()
+            {
+                continue;
+            }
             if offer.simulate {
                 return Some(());
             }

@@ -1,0 +1,76 @@
+# The Backpack uses the released native repair rule for a registered durable tool
+# whose genuine material is itself a registered block, preserving its owned data.
+mods target/mods/sophisticated-backpacks.mmc target/mods/alexscaves.mmc
+start
+await 25 moddedmc: loaded alexscaves
+await 25 sophisticated_backpacks ready
+botstart smith
+await 25 joined as smith
+cmd difficulty peaceful
+cmd gamemode survival smith
+cmd item replace entity smith hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity smith hotbar.1 with sophisticatedbackpacks:anvil_upgrade[minecraft:custom_data={AnvilPort:971}]
+cmd item replace entity smith hotbar.2 with alexscaves:galena_gauntlet[minecraft:damage=80,minecraft:custom_name="Glimmer hold",minecraft:custom_data={"alexscaves:grip":{Serial:14,retained:1b},notes:{locker:"green"}}]
+cmd item replace entity smith hotbar.3 with alexscaves:packed_galena[minecraft:custom_data={AnvilPort:972}] 2
+cmd item replace entity smith hotbar.4 with minecraft:cobblestone
+cmd experience set smith 0 levels
+bot hotbar 0
+bot use-item main
+wait 1
+bot inventory-click 49 left
+wait 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 8 slot 10 minecraft:anvil 1
+await 10 expect inventory ok slot 10 anvil 1
+bot inventory-click 10 left
+wait 1
+bot inventory-click 83 left
+wait 0.5
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 0 alexscaves:galena_gauntlet 1
+await 10 expect inventory ok slot 0 .*galena_gauntlet 1
+bot inventory-click 85 left
+wait 0.5
+bot inventory-click 1 left
+wait 0.5
+bot expect inventory-within 8 slot 2 minecraft:air 0
+await 10 expect inventory ok slot 2 air 0
+bot inventory-click 1 left
+wait 0.5
+bot inventory-click 85 left
+wait 0.5
+bot inventory-click 84 left
+wait 0.5
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 alexscaves:packed_galena 2
+await 10 expect inventory ok slot 1 .*packed_galena 2
+# The exact offered recipe cannot pay while the actor has zero levels.
+bot inventory-click 2 left
+wait 0.5
+bot expect inventory-within 8 cursor minecraft:air 0
+await 10 expect inventory ok cursor air 0
+await-cmd 8 smith has 0 experience levels && experience query smith levels
+cmd experience set smith 5 levels
+bot inventory-click 2 left
+bot expect inventory-within 8 cursor alexscaves:galena_gauntlet 1
+await 10 expect inventory ok cursor .*galena_gauntlet 1
+bot inventory-click 83 left
+bot expect inventory-within 8 slot 1 alexscaves:packed_galena 1
+await 10 expect inventory ok slot 1 .*packed_galena 1
+bot inventory-click 1 left
+bot inventory-click 84 left
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 \bGALENA_PAID$ && execute if data entity smith Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_name":"Glimmer hold","minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b},notes:{locker:"green"}}}}] unless data entity smith Inventory[{Slot:2b}].components."minecraft:damage" if data entity smith Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:972}}}] if data entity smith Inventory[{Slot:4b,id:"minecraft:cobblestone",count:1}] run say GALENA_PAID
+await-cmd 8 smith has 4 experience levels && experience query smith levels
+bot quit
+stop
+start
+await 25 moddedmc: loaded alexscaves
+botstart smith
+await 25 joined as smith
+await-cmd 12 \bGALENA_COLD$ && execute if data entity smith Inventory[{Slot:2b,id:"alexscaves:galena_gauntlet",count:1,components:{"minecraft:custom_data":{"alexscaves:grip":{Serial:14,retained:1b}}}}] unless data entity smith Inventory[{Slot:2b}].components."minecraft:damage" if data entity smith Inventory[{Slot:3b,id:"alexscaves:packed_galena",count:1,components:{"minecraft:custom_data":{AnvilPort:972}}}] run say GALENA_COLD
+await-cmd 8 smith has 4 experience levels && experience query smith levels
+reject-log (?i)panicked|failed to commit|\[bot\] error:
+bot quit
+stop

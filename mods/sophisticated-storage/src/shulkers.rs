@@ -411,7 +411,8 @@ pub(crate) fn stash_offer(
     let base = crate::stack_upgrades::base_limit(storage, data);
     let limit = crate::inventory::stack_limit(base, item, native);
     if compressed {
-        let rest = crate::compression::quote_stash_offer(world?, inventory, base, limit, item)?;
+        let rest =
+            crate::compression::quote_stash_offer(world?, storage, inventory, base, limit, item)?;
         if !rest.is_empty()
             && crate::inventory::decode_stack(&rest)?.get("count") == Some(&Value::Int(original))
         {
