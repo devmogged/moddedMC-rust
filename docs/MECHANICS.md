@@ -406,6 +406,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Worn diving boots prevent a new underwater swim start on the client without imposing heavy movement on an existing swimming pose or flying actor.
 - [x] The released Netherite diving movement multipliers preserve the lava floor, sprint and jump transitions and distinguish eye-submerged from surface movement.
   [Stock Survival](../tests/client/create-diving-suit-travel.txt) compares the grounded deep and surface jumps, and sprint and walk from the same submerged start.
+- [ ] Potato Recovery returns the exact paid ammo on a successful recovery roll; only the first projectile of a split volley can recover it, and a failed roll preserves the released fallback drop.
 - [x] The Cardboard and train-track acquisition advancements use the released material and live tracks tag on the changed item stack, not a later unrelated pickup.
 - [x] Survival crafting consumes the Honey or Chocolate Bucket's contents and leaves one empty iron bucket in that ingredient slot.
   The [stock crafting table](../tests/client/released-fluid-bucket-crafting.txt) returns each bucket in its own slot and preserves the collected buckets across restart. A [vanilla Crafter](../tests/scenarios/released-fluid-bucket-crafting.txt) sends the same paid remainders to its output chest.

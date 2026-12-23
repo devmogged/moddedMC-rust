@@ -3,32 +3,21 @@
 use std::collections::HashMap;
 
 use fastnbt::Value;
+use moddedmc_processing_results::enchantment_levels::{APPLIED, Format, Levels as ArchiveLevels};
 
 #[derive(Default)]
-pub(crate) struct Levels<'a>(Option<&'a HashMap<String, Value>>);
+pub(crate) struct Levels<'a>(Option<ArchiveLevels<'a>>);
 
 impl<'a> Levels<'a> {
     pub(crate) fn from_stack(stack: &'a HashMap<String, Value>) -> Self {
-        let Some(Value::Compound(components)) = stack.get("components") else {
-            return Self::default();
-        };
-        let Some(Value::Compound(enchantments)) = components.get("minecraft:enchantments") else {
-            return Self::default();
-        };
-        Self(Some(match enchantments.get("levels") {
-            Some(Value::Compound(levels)) => levels,
-            _ => enchantments,
-        }))
+        Self(ArchiveLevels::from_stack(stack, APPLIED, Format::Retained))
     }
 
     pub(crate) fn level(&self, id: &str, max: u8) -> u8 {
-        let level = match self.0.and_then(|levels| levels.get(id)) {
-            Some(Value::Byte(level)) => i32::from(*level),
-            Some(Value::Short(level)) => i32::from(*level),
-            Some(Value::Int(level)) => *level,
-            _ => return 0,
-        };
-        level.clamp(0, i32::from(max)) as u8
+        self.0
+            .and_then(|levels| levels.level(id))
+            .unwrap_or(0)
+            .clamp(0, i32::from(max)) as u8
     }
 }
 
