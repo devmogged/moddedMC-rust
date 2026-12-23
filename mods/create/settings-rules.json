@@ -15,9 +15,21 @@
     {
       "owner": "com/simibubi/create/infrastructure/config/CKinetics",
       "catnip_bools": {
-        "disableStress": "disableStress",
-        "minecartContraptionInContainers": "minecartContraptionInContainers",
-        "moveItemsToStorage": "moveItemsToStorage"
+        "disableStress": "disableStress"
+      }
+    },
+    {
+      "owner": "com/simibubi/create/infrastructure/config/CKinetics",
+      "startup_reader": "toml",
+      "startup_scalars": {
+        "maxBlocksMoved": {"rule": ["i32",1,2147483647]},
+        "maxChassisRange": {"rule": ["i32",1,2147483647]},
+        "maxPistonPoles": {"rule": ["i32",1,2147483647]},
+        "maxRopeLength": {"rule": ["i32",1,2147483647]},
+        "maxCartCouplingLength": {"rule": ["i32",1,2147483647]},
+        "minecartContraptionInContainers": {"rule": ["bool"]},
+        "moveItemsToStorage": {"rule": ["bool"]},
+        "survivalContraptionPickup": {"rule": ["bool"]}
       }
     },
     {

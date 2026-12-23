@@ -41,15 +41,8 @@ fn mode_name(mode: Mode) -> &'static str {
 }
 
 fn survival_pickup(source: &str) -> bool {
-    toml::from_str::<toml::Value>(source)
-        .ok()
-        .and_then(|root| {
-            root.get("kinetics")?
-                .get("contraptions")?
-                .get("survivalContraptionPickup")?
-                .as_bool()
-        })
-        .unwrap_or(true)
+    let root = source.parse::<toml::Table>().unwrap_or_default();
+    crate::release_settings::SURVIVAL_CONTRAPTION_PICKUP.or_default(&root)
 }
 
 fn no_pickup(block: &str, section: Option<&toml::Value>) -> bool {
