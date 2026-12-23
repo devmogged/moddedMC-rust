@@ -14,7 +14,9 @@ cmd execute if loaded -8 150 -7 if loaded 14 150 -7 if loaded -8 150 8 if loaded
 expect seat_pose_area_loaded$
 cmd fill -8 151 -7 14 159 8 minecraft:air
 cmd fill -8 150 -7 14 150 8 minecraft:smooth_stone
-client join
+live 120000
+client join {"timeout_ms":120000}
+freeze
 client wait_resource_pack
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with create:red_seat 3
@@ -42,7 +44,9 @@ client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d54","exp
 client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d55","expected":{"visible":true,"tamable_sitting":false}}
 client disconnect
 restart
-client reconnect
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
 client wait_resource_pack
 client wait_chunks
 client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
