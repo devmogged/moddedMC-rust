@@ -417,9 +417,7 @@ fn image(
         |item| item.listing,
     );
     let capacity = catalogue_slots(grid.expanded, grid.search_controls).count();
-    let (visible, pages) = grid
-        .page
-        .load(api, source, &net, sorting, capacity, false)?;
+    let (visible, pages) = grid.page.load(api, source, &net, sorting, capacity, true)?;
     grid.visible = visible;
     let mut slots = vec![None; SLOTS];
     for (slot, request) in
@@ -645,9 +643,9 @@ pub fn open(
             grid_api
                 .transfers
                 .attach(player, grid_api.kind, id, transfer::submit);
-            if from_remote {
-                queue(id);
-            }
+            // A distant registered Link is visible only on this save's
+            // serial owner tick, including for a local physical Table.
+            queue(id);
         }
         return ready;
     }
@@ -688,7 +686,7 @@ impl Grid {
                 self.site,
                 self.remote.as_ref(),
                 Some(self.identity),
-                false,
+                true,
             )?
             .0,
         )
@@ -1019,21 +1017,17 @@ fn fallback(world: World<'_>, id: u64) {
     refresh(world, id);
 }
 
-fn redraw(world: World<'_>, id: u64, grid: Grid) -> bool {
-    if world.dimension_id() != Some(grid.source_dimension()) {
-        let Ok(mut views) = GRIDS.lock() else {
-            return false;
-        };
-        views.insert(id, grid);
-        drop(views);
-        queue(id);
-        return true;
-    }
-    redraw_from(world, world, id, grid)
+fn redraw(_world: World<'_>, id: u64, grid: Grid) -> bool {
+    let Ok(mut views) = GRIDS.lock() else {
+        return false;
+    };
+    views.insert(id, grid);
+    drop(views);
+    queue(id);
+    true
 }
 
-/// `managed.mutate` the whole view in the player's world, with storage from its
-/// actual owner. Never put a root-world handle in a Nether menu descriptor.
+/// Mutate the view in its player's world, with stock from the source tick.
 fn redraw_from(world: World<'_>, source: World<'_>, id: u64, mut grid: Grid) -> bool {
     let (Some(api), Some(grid_api)) = (RUNTIME.get().copied(), API.get().copied()) else {
         return false;
@@ -1302,7 +1296,7 @@ fn clear(
         let Some(item) = cells[index].as_deref().and_then(Stack::parse) else {
             continue;
         };
-        moved += inventory::deposit(
+        moved += inventory::terminal_deposit(
             &store,
             &net,
             &item,
@@ -1454,14 +1448,12 @@ impl CraftState {
             expected: self.bytes.as_deref(),
             replacement: &replacement,
         };
-        let dimension = world.dimension_id();
         let committed = crate::topology::with_storage(world, entry.dimension, |world| {
             if entry.endpoint.is_cradle() {
                 crate::cradle::plan(world, entry.endpoint.target, &entry.item, 1, false)
                     .is_some_and(|cell| cell.with_archive(world, edit))
             } else if let Some(before) = world.entity_snapshot(entry.endpoint.target) {
-                world.dimension_id() == dimension
-                    && inventory::take_registered_to_archive(&live(api, world), entry, before, edit)
+                inventory::take_registered_to_archive(&live(api, world), entry, before, edit)
             } else {
                 api.containers
                     .at(world, entry.endpoint.target, entry.endpoint.face)
@@ -1562,7 +1554,7 @@ fn craft(
         bytes,
         owner: uuid_key(grid.uuid),
     };
-    let mut entries = inventory::linked_list(&live(api, source), &net).unwrap_or_default();
+    let mut entries = inventory::terminal_list(&live(api, source), &net).unwrap_or_default();
     let mut crafted = 0;
     let mut refilled = false;
     while crafted + first.count <= limit {

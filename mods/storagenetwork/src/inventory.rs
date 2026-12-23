@@ -236,7 +236,14 @@ pub(crate) fn take_registered_to_archive(
     before: moddedmc_api::content::EntitySnapshot,
     archive: moddedmc_api::block_output::ArchiveEdit<'_>,
 ) -> bool {
-    let Some((edit, paid)) = registered::take(store, entry, before, 1) else {
+    let planned = if entry.dimension.is_some() {
+        // The crafting request runs in the root owner's serial callback;
+        // do not borrow the other world's live inventory provider.
+        registered::take_snapshot(store.world, entry, before, 1)
+    } else {
+        registered::take(store, entry, before, 1)
+    };
+    let Some((edit, paid)) = planned else {
         return false;
     };
     paid.count == 1
