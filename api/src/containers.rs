@@ -846,6 +846,70 @@ impl LinkedCarriedCatalogueBucket {
     }
 }
 
+/// The actually clicked player's plain full bucket. Cursor payment returns the
+/// empty bucket to the cursor; the shift-click case replaces the same main slot.
+pub enum LinkedBucketPayer<'a> {
+    Cursor,
+    MainSlot(u8, &'a [u8]),
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedCarriedCatalogueDeposit(&'static abi::NativeInventoryTransferV7);
+
+pub fn require_linked_carried_catalogue_deposit()
+-> Result<LinkedCarriedCatalogueDeposit, InterfaceUnavailable> {
+    // SAFETY: the interface negotiation validates the complete V7 suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 7) }
+        .map(LinkedCarriedCatalogueDeposit)
+}
+
+impl LinkedCarriedCatalogueDeposit {
+    /// Pay one ordinary water/lava bucket during the owner's real typed deposit
+    /// gesture, and return the plain empty bucket in one settlement. Every
+    /// destination cell must belong to the menu owner in the other dimension.
+    /// The caller accounts for exactly one measure in its admitted replacements.
+    pub fn deposit(
+        self,
+        destination: World<'_>,
+        view: CatalogueView<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        fluid: &str,
+        payer: LinkedBucketPayer<'_>,
+    ) -> bool {
+        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len()) {
+            return false;
+        }
+        let (source_slot, expected_slot) = match payer {
+            LinkedBucketPayer::Cursor if !view.cursor.is_empty() => (-1, abi::Str::EMPTY),
+            LinkedBucketPayer::MainSlot(slot, source)
+                if slot < 36 && view.cursor.is_empty() && !source.is_empty() =>
+            {
+                (i32::from(slot), abi::Str::new(source))
+            }
+            _ => return false,
+        };
+        let cells = cells
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect::<Vec<_>>();
+        // SAFETY: the view, destination, payer and participant images are borrowed.
+        unsafe {
+            (self.0.deposit_linked_carried_catalogue_bucket)(
+                destination.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                cells.as_ptr(),
+                cells.len(),
+                abi::Str::from(fluid),
+                source_slot,
+                expected_slot,
+            )
+        }
+    }
+}
+
 pub fn require_player_bucket() -> Result<PlayerBucketTransfer, InterfaceUnavailable> {
     // SAFETY: require the complete table with the non-menu bucket operation.
     unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 5) }.map(PlayerBucketTransfer)

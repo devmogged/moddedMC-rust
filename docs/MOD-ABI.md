@@ -279,7 +279,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6 | `fill_linked_carried_catalogue_bucket` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7 | `deposit_linked_carried_catalogue_bucket` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
@@ -3789,6 +3789,16 @@ one water or lava bucket on the empty cursor, or to the first free main slot
 after payment for quick move. If no space is available, nothing is moved.
 The cell and player updates settle together; no ground drop, device payment,
 or network-provided bucket is admitted through this version.
+
+Version 7 adds `containers::require_linked_carried_catalogue_deposit()`.
+The actual typed cursor pickup or exact Shift-clicked main slot must pay one
+plain water or lava bucket. A real, already authorized insert gesture uses
+the same cursor route. Preview, wheel, drag, arbitrary inventory slots and
+non-plain liquids are refused. The owner supplies exact authorized loaded
+cell participants in another world of the same save, accounting for one
+whole measure. The host replaces the paid item with a plain empty bucket in
+the same cursor or main slot with those cell changes, or makes no change.
+Version 6 withdrawals and same-world routes are unchanged.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

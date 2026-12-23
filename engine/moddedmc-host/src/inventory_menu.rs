@@ -100,6 +100,8 @@ static INVENTORIES: LazyLock<Mutex<HashMap<InventoryId, Weak<OpenInventory>>>> =
 
 pub type ScreenView = Arc<Mutex<dyn ScreenHandler>>;
 
+type LinkedBucketDeposit = (Option<usize>, &'static pumpkin_data::item::Item);
+
 #[derive(Clone, Copy)]
 struct CatalogueDispatch {
     id: InventoryId,
@@ -108,6 +110,7 @@ struct CatalogueDispatch {
     screen: *const Mutex<dyn ScreenHandler>,
     used: bool,
     bucket_quick: Option<bool>,
+    bucket_deposit: Option<LinkedBucketDeposit>,
 }
 
 thread_local! {
@@ -147,6 +150,7 @@ impl BucketResultGuard {
                     screen: Arc::as_ptr(&current),
                     used: false,
                     bucket_quick: None,
+                    bucket_deposit: None,
                 },
                 quick,
             )));
@@ -202,6 +206,7 @@ impl CatalogueDispatchGuard {
         player: &Player,
         screen: &ScreenView,
         bucket_quick: Option<bool>,
+        bucket_deposit: Option<LinkedBucketDeposit>,
     ) -> Option<Self> {
         if CATALOGUE_DISPATCH.get().is_some() {
             return None;
@@ -213,6 +218,7 @@ impl CatalogueDispatchGuard {
             screen: Arc::as_ptr(screen),
             used: false,
             bucket_quick,
+            bucket_deposit,
         }));
         Some(Self)
     }
@@ -1190,7 +1196,7 @@ pub fn catalogue_result_view_if(
     menu: (u64, u64),
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
-    consume_catalogue_result(player, menu, None, owns)
+    consume_catalogue_result(player, menu, |_| true, owns)
 }
 
 /// Linked carried bucket results are only available for the actual sample pickup or quick move.
@@ -1200,13 +1206,38 @@ pub fn linked_bucket_result_view(
     quick: bool,
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
-    consume_catalogue_result(player, menu, Some(quick), owns)
+    consume_catalogue_result(
+        player,
+        menu,
+        |scope| scope.bucket_quick == Some(quick),
+        owns,
+    )
+}
+
+/// Admit only the captured native cursor pickup or physically clicked quick-move.
+pub fn linked_bucket_deposit_view(
+    player: &Player,
+    menu: (u64, u64),
+    payer: Option<usize>,
+    filled: &'static pumpkin_data::item::Item,
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    consume_catalogue_result(
+        player,
+        menu,
+        |scope| {
+            scope
+                .bucket_deposit
+                .is_some_and(|(slot, item)| slot == payer && item.id == filled.id)
+        },
+        owns,
+    )
 }
 
 fn consume_catalogue_result(
     player: &Player,
     (kind, inventory): (u64, u64),
-    bucket_quick: Option<bool>,
+    admits_gesture: impl FnOnce(CatalogueDispatch) -> bool,
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
     if IN_CALLBACK.get() {
@@ -1217,7 +1248,7 @@ fn consume_catalogue_result(
     if scope.used
         || scope.id != id
         || scope.player != player.gameprofile.id
-        || bucket_quick.is_some_and(|quick| scope.bucket_quick != Some(quick))
+        || !admits_gesture(scope)
     {
         return None;
     }
@@ -1295,6 +1326,33 @@ unsafe extern "C" fn accept_cursor(
     })
 }
 
+/// Capture only authoritative plain bucket payments. A modified insert click
+/// gets here through the existing checked panel binding, not a new packet path.
+fn linked_bucket_deposit_click(
+    click: &pumpkin_inventory::native_menu::GhostClick,
+) -> Option<LinkedBucketDeposit> {
+    use pumpkin_data::item::Item;
+    let (slot, payment) = match (click.kind, click.slot, click.player_slot, click.button) {
+        (
+            GhostClickKind::Pickup,
+            Some(_),
+            None,
+            0 | 1 | abi::MENU_CATALOGUE_INSERT_ENTIRE | abi::MENU_CATALOGUE_INSERT_SINGLE,
+        ) => (None, &click.cursor),
+        (GhostClickKind::QuickMove, Some(_), Some(slot @ 0..=35), 0 | 1)
+            if click.cursor.is_empty() =>
+        {
+            (Some(slot), &click.stack)
+        }
+        _ => return None,
+    };
+    let item = payment.item;
+    if item.id != Item::WATER_BUCKET.id && item.id != Item::LAVA_BUCKET.id {
+        return None;
+    }
+    crate::player_transactions::same(payment, &ItemStack::new(1, item)).then_some((slot, item))
+}
+
 unsafe extern "C" fn allow_managed_catalogue(
     raw: abi::PlayerRef,
     kind: u64,
@@ -1357,9 +1415,14 @@ unsafe extern "C" fn allow_managed_catalogue(
                     _ => None,
                 })
                 .flatten();
-        let Some(_scope) =
-            CatalogueDispatchGuard::enter(id, registered_owner, player, &screen, bucket_quick)
-        else {
+        let Some(_scope) = CatalogueDispatchGuard::enter(
+            id,
+            registered_owner,
+            player,
+            &screen,
+            bucket_quick,
+            linked_bucket_deposit_click(click),
+        ) else {
             return;
         };
         callback(actor, click);
