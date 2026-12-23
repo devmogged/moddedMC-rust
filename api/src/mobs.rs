@@ -16,6 +16,33 @@ pub use abi::{
     PLAYER_INPUT_RIGHT, PLAYER_INPUT_SNEAK, PLAYER_INPUT_SPRINT,
 };
 
+#[derive(Clone, Copy)]
+pub struct VanillaMobAdvancements(&'static abi::VanillaMobAdvancementsV1);
+
+/// Request startup-only extension of existing native advancement requirement groups.
+pub fn require_vanilla_advancements() -> Result<VanillaMobAdvancements, InterfaceUnavailable> {
+    // SAFETY: this is the complete version-one startup table.
+    unsafe { crate::require_interface(abi::VANILLA_MOB_ADVANCEMENTS, 1) }
+        .map(VanillaMobAdvancements)
+}
+
+impl VanillaMobAdvancements {
+    /// Add one already staged mob to Monster Hunter/Monsters Hunted and/or Two by Two.
+    /// The exact kind, rather than the carrier, becomes its criterion name.
+    pub fn set_membership(
+        self,
+        reg: &mut Registry<'_>,
+        kind: &str,
+        monster_hunter: bool,
+        two_by_two: bool,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: the kind is borrowed for this synchronous registration.
+        RegistrationError::from_code(unsafe {
+            (self.0.set_membership)(reg.reg, s(kind), monster_hunter, two_by_two)
+        })
+    }
+}
+
 /// Most bytes a mob's saved state may hold.
 pub const MAX_STATE: usize = 64 * 1024;
 

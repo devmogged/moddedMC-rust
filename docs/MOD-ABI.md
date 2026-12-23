@@ -343,6 +343,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:temporary_beds](#temporary-beds-moddedmctemporary_beds-v1) | v1 | `safe`, `start`, `occupied`, `wake` |
 | [moddedmc:text_localization](#text-localization-moddedmctext_localization-v1) | v1 | `resolve` |
 | `moddedmc:vanilla_item_overrides` | v1 | `compost`, `fuel`, `remainder` |
+| [moddedmc:vanilla_mob_advancements](#native-mob-advancement-membership-moddedmcvanilla_mob_advancements-v1) | v1 | `set_membership` |
 | `moddedmc:villager_reputation` | v1 | `reputation` |
 | `moddedmc:villager_trades` | v1 | `register` |
 | `moddedmc:volume_contacts` | v1 | `blocks`, `entities` |
@@ -3252,6 +3253,16 @@ The saved animation counter selects the tick (1 to 200), and the fight's previou
 victory flag distinguishes first kills from repeat kills. The drop appears at the dragon's
 position with native random motion, immediate pickup and a cancellable item spawn event.
 It is independent of the normal death loot table. Unmanaged dragons do not trigger it.
+
+## Native mob advancement membership (`moddedmc:vanilla_mob_advancements` v1)
+
+Request `mobs::require_vanilla_advancements` before worlds load. During registration,
+`set_membership` accepts only a mod's already staged logical mob, once per kind.
+Monster Hunter adds an alternative to the existing vanilla kill group and a separate
+required Monsters Hunted group. Two by Two adds a separate required native offspring
+criterion. The namespaced logical ID is the criterion name; carrier kills and births
+remain separate. No rule can replace a vanilla criterion, reward, parent or display.
+The native tree and its active rules are fixed at startup, not on a resource reload.
 
 ## Mob loot (`moddedmc:mob_loot` v1)
 

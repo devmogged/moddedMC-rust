@@ -1173,7 +1173,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Remaining mobs
 - [x] A tamed Foxhound follows the inherited Wolf body-armor interaction: the owner equips a single item, repairs it with a valid scute while sitting, and shears the same armor back; eligible hits wear the armor instead of spilling into health, including the breaking hit.
   [Native Survival](../tests/scenarios/quark-foxhound-body-armor.txt) pays for the actual offhand armor and scute, denies a guest, and pays the owner's single shear wear to recover the marked piece after cold load. An ordinary Wolf uses the same equip/repair path. [Stock Java](../tests/client/quark-foxhound-body-armor.txt) sees real paid equip, repair, exact return, crack feedback and zero damage from the breaking hit; a later unarmored hit reduces health. Optional Tiny Potato art and full-pack render diagnostics are separate.
-- [ ] Quark's enabled Foxhound, Forgotten and Wraith register their exact logical types with Zeta's Monster Hunter advancement modifier in 4.1-489; the native Monsters Hunted requirements still need those module-dependent entries.
+- [x] Quark's enabled Foxhound, Forgotten and Wraith register their exact logical types with Zeta's Monster Hunter advancement modifier in 4.1-489; the native Monsters Hunted requirements still need those module-dependent entries.
+- [x] Breeding two Foxhounds counts the actual logical offspring toward Two by Two through Zeta's required criterion.
+- [ ] Re-evaluate Quark's active Monster Hunter and Two by Two modifiers when the original server resource reload applies a changed module configuration, without restarting the save.
+
+  Native and official Java 26.3 (169/169) verify the exact Quark 4.1-490 / Zeta 1.1-41 memberships: a paid Wraith kill meets the vanilla OR goal, three exact logical kills satisfy the new required groups, and a real paid Foxhound birth completes Two by Two. Cold progress retains the namespaced criteria; disabled modules add no ghost criteria and a normal vanilla kill still grants Monster Hunter. See the paired native and client Quark scenarios.
 - [ ] Client parity. The optional [Totem of Holding](../tests/client/quark-totem-curios.txt) spins, restores a worn charm and disappears after recovery. Use the [local model pack](PORT-IMPORT.md#stage-and-check-native-display-models). The [sign trial](PORT-IMPORT.md#check-dynamic-signs) checks all twelve mounts and exercises both Ancient editors.
 
 ## Recruits
