@@ -49,10 +49,11 @@ cmd effect give pilot minecraft:strength 60 3 true
 wait 1
 bot attack minecraft:interaction 1030.5 200 1027.5
 await 6 \[bot\] sound: alexscaves:submarine_destroy
+cmd tp pilot 1036.5 201 1030.2
 await-cmd 7 ^Test passed\. Count: 1$ && execute unless entity @e[tag=hull_target] positioned 1030.5 200 1027.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:copper_ingot"}},limit=1]
 cmd scoreboard objectives add hull_salvage dummy
 cmd scoreboard players set hull_total hull_salvage 0
-cmd execute positioned 1030.5 200 1027.5 as @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:copper_ingot"}}] store result score @s hull_salvage run data get entity @s Item.count
+cmd execute positioned 1030.5 200 1027.5 as @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:copper_ingot"}}] store result score @s hull_salvage run data get entity @s Item.count 1
 cmd execute positioned 1030.5 200 1027.5 as @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:copper_ingot"}}] run scoreboard players operation hull_total hull_salvage += @s hull_salvage
 await-cmd 5 ^Test passed$ && execute if score hull_total hull_salvage matches 2..4
 cmd save-all flush
@@ -62,5 +63,9 @@ stop
 start
 await-cmd 20 ^Test passed$ && execute if loaded 1030 200 1027
 await-cmd 8 ^Test passed\. Count: 1$ && execute unless entity @e[tag=hull_target] positioned 1030.5 200 1027.5 if entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}},limit=1]
+cmd scoreboard players set hull_cold hull_salvage 0
+cmd execute positioned 1030.5 200 1027.5 as @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}}] store result score @s hull_salvage run data get entity @s Item.count 1
+cmd execute positioned 1030.5 200 1027.5 as @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}}] run scoreboard players operation hull_cold hull_salvage += @s hull_salvage
+await-cmd 6 ^Test passed$ && execute if score hull_cold hull_salvage = hull_total hull_salvage
 reject-log (?i)panicked|\[bot\] error
 stop
