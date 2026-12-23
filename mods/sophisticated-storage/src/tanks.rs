@@ -1200,24 +1200,36 @@ pub(crate) fn linkable(
 }
 
 fn single_linkable(tank: &Tank, secondary: bool) -> Option<bool> {
+    Some(
+        !columns::grouped(&tank.data)
+            && (!secondary || tank.amount == 0)
+            && admits_link_contents(tank, !secondary)?,
+    )
+}
+
+fn admits_link_contents(tank: &Tank, may_own: bool) -> Option<bool> {
     let queue = queue::read(&tank.data)?;
     let upgrades =
         stack_upgrades::movable_slots(&tank.data, usize::from(tank.tier.slots(&tank.data)))?;
-    if columns::grouped(&tank.data)
-        || upgrades
+    Some(
+        upgrades
             .iter()
             .flatten()
-            .any(|item| secondary || !linked_supported_now(item))
-    {
-        return Some(false);
-    }
-    Some(!secondary || (tank.amount == 0 && queue.iter().all(Option::is_none)))
+            .all(|item| may_own && linked_supported_now(item))
+            && (may_own || queue.iter().all(Option::is_none)),
+    )
 }
 
 pub(crate) fn carried_linkable(shell: &Compound, secondary: bool) -> Option<Vec<u8>> {
     let tank = Tank::read(&fastnbt::to_bytes(shell).ok()?)?;
     (single_linkable(&tank, secondary)? && tank.amount <= tank.capacity(1)).then_some(())?;
     tank.encode()
+}
+
+/// Use the same partition and upgrade admission as a placed column; a packed
+/// item has no live menu, chunk, or block-entity incarnation to consult.
+pub(crate) fn carried_column_linkable(shells: &[Compound], secondary: bool) -> Option<Vec<u8>> {
+    columns::carried_link_contents(shells, secondary)
 }
 
 /// Compute the complete successor of an existing paid segment without writing
