@@ -92,14 +92,16 @@ cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:3,
 expect ^Test passed$
 # The graphical player physically recovers one real alias, opens it carried,
 # then places that same ID again using one atomic stock sneak-use gesture.
-client hotbar_select {"slot":8}
+client hotbar_select {"slot":4}
+cmd execute unless data entity TestClient Inventory[{Slot:4b}] if data entity TestClient Inventory[{Slot:8b,id:"minecraft:iron_ingot",count:1,components:{"minecraft:custom_data":{RefusalMarker:3952}}}]
+expect ^Test passed$
 cmd tp TestClient 8.5 150 8.0 180 25
 client wait_position {"pos":[8.5,150,8.0],"tolerance":0.15}
 client look_at {"pos":[8.5,150.62,6.97]}
 client assert_result {"pointer":"/target/block_pos","equals":[8,150,6]}
 client-step 16 use {"ticks":1,"sneaking":true}
 tick 10
-cmd execute if block 8 150 6 minecraft:air if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack",count:1}].components."minecraft:custom_data"."moddedmc:data"
+cmd execute if block 8 150 6 minecraft:air if data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack",count:1}].components."minecraft:custom_data"."moddedmc:data"
 expect ^Test passed$
 client look_at {"pos":[8.5,156,6.5]}
 client-step 18 use {"ticks":1}
@@ -112,7 +114,7 @@ client assert_result {"pointer":"/target/block_pos","equals":[8,149,6]}
 client assert_result {"pointer":"/target/face","equals":"up"}
 client-step 20 use {"ticks":1,"sneaking":true}
 tick 12
-cmd execute if block 8 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{Slot:8b,id:"sophisticatedbackpacks:netherite_backpack"}]
+cmd execute if block 8 150 6 sophisticatedbackpacks:netherite_backpack_block unless data entity TestClient Inventory[{Slot:4b,id:"sophisticatedbackpacks:netherite_backpack"}]
 expect ^Test passed$
 client look_at {"pos":[8.5,150.4,6.97]}
 client-step 16 use {"ticks":1}
@@ -126,7 +128,7 @@ client reconnect {"timeout_ms":60000}
 client wait_resource_pack
 client wait_chunks
 client camera {"pos":[8.5,150,8.0],"yaw":180,"pitch":25}
-client hotbar_select {"slot":8}
+client hotbar_select {"slot":4}
 client look_at {"pos":[8.5,150.4,6.97]}
 client-step 20 use {"ticks":1}
 client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
