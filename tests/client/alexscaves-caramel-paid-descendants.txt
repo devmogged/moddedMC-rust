@@ -36,7 +36,10 @@ expect ^Test passed$
 cmd data merge entity @e[tag=stock_caramel_parent,limit=1] {Health:1f}
 cmd item replace entity TestClient hotbar.0 with minecraft:netherite_sword[minecraft:custom_data={CaramelWitness:1}]
 client hotbar_select {"slot":0}
-client look_at {"pos":[1033.5,151.25,1032.5]}
+cmd tp TestClient 1033.5 150 1034.55 180 32
+client wait_ticks {"ticks":3}
+client look_at {"pos":[1033.5,150.25,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 5 attack {"ticks":1}
 tick 40
 cmd execute if entity @e[type=alexscaves:caramel_cube,tag=!stock_caramel_parent,name="Burnt sugar",nbt={NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{state:[B;1b,1b]}}}]
@@ -59,7 +62,8 @@ cmd data merge entity @e[tag=stock_caramel_small,limit=1] {Health:1f}
 cmd tp TestClient 1040.5 150 1034.7 180 0
 client wait_position {"pos":[1040.5,150,1034.7],"tolerance":0.2}
 client wait_chunks
-client look_at {"pos":[1040.5,150.45,1032.5]}
+client look_at {"pos":[1040.5,150.25,1032.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
 client-step 5 attack {"ticks":1}
 tick 40
 cmd execute if entity @e[type=minecraft:item,x=1040.5,y=150,z=1032.5,distance=..3,nbt={Item:{id:"alexscaves:caramel"}}]
