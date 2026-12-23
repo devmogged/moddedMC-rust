@@ -40,7 +40,7 @@ cmd item replace entity tester hotbar.1 with refinedstorage:wireless_grid[minecr
 bot hotbar 1
 bot use 1025 100 1025 north
 await 8 Wireless Grid bound to this Controller
-await-cmd 8 \bRF_WIRELESS_FREE_BIND$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":25L,AnchorMark:4673}}}] run say RF_WIRELESS_FREE_BIND
+await-cmd 8 \bRF_WIRELESS_FREE_BIND$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":45L,AnchorMark:4673}}}] run say RF_WIRELESS_FREE_BIND
 bot hotbar 8
 cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
 await Teleported tester
