@@ -32,7 +32,9 @@ public final class ConditionalItemTooltips {
     public static List<Component> append(ItemStack stack, Item.TooltipContext context, List<Component> original) {
         if (!Companion.negotiated() || original.isEmpty()) return null;
         var data = stack.get(DataComponents.CUSTOM_DATA);
-        boolean isLinker = ENDER_LINKER.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        var model = stack.get(DataComponents.ITEM_MODEL);
+        boolean isLinker = ENDER_LINKER.equals(model == null
+                ? BuiltInRegistries.ITEM.getKey(stack.getItem()) : model);
         if (data == null) return isLinker ? linkerRows(new CompoundTag(), original) : null;
         var tag = data.copyTag();
         var linker = isLinker ? linkerRows(tag, original) : null;
