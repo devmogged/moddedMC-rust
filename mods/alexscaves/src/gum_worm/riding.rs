@@ -154,41 +154,6 @@ fn steer(world: World<'_>, view: EntityView, lateral: f64) -> [f64; 3] {
     }
 }
 
-fn mouth(world: World<'_>, head: Entity<'_>, rider: i32, view: EntityView, leaping: bool) {
-    let (Ok(entities), Ok(mobs), Some(body), Some(damage)) = (
-        entities::require(),
-        mobs::require(),
-        head.body(),
-        head.attribute_value("minecraft:attack_damage"),
-    ) else {
-        return;
-    };
-    let reach = if leaping { 3. } else { 1. };
-    let min = body.min.map(|v| v - reach);
-    let max = body.max.map(|v| v + reach);
-    for id in entities.entities_in(world, min, max, head.id()) {
-        if id == rider {
-            continue;
-        }
-        entities.with_entity(world, id, |target| {
-            if target.flags() & ENTITY_ALIVE == 0
-                || mobs.health(target).is_none()
-                || mobs.kind(target) == Some(super::ID)
-                || mobs.allied(head, target)
-                || mobs.allied(target, head)
-            {
-                return;
-            }
-            if target.hurt_by(head.id(), "minecraft:mob_attack", damage as f32) == Some(true)
-                && let Some(pose) = target.view()
-            {
-                let [x, _, z] = super::delta(view.position, pose.position);
-                mobs.projectile_knockback(target, 2., [x, z], None);
-            }
-        });
-    }
-}
-
 pub(super) fn advance(world: World<'_>, head: Entity<'_>, view: EntityView) -> Option<[f64; 3]> {
     let uuid = mobs::require().ok()?.uuid(head)?;
     let now = world.game_time()?;
@@ -269,7 +234,7 @@ pub(super) fn advance(world: World<'_>, head: Entity<'_>, view: EntityView) -> O
     let opens_mouth = valid && (now < state.mouth_until || leap.is_some());
     drop(drives);
     if opens_mouth {
-        mouth(world, head, rider.id, view, leap.is_some());
+        super::damage_mouth(world, head, view, Some(rider.id), None, leap.is_some());
     }
     let lateral = if valid {
         (f64::from(u8::from(rider.keys & PLAYER_INPUT_LEFT != 0))

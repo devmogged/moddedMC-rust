@@ -1,4 +1,6 @@
 //! Alex's Caves 2.0.2 GumWormAttackGoal and its safe-dig move controller.
+mod idle;
+
 use std::{
     collections::HashMap,
     sync::{LazyLock, Mutex, PoisonError},
@@ -23,6 +25,7 @@ struct Defense {
     biting: bool,
     jump: Option<Jump>,
     leap_height: f32,
+    idle: Option<idle::Idle>,
 }
 
 struct Jump {
@@ -35,15 +38,13 @@ static DEFENSES: LazyLock<Mutex<HashMap<[u8; 16], Defense>>> =
 
 fn target(world: World<'_>, worm: Entity<'_>) -> Option<(i32, [f64; 3], f64)> {
     let id = mob_ai::require().ok()?.target(worm)?;
-    entities::require()
-        .ok()?
-        .with_entity(world, id, |entity| {
-            if entity.flags() & ENTITY_ALIVE == 0 {
-                return None;
-            }
-            let body = entity.body()?;
-            Some((id, entity.view()?.position, body.max[0] - body.min[0]))
-        })?
+    entities::require().ok()?.with_entity(world, id, |entity| {
+        if entity.flags() & ENTITY_ALIVE == 0 {
+            return None;
+        }
+        let body = entity.body()?;
+        Some((id, entity.view()?.position, body.max[0] - body.min[0]))
+    })?
 }
 
 fn underground(world: World<'_>, view: EntityView) -> bool {
@@ -52,6 +53,22 @@ fn underground(world: World<'_>, view: EntityView) -> bool {
 
 fn safe_dig(world: World<'_>, pos: Pos) -> bool {
     diggable(world, pos) && diggable(world, pos.offset(0, -1, 0))
+}
+
+pub(super) fn protect_dig(world: World<'_>, at: [f64; 3], motion: [f64; 3]) -> [f64; 3] {
+    // Keep actual transit in loaded, allowed cells as well as the chosen end.
+    // A large attack impulse is not permission to skip a protected thin layer.
+    let count = (squared(motion).sqrt() * 4.).ceil().clamp(1., 128.) as u32;
+    let mut admitted = 0.;
+    for step in 1..=count {
+        let ratio = f64::from(step) / f64::from(count);
+        let cell = Pos::from_coords(std::array::from_fn(|i| at[i] + motion[i] * ratio));
+        if !safe_dig(world, cell) {
+            break;
+        }
+        admitted = ratio;
+    }
+    motion.map(|axis| axis * admitted)
 }
 
 pub(super) fn move_toward(
@@ -74,11 +91,10 @@ pub(super) fn move_toward(
     })
 }
 
-pub(super) fn defend(
-    world: World<'_>,
-    worm: Entity<'_>,
-    view: EntityView,
-) -> Option<[f64; 3]> {
+pub(super) fn defend(world: World<'_>, worm: Entity<'_>, view: EntityView) -> Option<[f64; 3]> {
+    if mobs::require_lifecycle().ok()?.no_ai(worm) != Some(false) {
+        return None;
+    }
     let uuid = mobs::require().ok()?.uuid(worm)?;
     let now = world.game_time()?;
     let (id, destination, width) = target(world, worm)?;
@@ -89,8 +105,8 @@ pub(super) fn defend(
         defenses.retain(|_, state| now.saturating_sub(state.last_tick) < 700);
     }
     let state = defenses.entry(uuid).or_default();
-    state.last_tick = now;
-    if state.target != id {
+    let previous_tick = std::mem::replace(&mut state.last_tick, now);
+    if state.target != id || now.saturating_sub(previous_tick) > 1 {
         state.target = id;
         state.biting = false;
         state.leap_height = 0.2 + worm.combat_random_float()? * 0.2;
@@ -110,18 +126,17 @@ pub(super) fn defend(
         });
         state.leap_after = now + 330;
     }
+    state.idle = None;
     let leaping = state.jump.is_some();
     let motion = if let Some(jump) = &mut state.jump {
         jump.ticks += 1;
-        let height = (1. - f32::from(jump.ticks) / f32::from(jump.duration))
-            * 8. * state.leap_height;
+        let height =
+            (1. - f32::from(jump.ticks) / f32::from(jump.duration)) * 8. * state.leap_height;
         if jump.ticks > jump.duration {
             state.jump = None;
             state.leap_after = now + 300;
         }
-        let mut motion = std::array::from_fn(|i| {
-            (toward[i] + view.motion[i]) * f64::from(0.1_f32)
-        });
+        let mut motion = std::array::from_fn(|i| (toward[i] + view.motion[i]) * f64::from(0.1_f32));
         motion[1] += f64::from(height);
         motion
     } else {
@@ -146,7 +161,38 @@ pub(super) fn defend(
     Some(motion)
 }
 
-pub(super) fn jumping(worm: Entity<'_>) -> bool {
+pub(super) fn idle(world: World<'_>, head: Entity<'_>, view: EntityView) -> Option<[f64; 3]> {
+    if mobs::require_lifecycle().ok()?.no_ai(head) != Some(false) {
+        return None;
+    }
+    let uuid = mobs::require().ok()?.uuid(head)?;
+    let now = world.game_time()?;
+    let mut defenses = DEFENSES.lock().unwrap_or_else(PoisonError::into_inner);
+    if defenses.len() > 64 {
+        defenses.retain(|_, state| now.saturating_sub(state.last_tick) < 700);
+    }
+    let state = defenses.entry(uuid).or_default();
+    if now.saturating_sub(state.last_tick) > 1 {
+        state.idle = None;
+        state.jump = None;
+    }
+    state.last_tick = now;
+    if state.idle.is_none() {
+        // Goal admission uses the ordinary selector cadence, not a search on every travel tick.
+        if now % 2 != 0 {
+            return None;
+        }
+        let toward = target(world, head).map(|(_, position, _)| position);
+        state.idle = idle::Idle::pick(world, head, view, toward);
+    }
+    let motion = state.idle.as_mut()?.motion(world, head, view);
+    if motion.is_none() {
+        state.idle = None;
+    }
+    motion
+}
+
+pub(super) fn jumping(world: World<'_>, worm: Entity<'_>) -> bool {
     let Some(uuid) = mobs::require().ok().and_then(|api| api.uuid(worm)) else {
         return false;
     };
@@ -154,7 +200,12 @@ pub(super) fn jumping(worm: Entity<'_>) -> bool {
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&uuid)
-        .is_some_and(|state| state.jump.is_some())
+        .is_some_and(|state| {
+            (state.jump.is_some() || state.idle.as_ref().is_some_and(idle::Idle::leaping))
+                && world
+                    .game_time()
+                    .is_some_and(|now| now.saturating_sub(state.last_tick) <= 1)
+        })
 }
 
 pub(super) fn forget(worm: Entity<'_>) {

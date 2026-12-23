@@ -1,4 +1,5 @@
 //! Released logical Gum Worm body: ordered native segments with actual identities.
+mod autonomous;
 mod riding;
 
 use fastnbt::IntArray;
@@ -266,6 +267,7 @@ fn death_tick(world: World<'_>, head: Entity<'_>, age: u8) {
     // native ordinary living ticks stop on death. Do this outside a segment's
     // damage callback so a forwarded lethal wound never re-enters that actor.
     if age == 1 || age == 20 {
+        autonomous::forget(head);
         riding::forget(head);
         remove_body(world, head);
     }
@@ -339,6 +341,56 @@ impl Leap {
             head.set_data(LEAP, &bytes);
         }
     }
+}
+
+fn damage_mouth(
+    world: World<'_>,
+    head: Entity<'_>,
+    view: EntityView,
+    rider: Option<i32>,
+    focus: Option<i32>,
+    leaping: bool,
+) -> bool {
+    let (Ok(entities), Ok(mobs), Some(body), Some(damage)) = (
+        entities::require(),
+        mobs::require(),
+        head.body(),
+        head.attribute_value("minecraft:attack_damage"),
+    ) else {
+        return false;
+    };
+    let reach = if leaping { 3. } else { 1. };
+    let min = body.min.map(|v| v - reach);
+    let max = body.max.map(|v| v + reach);
+    let mut reached_focus = false;
+    for id in entities.entities_in(world, min, max, head.id()) {
+        if rider == Some(id) {
+            continue;
+        }
+        if entities.with_entity(world, id, |target| {
+            if target.flags() & ENTITY_ALIVE == 0
+                || mobs.health(target).is_none()
+                || mobs.kind(target) == Some(ID)
+                || mobs.allied(head, target)
+                || mobs.allied(target, head)
+            {
+                return false;
+            }
+            if target.hurt_by(head.id(), "minecraft:mob_attack", damage as f32) == Some(true)
+                && let Some(pose) = target.view()
+            {
+                let [x, _, z] = delta(view.position, pose.position);
+                mobs.projectile_knockback(target, 2., [x, z], None);
+            }
+            // The released cooldown observes reaching the chosen quarry,
+            // even if an otherwise admitted damage attempt was absorbed.
+            focus == Some(id)
+        }) == Some(true)
+        {
+            reached_focus = true;
+        }
+    }
+    reached_focus
 }
 
 fn move_worm(
@@ -447,6 +499,11 @@ pub(crate) fn travel(world: World<'_>, head: Entity<'_>) -> bool {
         move_worm(head, physics, world, view, motion);
         return true;
     }
+    if let Some(motion) = autonomous::defend(world, head, view) {
+        let motion = autonomous::protect_dig(world, view.position, motion);
+        move_worm(head, physics, world, view, motion);
+        return true;
+    }
     let lure = crate::gobthumper::lure(head).and_then(|at| {
         let state = world.block_state(at)?;
         (crate::gobthumper::is_thumper(state)
@@ -455,6 +512,11 @@ pub(crate) fn travel(world: World<'_>, head: Entity<'_>) -> bool {
     });
     let mut leap = Leap::read(head);
     if lure.is_none() && leap.is_none() {
+        if let Some(motion) = autonomous::idle(world, head, view) {
+            let motion = autonomous::protect_dig(world, view.position, motion);
+            move_worm(head, physics, world, view, motion);
+            return true;
+        }
         return false;
     }
     if let Ok(ai) = mob_ai::require() {
@@ -597,7 +659,9 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                         Some((
                             head.view()?,
                             head.age()?,
-                            head.data(LEAP).is_some() || riding::leaping(head),
+                            head.data(LEAP).is_some()
+                                || riding::leaping(head)
+                                || autonomous::jumping(event.world, head),
                         ))
                     })
                     .flatten()
