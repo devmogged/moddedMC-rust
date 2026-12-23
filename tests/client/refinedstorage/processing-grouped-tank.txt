@@ -108,6 +108,8 @@ client look_at {"pos":[2.5,151.874,0.5]}
 client-step 16 use {"ticks":1}
 cmd execute if block 2 152 0 sophisticatedstorage:tank[form=top] unless data entity TestClient Inventory[{id:"sophisticatedstorage:tank"}]
 expect ^Test passed$
+# Remove the scaffold before the cold player needs standing clearance below it.
+cmd setblock 2 151 2 minecraft:air
 client disconnect
 restart
 live 120000
