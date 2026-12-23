@@ -1,4 +1,6 @@
 //! Released logical Gum Worm body: ordered native segments with actual identities.
+mod riding;
+
 use fastnbt::IntArray;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
@@ -109,6 +111,7 @@ pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), Int
     mobs::require_lifecycle()?;
     mobs::require_physics()?;
     mob_ai::require()?;
+    riding::require()?;
     content.require_extension(WorldExtension::DimensionMinimumY)?;
     Ok(())
 }
@@ -120,6 +123,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     let native = mobs::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     native.on_death_tick(reg, ID, death_tick)?;
     native.on_spawned(reg, ID, natural_birth)?;
+    riding::register(reg)?;
     mob_ai::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_hurt(reg, ID, crate::mob_catalog::before_hurt)
@@ -249,6 +253,7 @@ fn death_tick(world: World<'_>, head: Entity<'_>, age: u8) {
     // native ordinary living ticks stop on death. Do this outside a segment's
     // damage callback so a forwarded lethal wound never re-enters that actor.
     if age == 1 || age == 20 {
+        riding::forget(head);
         remove_body(world, head);
     }
 }
@@ -424,6 +429,13 @@ pub(crate) fn travel(world: World<'_>, head: Entity<'_>) -> bool {
     let (Ok(physics), Some(view)) = (mobs::require_physics(), head.view()) else {
         return false;
     };
+    if let Some(motion) = riding::advance(world, head, view) {
+        if let Ok(ai) = mob_ai::require() {
+            ai.stop(head);
+        }
+        move_worm(head, physics, world, view, motion);
+        return true;
+    }
     let lure = crate::gobthumper::lure(head).and_then(|at| {
         let state = world.block_state(at)?;
         (crate::gobthumper::is_thumper(state)
@@ -570,7 +582,13 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         && let Some((head, age, leaping)) =
             linked_head(event.world, &spec, event.actor.uuid, |head| {
                 (head.flags() & ENTITY_ALIVE != 0)
-                    .then(|| Some((head.view()?, head.age()?, head.data(LEAP).is_some())))
+                    .then(|| {
+                        Some((
+                            head.view()?,
+                            head.age()?,
+                            head.data(LEAP).is_some() || riding::leaping(head),
+                        ))
+                    })
                     .flatten()
             })
         && let Ok(api) = entities::require()
