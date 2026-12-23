@@ -1491,6 +1491,52 @@ fn pay(raw: &Compound, kind: Linker, id: u64, wire: &[u8; 4]) -> Option<HeldPaym
     }
 }
 
+// Core's placed-use cues are presentation of the already paid decision,
+// never part of choosing/claiming a linked bank or dispatching another use.
+enum FieldLinkFeedback<'a> {
+    Committed(Pos),
+    Refused(&'a str),
+}
+
+fn field_link_feedback(
+    world: World<'_>,
+    player: moddedmc_api::Player<'_>,
+    outcome: FieldLinkFeedback<'_>,
+) {
+    let effects = moddedmc_api::effects::require().ok();
+    let source = moddedmc_api::effects::SOUND_PLAYERS;
+    match outcome {
+        FieldLinkFeedback::Committed(pos) => {
+            if let Some(effects) = effects {
+                let center = [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5);
+                effects.play_sound(
+                    world,
+                    center,
+                    "minecraft:entity.enderman.teleport",
+                    source,
+                    0.5,
+                    1.15,
+                );
+                effects.particles(world, "minecraft:witch", center, [0.2, 0.25, 0.2], 0.01, 8);
+            }
+        }
+        FieldLinkFeedback::Refused(reason) => {
+            if let Some(effects) = effects {
+                let p = player.position();
+                effects.play_sound(
+                    world,
+                    [p.x, p.y, p.z],
+                    "minecraft:block.note_block.bass",
+                    source,
+                    1.0,
+                    0.7,
+                );
+            }
+            player.action_bar(reason);
+        }
+    }
+}
+
 fn in_reach(actor: Entity<'_>, position: Pos) -> bool {
     actor
         .as_player()
@@ -1523,7 +1569,13 @@ pub(crate) fn use_tool(
         let player = actor.as_player()?;
         if matches!(gesture, Gesture::Linker) && (linker(&item).is_none() || count(&item).is_none())
         {
-            player.action_bar("That Ender Linker belongs to a different storage family.");
+            field_link_feedback(
+                event.world,
+                player,
+                FieldLinkFeedback::Refused(
+                    "That Ender Linker belongs to a different storage family.",
+                ),
+            );
             return None;
         }
         enqueue(event, snapshot, gesture, raw)
@@ -1686,7 +1738,11 @@ pub(crate) fn tick(world: World<'_>) {
             for request in requests {
                 let gesture = request.gesture;
                 let clicked = request.position;
-                let completed = establish(world, actor, request).is_some();
+                let Some((selected, hand)) = live_request_hand(actor, &request) else {
+                    continue;
+                };
+                let refusal = field_refusal_if_live(world, &request, &hand);
+                let completed = establish(world, actor, request, selected, hand).is_some();
                 if completed
                     && matches!(gesture, Gesture::Linker)
                     && let Some(source) = Container::load(world, clicked)
@@ -1698,31 +1754,19 @@ pub(crate) fn tick(world: World<'_>) {
                 if completed && matches!(gesture, Gesture::Linker) {
                     crate::magnets::changed(world, clicked);
                 }
-                let message = match (gesture, completed) {
-                    (
-                        Gesture::Limited(_)
-                        | Gesture::ControllerTier
-                        | Gesture::FluidUpgrade
-                        | Gesture::FluidContainer
-                        | Gesture::CarriedFluid
-                        | Gesture::CarriedProvider(_),
-                        _,
-                    ) => {
-                        continue;
+                match (gesture, completed) {
+                    (Gesture::Linker | Gesture::FluidLink, true) => {
+                        field_link_feedback(world, player, FieldLinkFeedback::Committed(clicked));
                     }
-                    (Gesture::FluidLink, true) => "Tank link updated.",
-                    (Gesture::FluidLink, false) => {
-                        "Could not link this tank. Check its contents and the Linker."
+                    (Gesture::Linker | Gesture::FluidLink, false) => {
+                        if let Some(reason) = refusal {
+                            field_link_feedback(world, player, FieldLinkFeedback::Refused(reason));
+                        }
                     }
-                    (Gesture::Linker, true) => "Storage link updated.",
-                    (Gesture::Linker, false) => {
-                        "Could not link this storage. Check the type, contents and your inventory."
-                    }
-                    (Gesture::Tier, true) => "Linked storage tier upgraded.",
-                    // Specific refusals are delivered by the grow attempt.
-                    (Gesture::Tier, false) => continue,
-                };
-                player.action_bar(message);
+                    (Gesture::Tier, true) => player.action_bar("Linked storage tier upgraded."),
+                    // Tier refusals and other managed gestures give their own feedback.
+                    _ => {}
+                }
             }
         });
     }
@@ -1784,30 +1828,57 @@ fn compatible(left: &Storage, right: &Storage) -> bool {
     compatibility(left).is_some_and(|key| Some(key) == compatibility(right))
 }
 
-fn establish(world: World<'_>, actor: Entity<'_>, request: Request) -> Option<()> {
+fn live_request_hand(actor: Entity<'_>, request: &Request) -> Option<(u8, Vec<u8>)> {
+    let selected = u8::try_from(actor.player_selected_slot()?).ok()?;
+    if (request.slot != 40 && request.slot != selected)
+        || !actor.may_build()
+        || !in_reach(actor, request.position)
+        || mobs::require().ok()?.uuid(actor)? != request.uuid
+    {
+        return None;
+    }
+    let hand = actor
+        .player_inventory_stack(u32::from(request.slot))
+        .unwrap_or_default();
+    Some((selected, hand))
+}
+
+fn field_refusal_if_live(world: World<'_>, request: &Request, hand: &[u8]) -> Option<&'static str> {
+    let reason = match request.gesture {
+        Gesture::FluidLink => "Could not link this tank. Check its contents and the Linker.",
+        Gesture::Linker => {
+            "Could not link this storage. Check the type, contents and your inventory."
+        }
+        _ => return None,
+    };
+    // A switched hand or replaced block is a lost observation, not a
+    // refusal by the same endpoint. Do not announce it to the player.
+    let cell = world.entity_snapshot(request.position)?;
+    (cell.state == request.state
+        && cell.incarnation == request.incarnation
+        && decode_stack(hand)? == decode_stack(&request.raw)?)
+    .then_some(reason)
+}
+
+fn establish(
+    world: World<'_>,
+    actor: Entity<'_>,
+    request: Request,
+    selected: u8,
+    hand_now: Vec<u8>,
+) -> Option<()> {
     let Request {
         gesture,
         column,
         linked_targets,
         prior_tier_refusals,
-        uuid,
         position,
         state,
         incarnation,
         slot,
         raw,
+        ..
     } = request;
-    let selected = u8::try_from(actor.player_selected_slot()?).ok()?;
-    if (slot != 40 && slot != selected)
-        || !actor.may_build()
-        || !in_reach(actor, position)
-        || mobs::require().ok()?.uuid(actor)? != uuid
-    {
-        return None;
-    }
-    let hand_now = actor
-        .player_inventory_stack(u32::from(slot))
-        .unwrap_or_default();
     if matches!(
         gesture,
         Gesture::FluidLink

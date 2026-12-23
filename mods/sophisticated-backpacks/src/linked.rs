@@ -50,17 +50,21 @@ enum Linker {
     Blank,
     Target(u64),
     PlacedStorage,
+    PlacedTank,
 }
 
 pub(super) fn target(raw: &[u8]) -> Option<u64> {
     match linker(raw)? {
         Linker::Target(id) => Some(id),
-        Linker::Blank | Linker::PlacedStorage => None,
+        Linker::Blank | Linker::PlacedStorage | Linker::PlacedTank => None,
     }
 }
 
 fn is_bound(raw: &[u8]) -> bool {
-    matches!(linker(raw), Some(Linker::Target(_) | Linker::PlacedStorage))
+    matches!(
+        linker(raw),
+        Some(Linker::Target(_) | Linker::PlacedStorage | Linker::PlacedTank)
+    )
 }
 
 const LINKER_MAX_COUNT: u32 = 64;
@@ -105,7 +109,9 @@ fn craft_inputs<'a>(grid: &[&'a [u8]]) -> Option<(usize, Vec<u8>, Linker, &'a [u
     };
     let (_, key) = held_single(raw_key)?;
     let kind = linker(&key)?;
-    if kind == Linker::PlacedStorage || !mob_backpacks::plain_for_stash(bag) {
+    if matches!(kind, Linker::PlacedStorage | Linker::PlacedTank)
+        || !mob_backpacks::plain_for_stash(bag)
+    {
         return None;
     }
     carrier(bag)?;
@@ -380,13 +386,12 @@ fn linker(raw: &[u8]) -> Option<Linker> {
             None => Some(Linker::Blank),
             Some(Value::ByteArray(raw)) => {
                 let bytes: Vec<_> = raw.iter().map(|v| *v as u8).collect();
-                // The placed Storage port shares the Core item and clear
-                // recipe, but a placed Storage bank is never a Backpack group.
-                if let Some(raw) = bytes.strip_prefix(b"SSB1")
-                    && let Ok(id) = <[u8; 8]>::try_from(raw)
-                    && u64::from_le_bytes(id) != 0
-                {
-                    Some(Linker::PlacedStorage)
+                // Core's clear recipe accepts real bound keys for either
+                // placed bank, without admitting them as Backpack group IDs.
+                if let Some(id) = bytes.strip_prefix(b"SSB1").filter(|id| id.len() == 8) {
+                    decode_id(id).map(|_| Linker::PlacedStorage)
+                } else if let Some(id) = bytes.strip_prefix(b"SST1").filter(|id| id.len() == 8) {
+                    decode_id(id).map(|_| Linker::PlacedTank)
                 } else {
                     Some(Linker::Target(decode_id(
                         bytes
@@ -431,9 +436,9 @@ fn set_target(raw: &[u8], target: Option<u64>) -> Option<Vec<u8>> {
         );
     } else {
         data.remove("moddedmc:data");
-        // A plain cleared Backpack linker must have the same component patch
-        // as a fresh blank. Preserve authored data and the Storage format.
-        if matches!(previous, Linker::Target(_)) && data.is_empty() {
+        // Cleared Backpack and Tank keys can restack with a fresh blank.
+        // Preserve authored data and the existing placed item-Storage format.
+        if matches!(previous, Linker::Target(_) | Linker::PlacedTank) && data.is_empty() {
             components.remove("minecraft:custom_data");
         }
     }
@@ -563,7 +568,9 @@ impl Store {
         }
         let state = linker(raw).ok_or("Use one valid Ender Linker.")?;
         match (self.group_view(endpoint, 0), state) {
-            (_, Linker::PlacedStorage) => Err("That Ender Linker belongs to placed Storage."),
+            (_, Linker::PlacedStorage | Linker::PlacedTank) => {
+                Err("That Ender Linker belongs to placed Storage.")
+            }
             (Some(view), Linker::Blank) => set_target(raw, Some(view.group))
                 .map(Some)
                 .ok_or("Invalid linker data."),
@@ -818,6 +825,35 @@ mod clear_stack_regression {
         let authored = from_fields(fields.clone());
         let bound = set_target(&authored, Some(3)).unwrap();
         assert_eq!(stack_fields(&clear_one(&bound)), Some(fields));
+    }
+
+    #[test]
+    fn placed_tank_linker_only_clears_the_known_nonzero_target() {
+        let target = |id: u64| {
+            let mut fields = stack_fields(&blank()).unwrap();
+            let bytes = b"SST1"
+                .iter()
+                .copied()
+                .chain(id.to_le_bytes())
+                .map(|byte| byte as i8)
+                .collect();
+            fields.insert(
+                "components".into(),
+                Value::Compound(HashMap::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(HashMap::from([(
+                        "moddedmc:data".into(),
+                        Value::ByteArray(fastnbt::ByteArray::new(bytes)),
+                    )])),
+                )])),
+            );
+            from_fields(fields)
+        };
+        let tank = target(19);
+        assert_eq!(linker(&tank), Some(Linker::PlacedTank));
+        assert_eq!(held_target(&tank), None);
+        assert_eq!(custom_data(&clear_one(&tank)), None);
+        assert_eq!(linker(&target(0)), None);
     }
 
     #[test]
