@@ -979,7 +979,7 @@ fn offer_projected_hotbar(
 }
 
 pub(crate) enum Gesture<'a> {
-    Cursor,
+    Cursor(Option<moddedmc_api::inventory_menu::CursorDebitTicket>),
     Hotbar {
         press: moddedmc_api::inventory_menu::HotbarPress<'a>,
         ticket: Option<moddedmc_api::inventory_menu::HotbarDebitTicket>,
@@ -1016,13 +1016,13 @@ pub(crate) fn exchange(
     if before.cursor != cursor {
         return None;
     }
-    let hotbar = match gesture {
-        Gesture::Cursor => None,
+    let (hotbar, cursor_ticket) = match gesture {
+        Gesture::Cursor(ticket) => (None, ticket),
         Gesture::Hotbar { press, ticket }
             if cursor.is_empty()
                 && before.slots.get(usize::from(press.slot))?.as_slice() == press.stack =>
         {
-            Some((press, ticket))
+            (Some((press, ticket)), None)
         }
         Gesture::Hotbar { .. } => return None,
     };
@@ -1098,14 +1098,17 @@ pub(crate) fn exchange(
         expected: selected,
         replacement: selected,
     }];
-    let mut debit = None;
+    let mut debit = cursor_ticket.map(|ticket| crate::linked_storage::MenuDebitOffer::Cursor {
+        ticket,
+        selected_stack: selected,
+    });
     if let Some((press, ticket)) = hotbar {
         let payer = || player_transactions::SlotEdit {
             slot: u32::from(press.slot),
             expected: press.stack,
             replacement: &after,
         };
-        debit = ticket.map(|ticket| crate::linked_storage::MenuHotbarOffer {
+        debit = ticket.map(|ticket| crate::linked_storage::MenuDebitOffer::Hotbar {
             ticket,
             payer: payer(),
             selected_stack: selected,

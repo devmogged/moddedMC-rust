@@ -1709,6 +1709,78 @@ impl PlayerBucketProvider {
     }
 }
 
+/// One front interaction paid from independent registered item and fluid faces.
+#[derive(Clone, Copy)]
+pub struct PlayerRegisteredBucketProvider(&'static abi::NativeInventoryTransferV21);
+
+pub fn require_player_registered_bucket_provider()
+-> Result<PlayerRegisteredBucketProvider, InterfaceUnavailable> {
+    // SAFETY: version 21 includes the entire optional registered payer suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 21) }
+        .map(PlayerRegisteredBucketProvider)
+}
+
+pub struct PlayerRegisteredBucketProviderPayment<'a> {
+    pub provider: LinkedFluidProvider<'a>,
+    pub payer: ItemSnapshotCell<'a>,
+    pub slot: u32,
+    /// Monitor, Controller, the physical fluid contact, then the physical item contact.
+    pub guards: &'a [crate::multi_entity_cas::Participant<'a>; 4],
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub owned_amount: u32,
+}
+
+impl PlayerRegisteredBucketProvider {
+    /// Re-plan both admitted foreign faces and fill one real result.
+    ///
+    /// No eligible carried bucket may exist. Exactly one plain network bucket
+    /// and one complete measure are spent, with a native overflow drop if needed.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        actor: crate::entities::Entity<'_>,
+        pay: PlayerRegisteredBucketProviderPayment<'_>,
+    ) -> bool {
+        if pay.payer.world.raw() != world.raw()
+            || pay.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 6).contains(&pay.cells.len())
+        {
+            return false;
+        }
+        let (Some(guards), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.guards),
+            crate::multi_entity_cas::encode_participants(pay.cells),
+        ) else {
+            return false;
+        };
+        let Ok(guards) = guards.try_into() else {
+            return false;
+        };
+        let request = abi::PlayerRegisteredBucketProviderEdit {
+            provider: crate::fluid_world::provider_edit(
+                pay.provider.target,
+                pay.provider.fluid,
+                pay.provider.amount,
+                pay.provider.insert,
+            ),
+            payer: pay.payer.capacity_witness(),
+            slot: pay.slot,
+            guards,
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            owned_amount: pay.owned_amount,
+        };
+        // SAFETY: the two exact provider proposals, world and player stay live until return.
+        unsafe {
+            (self.0.fill_player_registered_bucket_provider)(
+                world.raw(),
+                actor.raw(),
+                &raw const request,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct LinkedCatalogueFluidProvider(&'static abi::NativeInventoryTransferV10);
 

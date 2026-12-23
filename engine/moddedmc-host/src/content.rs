@@ -9422,6 +9422,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
             item_model: block.item_model,
             has_item: block.item_alias.is_none(),
             model_tints: block.model_tints,
+            player_restitution: block.landing_bounce.map(|[living, _]| living.to_bits()),
             states: block.states.into_iter().map(|state| state.visual).collect(),
         });
     }

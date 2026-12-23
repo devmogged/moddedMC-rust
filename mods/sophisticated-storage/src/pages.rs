@@ -294,6 +294,7 @@ struct PendingAction {
     menu: u64,
     quick: bool,
     hotbar: Option<(u8, Vec<u8>, Option<inventory_menu::HotbarDebitTicket>)>,
+    cursor_debit: Option<inventory_menu::CursorDebitTicket>,
 }
 
 type WorldRequests = HashMap<usize, HashMap<String, PendingAction>>;
@@ -404,6 +405,7 @@ pub(crate) fn action(action: Action<'_>) {
                 tag: action.tag,
                 menu: action.inventory,
                 quick: action.quick_move,
+                cursor_debit: action.cursor_debit_ticket(),
                 hotbar: action.hotbar().map(|press| {
                     (
                         press.slot,
@@ -463,6 +465,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                 menu: current_id,
                 quick,
                 hotbar,
+                cursor_debit,
             }) = pending.remove(player.name())
             else {
                 return;
@@ -550,7 +553,7 @@ pub(crate) fn tick(world: World<'_>, _: u64, _: &[ContentEvent]) {
                         entity,
                         current_id,
                         tag,
-                        crate::compression::Gesture::Cursor,
+                        crate::compression::Gesture::Cursor(cursor_debit),
                     );
                 }
                 return;

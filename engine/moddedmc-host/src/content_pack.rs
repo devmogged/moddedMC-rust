@@ -412,6 +412,8 @@ pub struct BlockAssets {
     pub id: String,
     pub item_model: String,
     pub has_item: bool,
+    /// Living restitution; only the locally simulated Java player uses this pack value.
+    pub player_restitution: Option<u64>,
     pub states: Vec<StateAssets>,
 }
 
@@ -3049,6 +3051,7 @@ struct ShapeKey {
     outline: Vec<[u64; 6]>,
     collision: Vec<[u64; 6]>,
     player_collision: Option<Vec<[u64; 6]>>,
+    player_restitution: Option<u64>,
 }
 
 pub fn shape_box_bits(b: pumpkin_util::math::boundingbox::BoundingBox) -> [u64; 6] {
@@ -3056,10 +3059,16 @@ pub fn shape_box_bits(b: pumpkin_util::math::boundingbox::BoundingBox) -> [u64; 
 }
 
 impl ShapeKey {
-    fn read(&mut self, state: &BlockState, player_collision: Option<&[[u64; 6]]>) -> bool {
+    fn read(
+        &mut self,
+        state: &BlockState,
+        player_collision: Option<&[[u64; 6]]>,
+        player_restitution: Option<u64>,
+    ) -> bool {
         self.outline.clear();
         self.collision.clear();
         self.player_collision = player_collision.map(<[_]>::to_vec);
+        self.player_restitution = player_restitution;
         self.outline.extend(
             state
                 .get_block_selection_shapes()
@@ -3082,6 +3091,7 @@ impl ShapeKey {
         self.outline.as_slice() == [full]
             && self.collision.as_slice() == [full]
             && self.player_collision.is_none()
+            && self.player_restitution.is_none()
     }
 
     fn catalog_index(
@@ -3123,6 +3133,9 @@ impl ShapeKey {
                 if let Some(player_collision) = player_collision {
                     definition["player_collision"] = json!(player_collision);
                 }
+                if let Some(bits) = self.player_restitution {
+                    definition["player_restitution"] = json!(f64::from_bits(bits));
+                }
                 definition
             })
     }
@@ -3136,11 +3149,14 @@ fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
         outline: vec![full],
         collision: vec![full],
         player_collision: None,
+        player_restitution: None,
     };
     let mut thinner = base.clone();
     thinner.player_collision = Some(vec![seat]);
     let mut pass_through = base.clone();
     pass_through.player_collision = Some(Vec::new());
+    let mut rebounding = thinner.clone();
+    rebounding.player_restitution = Some(f64::from(0.66f32).to_bits());
     let mut indices = HashMap::new();
     let mut definitions = Vec::new();
     assert_eq!(base.catalog_index(&mut indices, &mut definitions), Some(0));
@@ -3158,6 +3174,19 @@ fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
     assert_eq!(definitions[1]["outline"], definitions[0]["outline"]);
     assert_eq!(definitions[1]["player_collision"][0][4], json!(3.0 / 16.0));
     assert_eq!(definitions[2]["player_collision"], json!([]));
+    assert_eq!(
+        rebounding.catalog_index(&mut indices, &mut definitions),
+        Some(3)
+    );
+    assert!(definitions[1].get("player_restitution").is_none());
+    assert_eq!(
+        definitions[3]["player_collision"],
+        definitions[1]["player_collision"]
+    );
+    assert_eq!(
+        definitions[3]["player_restitution"],
+        json!(f64::from(0.66f32))
+    );
     assert!(base.is_full_cube());
     assert!(!thinner.is_full_cube());
 }
@@ -5690,6 +5719,7 @@ impl Pack {
             .filter_map(|assets| Some((Block::from_name(&assets.id)?, assets)))
         {
             let fixed_wire = self.fixed_tripwire_blocks.contains(&assets.id);
+            let player_restitution = assets.player_restitution;
             let dual_tool_wood = self.dual_tool_wood_blocks.contains(&assets.id)
                 && wood_materials.contains(&block.id.as_u16());
             for (state, assets) in block.states.iter().zip(&assets.states) {
@@ -5723,6 +5753,7 @@ impl Pack {
                     && !assets.multipart
                     && !comparator_carrier
                     && assets.player_collision.is_none()
+                    && player_restitution.is_none()
                 {
                     continue;
                 }
@@ -5733,8 +5764,11 @@ impl Pack {
                 if full_cube {
                     shapes.record_full_cube(&entry);
                 }
-                if !shape_key.read(state, assets.player_collision.as_deref())
-                    || (!comparator_carrier && !non_cube && shape_key.is_full_cube())
+                if !shape_key.read(
+                    state,
+                    assets.player_collision.as_deref(),
+                    player_restitution,
+                ) || (!comparator_carrier && !non_cube && shape_key.is_full_cube())
                 {
                     continue;
                 }

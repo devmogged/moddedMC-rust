@@ -1,0 +1,103 @@
+# The actual equipment branch and released first-paid Candicorn ownership.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1039
+await-cmd 45 ^Test passed$ && execute if loaded 1032 149 1032
+cmd fill 1026 149 1027 1045 149 1039 minecraft:stone
+cmd fill 1026 150 1027 1045 154 1039 minecraft:air
+botstart keeper
+await 30 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode survival keeper
+cmd tp keeper 1032.5 150 1033.7
+await 12 \[bot\] teleported to .*1032\.5.*1033\.7
+cmd summon alexscaves:candicorn 1032.5 150 1031.5 {NoAI:1b,PersistenceRequired:1b,Tags:["new_owner"]}
+await-cmd 12 ^Test passed$ && execute if entity @e[type=alexscaves:candicorn,tag=new_owner] unless entity @e[tag=new_owner,nbt={Tame:1b}]
+bot expect entity-within 6 minecraft:horse near 1032.5 150 1031.5 within 0.2 count 1
+await 12 \[bot\] did: expect entity-within 6 minecraft:horse
+
+cmd item replace entity keeper hotbar.0 with minecraft:apple
+bot hotbar 0
+bot interact minecraft:horse 1032.5 150 1031.5 main
+await-cmd 8 untouched-wrong-apple$ && execute if data entity keeper Inventory[{Slot:0b,id:"minecraft:apple",count:1}] unless entity @e[tag=new_owner,nbt={Tame:1b}] run say untouched-wrong-apple
+cmd give keeper alexscaves:frostmint_spear
+cmd give keeper alexscaves:caramel
+cmd give keeper alexscaves:rainbounce_boots
+cmd give keeper alexscaves:sundae
+cmd give keeper alexscaves:gummy_ring_red 2
+cmd give keeper alexscaves:gummy_ring_green
+cmd give keeper alexscaves:gummy_ring_yellow
+cmd give keeper alexscaves:gummy_ring_blue
+await-cmd 10 partial-palette-stays-open$ && execute if entity @a[name=keeper,advancements={alexscaves:alexscaves/frostmint_spear=true,alexscaves:alexscaves/caramel=true,alexscaves:alexscaves/rainbounce_boots=true,alexscaves:alexscaves/sundae=true,alexscaves:alexscaves/gummy_rings=false}] run say partial-palette-stays-open
+cmd give keeper alexscaves:gummy_ring_pink
+cmd item replace entity keeper hotbar.0 with alexscaves:caramel_apple[minecraft:custom_data={FirstTaming:17}] 24
+await-cmd 10 exact-palette-with-untamed$ && execute if entity @a[name=keeper,advancements={alexscaves:alexscaves/gummy_rings=true,alexscaves:alexscaves/caramel_apple=true,alexscaves:alexscaves/tame_candicorn=false}] run say exact-palette-with-untamed
+# A sequence of honest Survival clicks; no owner setter or forced roll.
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+bot interact minecraft:horse 1032.5 150 1031.5 main
+wait 0.28
+await-cmd 8 found-paid-tame$ && execute if entity @e[type=alexscaves:candicorn,tag=new_owner,nbt={Tame:1b}] unless data entity keeper Inventory[{Slot:0b,count:24}] run say found-paid-tame
+await-cmd 8 earned-logical-tame$ && execute if entity @a[name=keeper,advancements={alexscaves:alexscaves/tame_candicorn=true}] run say earned-logical-tame
+# Another use after success isn't another payment or owner mutation.
+cmd item replace entity keeper hotbar.0 with alexscaves:caramel_apple[minecraft:custom_data={AlreadyTamedDecoy:1}]
+bot interact minecraft:horse 1032.5 150 1031.5 main
+await-cmd 8 already-tame-did-not-pay$ && execute if data entity keeper Inventory[{Slot:0b,id:"alexscaves:caramel_apple",components:{"minecraft:custom_data":{AlreadyTamedDecoy:1}}}] run say already-tame-did-not-pay
+reject-log (?i)panicked|failed to register|unknown entity|\[bot\] error
+bot quit
+stop
+
+start
+botstart keeper
+await 30 \[bot\] joined as keeper
+await-cmd 30 ^Test passed$ && execute if loaded 1032 149 1032
+await-cmd 10 tamed-cold-owner-and-criterion$ && execute if entity @e[type=alexscaves:candicorn,tag=new_owner,nbt={Tame:1b}] if entity @a[name=keeper,advancements={alexscaves:alexscaves/tame_candicorn=true,alexscaves:alexscaves/gummy_rings=true}] run say tamed-cold-owner-and-criterion
+reject-log (?i)panicked|failed to register|unknown entity
+bot quit
+stop

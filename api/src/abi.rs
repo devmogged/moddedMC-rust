@@ -3524,6 +3524,8 @@ pub const CARRIER_MARKER: u8 = 0;
 /// An empty `minecraft:item_display`: saved and invisible, with its passenger seat at its own
 /// position, so clients draw a rider sitting there.
 pub const CARRIER_SEAT: u8 = 1;
+/// The same seat with native sitting-pose transitions for domesticated riders.
+pub const CARRIER_TAMEABLE_SEAT: u8 = 2;
 
 pub const NATIVE_MINECARTS: &str = "moddedmc:native_minecarts";
 
@@ -7638,6 +7640,43 @@ const _: () = {
     );
 };
 
+/// One monitored bucket funded by a registered item site plus a physical fluid site and owned cells.
+#[repr(C)]
+pub struct PlayerRegisteredBucketProviderEdit {
+    pub provider: FluidProviderEdit,
+    pub payer: ItemCapacityWitness,
+    pub slot: u32,
+    pub guards: [ContentEntityEdit; 4],
+    pub cells: *const ContentEntityEdit,
+    pub cell_count: usize,
+    pub owned_amount: u32,
+}
+
+/// Version 21 pays a same-world front use from two distinct opted-in provider cells.
+#[repr(C)]
+pub struct NativeInventoryTransferV21 {
+    pub base: NativeInventoryTransferV20,
+    pub fill_player_registered_bucket_provider: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlayerRegisteredBucketProviderEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV21, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV21,
+            fill_player_registered_bucket_provider
+        ) == size_of::<NativeInventoryTransferV20>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV21>()
+            == size_of::<NativeInventoryTransferV20>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
@@ -8605,7 +8644,39 @@ pub struct MultiEntityCasV11 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const MenuHotbarArchiveDebit) -> bool,
 }
 
+/// One ordinary primary-button cursor debit at an opted-in managed control.
+#[repr(C)]
+pub struct MenuCursorArchiveDebit {
+    pub kind: u64,
+    pub inventory: u64,
+    pub ticket: u64,
+    pub cursor: StackCompare,
+    pub selected: u8,
+    pub selected_stack: Str,
+    pub guards: *const OutputCellGuard,
+    pub guard_count: usize,
+    pub archive: GuardedArchiveWitness,
+}
+
+/// Append the native cursor route while preserving the SWAP and legacy prefixes.
+#[repr(C)]
+pub struct MultiEntityCasV12 {
+    pub base: MultiEntityCasV11,
+    pub allow_menu_cursor_debit: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub action_cursor_debit_ticket: unsafe extern "C" fn(*const InventoryMenuAction) -> u64,
+    pub compare_menu_cursor_debit:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCursorArchiveDebit) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV12, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV12, allow_menu_cursor_debit)
+            == size_of::<MultiEntityCasV11>()
+    );
+    assert!(
+        size_of::<MultiEntityCasV12>() == size_of::<MultiEntityCasV11>() + 3 * size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(MultiEntityCasV11, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV11, action_hotbar_debit_ticket)
