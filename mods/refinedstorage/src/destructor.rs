@@ -15,6 +15,7 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Pos,
+    containers::{self, Container},
     content::{UNLOADED_STATE, World},
     entities::{ENTITY_ALIVE, ENTITY_ITEM},
     multi_entity_cas::Participant,
@@ -465,8 +466,7 @@ fn drain_source(
     true
 }
 
-/// Current Root Storage output routes. Simulating a single harvested stack
-/// and settling each drop use the same sided restrictions and priority.
+/// Current Root Storage output routes for harvest and loose-item pickup.
 struct DropDestinations<'a> {
     api: Runtime,
     world: World<'a>,
@@ -487,21 +487,13 @@ impl<'a> DropDestinations<'a> {
     }
 
     fn accepts(&self, items: &[Stack]) -> bool {
-        if let [item] = items {
-            return self.offer(item, item.count, true).0 == item.count;
-        }
-        // The existing digital simulator composes all drops against each
-        // other's capacities. Don't independently simulate several offers
-        // against the same native slot and promise space for them all.
-        let mut left: Vec<_> = items.iter().map(|item| item.count).collect();
-        for target in &self.digital {
-            if let Some(accepted) = target.simulate_insert(self.world, items, &left) {
-                for (left, moved) in left.iter_mut().zip(accepted) {
-                    *left -= moved;
-                }
-            }
-        }
-        left.iter().all(|&left| left == 0)
+        // Fabric 3.2.1 probes each loot stack with Action.SIMULATE against
+        // unchanged Root Storage, then executes in the same order. When two
+        // probes share the same remaining slot, the unpaid output stays on
+        // the ground; a shared batch quote would refuse that real harvest.
+        items
+            .iter()
+            .all(|item| self.offer(item, item.count, true).0 == item.count)
     }
 
     fn offer(&self, item: &Stack, amount: u32, simulate: bool) -> (u32, u32) {
@@ -517,11 +509,29 @@ impl<'a> DropDestinations<'a> {
                     if used.contains(&at.pos) {
                         continue;
                     }
-                    let moved =
-                        native_drop_offer(self.api, self.world, at, item, remaining, simulate)
-                            .unwrap_or(0);
+                    let (owner, moved) = if self.world.entity_snapshot(at.pos).is_some() {
+                        let moved = ExternalSlots::open_readonly(self.api, self.world, at)
+                            .and_then(|slots| slots.retained_return(self.api, item, remaining))
+                            .filter(|(_, before, after)| {
+                                simulate || self.world.compare_entity(at.pos, before, after)
+                            })
+                            .map_or(0, |(count, _, _)| count);
+                        (at.pos, moved)
+                    } else {
+                        let Some((owner, container)) =
+                            native_drop_destination(self.api, self.world, at)
+                        else {
+                            continue;
+                        };
+                        if used.contains(&owner) {
+                            continue;
+                        }
+                        let moved =
+                            native_drop_offer(container, item, remaining, simulate).unwrap_or(0);
+                        (owner, moved)
+                    };
                     if moved > 0 {
-                        used.insert(at.pos);
+                        used.insert(owner);
                     }
                     (moved, moved)
                 }
@@ -566,31 +576,40 @@ impl<'a> DropDestinations<'a> {
     }
 }
 
-/// A loaded, ordinary single native inventory retains its reported insert.
-/// Opaque owner callbacks, sealed loot and compound Chest aliases need their
-/// own complete quotes before they can fund this world-breaking operation.
-fn native_drop_offer(
+/// Resolve both-sided Chest aliases to the same actual inventory payment.
+fn native_drop_destination<'w>(
     api: Runtime,
-    world: World<'_>,
+    world: World<'w>,
     endpoint: Endpoint,
-    item: &Stack,
-    amount: u32,
-    simulate: bool,
-) -> Option<u32> {
+) -> Option<(Pos, Container<'w>)> {
     let mut state = [UNLOADED_STATE];
     if !world.read(&[endpoint.pos], &mut state) {
         return None;
     }
-    let state = api.content.describe_state(state[0])?;
-    if !state.starts_with("minecraft:")
-        || state.contains("type=left")
-        || state.contains("type=right")
-        || world.entity_snapshot(endpoint.pos).is_some()
-    {
+    let description = api.content.describe_state(state[0])?;
+    if !description.starts_with("minecraft:") {
         return None;
     }
+    let paired = description.contains("type=left") || description.contains("type=right");
+    let owner = if paired {
+        containers::chest_pair(api.content, world, endpoint.pos, &description)?[0]
+    } else {
+        endpoint.pos
+    };
     ExternalSlots::readable(api, world, endpoint)?;
     let container = api.containers.at(world, endpoint.pos, endpoint.face)?;
+    if paired && container.slots()? != 54 {
+        return None;
+    }
+    Some((owner, container))
+}
+
+fn native_drop_offer(
+    container: Container<'_>,
+    item: &Stack,
+    amount: u32,
+    simulate: bool,
+) -> Option<u32> {
     let offered = crate::mixed_export::native_stack(item, amount)?;
     let rest = container.insert_stacked(&offered, simulate)?;
     if rest.is_empty() {
@@ -630,7 +649,13 @@ fn break_block(
     let Some(drops) = world.block_drops_with_player_actor(target, &tool) else {
         return false;
     };
-    let drops: Vec<Stack> = drops.iter().filter_map(|raw| Stack::parse(raw)).collect();
+    let Some(drops) = drops
+        .iter()
+        .map(|raw| Stack::parse(raw))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
     let Some(destinations) = DropDestinations::new(api, world, net) else {
         return false;
     };
