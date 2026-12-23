@@ -1,9 +1,14 @@
 # Original Java 26.3 renders the actual paid filled map before and after a cold boot.
+seed 20261210
+area 354 109 355 386 116 387
+gamerules deterministic
+properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd gamerule minecraft:spawn_mobs false
 cmd time set noon
 client join
+client wait_resource_pack {"required":false}
 client wait_chunks
 cmd gamemode creative TestClient
 cmd tp TestClient 370.5 114 371.5 0 -42
@@ -27,6 +32,7 @@ client screenshot {"name":"paid-map-open"}
 client disconnect
 restart
 client reconnect
+client wait_resource_pack {"required":false}
 client wait_chunks
 client hotbar_select {"slot":0}
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
