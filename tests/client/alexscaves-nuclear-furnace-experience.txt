@@ -9,6 +9,9 @@ world-file ../fixtures/alexscaves-nuclear-furnace-xp/early/data/xp_fixture/recip
 world-file ../fixtures/alexscaves-nuclear-furnace-xp/early/data/xp_fixture/recipe/retired_carrot.json datapacks/furnace-early/data/xp_fixture/recipe/retired_carrot.json
 world-file ../fixtures/alexscaves-nuclear-furnace-xp/late/pack.mcmeta datapacks/furnace-late/pack.mcmeta
 world-file ../fixtures/alexscaves-nuclear-furnace-xp/late/data/xp_fixture/recipe/paid_potato.json datapacks/furnace-late/data/xp_fixture/recipe/paid_potato.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/pack.mcmeta datapacks/furnace-awards/pack.mcmeta
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_paid_potato.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_paid_potato.json
+world-file ../fixtures/alexscaves-nuclear-furnace-result-awards/data/xp_fixture/advancement/awards_retired_carrot.json datapacks/furnace-awards/data/xp_fixture/advancement/awards_retired_carrot.json
 start
 cmd datapack disable "file/furnace-late"
 cmd datapack enable "file/furnace-early" last
@@ -52,6 +55,8 @@ cmd execute if data block 1040 103 1027 Items[{id:"minecraft:gold_ingot",count:3
 expect Test passed
 cmd data get block 1039 105 1026 RecipesUsed."xp_fixture:retired_carrot"
 expect following block data: 1$
+cmd execute if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=false,xp_fixture:awards_retired_carrot=false}]
+expect Test passed
 cmd setblock 1041 104 1027 minecraft:redstone_block
 cmd item replace block 1040 107 1026 container.0 with minecraft:potato
 cmd setblock 1038 105 1026 minecraft:hopper[facing=east,enabled=true]
@@ -87,6 +92,8 @@ expect Test passed
 tick 55
 cmd data get entity TestClient XpTotal
 expect following entity data: 21$
+cmd execute if entity @a[name=TestClient,advancements={xp_fixture:awards_paid_potato=true,xp_fixture:awards_retired_carrot=false}]
+expect Test passed
 cmd execute unless data block 1039 105 1026 RecipesUsed."xp_fixture:paid_potato" unless data block 1039 105 1026 RecipesUsed."xp_fixture:retired_carrot"
 expect Test passed
 client-step 8 slot_click {"slot":3,"button":0,"mode":"quick_move"}
