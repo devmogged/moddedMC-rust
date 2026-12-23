@@ -24,7 +24,7 @@ use uuid::Uuid;
 
 use crate::{lock, native, saved_data::Transaction, stacks};
 
-pub(crate) mod hotbar_debit;
+pub mod hotbar_debit;
 pub mod managed;
 pub mod openers;
 pub mod presentation;
@@ -1110,9 +1110,7 @@ unsafe extern "C" fn action_hotbar(
     )
 }
 
-pub(crate) unsafe extern "C" fn action_hotbar_debit_ticket(
-    raw: *const abi::InventoryMenuAction,
-) -> u64 {
+pub unsafe extern "C" fn action_hotbar_debit_ticket(raw: *const abi::InventoryMenuAction) -> u64 {
     // SAFETY: only the host's live menu callback lends the prefixed action.
     unsafe { raw.cast::<HotbarActionContext>().as_ref() }.map_or(0, |action| action.debit_ticket)
 }

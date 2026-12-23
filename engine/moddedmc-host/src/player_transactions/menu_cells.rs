@@ -338,9 +338,9 @@ pub unsafe extern "C" fn compare_menu_hotbar_debit(
     ) else {
         return false;
     };
-    // SAFETY: only the validated, borrowed expected archive is read.
     let archive = saved_data::ArchiveWitness {
         key,
+        // SAFETY: only the validated, borrowed expected archive is read.
         expected: unsafe { edit.archive.expected.bytes() },
     };
     pay_live_menu(
@@ -554,10 +554,10 @@ mod tests {
         let original = ItemStack::new(5, &Item::HONEYCOMB_BLOCK);
         let rest = ItemStack::new(2, &Item::HONEYCOMB_BLOCK);
         assert!(hotbar_decreases(&original, &rest));
-        assert!(hotbar_decreases(&original, &ItemStack::EMPTY));
+        assert!(hotbar_decreases(&original, ItemStack::EMPTY));
         assert!(!hotbar_decreases(&original, &original));
         assert!(!hotbar_decreases(&rest, &original));
-        assert!(!hotbar_decreases(&ItemStack::EMPTY, &rest));
+        assert!(!hotbar_decreases(ItemStack::EMPTY, &rest));
         assert!(!hotbar_decreases(
             &original,
             &ItemStack::new(2, &Item::HONEYCOMB)

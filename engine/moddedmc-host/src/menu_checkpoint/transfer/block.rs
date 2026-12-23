@@ -1535,7 +1535,7 @@ pub fn settle_menu_result(
 }
 
 /// Commit a physical menu debit with an owned archive as a read witness only.
-pub(crate) fn settle_menu_hotbar_debit(
+pub fn settle_menu_hotbar_debit(
     world: &World,
     cells: &[ContentEntitySettlement],
     archive: &crate::saved_data::ArchiveWitness<'_>,

@@ -37,7 +37,7 @@ pub(super) fn capture(
         return None;
     }
     let ticket = NEXT
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .ok()?;
     let selected = player.inventory().get_selected_slot();
     let selected_stack = if selected == payer {
@@ -59,7 +59,8 @@ pub(super) fn capture(
     Some(ticket)
 }
 
-pub(crate) struct Request<'a> {
+#[derive(Clone, Copy)]
+pub struct Request<'a> {
     pub menu: (u64, u64),
     pub ticket: u64,
     pub payer: u8,
@@ -68,7 +69,7 @@ pub(crate) struct Request<'a> {
     pub expected: &'a ItemStack,
 }
 
-pub(crate) fn consume(
+pub fn consume(
     player: &Player,
     request: Request<'_>,
     owns: impl FnOnce(&'static str) -> bool,
@@ -98,7 +99,7 @@ pub(crate) fn consume(
         {
             return None;
         }
-        screen.hotbar_debit = None;
-    }
+        screen.hotbar_debit = None
+    };
     Some(view)
 }
