@@ -91,6 +91,7 @@ mod mob_catalog;
 mod muck;
 mod neodymium;
 mod nuclear_bomb;
+mod notor;
 mod nuclear_furnace;
 mod nuclear_siren;
 mod nucleeper;
