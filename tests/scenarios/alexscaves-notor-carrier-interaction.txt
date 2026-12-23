@@ -15,7 +15,7 @@ cmd tp carrierprobe 1031.5 151 1028.5 0 0
 await 15 \[bot\] teleported to .*1031\.5.*1028\.5
 cmd summon alexscaves:notor 1031.5 151 1030.5 {NoAI:1b,NoGravity:1b,Tags:["notor_gameplay"]}
 cmd summon minecraft:allay 1034.5 151 1030.5 {NoAI:1b,NoGravity:1b,Tags:["ordinary_carrier_control"]}
-await-cmd 12 ^Test passed$ && execute if entity @e[tag=notor_gameplay,type=alexscaves:notor] if entity @e[tag=ordinary_carrier_control,type=minecraft:allay]
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[tag=notor_gameplay,type=alexscaves:notor] if entity @e[tag=ordinary_carrier_control,type=minecraft:allay]
 cmd item replace entity carrierprobe hotbar.0 with minecraft:amethyst_shard[minecraft:custom_data={NotorIgnored:1}] 2
 bot hotbar 0
 wait 4
