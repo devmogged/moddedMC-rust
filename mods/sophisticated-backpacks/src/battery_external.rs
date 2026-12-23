@@ -287,7 +287,34 @@ unsafe extern "C" fn exchange_block(
     .unwrap_or(0)
 }
 
-fn endpoint(world: World<'_>, store: &Store, pos: Pos) -> Option<(u64, placed_transfer::Session)> {
+#[derive(Clone, Copy)]
+enum PlacedViews {
+    Closed,
+    Live,
+}
+
+fn placed_views_allow(world: World<'_>, store: &Store, root: u64, views: PlacedViews) -> bool {
+    if matches!(views, PlacedViews::Closed) {
+        return store.idle_upgrade_root(root);
+    }
+    // The settled route pays one exact store image even if a friend is
+    // watching a currently placed member. Do not admit stale or held views.
+    store.canonical(root) == root
+        && ACTIVE.try_lock().is_ok_and(|active| {
+            active
+                .values()
+                .map(|view| view.context)
+                .filter(|ctx| store.canonical(ctx.root().0) == root)
+                .all(|ctx| ctx.placed.is_some() && store.live_context(world, ctx))
+        })
+}
+
+fn endpoint(
+    world: World<'_>,
+    store: &Store,
+    pos: Pos,
+    views: PlacedViews,
+) -> Option<(u64, placed_transfer::Session)> {
     let dimension = world.dimension_id()?;
     let observed = world.entity_snapshot(pos)?;
     let cell = placed_transfer::Session {
@@ -302,7 +329,7 @@ fn endpoint(world: World<'_>, store: &Store, pos: Pos) -> Option<(u64, placed_tr
     let (_, tier) = single_bag(&placement.stack)?;
     let root = store.canonical(id);
     (placed_transfer::live_session(world, store, id, tier, cell)
-        && store.idle_upgrade_root(root)
+        && placed_views_allow(world, store, root, views)
         && no_foreign_carrier(world, None, id))
     .then_some((root, cell))
 }
@@ -515,7 +542,7 @@ fn access(world: World<'_>, pos: Pos, face: u8) -> u8 {
     let Some(store) = read_shared(world) else {
         return 0;
     };
-    let Some((root, _)) = endpoint(world, &store, pos) else {
+    let Some((root, _)) = endpoint(world, &store, pos, wire_views()) else {
         return 0;
     };
     if batteries(&store, root).is_empty() {
@@ -531,7 +558,7 @@ fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuo
     }
     let _lock = STORE_LOCK.lock().ok()?;
     let store = read_shared(world)?;
-    let (root, _) = endpoint(world, &store, pos)?;
+    let (root, _) = endpoint(world, &store, pos, wire_views())?;
     let batteries = batteries(&store, root);
     let pos = canonical_port(world, &store, root)?;
     (!batteries.is_empty()).then(|| StoreQuote {
@@ -549,10 +576,22 @@ fn canonical_port(world: World<'_>, store: &Store, root: u64) -> Option<Pos> {
     let [x, y, z] = store
         .placed
         .iter()
-        .find(|(id, p)| store.canonical(**id) == root && p.dimension == dimension)?
+        .filter(|(id, p)| store.canonical(**id) == root && p.dimension == dimension)
+        // Quotes and commits decode separate HashMaps. Prefer the physical
+        // primary here, otherwise the oldest same-dimension alias; neither
+        // the load order nor the clicked member changes the store identity.
+        .min_by_key(|(id, _)| (**id != root, **id))?
         .1
         .position;
     Some(Pos { x, y, z })
+}
+
+fn wire_views() -> PlacedViews {
+    if settlement::guarded_archive_pair_available() {
+        PlacedViews::Live
+    } else {
+        PlacedViews::Closed
+    }
 }
 
 /// Lend the placed Battery's exact archive and physical port, not an
@@ -570,7 +609,7 @@ impl OfferSite {
         if !automation::connects(world, request.port, request.face) || request.store.slot != 0 {
             return None;
         }
-        let (root, physical) = endpoint(world, store, request.port)?;
+        let (root, physical) = endpoint(world, store, request.port, PlacedViews::Live)?;
         if canonical_port(world, store, root)? != request.store.pos {
             return None;
         }
@@ -674,7 +713,7 @@ fn transfer(
     let Some(mut store) = read(world) else {
         return 0;
     };
-    let Some((root, _)) = endpoint(world, &store, pos) else {
+    let Some((root, _)) = endpoint(world, &store, pos, PlacedViews::Closed) else {
         return 0;
     };
     let Some(edits) = plan(&store, root, amount, receive) else {
@@ -695,7 +734,7 @@ fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>)
     let reservation = (|| {
         let _lock = STORE_LOCK.lock().ok()?;
         let mut store = read(world)?;
-        let identity = endpoint(world, &store, pos)?;
+        let identity = endpoint(world, &store, pos, PlacedViews::Closed)?;
         let edits = plan(&store, identity.0, amount, false)?;
         let reserved = total(&edits);
         (reserved > 0 && apply(&mut store, &edits) && write(world, &store))
@@ -712,7 +751,7 @@ fn extract_to(world: World<'_>, pos: Pos, face: u8, amount: i64, sink: Sink<'_>)
         let refunded = (|| {
             let _lock = STORE_LOCK.lock().ok()?;
             let mut store = read(world)?;
-            (endpoint(world, &store, pos) == Some(identity)
+            (endpoint(world, &store, pos, PlacedViews::Closed) == Some(identity)
                 && refund(&mut store, &edits, reserved - accepted)
                 && write(world, &store))
             .then_some(())
