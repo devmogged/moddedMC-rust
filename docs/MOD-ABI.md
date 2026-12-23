@@ -242,7 +242,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:juvenile_retention](#juvenile-retention-moddedmcjuvenile_retention-v1) | v1 | `enable`, `retain` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
-| [moddedmc:linked_fluid_transfer](#linked-native-fluid-transfer-moddedmclinked_fluid_transfer-v1-v2) | v1, v2, v3, v4 | `compare_cauldron_provider` |
+| [moddedmc:linked_fluid_transfer](#linked-native-fluid-transfer-moddedmclinked_fluid_transfer-v1-v2) | v1, v2, v3, v4, v5 | `compare_local_provider` |
 | [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
 | [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1, v2 | `collect_provider` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
@@ -10413,6 +10413,21 @@ tick, and the debit settle together before the placed source is published.
 An existing source, solid cell, stale or busy route, or partial payment
 refuses without mutation. This does not admit linked waterlogging,
 displacement drops, or a remote registered fluid callback.
+
+V3 adds exact native source removal through an owned linked Destructor.
+V4 admits one whole plain cauldron exchange with an opted-in opposite-world
+provider instead of owned digital stock.
+
+V5 appends `fluid_world::require_linked_local_fluid_provider()`. A registered
+machine in its owned local tick may settle one adjacent opted-in typed fluid
+provider against exact opposite owned digital changes in another loaded
+dimension of the same save. Local machine and Receiver witnesses are unchanged;
+remote Controller and Transmitter witnesses are unchanged alongside the digital
+credit or debit. The provider must quote the exact amount and its complete
+physical cohort for the touched face; both worlds' preimages are fenced and
+the changes share the existing journal decision. No new tick ownership,
+legacy provider callback, archive, partial proposal, receipt or chunk load
+is granted. A refusal spends neither side.
 
 ### Exact fluid provider plans (`moddedmc:mixed_fluid_transfer` v2)
 

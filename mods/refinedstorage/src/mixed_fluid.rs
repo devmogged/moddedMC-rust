@@ -254,49 +254,33 @@ impl<'w> Sided<'w> {
         into_digital: bool,
         notify: Option<&Network>,
     ) -> Option<bool> {
-        use fluid_world::{LiveFluidOutcome, LiveFluidQuote};
+        use fluid_world::LiveFluidOutcome;
 
         let before = self.provider.as_ref()?;
         let transfer = fluid_world::require_live_provider_transfer().ok()?;
         let Some(fluid) = crate::fluid_storage::as_provider_fluid(resource) else {
             return Some(false);
         };
-        let contact = (self.endpoint.pos, self.endpoint.face, before);
+        let target = (self.endpoint.pos, self.endpoint.face, before);
         let insert = !into_digital;
-        let quote = |limit| transfer.quote(self.world, contact, &fluid, limit, insert);
-        let (available, reserved) = match quote(limit) {
-            LiveFluidQuote::Unsupported => return None,
-            LiveFluidQuote::Refused => return Some(false),
-            LiveFluidQuote::Amount {
-                amount,
-                provider_cells,
-            } => (amount, provider_cells),
-        };
-        if !(1..=MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&reserved) {
-            return Some(false);
-        }
-        let banks = BankPlan {
-            world: self.world,
-            digital,
-            notify,
-            reserved,
-        };
-        let narrower = |limit| match quote(limit) {
-            LiveFluidQuote::Amount {
-                amount,
-                provider_cells,
-            } if (1..=reserved).contains(&provider_cells) => amount,
-            _ => 0,
-        };
-        let Some((amount, edits)) = match_sided_offer(limit, available, narrower, |amount| {
+        let quote = |limit| transfer.quote(self.world, target, &fluid, limit, insert);
+        let (amount, edits) = match plan_live_offer(limit, 0, quote, |amount, reserved| {
+            let banks = BankPlan {
+                world: self.world,
+                digital,
+                notify,
+                reserved,
+            };
             self.distribute(&banks, resource, amount, into_digital)
-        }) else {
-            return Some(false);
+        }) {
+            LiveOffer::Unsupported => return None,
+            LiveOffer::Refused => return Some(false),
+            LiveOffer::Ready(amount, edits) => (amount, edits),
         };
         Some(matches!(
             transfer.compare(
                 self.world,
-                contact,
+                target,
                 &fluid,
                 amount,
                 insert,
@@ -447,6 +431,12 @@ impl<'w> Sided<'w> {
         limit: u32,
         into_digital: bool,
     ) -> bool {
+        if self.provider.is_some() {
+            // A registered local Tank needs the explicitly negotiated provider
+            // plan. Refusal must not retry through the native Cauldron path.
+            return self.exchange_linked_local_provider(banks, resource, limit, into_digital)
+                == Some(true);
+        }
         // A native world transition can be rechecked in the receiver tick.
         // Do not use this route to call a foreign registered fluid provider.
         if !self.link_admits(resource) {
@@ -498,6 +488,82 @@ impl<'w> Sided<'w> {
             banks.world,
             &participants(&edits),
         )
+    }
+
+    /// The provider is on the actual ticking machine's side. Its own exact
+    /// plan and the distant owned digital cells pay together or not at all.
+    fn exchange_linked_local_provider(
+        &self,
+        banks: &LinkedBanks<'_, '_>,
+        resource: &Resource,
+        limit: u32,
+        into_digital: bool,
+    ) -> Option<bool> {
+        let before = self.provider.as_ref()?;
+        let transfer = fluid_world::require_linked_local_fluid_provider().ok()?;
+        let quote = require_linked_catalogue_fluid_provider().ok()?;
+        if !banks.nearby.is_empty() || transfer::has_unplanned_external(banks.world, banks.network)
+        {
+            return None;
+        }
+        let fluid = crate::fluid_storage::as_provider_fluid(resource)?;
+        let local = unchanged(self.world, &banks.local)?;
+        let remote = unchanged(banks.world, &banks.remote)?;
+        let provider = |amount| LinkedFluidProvider {
+            target: (self.endpoint.pos, self.endpoint.face, before),
+            fluid: &fluid,
+            amount,
+            insert: !into_digital,
+        };
+        let LiveOffer::Ready(amount, mut edits) = plan_live_offer(
+            limit,
+            local.len() + remote.len(),
+            |amount| quote.quote(self.world, provider(amount)),
+            |amount, reserved| {
+                if into_digital
+                    && crate::fluid_processing::ResourceReceipts::plan(
+                        banks.world,
+                        banks.network,
+                        autocrafting::Resource::Fluid(resource.clone()),
+                        amount,
+                    )
+                    .unclaimed()
+                        != amount
+                {
+                    // This payment is reserved for owned stock, not a live job receipt.
+                    return (Vec::new(), 0);
+                }
+                let (cells, accepted, kept) = self.prepare(
+                    banks.world,
+                    banks.digital,
+                    resource,
+                    amount,
+                    into_digital,
+                    reserved,
+                );
+                if accepted != kept {
+                    return (Vec::new(), 0);
+                }
+                (cells, kept)
+            },
+        ) else {
+            return Some(false);
+        };
+        if edits.is_empty()
+            || remote
+                .iter()
+                .any(|guard| edits.iter().any(|cell| cell.site == guard.site))
+        {
+            return Some(false);
+        }
+        edits.extend(remote);
+        Some(transfer.compare(
+            self.world,
+            provider(amount),
+            &participants(&local),
+            banks.world,
+            &participants(&edits),
+        ))
     }
 
     /// A linked provider may settle one whole native Cauldron exchange
@@ -646,6 +712,49 @@ impl<'w> Sided<'w> {
         }
         (edits, moved + (amount - unclaimed))
     }
+}
+
+enum LiveOffer {
+    Unsupported,
+    Refused,
+    Ready(u32, Vec<BucketCell>),
+}
+
+/// Match the actual sided quote and digital capacity together. Provider
+/// cells and unchanged route witnesses share the one journal's cell limit.
+fn plan_live_offer(
+    limit: u32,
+    guards: usize,
+    quote: impl Fn(u32) -> LiveFluidQuote,
+    distribute: impl Fn(u32, usize) -> (Vec<BucketCell>, u32),
+) -> LiveOffer {
+    let (available, provider) = match quote(limit) {
+        LiveFluidQuote::Unsupported => return LiveOffer::Unsupported,
+        LiveFluidQuote::Refused => return LiveOffer::Refused,
+        LiveFluidQuote::Amount {
+            amount,
+            provider_cells,
+        } => (amount, provider_cells),
+    };
+    let Some(reserved) = provider
+        .checked_add(guards)
+        .filter(|&total| provider != 0 && total <= MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+    else {
+        return LiveOffer::Refused;
+    };
+    let narrower = |amount| match quote(amount) {
+        LiveFluidQuote::Amount {
+            amount,
+            provider_cells,
+        } if (1..=provider).contains(&provider_cells) => amount,
+        _ => 0,
+    };
+    match_sided_offer(limit, available, narrower, |amount| {
+        distribute(amount, reserved)
+    })
+    .map_or(LiveOffer::Refused, |(amount, edits)| {
+        LiveOffer::Ready(amount, edits)
+    })
 }
 
 struct BankPlan<'a, 'w> {

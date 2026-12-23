@@ -20,6 +20,7 @@ use crate::{
 
 use super::{LAVA, WATER, exact_world_transfer, linked_plain_machine_source};
 
+mod local_provider;
 mod provider;
 
 const CAULDRON: u8 = 0;
@@ -42,10 +43,20 @@ pub static LINKED_FLUID_TRANSFER: abi::LinkedFluidTransferV2 =
 pub static LINKED_FLUID_TRANSFER_V3: abi::LinkedFluidTransferV3 =
     linked_fluid_v3(size_of::<abi::LinkedFluidTransferV3>());
 
-pub static LINKED_FLUID_TRANSFER_V4: abi::LinkedFluidTransferV4 = abi::LinkedFluidTransferV4 {
-    base: linked_fluid_v3(size_of::<abi::LinkedFluidTransferV4>()),
-    compare_cauldron_provider: provider::compare,
+pub static LINKED_FLUID_TRANSFER_V4: abi::LinkedFluidTransferV4 =
+    linked_fluid_v4(size_of::<abi::LinkedFluidTransferV4>());
+
+pub static LINKED_FLUID_TRANSFER_V5: abi::LinkedFluidTransferV5 = abi::LinkedFluidTransferV5 {
+    base: linked_fluid_v4(size_of::<abi::LinkedFluidTransferV5>()),
+    compare_local_provider: local_provider::compare,
 };
+
+const fn linked_fluid_v4(size: usize) -> abi::LinkedFluidTransferV4 {
+    abi::LinkedFluidTransferV4 {
+        base: linked_fluid_v3(size),
+        compare_cauldron_provider: provider::compare,
+    }
+}
 
 const fn linked_fluid_v3(size: usize) -> abi::LinkedFluidTransferV3 {
     abi::LinkedFluidTransferV3 {
