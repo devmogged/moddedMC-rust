@@ -180,6 +180,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Bubbled dampens an ordinary victim's horizontal movement without changing its vertical movement, unless that victim is protected from the effect.
 - [ ] The Alex's Caves `enchantments_in_loot` setting controls availability of its weapon enchantments in random vanilla loot and ordinary book rolls.
 - [ ] Add the remaining released weapon enchantment definitions and effects: Arrow Inducting, Astral Transferring, Bonking, Bouncy Ball, Detonating Death, Explosive Flavor, Far Flung, Flinging, Heavy Slam, Rapid Possession, Sated Blade, Sea Swing, Second Wave, Sharp Cane, Sightless, Straight Hook, Targeted Ricochet, Triple Split and Tsunami.
+- [ ] Magnetic Ruins reward chests use their released loot, including the worn and randomly enchanted Iron Boots roll.
 - [ ] Forlorn Hollows generation and creatures. [Underweed and brown mushrooms](../tests/scenarios/alexscaves-biome-patches.txt) generate and survive restart.
 - [ ] Forsaken combat: timed melee and carried prey, grounded leaps, long-range and area sonic attacks, and shadow healing. The authored [Survival combat](../tests/scenarios/alexscaves-forsaken-survival-combat.txt), [line-of-sight](../tests/scenarios/alexscaves-forsaken-sonic.txt) and [sonic counter](../tests/scenarios/alexscaves-forsaken-sonic-counter.txt) cases establish melee damage, healing and its lit control, and the different single and area damage. A Survival player's sword finishing hit yielded 11 Pure Darkness from the original 7–12 drop pool. The [real Java check](../tests/client/alexscaves-forsaken-sonic.txt) hears the original screech and loses health only after the line of sight opens. It shows the native Warden carrier, not the original model, shadow render or sonic particles. Natural combat movement, the full original non-player prey set, and all original damage tolerances remain open.
   The [grounded pursuit and prey scenario](../tests/scenarios/alexscaves-forsaken-grounded-leap.txt) covers an actual leap across a gap in navigation, a healthy nearer bat excluded while an ordinary cow becomes quarry, the released idle leap sound with no nearby prey, and a real 28-block drop followed by landing at all 250 health (227 with the old carrier behavior). The local landing search and eight-candidate quarry probe do not establish every original rough-terrain or prey case.
@@ -1020,6 +1021,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Wild crops and their generation, plus [dispenser fertilization and saved harvest ages](../tests/scenarios/farmersdelight-dispenser-crops.txt)
 - [x] Pies, cakes and placed feasts
 - [x] Chest loot
+- [ ] The released Hoglin Stable bonus loot retains the worn and randomly enchanted Diamond Knife reward.
 - [x] Standard crafting and cooking recipes, including the three configurable crop crates (#18, #3358, #3379)
 - [x] Java cookware, food effects and recipe book checks (#18, #2950). Steam timing remains tracked in #2788.
 
@@ -1078,6 +1080,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Feed a tamed parrot its tagged food to start its configurable laying timer; after its loaded ticks elapse it lays an egg of its own or a randomly chosen color.
 - [ ] Show the optional special texture on gray parrots selected by their UUID.
 - [x] Spawner replacement, obsidian pressure plate and ambient discs
+- [ ] The released Monster Box reward table yields randomly enchanted books and retains the original wear roll on its Diamond Sword.
 - [x] Building blocks: compressed, wood, stone palettes and variants
 - [x] Biome-scoped generation
 - [x] Utility item overrides and recipe unlocks

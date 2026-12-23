@@ -5,6 +5,7 @@ gamerules deterministic
 world-file ../fixtures/alexscaves-enchantment-acquisition/pack.mcmeta datapacks/acquisition/pack.mcmeta
 world-file ../fixtures/alexscaves-enchantment-acquisition/in_enchanting_table.json datapacks/acquisition/data/minecraft/tags/enchantment/in_enchanting_table.json
 world-file ../fixtures/alexscaves-enchantment-acquisition/direct_book_loot.json datapacks/acquisition/data/admission/loot_table/direct_book.json
+world-file ../fixtures/alexscaves-enchantment-acquisition/random_book_loot.json datapacks/acquisition/data/admission/loot_table/random_book.json
 world-file ../fixtures/alexscaves-enchantment-acquisition/remove_vanilla_tradeable.json datapacks/acquisition/data/minecraft/tags/enchantment/on_random_loot.json
 world-file ../fixtures/alexscaves-enchantment-acquisition/vanilla_book_loot.json datapacks/acquisition/data/admission/loot_table/vanilla_book.json
 world-file ../fixtures/alexscaves-enchantment-acquisition/tradeable.json datapacks/acquisition/data/minecraft/tags/enchantment/tradeable.json
@@ -67,6 +68,9 @@ expect ^Found 1 matching item
 cmd loot give TestClient loot admission:vanilla_book
 cmd execute if data entity TestClient Inventory[{id:"minecraft:enchanted_book"}].components."minecraft:stored_enchantments"."minecraft:unbreaking"
 expect ^Test passed$
+cmd loot give TestClient loot admission:random_book
+cmd clear TestClient minecraft:book 0
+expect ^Found 2 matching item
 cmd summon minecraft:villager 6.5 150 8.5 {Tags:["book_admission"],NoAI:1b,VillagerData:{type:"minecraft:plains",profession:"minecraft:librarian",level:1}}
 client camera {"pos":[6.5,150,10.5],"yaw":180,"pitch":12}
 client-step 16 use {"ticks":5}

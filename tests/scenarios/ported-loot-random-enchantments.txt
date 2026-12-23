@@ -1,0 +1,50 @@
+# Reveal exact shipped tables from all three ports through real Survival chest opens.
+mods target/mods/alexscaves.mmc target/mods/farmersdelight.mmc target/mods/quark.mmc
+datapack tests/fixtures/ported-loot-rewards ported-loot-rewards
+start
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 12 ^Test passed$ && execute if loaded 1027 200 1027
+cmd fill 1025 199 1025 1031 199 1031 minecraft:smooth_stone
+cmd fill 1025 200 1025 1031 205 1031 minecraft:air
+cmd setblock 1027 200 1027 minecraft:chest{LootTable:"alexscaves:gameplay/deep_one_knight_barter",LootTableSeed:73L}
+botstart lootreader
+await 20 \[bot\] joined as lootreader
+bot physics manual
+cmd gamemode survival lootreader
+cmd tp lootreader 1027.5 200 1025.5
+await 12 \[bot\] teleported to .*1027\.5.*1025\.5
+bot use 1027 200 1027 north
+await-cmd 8 Found no elements matching LootTable && data get block 1027 200 1027 LootTable
+await-cmd 8 ^Test passed$ && execute if data block 1027 200 1027 Items[{id:"minecraft:leather_boots",count:1}]
+await-cmd 8 block data: 1$ && data get block 1027 200 1027 Items[{id:"minecraft:leather_boots"}].components."minecraft:enchantments"."minecraft:depth_strider"
+bot inventory-close
+cmd setblock 1028 200 1027 minecraft:chest{LootTable:"minecraft:chests/bastion_hoglin_stable",LootTableSeed:6L}
+bot use 1028 200 1027 north
+await-cmd 8 ^Test passed$ && execute if data block 1028 200 1027 Items[{id:"minecraft:gilded_blackstone",count:1}]
+await-cmd 8 ^Test passed$ && execute if data block 1028 200 1027 Items[{id:"farmersdelight:diamond_knife",count:1}].components."minecraft:enchantments"
+await-cmd 8 block data: 977$ && data get block 1028 200 1027 Items[{id:"farmersdelight:diamond_knife"}].components."minecraft:damage"
+bot inventory-close
+# Quark's default Ancient Tome contribution also participates in these rolls.
+cmd setblock 1029 200 1027 minecraft:chest{LootTable:"quark:misc/monster_box",LootTableSeed:37L}
+bot use 1029 200 1027 north
+await-cmd 8 ^Test passed$ && execute if data block 1029 200 1027 Items[{id:"minecraft:enchanted_book",count:1}].components."minecraft:stored_enchantments"
+bot inventory-close
+cmd setblock 1030 200 1027 minecraft:chest{LootTable:"quark:misc/monster_box",LootTableSeed:316L}
+bot use 1030 200 1027 north
+await-cmd 8 block data: 945$ && data get block 1030 200 1027 Items[{id:"minecraft:diamond_sword",count:1}].components."minecraft:damage"
+bot inventory-close
+cmd save-all flush
+await 30 Saved the game
+bot quit
+stop
+
+start
+cmd forceload add 1024 1024
+await-cmd 12 ^Test passed$ && execute if loaded 1027 200 1027
+await-cmd 8 block data: 1$ && data get block 1027 200 1027 Items[{id:"minecraft:leather_boots"}].components."minecraft:enchantments"."minecraft:depth_strider"
+await-cmd 8 block data: 977$ && data get block 1028 200 1027 Items[{id:"farmersdelight:diamond_knife",count:1}].components."minecraft:damage"
+await-cmd 8 block data: 945$ && data get block 1030 200 1027 Items[{id:"minecraft:diamond_sword",count:1}].components."minecraft:damage"
+await-cmd 8 ^Test passed$ && execute if data block 1028 200 1027 Items[{id:"farmersdelight:diamond_knife",count:1}].components."minecraft:enchantments" if data block 1029 200 1027 Items[{id:"minecraft:enchanted_book",count:1}].components."minecraft:stored_enchantments"
+reject-log (?i)panicked|failed to register|failed to load loot table
+stop
