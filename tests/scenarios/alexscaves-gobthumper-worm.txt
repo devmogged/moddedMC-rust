@@ -3,6 +3,7 @@ mods target/mods/alexscaves.mmc
 start
 cmd difficulty normal
 cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
 cmd forceload add -64 -64 159 159
 await-cmd 90 ^Test passed$ && execute if loaded 48 66 48
 cmd fill 43 65 43 54 65 55 minecraft:stone
@@ -21,5 +22,43 @@ await 15 \[bot\] sound: alexscaves:gobthumper_thump
 cmd data get block 48 66 48 SummonedWormID
 await 15 has the following block data: [1-9][0-9]*
 await-cmd 15 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gum_worm,x=48,y=36,z=48,distance=..160]
+await-cmd 20 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+await-cmd 40 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:gum_worm,x=48.5,y=66,z=48.5,distance=..13]
+await 20 \[bot\] sound: alexscaves:gum_worm_attack
+await-cmd 12 ^Test passed$ && execute unless block 48 66 48 alexscaves:gobthumper unless entity @e[type=minecraft:item,x=48,y=66,z=48,distance=..5,nbt={Item:{id:"alexscaves:gobthumper"}}]
+await-cmd 15 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
+cmd tag @e[type=alexscaves:gum_worm] add original_head
+cmd tag @e[type=alexscaves:gum_worm_segment] add original_body
+bot quit
+stop
+start
+cmd forceload add -64 -64 159 159
+await-cmd 75 ^Test passed$ && execute if loaded 48 66 48
+await-cmd 25 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment,tag=original_body]
+await-cmd 15 ^Test passed$ && execute if entity @e[type=alexscaves:gum_worm,tag=original_head] unless entity @e[type=alexscaves:gum_worm_segment,tag=!original_body] unless block 48 66 48 alexscaves:gobthumper
+cmd attribute @e[type=alexscaves:gum_worm,tag=original_head,limit=1] minecraft:armor base set 0
+cmd tick freeze
+cmd data merge entity @e[tag=original_head,limit=1] {Health:100f}
+await-cmd 8 following entity data: 100f$ && data get entity @e[tag=original_head,limit=1] Health
+cmd damage @e[type=alexscaves:gum_worm_segment,tag=original_body,limit=1] 10 minecraft:generic
+await-cmd 10 following entity data: 90f$ && data get entity @e[tag=original_head,limit=1] Health
+await-cmd 15 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment,tag=original_body]
+cmd tick unfreeze
+# Pay again at the same platform. The live saved Worm, not a fresh copy, answers it.
+botstart thumpwatch
+await 30 \[bot\] joined as thumpwatch
+bot physics manual
+cmd gamemode survival thumpwatch
+cmd tp thumpwatch 48.5 66 51.1 180 35
+await 20 \[bot\] teleported to .*48\.5.*51\.1
+cmd item replace entity thumpwatch hotbar.0 with alexscaves:gobthumper
+bot hotbar 0
+bot use 48 65 48 up main 0.5 1 0.5
+await-cmd 15 ^Test passed$ && execute if block 48 66 48 alexscaves:gobthumper unless data entity thumpwatch Inventory[{id:"alexscaves:gobthumper"}]
+await 15 \[bot\] sound: alexscaves:gobthumper_thump
+await-cmd 15 has the following block data: [1-9][0-9]*$ && data get block 48 66 48 SummonedWormID
+await-cmd 15 ^Test passed$ && execute if entity @e[type=alexscaves:gum_worm,tag=original_head] unless entity @e[type=alexscaves:gum_worm,tag=!original_head]
+cmd damage @e[type=alexscaves:gum_worm,tag=original_head,limit=1] 200 minecraft:generic
+await-cmd 18 ^Test passed$ && execute unless entity @e[type=alexscaves:gum_worm,tag=original_head] unless entity @e[type=alexscaves:gum_worm_segment,tag=original_body]
 bot quit
 stop

@@ -51,6 +51,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::nucleeper::ID) => crate::nucleeper::tick(world, mob),
         Some(crate::gumbeeper::ID) => crate::gumbeeper::tick(world, mob),
+        Some(crate::gum_worm::ID) => crate::gum_worm::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(mob),
@@ -198,6 +199,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::notor::register(registry, natural_spawn)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
+    crate::gum_worm::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
     crate::magnetron::register_natural(registry, natural_spawn)?;
     crate::licowitch::register(registry)?;

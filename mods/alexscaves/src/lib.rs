@@ -73,6 +73,7 @@ mod gammaroach;
 mod gloomoth_light;
 mod gobthumper;
 mod grottoceratops;
+mod gum_worm;
 mod gumbeeper;
 mod gummy_bear;
 mod heart;
@@ -210,6 +211,7 @@ impl Mod for AlexsCaves {
         cave_devices::require(content)?;
         confection_oven::require(content)?;
         gobthumper::require(content)?;
+        gum_worm::require(content)?;
         barrels::require(content)?;
         cave_fluids::require()?;
         marine_snow::require(content)?;

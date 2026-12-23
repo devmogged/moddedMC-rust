@@ -9,13 +9,15 @@ use moddedmc_api::{
     InterfaceUnavailable, Pos,
     abi::{ENTITY_ALIVE, SOUND_BLOCKS},
     content::{Content, World, WorldExtension},
-    effects, entities, mobs, tags,
+    effects,
+    entities::{self, Entity},
+    mobs, tags,
 };
 
 use crate::release_saved_fields::gobthumper::SavedFields;
 
 pub(crate) const ID: &str = "alexscaves:gobthumper";
-const WORM: &str = "alexscaves:gum_worm";
+use crate::gum_worm::ID as WORM;
 const IMPENETRABLE: &str = "alexscaves:gum_worm_blocks_digging";
 const LURE: &str = "alexscaves:gobthumper_lure";
 const SUMMON: &str = "alexscaves:gum_worm_summon";
@@ -35,6 +37,8 @@ static CLOCKS: Mutex<Clocks> = Mutex::new(BTreeMap::new());
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::BlockSolid)?;
+    content.require_extension(WorldExtension::ContentEntityReplacement)?;
+    content.require_extension(WorldExtension::FluidId)?;
     content.require_extension(WorldExtension::Random)?;
     content.require_active_entity_tick_end()?;
     tags::require()?;
@@ -44,6 +48,46 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
 
 pub(crate) fn is_thumper(state: u32) -> bool {
     crate::worldgen::block_id(state).is_some_and(|id| id == ID)
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Lure {
+    #[serde(rename = "GobthumperX")]
+    x: i32,
+    #[serde(rename = "GobthumperY")]
+    y: i32,
+    #[serde(rename = "GobthumperZ")]
+    z: i32,
+}
+
+pub(crate) fn lure(worm: Entity<'_>) -> Option<Pos> {
+    let Lure { x, y, z } = fastnbt::from_bytes(&worm.data(LURE)?).ok()?;
+    Some(Pos { x, y, z })
+}
+
+pub(crate) fn clear_lure(worm: Entity<'_>) {
+    worm.set_data(LURE, &[]);
+}
+
+pub(crate) fn consume(world: World<'_>, at: Pos, state: u32) -> bool {
+    // Original goal destroys its own exact lure even with mobGriefing false.
+    // Compare the complete custom block entity, not a same-type replacement.
+    let Some(before) = world.entity_snapshot(at) else {
+        return false;
+    };
+    if before.state != state || !is_thumper(state) {
+        return false;
+    }
+    let fluid = world.fluid_id(at);
+    let remains = if fluid.as_deref() == Some("minecraft:water") {
+        "minecraft:water"
+    } else {
+        "minecraft:air"
+    };
+    crate::CONTENT
+        .get()
+        .and_then(|content| content.state(remains))
+        .is_some_and(|next| world.compare_replace_entity(at, &before, next, None))
 }
 
 fn pulsed(world: World<'_>, now: i64, at: Pos, incarnation: u64) -> bool {
@@ -79,11 +123,7 @@ fn pulsed(world: World<'_>, now: i64, at: Pos, incarnation: u64) -> bool {
 }
 
 fn choose_site(world: World<'_>, at: Pos) -> Option<Pos> {
-    let bottom = match world.dimension_id()? {
-        "minecraft:overworld" => -62,
-        "minecraft:the_nether" | "minecraft:the_end" => 2,
-        _ => return None,
-    };
+    let bottom = world.min_y()?.checked_add(2)?;
     let tags = tags::require().ok()?;
     for _ in 0..15 {
         let dx = world.random_int(200)? - 100;
@@ -129,7 +169,12 @@ fn nearest(world: World<'_>, at: Pos) -> Option<i32> {
 fn resolved(world: World<'_>, id: i32, at: Pos) -> Option<bool> {
     let api = entities::require().ok()?;
     let mobs = mobs::require().ok()?;
-    let lure = fastnbt::to_bytes(&fastnbt::nbt!({"Position": [at.x,at.y,at.z]})).ok()?;
+    let lure = fastnbt::to_bytes(&Lure {
+        x: at.x,
+        y: at.y,
+        z: at.z,
+    })
+    .ok()?;
     api.with_entity(world, id, |entity| {
         if mobs.kind(entity) != Some(WORM) || entity.flags() & ENTITY_ALIVE == 0 {
             return false;
@@ -146,7 +191,7 @@ fn summon(world: World<'_>, at: Pos) -> Option<i32> {
     spawn[1] = f64::from(site.y);
     let id = mobs.spawn(world, WORM, spawn)?;
     api.with_entity(world, id, |entity| {
-        let written = fastnbt::to_bytes(&fastnbt::nbt!({"Temporary": true}))
+        let written = fastnbt::to_bytes(&fastnbt::nbt!({"TempSummon": true}))
             .is_ok_and(|data| entity.set_data(SUMMON, &data));
         if !written {
             entity.discard();
