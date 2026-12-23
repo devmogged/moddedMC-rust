@@ -6,8 +6,8 @@ await 30 moddedmc: loaded refinedstorage
 cmd difficulty peaceful
 cmd forceload add 1022 1022 1031 1031
 await-cmd 30 ^Test passed$ && execute if loaded 1025 149 1025
-cmd fill 1022 149 1022 1031 149 1031 minecraft:stone
-cmd fill 1022 150 1022 1031 154 1031 minecraft:air
+cmd fill 1022 149 1020 1031 149 1031 minecraft:stone
+cmd fill 1022 150 1020 1031 154 1031 minecraft:air
 cmd setblock 1025 150 1025 refinedstorage:creative_controller
 cmd setblock 1025 150 1026 refinedstorage:pattern_grid[facing=south]
 botstart tester
