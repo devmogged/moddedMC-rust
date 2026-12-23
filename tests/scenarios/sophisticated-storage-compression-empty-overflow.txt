@@ -111,9 +111,12 @@ await 14 expect inventory ok cursor air 0
 bot expect inventory-within 12 slot 6 minecraft:honeycomb 5
 await 14 expect inventory ok slot 6 honeycomb 5
 await-cmd 12 ^Test passed$ && execute unless data entity Builder Inventory[{Slot:6b}] if data entity Builder Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{Different:827}}}] unless data block 1028 100 1028 Items[0] unless data block 1033 100 1028 Items[0]
-# Refresh the view after the cursor payment before a separate real SWAP.
+# Let the real cursor payment settle, then prove closing cannot rescue its input.
+wait .4
 bot inventory-close
 await 12 \[bot\] did: inventory-close
+wait 1
+await-cmd 12 ^Test passed$ && execute unless data entity Builder Inventory[{id:"minecraft:honeycomb",count:8}] unless data entity Builder Inventory[{Slot:6b}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:honeycomb",count:8}}] if data entity Builder Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{Different:827}}}]
 cmd item replace entity Builder hotbar.6 with minecraft:honeycomb 4
 bot use 1033 100 1028 north
 bot expect inventory-within 12 menu 90
