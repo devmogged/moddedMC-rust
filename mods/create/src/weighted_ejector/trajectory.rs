@@ -38,6 +38,12 @@ impl Trajectory {
         })
     }
 
+    // EntityLauncher.applyMotion takes one more drag step than the
+    // initial velocity used to evaluate the virtual item-flight curve.
+    pub(super) fn launch_motion(self) -> [f64; 2] {
+        [self.initial_horizontal * 0.91, self.initial_vertical * 0.98]
+    }
+
     pub(super) fn duration(self) -> f64 {
         self.ticks
     }

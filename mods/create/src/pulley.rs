@@ -24,6 +24,7 @@ const ID: &str = "create:rope_pulley";
 const ROPE: &str = "create:rope";
 const MAGNET: &str = "create:pulley_magnet";
 const MAX_ROPE_LENGTH: i32 = 384;
+const MAXED_ROPE_DEPTH: f32 = 200.0;
 const DOWN: u8 = 0;
 const UP: u8 = 1;
 
@@ -948,6 +949,9 @@ impl RopePulley {
         } else {
             self.data.offset = next;
         }
+        if before < MAXED_ROPE_DEPTH && self.data.offset >= MAXED_ROPE_DEPTH {
+            crate::advancements::award_kinetic_placer(kinetics, world, pos, "create:pulley_maxed");
+        }
         collider::collide_entities(
             world,
             &mut self.data.blocks,
@@ -969,11 +973,14 @@ impl RopePulley {
 
 pub fn use_item_on(kinetics: &mut Kinetics, context: &UseBlock<'_>) -> BlockUseResult {
     let is_elevator = matches!(kinetics.kind(context.position), Some(Kind::Elevator(_)));
-    if is_elevator && (context.sneaking || !context.player.is_some_and(|player| player.may_build()))
-    {
-        return BlockUseResult::Fail;
+    if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
+        return if is_elevator {
+            BlockUseResult::Fail
+        } else {
+            BlockUseResult::TryEmptyHand
+        };
     }
-    if context.sneaking || context.stack.read().is_some() {
+    if context.stack.read().is_some() {
         return BlockUseResult::TryEmptyHand;
     }
     let mut target = context.position;

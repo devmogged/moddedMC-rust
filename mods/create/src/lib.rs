@@ -332,6 +332,7 @@ impl Mod for Create {
         release_catalog::require()?;
         schematic::cannon::require()?;
         weighted_ejector::custody::require()?;
+        weighted_ejector::living::require()?;
         metal_ladder::require()?;
         fluids::tank_connectivity::require()?;
         fluids::open_end_runtime::require()?;
@@ -3171,6 +3172,19 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
     }
 }
 
+// BlockPhysics uses one landing trampoline per module. Seats and
+// Weighted Ejectors keep their individual behaviour behind that callback.
+fn on_content_landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>, distance: f64) {
+    if matches!(
+        states().and_then(|states| states.kind(state)),
+        Some(Kind::WeightedEjector(_))
+    ) {
+        weighted_ejector::living::on_landed(world, pos, state, entity);
+    } else {
+        seat::on_landed(world, pos, state, entity, distance);
+    }
+}
+
 fn player_placed(world: World<'_>, player: Entity<'_>, pos: Pos, state: u32) {
     schematic::cannon::player_placed(world, player, pos, state);
     if let Some(states) = states() {
@@ -3738,6 +3752,24 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = fluids::runtime::use_smart_pipe(context) {
         return result;
     }
+    // The vanilla interaction has a distinct empty-hand phase. The bearing
+    // and rope controls use it to assemble/disassemble, not just the
+    // item-use phase exercised by the protocol bot's explicit block use.
+    if let Some(states) = states() {
+        match states.kind(context.state) {
+            Some(Kind::Bearing(_) | Kind::Windmill(_) | Kind::Clockwork(_)) => {
+                return with_world(context.world, |kinetics| {
+                    bearing::use_item_on(kinetics, &states.contraption_blocks, context)
+                });
+            }
+            Some(Kind::Pulley(_) | Kind::Elevator(_)) => {
+                return with_world(context.world, |kinetics| {
+                    pulley::use_item_on(kinetics, context)
+                });
+            }
+            _ => {}
+        }
+    }
     if !context.with_item {
         if let Some(states) = states()
             && states
@@ -3829,11 +3861,6 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         Some(Kind::Crafter(block)) => with_world(context.world, |kinetics| {
             crafter::use_item_on(kinetics, states, block, context)
         }),
-        Some(Kind::Bearing(_) | Kind::Windmill(_) | Kind::Clockwork(_)) => {
-            with_world(context.world, |kinetics| {
-                bearing::use_item_on(kinetics, &states.contraption_blocks, context)
-            })
-        }
         Some(Kind::Piston(block)) => with_world(context.world, |kinetics| {
             piston::use_item_on(kinetics, block, context)
         }),
@@ -3842,9 +3869,6 @@ fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
         }),
         Some(Kind::GantryCarriage(_)) => with_world(context.world, |kinetics| {
             gantry::use_item_on(kinetics, context)
-        }),
-        Some(Kind::Pulley(_) | Kind::Elevator(_)) => with_world(context.world, |kinetics| {
-            pulley::use_item_on(kinetics, context)
         }),
         _ => BlockUseResult::TryEmptyHand,
     }
