@@ -465,33 +465,36 @@ unsafe extern "C" fn spawn_archive(
     let (Some(world), Some(archive)) = (unsafe { world(raw) }, unsafe { archive.as_ref() }) else {
         return false;
     };
-    let (
-        Some(position),
-        Some(motion),
-        Some(stack),
-        Some(archive),
-        Some(shared),
-        Some(server),
-        Some(dimension),
-    ) = (
-        finite(position),
-        finite(motion),
+    let (Some(stack), Some(archive)) = (
         read_stack(stack),
         crate::block_output::archive_edit(archive),
-        shared(world),
-        world.server.upgrade(),
-        crate::menu_checkpoint::dimension_key(world),
-    )
-    else {
+    ) else {
         return false;
     };
+    item_publication(world, position, motion, stack).is_some_and(|plan| {
+        crate::block_output::commit_archive_drop(world, archive, &plan).is_some()
+    })
+}
+
+/// Build an exact ordinary native drop without publishing or touching a source.
+pub fn item_publication(
+    world: &pumpkin_core::world::World,
+    position: abi::Vec3,
+    motion: abi::Vec3,
+    stack: pumpkin_data::item_stack::ItemStack,
+) -> Option<crate::menu_checkpoint::DropPlan> {
+    let position = finite(position)?;
+    let motion = finite(motion)?;
+    let shared = shared(world)?;
+    let server = world.server.upgrade()?;
+    let dimension = crate::menu_checkpoint::dimension_key(world)?;
     // A plugin's cancellable spawn event cannot be replayed after the debit.
     if stack.is_empty()
         || stack.item_count > stack.get_max_stack_size()
         || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
         || server.plugin_manager.has_handlers::<ItemSpawnEvent>()
     {
-        return false;
+        return None;
     }
     let entity = Entity::from_uuid(uuid::Uuid::new_v4(), shared, position, &EntityType::ITEM);
     let item =
@@ -499,8 +502,7 @@ unsafe extern "C" fn spawn_archive(
     let mut record = NbtCompound::new();
     item.write_nbt(&mut record);
     record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
-    let plan = crate::menu_checkpoint::DropPlan { dimension, record };
-    crate::block_output::commit_archive_drop(world, archive, &plan).is_some()
+    Some(crate::menu_checkpoint::DropPlan { dimension, record })
 }
 
 pub static ARCHIVE_SPAWN: abi::GroundArchiveSpawnV1 = abi::GroundArchiveSpawnV1 {

@@ -1,7 +1,7 @@
 //! One ordinary carriage visit. A native slot or item drop and the train's
 //! paid cargo must share one decision. Never emit first and save the train later.
 use super::*;
-use moddedmc_api::fluid_world::{ArchiveBucket, ArchiveBucketAction};
+use moddedmc_api::fluid_world::{ArchiveBucketAction, ArchiveBucketOverflow};
 use moddedmc_api::{block_output::ArchiveEdit, containers, saved_data, stacks};
 
 #[derive(Clone, Copy)]
@@ -15,9 +15,9 @@ pub(crate) struct Visit {
 pub(crate) enum Effect {
     Internal,
     Bucket {
-        journal: ArchiveBucket,
         target: (Pos, u32),
-        action: ArchiveBucketAction,
+        action: PaidBucketAction,
+        overflow: Option<ArchiveBucketOverflow>,
     },
     Insert {
         target: Pos,
@@ -37,6 +37,23 @@ pub(crate) struct SpawnPlan {
     position: [f64; 3],
     velocity: [f64; 3],
     offered: Vec<u8>,
+}
+
+pub(crate) enum PaidBucketAction {
+    Ordinary(ArchiveBucketAction),
+    Registered { fluid: String, place: bool },
+}
+
+impl PaidBucketAction {
+    fn source(&self) -> (&str, bool) {
+        match self {
+            Self::Ordinary(ArchiveBucketAction::EmptyWater) => ("minecraft:water", true),
+            Self::Ordinary(ArchiveBucketAction::EmptyLava) => ("minecraft:lava", true),
+            Self::Ordinary(ArchiveBucketAction::FillWater) => ("minecraft:water", false),
+            Self::Ordinary(ArchiveBucketAction::FillLava) => ("minecraft:lava", false),
+            Self::Registered { fluid, place } => (fluid, *place),
+        }
+    }
 }
 
 enum BucketPlacement {
@@ -104,7 +121,7 @@ impl Visit {
                 }
             }
             Action::EmptyBucket => {
-                let Some(effect) = self.pickup(world, body) else {
+                let Some(effect) = self.pickup(world, body, &paid) else {
                     return fallback(changed);
                 };
                 effect
@@ -143,49 +160,81 @@ impl Visit {
 
     fn place(self, world: World<'_>, fluid: &str) -> Option<BucketPlacement> {
         let action = match fluid {
-            "minecraft:water" => ArchiveBucketAction::EmptyWater,
-            "minecraft:lava" => ArchiveBucketAction::EmptyLava,
-            _ => return None,
+            "minecraft:water" => PaidBucketAction::Ordinary(ArchiveBucketAction::EmptyWater),
+            "minecraft:lava" => PaidBucketAction::Ordinary(ArchiveBucketAction::EmptyLava),
+            fluid => PaidBucketAction::Registered {
+                fluid: fluid.to_owned(),
+                place: true,
+            },
         };
-        let journal = fluid_world::require_archive_bucket().ok()?;
+        let water = matches!(
+            action,
+            PaidBucketAction::Ordinary(ArchiveBucketAction::EmptyWater)
+        );
         let target = self.outlet.target();
         let cell = fluid_world::require().ok()?.inspect(world, target)?;
         let vacant = CONTENT.get()?.state("minecraft:air") == Some(cell.state);
-        if !(vacant
-            || (action == ArchiveBucketAction::EmptyWater
-                && cell.has_waterlogged_property
-                && !cell.waterlogged))
-        {
+        if !(vacant || (water && cell.has_waterlogged_property && !cell.waterlogged)) {
             // Unavailable, replaceable and already-wet cells are still handled
             // conservatively; no policy treats an unknown target as a refusal.
             return (!cell.replaceable && cell.blocks_motion && cell.fluid.is_none())
                 .then_some(BucketPlacement::Blocked);
         }
         Some(BucketPlacement::Place(Effect::Bucket {
-            journal,
             target: (target, cell.state),
             action,
+            overflow: None,
         }))
     }
 
-    fn pickup(self, world: World<'_>, body: &mut Blocks) -> Option<Effect> {
-        let journal = fluid_world::require_archive_bucket().ok()?;
+    fn pickup(self, world: World<'_>, body: &mut Blocks, empty: &Value) -> Option<Effect> {
         let target = self.outlet.target();
         let cell = fluid_world::require().ok()?.inspect(world, target)?;
         if !(cell.source && (cell.liquid_block || cell.waterlogged)) {
-            return None;
+            if cell.liquid_block {
+                // Create's explicit BucketPickup branch shrinks after even an
+                // empty pickup result. Keep the flowing cell unchanged.
+                return Some(Effect::Internal);
+            }
+            return self.spawn(world, empty).map(Effect::Spawn);
         }
-        let (action, filled) = match cell.fluid.as_deref()? {
-            "minecraft:water" => (ArchiveBucketAction::FillWater, "minecraft:water_bucket"),
-            "minecraft:lava" => (ArchiveBucketAction::FillLava, "minecraft:lava_bucket"),
-            _ => return None,
+        let fluid = cell.fluid.as_deref()?;
+        let (action, filled) = match fluid {
+            "minecraft:water" => (
+                PaidBucketAction::Ordinary(ArchiveBucketAction::FillWater),
+                "minecraft:water_bucket".to_owned(),
+            ),
+            "minecraft:lava" => (
+                PaidBucketAction::Ordinary(ArchiveBucketAction::FillLava),
+                "minecraft:lava_bucket".to_owned(),
+            ),
+            fluid => {
+                let binding = fluid_world::require_registration().ok()?.by_fluid(fluid)?;
+                (
+                    PaidBucketAction::Registered {
+                        fluid: binding.source,
+                        place: false,
+                    },
+                    binding.bucket,
+                )
+            }
         };
-        // The original explicit pickup offers its filled result before
-        // shrinking the selected empties. No three-way overflow spawn yet.
-        keep_container(body, self.block, &plain_stack(filled))?.then_some(Effect::Bucket {
-            journal,
+        // Offer the filled result while the paid empty still occupies its
+        // selected slot. A full body emits that same one filled return.
+        let overflow = if keep_container(body, self.block, &plain_stack(&filled))? {
+            None
+        } else {
+            Some(ejection(
+                world,
+                self.outlet.origin,
+                self.outlet.normal,
+                self.outlet.motion,
+            ))
+        };
+        Some(Effect::Bucket {
             target: (target, cell.state),
             action,
+            overflow,
         })
     }
 
@@ -279,12 +328,21 @@ impl Effect {
         match self {
             Self::Internal => saved_data::require_checked().is_ok_and(|s| s.write(world, edit)),
             Self::Bucket {
-                journal,
                 target,
                 action,
+                overflow,
             } => edit.expected.is_some_and(|before| {
-                saved_data::flush_funded(world, edit.key, before)
-                    && journal.compare(world, target, action, edit)
+                if !saved_data::flush_funded(world, edit.key, before) {
+                    return false;
+                }
+                if let (PaidBucketAction::Ordinary(kind), None) = (&action, overflow) {
+                    return fluid_world::require_archive_bucket()
+                        .is_ok_and(|journal| journal.compare(world, target, *kind, edit));
+                }
+                let (source, place) = action.source();
+                fluid_world::require_registered_archive_bucket().is_ok_and(|journal| {
+                    journal.compare_source(world, target, source, place, overflow, edit)
+                })
             }),
             Self::Insert {
                 target,

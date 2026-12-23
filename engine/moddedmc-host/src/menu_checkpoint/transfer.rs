@@ -77,7 +77,7 @@ pub enum Target {
         dimension: String,
         pos: [i32; 3],
     },
-    /// Only a plain vanilla bucket and its paired owner archive.
+    /// An ordinary bucket cell with its paired owner archive and optional filled return.
     BucketCell {
         dimension: String,
         pos: [i32; 3],
@@ -401,8 +401,8 @@ impl Transfer {
         if !(1..=MAX_PARTICIPANTS).contains(&self.edits.len()) {
             return None;
         }
-        // No other participant can accompany an archive-bucket receipt. Check
-        // its funded images and native transition before replay touches either.
+        // A bucket may settle its archive and, only on pickup, one exact filled
+        // return. Check the native transition before replay touches any participant.
         if self
             .edits
             .iter()

@@ -6895,6 +6895,19 @@ pub fn filled_source_bucket(fluid: &str) -> Option<&'static Item> {
     }
 }
 
+/// A released native source with a registered ordinary bucket and no special
+/// placement callback. Those that vaporize, award effects, or place residue
+/// cannot use an archive operation that commits just one plain source.
+pub fn plain_registered_bucket_source(id: &str) -> Option<&'static Fluid> {
+    let pair = fluid_identity_by(id, false)?;
+    let native = pair.native.as_ref()?;
+    if id != pair.source || native.placement.is_some() {
+        return None;
+    }
+    let _bucket = filled_source_bucket(id)?;
+    Fluid::from_registry_key(id)
+}
+
 fn fluid_identity_by(id: &str, by_bucket: bool) -> Option<&'static FluidIdentity> {
     FLUID_IDENTITIES
         .get()?

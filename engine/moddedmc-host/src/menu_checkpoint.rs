@@ -449,7 +449,7 @@ impl Image {
 
 #[cfg(test)]
 #[test]
-fn paid_craft_images_round_trip_exact_return_stacks() {
+fn paid_craft_images_round_trip_exact_return_stacks() -> Result<(), &'static str> {
     use pumpkin_data::item::Item;
 
     let id = Uuid::new_v4();
@@ -461,10 +461,10 @@ fn paid_craft_images_round_trip_exact_return_stacks() {
         cursor: ItemStack::new(1, &Item::PAPER),
         paid_grid: Vec::new(),
     };
-    let old = image.encode().expect("ordinary inventory image");
+    let old = image.encode().ok_or("ordinary inventory image")?;
     assert!(
         Image::decode(id, &old)
-            .expect("existing format")
+            .ok_or("existing format")?
             .paid_grid
             .is_empty()
     );
@@ -472,11 +472,13 @@ fn paid_craft_images_round_trip_exact_return_stacks() {
         ItemStack::new(2, &Item::STICK),
         ItemStack::new(1, &Item::CHEST),
     ];
-    let encoded = image.encode().expect("native crafting recovery image");
-    let saved = Image::decode(id, &encoded).expect("recover exact intermediate grid");
+    let encoded = image.encode().ok_or("native crafting recovery image")?;
+    let saved = Image::decode(id, &encoded).ok_or("recover exact intermediate grid")?;
     assert_eq!(saved.encode().as_deref(), Some(encoded.as_slice()));
     let mut nbt = NbtCompound::new();
-    saved.write_nbt(&mut nbt).expect("persist physical returns");
+    saved
+        .write_nbt(&mut nbt)
+        .ok_or("persist physical returns")?;
     assert!(saved.matches_nbt(&nbt));
     nbt.child_tags.remove(PAID_CRAFTING_RECOVERY);
     assert!(!saved.matches_nbt(&nbt));
@@ -487,7 +489,9 @@ fn paid_craft_images_round_trip_exact_return_stacks() {
 
     image.paid_grid = vec![ItemStack::new(1, &Item::STICK); MAX_PAID_GRID + 1];
     assert!(image.encode().is_none());
+    Ok(())
 }
+
 fn matches_stack_tag(nbt: &NbtCompound, key: &str, expected: &ItemStack) -> bool {
     if nbt.get(key).is_none() {
         return expected.is_empty();

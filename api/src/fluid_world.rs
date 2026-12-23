@@ -132,6 +132,56 @@ impl ArchiveBucket {
     }
 }
 
+/// The physical outlet of a filled return if the moving inventories are full.
+pub type ArchiveBucketOverflow = ([f64; 3], [f64; 3]);
+
+#[derive(Clone, Copy)]
+pub struct RegisteredArchiveBucket(&'static abi::ArchiveBucketV2);
+
+pub fn require_registered_archive_bucket() -> Result<RegisteredArchiveBucket, InterfaceUnavailable>
+{
+    // SAFETY: v2 contains the complete v1 table and its registered-source suffix.
+    unsafe { require_interface(abi::ARCHIVE_BUCKET, 2) }.map(RegisteredArchiveBucket)
+}
+
+impl RegisteredArchiveBucket {
+    /// Place/remove one ordinary or registered source with its privately funded
+    /// archive. On pickup, the host can publish the exact native-derived filled
+    /// bucket once if neither private slots nor carried cargo can accept it.
+    pub fn compare_source(
+        self,
+        world: World<'_>,
+        target: (Pos, u32),
+        source: &str,
+        place: bool,
+        overflow: Option<ArchiveBucketOverflow>,
+        edit: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if edit.expected.is_none() {
+            return false;
+        }
+        let raw = crate::block_output::raw_archive(edit);
+        let overflow = overflow.map(|(position, velocity)| abi::ArchiveBucketOverflow {
+            position: abi::Vec3(position),
+            velocity: abi::Vec3(velocity),
+        });
+        // SAFETY: the world, id, outlet and bounded archive slices are borrowed for this call.
+        unsafe {
+            (self.0.compare_source)(
+                world.raw(),
+                target.0,
+                target.1,
+                source.into(),
+                place,
+                overflow
+                    .as_ref()
+                    .map_or(std::ptr::null(), std::ptr::from_ref),
+                &raw,
+            )
+        }
+    }
+}
+
 /// Exact plain liquid transfer with an adjacent native cauldron. Its selected
 /// face points from the cauldron back toward the registered machine.
 pub struct LinkedNativeFluidCell<'a> {

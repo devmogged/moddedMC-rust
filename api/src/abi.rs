@@ -7244,6 +7244,28 @@ pub struct ArchiveBucketV1 {
     pub compare: unsafe extern "C" fn(WorldRef, Pos, u32, u8, *const OutputArchiveEdit) -> bool,
 }
 
+/// Motion of the one filled bucket that could not fit in the moving carrier.
+#[repr(C)]
+pub struct ArchiveBucketOverflow {
+    pub position: Vec3,
+    pub velocity: Vec3,
+}
+
+/// V2 accepts registered sources and a single native-derived pickup overflow.
+#[repr(C)]
+pub struct ArchiveBucketV2 {
+    pub v1: ArchiveBucketV1,
+    pub compare_source: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u32,
+        Str,
+        bool,
+        *const ArchiveBucketOverflow,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
 #[repr(C)]
 pub struct MixedFluidTransferV1 {
     pub size: usize,
