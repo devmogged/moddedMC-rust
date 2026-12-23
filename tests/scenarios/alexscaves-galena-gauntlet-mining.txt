@@ -64,6 +64,25 @@ await-cmd 7 adventure-cannot-remove-the-ore$ && execute if block 1045 151 1040 m
 bot release-item
 await-cmd 12 refused-tool-returns-unworn$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{AdventurePick:39},"minecraft:damage":31}}] unless entity @e[type=alexscaves:magnetic_weapon] run say refused-tool-returns-unworn
 cmd gamemode survival magnet
+# The released speed calculation tests the actor's submerged condition and
+# the controlling player's worn Aqua Affinity, not a substitute player's hand.
+cmd fill 1043 150 1039 1044 153 1041 minecraft:water
+cmd fill 1043 152 1039 1045 153 1041 minecraft:water
+bot look -90 -2
+cmd item replace entity magnet armor.head with minecraft:air
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=40,minecraft:custom_data={WetPick:44}]
+bot use-item main
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:magnetic_weapon]
+wait 4
+await-cmd 7 submerged-held-pick-cannot-pay$ && execute if block 1045 151 1040 minecraft:coal_ore unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal"}}] run say submerged-held-pick-cannot-pay
+bot release-item
+await-cmd 12 wet-tool-returns-unworn$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{WetPick:44},"minecraft:damage":40}}] unless entity @e[type=alexscaves:magnetic_weapon] run say wet-tool-returns-unworn
+cmd item replace entity magnet armor.head with minecraft:iron_helmet[minecraft:enchantments={"minecraft:aqua_affinity":1}]
+cmd item replace entity magnet weapon.offhand with minecraft:iron_pickaxe[minecraft:damage=41,minecraft:custom_data={AquaPick:47}]
+bot use-item main
+await-cmd 12 aqua-affinity-restores-real-ore-payout$ && execute unless block 1045 151 1040 minecraft:coal_ore if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:coal",count:1}}] run say aqua-affinity-restores-real-ore-payout
+bot release-item
+await-cmd 12 aqua-affinity-pick-pays-one-wear$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{AquaPick:47},"minecraft:damage":42}}] unless entity @e[type=alexscaves:magnetic_weapon] run say aqua-affinity-pick-pays-one-wear
 cmd save-all flush
 await 20 Saved the game
 bot quit
@@ -72,7 +91,7 @@ start
 botstart magnet
 await 25 \[bot\] joined as magnet
 await-cmd 30 ^Test passed$ && execute if loaded 1045 151 1040
-await-cmd 10 cold-carries-the-silk-tool-once$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{SilkPick:37},"minecraft:damage":54}}] if block 1045 151 1040 minecraft:coal_ore unless entity @e[type=alexscaves:magnetic_weapon] run say cold-carries-the-silk-tool-once
+await-cmd 10 cold-carries-the-silk-tool-once$ && execute if data entity magnet Inventory[{id:"minecraft:iron_pickaxe",count:1,components:{"minecraft:custom_data":{SilkPick:37},"minecraft:damage":54}}] unless block 1045 151 1040 minecraft:coal_ore unless entity @e[type=alexscaves:magnetic_weapon] run say cold-carries-the-silk-tool-once
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop

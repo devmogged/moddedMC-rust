@@ -299,6 +299,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_block_mining](#committed-player-block-mining-moddedmcplayer_block_mining-v1) | v1 | `observe` |
+| [moddedmc:actor_tool_mining](#actor-owned-tool-mining-moddedmcactor_tool_mining-v1) | v1 | `inspect`, `mine` |
 | [moddedmc:player_block_placements](#committed-player-block-placements-moddedmcplayer_block_placements-v1) | v1 | `observe` |
 | [moddedmc:player_break_split](#paid-player-secondary-split-moddedmcplayer_break_split-v1) | v1 | `split` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
@@ -2677,7 +2678,27 @@ been released. The caller may still perform ordinary tool-wear bookkeeping.
 Instant and progressive mining use the same callback; aborted starts, vetoes,
 secondary cells (e.g. the other half of a door), ordinary replacement and
 non-player destruction do not invoke it. Observing
-does not cancel the break or substitute for its native drops.
+does not cancel the break or substitute for its native drops. For a committed
+actor-owned dig, the pre-break stack is the explicit tool rather than the
+owner's current main hand.
+
+### Actor-owned tool mining (`moddedmc:actor_tool_mining` v1)
+
+`player_block_mining::require_actor_tool()` lets a player-directed ability use
+its own exact saved tool without temporarily replacing the owner's hand.
+`inspect` reads a loaded cell, the effective legacy dig speed, hardness and
+native material sound profile. The controlling player supplies Efficiency,
+effect and equipment state; the moving actor supplies submerged and grounded
+state. Inspection does not start a dig, load a chunk or settle any payment.
+
+`mine` takes the state ID seen by inspection and the same single canonical
+stack. The ability remains responsible for its actor lease, targeting, range
+and progress. The engine applies the player's native permissions and the
+expected-cell comparison, uses the explicit tool for native harvest and loot,
+and returns the worn stack. An empty successful post-image means that the tool
+broke; a refusal does not spend the tool. Registered custom break handlers
+which require a real equipped hand are not invoked for these explicit-tool
+requests.
 
 ### Automated block-item placement
 

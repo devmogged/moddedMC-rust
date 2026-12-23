@@ -33,8 +33,9 @@ tick 12
 client assert_sound {"id":"minecraft:block.stone.hit","since_tick":0}
 client assert_break_stage {"pos":[1045,151,1040],"stage":0,"max_stage":9}
 tick 39
-cmd execute if block 1045 151 1040 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1}}] if entity @e[type=minecraft:experience_orb]
-expect ^Test passed. Count: 1$
+cmd execute if block 1045 151 1040 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:1}}] if entity @e[type=minecraft:experience_orb] run say paid-remote-ore-and-experience
+expect paid-remote-ore-and-experience$
+client assert_sound {"id":"minecraft:block.stone.break","since_tick":0}
 client assert_break_stage {"pos":[1045,151,1040],"stage":-1}
 client-step 6 use {"phase":"release"}
 client assert_sound {"id":"alexscaves:galena_gauntlet_stop","since_tick":0}
