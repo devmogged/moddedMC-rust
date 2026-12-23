@@ -10319,7 +10319,7 @@ pub fn dispenser_target_callback(state: BlockStateId) -> Option<abi::DispenseTar
         .dispense_target
 }
 
-pub(crate) fn owns_content_item(owner: usize, item: u16) -> bool {
+pub fn owns_content_item(owner: usize, item: u16) -> bool {
     RUNTIME
         .get()
         .is_some_and(|runtime| runtime.item_owners.get(item) == Some(owner))
