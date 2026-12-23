@@ -65,6 +65,13 @@ bot inventory-click 0 left
 bot expect inventory-within 8 slot 4 minecraft:oak_planks 1
 await 10 expect inventory ok slot 4 oak_planks 1
 await-cmd 8 ^Test passed$ && execute if data block 1025 150 1027 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:2L}] unless data block 1027 150 1027 refinedstorage_autocrafting.tasks[0]
+# Open permission alone is insufficient; revoke crafting on the source after the live preview.
+cmd setblock 1025 150 1028 refinedstorage:security_manager
+cmd data merge block 1025 150 1028 {refinedstorage_security_manager:{cards:{},fallback:{id:"refinedstorage:fallback_security_card",count:1,components:{"minecraft:custom_data":{"refinedstorage:security_card":{permissions:{open:1b,autocrafting:0b}}}}},redstone:0b}}
+bot inventory-click 49 left
+await 8 Autocrafter unavailable
+await-cmd 8 ^Test passed$ && execute if data block 1025 150 1027 refinedstorage_storage_block.items[{item:{id:"minecraft:oak_log"},amount:2L}] unless data block 1027 150 1027 refinedstorage_autocrafting.tasks[0]
+cmd setblock 1025 150 1028 minecraft:air
 # Changing the connection while the preview is open cannot debit the paid source.
 cmd execute in minecraft:the_nether run setblock 1027 150 1027 minecraft:air
 await-cmd 8 ^Test passed$ && execute in minecraft:the_nether if block 1028 150 1027 refinedstorage:grid[active=false]
