@@ -4,7 +4,9 @@ use std::collections::HashMap;
 use fastnbt::{IntArray, Value};
 use moddedmc_api::{
     InterfaceUnavailable, Pos,
-    abi::{ENTITY_ALIVE, ENTITY_SNEAKING, EntityChange, SET_MOTION, SOUND_NEUTRAL},
+    abi::{
+        ENTITY_ALIVE, ENTITY_SNEAKING, EntityChange, PLAYER_INPUT_SNEAK, SET_MOTION, SOUND_NEUTRAL,
+    },
     content::{Content, World, WorldExtension},
     effects,
     entities::{self, EntitiesExtension, Entity},
@@ -116,6 +118,21 @@ fn active_owner(
         .with_entity(world, id, |entity| Hook::decode(&actors.data(entity)?))??;
     (crate::gum_worm::decode(&hook.owner) == Some(owner) && hook.main_hand == main)
         .then_some((id, hook))
+}
+
+pub(crate) fn attached_to(world: World<'_>, rider: Entity<'_>, head: [u8; 16], main: bool) -> bool {
+    let use_hook = || {
+        let rider_uuid = mobs::require().ok()?.uuid(rider)?;
+        let raw = equipment::require().ok()?.living_held_stack(rider, main)?;
+        let stack: Nbt = fastnbt::from_bytes(&raw).ok()?;
+        if !matches!(stack.get("id"), Some(Value::String(id)) if id == ID) {
+            return None;
+        }
+        let linked = field_uuid(stack_data(&stack)?, LAST)?;
+        let (_, hook) = active_owner(world, &linked, rider_uuid, main)?;
+        Some(!hook.reel && hook.target.as_ref().and_then(crate::gum_worm::decode) == Some(head))
+    };
+    use_hook().unwrap_or(false)
 }
 
 fn play(world: World<'_>, pos: [f64; 3], id: &str) {
@@ -271,8 +288,11 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseContr
             None
         }
     };
-    let _ = changed();
-    ItemUseControl::Handled
+    if changed().is_some() {
+        ItemUseControl::Handled
+    } else {
+        ItemUseControl::Pass
+    }
 }
 
 fn velocity(entity: Entity<'_>, motion: [f64; 3]) {
@@ -347,8 +367,18 @@ fn advance(event: &Event<'_>, owner: Entity<'_>, hook: &mut Hook) -> Option<()> 
         .and_then(|raw| fastnbt::from_bytes::<Nbt>(&raw).ok())
         .filter(|hand| hand.get("id") == Some(&Value::String(ID.to_owned())))
         .and_then(|hand| stack_data(&hand).and_then(|marks| field_uuid(marks, LAST)));
+    // A mounted player's native shift input can arrive before the ordinary
+    // sneaking pose changes on an Interaction carrier.
+    let shifting = owner.flags() & ENTITY_SNEAKING != 0
+        || mobs::require()
+            .ok()?
+            .player_input(owner)
+            .is_some_and(|keys| keys & PLAYER_INPUT_SNEAK != 0);
+    if shifting && riding_link(event.world, owner, hook) {
+        owner.stop_riding();
+    }
     if hook.ridden.is_some() && !riding_link(event.world, owner, hook)
-        || owner.flags() & ENTITY_SNEAKING != 0
+        || shifting
         || own_hand != Some(event.actor.uuid)
     {
         hook.reel = true;

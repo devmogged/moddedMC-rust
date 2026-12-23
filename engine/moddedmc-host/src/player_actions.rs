@@ -1,6 +1,6 @@
 //! Companion play-channel input; only registered semantic actions reach mods.
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, LazyLock, Mutex},
     time::{Duration, Instant},
 };
@@ -55,6 +55,15 @@ const HOVER_INPUT: u8 = 15;
 const HOVER_FLAG: u8 = 64;
 const POINTER_MAX_AGE: Duration = Duration::from_millis(500);
 const BUILTIN_KEY: &str = "moddedmc:mounted";
+const MOUNT_ATTACK_KIND: &str = "moddedmc:mounted_attack/";
+static MOUNT_IDENTITIES: LazyLock<Mutex<HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
+
+// Registered actor mounts need stable identity even without a living rig.
+// Do not send identity packets for each projectile or unbound Interaction.
+pub fn needs_mount_identity(kind: &str) -> bool {
+    lock(&MOUNT_IDENTITIES).contains(kind)
+}
 const QUERY_RATE_KEY: &str = "\0mount";
 const BONE_RATE_KEY: &str = "\0bone";
 const BONE_MAX_AGE: Duration = Duration::from_millis(250);
@@ -535,6 +544,12 @@ unsafe extern "C" fn subscribe(
 pub fn commit(staged: Vec<Registration>) {
     let mut actions = lock(&ACTIONS);
     for action in staged {
+        if matches!(action.callback, Callback::Plain(_))
+            && action.phases & abi::ACTION_PRESSED != 0
+            && let Some(kind) = action.key.strip_prefix(MOUNT_ATTACK_KIND)
+        {
+            lock(&MOUNT_IDENTITIES).insert(kind.to_owned());
+        }
         tracing::info!("moddedmc: registered player action {}", action.id);
         actions.entry(action.id.clone()).or_default().push(action);
     }
@@ -869,6 +884,25 @@ fn dispatch_pointer(player: &Player, bytes: &[u8]) {
 }
 
 struct Payload;
+fn scoped_mount_attack_allowed(rider: &dyn EntityBase, expected: &str) -> bool {
+    let Some(vehicle) = rider.get_entity().get_vehicle() else {
+        return false;
+    };
+    let kind = crate::mobs::registered_kind(vehicle.as_ref())
+        .map_or_else(|| vehicle.named_entity_type(), Some);
+    kind == Some(expected)
+        && !vehicle.get_entity().is_removed()
+        && vehicle
+            .get_entity()
+            .passengers_if_present()
+            .is_some_and(|passengers| {
+                lock(passengers).first().is_some_and(|passenger| {
+                    passenger.get_entity().entity_id == rider.get_entity().entity_id
+                        && !passenger.get_entity().is_removed()
+                })
+            })
+}
+
 fn dispatch_plain(player: &Player, id: &str, phase: u8) {
     let entity: &dyn EntityBase = player;
     if builtin_phases(id).is_some() && mounted_mod_id(entity).is_none() {
@@ -888,7 +922,10 @@ fn dispatch_plain(player: &Player, id: &str, phase: u8) {
                 | Callback::Hover(callback, _)
                     if a.phases & phase != 0 =>
                 {
-                    Some(callback)
+                    Some((
+                        callback,
+                        a.key.strip_prefix(MOUNT_ATTACK_KIND).map(str::to_owned),
+                    ))
                 }
                 _ => None,
             })
@@ -902,7 +939,13 @@ fn dispatch_plain(player: &Player, id: &str, phase: u8) {
         return;
     }
     let world = player.world();
-    for callback in callbacks {
+    for (callback, mount_kind) in callbacks {
+        if mount_kind
+            .as_deref()
+            .is_some_and(|kind| !scoped_mount_attack_allowed(entity, kind))
+        {
+            continue;
+        }
         // SAFETY: world, entity and action id are borrowed for this synchronous callback.
         unsafe {
             callback(
