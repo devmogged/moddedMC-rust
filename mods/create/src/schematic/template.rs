@@ -246,10 +246,12 @@ mod tests {
                 Cell {
                     at: [0, 0, 0],
                     state: 0,
+                    assembler_mode: None,
                 },
                 Cell {
                     at: [1, 1, 0],
                     state: 1,
+                    assembler_mode: None,
                 },
             ],
         };

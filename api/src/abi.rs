@@ -6532,6 +6532,27 @@ const _: () = {
     );
 };
 
+/// Place one new registered entity owned by the running stationary machine.
+#[repr(C)]
+pub struct ArchivedCellTransitionV4 {
+    pub base: ArchivedCellTransitionV3,
+    /// Atomically compare a plain destination and create its owned entity.
+    pub compare_owned_cell: unsafe extern "C" fn(
+        WorldRef,
+        *const OutputCellGuard,
+        *const OutputCellEdit,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(ArchivedCellTransitionV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(ArchivedCellTransitionV4, compare_owned_cell)
+            == size_of::<ArchivedCellTransitionV3>()
+    );
+};
+
 pub const MULTI_ENTITY_CAS: &str = "moddedmc:multi_entity_cas";
 pub const MAX_MULTI_ENTITY_CAS_PARTICIPANTS: usize = 8;
 

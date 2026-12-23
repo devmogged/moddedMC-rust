@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::super::{
     KEY, SCHEMATIC,
-    template::{PaletteBlock, Template},
+    template::{Cell, PaletteBlock, Template},
     transform::{Placement, Transform},
 };
 
@@ -42,7 +42,8 @@ pub(super) struct Shot {
     pub at: Pos,
     pub state: u32,
     pub air: bool,
-    pub item: Option<(String, u32)>,
+    pub items: Vec<(String, u32)>,
+    pub assembler_mode: Option<i32>,
     pub other: Option<(Pos, u32)>,
 }
 
@@ -109,12 +110,18 @@ impl Plan {
     pub(super) fn cell(&self, index: usize) -> Option<(Pos, Option<&PaletteBlock>)> {
         let (position, at) = self.placement.cell(index)?;
         let block = self
+            .captured_cell(at)
+            .and_then(|cell| self.template.palette.get(cell.state));
+        Some((position, block))
+    }
+
+    fn captured_cell(&self, at: [i32; 3]) -> Option<&Cell> {
+        let index = self
             .template
             .cells
             .binary_search_by_key(&[at[1], at[2], at[0]], |c| [c.at[1], c.at[2], c.at[0]])
-            .ok()
-            .and_then(|i| self.template.palette.get(self.template.cells[i].state));
-        Some((position, block))
+            .ok()?;
+        self.template.cells.get(index)
     }
 
     pub(super) fn index(&self, at: [i32; 3]) -> Option<usize> {
@@ -208,8 +215,8 @@ impl Plan {
         block: Option<&PaletteBlock>,
     ) -> Option<Shot> {
         let air = block.is_none_or(|b| b.id == "minecraft:air");
-        let (state, item, other) = if air {
-            (content.state("minecraft:air")?, None, None)
+        let (state, items, other, assembler_mode) = if air {
+            (content.state("minecraft:air")?, Vec::new(), None, None)
         } else {
             let block = block?;
             let state = self.state_for(content, block)?;
@@ -226,13 +233,29 @@ impl Plan {
                 &mapped
             };
             let (id, count) = material(block, actual_item)?;
-            (state, Some((id.to_owned(), count)), other)
+            let mut items = vec![(id.to_owned(), count)];
+            let assembler_mode = if block.id == crate::cart_assembler_rail::ID {
+                // The original SpecialBlockItemRequirement orders the installed
+                // rail first and the actual assembler shell second.
+                let rail = crate::cart_assembler_rail::schematic_ingredient(state)?;
+                items.insert(0, (rail.to_owned(), 1));
+                let (_, local) = self.placement.cell(index)?;
+                Some(
+                    self.captured_cell(local)?
+                        .assembler_mode
+                        .unwrap_or_default(),
+                )
+            } else {
+                None
+            };
+            (state, items, other, assembler_mode)
         };
         Some(Shot {
             at,
             state,
             air,
-            item,
+            items,
+            assembler_mode,
             other,
         })
     }
@@ -278,7 +301,6 @@ fn material<'a>(block: &PaletteBlock, actual_item: &'a str) -> Option<(&'a str, 
             | "minecraft:piston_head"
             | "minecraft:moving_piston"
             | "create:belt"
-            | "create:cart_assembler"
             | "minecraft:tall_grass"
             | "minecraft:large_fern"
     ) || property("half") == Some("upper")
@@ -314,7 +336,6 @@ fn material<'a>(block: &PaletteBlock, actual_item: &'a str) -> Option<(&'a str, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schematic::template::Cell;
     use std::collections::BTreeMap;
 
     fn block(id: &str, fields: &[(&str, &str)]) -> PaletteBlock {
@@ -394,6 +415,7 @@ mod tests {
                 cells: vec![Cell {
                     at: [0, 0, 1],
                     state: 0,
+                    assembler_mode: None,
                 }],
             },
         };

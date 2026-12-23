@@ -298,7 +298,10 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
         let carrier = (pos, &machine.before);
         let cell = (at, before, after);
         let edit = saved.edit(&bytes);
-        if let Some(other) = other {
+        if let Some(mode) = shot.assembler_mode {
+            let fields = fastnbt::to_bytes(&fastnbt::nbt!({"ScrollValue": mode})).ok()?;
+            multi_entity_cas::compare_archived_owned_cell(world, carrier, cell, &fields, edit)
+        } else if let Some(other) = other {
             multi_entity_cas::compare_archived_cells(world, carrier, &[cell, other], edit)
         } else {
             multi_entity_cas::compare_archived_cell(world, carrier, cell, edit)
@@ -348,6 +351,9 @@ pub(super) fn target(
     if before == shot.state {
         return Some(Choice::Skip);
     }
+    if shot.assembler_mode.is_some() && !multi_entity_cas::supports_archived_owned_cell() {
+        return Some(Choice::Wait);
+    }
     let other_before = if let Some((other, state)) = shot.other {
         let Some(before_other) = world.block_state(other) else {
             return Some(Choice::Wait);
@@ -396,6 +402,51 @@ fn admits_cell(
         (0..6).all(|face| properties.face_sturdy(face)) && !properties.liquid,
         world.redstone_conductor(at)?,
     ))
+}
+
+enum Supplies {
+    Ready,
+    Missing,
+    More,
+}
+
+fn pay_supplies(
+    world: World<'_>,
+    pos: Pos,
+    shot: &plan::Shot,
+    machine: &Machine,
+    saved: &mut SavedFeed,
+    feed: &mut Feed,
+) -> Option<Supplies> {
+    let mut first = None;
+    let mut more = false;
+    for (item, amount) in &shot.items {
+        let need = amount.checked_sub(feed.reserved(item)?)?;
+        if need == 0 {
+            continue;
+        }
+        let Some(payment) = attached(world, pos, item, need) else {
+            return Some(Supplies::Missing);
+        };
+        more |= first.is_some() || payment.len() > 1;
+        if first.is_none() {
+            first = payment.into_iter().next();
+        }
+    }
+    if let Some(part) = first {
+        // Check every distinct requirement first, then settle from one current
+        // native slot. A second slot must be read again on the next visit.
+        feed.reserve(&part.moved);
+        feed.aim_at(shot.at);
+        if !part.compare(world, pos, machine, saved, feed.clone())? {
+            return None;
+        }
+    }
+    Some(if more {
+        Supplies::More
+    } else {
+        Supplies::Ready
+    })
 }
 
 fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
@@ -474,10 +525,14 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
             refund(world, pos, &machine, &mut saved, feed)?;
             return None;
         }
-        if !creative && let Some((item, amount)) = &shot.item {
-            let need = amount.checked_sub(feed.reserved()?)?;
-            if need > 0 {
-                let Some(payment) = attached(world, pos, item, need) else {
+        if !creative {
+            match pay_supplies(world, pos, &shot, &machine, &mut saved, &mut feed)? {
+                Supplies::Ready => (),
+                Supplies::More => {
+                    super::visual::draw(world, pos, now, &feed);
+                    return None;
+                }
+                Supplies::Missing => {
                     if machine.data.skip_missing {
                         next_cell(&mut feed, index)?;
                         if !feed.pending.is_empty() {
@@ -487,22 +542,11 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
                         continue;
                     }
                     feed.aim_at(shot.at);
-                    if commit_progress(world, pos, &machine, &mut saved, feed)? {
+                    if !feed.pending.is_empty() {
+                        refund(world, pos, &machine, &mut saved, feed)?;
+                    } else if commit_progress(world, pos, &machine, &mut saved, feed)? {
                         super::visual::draw(world, pos, now, &saved.feed());
                     }
-                    return None;
-                };
-                // Re-read the native inventory after each actual withdrawal.
-                // Simulated counts for a second slot are not a fresh inventory image.
-                let split = payment.len() > 1;
-                let part = payment.into_iter().next()?;
-                feed.reserve(&part.moved);
-                feed.aim_at(shot.at);
-                if !part.compare(world, pos, &machine, &mut saved, feed.clone())? {
-                    return None;
-                }
-                if split {
-                    super::visual::draw(world, pos, now, &feed);
                     return None;
                 }
             }
