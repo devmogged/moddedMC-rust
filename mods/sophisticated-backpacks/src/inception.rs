@@ -208,12 +208,13 @@ pub(super) fn members(store: &Store, root: u64) -> Vec<u64> {
     ids
 }
 
-// The released item handler resolves the parent and each physically present
+// Released attached handlers resolve the parent and each physically present
 // child independently. The same bank can never appear twice in one IO view.
-pub(super) fn item_routes(
+pub(super) fn placed_routes(
     store: &Store,
     carrier: u64,
     tier: u8,
+    enabled: bool,
     available: impl Fn(u64, u64) -> bool,
 ) -> Vec<u64> {
     let root = store.canonical(carrier);
@@ -221,7 +222,7 @@ pub(super) fn item_routes(
     let Some(bag) = store.bags.get(&root) else {
         return routes;
     };
-    if !inventories_enabled() || !active(bag) {
+    if !enabled || !active(bag) {
         return routes;
     }
     let link = store.group_view(carrier, tier);
