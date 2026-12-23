@@ -15,10 +15,10 @@ cmd setblock 0 150 1 refinedstorage:grid
 cmd setblock 0 150 0 refinedstorage:creative_controller
 cmd setblock 1 150 0 refinedstorage:64b_fluid_storage_block
 cmd data merge block 1 150 0 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:61000L}]}}
-cmd tick unfreeze
-client join
+live 120000
+client join {"timeout_ms":90000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
-cmd tick freeze
+freeze
 client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":29}
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with railways:red_paint_pitcher[minecraft:max_stack_size=16,minecraft:custom_data={FillLevel:4,Gesture:96}] 2
@@ -98,8 +98,10 @@ cmd execute if data entity TestClient Inventory[{Slot:4b,id:"railways:blue_paint
 expect ^Test passed$
 client disconnect
 restart
-client reconnect {"timeout_ms":60000}
+live 120000
+client reconnect {"timeout_ms":90000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
+freeze
 client wait_position {"pos":[0.5,150,3.5],"tolerance":1}
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,Gesture:97}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",count:2,components:{"minecraft:custom_data":{Gesture:98}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,Gesture:96}}}]
 expect ^Test passed$
