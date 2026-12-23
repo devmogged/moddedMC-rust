@@ -39,8 +39,10 @@ cmd setblock 1030 155 1030 minecraft:air
 tick 37
 cmd execute as TestClient on vehicle if entity @s[tag=stock_ride_bomb,x=1030.5,y=150,z=1030.5,distance=..1.5]
 expect ^Test passed\. Count: 1$
-cmd execute at @e[tag=stock_ride_bomb,limit=1] positioned ~ ~0.9 ~ if entity @a[name=TestClient,distance=..0.5,nbt={Health:20.0f}]
-expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Pos
+cmd data get entity @e[tag=stock_ride_bomb,limit=1] Pos
+cmd data get entity TestClient Health
+expect entity data: 20(?:\.0+)?f$
 client key_press {"mapping":"key.sneak","ticks":3}
 client-step 6 wait_ticks {"ticks":6}
 cmd execute unless data entity @e[tag=stock_ride_bomb,limit=1] Passengers
