@@ -152,7 +152,9 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseCart {
             let Some(cart) = event.target.cast_any().downcast_ref::<AbstractMinecart>() else {
                 return;
             };
-            if super::portable::pickup(&event.player, cart, event.hand) {
+            if super::cargo::on_click(&event.player, cart, event.hand)
+                || super::portable::pickup(&event.player, cart, event.hand)
+            {
                 event.set_cancelled(true);
                 return;
             }

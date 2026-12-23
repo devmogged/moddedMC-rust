@@ -3468,7 +3468,38 @@ pub struct NativeMinecartsV1 {
     /// Fund the exact low-fuel reservoir with the owner's matching archive debit.
     pub refill_furnace:
         unsafe extern "C" fn(WorldRef, EntityRef, i16, *const OutputArchiveEdit) -> bool,
+    /// Observe real native cart interactions with two owned registered tools.
+    pub on_cart_click: unsafe extern "C" fn(Reg, Str, Str, u64, NativeCartClickFn) -> i32,
+    /// Inspect the actual rail and propulsion of a linked native cart.
+    pub coupled_cart:
+        unsafe extern "C" fn(WorldRef, EntityRef, u64, *mut NativeCoupledCart) -> bool,
+    /// Apply a small linked-cart correction through native collision handling.
+    pub move_coupled_cart: unsafe extern "C" fn(WorldRef, EntityRef, u64, Vec3) -> bool,
 }
+
+/// Native rail tangent, movement budget, and furnace propulsion for a real cart.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeCoupledCart {
+    /// Zero when off rails, otherwise the rail's horizontal unit tangent.
+    pub rail_axis: [f64; 3],
+    pub speed: f64,
+    pub has_furnace_push: bool,
+}
+
+/// Borrowed native cart click with the actual held tool and physical inventory slot.
+#[repr(C)]
+pub struct NativeCartClick {
+    pub world: WorldRef,
+    pub player: EntityRef,
+    pub cart: EntityRef,
+    pub item: Str,
+    pub slot: u32,
+    pub creative: bool,
+}
+
+/// True consumes the interaction before ordinary minecart riding or inventory access.
+pub type NativeCartClickFn = unsafe extern "C" fn(*const NativeCartClick) -> bool;
 
 /// Current fuel ticks and rail contact of an admitted, marked furnace cart.
 #[repr(C)]
