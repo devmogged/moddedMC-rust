@@ -1,0 +1,104 @@
+# A real wired Nether Grid returns a measured bucket, and the waiting Overworld Pattern must notice it.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1023 1023 1033 1033
+cmd execute in minecraft:the_nether run forceload add 1023 1023 1033 1033
+await-cmd 40 ^Test passed$ && execute if loaded 1028 150 1027 in minecraft:the_nether if loaded 1026 150 1027
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1022 149 1021 1033 156 1033 minecraft:stone hollow
+cmd setblock 1026 150 1027 refinedstorage:controller
+cmd data merge block 1026 150 1027 {stored:95000L}
+cmd setblock 1026 151 1027 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 refinedstorage:grid[facing=south]
+cmd execute in minecraft:the_nether run setblock 1028 150 1026 minecraft:water_cauldron[level=3]
+cmd execute in minecraft:the_nether run setblock 1029 150 1026 minecraft:lava_cauldron
+cmd execute in minecraft:the_nether run setblock 1026 150 1026 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{RFReceiptDecoy:4730}}}]}
+cmd setblock 1026 150 1028 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1025 150 1027 refinedstorage:1k_storage_block
+cmd data merge block 1025 150 1027 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_nugget",count:1},amount:1L}]}}
+cmd setblock 1025 150 1028 refinedstorage:grid[facing=south]
+cmd setblock 1026 150 1026 refinedstorage:64b_fluid_storage_block
+cmd setblock 1027 150 1027 refinedstorage:autocrafter[facing=east]
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd data merge block 1026 150 1028 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:iron_nugget",count:1},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FluidCoproduct:4730}}},{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 1026.5 150 1030.5 180 0
+await 8 Teleported tester
+wait 0.7
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1026 150 1027 south
+await 10 Network Card bound to 1026, 150, 1027
+cmd execute in minecraft:overworld run tp tester 1026.5 150 1025.0 0 16
+await 8 Teleported tester
+wait 0.7
+bot use 1026 151 1027 north
+await 10 Network Card installed
+await-cmd 10 ^Test passed$ && execute if data block 1026 151 1027 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}]
+cmd tp tester 1026.5 150 1030.5 180 0
+await 8 Teleported tester
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 1026 150 1028 south
+await 8 Refined Storage processing Pattern encoded
+cmd tp tester 1027.5 150 1029.5 180 0
+await 8 Teleported tester
+bot use 1027 150 1027 south
+await 8 Autocrafter Pattern installed
+cmd data modify block 1027 150 1027 refinedstorage_autocrafting.lm set value 3
+bot use 1027 150 1027 south
+bot expect inventory-within 8 slot 0 minecraft:stick 1
+await 10 expect inventory ok slot 0 stick 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 20 \bRF_RECEIPT_PAID_INPUT$ && execute if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1}] if data block 1027 150 1027 refinedstorage_autocrafting{locked:1b} unless data block 1025 150 1027 refinedstorage_storage_block.items[0] if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] run say RF_RECEIPT_PAID_INPUT
+cmd execute in minecraft:the_nether run tp tester 1028.5 150 1029.5 180 0
+await 8 Teleported tester
+wait 0.7
+cmd item replace entity tester hotbar.2 with minecraft:bucket
+bot hotbar 2
+bot use 1028 150 1026 south
+await-cmd 10 \bRF_RECEIPT_LIVE_PAYER$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] in minecraft:the_nether if block 1028 150 1026 minecraft:cauldron run say RF_RECEIPT_LIVE_PAYER
+bot hotbar 8
+bot use 1027 150 1027 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 83 minecraft:water_bucket 1
+await 8 expect inventory ok slot 83 water_bucket 1
+bot inventory-click 83 shift-left
+await-cmd 12 \bRF_RECEIPT_HELD_PAID$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] run say RF_RECEIPT_HELD_PAID
+await-cmd 12 \bRF_RECEIPT_NOTICE$ && execute if data block 1027 150 1027 refinedstorage_autocrafting{locked:1b} if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:stick"}}] unless data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"minecraft:water"}}] run say RF_RECEIPT_NOTICE
+bot quit
+await 15 (?i)tester.*(lost connection|left the game)
+cmd save-all flush
+await 60 Saved the game
+stop
+start
+cmd forceload add 1023 1023 1033 1033
+cmd execute in minecraft:the_nether run forceload add 1023 1023 1033 1033
+await-cmd 40 ^Test passed$ && execute if loaded 1028 150 1027 in minecraft:the_nether if loaded 1026 150 1027
+cmd data merge block 1026 150 1027 {stored:95000L}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd execute in minecraft:overworld run tp tester 1025.5 150 1030.5 180 0
+await 8 Teleported tester
+wait 0.7
+cmd item replace entity tester hotbar.3 with minecraft:stick[minecraft:custom_data={FluidCoproduct:4730}]
+bot hotbar 8
+bot use 1025 150 1028 south
+bot expect inventory-within 8 slot 84 minecraft:stick 1
+await 10 expect inventory ok slot 84 stick 1
+bot inventory-click 84 shift-left
+await-cmd 20 \bRF_RECEIPT_COMPLETE$ && execute if data block 1025 150 1027 refinedstorage_storage_block.items[{item:{id:"minecraft:stick",components:{"minecraft:custom_data":{FluidCoproduct:4730}}},amount:1L}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1027 150 1027 refinedstorage_autocrafting{locked:0b} unless data block 1027 150 1027 refinedstorage_autocrafting.tasks[0] in minecraft:the_nether if block 1029 150 1026 minecraft:lava_cauldron if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:diamond",count:9}] run say RF_RECEIPT_COMPLETE
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
