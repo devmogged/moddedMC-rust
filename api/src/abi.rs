@@ -4098,6 +4098,22 @@ pub struct HeldMapWaypointV1 {
     pub toggle: unsafe extern "C" fn(EntityRef, StackRef, Pos, Str, Str) -> bool,
 }
 
+pub mod map_waypoint_source {
+    pub const UNAVAILABLE: u8 = 0;
+    pub const MISSING: u8 = 1;
+    pub const PRESENT: u8 = 2;
+}
+
+/// Inspect the loaded source of an existing map marker. PRESENT writes an
+/// anchor and its plain caption; MISSING removes it; UNAVAILABLE keeps it.
+pub type MapWaypointSourceFn = unsafe extern "C" fn(WorldRef, Pos, *mut Pos, Sink) -> u8;
+
+#[repr(C)]
+pub struct HeldMapWaypointV1SourceRefresh {
+    pub base: HeldMapWaypointV1,
+    pub register_source: unsafe extern "C" fn(Reg, Str, MapWaypointSourceFn) -> i32,
+}
+
 pub const BLOCK_REPLACEMENT_SELECTION: &str = "moddedmc:block_replacement_selection";
 
 /// Select a held block's native placement state without performing placement.

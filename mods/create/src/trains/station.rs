@@ -123,6 +123,9 @@ pub(crate) fn register(
     registry: &mut Registry<'_>,
     saved: SavedData,
 ) -> Result<(), RegistrationError> {
+    moddedmc_api::interaction::register_map_waypoint_source::<StationMapSource>(
+        registry, "station",
+    )?;
     let key = saved.register(registry, "create_stations")?;
     SAVE.set((saved, key))
         .map_err(|_| RegistrationError::DuplicateId)?;
@@ -1339,17 +1342,47 @@ fn toggle_station_marker(context: &UseBlock<'_>, content: Content) -> BlockUseRe
     let Some(station) = stations.at(dimension, context.position) else {
         return BlockUseResult::Fail;
     };
-    let target = pos(station.target);
-    let marker = station
-        .curve
-        .and_then(|curve| curve.map_position(world, target))
-        .unwrap_or(target);
-    if directed_edge(&tracks, world, content, &station.selection()).is_none()
-        || !waypoint.toggle(context, marker, "station", &station.name)
+    let selection = station.selection();
+    if directed_edge(&tracks, world, content, &selection).is_none()
+        || !waypoint.toggle(
+            context,
+            map_anchor(world, &selection),
+            "station",
+            &station.name,
+        )
     {
         return BlockUseResult::Fail;
     }
     BlockUseResult::Success
+}
+
+pub(super) fn map_anchor(world: World<'_>, selection: &Selection) -> Pos {
+    let target = pos(selection.target);
+    selection
+        .curve
+        .and_then(|curve| curve.map_position(world, target))
+        .unwrap_or(target)
+}
+
+struct StationMapSource;
+
+impl moddedmc_api::interaction::MapWaypointSource for StationMapSource {
+    fn resolve(world: World<'_>, source: Pos) -> moddedmc_api::interaction::MapWaypointSourceView {
+        use moddedmc_api::interaction::MapWaypointSourceView::{Missing, Unavailable};
+
+        let (Some(&content), Some(state)) = (crate::CONTENT.get(), world.block_state(source))
+        else {
+            return Unavailable;
+        };
+        if !is_station(content, state) {
+            return Missing;
+        }
+        crate::with_world(world, |kinetics| {
+            kinetics
+                .train_runtime
+                .map_station_source(world, content, source)
+        })
+    }
 }
 
 /// StationBlock.useItemOn returns the Depot's original, not an installed
