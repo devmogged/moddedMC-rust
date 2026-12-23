@@ -1,5 +1,10 @@
 # Mods
 
+## Read-only machine recipe catalogue
+`<owner>:machine_recipe_view` version 1 is an optional process-lifetime named service. Publish it through `services::machine_recipe_view` from the same current resource generation the machine executes. A row describes one ordinary input item or a set of ordinary alternatives, nominal processing time, and independent item result counts and chances. Component-gated inputs and component-patched products are not representable and must not be reduced to item IDs.
+
+Stock Companion negotiates the separate versioned `moddedmc:machine_recipes` channel only when recipes are enabled and a provider is installed. It exposes inspection, not recipe transfer, inventory actions, or JEI registration. A reopened guide reads the current datapack generation.
+
 ## For server owners
 
 Put compatible `.mmc` files in your server folder's `mods/` and start the server.

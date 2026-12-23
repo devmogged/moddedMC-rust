@@ -26,6 +26,7 @@ pub const MOB_IDENTITY: u32 = 0x4000;
 pub const DISTANT_TERRAIN_LOD: u32 = 0x8000;
 const COMPACT_CHUNKS_V5: u32 = 0x0001_0000;
 const GAME_PACK_ASSETS: u32 = 0x0002_0000;
+pub const MACHINE_RECIPES: u32 = 0x0004_0000;
 const GAME_PACK_CHANNEL: &str = "moddedmc:game_pack";
 const LEGACY_PACK_FAILURE: &str = "Required resource pack could not be downloaded. Update the ModdedMC companion or ask the host for a reachable resource-pack URL.";
 
@@ -102,6 +103,9 @@ fn answer(hello: &[u8], catalog: Option<&Catalog>) -> Option<Vec<u8>> {
         if requested & COMPACT_CHUNKS_V5 != 0 {
             supported |= COMPACT_CHUNKS_V5;
         }
+    }
+    if crate::crafting::machine_recipe_view::available() {
+        supported |= requested & MACHINE_RECIPES;
     }
     if crate::visibility_tags::enabled() {
         supported |= requested & DISPLAY_VISIBILITY_TAGS;

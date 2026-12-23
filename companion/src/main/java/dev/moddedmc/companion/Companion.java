@@ -94,6 +94,7 @@ public final class Companion implements ClientModInitializer {
         BlockDisplayUse.register();
         PackScreens.register();
         ManagedRecipeBook.register();
+        MachineRecipeGuide.register();
         RecipeKeys.register();
         ExploredTerrain.register();
         NamedStatistics.register();
@@ -199,6 +200,10 @@ public final class Companion implements ClientModInitializer {
         DistantTerrain.clear();
         CompactEntityAnimation.clear();
         DisplaySpin.clear();
+    }
+
+    static boolean machineRecipes() {
+        return negotiated && (capabilities & Protocol.MACHINE_RECIPES) != 0;
     }
 
     public static boolean negotiated() {

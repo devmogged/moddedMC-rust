@@ -1,3 +1,5 @@
+pub(crate) mod milling_guide;
+
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, OnceLock, Weak},
@@ -336,6 +338,7 @@ impl Process {
 
 #[derive(Default)]
 pub struct RecipeBook {
+    milling_guide: Vec<milling_guide::MillingRow>,
     by_item: HashMap<Process, moddedmc_processing_ingredients::Candidates<Recipe>>,
     basin: Vec<RoutedBasinRecipe>,
     basin_inputs: [BasinInputs; 2],
@@ -674,7 +677,7 @@ pub(crate) fn load(
             // BUJA combines releases from different loaders. An exact crushing
             // recipe must stay reachable when a recycling tag also covers it.
             "create:crushing" if raw.is_tag_input() => crushing_tags.push(raw),
-            _ => book.add(raw, &mut values),
+            _ => book.add(Some(&path), raw, &mut values),
         }
     }
     for entry in crate::crafter::automation_catalog().into_iter().flatten() {
@@ -694,7 +697,7 @@ pub(crate) fn load(
         }
     }
     for raw in crushing_tags {
-        book.add(raw, &mut values);
+        book.add(None, raw, &mut values);
     }
     let builtin_deploying = book.deploying.len();
     for bytes in conversions {
@@ -703,7 +706,7 @@ pub(crate) fn load(
         };
         match raw.recipe_type.as_str() {
             "create:deploying" => book.add_deploying(raw, &mut values),
-            "create:cutting" => book.add(raw, &mut values),
+            "create:cutting" => book.add(None, raw, &mut values),
             _ => (),
         }
     }
@@ -719,7 +722,12 @@ impl RecipeBook {
             .find_map(|recipe| recipe.matching_result(grid))
     }
 
-    fn add(&mut self, raw: RawRecipe, mut tag_values: impl FnMut(&str) -> Vec<String>) {
+    fn add(
+        &mut self,
+        path: Option<&str>,
+        raw: RawRecipe,
+        mut tag_values: impl FnMut(&str) -> Vec<String>,
+    ) {
         let Some(kind) = Process::from_type(&raw.recipe_type) else {
             return;
         };
@@ -772,6 +780,12 @@ impl RecipeBook {
             chances,
             duration,
         };
+        if kind == Process::Milling
+            && let Some(row) =
+                path.and_then(|path| milling_guide::MillingRow::from_recipe(path, &input, &recipe))
+        {
+            self.milling_guide.push(row);
+        }
         self.by_item.entry(kind).or_default().insert(input, recipe);
     }
 
