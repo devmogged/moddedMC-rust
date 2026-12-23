@@ -22,6 +22,10 @@ client wait_resource_pack
 client wait_chunks
 cmd gamemode survival TestClient
 cmd tp TestClient 0.5 150 2.5
+client-step 12 wait_ticks {"ticks":10}
+client wait_chunks
+cmd execute if entity @e[type=minecraft:item_display,x=3.5,y=151.5,z=0.5,distance=..3,nbt={item:{components:{"minecraft:item_model":"createaddition:moddedmc/parts/portable_energy_interface/middle"}}}]
+expect ^Test passed\. Count: 2$
 client look_at {"pos":[0.5,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
 client assert_item_displays {"pos":[3,151,0],"display_radius":3,"model":"createaddition:moddedmc/parts/portable_energy_interface/middle","count":2}

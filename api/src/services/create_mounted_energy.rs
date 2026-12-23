@@ -89,6 +89,7 @@ impl MountedEnergy {
         if !events.is_empty()
             && let Ok(table) = unsafe { services::require::<VisualEventsTable>(NAME, VERSION) }
         {
+            // SAFETY: the provider receives the live world and slice only until this call returns.
             unsafe { (table.events)(world.raw(), events.as_ptr(), events.len()) };
         }
     }
