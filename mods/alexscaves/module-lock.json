@@ -58,10 +58,10 @@
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {
-        "goal-adapters.json": "d66c68ccce1f40487cd8ac1b75be4bd3234e4a26d548a39a120a1cf8de6ce986",
-        "goal-rules.json": "a1ea5b0fedeb188b183302f8788d0a7df7b228b7a7e04f4fad6c2c973412032f"
+        "goal-adapters.json": "459f5e348350800caad24d3dafd89b005087e3d2dc39f607e3b9378b42f8438a",
+        "goal-rules.json": "8ebcd42721858dbe5262a205f1510f9e113d391920fd4aecfff5808acf63034a"
       },
-      "sha256": "2dff3f995191bfa8f85e5a14c9db865d6dea4c6da0240a933064c3400ef45abb"
+      "sha256": "f4b42306c0eefd79764748c6c2adee028d27a2c31bd2d3a942136a704d84e301"
     },
     "ground": {
       "path": "src/release_ground_routes.rs",
@@ -108,9 +108,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "9d2451c2752ca01cc597ab39914a5e8d3506bb895745576e7e644a385c70b5b4"
+        "settings-rules.json": "c88dd65a4e17d18af2b585160351f6e5844c470d438d133769991997266b39f8"
       },
-      "sha256": "100d1257ee9d8cd692d9b124e10c614fd468bbdede4378557720bcbfea47c000"
+      "sha256": "c2acb7a05652cae4f5e5ac4fd1d6398a2eb81c16c4ac1cc7550824f722bd77fe"
     },
     "sound": {
       "path": "src/release_sounds.rs",

@@ -2,6 +2,7 @@
 
 mod beam;
 mod combat;
+pub(crate) mod encounter;
 mod riding;
 
 use std::{
@@ -70,6 +71,10 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 }
 
 pub(crate) use riding::travel;
+
+pub(crate) fn is_sounding_sirens(mob: Entity<'_>) -> bool {
+    beam::is_sounding(mob)
+}
 
 #[derive(serde::Deserialize)]
 struct Held {

@@ -65,6 +65,15 @@
     ]
   },
   {
+    "bind": "com/github/alexmodguy/alexscaves/server/entity/ai/TremorzillaAttackGoal",
+    "sha256": "73d887812c431930265c48e690e9a0869bbe6862e2d2c7c487ea8cdf59fbacc7",
+    "descriptor": "(Lcom/github/alexmodguy/alexscaves/server/entity/living/TremorzillaEntity;)V",
+    "arguments": [],
+    "rust": "crate::tremorzilla::encounter::Attack",
+    "controls": ["MOVE", "LOOK", "REDUCED_TICK"],
+    "species": ["alexscaves:tremorzilla"]
+  },
+  {
     "arguments": [
       "DOUBLE 1.0",
       "FLOAT 14.0",
