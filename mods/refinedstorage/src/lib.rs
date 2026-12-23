@@ -1725,9 +1725,8 @@ fn show_view_scoped(
             let Some(message) = bridge::render(api, world, site, &mut slots, &mut controls) else {
                 return false;
             };
-            let title = bridge::title(player, &message);
             bridge_status = Some(message);
-            title
+            "Network Transmitter".into()
         }
         Role::NetworkReceiver => return false,
         Role::Interface => {

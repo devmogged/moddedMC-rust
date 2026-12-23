@@ -1118,7 +1118,7 @@ fn status_text(world: World<'_>, site: Pos, state: &Transmitter, active: Status)
         return Some("Missing Network Card".into());
     };
     if active == Status::Error {
-        return Some("Receiver unreachable".into());
+        return Some("Unreachable".into());
     }
     let location = Location::decode(card)?;
     let pos = location.position;
@@ -1128,7 +1128,7 @@ fn status_text(world: World<'_>, site: Pos, state: &Transmitter, active: Status)
             + (f64::from(pos.y) - f64::from(site.y)).powi(2)
             + (f64::from(pos.z) - f64::from(site.z)).powi(2))
         .sqrt() as i32;
-        Some(format!("Transmitting - {distance} blocks"))
+        Some(format!("{distance} block(s)"))
     } else {
         let name = match location.dimension.as_str() {
             "minecraft:overworld" => "Overworld".to_owned(),
@@ -1136,7 +1136,7 @@ fn status_text(world: World<'_>, site: Pos, state: &Transmitter, active: Status)
             "minecraft:the_end" => "The End".to_owned(),
             other => format!("dimension.{}", other.replace(':', ".")),
         };
-        Some(format!("Transmitting to {name}"))
+        Some(name)
     }
 }
 
@@ -1171,16 +1171,6 @@ fn fill_slots(
         tag: REDSTONE,
     });
     Some(())
-}
-
-pub(crate) fn title(player: &Player<'_>, message: &str) -> String {
-    if native_screen::require().is_ok_and(|screens| screens.available(player)) {
-        "Network Transmitter".into()
-    } else if message.starts_with("Transmitting to ") {
-        message.to_owned()
-    } else {
-        format!("Network Transmitter - {message}")
-    }
 }
 
 pub(crate) fn present(
