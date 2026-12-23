@@ -213,16 +213,20 @@ fn receive(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u32 {
                     &mut inventory,
                     offer.stack,
                 )?;
+                if matches!(insertion, Insertion::Voided) && container.shared_bank_id().is_some() {
+                    return None;
+                }
                 return Some(
                     offer.simulate
-                        || persist_insert(
-                            offer.world,
-                            &container,
-                            inventory,
-                            insertion,
-                            offer.stack,
-                            hopper,
-                        )?,
+                        || hopper.is_some()
+                            && persist_insert(
+                                offer.world,
+                                &container,
+                                inventory,
+                                insertion,
+                                offer.stack,
+                                hopper,
+                            )?,
                 );
             }
             let base = crate::stack_upgrades::base_limit(storage, inventory.entity_data());
@@ -632,6 +636,12 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
                 _ => voiding::insert(&mut inventory, container.storage, offer.stack, limit),
             };
             let Some(insertion) = insertion else { continue };
+            if compressed
+                && matches!(insertion, Insertion::Voided)
+                && container.shared_bank_id().is_some()
+            {
+                continue;
+            }
             if offer.simulate {
                 return Some(());
             }

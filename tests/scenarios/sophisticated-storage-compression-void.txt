@@ -94,6 +94,41 @@ cmd item replace block 1038 100 1028 container.0 with minecraft:honeycomb 57
 await-cmd 45 ^Test passed$ && execute if data block 1037 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] unless data block 1038 100 1028 Items[0] unless data block 1037 100 1028 Items[{Slot:3b}]
 cmd item replace block 1038 100 1028 container.0 with minecraft:honeycomb[minecraft:custom_data={PaidCombo:957}] 5
 await-cmd 15 ^Test passed$ && execute if data block 1037 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{PaidCombo:957}}}] unless data block 1038 100 1028 Items[0]
+cmd setblock 1037 101 1028 minecraft:hopper[facing=down]
+cmd item replace block 1037 101 1028 container.0 with minecraft:honeycomb 2
+await-cmd 15 ^Test passed$ && execute unless data block 1037 101 1028 Items[0] if data block 1037 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] if data block 1037 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{PaidCombo:957}}}]
+
+# A real controller beside the full standalone bank uses the same policy.
+cmd item replace entity Hauler hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={PaidCombo:958}]
+cmd tp Hauler 1036.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1036\.5.*1025\.5
+bot hotbar 0
+bot place 1036 99 1028 up
+await-cmd 15 ^Test passed$ && execute if block 1036 100 1028 sophisticatedstorage:controller if data block 1037 100 1028 "sophisticatedstorage:adjacent_controller" unless data entity Hauler Inventory[{Slot:0b}]
+cmd item replace entity Hauler hotbar.0 with minecraft:honeycomb 7
+bot use 1036 100 1028 north
+await-cmd 15 ^Test passed$ && execute unless data entity Hauler Inventory[{Slot:0b}] if data block 1037 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] if data block 1037 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{PaidCombo:957}}}]
+
+# Physical Pickup uses the same release rule and not an item-entity proximity deletion.
+cmd setblock 1025 100 1033 sophisticatedstorage:gold_barrel[facing=north]
+cmd tp Hauler 1025.5 100 1030.5 0 25
+await 10 \[bot\] teleported to .*1025\.5.*1030\.5
+cmd item replace entity Hauler hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={PaidCombo:959}]
+cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:void_upgrade[minecraft:custom_data={PaidCombo:960,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+cmd item replace entity Hauler hotbar.2 with sophisticatedstorage:advanced_pickup_upgrade[minecraft:custom_data={PaidCombo:961,"sophisticatedstorage:filter_settings":{is_allow_list:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1},"1":{id:"minecraft:gold_ingot",count:1}}}}]
+bot hotbar 0
+bot use 1025 100 1033 north
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1033 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{PaidCombo:959}}}] unless data entity Hauler Inventory[{Slot:0b}]
+bot hotbar 1
+bot use 1025 100 1033 north
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1033 UpgradeItems[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{PaidCombo:960}}}] unless data entity Hauler Inventory[{Slot:1b}]
+bot hotbar 2
+bot use 1025 100 1033 north
+await-cmd 12 ^Test passed$ && execute if data block 1025 100 1033 UpgradeItems[{id:"sophisticatedstorage:advanced_pickup_upgrade",components:{"minecraft:custom_data":{PaidCombo:961}}}] unless data entity Hauler Inventory[{Slot:2b}]
+cmd summon minecraft:item 1025.5 101.2 1033.5 {PickupDelay:32767s,Tags:["mixed_void","PreventRemoteMovement"],Item:{id:"minecraft:honeycomb",count:4}}
+cmd summon minecraft:item 1025.5 101.2 1033.5 {PickupDelay:32767s,Tags:["mixed_keep","PreventRemoteMovement"],Item:{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PaidCombo:962}}}}
+cmd summon minecraft:item 1025.5 101.2 1033.5 {PickupDelay:32767s,Tags:["mixed_unclaimed","PreventRemoteMovement"],Item:{id:"minecraft:iron_ingot",count:2}}
+await-cmd 20 ^Test passed$ && execute unless entity @e[tag=mixed_void] unless entity @e[tag=mixed_keep] if entity @e[tag=mixed_unclaimed,nbt={Item:{count:2}}] if data block 1025 100 1033 Items[{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PaidCombo:962}}}] unless data block 1025 100 1033 Items[{id:"minecraft:honeycomb"}] unless data block 1025 100 1033 Items[{id:"minecraft:honeycomb_block"}]
 bot quit
 stop
 
@@ -101,6 +136,7 @@ start
 await 25 moddedmc: loaded sophisticated-storage
 await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028
 await-cmd 20 ^Test passed$ && execute if data block 1037 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] if data block 1037 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}] if data block 1037 100 1028 Items[{Slot:3b,id:"minecraft:honeycomb",count:5,components:{"minecraft:custom_data":{PaidCombo:957}}}] unless data block 1038 100 1028 Items[0]
+await-cmd 20 ^Test passed$ && execute if data block 1025 100 1033 Items[{id:"minecraft:gold_ingot",count:3,components:{"minecraft:custom_data":{PaidCombo:962}}}] if entity @e[tag=mixed_unclaimed,nbt={Item:{count:2}}] unless entity @e[tag=mixed_void]
 botstart Hauler
 await 25 \[bot\] joined as Hauler
 cmd tp Hauler 1032.5 100 1025.5 0 25
