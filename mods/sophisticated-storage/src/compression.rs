@@ -1242,16 +1242,77 @@ fn quote_input(
     None
 }
 
+/// Fullness of an actual typed variant across ordinary physical slots and
+/// live projected denominations. Never compare a compression pile's raw
+/// count with a plain item limit; the same physical reserve services several
+/// displays and only its own cumulative capacity can be full.
+fn full_variant(
+    world: World<'_>,
+    inventory: &Inventory,
+    base_limit: u32,
+    ordinary_limit: u32,
+    offer: &[u8],
+    resource: &Compound,
+) -> Option<bool> {
+    let parts = live_layout(inventory)?;
+    if inventory.contains_full_in(resource, ordinary_limit, |slot| {
+        parts.0.iter().all(|part| !part.range().contains(&slot))
+    }) {
+        return Some(true);
+    }
+    let Some((wanted, _)) = plain(offer) else {
+        return Some(false);
+    };
+    for part in parts.0 {
+        let bank = inventory.page_stacks(part.range())?;
+        let Some(anchor) = bank_anchor(inventory, part.start, &bank)? else {
+            continue;
+        };
+        let chain = resolve(crafting::require().ok()?, world, anchor)?.within(part.len);
+        let Some(index) = chain.items.iter().position(|item| item == &wanted) else {
+            continue;
+        };
+        validate_memory(inventory, &chain, part.start, part.len)?;
+        let (counts, rungs) = projected(&chain, &bank, base_limit)?;
+        let limits = compression_ledger::projected_capacity(&rungs)?;
+        if counts.get(index)? >= limits.get(index)? {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
 /// Offer one physical cursor stack to the live banks and then to ordinary gaps.
 /// Every successfully changed range reduces the exact same original variant.
 pub(crate) fn quote_stash_offer(
     world: World<'_>,
+    storage: &crate::blocks::Storage,
     inventory: &mut Inventory,
     base_limit: u32,
     ordinary_limit: u32,
     incoming: &[u8],
 ) -> Option<Vec<u8>> {
+    use crate::{filters::VoidMode, voiding};
     let parts = live_layout(inventory)?;
+    let resource = decode_stack(incoming)?;
+    let voids =
+        |inventory: &Inventory, mode| voiding::matches(inventory, storage, &resource, mode, false);
+    let full = |inventory: &Inventory| {
+        full_variant(
+            world,
+            inventory,
+            base_limit,
+            ordinary_limit,
+            incoming,
+            &resource,
+        )
+        .unwrap_or(false)
+    };
+    if voids(inventory, VoidMode::Always)
+        || (voids(inventory, VoidMode::SlotOverflow) && full(inventory))
+    {
+        return Some(Vec::new());
+    }
     let count = |raw: &[u8]| match decode_stack(raw)?.get("count")? {
         Value::Int(n) if *n > 0 => Some(*n),
         _ => None,
@@ -1268,6 +1329,9 @@ pub(crate) fn quote_stash_offer(
         }
         remaining = left;
         rest = next;
+        if voids(inventory, VoidMode::SlotOverflow) && full(inventory) {
+            return Some(Vec::new());
+        }
     }
 
     // A component-bearing offer cannot become virtual recipe stock. It may
@@ -1291,7 +1355,15 @@ pub(crate) fn quote_stash_offer(
         }
         start = part.end;
     }
-    Some(rest)
+    // Neither a partial physical pile nor a packet-capped projection proves
+    // overflow. Storage-overflow runs only after every admitted gap was tried.
+    if (voids(inventory, VoidMode::SlotOverflow) || voids(inventory, VoidMode::StorageOverflow))
+        && full(inventory)
+    {
+        Some(Vec::new())
+    } else {
+        Some(rest)
+    }
 }
 
 /// Try only physical gaps, never an item represented by a neighboring bank's quote.

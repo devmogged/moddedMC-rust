@@ -101,7 +101,7 @@ pub(crate) fn label(id: &str) -> Option<&'static str> {
     }
 }
 
-fn matches(
+pub(crate) fn matches(
     inventory: &Inventory,
     storage: &Storage,
     stack: &Compound,

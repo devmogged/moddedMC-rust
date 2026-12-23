@@ -1,0 +1,96 @@
+# Released Compression refuses Compacting, not a paid Void in the same item storage.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+botstart Hauler
+await 25 \[bot\] joined as Hauler
+cmd gamemode survival Hauler
+cmd tp Hauler 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd data merge block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+cmd item replace entity Hauler hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={PaidCombo:951}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:compression_bank_size":3b,UpgradeItems:[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{PaidCombo:951}}}]} unless data entity Hauler Inventory[{Slot:0b}]
+cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:void_upgrade[minecraft:custom_data={PaidCombo:952,"sophisticatedstorage:filter_settings":{void_type:"always",is_allow_list:1b,should_work_in_gui:0b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:void_upgrade",components:{"minecraft:custom_data":{PaidCombo:952}}}] unless data entity Hauler Inventory[{Slot:1b}]
+
+# A carried Shulker points at the actual canonical bank so both physical cursor
+# orientations exercise the release's processed inventory rather than creative NBT.
+cmd item replace entity Hauler hotbar.2 with sophisticatedcore:ender_linker
+cmd item replace entity Hauler hotbar.3 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Filtered travel reserve"]
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:3b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity Hauler Inventory[{id:"sophisticatedcore:ender_linker"}]
+
+# Honeycomb could produce two real blocks and one loose item, but the original
+# Always filter consumes the paid offer first. An equivalent *different* item
+# passes the filter, and marked ordinary gold stays outside recipe storage.
+cmd item replace entity Hauler hotbar.4 with minecraft:honeycomb 9
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor minecraft:honeycomb 9
+await 12 expect inventory ok cursor honeycomb 9
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+cmd item replace entity Hauler hotbar.4 with minecraft:honeycomb_block 3
+bot inventory-click 39 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 12 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 40 right
+bot expect inventory-within 10 slot 40 minecraft:air 0
+await 12 expect inventory ok slot 40 air 0
+bot inventory-click 39 left
+await-cmd 12 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:3b,id:"sophisticatedstorage:iron_shulker_box"}] unless data entity Hauler Inventory[{Slot:4b}]
+cmd item replace entity Hauler hotbar.4 with minecraft:gold_ingot[minecraft:custom_data={PaidCombo:953}] 7
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor minecraft:gold_ingot 7
+await 12 expect inventory ok cursor gold_ingot 7
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute unless data entity Hauler Inventory[{Slot:3b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028
+botstart Hauler
+await 25 \[bot\] joined as Hauler
+cmd tp Hauler 1032.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1032\.5.*1025\.5
+bot hotbar 3
+bot place 1032 99 1028 up
+await-cmd 15 ^Test passed$ && execute if data block 1032 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data block 1032 100 1028 Items[0]
+bot hotbar 8
+bot use 1032 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:honeycomb_block 3
+await 12 expect inventory ok slot 0 honeycomb_block 3
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:honeycomb_block 3
+await 12 expect inventory ok cursor honeycomb_block 3
+bot inventory-click 86 left
+bot expect inventory-within 10 slot 3 minecraft:gold_ingot 7
+await 12 expect inventory ok slot 3 gold_ingot 7
+bot inventory-click 3 swap-6
+await-cmd 12 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:3}] if data entity Hauler Inventory[{Slot:6b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PaidCombo:953}}}] unless data entity Hauler Inventory[{id:"minecraft:honeycomb"}] unless data block 1032 100 1028 Items[0]
+reject-log (?i)panicked|failed to commit|\[bot\] error:
+bot quit
+stop
