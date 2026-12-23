@@ -42,6 +42,14 @@ cmd setblock 1025 101 1025 refinedstorage:exporter[facing=south]
 cmd data merge block 1025 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
 await-cmd 30 ^Test passed$ && execute if data block 1025 100 1026 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1025 101 1026 {tankFluid:{id:"railways:paint",amount:750,components:{Color:"red"}}} unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
 
+# The same upper face can also drain both paid partitions, not just accept them.
+cmd setblock 1025 101 1025 refinedstorage:importer[facing=south]
+cmd data merge block 1025 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute unless data block 1025 100 1026 tankFluid.amount unless data block 1025 101 1026 tankFluid.amount if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}]
+cmd setblock 1025 101 1025 refinedstorage:exporter[facing=south]
+cmd data merge block 1025 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute if data block 1025 100 1026 {tankFluid:{id:"railways:paint",amount:3000,components:{Color:"red"}}} if data block 1025 101 1026 {tankFluid:{id:"railways:paint",amount:750,components:{Color:"red"}}} unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
+
 # An independently enrolled two-cell secondary has physical shell markers only.
 cmd setblock 1025 101 1025 minecraft:air
 cmd tp painter 1028.5 100 1028.5 180 20
@@ -74,6 +82,15 @@ wait 1.5
 await-cmd 12 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}] unless data block 1028 100 1026 tankFluid.amount
 cmd data merge block 1028 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
 await-cmd 30 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}] unless data block 1025 100 1026 tankFluid.amount unless data block 1028 100 1026 tankFluid.amount
+# The remote upper face can also accept the exact typed paint back into the bank.
+cmd setblock 1028 101 1025 refinedstorage:exporter[facing=south]
+cmd data merge block 1028 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}] if data block 1028 101 1026 tankFluid.Member unless data block 1028 101 1026 tankFluid.amount
+cmd setblock 1028 101 1025 minecraft:air
+cmd setblock 1025 101 1025 refinedstorage:importer[facing=south]
+cmd data merge block 1025 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+await-cmd 30 ^Test passed$ && execute if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}] unless data block 1025 100 1026 tankFluid.amount unless data block 1028 100 1026 tankFluid.amount
+
 # Use the same marked empty Pitcher to recover the whole amount.
 botstart painter
 await 25 \[bot\] joined as painter
@@ -96,8 +113,8 @@ bot inventory-click 82 left
 await-cmd 12 ^Test passed$ && execute if data entity painter Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,ColumnInput:121}}}] unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}]
 bot inventory-close
 # After paying the same bank once from the secondary, the primary has nothing more to pay.
-cmd setblock 1025 101 1025 refinedstorage:importer[facing=south]
-cmd data merge block 1025 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+cmd setblock 1028 101 1025 refinedstorage:importer[facing=south]
+cmd data merge block 1028 101 1025 {refinedstorage_port:{allow:1b,signal:0b,rate:1,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
 wait 1.5
 await-cmd 12 ^Test passed$ && execute unless data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint"}] if data entity painter Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:30,ColumnInput:121}}}]
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
