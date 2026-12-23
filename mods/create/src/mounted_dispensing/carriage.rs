@@ -26,11 +26,17 @@ pub(crate) enum Effect {
         expected: Vec<u8>,
         offered: Vec<u8>,
     },
-    Spawn {
-        position: [f64; 3],
-        velocity: [f64; 3],
-        offered: Vec<u8>,
+    Spawn(SpawnPlan),
+    Hive {
+        target: (Pos, u32),
+        overflow: Option<SpawnPlan>,
     },
+}
+
+pub(crate) struct SpawnPlan {
+    position: [f64; 3],
+    velocity: [f64; 3],
+    offered: Vec<u8>,
 }
 
 enum BucketPlacement {
@@ -78,13 +84,23 @@ impl Visit {
                 effect
             }
             Action::Bottle => {
-                let Some(potion) = water_potion(world, self.outlet) else {
+                let hive = full_hive(world, self.outlet);
+                let result = if hive.is_some() {
+                    plain_stack("minecraft:honey_bottle")
+                } else if let Some(potion) = water_potion(world, self.outlet) {
+                    potion
+                } else {
                     return fallback(changed);
                 };
-                if keep_container(body, self.block, &potion)? {
-                    Effect::Internal
+                let overflow = if keep_container(body, self.block, &result)? {
+                    None
                 } else {
-                    self.spawn(world, &potion)?
+                    Some(self.spawn(world, &result)?)
+                };
+                match (hive, overflow) {
+                    (Some(target), overflow) => Effect::Hive { target, overflow },
+                    (None, Some(spawn)) => Effect::Spawn(spawn),
+                    (None, None) => Effect::Internal,
                 }
             }
             Action::EmptyBucket => {
@@ -108,7 +124,7 @@ impl Visit {
                     // Wrapped vanilla bucket placement ejects the still-filled
                     // stack on a known solid refusal. This is NOT the empty
                     // bucket from the successful path, nor an insertion into it.
-                    let effect = self.spawn(world, &paid)?;
+                    let effect = Effect::Spawn(self.spawn(world, &paid)?);
                     debit(body, self.block, slot, &raw)?;
                     return Some((effect, true));
                 };
@@ -173,14 +189,14 @@ impl Visit {
         })
     }
 
-    fn spawn(self, world: World<'_>, item: &Value) -> Option<Effect> {
+    fn spawn(self, world: World<'_>, item: &Value) -> Option<SpawnPlan> {
         let Outlet {
             origin,
             normal,
             motion,
         } = self.outlet;
         let (position, velocity) = ejection(world, origin, normal, motion);
-        Some(Effect::Spawn {
+        Some(SpawnPlan {
             position,
             velocity,
             offered: fastnbt::to_bytes(item).ok()?,
@@ -203,7 +219,7 @@ impl Visit {
             {
                 return None;
             }
-            return self.spawn(world, item);
+            return self.spawn(world, item).map(Effect::Spawn);
         }
         if !other_half_admitted(journal, world, target, face, state) {
             return None;
@@ -284,24 +300,33 @@ impl Effect {
                             && other_half_admitted(journal, world, target, face, state)
                     }) && journal.insert_at(world, (target, face, slot), &expected, &offered, edit)
                 }),
-            Self::Spawn {
-                position,
-                velocity,
-                offered,
-            } => edit.expected.is_some_and(|before| {
-                stacks::require_archive_spawn().is_ok_and(|j| {
-                    saved_data::flush_funded(world, edit.key, before)
-                        && j.spawn(
-                            world,
-                            position,
-                            velocity,
-                            &offered,
-                            edit.key,
-                            before,
-                            edit.replacement,
-                        )
-                })
+            Self::Spawn(spawn) => spawn.commit(world, edit),
+            Self::Hive {
+                target: (position, expected),
+                overflow,
+            } => world.bottle_full_beehive(position, expected, || match overflow {
+                Some(spawn) => spawn.commit(world, edit),
+                None => saved_data::require_checked().is_ok_and(|s| s.write(world, edit)),
             }),
         }
+    }
+}
+
+impl SpawnPlan {
+    fn commit(self, world: World<'_>, edit: ArchiveEdit<'_>) -> bool {
+        edit.expected.is_some_and(|before| {
+            stacks::require_archive_spawn().is_ok_and(|j| {
+                saved_data::flush_funded(world, edit.key, before)
+                    && j.spawn(
+                        world,
+                        self.position,
+                        self.velocity,
+                        &self.offered,
+                        edit.key,
+                        before,
+                        edit.replacement,
+                    )
+            })
+        })
     }
 }

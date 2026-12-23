@@ -368,6 +368,48 @@ fn bottle_water(world: World<'_>, body: &mut Blocks, index: usize, outlet: Outle
     return_container(world, body, index, outlet, water_potion(world, outlet)?)
 }
 
+fn full_hive(world: World<'_>, outlet: Outlet) -> Option<(Pos, u32)> {
+    let target = outlet.target();
+    let expected = world.block_state(target)?;
+    let state = PaletteEntry::parse(&CONTENT.get()?.describe_state(expected)?);
+    (matches!(
+        state.name.as_str(),
+        "minecraft:beehive" | "minecraft:bee_nest"
+    ) && state
+        .properties
+        .get("honey_level")
+        .is_some_and(|level| level == "5"))
+    .then_some((target, expected))
+}
+
+fn bottle_hive(
+    world: World<'_>,
+    body: &mut Blocks,
+    index: usize,
+    outlet: Outlet,
+    selection: (usize, &Value),
+    target: (Pos, u32),
+) -> bool {
+    let (position, expected) = target;
+    let (slot, raw) = selection;
+    // Work on a staged cargo image. An unavailable outlet, return or stale hive
+    // must leave the paid bottle in the live contraption and its occupants untouched.
+    world.bottle_full_beehive(position, expected, || {
+        let mut staged = body.clone();
+        let result = plain_stack("minecraft:honey_bottle");
+        let Some(retained) = keep_container(&mut staged, index, &result) else {
+            return false;
+        };
+        if debit(&mut staged, index, slot, raw).is_none()
+            || (!retained && outlet.eject(world, &result).is_none())
+        {
+            return false;
+        }
+        *body = staged;
+        true
+    })
+}
+
 fn water_potion(world: World<'_>, outlet: Outlet) -> Option<Value> {
     let cell = fluid_world::require()
         .ok()?
@@ -500,6 +542,15 @@ fn visit(
             pickup_bucket(world, body, index, outlet, &paid)?;
         }
         Action::Bottle => {
+            if let Some(target) = full_hive(world, outlet) {
+                if bottle_hive(world, body, index, outlet, (slot_id, &raw), target) {
+                    *changed = true;
+                    dispense_cue(world, origin, normal);
+                } else {
+                    sound(world, origin, "minecraft:block.dispenser.fail");
+                }
+                return Some(());
+            }
             if bottle_water(world, body, index, outlet).is_none() {
                 sound(world, origin, "minecraft:block.dispenser.fail");
                 return Some(());
