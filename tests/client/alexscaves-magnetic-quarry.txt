@@ -103,16 +103,26 @@ cmd tp @e[type=alexscaves:quarry_smasher,limit=1] 1046.5 150 1046.5
 cmd tp TestClient 1044.5 150 1046.5 -90 0
 client wait_position {"pos":[1044.5,150,1046.5],"tolerance":0.25}
 cmd item replace entity TestClient hotbar.0 with minecraft:iron_sword[minecraft:custom_data={QuarrySword:77}]
+client hotbar_select {"slot":1}
+tick 3
 client hotbar_select {"slot":0}
-client look_at {"pos":[1046.5,150.93,1046.5]}
-client assert_result {"pointer":"/target/type","equals":"entity"}
+# Reacquire the actual native hitbox after the sword has charged. A click on
+# empty space or a decorative entity cannot satisfy the real weapon wear.
 tick 25
-client-step 6 attack {"ticks":1}
-cmd execute if entity @e[type=alexscaves:quarry_smasher] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot"}}]
+cmd attribute TestClient minecraft:attack_damage get
+expect (?i)attack damage.*\b6(?:\.0)?$
+client look_at {"pos":[1046.5,150.6,1046.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 attack {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{QuarrySword:77}}}] if entity @e[type=alexscaves:quarry_smasher] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot"}}]
 expect ^Test passed$
 tick 25
-client-step 6 attack {"ticks":1}
+client look_at {"pos":[1046.5,150.6,1046.5]}
+client assert_result {"pointer":"/target/type","equals":"entity"}
+client-step 6 attack {"phase":"tap"}
 tick 18
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":2,"minecraft:custom_data":{QuarrySword:77}}}]
+expect ^Test passed$
 cmd execute unless entity @e[type=alexscaves:quarry_smasher]
 expect ^Test passed$
 cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot",count:1}}]

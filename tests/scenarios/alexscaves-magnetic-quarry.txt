@@ -63,7 +63,6 @@ await 30 commands.tick.sprint.report
 cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 1 minecraft:player_attack by miner
 await 8 ^Applied 1(?:\.0+)? damage
 await-cmd 8 smasher-decayed-one$ && execute if entity @e[type=alexscaves:quarry_smasher] run say smasher-decayed-one
-cmd data get entity @e[type=alexscaves:quarry_smasher,limit=1] Pos
 cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 1 minecraft:player_attack by miner
 # A synchronously retired interaction cannot emit a normal damage receipt.
 await-cmd 8 paid-smasher-retired$ && execute unless entity @e[type=alexscaves:quarry_smasher] run say paid-smasher-retired
@@ -87,6 +86,8 @@ bot quit
 stop
 start
 cmd forceload add 1024 1024 1071 1055
+await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:quarry_smasher]
+cmd tp @e[type=alexscaves:quarry_smasher,limit=1] 1064.5 150 1046.5
 botstart miner
 await 25 \[bot\] joined as miner
 bot physics manual
@@ -96,6 +97,24 @@ await-cmd 25 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:qu
 cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 1 minecraft:player_attack by miner
 await 8 ^Applied 1(?:\.0+)? damage
 await-cmd 8 cold-load-cleared-live-wear$ && execute if entity @e[type=alexscaves:quarry_smasher] run say cold-load-cleared-live-wear
+# Exercise actual Java attack packets on the cold-reopened paid native
+# machine as well, not only exact fractional console inputs.
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot"}}]
+cmd kill @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot"}}]
+cmd tp miner 1062.5 150 1046.5 -90 0
+await 10 \[bot\] teleported to .*1062\.5.*1046\.5
+cmd item replace entity miner hotbar.0 with minecraft:iron_sword[minecraft:custom_data={QuarrySword:24}]
+bot hotbar 0
+cmd tick sprint 25t
+await 20 commands.tick.sprint.report
+bot attack minecraft:interaction 1064.5 150 1046.5
+await-cmd 10 ^Test passed$ && execute if data entity miner Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{QuarrySword:24}}}]
+cmd tick sprint 25t
+await 20 commands.tick.sprint.report
+bot attack minecraft:interaction 1064.5 150 1046.5
+await-cmd 10 ^Test passed$ && execute if data entity miner Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":2,"minecraft:custom_data":{QuarrySword:24}}}] unless entity @e[type=alexscaves:quarry_smasher]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot",count:1}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot",count:1}}]
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
