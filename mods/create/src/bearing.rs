@@ -21,6 +21,7 @@ const ID: &str = "create:mechanical_bearing";
 const WINDMILL: &str = "create:windmill_bearing";
 const CLOCKWORK: &str = "create:clockwork_bearing";
 const MINIMUM_SAIL_COUNT: i32 = 8;
+const MAXED_SAIL_COUNT: i32 = 128;
 const WINDMILL_SAILS_PER_RPM: i32 = 8;
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 
@@ -367,6 +368,20 @@ impl MechanicalBearing {
         }
         crate::contraption::detach_moved_inventories(world, &remove, kinetics);
         self.data = saved;
+        if matches!(kind, Kind::Windmill(_))
+            && self
+                .data
+                .contraption
+                .as_ref()
+                .is_some_and(|body| body.sails >= MAXED_SAIL_COUNT)
+        {
+            crate::advancements::award_kinetic_placer(
+                kinetics,
+                world,
+                pos,
+                "create:windmill_maxed",
+            );
+        }
         true
     }
 
