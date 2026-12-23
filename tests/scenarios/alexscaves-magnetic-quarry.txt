@@ -50,6 +50,9 @@ await 12 \[bot\] teleported to .*1040\.5.*1042\.5
 await-cmd 12 returning-player-gets-completion$ && execute if entity @a[name=miner,advancements={alexscaves:alexscaves/finished_quarry=true}] run say returning-player-gets-completion
 # Two fractional hits must not round up to a lethal total. A full 500-tick
 # span later there is exactly one less point, not if the miner moves away.
+# Move the same paid actor onto the fixture's solid inspection floor.
+cmd tp @e[type=alexscaves:quarry_smasher,limit=1] 1046.5 150 1046.5
+cmd tp miner 1044.5 150 1046.5 -90 0
 cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 5.9 minecraft:player_attack by miner
 await 8 ^Applied 5\.9 damage
 cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 4.9 minecraft:player_attack by miner
@@ -60,11 +63,12 @@ await 30 commands.tick.sprint.report
 cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 1 minecraft:player_attack by miner
 await 8 ^Applied 1(?:\.0+)? damage
 await-cmd 8 smasher-decayed-one$ && execute if entity @e[type=alexscaves:quarry_smasher] run say smasher-decayed-one
+cmd data get entity @e[type=alexscaves:quarry_smasher,limit=1] Pos
 cmd damage @e[type=alexscaves:quarry_smasher,limit=1] 1 minecraft:player_attack by miner
-await 8 ^Applied 1(?:\.0+)? damage
-await-cmd 12 paid-smasher-retired-with-salvage$ && execute unless entity @e[type=alexscaves:quarry_smasher] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot",count:1}}] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot",count:1}}] run say paid-smasher-retired-with-salvage
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot"}}]
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot"}}]
+# A synchronously retired interaction cannot emit a normal damage receipt.
+await-cmd 8 paid-smasher-retired$ && execute unless entity @e[type=alexscaves:quarry_smasher] run say paid-smasher-retired
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:azure_neodymium_ingot",count:1}}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scarlet_neodymium_ingot",count:1}}]
 # Pay a second actor in an isolated location, leave it at nine, then verify
 # cold load resets that live-only accumulator rather than cashing it twice.
 cmd tp miner 1062.5 150 1042.5 0 45

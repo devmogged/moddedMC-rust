@@ -772,7 +772,11 @@ pub(crate) fn hurt(event: &native_entity::DamageEvent<'_>) -> Option<bool> {
         "alexscaves:azure_neodymium_ingot",
         "alexscaves:scarlet_neodymium_ingot",
     ]
-    .map(|id| fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1_i32})).ok());
+    .map(|id| {
+        // Native settlement accepts the complete ItemStack codec, not a
+        // convenient shorthand that could silently discard saved components.
+        fastnbt::to_bytes(&fastnbt::nbt!({"id": id, "count": 1_i32, "components": {}})).ok()
+    });
     let paid = match loot {
         [Some(azure), Some(scarlet)] => {
             moddedmc_api::player_transactions::require_actor_item_return().is_ok_and(|settle| {
