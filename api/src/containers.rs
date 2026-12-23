@@ -2560,6 +2560,79 @@ pub struct ItemSnapshotCell<'a> {
     pub before: &'a crate::content::EntitySnapshot,
 }
 
+/// One real empty-cursor result paid by a registered sided bucket provider.
+#[derive(Clone, Copy)]
+pub struct LinkedRegisteredBucket(&'static abi::NativeInventoryTransferV14);
+
+pub fn require_linked_registered_bucket() -> Result<LinkedRegisteredBucket, InterfaceUnavailable> {
+    // SAFETY: v14 appends the exact registered payer action after the v13 prefix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 14) }
+        .map(LinkedRegisteredBucket)
+}
+
+pub struct LinkedRegisteredBucketPayment<'a> {
+    pub local_guards: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub remote_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub provider: ItemSnapshotCell<'a>,
+    pub slot: u32,
+    pub fluid: &'a str,
+    pub quick_move: bool,
+}
+
+impl LinkedRegisteredBucket {
+    /// Consume one native plain bucket and one whole water/lava measure.
+    ///
+    /// Requires the current linked catalogue gesture, no eligible carried bucket,
+    /// and one direct opposite-world opted-in provider. The host re-plans its
+    /// exact slot from the frozen preimage, independently of the caller's quote.
+    /// Both local route guards and three remote route guards remain unchanged.
+    pub fn fill(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        pay: LinkedRegisteredBucketPayment<'_>,
+    ) -> bool {
+        if !view.cursor.is_empty()
+            || pay.local_guards.len() < 2
+            || pay.remote_cells.len() < 4
+            || pay
+                .local_guards
+                .len()
+                .saturating_add(pay.remote_cells.len())
+                >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(local), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.local_guards),
+            crate::multi_entity_cas::encode_participants(pay.remote_cells),
+        ) else {
+            return false;
+        };
+        let edit = abi::LinkedRegisteredBucketEdit {
+            local_guards: local.as_ptr(),
+            local_count: local.len(),
+            remote_cells: cells.as_ptr(),
+            remote_count: cells.len(),
+            provider: pay.provider.capacity_witness(),
+            slot: pay.slot,
+            fluid: abi::Str::new(pay.fluid.as_bytes()),
+            quick_move: pay.quick_move,
+        };
+        // SAFETY: both worlds, the current menu, and all exact bytes are lent for this call.
+        unsafe {
+            (self.0.fill_linked_registered_bucket)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &edit,
+            )
+        }
+    }
+}
+
 pub struct ItemSnapshotView {
     pub slots: u32,
     pub occupied: Vec<(u32, Vec<u8>)>,

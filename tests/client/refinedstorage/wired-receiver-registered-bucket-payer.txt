@@ -1,0 +1,214 @@
+# Exact Fabric 3.2.1 paid far Grid: registered storage pays a real plain bucket before lower-priority digital stock.
+seed 62
+area 1019 95 1019 1032 110 1032
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+cmd time set noon
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+tick 45
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd difficulty peaceful
+cmd setblock 1025 101 1025 refinedstorage:1k_storage_block
+cmd data merge block 1025 101 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L},{item:{id:"minecraft:bucket",count:1},amount:2L},{item:{id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{NetworkDecoy:68}}},amount:1L}]}}
+cmd setblock 1025 100 1024 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1024 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L},{id:"minecraft:lava",amount:999L}]}}
+cmd setblock 1025 100 1026 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1025 100 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:water",amount:500L}]}}
+cmd setblock 1024 100 1025 refinedstorage:external_storage[facing=west]
+cmd data merge block 1024 100 1025 {refinedstorage_external:{priority:10,allow:0b,insert:0b,extract:1b,signal:0b,filters:[]}}
+cmd setblock 1023 100 1025 sophisticatedstorage:barrel[facing=north]
+cmd data merge block 1023 100 1025 {Items:[{Slot:0b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{ProviderMarked:908}}}]}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]}
+cmd setworldspawn 1026 100 1023
+tick 36
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data merge block 1025 100 1025 {stored:95000L}
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 100 1023.5 0 24
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client-step 8 hotbar_select {"slot":0}
+client look_at {"pos":[1025.5,100.55,1025.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,100,1025]}
+client-step 14 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1026.5 100 1023.5 0 24
+client wait_position {"pos":[1026.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,100.55,1025.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,100,1025]}
+client-step 14 use {"ticks":1}
+cmd execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
+expect ^Test passed$
+
+# Pay the physical Barrel through its normal screen, not via the Grid itself.
+cmd execute in minecraft:overworld run tp TestClient 1023.5 100 1023.5 0 24
+client wait_position {"pos":[1023.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.1 with minecraft:bucket 2
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1023.5,100.55,1025.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[1023,100,1025]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/64/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/64/count","equals":2}
+client-step 14 slot_click {"slot":64,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":2}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:2}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] run say RF_REGISTERED_PAYER_LOADED
+expect RF_REGISTERED_PAYER_LOADED$
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 24
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.7 with minecraft:bucket[minecraft:custom_data={CarriedMarked:909}]
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.55,1025.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 14 slot_click {"slot":84,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,components:{"minecraft:custom_data":{CarriedMarked:909}}}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_REGISTERED_PAYER_RESULT
+expect RF_REGISTERED_PAYER_RESULT$
+cmd execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1023 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{ProviderMarked:908}}}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:999L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}] run say RF_REGISTERED_PAYER_REQUIRED
+expect RF_REGISTERED_PAYER_REQUIRED$
+
+# A real carried offhand has precedence and does not charge either network provider.
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids append value {id:"minecraft:water",amount:500L}
+cmd data modify block 1025 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:water",amount:500L}]
+cmd item replace entity TestClient weapon.offhand with minecraft:bucket
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.55,1025.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 14 slot_click {"slot":85,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] unless data entity TestClient Inventory[{Slot:-106b,id:"minecraft:bucket"}] if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_REGISTERED_PAYER_CARRIED_FIRST
+expect RF_REGISTERED_PAYER_CARRIED_FIRST$
+
+# Refusal does not debit either of the split banks or the admitted provider.
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids append value {id:"minecraft:water",amount:499L}
+cmd data modify block 1025 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:water",amount:500L}]
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.55,1025.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 999 mB"}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:499L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_REGISTERED_PAYER_SHORT
+expect RF_REGISTERED_PAYER_SHORT$
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}].amount set value 500L
+cmd give TestClient minecraft:cobblestone 2304
+cmd execute as TestClient at @s run kill @e[type=minecraft:item,distance=..6]
+client-step 14 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+cmd execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_REGISTERED_PAYER_FULL
+expect RF_REGISTERED_PAYER_FULL$
+cmd clear TestClient minecraft:cobblestone
+# A live but unfenced redstone policy cannot pay through the narrow linked route.
+cmd data modify block 1024 100 1025 refinedstorage_external.signal set value 2b
+client-step 14 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+cmd execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_REGISTERED_PAYER_UNFENCED
+expect RF_REGISTERED_PAYER_UNFENCED$
+cmd data modify block 1024 100 1025 refinedstorage_external.signal set value 0b
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+tick 20
+client read_screen {"expected_class":null}
+cmd execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] run say RF_REGISTERED_PAYER_CUT
+expect RF_REGISTERED_PAYER_CUT$
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+tick 32
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd execute in minecraft:the_nether run tp TestClient 1027.5 100 1023.5 0 24
+client wait_position {"pos":[1027.5,100,1023.5],"tolerance":0.35}
+client wait_chunks
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+cmd data merge block 1025 100 1025 {stored:95000L}
+tick 45
+cmd execute if data block 1023 100 1025 Items[{Slot:1b,id:"minecraft:bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say RF_REGISTERED_PAYER_COLD
+expect RF_REGISTERED_PAYER_COLD$
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.55,1025.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:7b,components:{"minecraft:custom_data":{CarriedMarked:909}}}] unless data block 1023 100 1025 Items[{Slot:1b}] if data block 1023 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{ProviderMarked:908}}}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:2L}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] run say RF_REGISTERED_PAYER_COLD_PAID
+expect RF_REGISTERED_PAYER_COLD_PAID$
+
+# The exact registered stock is genuinely exhausted; the unchanged marked competitor cannot pay.
+cmd data modify block 1025 100 1024 refinedstorage_storage_block.fluids append value {id:"minecraft:water",amount:500L}
+cmd data modify block 1025 100 1026 refinedstorage_storage_block.fluids set value [{id:"minecraft:water",amount:500L}]
+client-step 8 hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,100.55,1025.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,100,1025]}
+client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/1/properties/name","equals":"minecraft:water: 1000 mB"}
+client-step 14 slot_click {"slot":1,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data block 1025 101 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:999L}] unless data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] unless data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1023 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{ProviderMarked:908}}}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}] run say RF_REGISTERED_PAYER_DIGITAL_FALLBACK
+expect RF_REGISTERED_PAYER_DIGITAL_FALLBACK$
+client assert_no_render_errors
+client disconnect
+stop

@@ -288,7 +288,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13 | `transfer_linked_catalogue_cohort` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14 | `fill_linked_registered_bucket` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
@@ -4040,6 +4040,19 @@ the exact paid stack in order; it may submit the actually admitted positive
 partial amount, not replay the gesture or spend an uncharged fallback.
 No native/foreign provider, unrelated slot, spill or archive is granted.
 V12 retains its complete one-cell behavior.
+
+Version 14 adds `containers::require_linked_registered_bucket()`. A real
+empty-cursor Survival result gesture may fill one plain water or lava bucket
+with no eligible main-inventory or offhand payer. The caller resolves the
+released provider order. The host checks the exact exposed slot and repeats
+the pure opted-in extraction on the registered owner's before-image; no
+untrusted foreign replacement image or live handler is accepted. One exact
+plain bucket, the owned opposite-world digital fluid debit, unchanged
+Grid/Receiver and Controller/Transmitter/External witnesses, and the real
+cursor result or exact free main slot share one decision. The foreign
+sided provider must physically touch the unchanged owned connection.
+All eight-cell bounds and same-save fences apply. V9 remains a separate
+owned-network path, not a fallback after an admitted registered payer fails.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

@@ -1817,6 +1817,22 @@ unsafe extern "C" fn view_item_snapshot(
     ) else {
         return -1;
     };
+    let Some((count, rows)) = snapshot_rows(state, side, expected, callback) else {
+        return -1;
+    };
+    for (slot, bytes) in rows {
+        // SAFETY: the validated rows are borrowed for each synchronous call.
+        unsafe { (out.put)(out.ctx, u64::from(slot), Str::new(&bytes)) };
+    }
+    count
+}
+
+fn snapshot_rows(
+    state: u32,
+    side: BlockDirection,
+    expected: Str,
+    callback: abi::ContainerSnapshotViewFn,
+) -> Option<(i32, std::collections::BTreeMap<u32, Vec<u8>>)> {
     let mut result = SnapshotView {
         rows: std::collections::BTreeMap::new(),
         bytes: 0,
@@ -1828,20 +1844,13 @@ unsafe extern "C" fn view_item_snapshot(
     };
     // SAFETY: only the exact NBT image and synchronous bounded sink are supplied.
     let count = dispatch_content(|| unsafe { callback(state, side.to_index(), expected, sink) });
-    if !(0..=abi::MAX_CONTAINER_PAGE_SLOTS as i32).contains(&count)
-        || result.invalid
-        || result
+    ((0..=abi::MAX_CONTAINER_PAGE_SLOTS as i32).contains(&count)
+        && !result.invalid
+        && result
             .rows
             .last_key_value()
-            .is_some_and(|(slot, _)| *slot >= count as u32)
-    {
-        return -1;
-    }
-    for (slot, bytes) in result.rows {
-        // SAFETY: the validated rows are borrowed for each synchronous call.
-        unsafe { (out.put)(out.ctx, u64::from(slot), Str::new(&bytes)) };
-    }
-    count
+            .is_none_or(|(slot, _)| *slot < count as u32))
+    .then_some((count, result.rows))
 }
 
 unsafe extern "C" fn insert_item_snapshot(

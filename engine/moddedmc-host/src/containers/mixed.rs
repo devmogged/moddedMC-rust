@@ -289,6 +289,11 @@ pub enum MenuTarget<'a> {
         remote: &'a [ContentEntitySettlement],
     },
     Cells(&'a [ContentEntitySettlement]),
+    LinkedRegisteredBucket {
+        local: &'a [ContentEntitySettlement],
+        remote: &'a [ContentEntitySettlement],
+        payer: registered_bucket::RegisteredPayer,
+    },
     LinkedProvider {
         owned: &'a [ContentEntitySettlement],
         group: crate::fluid_world::live_provider::ProviderGroup,
@@ -645,12 +650,23 @@ pub static NATIVE_INVENTORY_TRANSFER_V12: abi::NativeInventoryTransferV12 =
     native_inventory_transfer_v12(size_of::<abi::NativeInventoryTransferV12>());
 
 mod catalogue_cohort;
+mod registered_bucket;
 
 pub static NATIVE_INVENTORY_TRANSFER_V13: abi::NativeInventoryTransferV13 =
-    abi::NativeInventoryTransferV13 {
-        base: native_inventory_transfer_v12(size_of::<abi::NativeInventoryTransferV13>()),
-        transfer_linked_catalogue_cohort: catalogue_cohort::transfer,
+    native_inventory_transfer_v13(size_of::<abi::NativeInventoryTransferV13>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V14: abi::NativeInventoryTransferV14 =
+    abi::NativeInventoryTransferV14 {
+        base: native_inventory_transfer_v13(size_of::<abi::NativeInventoryTransferV14>()),
+        fill_linked_registered_bucket: registered_bucket::fill,
     };
+
+const fn native_inventory_transfer_v13(size: usize) -> abi::NativeInventoryTransferV13 {
+    abi::NativeInventoryTransferV13 {
+        base: native_inventory_transfer_v12(size),
+        transfer_linked_catalogue_cohort: catalogue_cohort::transfer,
+    }
+}
 
 const fn native_inventory_transfer_v12(size: usize) -> abi::NativeInventoryTransferV12 {
     abi::NativeInventoryTransferV12 {
@@ -1907,6 +1923,9 @@ pub fn settle_menu_transfer(
                 cells,
                 |_, _, _, _, edits, storage| commit(edits, storage),
             );
+        }
+        MenuTarget::LinkedRegisteredBucket { remote, payer, .. } => {
+            return registered_bucket::settle(world, gate, remote, payer, commit);
         }
         MenuTarget::LinkedProvider { owned, mut group } => {
             use crate::menu_checkpoint::transfer::block::{

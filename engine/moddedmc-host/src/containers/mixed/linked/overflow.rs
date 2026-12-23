@@ -17,7 +17,7 @@ pub static TABLE: abi::LinkedOverflowDebitV1 = abi::LinkedOverflowDebitV1 {
     compare,
 };
 
-pub(super) fn contact(pos: Pos, face: u8) -> Option<BlockPos> {
+pub(in crate::containers::mixed) fn contact(pos: Pos, face: u8) -> Option<BlockPos> {
     let offset = BlockDirection::from_index(face)?.to_offset();
     Some(BlockPos::new(
         pos.x.checked_add(offset.x)?,

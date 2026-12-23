@@ -388,11 +388,19 @@ struct BucketQuote {
 enum PhysicalBucketProvider {
     Monitor,
     LegacyCatalogue,
+    LinkedRegistered,
     None,
+}
+
+struct RegisteredBucketPayer {
+    endpoint: Endpoint,
+    before: EntitySnapshot,
+    slot: u32,
 }
 
 enum NetworkBucketPayment {
     Cells,
+    Registered(RegisteredBucketPayer),
     Native {
         endpoint: Endpoint,
         state: u32,
@@ -624,6 +632,37 @@ impl BucketTargets {
                     {
                         continue;
                     }
+                    if matches!(physical, PhysicalBucketProvider::LinkedRegistered) {
+                        if world.entity_snapshot(endpoint.pos).is_none()
+                            || !api
+                                .containers
+                                .has_handler(world, endpoint.pos, endpoint.face)
+                        {
+                            continue;
+                        }
+                        // A signal outside this cohort cannot be fenced by the saved image.
+                        if policy.redstone != storage_policy::Redstone::Ignore {
+                            return None;
+                        }
+                        let crate::fluid_processing::LinkedBucketQuote::Slot { before, slot } =
+                            crate::fluid_processing::linked_bucket_quote(api, world, endpoint)?
+                        else {
+                            continue;
+                        };
+                        let guard = external_bucket_witness(api, world, endpoint, policy, item)?;
+                        if cells
+                            .iter()
+                            .any(|cell| cell.site == guard.site || cell.site == endpoint.pos)
+                        {
+                            return None;
+                        }
+                        cells.push(guard);
+                        return Some(NetworkBucketPayment::Registered(RegisteredBucketPayer {
+                            endpoint,
+                            before,
+                            slot,
+                        }));
+                    }
                     use crate::item_exchange::{Change, ExternalSlots};
                     let (logical, change) =
                         if matches!(physical, PhysicalBucketProvider::LegacyCatalogue)
@@ -662,28 +701,12 @@ impl BucketTargets {
                             };
                             result
                         };
-                    let bridge = crate::network::neighbor(endpoint.pos, endpoint.face)?;
-                    let before = world.entity_snapshot(bridge)?;
-                    let wiring = blocks::node(api.content, before.state)?;
-                    let current = External::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
-                    if wiring.role != Role::External
-                        || wiring.face != (endpoint.face ^ 1)
-                        || !current.can_extract
-                        || !current.enabled(world.has_neighbor_signal(bridge))
-                        || !current.allows(item)
-                        || current.priority != policy.priority
-                    {
-                        return None;
-                    }
+                    let guard = external_bucket_witness(api, world, endpoint, policy, item)?;
+                    let bridge = guard.site;
                     let limit = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS;
-                    if cells.len() >= limit || cells.iter().any(|c| c.site == bridge) {
+                    if cells.len() >= limit || cells.iter().any(|cell| cell.site == bridge) {
                         return None;
                     }
-                    let guard = BucketCell {
-                        site: bridge,
-                        replacement: before.nbt.clone(),
-                        before,
-                    };
                     match change {
                         Change::Slot {
                             state,
@@ -1464,7 +1487,9 @@ pub(super) fn monitor_withdraw(
                     }) => {
                         native_payment = Some((endpoint, state, slot, expected));
                     }
-                    None => return Some(MonitorPayout::Unavailable),
+                    Some(NetworkBucketPayment::Registered(_)) | None => {
+                        return Some(MonitorPayout::Unavailable);
+                    }
                 }
             }
             let dest = after[..36].iter().position(Vec::is_empty);
@@ -1674,11 +1699,13 @@ impl Grid {
                         history.extend(target.fluid_tracked(source)?);
                     }
                 }
+                if self.wired.is_none() || containers::require_linked_registered_bucket().is_ok() {
+                    crate::fluid_processing::warm(api, source, net);
+                }
                 if self.wired.is_some() {
                     let records = aggregate_linked_catalogue(api, source, net)?;
                     Some((records, history, pattern_fluids(api, source, net)))
                 } else {
-                    crate::fluid_processing::warm(api, source, net);
                     Some((
                         aggregate_network(api, source, net)?,
                         history,
@@ -1815,12 +1842,16 @@ impl Grid {
         gesture: FluidClick,
     ) -> Option<()> {
         use moddedmc_api::containers::{
-            self, LinkedCarriedCatalogueBucket, LinkedNetworkCatalogueBucket,
+            self, ItemSnapshotCell, LinkedCarriedCatalogueBucket, LinkedNetworkCatalogueBucket,
+            LinkedRegisteredBucket, LinkedRegisteredBucketPayment,
         };
 
         enum Payer {
             Carried(LinkedCarriedCatalogueBucket),
-            Network(LinkedNetworkCatalogueBucket),
+            Network {
+                digital: LinkedNetworkCatalogueBucket,
+                registered: Option<LinkedRegisteredBucket>,
+            },
         }
 
         let cursor = api
@@ -1845,7 +1876,12 @@ impl Grid {
         let payer = if has_carried {
             Payer::Carried(containers::require_linked_carried_catalogue_bucket().ok()?)
         } else {
-            Payer::Network(containers::require_linked_network_catalogue_bucket().ok()?)
+            Payer::Network {
+                digital: containers::require_linked_network_catalogue_bucket().ok()?,
+                registered: (!link.wireless())
+                    .then(|| containers::require_linked_registered_bucket().ok())
+                    .flatten(),
+            }
         };
         let paid = crate::bridge::with_wired_grid(
             api,
@@ -1901,23 +1937,27 @@ impl Grid {
                         }
                     }
                 }
-                let paid = match payer {
-                    Payer::Carried(_) => linked_bucket_cells(
+                let (paid, registered_payer) = match payer {
+                    Payer::Carried(_) => (
+                        linked_bucket_cells(
+                            api,
+                            source,
+                            net,
+                            link,
+                            &displayed.resource,
+                            false,
+                            actor,
+                        )?,
+                        None,
+                    ),
+                    Payer::Network { registered, .. } => linked_network_bucket_cells(
                         api,
                         source,
                         net,
                         link,
                         &displayed.resource,
-                        false,
                         actor,
-                    )?,
-                    Payer::Network(_) => linked_network_bucket_cells(
-                        api,
-                        source,
-                        net,
-                        link,
-                        &displayed.resource,
-                        actor,
+                        registered.is_some(),
                     )?,
                 };
                 let participants = paid
@@ -1938,9 +1978,35 @@ impl Grid {
                     Payer::Carried(settlement) => {
                         settlement.fill(source, view, &participants, fluid, ctx.quick_move)
                     }
-                    Payer::Network(settlement) => {
-                        settlement.fill(source, view, &participants, fluid, ctx.quick_move)
-                    }
+                    Payer::Network {
+                        digital,
+                        registered,
+                    } => match registered_payer {
+                        None => digital.fill(source, view, &participants, fluid, ctx.quick_move),
+                        Some(payer) => {
+                            let local = crate::bridge::route_witnesses(
+                                ctx.world,
+                                [self.site, link.receiver_guard()],
+                            )?;
+                            registered?.fill(
+                                source,
+                                view,
+                                LinkedRegisteredBucketPayment {
+                                    local_guards: &crate::bridge::route_participants(&local),
+                                    remote_cells: &participants,
+                                    provider: ItemSnapshotCell {
+                                        world: source,
+                                        position: payer.endpoint.pos,
+                                        face: payer.endpoint.face,
+                                        before: &payer.before,
+                                    },
+                                    slot: payer.slot,
+                                    fluid,
+                                    quick_move: ctx.quick_move,
+                                },
+                            )
+                        }
+                    },
                 }
                 .then_some(())
             },
@@ -2305,9 +2371,33 @@ fn linked_bucket_cells(
     fence_linked_cells(world, link, cells)
 }
 
-/// Reserve a plain bucket and one whole fluid measure only from the linked
-/// Controller's owned Drive/Storage providers. If one Drive owns both
-/// resources, the item debit is applied to its already-staged fluid image.
+fn external_bucket_witness(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+    shown: &External,
+    item: &Stack,
+) -> Option<BucketCell> {
+    let site = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+    let before = world.entity_snapshot(site)?;
+    let wiring = blocks::node(api.content, before.state)?;
+    let policy = External::decode(&fastnbt::from_bytes(&before.nbt).ok()?)?;
+    (wiring.role == Role::External
+        && wiring.face == (endpoint.face ^ 1)
+        && policy.can_extract
+        && policy.enabled(world.has_neighbor_signal(site))
+        && policy.allows(item)
+        && policy.priority == shown.priority)
+        .then(|| BucketCell {
+            site,
+            replacement: before.nbt.clone(),
+            before,
+        })
+}
+
+/// Plan one whole owned fluid measure plus a plain bucket in released
+/// extraction order. An admitted registered source can only pay when its real
+/// sided quote is fresh; only a positive empty quote permits lower stock.
 fn linked_network_bucket_cells(
     api: Runtime,
     world: World<'_>,
@@ -2315,29 +2405,28 @@ fn linked_network_bucket_cells(
     link: crate::bridge::WiredGrid,
     resource: &Resource,
     actor: &str,
-) -> Option<Vec<BucketCell>> {
-    let targets = BucketTargets::digital(
+    allow_registered: bool,
+) -> Option<(Vec<BucketCell>, Option<RegisteredBucketPayer>)> {
+    let mut targets = BucketTargets::digital(
         storage_policy::targets(api, world, net, false)?
             .into_iter()
             .filter(|target| !target.is_interface())
             .collect(),
     );
+    let physical = if allow_registered {
+        targets.external = transfer::external_connections(world, net);
+        PhysicalBucketProvider::LinkedRegistered
+    } else {
+        PhysicalBucketProvider::None
+    };
     let blank = Stack::of("minecraft:bucket")?;
     let mut cells = targets.prepare(world, resource, false, Some(actor))?;
-    if !matches!(
-        targets.pay_empty_bucket(
-            api,
-            world,
-            &blank,
-            actor,
-            &mut cells,
-            PhysicalBucketProvider::None,
-        )?,
-        NetworkBucketPayment::Cells,
-    ) {
-        return None;
-    }
-    fence_linked_cells(world, link, cells)
+    let payer = match targets.pay_empty_bucket(api, world, &blank, actor, &mut cells, physical)? {
+        NetworkBucketPayment::Cells => None,
+        NetworkBucketPayment::Registered(payer) => Some(payer),
+        NetworkBucketPayment::Native { .. } => return None,
+    };
+    Some((fence_linked_cells(world, link, cells)?, payer))
 }
 
 fn fence_linked_cells(

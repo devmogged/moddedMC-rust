@@ -24,6 +24,7 @@ mod actions;
 mod overflow;
 pub use actions::{LINKED_ITEM_ACTIONS, LINKED_ITEM_ACTIONS_V2};
 pub use overflow::TABLE as LINKED_OVERFLOW_DEBIT;
+pub(super) use overflow::contact as provider_contact;
 
 pub static LINKED_ITEM_TRANSFER: abi::LinkedItemTransferV1 = abi::LinkedItemTransferV1 {
     size: size_of::<abi::LinkedItemTransferV1>(),

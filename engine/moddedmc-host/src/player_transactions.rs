@@ -4954,13 +4954,19 @@ fn authorized_menu_transfer_view(
 ) -> Option<crate::inventory_menu::ScreenView> {
     use crate::containers::{MenuTarget, PlayerEnd};
     if let PlayerEnd::LinkedBucketResult { quick, .. } = player_end {
-        let MenuTarget::Cells(cells) = target else {
-            return None;
-        };
         return crate::inventory_menu::linked_bucket_result_view(player, menu, *quick, |owner| {
-            cells.iter().all(|cell| {
+            let owned = |cell: &menu_checkpoint::transfer::block::ContentEntitySettlement| {
                 crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
-            })
+            };
+            match target {
+                MenuTarget::Cells(cells) => cells.iter().all(owned),
+                MenuTarget::LinkedRegisteredBucket {
+                    local,
+                    remote,
+                    payer,
+                } => payer.owner != owner && local.iter().chain(*remote).all(owned),
+                _ => false,
+            }
         });
     }
     if let PlayerEnd::LinkedCarriedDeposit { slot, filled } = *player_end {
@@ -5229,7 +5235,8 @@ fn commit_catalogue_peer(
     let path = saved_data::world_save_path(world);
     let player_data = menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
     let local_guards = match &target {
-        crate::containers::MenuTarget::LinkedDeviceCohort { local, .. } => Some(*local),
+        crate::containers::MenuTarget::LinkedDeviceCohort { local, .. }
+        | crate::containers::MenuTarget::LinkedRegisteredBucket { local, .. } => Some(*local),
         _ => None,
     };
     let settle = || {
