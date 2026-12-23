@@ -4,7 +4,7 @@
 
 use crate::{
     filter::{EscrowSource, Filter, ProcessPhase},
-    inventory::{self, Live, SlotCheckpoint},
+    inventory::{self, CheckpointSlot, Live, SlotCheckpoint, registered},
     stack::Stack,
     topology::{Endpoint, Link, Network, Role, with_storage},
 };
@@ -82,8 +82,10 @@ fn deliver_crafter_item(store: &Live<'_>, machine: Endpoint, staged: &Filter) ->
                 expected_filter: staged,
                 replacement_filter: &delivered,
                 endpoint: machine,
-                slot: process.index as u32,
-                expected: &[],
+                slot: CheckpointSlot::Exact {
+                    index: process.index as u32,
+                    expected: &[],
+                },
                 moved: &item.raw,
                 insert: true,
             },
@@ -109,7 +111,7 @@ fn stage_crafter_item(
         staged.process.crafting_loaded = true;
         staged.process.index = slot;
         staged.process.escrow = Some(requested.clone());
-        if stage_link(store, machine, entry, policy, &mut staged) {
+        if stage_link(store, machine, entry, policy, &mut staged) != 0 {
             return Some(staged);
         }
     }
@@ -122,16 +124,16 @@ fn stage_link(
     entry: &inventory::Entry<'_>,
     policy: &Filter,
     staged: &mut Filter,
-) -> bool {
-    let Some(item) = &staged.process.escrow else {
-        return false;
-    };
+) -> u32 {
     let source = EscrowSource::new(entry.endpoint, entry.dimension);
     if source.is_at(machine.target, None) {
-        return false;
+        return 0;
     }
     staged.process.escrow_source = Some(source);
     with_storage(store.world, entry.dimension, |world| {
+        let Some(item) = &staged.process.escrow else {
+            return 0;
+        };
         let from = store.in_world(world);
         // Repeated grid ingredients can share a slot. Re-read its exact image after each debit.
         let Some(current) = from
@@ -139,23 +141,76 @@ fn stage_link(
             .and_then(|raw| Stack::parse(&raw))
             .filter(|stack| stack.same_item(item) && stack.count >= item.count)
         else {
-            return false;
+            return 0;
         };
-        from.checkpoint_slot(
+        stage_item(
+            &from,
             store.world,
-            SlotCheckpoint {
-                cable: machine.cable,
-                expected_filter: policy,
-                replacement_filter: staged,
-                endpoint: entry.endpoint,
-                slot: entry.slot,
-                expected: &current.raw,
-                moved: &item.raw,
-                insert: false,
-            },
+            machine,
+            policy,
+            staged,
+            (entry.endpoint, entry.slot),
+            &current,
         )
     })
-    .unwrap_or(false)
+    .unwrap_or_default()
+}
+
+/// Settle the owner's exact sided extraction together with cable custody.
+/// A registered provider may offer less than was requested; only the amount it
+/// actually quotes becomes an escrow item.
+fn stage_item(
+    store: &Live<'_>,
+    cable_world: World<'_>,
+    cable: Endpoint,
+    policy: &Filter,
+    staged: &mut Filter,
+    (source, index): (Endpoint, u32),
+    current: &Stack,
+) -> u32 {
+    let Some(offer) = staged.process.escrow.as_ref() else {
+        return 0;
+    };
+    let registered = if let Some(before) = store.registered_snapshot(source) {
+        if cable_world.dimension_id() != store.world.dimension_id() {
+            return 0;
+        }
+        let Some((edit, paid)) =
+            registered::take_slot(store, source, index, current, before, offer.count)
+        else {
+            return 0;
+        };
+        staged.process.escrow = Some(paid);
+        Some(edit)
+    } else {
+        None
+    };
+    let Some(paid) = staged.process.escrow.as_ref() else {
+        return 0;
+    };
+    let slot = registered.as_ref().map_or(
+        CheckpointSlot::Exact {
+            index,
+            expected: &current.raw,
+        },
+        |edit| CheckpointSlot::Registered(edit.at()),
+    );
+    if store.checkpoint_slot(
+        cable_world,
+        SlotCheckpoint {
+            cable: cable.cable,
+            expected_filter: policy,
+            replacement_filter: staged,
+            endpoint: source,
+            slot,
+            moved: &paid.raw,
+            insert: false,
+        },
+    ) {
+        paid.count
+    } else {
+        0
+    }
 }
 
 /// Supply one shaped 3?3 pattern. Vanilla still matches the recipe and handles redstone.
@@ -261,7 +316,7 @@ pub fn step(store: &Live<'_>, net: &Network, cable: Endpoint, policy: &Filter) -
             let Some(output) = policy.process.outputs.get(policy.process.index) else {
                 return 0;
             };
-            escrow_output(store, cable, policy, output)
+            escrow_output(store, net, cable, policy, output)
         }
     }
 }
@@ -276,11 +331,36 @@ fn escrow_input(
     let Some(entries) = inventory::linked_list(store, net) else {
         return 0;
     };
+    let machine = Endpoint {
+        face: policy.process.input_face,
+        ..cable
+    };
+    let remaining = requested.count.saturating_sub(policy.process.progress);
+    if requested.count > 1 && net.remote.is_empty() {
+        // A released local recipe sample requires the whole remaining count.
+        // Prove actual sided debit and complete machine space before staging
+        // any of this sample, even if it spans several linked inventories.
+        let mut short = remaining;
+        for entry in &entries {
+            if short == 0 {
+                break;
+            }
+            if entry.dimension.is_none()
+                && entry.endpoint.target != machine.target
+                && entry.item.same_item(requested)
+            {
+                short -= store.quote_take(entry.endpoint, entry.slot, &entry.item, short);
+            }
+        }
+        if short != 0 || !accepts_amount(store, machine, requested, remaining) {
+            return 0;
+        }
+    }
+    let registered_machine = store.registered_snapshot(machine).is_some();
     for entry in entries {
         if !policy.matches(&entry.item, requested) {
             continue;
         }
-        let remaining = requested.count.saturating_sub(policy.process.progress);
         let amount = remaining.min(entry.item.count);
         let Some(moved) = entry.item.with_count(amount) else {
             continue;
@@ -288,16 +368,27 @@ fn escrow_input(
         let Some(escrow) = Stack::parse(&moved) else {
             continue;
         };
+        // The release quotes the machine before debiting the network.
+        if registered_machine && !accepts_amount(store, machine, &escrow, escrow.count) {
+            continue;
+        }
         let mut replacement = policy.clone();
         replacement.process.escrow = Some(escrow);
-        if stage_link(store, cable, &entry, policy, &mut replacement) {
-            return amount;
+        let staged = stage_link(store, cable, &entry, policy, &mut replacement);
+        if staged != 0 {
+            return staged;
         }
     }
     0
 }
 
-fn escrow_output(store: &Live<'_>, cable: Endpoint, policy: &Filter, output: &Stack) -> u32 {
+fn escrow_output(
+    store: &Live<'_>,
+    net: &Network,
+    cable: Endpoint,
+    policy: &Filter,
+    output: &Stack,
+) -> u32 {
     let machine = Endpoint {
         face: policy.process.output_face,
         ..cable
@@ -305,7 +396,30 @@ fn escrow_output(store: &Live<'_>, cable: Endpoint, policy: &Filter, output: &St
     let Some(slots) = store.slots(machine) else {
         return 0;
     };
-    for slot in 0..slots.min(256) {
+    let slots = slots.min(256);
+    let remaining = output.count.saturating_sub(policy.process.progress);
+    if output.count > 1 && net.remote.is_empty() {
+        let mut missing = remaining;
+        for slot in 0..slots {
+            if missing == 0 {
+                break;
+            }
+            let Some(stack) = store
+                .stack(machine, slot)
+                .and_then(|raw| Stack::parse(&raw))
+            else {
+                continue;
+            };
+            if stack.same_item(output) {
+                missing -= store.quote_take(machine, slot, &stack, missing);
+            }
+        }
+        if missing != 0 || !whole_return_fits(store, net, machine, output, remaining) {
+            return 0;
+        }
+    }
+    let registered_machine = store.registered_snapshot(machine).is_some();
+    for slot in 0..slots {
         let Some(raw) = store.stack(machine, slot) else {
             continue;
         };
@@ -315,7 +429,6 @@ fn escrow_output(store: &Live<'_>, cable: Endpoint, policy: &Filter, output: &St
         if !policy.matches(&stack, output) {
             continue;
         }
-        let remaining = output.count.saturating_sub(policy.process.progress);
         let amount = remaining.min(stack.count);
         let Some(moved) = stack.with_count(amount) else {
             continue;
@@ -323,26 +436,68 @@ fn escrow_output(store: &Live<'_>, cable: Endpoint, policy: &Filter, output: &St
         let Some(escrow) = Stack::parse(&moved) else {
             continue;
         };
+        if registered_machine
+            && !net.links(store.world).into_iter().any(|link| {
+                link.dimension.is_none()
+                    && link.endpoint.target != machine.target
+                    && link.filter.is_none_or(|filter| filter.allows(&escrow))
+                    && accepts(store, link.endpoint, &escrow)
+            })
+        {
+            // A cut or full local link cannot pull the paid result away from
+            // the player. Registered output behind a Receiver stays out of scope.
+            continue;
+        }
         let mut replacement = policy.clone();
         replacement.process.escrow = Some(escrow);
         replacement.process.escrow_source = Some(EscrowSource::new(machine, None));
-        if store.checkpoint_slot(
+        let staged = stage_item(
+            store,
             store.world,
-            SlotCheckpoint {
-                cable: cable.cable,
-                expected_filter: policy,
-                replacement_filter: &replacement,
-                endpoint: machine,
-                slot,
-                expected: &stack.raw,
-                moved: &moved,
-                insert: false,
-            },
-        ) {
-            return amount;
+            cable,
+            policy,
+            &mut replacement,
+            (machine, slot),
+            &stack,
+        );
+        if staged != 0 {
+            return staged;
         }
     }
     0
+}
+
+fn accepts_amount(store: &Live<'_>, target: Endpoint, item: &Stack, count: u32) -> bool {
+    crate::release_admission::PROCESS_SAMPLE
+        .plan(count, |amount| {
+            (store.quote_put(target, item, amount) == amount).then_some(())
+        })
+        .is_some()
+}
+
+fn accepts(store: &Live<'_>, target: Endpoint, item: &Stack) -> bool {
+    store.quote_put(target, item, item.count) == item.count
+}
+
+fn whole_return_fits(
+    store: &Live<'_>,
+    net: &Network,
+    machine: Endpoint,
+    item: &Stack,
+    mut missing: u32,
+) -> bool {
+    for link in net.links(store.world) {
+        if missing == 0 {
+            break;
+        }
+        if link.dimension.is_none()
+            && link.endpoint.target != machine.target
+            && link.filter.is_none_or(|filter| filter.allows(item))
+        {
+            missing -= store.quote_put(link.endpoint, item, missing);
+        }
+    }
+    missing == 0
 }
 
 fn deliver_escrow(
@@ -378,16 +533,15 @@ fn deliver_escrow(
         {
             continue;
         }
+        let delivery = Delivery {
+            cable: cable.cable,
+            target: link.endpoint,
+            policy,
+            escrow,
+            required: required.count,
+        };
         let moved = with_storage(store.world, link.dimension, |world| {
-            deliver_to(
-                &store.in_world(world),
-                store.world,
-                cable,
-                link.endpoint,
-                policy,
-                escrow,
-                required.count,
-            )
+            deliver_to(&store.in_world(world), store.world, &delivery)
         })
         .unwrap_or(0);
         if moved > 0 {
@@ -397,15 +551,32 @@ fn deliver_escrow(
     0
 }
 
-fn deliver_to(
-    store: &Live<'_>,
-    cable_world: World<'_>,
-    cable: Endpoint,
+struct Delivery<'a> {
+    cable: moddedmc_api::Pos,
     target: Endpoint,
-    policy: &Filter,
-    escrow: &Stack,
+    policy: &'a Filter,
+    escrow: &'a Stack,
     required: u32,
-) -> u32 {
+}
+
+fn deliver_to(store: &Live<'_>, cable_world: World<'_>, delivery: &Delivery<'_>) -> u32 {
+    let Delivery { target, escrow, .. } = *delivery;
+    if let Some(before) = store.registered_snapshot(target) {
+        if cable_world.dimension_id() != store.world.dimension_id() {
+            return 0;
+        }
+        return store
+            .container(target)
+            .and_then(|side| registered::put(&side, target.target, before, escrow, escrow.count))
+            .map_or(0, |(edit, accepted)| {
+                delivery.settle(
+                    store,
+                    cable_world,
+                    CheckpointSlot::Registered(edit.at()),
+                    accepted,
+                )
+            });
+    }
     let Some(slots) = store.slots(target) else {
         return 0;
     };
@@ -430,11 +601,33 @@ fn deliver_to(
             }
             escrow.count - rest.count
         };
-        if accepted == 0 || accepted > required.saturating_sub(policy.process.progress) {
-            continue;
+        let slot = CheckpointSlot::Exact {
+            index: slot,
+            expected: &expected,
+        };
+        let moved = delivery.settle(store, cable_world, slot, accepted);
+        if moved != 0 {
+            return moved;
+        }
+    }
+    0
+}
+
+impl Delivery<'_> {
+    fn settle(
+        &self,
+        store: &Live<'_>,
+        cable_world: World<'_>,
+        slot: CheckpointSlot<'_>,
+        accepted: u32,
+    ) -> u32 {
+        let policy = self.policy;
+        let escrow = self.escrow;
+        if accepted == 0 || accepted > self.required.saturating_sub(policy.process.progress) {
+            return 0;
         }
         let Some(moved) = escrow.with_count(accepted) else {
-            continue;
+            return 0;
         };
         let leftover = (accepted < escrow.count)
             .then(|| escrow.with_count(escrow.count - accepted))
@@ -447,22 +640,22 @@ fn deliver_to(
         }
         replacement
             .process
-            .advanced(policy.patterns.len(), required, accepted);
+            .advanced(policy.patterns.len(), self.required, accepted);
         if store.checkpoint_slot(
             cable_world,
             SlotCheckpoint {
-                cable: cable.cable,
+                cable: self.cable,
                 expected_filter: policy,
                 replacement_filter: &replacement,
-                endpoint: target,
+                endpoint: self.target,
                 slot,
-                expected: &expected,
                 moved: &moved,
                 insert: true,
             },
         ) {
-            return accepted;
+            accepted
+        } else {
+            0
         }
     }
-    0
 }

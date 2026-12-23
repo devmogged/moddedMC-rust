@@ -4,6 +4,13 @@
     "sophisticatedbackpacks"
   ],
   "modules": {
+    "admission": {
+      "path": "src/release_admission.rs",
+      "rules": {
+        "admission-rules.json": "4bcb78e1d0dfc0a3dfcf6c7816eaa1d0e1a3cabae06bf6f4ecf7e18a5f7edd33"
+      },
+      "sha256": "cdb58cc8b14b77164249d4df7f728d916a00739c6cbd97ec667b02f003197212"
+    },
     "factory": {
       "path": "src/release_factories.rs",
       "rules": {

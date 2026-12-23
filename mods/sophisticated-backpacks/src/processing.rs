@@ -3052,6 +3052,13 @@ fn grew(old: &Stack, new: &Stack) -> bool {
     })
 }
 
+pub(super) fn has_insert_compaction(bag: &Bag) -> bool {
+    bag.upgrades
+        .iter()
+        .flatten()
+        .any(|raw| filters::kind(raw).is_some_and(|(kind, _, _)| kind == filters::Kind::Compacting))
+}
+
 pub(super) fn schedule_insert_compaction(bag: &mut Bag, before: &[Stack]) {
     if compacting_filters(bag, false).is_empty() {
         return;

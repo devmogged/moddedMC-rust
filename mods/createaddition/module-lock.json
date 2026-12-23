@@ -20,17 +20,21 @@
     },
     "fluids": {
       "path": "src/release_fluids.rs",
+      "resources": {
+        "resources/data/createaddition/fluid_transfer_sound/bioethanol.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "resources/data/createaddition/fluid_transfer_sound/seed_oil.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+      },
       "rules": {
-        "fluids-rules.json": "f6623d3703ca4aae3c727863c1d3366a16b1b0d2e694d1c8f5750bd3569d2d2a"
+        "fluids-rules.json": "c29e8cc2f4bca2ee027004fe16db00cad14d6f7de31cb3213716b568bffc3d6d"
       },
       "sha256": "78d232bd1f14be532f8c0c766c08a083212e914d4ad67c2afaf394e37667268b"
     },
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "ec3bd69530286dba9ea7696f4489d97f0cd2126936a8c181853b5828944e2a83"
+        "layouts-rules.json": "eec969d632560ebe7e6836c98f08572e6e215ca717d619382a3d2f9a2357f2b3"
       },
-      "sha256": "9a2acfb02fa31dc9a623e82c13b32cfa9ce326b7afe39da3b943298189440bf8"
+      "sha256": "97d8d99f19dffc70ae2daeb55568282ddb6a3e5a46f3c09d3ce376badba7ca1f"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -90,7 +94,7 @@
     "parts": {
       "path": "src/release_display_parts.rs",
       "resources": {
-        "resources/assets/createaddition/moddedmc/display_parts.json": "b8e9622671f026b47578eed091bd7f9eab616fe69a5f0929819752931421fbae"
+        "resources/assets/createaddition/moddedmc/display_parts.json": "48dd6503ca1678244aa41d4995297387b5ad9f82a0c7b45e8019e509375cd125"
       },
       "rules": {
         "parts-rules.json": "e6a339baed058e003ed600334cbfa95cafd46646c7c42001ef6bf55e7c83c1b2"

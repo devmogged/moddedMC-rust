@@ -82,6 +82,11 @@ class StateModels(unittest.TestCase):
         self.assertEqual(projected, {**prior, "port/middle": "example:block/port/block_middle"})
         stable = json.dumps(projected, separators=(",", ":")).encode()
         self.assertEqual(models.partial_descriptor(stable, chosen), stable)
+        scoped = models.partial_aliases(chosen)
+        unrelated = json.dumps({**projected, "new/part": {"obj": "example:models/other.obj"}}).encode()
+        owned = json.dumps({**projected, "port/middle": "example:block/modified"}).encode()
+        self.assertEqual(models.partial_projection(stable, scoped), models.partial_projection(unrelated, scoped))
+        self.assertNotEqual(models.partial_projection(stable, scoped), models.partial_projection(owned, scoped))
 
     def test_posed_released_cartesian_variants_share_rotation_table(self):
         axes = {"direction": ["up_east", "west"], "active": ["true", "false"]}

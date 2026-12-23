@@ -39,5 +39,18 @@ stop
 start
 cmd forceload add 1024 1024
 await-cmd 30 ^Test passed$ && execute if data block 1026 150 1025 Items[{id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{PaidRegistered:13}}}] unless data block 1028 150 1027 Items[0] unless data block 1026 150 1029 Items[0]
+# A full registered Link bank accepts just the one free marked unit, not the
+# complete four-item cable quote. The source and both cold retain exact counts.
+cmd data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:emerald",count:63,components:{"minecraft:custom_data":{PartialLink:14}}},{Slot:1b,id:"minecraft:cobblestone",count:64},{Slot:2b,id:"minecraft:cobblestone",count:64},{Slot:3b,id:"minecraft:cobblestone",count:64},{Slot:4b,id:"minecraft:cobblestone",count:64},{Slot:5b,id:"minecraft:cobblestone",count:64},{Slot:6b,id:"minecraft:cobblestone",count:64},{Slot:7b,id:"minecraft:cobblestone",count:64},{Slot:8b,id:"minecraft:cobblestone",count:64},{Slot:9b,id:"minecraft:cobblestone",count:64},{Slot:10b,id:"minecraft:cobblestone",count:64},{Slot:11b,id:"minecraft:cobblestone",count:64},{Slot:12b,id:"minecraft:cobblestone",count:64},{Slot:13b,id:"minecraft:cobblestone",count:64},{Slot:14b,id:"minecraft:cobblestone",count:64},{Slot:15b,id:"minecraft:cobblestone",count:64},{Slot:16b,id:"minecraft:cobblestone",count:64},{Slot:17b,id:"minecraft:cobblestone",count:64},{Slot:18b,id:"minecraft:cobblestone",count:64},{Slot:19b,id:"minecraft:cobblestone",count:64},{Slot:20b,id:"minecraft:cobblestone",count:64},{Slot:21b,id:"minecraft:cobblestone",count:64},{Slot:22b,id:"minecraft:cobblestone",count:64},{Slot:23b,id:"minecraft:cobblestone",count:64},{Slot:24b,id:"minecraft:cobblestone",count:64},{Slot:25b,id:"minecraft:cobblestone",count:64},{Slot:26b,id:"minecraft:cobblestone",count:64}]}
+cmd setblock 1026 150 1029 minecraft:barrel[facing=north]
+cmd item replace block 1026 150 1029 container.0 with minecraft:emerald[minecraft:custom_data={PartialLink:14}] 7
+cmd setblock 1026 150 1028 storagenetwork:import_kabel[south=inventory]
+await-cmd 18 ^Test passed$ && execute if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{PartialLink:14}}}] if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{PartialLink:14}}}]
+stop
+start
+cmd forceload add 1024 1024
+await-cmd 40 ^Test passed$ && execute if data block 1026 150 1029 Items[{Slot:0b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{PartialLink:14}}}] if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{PartialLink:14}}}]
+cmd data remove block 1028 150 1027 Items[{Slot:1b}]
+await-cmd 24 ^Test passed$ && execute unless data block 1026 150 1029 Items[0] if data block 1028 150 1027 Items[{Slot:1b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{PartialLink:14}}}]
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

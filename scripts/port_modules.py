@@ -32,7 +32,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             settings=port_settings.OUTPUT, layouts=port_layouts.OUTPUT, trigger=port_triggers.OUTPUT,
             factory=port_factories.OUTPUT, trade=port_trades.OUTPUT,
             models=port_state_models.OUTPUT, parts=port_state_models.PARTS_MODULE,
-            ground=port_hooks.GROUND_MODULE,
+            ground=port_hooks.GROUND_MODULE, admission=port_hooks.OFFER_MODULE,
             fluids=port_fluids.OUTPUT, catalog=port_native.ITEM_CATALOG,
             machine=port_recipes.MACHINE_MODULE, finish=port_recipe_shapes.FINISH_MODULE,
             persisted=port_blocks.SAVED_FIELDS, stress="src/release_stress.rs", material="src/release_materials.rs",
@@ -55,11 +55,17 @@ def policies(port, name):
         yield port / "entity-rules.json"
 
 
-def describe(port, name, raw, resources=None):
+def resource_digest(raw, keys=None):
+    if keys is not None:
+        raw = port_state_models.partial_projection(raw, keys)
+    return port_sync.digest(raw)
+
+
+def describe(port, name, raw, resources=None, scopes=None):
     rules = {p.name: port_sync.digest(port_sync.read(p)) for p in policies(port, name) if p.exists()}
     record = dict(path=OUTPUTS[name], sha256=port_sync.digest(raw), rules=rules)
     if resources:
-        record["resources"] = {path: port_sync.digest(data) for path, data in resources.items()}
+        record["resources"] = {path: resource_digest(data, (scopes or {}).get(path)) for path, data in resources.items()}
     return record
 
 
@@ -190,6 +196,7 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
         prior = old["modules"].get(name, {}) if old else {}
         # Only regenerated, validated paths can name resources. Never open a path from the old lock.
         resources = products.get(f"{name}_resources", {})
+        scopes = products.get(f"{name}_resource_scopes", {})
         recorded = prior.get("resources", {})
         if not isinstance(recorded, dict) or (name not in adopt and recorded.keys() != resources.keys()):
             raise ValueError(f"{port}: review changed {name} resource membership")
@@ -205,7 +212,8 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
             if name in adopt:
                 raise ValueError(f"{path}: adoption requires an exact generated match")
             previous_digest = prior.get("sha256") if relative == OUTPUTS[name] else recorded[relative]
-            if found != previous_digest:
+            prior_content = resource_digest(inputs[path], scopes[relative]) if relative in scopes else found
+            if prior_content != previous_digest:
                 raise ValueError(f"locally edited {path}")
             pending[path] = raw
     if bind_factory:

@@ -159,6 +159,22 @@ pub(in crate::mob_catalogue) fn interact(
     if !owned {
         return UseResult::Fail;
     }
+    if fox
+        && matches!(
+            id.as_str(),
+            "minecraft:wolf_armor" | "minecraft:shears" | "minecraft:armadillo_scute"
+        )
+    {
+        // Foxhound.mobInteract delegates its inherited body equipment actions
+        // to Wolf. Keep the wake-up without consuming the hand or turning the
+        // click into Quark's ordinary sit toggle.
+        state.wake();
+        return if state.save(host, mob) {
+            UseResult::Pass
+        } else {
+            UseResult::Fail
+        };
+    }
     state.sitting = !state.sitting;
     if fox {
         state.wake();

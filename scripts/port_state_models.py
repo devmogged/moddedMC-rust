@@ -739,23 +739,36 @@ def partial_models_module(chosen):
     return ("\n".join(lines) + "\n").encode()
 
 
-def partial_descriptor(raw, chosen):
-    """Rewrite only selected aliases, not hand-authored other models or OBJ parts."""
-    previous = decode(raw, "display_parts.json")[0]
-    if not isinstance(previous, dict):
-        raise ValueError("expected display-part JSON object")
-    current = dict(previous)
-    selected = set()
+def partial_aliases(chosen):
+    selected = {}
     for qualified, binding in sorted(chosen.items()):
         group = qualified.split(":", 1)[1]
         for part, model in binding["parts"].items():
             key = part if binding["mode"] == "attachments" else f"{group}/{part}"
             if key in selected:
                 raise ValueError(f"{key}: one owner per display alias")
-            selected.add(key)
-            if key in previous and not isinstance(previous[key], str):
-                raise ValueError(f"{key}: cannot overwrite a custom display descriptor")
-            current[key] = model
+            selected[key] = model
+    return selected
+
+
+def partial_projection(raw, keys):
+    # A module owns only its selected aliases, not the addition of another renderer.
+    descriptor = decode(raw, "display_parts.json")[0]
+    if not isinstance(descriptor, dict):
+        raise ValueError("expected display-part JSON object")
+    return json.dumps({key: descriptor.get(key) for key in sorted(keys)}, ensure_ascii=False).encode()
+
+
+def partial_descriptor(raw, chosen):
+    # Rewrite only selected aliases, not hand-authored other models or OBJ parts.
+    previous = decode(raw, "display_parts.json")[0]
+    if not isinstance(previous, dict):
+        raise ValueError("expected display-part JSON object")
+    current = dict(previous)
+    for key, model in partial_aliases(chosen).items():
+        if key in previous and not isinstance(previous[key], str):
+            raise ValueError(f"{key}: cannot overwrite a custom display descriptor")
+        current[key] = model
     return (json.dumps(current, indent=2, ensure_ascii=False) + "\n").encode() if current != previous else raw
 
 
