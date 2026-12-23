@@ -5833,7 +5833,7 @@ pub struct ContainerItemPlansV3 {
     pub capacity: unsafe extern "C" fn(*const ItemCapacityWitness, Str) -> i32,
 }
 
-/// Exact loaded foreign sided provider cell, lent to a pure capacity query.
+/// Exact loaded foreign sided provider cell, lent to a pure plan or capacity query.
 #[repr(C)]
 pub struct ItemCapacityWitness {
     pub world: WorldRef,
@@ -6621,12 +6621,35 @@ pub struct LinkedItemActionsV1 {
     ) -> bool,
 }
 
+/// Pay the fitting prefix of the real ground pickup into one opted-in foreign provider.
+#[repr(C)]
+pub struct LinkedItemActionsV2 {
+    pub base: LinkedItemActionsV1,
+    pub collect_provider: unsafe extern "C" fn(
+        source: WorldRef,
+        entity: EntityRef,
+        expected: Str,
+        limit: u32,
+        provider: *const ItemCapacityWitness,
+        local_guards: *const ContentEntityEdit,
+        local_count: usize,
+        remote_guards: *const ContentEntityEdit,
+        remote_count: usize,
+    ) -> u32,
+}
+
 const _: () = {
     let word = size_of::<usize>();
     assert!(std::mem::offset_of!(LinkedItemActionsV1, size) == 0);
     assert!(std::mem::offset_of!(LinkedItemActionsV1, place) == word);
     assert!(std::mem::offset_of!(LinkedItemActionsV1, collect) == 2 * word);
     assert!(size_of::<LinkedItemActionsV1>() == 3 * word);
+    assert!(std::mem::offset_of!(LinkedItemActionsV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedItemActionsV2, collect_provider)
+            == size_of::<LinkedItemActionsV1>()
+    );
+    assert!(size_of::<LinkedItemActionsV2>() == size_of::<LinkedItemActionsV1>() + word);
 };
 
 pub const LINKED_INVENTORY_TRANSFER: &str = "moddedmc:linked_inventory_transfer";

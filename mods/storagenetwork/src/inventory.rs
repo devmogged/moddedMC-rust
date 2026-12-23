@@ -567,7 +567,7 @@ pub fn deposit(
     limit: u32,
     commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
 ) -> u32 {
-    deposit_inventories(store, net, item, limit, false, commit)
+    deposit_inventories(store, net, item, limit, DepositScope::Ordinary, commit)
 }
 
 pub fn terminal_deposit(
@@ -577,7 +577,35 @@ pub fn terminal_deposit(
     limit: u32,
     commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
 ) -> u32 {
-    deposit_inventories(store, net, item, limit, true, commit)
+    deposit_inventories(store, net, item, limit, DepositScope::Terminal, commit)
+}
+
+type RegisteredPickup<'a> = dyn FnMut(World<'_>, Link<'_>, EntitySnapshot, u32, u32) -> u32 + 'a;
+
+enum DepositScope<'a> {
+    Ordinary,
+    Terminal,
+    Pickup(&'a mut RegisteredPickup<'a>),
+}
+
+/// Keep the original ordered Links, native slots, and Cradles. A genuine
+/// pickup may additionally pay an opted-in far registered owner without
+/// calling its foreign live callback.
+pub(crate) fn pickup_deposit(
+    store: &Live<'_>,
+    net: &Network,
+    item: &Stack,
+    mut registered: impl FnMut(World<'_>, Link<'_>, EntitySnapshot, u32, u32) -> u32,
+    commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
+) -> u32 {
+    deposit_inventories(
+        store,
+        net,
+        item,
+        item.count,
+        DepositScope::Pickup(&mut registered),
+        commit,
+    )
 }
 
 fn deposit_inventories(
@@ -585,7 +613,7 @@ fn deposit_inventories(
     net: &Network,
     item: &Stack,
     limit: u32,
-    terminal: bool,
+    mut scope: DepositScope<'_>,
     mut commit: impl FnMut(World<'_>, Credit<'_>, &[u8], u32) -> bool,
 ) -> u32 {
     let mut moved = 0;
@@ -623,7 +651,11 @@ fn deposit_inventories(
                 return Some(());
             }
             if let Some(before) = store.world.entity_snapshot(endpoint.target) {
-                let quote = if terminal && link.dimension.is_some() {
+                if let (Some(_), DepositScope::Pickup(pay)) = (link.dimension, &mut scope) {
+                    moved += pay(world, link, before, limit - moved, item.count - moved);
+                    return Some(());
+                }
+                let quote = if matches!(scope, DepositScope::Terminal) && link.dimension.is_some() {
                     registered::put_snapshot(world, endpoint, before, item, limit - moved)
                 } else {
                     store.container(endpoint).and_then(|target| {

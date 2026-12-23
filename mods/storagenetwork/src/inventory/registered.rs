@@ -134,7 +134,7 @@ pub(crate) fn view_snapshot(
         .view(snapshot_cell(world, endpoint, &before))
 }
 
-fn snapshot_cell<'a>(
+pub(crate) fn snapshot_cell<'a>(
     world: World<'a>,
     endpoint: Endpoint,
     before: &'a EntitySnapshot,
@@ -147,52 +147,55 @@ fn snapshot_cell<'a>(
     }
 }
 
-/// Only one direct, paid root-to-Receiver route participates. The native host
-/// checks the donor plus these exact four route cells and re-quotes the
-/// registered destination inside the same two-world settlement fences.
-pub(super) fn void_far(
-    store: &Live<'_>,
-    net: &Network,
-    link: Link<'_>,
-    (source, before_cable): (Endpoint, &EntitySnapshot),
-    donor: containers::LinkedItemDebit<'_>,
-) -> Option<bool> {
-    fn adjacent(a: Pos, b: Pos) -> bool {
-        (0..6).any(|side| crate::topology::neighbor(a, side) == Some(b))
-    }
-    fn unchanged(position: Pos, expected: &EntitySnapshot) -> Participant<'_> {
-        Participant {
-            position,
-            expected,
-            replacement: &expected.nbt,
-        }
-    }
+fn adjacent(a: Pos, b: Pos) -> bool {
+    (0..6).any(|side| crate::topology::neighbor(a, side) == Some(b))
+}
 
-    let api = crate::RUNTIME.get()?;
-    let local = store.world.dimension_id()?;
-    let far = link.dimension?;
-    if far == local
-        || local != net.root.dimension
-        || !adjacent(source.cable, net.root.pos)
-        || net.local.nodes.get(&source.cable)?.role != Role::Import
-    {
-        return None;
+fn unchanged(position: Pos, expected: &EntitySnapshot) -> Participant<'_> {
+    Participant {
+        position,
+        expected,
+        replacement: &expected.nbt,
     }
-    let segment = net.remote.get(far)?;
-    let mut receivers = segment.nodes.iter().filter_map(|(&site, node)| {
-        (node.role == Role::Receiver && adjacent(site, link.endpoint.cable)).then_some(site)
-    });
-    let receiver = receivers.next()?;
-    if receivers.next().is_some() {
-        return None;
-    }
-    let root = store.world.entity_snapshot(net.root.pos)?;
-    if crate::blocks::kind(api.content, root.state)?.0.role != Role::Root {
-        return None;
-    }
-    with_storage(store.world, Some(far), |world| {
-        let receiver_before = world.entity_snapshot(receiver)?;
-        let link_before = world.entity_snapshot(link.endpoint.cable)?;
+}
+
+/// Provenance for a single directly attached far registered endpoint. Both
+/// native payers revalidate these unchanged cells with the provider in one
+/// settlement. An indirect topology cannot lend this narrower authority.
+pub(crate) struct FarRoute {
+    root: (Pos, EntitySnapshot),
+    receiver: (Pos, EntitySnapshot),
+    link: (Pos, EntitySnapshot),
+    link_id: &'static str,
+}
+
+impl FarRoute {
+    pub(crate) fn read(
+        local: World<'_>,
+        remote: World<'_>,
+        net: &Network,
+        link: Link<'_>,
+    ) -> Option<Self> {
+        let api = crate::RUNTIME.get()?;
+        let local_dim = local.dimension_id()?;
+        let far = link.dimension?;
+        if far == local_dim || local_dim != net.root.dimension || remote.dimension_id()? != far {
+            return None;
+        }
+        let segment = net.remote.get(far)?;
+        let mut receivers = segment.nodes.iter().filter_map(|(&site, node)| {
+            (node.role == Role::Receiver && adjacent(site, link.endpoint.cable)).then_some(site)
+        });
+        let receiver = receivers.next()?;
+        if receivers.next().is_some() {
+            return None;
+        }
+        let root = local.entity_snapshot(net.root.pos)?;
+        if crate::blocks::kind(api.content, root.state)?.0.role != Role::Root {
+            return None;
+        }
+        let receiver_before = remote.entity_snapshot(receiver)?;
+        let link_before = remote.entity_snapshot(link.endpoint.cable)?;
         let (definition, face) = crate::blocks::kind(api.content, link_before.state)?;
         if crate::blocks::kind(api.content, receiver_before.state)?
             .0
@@ -205,6 +208,50 @@ pub(super) fn void_far(
         {
             return None;
         }
+        Some(Self {
+            root: (net.root.pos, root),
+            receiver: (receiver, receiver_before),
+            link: (link.endpoint.cable, link_before),
+            link_id: definition.id,
+        })
+    }
+
+    pub(crate) fn local_guard(&self) -> Participant<'_> {
+        unchanged(self.root.0, &self.root.1)
+    }
+
+    pub(crate) fn remote_guards(&self) -> [Participant<'_>; 2] {
+        [
+            unchanged(self.receiver.0, &self.receiver.1),
+            unchanged(self.link.0, &self.link.1),
+        ]
+    }
+
+    pub(crate) fn allows_pickup(&self, item: &Stack) -> bool {
+        // A powered redstone gate needs its own settlement witness. This
+        // first pickup route only lends the actual installed filter image.
+        fastnbt::from_bytes(&self.link.1.nbt)
+            .ok()
+            .and_then(|saved| crate::filter::Filter::decode(self.link_id, &saved))
+            .is_some_and(|filter| filter.enabled(false) && filter.allows(item))
+    }
+}
+
+pub(super) fn void_far(
+    store: &Live<'_>,
+    net: &Network,
+    link: Link<'_>,
+    (source, before_cable): (Endpoint, &EntitySnapshot),
+    donor: containers::LinkedItemDebit<'_>,
+) -> Option<bool> {
+    let far = link.dimension?;
+    if !adjacent(source.cable, net.root.pos)
+        || net.local.nodes.get(&source.cable)?.role != Role::Import
+    {
+        return None;
+    }
+    with_storage(store.world, Some(far), |world| {
+        let route = FarRoute::read(store.world, world, net, link)?;
         let provider = world.entity_snapshot(link.endpoint.target)?;
         let witness = snapshot_cell(world, link.endpoint, &provider);
         if containers::require_snapshot_item_capacity()
@@ -217,14 +264,8 @@ pub(super) fn void_far(
         Some(containers::require_linked_overflow_debit().ok()?.compare(
             donor,
             witness,
-            &[
-                unchanged(net.root.pos, &root),
-                unchanged(source.cable, before_cable),
-            ],
-            &[
-                unchanged(receiver, &receiver_before),
-                unchanged(link.endpoint.cable, &link_before),
-            ],
+            &[route.local_guard(), unchanged(source.cable, before_cable)],
+            &route.remote_guards(),
         ))
     })?
 }

@@ -668,7 +668,7 @@ impl Filter {
         Some(stacks)
     }
 
-    fn decode(block: &str, root: &Compound) -> Option<Self> {
+    pub(crate) fn decode(block: &str, root: &Compound) -> Option<Self> {
         let saved = match root.get(KEY) {
             None => return Some(Self::defaults(block)),
             Some(Value::Compound(saved)) => saved,

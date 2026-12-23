@@ -38,7 +38,9 @@ pub mod adjacent;
 pub mod batch;
 mod linked;
 pub use linked::shared_server as linked_world_server;
-pub use linked::{LINKED_ITEM_ACTIONS, LINKED_ITEM_TRANSFER, LINKED_OVERFLOW_DEBIT};
+pub use linked::{
+    LINKED_ITEM_ACTIONS, LINKED_ITEM_ACTIONS_V2, LINKED_ITEM_TRANSFER, LINKED_OVERFLOW_DEBIT,
+};
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
     size: size_of::<abi::MixedItemTransferV1>(),

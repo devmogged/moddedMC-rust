@@ -17,7 +17,7 @@ pub static TABLE: abi::LinkedOverflowDebitV1 = abi::LinkedOverflowDebitV1 {
     compare,
 };
 
-fn contact(pos: Pos, face: u8) -> Option<BlockPos> {
+pub(super) fn contact(pos: Pos, face: u8) -> Option<BlockPos> {
     let offset = BlockDirection::from_index(face)?.to_offset();
     Some(BlockPos::new(
         pos.x.checked_add(offset.x)?,
@@ -26,7 +26,7 @@ fn contact(pos: Pos, face: u8) -> Option<BlockPos> {
     ))
 }
 
-fn guards(raw: &[abi::ContentEntityEdit]) -> Option<Vec<ContentEntitySettlement>> {
+pub(super) fn guards(raw: &[abi::ContentEntityEdit]) -> Option<Vec<ContentEntitySettlement>> {
     raw.iter()
         .map(|entry| {
             let cell = decode_participant(entry)?;
