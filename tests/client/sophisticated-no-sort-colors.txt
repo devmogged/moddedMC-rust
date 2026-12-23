@@ -46,7 +46,7 @@ client read_screen
 client assert_result {"pointer":"/slots/4/item","equals":"minecraft:gold_ingot"}
 client assert_result {"pointer":"/slots/4/count","equals":1}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:light_blue_dye"}
-client screen_move {"dx":170,"dy":-80}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
 client screenshot {"name":"storage-light-blue"}
 cmd execute if data block 7 150 9 {"sophisticatedstorage:noSortColor":"light_blue","sophisticatedstorage:noSortSlots":[I;0,4]} if data block 7 150 9 Items[{Slot:4b,id:"minecraft:gold_ingot",count:5,components:{"minecraft:custom_data":{NoSortCargo:73}}}] unless data block 7 150 9 Items[{Slot:0b}]
 expect ^Test passed$
@@ -70,7 +70,7 @@ client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:light_blue_stained_glass_pane"}
 client assert_result {"pointer":"/slots/4/item","equals":"minecraft:gold_ingot"}
 client assert_result {"pointer":"/slots/4/count","equals":1}
-client screen_move {"dx":170,"dy":-80}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
 client screenshot {"name":"storage-preview-blue-not-yellow"}
 cmd execute if data block 7 150 9 {"sophisticatedstorage:noSortColor":"yellow"}
 expect ^Test passed$
@@ -108,7 +108,7 @@ client-step 16 screen_click {"dx":-36,"dy":-74,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/2/item","equals":"minecraft:pink_stained_glass_pane"}
 client assert_result {"pointer":"/slots/4/count","equals":7}
-client screen_move {"dx":170,"dy":-80}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
 client screenshot {"name":"backpack-pink"}
 client-step 16 slot_click {"slot":48,"button":0}
 client-step 16 slot_click {"slot":50,"button":0}
@@ -123,7 +123,7 @@ client-step 16 slot_click {"slot":27,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/2/item","equals":"minecraft:pink_stained_glass_pane"}
 client assert_result {"pointer":"/slots/4/item","equals":"minecraft:iron_ingot"}
-client screen_move {"dx":170,"dy":-80}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
 client screenshot {"name":"backpack-preview-pink"}
 client close_screen
 client disconnect
@@ -140,7 +140,7 @@ client-step 16 slot_click {"slot":48,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:light_blue_dye"}
 client assert_result {"pointer":"/slots/4/count","equals":1}
-client screen_move {"dx":170,"dy":-80}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
 client screenshot {"name":"storage-cold-light-blue"}
 client-step 16 slot_click {"slot":53,"button":0}
 client-step 16 slot_click {"slot":4,"button":0}
@@ -154,7 +154,7 @@ client assert_result {"pointer":"/slots/51/item","equals":"minecraft:pink_dye"}
 client assert_result {"pointer":"/slots/2/item","equals":"minecraft:pink_stained_glass_pane"}
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:gray_stained_glass_pane"}
 client assert_result {"pointer":"/slots/4/count","equals":7}
-client screen_move {"dx":170,"dy":-80}
+client screen_move {"dx":170,"dy":-80,"rendered":true}
 client screenshot {"name":"backpack-cold-pink"}
 client-step 16 slot_click {"slot":45,"button":0}
 client read_screen
