@@ -94,6 +94,7 @@ mod marine_snow;
 mod melted_caramel;
 mod mine_guardian;
 mod mob_catalog;
+mod multipart_motion;
 mod muck;
 mod neodymium;
 mod notor;

@@ -1,0 +1,64 @@
+# Two true player actions: a submerged arrow crosses only the linked rear, then
+# a different paid hit kills the one body and releases the staged mouth loot.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 4096 4096 4143 4143
+await-cmd 30 ^Test passed$ && execute if loaded 4120 156 4122
+cmd fill 4104 151 4104 4136 164 4136 minecraft:glass hollow
+cmd fill 4105 152 4105 4135 163 4135 minecraft:water
+botstart diver
+await 20 \[bot\] joined as diver
+bot physics manual
+cmd gamemode spectator diver
+cmd tp diver 4117.4 156.55 4111.4 -90 1
+cmd setblock 4120 157 4122 minecraft:dispenser[facing=down]
+cmd item replace block 4120 157 4122 container.0 with alexscaves:spawn_egg_hullbreaker
+cmd setblock 4120 158 4122 minecraft:redstone_block
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:hullbreaker]
+cmd data merge entity @e[type=alexscaves:hullbreaker,limit=1] {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:400f,Rotation:[0f,0f],Motion:[0d,0d,0d],Tags:["marked_hullbreaker"]}
+cmd setblock 4120 158 4122 minecraft:water
+cmd setblock 4120 157 4122 minecraft:water
+cmd tp @e[tag=marked_hullbreaker,limit=1] 4120.5 156 4122.5 0 0
+await-cmd 10 following entity data: 400(?:\.0)?f$ && data get entity @e[tag=marked_hullbreaker,limit=1] Health
+cmd gamemode survival diver
+cmd effect give diver minecraft:water_breathing 120 0 true
+cmd item replace entity diver hotbar.0 with minecraft:bow[minecraft:custom_data={RearWitness:1}]
+cmd item replace entity diver hotbar.1 with minecraft:arrow 1
+bot hotbar 0
+bot look -90 1
+bot use-item main
+wait 0.65
+bot release-item
+await-cmd 10 ^Test passed$ && execute unless data entity diver Inventory[{Slot:1b}] if data entity diver Inventory[{Slot:0b,id:"minecraft:bow",components:{"minecraft:damage":1,"minecraft:custom_data":{RearWitness:1}}}]
+# The shot is more than ten blocks behind the owner's central body, but
+# the released rear collision transfers reduced projectile damage to it.
+await-cmd 8 following entity data: 39[6789](?:\.\d+)?f$ && data get entity @e[tag=marked_hullbreaker,limit=1] Health
+
+cmd item replace entity diver hotbar.0 with minecraft:iron_sword[minecraft:custom_data={DeathWitness:1}]
+cmd tp diver 4117.6 156 4122.5 -90 0
+await 15 \[bot\] teleported to .*4117\.6.*4122\.5
+bot look -90 0
+cmd data merge entity @e[tag=marked_hullbreaker,limit=1] {Health:1f}
+cmd tick freeze
+bot attack minecraft:guardian 4120.5 156 4122.5
+await-cmd 10 ^Test passed$ && execute if data entity diver Inventory[{Slot:0b,id:"minecraft:iron_sword",components:{"minecraft:damage":1,"minecraft:custom_data":{DeathWitness:1}}}]
+await-cmd 10 following entity data: 0(?:\.0)?f$ && data get entity @e[tag=marked_hullbreaker,limit=1] Health
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=4116,y=153,z=4118,dx=12,dy=9,dz=14]
+cmd tick step 13
+wait 0.85
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,x=4116,y=153,z=4118,dx=12,dy=9,dz=14]
+cmd tick step 1
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=4116,y=153,z=4124,dx=12,dy=9,dz=10]
+cmd tick step 7
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:item,x=4116,y=153,z=4118,dx=12,dy=9,dz=14]
+cmd tick step 26
+await-cmd 10 ^Test passed$ && execute unless entity @e[tag=marked_hullbreaker]
+await-cmd 10 ^Test passed\. Count: 5$ && execute if entity @e[type=minecraft:item,x=4116,y=153,z=4118,dx=16,dy=13,dz=17]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:enigmatic_engine"}}]
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:immortal_embryo"}}]
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

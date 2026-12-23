@@ -3458,6 +3458,8 @@ pub struct EntitiesV1 {
     pub set_player_look: unsafe extern "C" fn(EntityRef, f32, f32) -> bool,
     /// Ask native equipped-glider admission without installing a mod flight lease.
     pub try_start_player_glide: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Native validated hit-region index for this exact hurt callback target, or -1.
+    pub incoming_hit_region: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -10922,6 +10924,8 @@ pub struct MobLootV1 {
         Str,
         f32,
     ) -> bool,
+    /// Emit one randomly selected native deferred drop during this exact mob's death tick.
+    pub release_deferred_item: unsafe extern "C" fn(EntityRef, Vec3, Vec3) -> bool,
 }
 
 /// Arguments are world, killer and victim. True selects the empty native loot table.

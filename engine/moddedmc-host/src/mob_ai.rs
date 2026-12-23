@@ -1089,15 +1089,17 @@ pub fn target_changed(
 thread_local! {
     static DAMAGE_SOURCE: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
     static INCOMING_DAMAGE: Cell<Option<f32>> = const { Cell::new(None) };
+    static HIT_REGION: Cell<Option<(i32, usize)>> = const { Cell::new(None) };
 }
 
 /// Scope the damage source to a synchronous hurt callback, restoring any enclosing hit.
 pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() -> T) -> T {
-    struct Restore(Option<(i32, i32)>, Option<f32>);
+    struct Restore(Option<(i32, i32)>, Option<f32>, Option<(i32, usize)>);
     impl Drop for Restore {
         fn drop(&mut self) {
             DAMAGE_SOURCE.set(self.0);
             INCOMING_DAMAGE.set(self.1);
+            HIT_REGION.set(self.2);
         }
     }
     let _restore = Restore(
@@ -1106,8 +1108,21 @@ pub fn with_damage_source<T>(event: &EntityDamageEvent, callback: impl FnOnce() 
             event.direct_entity_id.unwrap_or(-1),
         ))),
         INCOMING_DAMAGE.replace(None),
+        HIT_REGION.replace(event.hit_region.map(|region| (event.entity_id, region))),
     );
     callback()
+}
+
+pub unsafe extern "C" fn incoming_hit_region(raw: EntityRef) -> i32 {
+    // SAFETY: the hit callback lends its current entity reference.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return -1;
+    };
+    HIT_REGION
+        .get()
+        .filter(|(id, _)| *id == base.get_entity().entity_id)
+        .and_then(|(_, region)| i32::try_from(region).ok())
+        .unwrap_or(-1)
 }
 
 pub unsafe extern "C" fn set_incoming_damage(amount: f32) -> bool {
@@ -2017,6 +2032,14 @@ pub fn journal_pending_deaths() {
     }
 }
 
+thread_local! {
+    static DEATH_TICK_ACTOR: Cell<Option<i32>> = const { Cell::new(None) };
+}
+
+pub fn in_death_tick(actor: i32) -> bool {
+    DEATH_TICK_ACTOR.get() == Some(actor)
+}
+
 pub fn death_tick(base: &dyn EntityBase, tick: u8) {
     if base.get_entity().entity_type == &EntityType::ENDER_DRAGON {
         crate::dragon_fight_drops::death_tick(base.get_entity(), tick);
@@ -2034,6 +2057,13 @@ pub fn death_tick(base: &dyn EntityBase, tick: u8) {
     }
     let world = base.get_entity().world.load_full();
     if let Some(callback) = callback {
+        struct Restore(Option<i32>);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                DEATH_TICK_ACTOR.set(self.0);
+            }
+        }
+        let _restore = Restore(DEATH_TICK_ACTOR.replace(Some(base.get_entity().entity_id)));
         // SAFETY: world and entity remain alive for the synchronous callback.
         unsafe {
             callback(

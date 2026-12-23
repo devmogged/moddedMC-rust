@@ -15,6 +15,7 @@ use moddedmc_api::{
 
 use crate::{
     aquatic_goals::AnimalRandomSwim,
+    multipart_motion::{self as multipart, Trail},
     tripodfish_perch::{self as swimmers, SwimAlarm},
 };
 
@@ -80,8 +81,7 @@ type Bodies = HashMap<(&'static str, i32), (i64, Body)>;
 static BODIES: LazyLock<Mutex<Bodies>> = LazyLock::new(Mutex::default);
 
 struct Body {
-    cursor: usize,
-    history: [[f32; 2]; 128],
+    history: Trail<[f32; 2]>,
     pitch: f32,
     yaw: f32,
     body_yaw: f32,
@@ -90,8 +90,7 @@ struct Body {
 impl Body {
     fn new(yaw: f32) -> Self {
         Self {
-            cursor: 127,
-            history: [[0.0, yaw]; 128],
+            history: Trail::new([0.0, yaw]),
             pitch: 0.0,
             yaw,
             body_yaw: yaw,
@@ -101,8 +100,7 @@ impl Body {
     fn update(&mut self, view: EntityView, wet: bool) -> [MultipartRegion; 5] {
         self.body_yaw = crate::mob_catalog::turn(view.head_yaw, self.body_yaw, 4.0);
         self.yaw = crate::mob_catalog::turn(self.yaw, self.body_yaw, 10.0);
-        self.cursor = (self.cursor + 1) & 127;
-        self.history[self.cursor] = [self.pitch, self.yaw];
+        self.history.push([self.pitch, self.yaw]);
         // The released body records the old fish pitch before approaching the new one.
         let target_pitch = if wet {
             (view.motion[1] as f32 * 25.0).clamp(-1.4, 1.4) * -57.295_776_f32
@@ -110,7 +108,7 @@ impl Body {
             0.0
         };
         self.pitch = crate::mob_catalog::turn(self.pitch, target_pitch, 1.0);
-        let angles = std::array::from_fn(|i| self.history[(self.cursor + 128 - (i + 1) * 5) & 127]);
+        let angles = std::array::from_fn(|i| self.history.delayed((i + 1) * 5));
         regions(angles)
     }
 }
@@ -125,20 +123,7 @@ fn regions(angles: [[f32; 2]; 5]) -> [MultipartRegion; 5] {
         center[0] -= link * cos_p * sin_y;
         center[1] -= link * sin_p;
         center[2] -= link * cos_p * cos_y;
-        let radius = f64::from(WIDTHS[i]) / 2.0;
-        MultipartRegion {
-            min: [
-                center[0] - radius,
-                center[1] - HEIGHT / 2.0,
-                center[2] - radius,
-            ],
-            max: [
-                center[0] + radius,
-                center[1] + HEIGHT / 2.0,
-                center[2] + radius,
-            ],
-            damage_multiplier: 1.0,
-        }
+        multipart::region(center, f64::from(WIDTHS[i]), HEIGHT)
     })
 }
 
