@@ -209,6 +209,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     crate::worldgen::licowitch_tower::register_population(registry, natural_spawn)?;
     crate::worldgen::gingerbread_town::register_population(registry, natural_spawn)?;
+    crate::barrels::ginger::register(registry)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
     crate::release_goals::register_replacements(registry)
 }

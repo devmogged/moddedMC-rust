@@ -12572,6 +12572,17 @@ pub struct ManagedMobTransactionsV1 {
     pub commit: unsafe extern "C" fn(*mut c_void, EntityRef, *const ManagedMobStateEdit) -> bool,
 }
 
+/// A registered living owner's physical off hand and its nearby native participants.
+#[repr(C)]
+pub struct ManagedMobTransactionsV2 {
+    pub base: ManagedMobTransactionsV1,
+    /// Claim one exact loose item into an empty native off hand.
+    pub pick_up_one: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool,
+    /// Replace the exact physical off hand and a nearby registered block entity together.
+    pub settle_cell:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, Str, *const ContentEntityEdit) -> bool,
+}
+
 pub type InventoryMenuManagedCallback = unsafe extern "C" fn(*const InventoryMenuManagedChange);
 
 #[repr(C)]
@@ -13901,6 +13912,8 @@ pub struct ContainerLootV1 {
     pub roll_with_luck: unsafe extern "C" fn(WorldRef, Str, f32, i64, Sink) -> bool,
     /// Supply additive pools for entity loot rolls, including the direct damage weapon.
     pub register_entity_pools: unsafe extern "C" fn(Reg, LootEntityPoolsFn) -> i32,
+    /// Propose the original distributed inventory with a position, but no player or luck.
+    pub generate_ambient: unsafe extern "C" fn(WorldRef, Str, i64, Pos, usize, Sink) -> bool,
 }
 
 pub const MAX_LOOT_RESULT_STACKS: usize = 256;

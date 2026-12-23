@@ -396,6 +396,58 @@ pub fn require_managed_mob_transactions() -> Result<ManagedMobTransactions, Inte
     unsafe { require_interface(abi::MANAGED_MOB_TRANSACTIONS, 1) }.map(ManagedMobTransactions)
 }
 
+#[derive(Clone, Copy)]
+pub struct ManagedMobDelivery(&'static abi::ManagedMobTransactionsV2);
+
+pub fn require_managed_mob_delivery() -> Result<ManagedMobDelivery, InterfaceUnavailable> {
+    // SAFETY: this requires the complete version-two table.
+    unsafe { require_interface(abi::MANAGED_MOB_TRANSACTIONS, 2) }.map(ManagedMobDelivery)
+}
+
+impl ManagedMobDelivery {
+    /// Take a single paid item from the touching exact ground stack. The recipient must be a
+    /// registered living mob with no occupied off hand. Normal native pickup events still apply.
+    pub fn pick_up_one(
+        self,
+        world: content::World<'_>,
+        mob: crate::entities::Entity<'_>,
+        item: crate::entities::Entity<'_>,
+        expected: &[u8],
+    ) -> bool {
+        // SAFETY: handles and stack bytes are borrowed for the synchronous call.
+        unsafe { (self.0.pick_up_one)(world.raw(), mob.raw(), item.raw(), abi::Str::new(expected)) }
+    }
+
+    /// Atomically settle an exact stack debit and one nearby managed inventory on the mob tick.
+    /// Absent replacement clears the off hand; an exact uninserted remainder can stay held.
+    pub fn settle_cell(
+        self,
+        world: content::World<'_>,
+        mob: crate::entities::Entity<'_>,
+        expected: &[u8],
+        replacement: Option<&[u8]>,
+        edit: crate::player_transactions::BlockEntityEdit<'_>,
+    ) -> bool {
+        let cell = abi::ContentEntityEdit {
+            position: edit.position,
+            state: edit.expected.state,
+            incarnation: edit.expected.incarnation,
+            expected: abi::Str::new(&edit.expected.nbt),
+            replacement: abi::Str::new(edit.replacement),
+        };
+        // SAFETY: handles, stacks and the exact cell are borrowed until the call returns.
+        unsafe {
+            (self.0.settle_cell)(
+                world.raw(),
+                mob.raw(),
+                abi::Str::new(expected),
+                abi::Str::new(replacement.unwrap_or_default()),
+                &raw const cell,
+            )
+        }
+    }
+}
+
 impl ManagedMobTransactions {
     /// Commit the proposed menu click and exact registered mob state together.
     /// The caller validates menu ownership and maps its backing slot images to

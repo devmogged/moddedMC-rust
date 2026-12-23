@@ -182,7 +182,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded`, `convert_populated`, `queue_populated` |
 | [moddedmc:container_item_plans](#pure-container-item-plans-moddedmccontainer_item_plans-v1) | v1, v2, v3 | `register_capacity`, `capacity` |
-| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform`, `roll_with_luck`, `register_entity_pools` |
+| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform`, `roll_with_luck`, `register_entity_pools`, `generate_ambient` |
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for`, `player_may_access`, `has_handler` |
@@ -258,7 +258,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:machine_fireworks](#paid-machine-fireworks-moddedmcmachine_fireworks-v1) | v1 | `place`, `mounted` |
-| [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
+| [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1, v2 | `pick_up_one`, `settle_cell` |
 | [moddedmc:managed_recipe_book](#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
 | [moddedmc:managed_recipe_transfer](#managed-crafting-transfers-moddedmcmanaged_recipe_transfer-v1) | v1 | `attach` |
 | [moddedmc:menu_layout](#menu-layout-moddedmcmenu_layout-v1) | v1 | `show` |
@@ -648,6 +648,7 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `roll_entity(world, pos, table, entity, damage, seed, out)` | Evaluate a named active loot table with an unspawned native entity of the specified type and environmental damage source, no attacker or player luck. The entity is never added to the world. Empty output is a successful empty roll; false is a failed roll. These four appended operations occupy bytes 32–63; require `ContainerLoot::require_explicit_rolls()` before use. |
 | | `register_tables(reg, callback)` | Byte 64, size 72. Independent additive named-table supplier, one per mod. For each source loot ID, return namespaced table references from the active registry; sink key 1 inherits the parent table modifiers, 0 performs a raw post-generation append. Native evaluation shares the current seed stream and context, preserving weighted empty alternatives, roll ranges and conditions. Appended subtrees do not redispatch global append hooks; normal recursion guards remain active. Invalid or missing references add nothing. Require `ContainerLoot::require_tables`. |
 | | `roll_with_luck(world, id, luck, seed)` | Appended at byte 120, size 128 on 64-bit hosts. Rolls the named native table with world and luck as its only extra context. Suitable for loot such as a mob fishing without a hook, which does not meet the native open-water condition. SDK: `require_luck_rolls`, `roll_with_luck`. |
+| | `generate_ambient(world, id, seed, pos, size)` | Appended at byte 136, size 144 on 64-bit hosts. Uses the same seeded slot distribution as `generate`, at the actual container with no attributed player or luck. Returns a proposal; publishing it must compare the exact unopened cell so a competing opener cannot reroll or overwrite existing stock. |
 | | `register_entity_pools(reg, callback)` | Appended at byte 128, size 136 on 64-bit hosts. Alternative to the legacy and tool-context suppliers. Only invoked for loot rolls with both an entity and damage context. Receives the entity's namespaced kind (logical mod kind when registered), serialized direct damage weapon and its Fortune level. Arrows and tridents use their saved launch weapon, not the shooter's current hand. Missing or oversized weapon NBT is empty. Borrowed data is valid only for the synchronous callback. SDK: `require_entity_pools`, `register_entity_pools`. |
 | | `table_exists(world, id)` | Appended at byte 80, size 88 on 64-bit hosts. Read the active native loot catalog without rolling or loading chunks. A registered table with no drops still exists. Accepts namespaced IDs or vanilla shorthand, up to 256 bytes. Returns 1 if present, 0 if absent, and -1 for an invalid ID or unavailable world. Older hosts and -1 both map to `None` in `ContainerLoot::table_exists`. |
 | | `register_result_transform(reg, id, callback)` | Appended at byte 112, size 120 on 64-bit hosts. Register against an exact namespaced loot table ID up to 256 bytes. SDK: `ContainerLoot::require_result_transform()`, then `register_result_transform::<T>(reg, id)` with a `LootResultTransform` implementation. See [Native loot result transforms](#native-loot-result-transforms). |
@@ -5094,6 +5095,17 @@ ownership, the backing slot mapping and opaque state accounting; the
 host validates the proposed menu transfer and journals the exact player
 and entity images before publishing either. False means no decision was
 committed; incomplete committed decisions require startup recovery.
+
+Version 2 preserves that original prefix and adds `pick_up_one` and
+`settle_cell` at bytes 16 and 24. Require
+`inventory_menu::require_managed_mob_delivery()` for a registered mob's own
+world tick. Pickup uses the native item event and moves exactly one matching
+loose item into its otherwise empty off hand; a stale item, occupied hand or
+cancelled event leaves both untouched. Settlement compares the actual hand and
+one nearby same-namespace custom cell, then publishes the physical offhand
+remainder and complete saved block entity together. The port owns its tag,
+capacity and recipe decisions. The existing actor/block checkpoint covers
+settlement; pickup uses ordinary native live pickup semantics.
 
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full
