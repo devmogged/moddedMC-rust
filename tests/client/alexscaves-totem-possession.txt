@@ -1,0 +1,112 @@
+# Pay all nine released recipe ingredients in the stock Survival crafting grid,
+# bind the creature struck with that exact item, and steer it from the normal camera.
+seed 12345
+area 1024 146 1024 1055 159 1055
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+cmd fill 1026 149 1026 1044 149 1044 minecraft:smooth_stone
+cmd fill 1026 150 1026 1044 156 1044 minecraft:air
+cmd setblock 1035 150 1034 minecraft:crafting_table
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1033.5,150,1035.1],"yaw":180,"pitch":0}
+client wait_chunks
+cmd tp TestClient 1033.5 150 1035.1 180 0
+client wait_position {"pos":[1033.5,150,1035.1],"tolerance":0.25}
+cmd gamemode survival TestClient
+tick 5
+cmd item replace entity TestClient hotbar.0 with alexscaves:moth_dust 6
+cmd item replace entity TestClient hotbar.1 with alexscaves:occult_gem
+cmd item replace entity TestClient hotbar.2 with alexscaves:thornwood_branch 2
+client hotbar_select {"slot":3}
+cmd execute unless entity @a[name=TestClient,advancements={alexscaves:alexscaves/totem_of_possession=true}]
+expect ^Test passed$
+client look_at {"pos":[1035.02,150.65,1034.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1035,150,1034]}
+client-step 7 use {"phase":"tap"}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Crafting"}
+client slot_click {"slot":37,"button":0}
+client slot_click {"slot":1,"button":1}
+client slot_click {"slot":3,"button":1}
+client slot_click {"slot":4,"button":1}
+client slot_click {"slot":6,"button":1}
+client slot_click {"slot":7,"button":1}
+client slot_click {"slot":9,"button":1}
+client slot_click {"slot":38,"button":0}
+client slot_click {"slot":2,"button":0}
+client slot_click {"slot":39,"button":0}
+client slot_click {"slot":5,"button":1}
+client slot_click {"slot":8,"button":1}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client slot_click {"slot":0,"button":0}
+client slot_click {"slot":40,"button":0}
+client close_screen
+tick 6
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:totem_of_possession",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:moth_dust"}] unless data entity TestClient Inventory[{id:"alexscaves:occult_gem"}] unless data entity TestClient Inventory[{id:"alexscaves:thornwood_branch"}]
+expect ^Test passed$
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/totem_of_possession=true}]
+expect ^Test passed\. Count: 1$
+cmd summon minecraft:cow 1033.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["totem_subject"],UUID:[I;0,0,0,815]}
+cmd summon minecraft:cow 1037.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["totem_bystander"],UUID:[I;0,0,0,816]}
+cmd attribute @e[tag=totem_subject,limit=1] minecraft:max_health base set 50
+cmd data merge entity @e[tag=totem_subject,limit=1] {Health:50f}
+client hotbar_select {"slot":3}
+client look_at {"pos":[1033.5,151.25,1032.5]}
+client-step 6 attack {"phase":"tap"}
+cmd data get entity @e[tag=totem_subject,limit=1] Health
+expect following entity data: (?:[1-9]|[1-4][0-9])(?:\.[0-9]+)?f$
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:totem_of_possession",components:{"minecraft:custom_data":{BoundEntityUUID:[I;0,0,0,815]}}}]
+expect ^Test passed$
+client assert_sound {"id":"alexscaves:totem_of_possession_use","since_tick":0}
+cmd data merge entity @e[tag=totem_subject,limit=1] {NoAI:0b}
+cmd scoreboard objectives add totem_wear dummy
+cmd tp TestClient 1033.5 150 1035.1 180 18
+client wait_position {"pos":[1033.5,150,1035.1],"tolerance":0.25}
+client look_at {"pos":[1033.5,150.0,1030.3]}
+client-step 64 use {"phase":"hold","ticks":60}
+client-step 5 use {"phase":"release"}
+cmd execute positioned 1033.5 150 1030.3 if entity @e[tag=totem_subject,distance=..1.25]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+expect following entity data: (?:[1-9]|[1-9][0-9]+)$
+cmd execute store result score #before totem_wear run data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+tick 20
+cmd execute store result score #after totem_wear run data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+cmd execute if score #before totem_wear = #after totem_wear
+expect ^Test passed$
+cmd data merge entity @e[tag=totem_subject,limit=1] {NoAI:1b}
+cmd fill 1031 150 1033 1036 153 1033 minecraft:stone
+client look_at {"pos":[1033.5,151.2,1030.3]}
+client-step 28 use {"phase":"hold","ticks":24}
+client-step 5 use {"phase":"release"}
+cmd execute store result score #blocked totem_wear run data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+cmd execute if score #before totem_wear = #blocked totem_wear
+expect ^Test passed$
+cmd execute positioned 1037.5 150 1032.5 if entity @e[tag=totem_bystander,distance=..0.25]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+client hotbar_select {"slot":3}
+cmd execute if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:custom_data":{BoundEntityUUID:[I;0,0,0,815]}}}]
+expect ^Test passed$
+cmd kill @e[tag=totem_subject,limit=1]
+tick 20
+client look_at {"pos":[1033.5,153.8,1032.5]}
+client-step 8 use {"phase":"tap"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"alexscaves:totem_of_possession"}] unless data entity TestClient Inventory[{Slot:3b}].components."minecraft:custom_data".BoundEntityUUID
+expect ^Test passed$
+cmd execute store result score #cold totem_wear run data get entity TestClient Inventory[{Slot:3b}].components."minecraft:damage"
+cmd execute if score #before totem_wear = #cold totem_wear
+expect ^Test passed$
+client assert_no_render_errors {}
+stop

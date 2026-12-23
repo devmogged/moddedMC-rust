@@ -144,6 +144,7 @@ mod submarine_visual;
 mod sugar_staff;
 mod sweets;
 mod tesla_bulb;
+mod totem_of_possession;
 mod toxic_materials;
 mod tremorsaurus_hunt;
 mod tremorsaurus_taming;
@@ -270,6 +271,7 @@ impl Mod for AlexsCaves {
         magnet::require(content)?;
         discovery::require(content)?;
         sweets::require()?;
+        totem_of_possession::require(content)?;
         radiation::require()?;
         raycat::require(content)?;
         items::require_defaults()?;
