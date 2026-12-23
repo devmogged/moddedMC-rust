@@ -1318,12 +1318,9 @@ fn use_held_at_station(context: &UseBlock<'_>, content: Content) -> BlockUseResu
     if let Some(result) = reclaim_template(context) {
         return result;
     }
-    // The released empty Depot opens the linked station screen. Keep the
-    // native schedule, railway tools and other mods' target uses intact.
-    if context.main_hand
-        && item.starts_with("minecraft:")
-        && name_at(context.world, context.position).is_some()
-    {
+    // Ordinary held items open the linked station even when they are
+    // supplied by a mod. The schedule, wrench and map have their own routes.
+    if name_at(context.world, context.position).is_some() {
         return crate::door_control::open_station(context).unwrap_or(BlockUseResult::Fail);
     }
     BlockUseResult::Pass
