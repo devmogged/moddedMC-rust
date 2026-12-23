@@ -283,7 +283,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7 | `deposit_linked_carried_catalogue_bucket` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
@@ -4420,6 +4420,20 @@ and the loaded rail at or beneath it. If it has fewer than five fuel ticks,
 3,600 fuel ticks to the matching native cart with its push direction retained.
 The owner chooses the eligible stack and computes its exact NBT remainder.
 If the fuel or archive preimage doesn't match, neither is replaced.
+
+`Minecarts::on_cart_click` optionally routes an actual native cart click made
+with either of the owning module's staged tools. The callback borrows the
+player, cart and current world, plus the real hand slot. A handled gesture
+ends before the normal ride or container interaction. Archive-backed
+payments should compare the player's exact inventory stack rather than
+depending on the tool key alone.
+
+On that archive owner's ordinary world tick, `coupled_cart` reads the
+physical rail tangent, speed budget and current native furnace propulsion.
+`move_coupled_cart` applies a finite small correction through the native
+cart move and collision path. It does not teleport, load chunks, or publish
+an entity. The owner computes its linked-cart constraint and persists the
+relationship separately from transient motion.
 
 The optional portable suffix binds an owner's Wrench and carried-item planner to
 its existing cargo archive. The Host checks the actual wielded tool, selected

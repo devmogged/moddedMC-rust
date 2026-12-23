@@ -68,6 +68,7 @@ mod brass_tunnel;
 mod cart_assembler_mounted;
 mod cart_assembler_movement;
 mod cart_assembler_rail;
+mod cart_couplings;
 mod chain_drive;
 mod chassis;
 mod chute;
@@ -771,6 +772,7 @@ impl Mod for Create {
                 },
             )?;
         cart_assembler_mounted::portable::register(registry)?;
+        cart_couplings::register(registry)?;
         ITEMS
             .get()
             .ok_or(RegistrationError::InvalidDefinition)?
@@ -2601,6 +2603,7 @@ impl Level for WorldLevel<'_> {
 
 fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     let Some(states) = states() else { return };
+    cart_couplings::tick(world);
     extendo_grip::tick(world);
     linked_controller::editor::tick(world);
     toolbox::tick(world);

@@ -12,6 +12,47 @@ const CART_CARGO_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mount
 
 const PORTABLE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, place_portable);
 const FURNACE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, refill_furnace);
+const CART_CLICK_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, move_coupled_cart);
+
+/// A real player clicked a native cart with one of the owner's tools.
+pub struct CartClick<'a> {
+    pub world: World<'a>,
+    pub player: crate::entities::Entity<'a>,
+    pub cart: crate::entities::Entity<'a>,
+    pub item: &'a str,
+    pub slot: u32,
+    pub creative: bool,
+}
+
+pub type CartClickHandler = fn(CartClick<'_>) -> bool;
+static CART_CLICK: OnceLock<CartClickHandler> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_click(raw: *const abi::NativeCartClick) -> bool {
+    crate::guard("native cart click", false, || {
+        // SAFETY: the Host lends the synchronous click descriptor and its handles.
+        let Some(raw) = (unsafe { raw.as_ref() }) else {
+            return false;
+        };
+        let (Some(world), Some(player), Some(cart), Some(handler)) = (
+            World::borrowed(raw.world),
+            crate::entities::Entity::borrowed(raw.player),
+            crate::entities::Entity::borrowed(raw.cart),
+            CART_CLICK.get(),
+        ) else {
+            return false;
+        };
+        // SAFETY: the native registered item ID is borrowed for this callback.
+        let item = unsafe { raw.item.str() };
+        handler(CartClick {
+            world,
+            player,
+            cart,
+            item,
+            slot: raw.slot,
+            creative: raw.creative,
+        })
+    })
+}
 
 /// The argument has no raw player/world/entity handle. The archive owner describes its
 /// released cargo only; the host handles the real interaction and physical item.
@@ -109,6 +150,82 @@ pub fn require() -> Result<Minecarts, InterfaceUnavailable> {
 }
 
 impl Minecarts {
+    /// Whether this host routes genuine native cart clicks to registered held tools.
+    pub fn supports_cart_clicks(self) -> bool {
+        self.0.upto(CART_CLICK_OFFSET).is_some()
+    }
+
+    /// Call after registering this module's cart cargo owner and both tool items.
+    pub fn on_cart_click(
+        self,
+        registry: &mut Registry<'_>,
+        item: &str,
+        wrench: &str,
+        archive: crate::saved_data::Key,
+        handler: CartClickHandler,
+    ) -> Result<(), RegistrationError> {
+        let api = self
+            .0
+            .upto(CART_CLICK_OFFSET)
+            .ok_or(RegistrationError::InvalidDefinition)?;
+        CART_CLICK
+            .set(handler)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the full suffix, registration handle and item keys are live here.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).on_cart_click).read())(
+                registry.reg,
+                item.into(),
+                wrench.into(),
+                archive.0,
+                dispatch_click,
+            )
+        })
+    }
+
+    /// Inspect a real linked carrier on this archive owner's world tick.
+    pub fn coupled_cart(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        archive: crate::saved_data::Key,
+    ) -> Option<abi::NativeCoupledCart> {
+        let api = self.0.upto(CART_CLICK_OFFSET)?;
+        let mut state = abi::NativeCoupledCart::default();
+        // SAFETY: all handles and the writable result remain live for this checked suffix.
+        unsafe {
+            ((&raw const (*api).coupled_cart).read())(
+                world.raw(),
+                cart.raw(),
+                archive.0,
+                &mut state,
+            )
+        }
+        .then_some(state)
+    }
+
+    /// Apply a bounded physical correction, not a teleport, on the owner's world tick.
+    pub fn move_coupled_cart(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        archive: crate::saved_data::Key,
+        delta: [f64; 3],
+    ) -> bool {
+        let Some(api) = self.0.upto(CART_CLICK_OFFSET) else {
+            return false;
+        };
+        // SAFETY: the complete suffix is checked and both borrowed handles stay live.
+        unsafe {
+            ((&raw const (*api).move_coupled_cart).read())(
+                world.raw(),
+                cart.raw(),
+                archive.0,
+                abi::Vec3(delta),
+            )
+        }
+    }
+
     /// Chest and Furnace Minecarts can carry mounted cargo on this host.
     pub fn supports_furnace_cargo(self) -> bool {
         self.0.upto(FURNACE_OFFSET).is_some()

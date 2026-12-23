@@ -96,19 +96,19 @@ fn passages(world: World<'_>) -> Pending {
     notices
 }
 
-mod cart_uuid {
+pub(super) mod cart_uuid {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     use super::CartId;
 
-    pub(super) fn serialize<S: Serializer>(
+    pub(crate) fn serialize<S: Serializer>(
         uuid: &CartId,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         crate::advancements::encode_owner(*uuid).serialize(serializer)
     }
 
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<CartId, D::Error> {
         let words = fastnbt::IntArray::deserialize(deserializer)?;
