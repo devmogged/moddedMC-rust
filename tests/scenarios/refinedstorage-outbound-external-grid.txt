@@ -50,6 +50,28 @@ cmd execute in minecraft:the_nether run setblock 1026 100 1027 sophisticatedstor
 cmd execute in minecraft:the_nether run data merge block 1026 100 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{FarRegistered:4587}}}]}
 cmd setblock 1026 100 1027 sophisticatedstorage:barrel[facing=north]
 cmd data merge block 1026 100 1027 {Items:[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{FarDecoy:4587}}}]}
+# A second paid Receiver exposes the same Lapis Barrel through a lower-priority
+# connector. It must not create a second logical copy of the physical stock.
+cmd setblock 1025 100 1024 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1022 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1025 100 1023 refinedstorage:external_storage[facing=east]
+cmd execute in minecraft:the_nether run data merge block 1025 100 1023 {refinedstorage_external:{priority:10,allow:1b,fuzzy:1b,insert:1b,extract:1b,signal:0b,filters:[{id:"minecraft:lapis_lazuli",count:1}]}}
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1020.5 0 22
+await Teleported tester
+wait 0.65
+cmd item replace entity tester hotbar.7 with refinedstorage:network_card
+bot hotbar 7
+bot use 1025 100 1022 north
+await 8 Network Card bound to 1025, 100, 1022
+cmd execute in minecraft:overworld run tp tester 1025.5 100 1022.5 0 22
+await Teleported tester
+wait 0.65
+bot use 1025 100 1024 north
+await 8 Network Card installed
+await-cmd 8 ^Test passed$ && execute if data block 1025 100 1024 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}]
+cmd tp tester 1023.5 100 1026.5 -90 25
+await Teleported tester
+wait 0.65
 bot hotbar 8
 bot use 1025 100 1026 west
 bot expect inventory-within 8 slot 0 minecraft:lapis_lazuli 3
@@ -65,10 +87,16 @@ await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecr
 bot inventory-click 0 shift-left
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{id:"minecraft:lapis_lazuli",count:3,components:{"minecraft:custom_data":{FarNative:4587}}}] in minecraft:the_nether unless data block 1026 100 1023 Items[{id:"minecraft:lapis_lazuli"}]
 bot inventory-click 82 shift-left
+await 8 \[bot\] chat: Deposited 3 items \(0 voided\)
+await-cmd 8 following block data: 6$ && execute in minecraft:the_nether run data get block 1026 100 1027 Items[{Slot:7b}].count
 bot inventory-click 81 shift-left
+await 8 \[bot\] chat: Deposited 3 items \(0 voided\)
+await-cmd 8 following block data: 3$ && execute in minecraft:the_nether run data get block 1026 100 1023 Items[{Slot:0b}].count
 await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:oak_log"}] unless data entity tester Inventory[{id:"minecraft:lapis_lazuli"}] if data block 1026 100 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:9}] in minecraft:the_nether if data block 1026 100 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6}] if data block 1026 100 1023 Items[{id:"minecraft:lapis_lazuli",count:3}]
 cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+await-cmd 8 ^Test passed$ && execute in minecraft:the_nether if block 1026 100 1025 minecraft:air
 bot inventory-click 1 shift-left
+wait 0.35
 await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:oak_log"}] in minecraft:the_nether if data block 1026 100 1027 Items[{Slot:7b,id:"minecraft:oak_log",count:6}]
 bot inventory-close
 cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable

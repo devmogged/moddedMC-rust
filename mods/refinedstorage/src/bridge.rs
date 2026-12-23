@@ -35,7 +35,7 @@ static SITES: LazyLock<Mutex<ObservedDimensions>> = LazyLock::new(|| Mutex::new(
 
 /// An index into dimensions actually observed by the host, never a name
 /// supplied by a stack. Entries stay stable while wireless menus are live.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WorldKey(usize);
 
 impl WorldKey {
@@ -655,6 +655,15 @@ fn outbound_stock(
             return None;
         }
     }
+    // Two isolated Receivers can face the same physical inventory. Its stock
+    // appears only once, through the highest-priority live External Storage.
+    stock
+        .external
+        .sort_by_key(|target| std::cmp::Reverse(target.policy.priority));
+    let mut seen = HashSet::new();
+    stock
+        .external
+        .retain(|target| seen.insert((target.link.world, target.endpoint.pos)));
     Some(stock)
 }
 
