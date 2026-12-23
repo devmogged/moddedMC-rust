@@ -14,6 +14,8 @@ expect RECEIVER_DRAWER_LOADED$
 cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
 cmd fill 1024 150 1024 1032 154 1032 minecraft:air
 cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+# Clear the physical north approach into the Drawer room, including head height.
+cmd execute in minecraft:the_nether run fill 1025 150 1024 1028 153 1025 minecraft:air
 cmd setblock 1026 150 1026 storagenetwork:inventory
 cmd setblock 1026 150 1027 storagenetwork:master
 cmd execute in minecraft:the_nether run setblock 1025 150 1027 storagenetwork:drawer[facing=north]
