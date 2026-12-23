@@ -1,0 +1,103 @@
+# Disabled native alias refunds three marked inputs; an enabled packed Chest pays a cold Shulker.
+seed 62505
+area -6 145 -6 10 159 7
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/sophisticated-core-recipe-conditions/chest-conversions.toml sophisticatedcore-local.toml
+start
+cmd difficulty peaceful
+cmd fill -5 148 -5 9 148 6 minecraft:smooth_stone
+cmd fill -5 149 -5 9 155 6 minecraft:air
+cmd setblock 0 149 0 minecraft:crafting_table
+cmd setblock 4 149 0 sophisticatedstorage:netherite_chest[facing=north]
+cmd data merge block 4 149 0 {CustomName:"Travel reserve",Items:[{Slot:17b,id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{PortableRecipe:21}}}]}
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:shulker_shell[minecraft:custom_data={PortableRecipe:11}]
+cmd item replace entity TestClient hotbar.1 with sophisticatedstorage:diamond_chest[minecraft:custom_name="Keep my chest",minecraft:custom_data={PortableRecipe:12}]
+cmd item replace entity TestClient hotbar.2 with minecraft:shulker_shell[minecraft:custom_data={PortableRecipe:13}]
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.02]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 8 slot_click {"slot":37,"button":0}
+client-step 8 slot_click {"slot":1,"button":0}
+client-step 8 slot_click {"slot":38,"button":0}
+client-step 8 slot_click {"slot":4,"button":0}
+client-step 8 slot_click {"slot":39,"button":0}
+client-step 8 slot_click {"slot":7,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:shulker_shell"}
+client assert_result {"pointer":"/slots/7/item","equals":"minecraft:shulker_shell"}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+tick 16
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedstorage:diamond_chest",count:1,components:{"minecraft:custom_data":{PortableRecipe:12}}}] if data entity TestClient Inventory[{id:"minecraft:shulker_shell",count:1,components:{"minecraft:custom_data":{PortableRecipe:11}}}] if data entity TestClient Inventory[{id:"minecraft:shulker_shell",count:1,components:{"minecraft:custom_data":{PortableRecipe:13}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:diamond_shulker_box"}]
+expect ^Test passed$
+
+cmd item replace entity TestClient hotbar.3 with sophisticatedstorage:packing_tape
+cmd item replace entity TestClient hotbar.4 with minecraft:netherite_axe
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client look_at {"pos":[4.5,149.45,0.05]}
+client hotbar_select {"slot":3}
+client-step 16 use {"ticks":1}
+cmd execute if data block 4 149 0 {packed:1b} if data entity TestClient Inventory[{Slot:3b,components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client hotbar_select {"slot":4}
+client-step 78 attack {"ticks":65}
+cmd execute if block 4 149 0 minecraft:air unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+expect ^Test passed$
+tick 30
+cmd tp TestClient @e[type=minecraft:item,x=4.5,y=149,z=0.5,distance=..2,limit=1,nbt={Item:{id:"sophisticatedstorage:netherite_chest"}}]
+tick 20
+cmd execute if data entity TestClient Inventory[{Slot:5b,id:"sophisticatedstorage:netherite_chest",components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:17b,id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{PortableRecipe:21}}}]}}}}]
+expect ^Test passed$
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.02]}
+client-step 16 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 8 slot_click {"slot":37,"button":0}
+client-step 8 slot_click {"slot":1,"button":0}
+client-step 8 slot_click {"slot":42,"button":0}
+client-step 8 slot_click {"slot":4,"button":0}
+client-step 8 slot_click {"slot":39,"button":0}
+client-step 8 slot_click {"slot":7,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 8 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedstorage:netherite_shulker_box",count:1,components:{"minecraft:custom_data":{"pumpkin:portable_block_entity":{Items:[{Slot:17b,id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{PortableRecipe:21}}}]}}}}] unless data entity TestClient Inventory[{id:"sophisticatedstorage:netherite_chest"}] unless data entity TestClient Inventory[{id:"minecraft:shulker_shell"}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client camera {"pos":[4.5,149,-2.5],"yaw":0,"pitch":24}
+client hotbar_select {"slot":8}
+client look_at {"pos":[4.5,148.99,0.5]}
+client-step 20 use {"ticks":1}
+cmd execute if block 4 149 0 sophisticatedstorage:netherite_shulker_box unless data entity TestClient Inventory[{id:"sophisticatedstorage:netherite_shulker_box"}] unless data block 4 149 0 packed
+expect ^Test passed$
+client hotbar_select {"slot":7}
+client look_at {"pos":[4.5,149.55,0.04]}
+client-step 18 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:emerald"}
+client assert_result {"pointer":"/slots/17/count","equals":8}
+client-step 14 slot_click {"slot":17,"button":0,"mode":"quick_move"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:8,components:{"minecraft:custom_data":{PortableRecipe:21}}}] unless data block 4 149 0 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald"}}]
+expect ^Test passed$
+cmd clear TestClient minecraft:emerald 0
+expect ^Found 8 matching item
+client assert_no_render_errors
+client disconnect
+stop

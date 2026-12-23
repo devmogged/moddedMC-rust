@@ -40,6 +40,36 @@ const PORTABLE_PAYLOAD: &str = "pumpkin:portable_block_entity";
 const CARRIER: &str = "minecraft:paper";
 pub(crate) const PACKED_MODEL: &str = "sophisticatedstorage:packed_storage";
 
+// The .2257 ShulkerBoxFromChestRecipe assets use shulker_from_chest and
+// <tier>_shulker_from_<tier>_chest. Retain the packed recipe book's older IDs
+// but attach each original destination condition to its actual resource.
+pub(crate) const CHEST_CONVERSIONS: &[(&str, &[&str])] = &[
+    (
+        "sophisticatedstorage:shulker_box",
+        &["shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:copper_shulker_box",
+        &["copper_shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:iron_shulker_box",
+        &["iron_shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:gold_shulker_box",
+        &["gold_shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:diamond_shulker_box",
+        &["diamond_shulker_box_from_chest"],
+    ),
+    (
+        "sophisticatedstorage:netherite_shulker_box",
+        &["netherite_shulker_box_from_chest"],
+    ),
+];
+
 pub(crate) fn require(interaction: Interaction) -> Result<(), InterfaceUnavailable> {
     interaction.require_extension(InteractionExtension::HandBlockTransaction)?;
     interaction.require_extension(InteractionExtension::PlayerBlockPermission)?;
@@ -80,10 +110,10 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             &defaults_nbt,
         )?;
     }
-    let chest_conversions = STORAGE
+    let chest_conversions = CHEST_CONVERSIONS
         .iter()
-        .filter(|storage| storage.family == Family::Shulker)
-        .map(|storage| format!("{}_from_chest", storage.id))
+        .flat_map(|(_, recipes)| *recipes)
+        .map(|name| format!("sophisticatedstorage:{name}"))
         .collect::<Vec<_>>();
     let vanilla_conversions = crate::shulkers::COLORS
         .iter()
