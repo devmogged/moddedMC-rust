@@ -168,7 +168,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell`, `entity_ticking`, `state_light_emission`, `bottle_full_beehive` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1, v2 | `vanilla_result` |
-| `moddedmc:campfire_inputs` | v1 | `matches`, `accepts`, `insert` |
+| [moddedmc:campfire_inputs](#native-campfire-cooking-input-moddedmccampfire_inputs-v1) | v1 | `matches`, `accepts`, `insert` |
 | [moddedmc:carried_item_ticks](#carried-item-ticks-moddedmccarried_item_ticks-v1) | v1 | `register` |
 | [moddedmc:catalogue_panel](#searchable-catalogue-panels-moddedmccatalogue_panel-v1) | v1 | `available`, `show` |
 | [moddedmc:checked_saved_data](#checked-saved-data-moddedmcchecked_saved_data-v1) | v1 | `write`, `commit_menu` |
@@ -3755,6 +3755,18 @@ exact one-item stack fits a destination slot. A dropper exposes only the slot
 selected by the redstone pulse, and an inventory that rejects the item keeps
 it in the dropper. The hopper minecart uses the journaled root entity record.
 Block hoppers retain their native cooldown and the same transfer behavior.
+
+## Native Campfire cooking input (`moddedmc:campfire_inputs` v1)
+
+Use `containers::require_campfire_inputs()` for deposit-only machinery. `matches` recognizes
+the native normal and Soul Campfire states. `accepts` is a read-only quote for one exact
+native stack against the currently loaded block and active cooking recipe; it never
+claims a slot or starts a timer.
+
+`insert` settles the first available native slot, its real recipe duration, and the
+caller's exact owned paying content cell together. A changed state, full or incompatible
+Campfire, or stale paying cell refuses without spending the stack. This exposes no
+generic native Campfire inventory write or extraction.
 
 ## Native Jukebox record exchange (`moddedmc:jukebox_records` v1)
 
