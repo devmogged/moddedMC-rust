@@ -4354,7 +4354,7 @@ fn stateless_fall_placement(
 
 fn stateless_fall_contact(
     world: &World,
-    flight: pumpkin_core::entity::falling::StatelessFlight<'_>,
+    flight: &pumpkin_core::entity::falling::StatelessFlight<'_>,
 ) -> bool {
     let Some(physics) = stateless_falling(flight.carried) else {
         return false;
@@ -9354,7 +9354,7 @@ fn install_runtime(runtime: Runtime) -> io::Result<()> {
         || !pumpkin_core::entity::falling::install_stateless_falling(
             pumpkin_core::entity::falling::StatelessFallingHooks {
                 placement: stateless_fall_placement,
-                contact: stateless_fall_contact,
+                contact: |world, flight| stateless_fall_contact(world, &flight),
             },
         )
         || (has_collision_callbacks
