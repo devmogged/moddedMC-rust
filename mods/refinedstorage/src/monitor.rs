@@ -8,9 +8,11 @@ use super::{
 use moddedmc_api::{
     Player, Pos,
     content::World,
-    inventory_menu::{Access, Action, Control},
+    inventory_menu::{Access, Action, Control, MenuKind},
     multi_entity_cas::Participant,
-    player_transactions::{BlockEntityEdit, SlotEdit},
+    player_transactions::{
+        BlockEntityEdit, LinkedManagedSlotEdit, SlotEdit, require_linked_managed_slot_edit,
+    },
 };
 use std::{
     collections::HashMap,
@@ -528,6 +530,47 @@ fn cancel_plan(
         changed.then_some(())
     })?;
     Some((before, after))
+}
+
+pub(super) fn receiver_cancel_supported() -> bool {
+    require_linked_managed_slot_edit().is_ok()
+}
+
+pub(super) fn allow_receiver_cancel(player: &Player<'_>, kind: MenuKind, inventory: u64) -> bool {
+    require_linked_managed_slot_edit().is_ok_and(|table| {
+        table.allow(
+            player,
+            kind,
+            inventory,
+            &[CANCEL_SLOT as u8, CANCEL_ALL_SLOT as u8],
+        )
+    })
+}
+
+pub(super) fn pay_receiver_cancel(api: Runtime, ctx: &Action<'_>, session: &Session) -> bool {
+    let Ok(table) = require_linked_managed_slot_edit() else {
+        return false;
+    };
+    let control = match ctx.tag {
+        CANCEL => CANCEL_SLOT as u8,
+        CANCEL_ALL => CANCEL_ALL_SLOT as u8,
+        _ => return false,
+    };
+    plan_receiver_cancel(api, ctx, session, |remote, local, far, device| {
+        table.compare(
+            &ctx.player,
+            ctx.world,
+            remote,
+            LinkedManagedSlotEdit {
+                kind: api.matrix_kind,
+                inventory: ctx.inventory,
+                control,
+                device,
+                local: &local,
+                remote: &far,
+            },
+        )
+    }) == Some(true)
 }
 
 /// Build the charged, unprotected Receiver decision. Neither the task nor
