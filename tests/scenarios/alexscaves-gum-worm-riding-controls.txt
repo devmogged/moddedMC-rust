@@ -33,6 +33,7 @@ await-cmd 15 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:ca
 wait 0.4
 cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~ ~ ~2.0 {NoAI:1b,Tags:["bite_target"]}
 bot action alexscaves:gum_worm_bite pressed
+await 8 \[bot\] sound: alexscaves:gum_worm_attack$
 await-cmd 10 paid-mounted-bite$ && execute if entity @e[tag=bite_target] unless entity @e[tag=bite_target,nbt={Health:20f}] if data entity rider {Health:20f} run say paid-mounted-bite
 bot input jump
 wait 0.5
