@@ -236,9 +236,7 @@ fn settle_furnace(
     let _mutation = actor.try_checkpoint_mutation()?;
     furnace_owned(raw, world, cart, archive.key)?;
     let debit = block_output::archive_edit(archive)?;
-    if debit.before.is_none() {
-        return None;
-    }
+    debit.before.as_ref()?;
     let (mut storage, record) = records::checkpoint_root(&server, world, &gate, actor)?;
     if record.get_short("Fuel") != Some(expected_fuel) {
         return None;
