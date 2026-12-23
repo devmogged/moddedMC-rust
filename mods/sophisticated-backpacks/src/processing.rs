@@ -164,6 +164,12 @@ pub(super) fn grid_stack(raw: &[u8]) -> bool {
     if id.starts_with("minecraft:") {
         return workstation_vanilla_stack(raw);
     }
+    if crate::release_crafting_materials::contains(id)
+        && simple_material_annotations(&fields)
+        && station_recipe_stack(raw)
+    {
+        return true;
+    }
     id.contains(':')
         && tier(id).is_none()
         && !id.ends_with("shulker_box")
@@ -188,6 +194,30 @@ pub(super) fn grid_stack(raw: &[u8]) -> bool {
         })
 }
 
+fn simple_material_annotations(fields: &HashMap<String, Value>) -> bool {
+    let Some(Value::Compound(components)) = fields.get("components") else {
+        return false;
+    };
+    let Some(Value::Compound(data)) = components.get("minecraft:custom_data") else {
+        return false;
+    };
+    // Only inert player labels on a released ordinary ingredient. Never
+    // accept portable contents or namespace-owned fields as paid stock.
+    data.iter().all(|(key, value)| {
+        !key.contains(':')
+            && matches!(
+                value,
+                Value::String(_)
+                    | Value::Byte(_)
+                    | Value::Short(_)
+                    | Value::Int(_)
+                    | Value::Long(_)
+                    | Value::Float(_)
+                    | Value::Double(_)
+            )
+    })
+}
+
 #[cfg(test)]
 mod crafting_component_tests {
     use super::*;
@@ -202,6 +232,40 @@ mod crafting_component_tests {
             ),
         ]))
         .unwrap()
+    }
+
+    #[test]
+    fn marked_crafting_materials_require_released_plain_items_and_inert_values() {
+        let labelled = |id, key: &str, value| {
+            input(
+                id,
+                "minecraft:custom_data",
+                Value::Compound(HashMap::from([(key.into(), value)])),
+            )
+        };
+        for id in [
+            "alexscaves:pewen_sap",
+            "create:andesite_alloy",
+            "farmersdelight:straw",
+        ] {
+            assert!(grid_stack(&labelled(id, "Sample", Value::Int(71))));
+            assert!(!grid_stack(&labelled(id, "moddedmc:data", Value::Int(71))));
+            assert!(!grid_stack(&labelled(
+                id,
+                "Nested",
+                Value::Compound(HashMap::new())
+            )));
+        }
+        assert!(!grid_stack(&labelled(
+            "storagenetwork:master",
+            "Sample",
+            Value::Int(71)
+        )));
+        assert!(!grid_stack(&labelled(
+            "alexscaves:scrap_metal",
+            "Sample",
+            Value::Int(71)
+        )));
     }
 
     #[test]

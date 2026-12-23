@@ -1,0 +1,198 @@
+# The paid Inception child crafts three actual released recipes without accepting private data.
+mods target/mods/sophisticated-backpacks.mmc target/mods/alexscaves.mmc target/mods/farmersdelight.mmc target/mods/create.mmc
+start
+expect sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+await-cmd 30 ^Test passed$ && execute if loaded 1024 101 1024
+cmd fill 1022 100 1022 1028 100 1029 minecraft:stone
+cmd fill 1022 101 1022 1028 105 1029 minecraft:air
+botstart tester
+await 30 \[bot\] joined as tester
+cmd tp tester 1024.5 101 1026.5 180 25
+await 20 \[bot\] teleported to .*1024\.5
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.1 with sophisticatedbackpacks:inception_upgrade
+cmd item replace entity tester hotbar.2 with sophisticatedbackpacks:iron_backpack
+cmd item replace entity tester hotbar.3 with minecraft:diamond[minecraft:custom_data={CampChild:704}] 3
+cmd item replace entity tester inventory.16 with sophisticatedbackpacks:crafting_upgrade[minecraft:custom_data={CampStation:705}]
+cmd item replace entity tester inventory.18 with alexscaves:pewen_sap[minecraft:custom_data={CampPart:705}] 10
+cmd item replace entity tester inventory.19 with farmersdelight:straw[minecraft:custom_data={CampPart:706}] 5
+cmd item replace entity tester inventory.20 with create:andesite_alloy[minecraft:custom_data={CampPart:707}] 3
+cmd item replace entity tester inventory.21 with create:andesite_alloy[minecraft:custom_data={"moddedmc:data":{OpaqueMaterial:708}}]
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 10 menu 90
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 15 expect inventory ok slot 49 smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 15 expect inventory ok slot 45 arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 15 expect inventory ok slot 0 paper 1
+bot expect inventory-within 10 slot 82 minecraft:air 0
+await 15 expect inventory ok slot 82 air 0
+bot inventory-click 45 left
+bot expect inventory-within 12 slot 47 minecraft:bundle 1
+await 18 expect inventory ok slot 47 bundle 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 12 slot 0 minecraft:paper 1
+await 18 expect inventory ok slot 0 paper 1
+bot inventory-click 47 left
+bot expect inventory-within 12 slot 45 minecraft:arrow 1
+await 18 expect inventory ok slot 45 arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 12 slot 0 minecraft:air 0
+await 18 expect inventory ok slot 0 air 0
+bot inventory-click 84 shift-left
+bot expect inventory-within 12 slot 0 minecraft:diamond 3
+await 18 expect inventory ok slot 0 diamond 3
+bot inventory-close
+await 15 did: inventory-close
+bot input sneak
+await 10 did: input sneak
+bot place 1024 100 1024 up
+await 10 did: place 1024 100 1024 up
+bot input none
+await-cmd 15 ^Test passed$ && execute if block 1024 101 1024 sophisticatedbackpacks:iron_backpack_block unless data entity tester Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
+bot use 1024 101 1024 south
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 70 shift-left
+bot expect inventory-within 10 slot 10 minecraft:crafting_table 1
+await 10 expect inventory ok slot 10 crafting_table 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 14 minecraft:gray_dye 1
+await 10 expect inventory ok slot 14 gray_dye 1
+# A private source bearing the same ordinary ID is not an ingredient.
+bot inventory-click 75 left
+bot expect inventory-within 10 cursor create:andesite_alloy 1
+await 10 expect inventory ok cursor create:andesite_alloy 1
+bot inventory-click 0 right
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot expect inventory-within 10 cursor create:andesite_alloy 1
+await-all 10 expect inventory ok slot 0 air 0 && expect inventory ok cursor create:andesite_alloy 1
+bot inventory-click 75 left
+# Actual alexscaves:pewen_sap pays only its released matrix.
+bot inventory-click 72 left
+bot expect inventory-within 10 cursor alexscaves:pewen_sap 10
+await 10 expect inventory ok cursor alexscaves:pewen_sap 10
+bot inventory-click 0 right
+bot expect inventory-within 10 slot 0 alexscaves:pewen_sap 1
+await 10 expect inventory ok slot 0 alexscaves:pewen_sap 1
+bot inventory-click 1 right
+bot expect inventory-within 10 slot 1 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 1 alexscaves:pewen_sap 1
+bot inventory-click 2 right
+bot expect inventory-within 10 slot 2 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 2 alexscaves:pewen_sap 1
+bot inventory-click 9 right
+bot expect inventory-within 10 slot 9 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 9 alexscaves:pewen_sap 1
+bot inventory-click 10 right
+bot expect inventory-within 10 slot 10 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 10 alexscaves:pewen_sap 1
+bot inventory-click 11 right
+bot expect inventory-within 10 slot 11 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 11 alexscaves:pewen_sap 1
+bot inventory-click 18 right
+bot expect inventory-within 10 slot 18 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 18 alexscaves:pewen_sap 1
+bot inventory-click 19 right
+bot expect inventory-within 10 slot 19 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 19 alexscaves:pewen_sap 1
+bot inventory-click 20 right
+bot expect inventory-within 10 slot 20 alexscaves:pewen_sap 1
+await 15 expect inventory ok slot 20 alexscaves:pewen_sap 1
+bot expect inventory-within 10 cursor alexscaves:pewen_sap 1
+await 15 expect inventory ok cursor alexscaves:pewen_sap 1
+bot inventory-click 72 left
+bot expect inventory-within 10 slot 72 alexscaves:pewen_sap 1
+bot expect inventory-within 10 slot 13 alexscaves:amber 1
+await-all 10 expect inventory ok slot 72 alexscaves:pewen_sap 1 && expect inventory ok slot 13 alexscaves:amber 1
+bot inventory-click 13 left
+bot expect inventory-within 10 cursor alexscaves:amber 1
+await 10 expect inventory ok cursor alexscaves:amber 1
+bot inventory-click 85 left
+bot expect inventory-within 10 slot 85 alexscaves:amber 1
+await 10 expect inventory ok slot 85 alexscaves:amber 1
+# Actual farmersdelight:straw pays only its released matrix.
+bot inventory-click 73 left
+bot expect inventory-within 10 cursor farmersdelight:straw 5
+await 10 expect inventory ok cursor farmersdelight:straw 5
+bot inventory-click 0 right
+bot expect inventory-within 10 slot 0 farmersdelight:straw 1
+await 10 expect inventory ok slot 0 farmersdelight:straw 1
+bot inventory-click 1 right
+bot expect inventory-within 10 slot 1 farmersdelight:straw 1
+await 15 expect inventory ok slot 1 farmersdelight:straw 1
+bot inventory-click 9 right
+bot expect inventory-within 10 slot 9 farmersdelight:straw 1
+await 15 expect inventory ok slot 9 farmersdelight:straw 1
+bot inventory-click 10 right
+bot expect inventory-within 10 slot 10 farmersdelight:straw 1
+await 15 expect inventory ok slot 10 farmersdelight:straw 1
+bot expect inventory-within 10 cursor farmersdelight:straw 1
+await 15 expect inventory ok cursor farmersdelight:straw 1
+bot inventory-click 73 left
+bot expect inventory-within 10 slot 73 farmersdelight:straw 1
+bot expect inventory-within 10 slot 13 farmersdelight:canvas 1
+await-all 10 expect inventory ok slot 73 farmersdelight:straw 1 && expect inventory ok slot 13 farmersdelight:canvas 1
+bot inventory-click 13 left
+bot expect inventory-within 10 cursor farmersdelight:canvas 1
+await 10 expect inventory ok cursor farmersdelight:canvas 1
+bot inventory-click 86 left
+bot expect inventory-within 10 slot 86 farmersdelight:canvas 1
+await 10 expect inventory ok slot 86 farmersdelight:canvas 1
+# Actual create:andesite_alloy pays only its released matrix.
+bot inventory-click 74 left
+bot expect inventory-within 10 cursor create:andesite_alloy 3
+await 10 expect inventory ok cursor create:andesite_alloy 3
+bot inventory-click 0 right
+bot expect inventory-within 10 slot 0 create:andesite_alloy 1
+await 10 expect inventory ok slot 0 create:andesite_alloy 1
+bot inventory-click 9 right
+bot expect inventory-within 10 slot 9 create:andesite_alloy 1
+await 15 expect inventory ok slot 9 create:andesite_alloy 1
+bot expect inventory-within 10 cursor create:andesite_alloy 1
+await 15 expect inventory ok cursor create:andesite_alloy 1
+bot inventory-click 74 left
+bot expect inventory-within 10 slot 74 create:andesite_alloy 1
+bot expect inventory-within 10 slot 13 create:shaft 8
+await-all 10 expect inventory ok slot 74 create:andesite_alloy 1 && expect inventory ok slot 13 create:shaft 8
+bot inventory-click 13 left
+bot expect inventory-within 10 cursor create:shaft 8
+await 10 expect inventory ok cursor create:shaft 8
+bot inventory-click 87 left
+bot expect inventory-within 10 slot 87 create:shaft 8
+await 10 expect inventory ok slot 87 create:shaft 8
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"alexscaves:amber",count:1}] if data entity tester Inventory[{Slot:5b,id:"farmersdelight:canvas",count:1}] if data entity tester Inventory[{Slot:6b,id:"create:shaft",count:8}] if data entity tester Inventory[{id:"alexscaves:pewen_sap",count:1,components:{"minecraft:custom_data":{CampPart:705}}}] if data entity tester Inventory[{id:"farmersdelight:straw",count:1,components:{"minecraft:custom_data":{CampPart:706}}}] if data entity tester Inventory[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{CampPart:707}}}] if data entity tester Inventory[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{"moddedmc:data":{OpaqueMaterial:708}}}}]
+bot inventory-close
+bot quit
+stop
+start
+expect sophisticated_backpacks ready
+botstart tester
+await 30 \[bot\] joined as tester
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"alexscaves:amber",count:1}] if data entity tester Inventory[{Slot:5b,id:"farmersdelight:canvas",count:1}] if data entity tester Inventory[{Slot:6b,id:"create:shaft",count:8}] if data entity tester Inventory[{id:"alexscaves:pewen_sap",count:1,components:{"minecraft:custom_data":{CampPart:705}}}] if data entity tester Inventory[{id:"farmersdelight:straw",count:1,components:{"minecraft:custom_data":{CampPart:706}}}] if data entity tester Inventory[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{CampPart:707}}}] if data entity tester Inventory[{id:"create:andesite_alloy",count:1,components:{"minecraft:custom_data":{"moddedmc:data":{OpaqueMaterial:708}}}}]
+bot use 1024 101 1024 south
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 10 slot 0 minecraft:diamond 3
+await 10 expect inventory ok slot 0 diamond 3
+bot inventory-click 0 left
+bot expect inventory-within 10 cursor minecraft:diamond 3
+bot inventory-click 88 left
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:7b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{CampChild:704}}}]
+reject-log (?i)panicked|failed to commit|\[bot\] error
+bot quit
+stop

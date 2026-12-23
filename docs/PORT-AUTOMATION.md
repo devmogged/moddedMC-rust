@@ -35,6 +35,16 @@ A checked-in rule chooses what the generator owns. Generated modules are replace
 
 The existing `--modules` lock can own a generated `src/release_item_catalog.rs`. Its ordered `catalog-rules.json` keeps reviewed native IDs, compatible vanilla carriers, typed components and module gates. The pinned release supplies labels and models. Quark, Alex's Caves and Create Crafts & Additions use this path for existing registrations; a label or model does not admit a new item. Named dynamic profiles still belong to the native consumer.
 
+For an ordinary recipe consumer that needs to admit annotated materials, use
+`port_native.py <release-jar-directory> --crafting-materials <policy> --port <crate> --check`
+(or `--write` to regenerate). The policy pins each release and selects actual
+shaped or shapeless recipes. The emitted Rust lists their direct ingredients
+only when the original factory proves a base `Item` with default properties;
+it does not infer purity from a resource name, model or recipe output. The
+consumer still checks its own stack admission. The Backpack grid uses it for
+Caves Pewen Sap, Farmer's Delight Straw and Create Andesite Alloy without
+making containers, private annotations or other unsupported components eligible.
+
 For Create processing, Crafts & Additions charging, and New Age energising, `machine-rules.json` binds an existing recipe family to its native book. The emitted loader shares stable datapack-generation checks and, for the item machines, memoized tag resolution and native stack validation. It never publishes a book read across a reload. Recipes remain live datapack inputs: the native parser, input selection, energy debit and output settlement keep their own rules.
 
 The reviewed loader policy may also generate item ingredient dispatch. Charging and energising
