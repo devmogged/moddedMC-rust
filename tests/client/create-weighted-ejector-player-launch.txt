@@ -20,7 +20,10 @@ cmd data get block 0 101 0 WeightedEjector.State
 expect block data: "CHARGED"$
 cmd data get block 0 101 10 WeightedEjector.State
 expect block data: "CHARGED"$
-client join
+cmd setworldspawn 2 101 2
+live 120000
+client join {"timeout_ms":120000}
+freeze
 client wait_resource_pack
 client wait_chunks
 cmd item replace entity TestClient hotbar.4 with create:andesite_alloy
@@ -37,7 +40,9 @@ cmd execute if entity @a[name=TestClient,x=7,y=100,z=9,dx=27,dy=12,dz=2,advancem
 expect \brange_25_launched_and_awarded$
 client disconnect
 restart
-client reconnect
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
 client wait_resource_pack
 client wait_chunks
 tick 12

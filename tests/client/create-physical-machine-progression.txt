@@ -17,7 +17,10 @@ cmd fill 21 244 -9 23 244 -7 minecraft:stone
 cmd setblock 19 245 -10 create:creative_motor[facing=east]
 cmd kinetics 19 245 -10 0
 tick 10
-client join
+cmd setworldspawn 2 100 2
+live 120000
+client join {"timeout_ms":120000}
+freeze
 client wait_resource_pack
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with create:windmill_bearing 2
@@ -90,7 +93,9 @@ expect ^Test passed\. Count: 1$
 
 client disconnect
 restart
-client reconnect
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
 client wait_resource_pack
 client wait_chunks
 tick 12
