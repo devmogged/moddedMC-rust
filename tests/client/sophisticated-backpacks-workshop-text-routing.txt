@@ -7,6 +7,7 @@ start
 cmd difficulty peaceful
 cmd fill -6 149 -6 6 149 6 minecraft:smooth_stone
 cmd fill -6 150 -6 6 156 6 minecraft:air
+cmd setworldspawn 0 150 0
 client join
 client wait_resource_pack
 cmd gamemode survival TestClient
@@ -29,7 +30,10 @@ client-step 10 screen_click {"dx":58,"dy":-90}
 tick 5
 client-step 10 slot_click {"slot":8,"button":0}
 tick 5
-client-step 10 slot_click {"slot":2,"button":0,"mode":"quick_move"}
+client-step 10 slot_click {"slot":2,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stick"}
+client-step 10 slot_click {"slot":86,"button":0}
 tick 10
 client-step 5 close_screen
 cmd execute if data entity TestClient Inventory[{id:"minecraft:stick",count:1,components:{"minecraft:custom_name":"Trail Marker","minecraft:custom_data":{CampToken:7,notes:{trail:"west"}}}}]
