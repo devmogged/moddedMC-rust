@@ -71,6 +71,14 @@ client screenshot {"name":"native-map-station-marker"}
 client hotbar_select {"slot":1}
 client-step 30 wait_ticks {"ticks":24}
 client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5,"present":false}
+# A new connection needs those same pixels even when the server has already sent this map.
+client disconnect
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client hotbar_select {"slot":0}
+client-step 35 wait_ticks {"ticks":30}
+client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
 client disconnect
 restart
 client reconnect
