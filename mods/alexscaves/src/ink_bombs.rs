@@ -21,7 +21,7 @@ pub(crate) struct InkPayload {
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     projectile_world::require_journaled_vanilla_launch()?;
-    effects::require()?.require_registered_cloud()
+    effects::require()?.require_registered_cloud_group()
 }
 
 pub(crate) fn payload(projectile: Entity<'_>) -> Option<InkPayload> {

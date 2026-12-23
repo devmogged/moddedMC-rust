@@ -3,7 +3,7 @@
 use moddedmc_api::{
     InterfaceUnavailable,
     content::World,
-    effects::{self, RegisteredCloudSpec, SOUND_HOSTILE},
+    effects::{self, CloudParticle, CloudTimedEffect, RegisteredCloudGroup, SOUND_HOSTILE},
     entities::{self, EntitiesExtension, Entity},
     mob_ai::MobAi,
     mobs::{self, ProjectileImpact},
@@ -14,22 +14,24 @@ use crate::{abyssal_water_bolt, deep_one_mage, deep_one_reputation, mob_catalog}
 const INK: &str = "alexscaves:deep_one_ink";
 const BLINDNESS: &str = "minecraft:blindness";
 const VANILLA_THROW: &str = "minecraft:entity.witch.throw";
-const INK_CLOUD: RegisteredCloudSpec = RegisteredCloudSpec {
-    color: 0,
-    effect_ticks: 100,
-    lifetime: 60,
-    radius: 2.,
-    wait: 0,
-    reapply: 20,
-    amplifier: 0,
-};
+const INK_EFFECTS: [CloudTimedEffect<'_>; 2] = [
+    CloudTimedEffect {
+        id: BLINDNESS,
+        ticks: 100,
+        amplifier: 0,
+    },
+    CloudTimedEffect {
+        id: "minecraft:glowing",
+        ticks: 300,
+        amplifier: 0,
+    },
+];
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Projectiles)?;
     entities.require_opaque_data()?;
-    crate::ink_bombs::require()?;
-    effects::require()?.require_registered_cloud()
+    crate::ink_bombs::require()
 }
 
 pub(super) struct Cornered {
@@ -190,11 +192,23 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
             );
         }
         let [x, y, z] = event.position;
-        fx.spawn_registered_cloud(
+        let (particle, len) = if glowing {
+            (CloudParticle::GlowSquidInk, 2)
+        } else {
+            (CloudParticle::SquidInk, 1)
+        };
+        fx.spawn_registered_cloud_group(
             event.world,
             [x, y + f64::from(0.2_f32), z],
-            BLINDNESS,
-            &INK_CLOUD,
+            &RegisteredCloudGroup {
+                effects: &INK_EFFECTS[..len],
+                particle,
+                color: 0,
+                lifetime: 60,
+                radius: 2.,
+                wait: 0,
+                reapply: 20,
+            },
         );
     }
     true
