@@ -2176,6 +2176,7 @@ pub struct Registration {
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_snapshot_view: Option<abi::ContainerSnapshotViewFn>,
+    item_snapshot_capacity: Option<abi::ContainerSnapshotCapacityFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
@@ -2382,6 +2383,7 @@ struct RuntimeBlockCallbacks {
     item_insert_plan: Option<abi::ContainerInsertPlanFn>,
     item_extract_plan: Option<abi::ContainerExtractPlanFn>,
     item_snapshot_view: Option<abi::ContainerSnapshotViewFn>,
+    item_snapshot_capacity: Option<abi::ContainerSnapshotCapacityFn>,
     item_output: Option<(u32, abi::ItemOutputFn)>,
     item_output_candidates: Option<abi::ItemOutputCandidatesFn>,
     item_output_view: Option<(abi::ItemOutputPageFn, abi::ItemOutputLimitFn)>,
@@ -2413,6 +2415,7 @@ impl RuntimeBlockCallbacks {
             && self.item_insert_plan.is_none()
             && self.item_extract_plan.is_none()
             && self.item_snapshot_view.is_none()
+            && self.item_snapshot_capacity.is_none()
             && self.item_output.is_none()
             && self.item_output_candidates.is_none()
             && self.item_output_view.is_none()
@@ -2501,6 +2504,7 @@ impl RuntimeBlock {
             item_insert_plan: block.item_insert_plan,
             item_extract_plan: block.item_extract_plan,
             item_snapshot_view: block.item_snapshot_view,
+            item_snapshot_capacity: block.item_snapshot_capacity,
             item_output: block.item_output,
             item_output_candidates: block.item_output_candidates,
             item_output_view: block.item_output_view,
@@ -3681,6 +3685,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
         item_insert_plan: None,
         item_extract_plan: None,
         item_snapshot_view: None,
+        item_snapshot_capacity: None,
         item_output: None,
         item_output_candidates: None,
         item_output_view: None,
@@ -3805,6 +3810,29 @@ pub unsafe extern "C" fn add_item_snapshot_view(
         return code::INVALID_DEFINITION;
     }
     block.item_snapshot_view = Some(view);
+    code::OK
+}
+
+pub unsafe extern "C" fn add_item_snapshot_capacity(
+    reg: Reg,
+    block: Str,
+    capacity: abi::ContainerSnapshotCapacityFn,
+) -> i32 {
+    if reg.is_null() || RUNTIME.get().is_some() {
+        return code::INVALID_DEFINITION;
+    }
+    // SAFETY: registration and id are borrowed for this call.
+    let (staging, id) = unsafe { (native::staging(reg), block.str()) };
+    let Some(block) = staging_block_mut(staging, id) else {
+        return code::INVALID_DEFINITION;
+    };
+    if block.item_snapshot_capacity.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    if block.item_snapshot_view.is_none() {
+        return code::INVALID_DEFINITION;
+    }
+    block.item_snapshot_capacity = Some(capacity);
     code::OK
 }
 
@@ -10033,8 +10061,57 @@ pub fn item_extract_plan(block: &Block) -> Option<abi::ContainerExtractPlanFn> {
     runtime_block(block.id)?.callbacks()?.item_extract_plan
 }
 
+#[derive(Clone, Copy)]
+struct HopperDebitFrame {
+    world: WorldRef,
+    owner: usize,
+    transfer: *const abi::HopperTransfer,
+}
+
+thread_local! {
+    static HOPPER_DEBIT_FRAME: Cell<Option<HopperDebitFrame>> = const { Cell::new(None) };
+}
+
+pub fn admits_hopper_archive_debit(
+    world: WorldRef,
+    owner: usize,
+    native: &abi::LinkedItemSlot,
+    removed: Str,
+    cells: &[crate::menu_checkpoint::transfer::block::ContentEntitySettlement],
+) -> bool {
+    let Some(active) = HOPPER_DEBIT_FRAME.get() else {
+        return false;
+    };
+    if active.world != world || active.owner != owner || native.face != abi::NO_FACE {
+        return false;
+    }
+    // SAFETY: this private scope's native descriptor lives through the Hopper callback.
+    let transfer = unsafe { &*active.transfer };
+    let exact = |physical: Str, offered: Str| {
+        physical.len == offered.len
+            && (offered.len == 0
+                || (!offered.ptr.is_null()
+                    // SAFETY: both slices are synchronous; lengths match the bounded native input.
+                    && unsafe { physical.bytes() == offered.bytes() }))
+    };
+    transfer.output_slot < 0
+        && native.position == transfer.hopper
+        && native.state == transfer.hopper_state
+        && native.slot == transfer.hopper_slot
+        && exact(transfer.expected, native.expected)
+        && exact(transfer.item, removed)
+        && cells.iter().any(|cell| {
+            cell.position == block_pos(transfer.position)
+                && cell.expected.state.as_u32() == transfer.state
+        })
+}
+
 pub fn item_snapshot_view(block: &Block) -> Option<abi::ContainerSnapshotViewFn> {
     runtime_block(block.id)?.callbacks()?.item_snapshot_view
+}
+
+pub fn item_snapshot_capacity(block: &Block) -> Option<abi::ContainerSnapshotCapacityFn> {
+    runtime_block(block.id)?.callbacks()?.item_snapshot_capacity
 }
 
 /// A pure read/quote may use a different loaded dimension of the active
@@ -10414,8 +10491,22 @@ impl BlockBehaviour for Behaviour {
             face: args.face.to_index(),
             output_slot: args.output_slot.map_or(-1, |slot| slot as i32),
         };
+        let world = ptr::from_ref(args.world).cast();
+        // Only actual native Hopper pushes grant the exact opposite callback
+        // scope. Other transfers do not inherit it during nested dispatch.
+        let debit = (native == &Block::HOPPER && transfer.output_slot < 0)
+            .then(|| owner(args.state))
+            .flatten()
+            .map(|owner| HopperDebitFrame {
+                world,
+                owner,
+                transfer: &raw const transfer,
+            });
+        let previous = HOPPER_DEBIT_FRAME.replace(debit);
         // SAFETY: the descriptor and stack bytes live through synchronous dispatch.
-        unsafe { callback(ptr::from_ref(args.world).cast(), &raw const transfer) }
+        let result = unsafe { callback(world, &raw const transfer) };
+        HOPPER_DEBIT_FRAME.set(previous);
+        result
     }
 
     fn has_item_input(&self, block: &Block) -> bool {
@@ -15417,6 +15508,7 @@ mod carrier_tests {
                 item_insert_plan: None,
                 item_extract_plan: None,
                 item_snapshot_view: None,
+                item_snapshot_capacity: None,
                 item_output: None,
                 item_output_candidates: None,
                 item_output_view: None,

@@ -1019,6 +1019,35 @@ impl SharedBank {
         })
     }
 
+    /// A fully disposed offer pays its exact native source while the linked
+    /// member and its actual saved filter/cargo revision are only witnesses.
+    pub(crate) fn commit_native_debit(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        native: NativeMove<'_>,
+    ) -> bool {
+        let (Some(&key), Ok(debit)) = (KEY.get(), containers::require_guarded_archive_debit())
+        else {
+            return false;
+        };
+        !native.insert
+            && debit.compare_at(
+                world,
+                native.position,
+                native.face,
+                native.slot,
+                native.state,
+                native.expected,
+                native.moved,
+                &container.unchanged_participants(),
+                containers::ArchiveWitness {
+                    key,
+                    expected: &self.before,
+                },
+            )
+    }
+
     /// The chosen adjacent vehicle slot and canonical bank pay together. The
     /// actual primary cells are only guards, including the far half of a pair.
     pub(crate) fn commit_adjacent_inventory(

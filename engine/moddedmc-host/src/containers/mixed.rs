@@ -38,7 +38,7 @@ pub mod adjacent;
 pub mod batch;
 mod linked;
 pub use linked::shared_server as linked_world_server;
-pub use linked::{LINKED_ITEM_ACTIONS, LINKED_ITEM_TRANSFER};
+pub use linked::{LINKED_ITEM_ACTIONS, LINKED_ITEM_TRANSFER, LINKED_OVERFLOW_DEBIT};
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
     size: size_of::<abi::MixedItemTransferV1>(),
@@ -54,6 +54,14 @@ pub static MIXED_ITEM_TRANSFER_V2: abi::MixedItemTransferV2 = abi::MixedItemTran
 pub static MIXED_ITEM_TRANSFER_V3: abi::MixedItemTransferV3 = abi::MixedItemTransferV3 {
     size: size_of::<abi::MixedItemTransferV3>(),
     compare: compare::<3, false>,
+};
+
+pub static GUARDED_ARCHIVE_DEBIT: abi::GuardedItemDebitV2 = abi::GuardedItemDebitV2 {
+    base: abi::GuardedItemDebitV1 {
+        size: size_of::<abi::GuardedItemDebitV2>(),
+        compare: compare::<2, true>,
+    },
+    compare_archive: compare_archive_debit,
 };
 
 pub static GUARDED_ITEM_DEBIT: abi::GuardedItemDebitV1 = abi::GuardedItemDebitV1 {
@@ -2220,6 +2228,91 @@ unsafe fn compare_archive_guarded(
     )
 }
 
+unsafe extern "C" fn compare_archive_debit(
+    raw: WorldRef,
+    native: *const abi::LinkedItemSlot,
+    moved: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    archive: *const abi::GuardedArchiveWitness,
+) -> bool {
+    if cells.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
+        return false;
+    }
+    // SAFETY: the SDK lends the world, descriptors and guard array for this call.
+    let (Some(world), Some(native), cells, Some(archive)) = (unsafe {
+        (
+            world(raw),
+            native.as_ref(),
+            std::slice::from_raw_parts(cells, count),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if archive.expected.ptr.is_null()
+        || !(1..=abi::MAX_SAVED_DATA_BYTES).contains(&archive.expected.len)
+    {
+        return false;
+    }
+    let (Some((expected, removed)), Some(cells), Some(key)) = (
+        transfer_stacks(native.expected, moved),
+        cells
+            .iter()
+            .map(decode_participant)
+            .collect::<Option<Vec<_>>>(),
+        saved_data::output_archive_key(archive.key),
+    ) else {
+        return false;
+    };
+    let Some(owner) = crate::content::owner(cells[0].expected.state) else {
+        return false;
+    };
+    let Some(module) = crate::module(owner) else {
+        return false;
+    };
+    if key
+        .split_once(':')
+        .is_none_or(|(namespace, _)| namespace != module.id)
+        || cells.iter().any(|cell| {
+            crate::content::owner(cell.expected.state) != Some(owner)
+                || cell.expected.entity.as_ref() != Some(&cell.replacement)
+        })
+    {
+        return false;
+    }
+    let pos = block_pos(native.position);
+    let nearby = cells.iter().any(|cell| {
+        let p = cell.position.0;
+        let v = pos.0;
+        p.x.abs_diff(v.x)
+            .saturating_add(p.y.abs_diff(v.y))
+            .saturating_add(p.z.abs_diff(v.z))
+            == 1
+    });
+    let admitted = (nearby && crate::content::in_owned_tick(raw, owner))
+        || crate::content::admits_hopper_archive_debit(raw, owner, native, moved, &cells);
+    if !admitted {
+        return false;
+    }
+    let witness = saved_data::ArchiveWitness {
+        key,
+        // SAFETY: length and pointer were checked; the bytes are borrowed through settlement.
+        expected: unsafe { archive.expected.bytes() },
+    };
+    settle_native_with_archive::<3>(
+        world,
+        pos,
+        native.state,
+        native.face,
+        native.slot,
+        &expected,
+        NativeDelta::Extract(&removed),
+        MixedDestination::GuardedEntities(&cells),
+        NativeArchive::Witness(&witness),
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn compare<const VERSION: u8, const GUARDED_DEBIT: bool>(
     raw: WorldRef,
@@ -2473,6 +2566,37 @@ fn settle_native<const VERSION: u8>(
     destination: MixedDestination<'_>,
     archive: Option<Edit>,
 ) -> bool {
+    settle_native_with_archive::<VERSION>(
+        world,
+        position,
+        expected_state,
+        face,
+        slot,
+        expected,
+        delta,
+        destination,
+        archive.map_or(NativeArchive::None, NativeArchive::Edit),
+    )
+}
+
+enum NativeArchive<'a> {
+    None,
+    Edit(Edit),
+    Witness(&'a saved_data::ArchiveWitness<'a>),
+}
+
+#[allow(clippy::too_many_arguments)]
+fn settle_native_with_archive<const VERSION: u8>(
+    world: &World,
+    position: BlockPos,
+    expected_state: u32,
+    face: u8,
+    slot: u32,
+    expected: &ItemStack,
+    delta: NativeDelta<'_>,
+    destination: MixedDestination<'_>,
+    archive: NativeArchive<'_>,
+) -> bool {
     let Some(port) = resolve(world, position, expected_state, face, slot, VERSION) else {
         return false;
     };
@@ -2496,7 +2620,14 @@ fn settle_native<const VERSION: u8>(
         &port.positions(),
         destination,
         |server, dimension, _, checkpoints, mut edits, other| {
-            edits.extend(archive);
+            let witness = match archive {
+                NativeArchive::None => None,
+                NativeArchive::Edit(archive) => {
+                    edits.push(archive);
+                    None
+                }
+                NativeArchive::Witness(witness) => Some(witness),
+            };
             port.with_edit(
                 world,
                 server,
@@ -2507,7 +2638,7 @@ fn settle_native<const VERSION: u8>(
                 other,
                 |edit, storage| {
                     edits.push(edit);
-                    commit_item_edits(world, edits, storage)
+                    commit_native_edits(world, edits, storage, witness)
                 },
             )
         },
@@ -2518,13 +2649,27 @@ fn settle_native<const VERSION: u8>(
     applied
 }
 
-fn commit_item_edits(world: &World, edits: Vec<Edit>, mut storage: &mut dyn Storage) -> bool {
+fn commit_item_edits(world: &World, edits: Vec<Edit>, storage: &mut dyn Storage) -> bool {
+    commit_native_edits(world, edits, storage, None)
+}
+
+fn commit_native_edits(
+    world: &World,
+    edits: Vec<Edit>,
+    mut storage: &mut dyn Storage,
+    witness: Option<&saved_data::ArchiveWitness<'_>>,
+) -> bool {
     let decision = Transfer {
         id: uuid::Uuid::new_v4(),
         edits,
     };
-    match saved_data::commit_transfer(&saved_data::world_save_path(world), &decision, &mut storage)
-    {
+    let path = saved_data::world_save_path(world);
+    let outcome = if let Some(witness) = witness {
+        saved_data::commit_archive_witness_transfer(&path, &decision, &mut storage, witness)
+    } else {
+        saved_data::commit_transfer(&path, &decision, &mut storage)
+    };
+    match outcome {
         TransferOutcome::Rejected(_) => false,
         TransferOutcome::Applied => true,
         TransferOutcome::CommittedPending(_) => {
