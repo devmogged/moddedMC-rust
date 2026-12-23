@@ -35,6 +35,7 @@ use moddedmc_api::{
 use std::{borrow::Cow, cmp::Reverse};
 
 mod charged_bucket;
+pub(crate) mod combined_banks;
 pub(crate) use charged_bucket::can_open as charged_receiver_available;
 
 pub const BUCKET: u64 = 1000;
@@ -1838,7 +1839,14 @@ impl Grid {
                     crate::fluid_processing::warm(api, source, net);
                 }
                 if self.wired.is_some() {
-                    let records = aggregate_linked_catalogue(api, source, net)?;
+                    let mut records = aggregate_linked_catalogue(api, source, net)?;
+                    if combined_banks::supported()
+                        && let Some(link) = self.wired
+                        && let Some(banks) =
+                            combined_banks::Banks::of(api, world, source, net, link, false)
+                    {
+                        banks.records(&mut records)?;
+                    }
                     Some((records, history, pattern_fluids(api, source, net)))
                 } else {
                     Some((
@@ -2398,7 +2406,9 @@ impl Grid {
                 return;
             }
             if cursor.is_empty() {
-                if let Some(record) = record {
+                if let Some(record) = record
+                    && !combined_banks::withdraw(self, api, ctx, link, record, gesture)
+                {
                     let _ = self.withdraw_linked_bucket(api, ctx, link, record, gesture);
                 }
             } else if !ctx.quick_move {
@@ -2967,6 +2977,9 @@ impl Grid {
         shown: Option<&Record>,
         gesture: FluidClick,
     ) {
+        if combined_banks::deposit(self, api, ctx, link, source, shown.is_some()) {
+            return;
+        }
         if source.registered() {
             let _ = self.exchange_linked_container(api, ctx, link, source, shown, gesture);
             return;

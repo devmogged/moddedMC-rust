@@ -21,7 +21,7 @@ pub(super) enum StockScope {
     Local,
     Source,
     Receiver(crate::bridge::WiredGrid),
-    PaidWireless,
+    PaidWireless(crate::bridge::WiredGrid),
 }
 
 impl StockScope {
@@ -32,7 +32,20 @@ impl StockScope {
         net: &Network,
     ) -> Option<crate::bridge::OutboundStock> {
         match self {
-            Self::Local | Self::PaidWireless => Some(crate::bridge::OutboundStock::default()),
+            Self::Local => Some(crate::bridge::OutboundStock::default()),
+            Self::PaidWireless(link) => {
+                // Older hosts can only debit Controller-side owned cells.
+                let digital =
+                    if moddedmc_api::containers::require_linked_catalogue_device_split().is_ok() {
+                        link.receiver_targets(api)?
+                    } else {
+                        Vec::new()
+                    };
+                Some(crate::bridge::OutboundStock {
+                    digital,
+                    external: Vec::new(),
+                })
+            }
             Self::Source => crate::bridge::outbound_grid_stock(api, world, net),
             Self::Receiver(link) => Some(crate::bridge::OutboundStock {
                 digital: link.receiver_targets(api)?,
@@ -157,7 +170,7 @@ pub(super) fn resources(
     input: &str,
     scope: StockScope,
 ) -> Option<(Vec<Request>, bool)> {
-    let paid_wireless = matches!(scope, StockScope::PaidWireless);
+    let paid_wireless = matches!(scope, StockScope::PaidWireless(_));
     let mut stacks = if paid_wireless {
         // Only owned digital cells may compete in the paired, charged path.
         // Do not borrow a foreign handler even to advertise a stock row.

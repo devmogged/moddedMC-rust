@@ -115,7 +115,8 @@ pub(super) fn tick(world: World<'_>, entity: Entity<'_>, id: u64, tier: u8, now:
     {
         return;
     }
-    let members = inception::held_members(&store, id, &snapshot);
+    let mut members = inception::held_passive_members(&store, id, &snapshot);
+    members.retain(|&child| child == id || no_foreign_carrier(world, None, child));
     // The native paid-food transaction checks the exact image used by the
     // selector. Do not take a native player lock while holding STORE_LOCK:
     // the player's open menu can already hold that lock on a click.

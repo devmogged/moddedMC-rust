@@ -207,7 +207,7 @@ fn pumps(bag: &Bag, advanced: bool) -> Vec<(usize, Pump)> {
 }
 
 fn adjacent_transfer(
-    dimension: &str,
+    world: World<'_>,
     store: &mut Store,
     (root, id): (u64, u64),
     members: &[u64],
@@ -218,7 +218,7 @@ fn adjacent_transfer(
     if !pump.handlers {
         return false;
     }
-    let Some(bag) = store.bags.get(&id) else {
+    let (Some(bag), Some(dimension)) = (store.bags.get(&id), world.dimension_id()) else {
         return false;
     };
     let max = max_transfer(bag, CONFIG.get().copied().unwrap_or_default());
@@ -239,13 +239,11 @@ fn adjacent_transfer(
         if other_root == root || !eligible(other, placement) {
             continue;
         }
-        let remote_members = inception::members(store, other_root);
-        let remote = inception::ordered(
-            store,
-            other_root,
-            &remote_members,
-            inception::upgrades_enabled(),
-        );
+        let Some((_, tier)) = single_bag(&placement.stack) else {
+            continue;
+        };
+        let remote =
+            automation::placed_routes(world, store, other, tier, inception::upgrades_enabled());
         let (sources, targets) = if pump.input {
             (&remote, &local)
         } else {
@@ -599,9 +597,6 @@ fn handler_tick(
     let Some(bag) = store.bags.get(&id) else {
         return false;
     };
-    let Some(dimension) = world.dimension_id() else {
-        return false;
-    };
     let pumps = pumps(bag, false);
     let Ok(mut next) = NEXT.lock() else {
         return false;
@@ -618,7 +613,7 @@ fn handler_tick(
         };
         let mut candidate = store.clone();
         let moved = adjacent_transfer(
-            dimension,
+            world,
             &mut candidate,
             (root, id),
             &members,
@@ -1562,9 +1557,6 @@ fn advanced_tick(
     let Some(bag) = store.bags.get(&id) else {
         return false;
     };
-    let Some(dimension) = world.dimension_id() else {
-        return false;
-    };
     let Some(host) = HOST.get() else { return false };
     let settings = pumps(bag, true);
     if settings.is_empty() {
@@ -1628,7 +1620,7 @@ fn advanced_tick(
                 let permitted = carried.is_none_or(|(entity, _)| entity.may_build());
                 let moved = permitted
                     && adjacent_transfer(
-                        dimension,
+                        world,
                         &mut trial,
                         (root, id),
                         &members,

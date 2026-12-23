@@ -584,10 +584,12 @@ fn candidate_ids(
         if canonical != id || store.bags[&canonical].tier != tier {
             continue;
         }
-        for child_id in inception::held_members(store, id, snapshot)
-            .into_iter()
-            .skip(1)
-        {
+        let children = if matches!(mode, CandidateMode::Magnet) {
+            inception::held_passive_members(store, id, snapshot)
+        } else {
+            inception::held_members(store, id, snapshot)
+        };
+        for child_id in children.into_iter().skip(1) {
             if !active_roots.contains(&child_id)
                 && !result.contains(&child_id)
                 && !accessories()

@@ -101,3 +101,15 @@ pub(crate) const TOXIC_TABLET_LOOT_CHANCE: StartupScalar<f64> = StartupScalar {
     default: 0.5,
     bounds: Some((0.0, 1.0)),
 };
+pub(crate) const WATCHER_POSSESSION: StartupScalar<bool> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "watcher_possession",
+    default: true,
+    bounds: None,
+};
+pub(crate) const WATCHER_POSSESSION_COOLDOWN: StartupScalar<i32> = StartupScalar {
+    section: &["mob-behavior"],
+    key: "watcher_possession_cooldown",
+    default: 300,
+    bounds: Some((20, 24000)),
+};

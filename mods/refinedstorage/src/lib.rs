@@ -2501,8 +2501,8 @@ fn show_view_scoped(
         }
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Controller => {
             let preferences = grid_preferences::get(world, player);
-            let scope = if wireless_wired.is_some() {
-                grid_search::StockScope::PaidWireless
+            let scope = if let Some(link) = wireless_wired {
+                grid_search::StockScope::PaidWireless(link)
             } else if let Some(link) = wired_grid {
                 grid_search::StockScope::Receiver(link)
             } else if role == Role::Grid && opened == Opened::AtBlock {

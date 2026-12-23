@@ -167,6 +167,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:block_ticks](#scheduled-native-block-ticks-moddedmcblock_ticks-v1) | v1 | `register`, `schedule`, `register_neighbor`, `schedule_with_priority` |
 | `moddedmc:block_world` | v1 | `read`, `write`, `command_world`, `read_entity`, `write_entity`, `rotate`, `has_neighbor_signal`, `destroy`, `face_sturdy`, `collision_shape`, `describe_state`, `fluid_id`, `read_block_entity`, `restore_block_entity`, `block_drops`, `day_time`, `destroy_speed`, `can_survive`, `block_item`, `dimension_id`, `is_thundering`, `best_neighbor_signal`, `raw_brightness`, `apply_block_transformer`, `redstone_conductor`, `block_drops_with_player_actor`, `write_with_neighbor_shapes`, `chest_blocked`, `content_entity_snapshot`, `compare_content_entity`, `game_time`, `compare_replace_content_entity`, `in_biome`, `surface_height`, `can_see_sky`, `set_weather`, `raycast`, `weather_state`, `set_weather_state`, `signal`, `update_neighbors`, `compare_state`, `lightning_interact`, `block_solid`, `monster_spawn_dark`, `playing_jukebox_nearby`, `set_door_open`, `block_movement_properties`, `sky_light`, `sky_darken`, `blast_resistance`, `tnt_explosion`, `fall_block`, `filtered_outline`, `biome_water_color`, `mob_explosion_from`, `bonemeal`, `has_structure_piece_at`, `set_biome_section`, `safe_landing_y`, `block_solid_render`, `break_block_as_entity`, `compare_content_entity_archive`, `compare_replace_content_entity_archive`, `write_entity_archive`, `has_named_structure_piece_at`, `difficulty`, `sea_level`, `block_can_occlude`, `safe_landing_y_loaded`, `lectern_book_snapshot`, `compare_lectern_book`, `structure_bounds_at`, `compare_transition`, `update_comparator_output`, `outline`, `native_block_metadata_snapshot`, `compare_native_block_metadata`, `native_sign_line_snapshot`, `compare_native_sign_line`, `place_block_item`, `place_block_item_journaled`, `place_block_item_plan_journaled`, `min_y`, `safe_landing_near_loaded`, `random_int`, `random_double`, `can_transform_block`, `support_face_shape`, `center_support`, `can_support_center`, `harvest_replant`, `random_float`, `random_gaussian`, `outline_with_fluids`, `raining_at`, `fall_block_upward`, `clip_colliders`, `harvest_beehive`, `noise_column_top`, `generation_seed`, `surface_map_colors`, `replace_for_entity`, `snowing_at`, `ring_bell`, `entity_ticking`, `state_light_emission`, `bottle_full_beehive` |
 | [moddedmc:boat_physics](#passive-boat-movement-moddedmcboat_physics-v1) | v1 | `step` |
+| [moddedmc:borrowed_camera](#borrowed-java-camera-moddedmcborrowed_camera-v1) | v1 | `begin`, `movement_keys`, `end` |
 | [moddedmc:brewing](#native-brewing-moddedmcbrewing-v1) | v1, v2 | `vanilla_result` |
 | [moddedmc:campfire_inputs](#native-campfire-cooking-input-moddedmccampfire_inputs-v1) | v1 | `matches`, `accepts`, `insert` |
 | [moddedmc:carried_item_ticks](#carried-item-ticks-moddedmccarried_item_ticks-v1) | v1 | `register` |
@@ -182,7 +183,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:container_archive_stacked_insert` | v1 | `insert_stacked` |
 | `moddedmc:container_conversion` | v1 | `register`, `extended_families`, `register_ignoring_world_border`, `queue_loaded`, `convert_populated`, `queue_populated` |
 | [moddedmc:container_item_plans](#pure-container-item-plans-moddedmccontainer_item_plans-v1) | v1, v2, v3 | `register_capacity`, `capacity` |
-| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform`, `roll_with_luck`, `register_entity_pools` |
+| `moddedmc:container_loot` | v1 | `generate`, `register_pools`, `register_context_pools`, `item_block_state`, `integer_state`, `roll_block`, `roll_entity`, `register_tables`, `register_weighted_entry`, `table_exists`, `table_ids`, `unlocks`, `first_stack`, `register_result_transform`, `roll_with_luck`, `register_entity_pools`, `generate_ambient` |
 | `moddedmc:container_mob_extract` | v1 | `extract` |
 | `moddedmc:container_transfer` | v1, v2 | `transfer` |
 | `moddedmc:containers` | v1 | `slots`, `stack`, `slot_limit`, `insert`, `insert_stacked`, `extract`, `furnace_heat`, `page`, `open_chest_for`, `player_may_access`, `has_handler` |
@@ -246,7 +247,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:juvenile_retention](#juvenile-retention-moddedmcjuvenile_retention-v1) | v1 | `enable`, `retain` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
-| [moddedmc:linked_fluid_transfer](#linked-native-fluid-transfer-moddedmclinked_fluid_transfer-v1-v2) | v1, v2, v3, v4, v5 | `compare_local_provider` |
+| [moddedmc:linked_fluid_transfer](#linked-native-fluid-transfer-moddedmclinked_fluid_transfer-v1-v2) | v1, v2, v3, v4, v5, v6 | `compare_machine_source_cohort` |
 | [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
 | [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1, v2 | `collect_provider` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
@@ -258,7 +259,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:loaded_volume` | v1, v2, v3 | `inspect`, `inspect_rotated`, `block_collisions` |
 | `moddedmc:loaded_worlds` | v1 | `with_world` |
 | [moddedmc:machine_fireworks](#paid-machine-fireworks-moddedmcmachine_fireworks-v1) | v1 | `place`, `mounted` |
-| [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1 | `commit` |
+| [moddedmc:managed_mob_transactions](#moddedmcmanaged_mob_transactions) | v1, v2 | `pick_up_one`, `settle_cell` |
 | [moddedmc:managed_recipe_book](#managed-recipe-book-moddedmcmanaged_recipe_book-v1) | v1 | `attach` |
 | [moddedmc:managed_recipe_transfer](#managed-crafting-transfers-moddedmcmanaged_recipe_transfer-v1) | v1 | `attach` |
 | [moddedmc:menu_layout](#menu-layout-moddedmcmenu_layout-v1) | v1 | `show` |
@@ -290,7 +291,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16 | `transfer_linked_catalogue_bucket_device` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18 | `transfer_linked_catalogue_device_split` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
@@ -648,6 +649,7 @@ acceptance or rendering. SDK: `placement_presentation::require()`,
 | | `roll_entity(world, pos, table, entity, damage, seed, out)` | Evaluate a named active loot table with an unspawned native entity of the specified type and environmental damage source, no attacker or player luck. The entity is never added to the world. Empty output is a successful empty roll; false is a failed roll. These four appended operations occupy bytes 32–63; require `ContainerLoot::require_explicit_rolls()` before use. |
 | | `register_tables(reg, callback)` | Byte 64, size 72. Independent additive named-table supplier, one per mod. For each source loot ID, return namespaced table references from the active registry; sink key 1 inherits the parent table modifiers, 0 performs a raw post-generation append. Native evaluation shares the current seed stream and context, preserving weighted empty alternatives, roll ranges and conditions. Appended subtrees do not redispatch global append hooks; normal recursion guards remain active. Invalid or missing references add nothing. Require `ContainerLoot::require_tables`. |
 | | `roll_with_luck(world, id, luck, seed)` | Appended at byte 120, size 128 on 64-bit hosts. Rolls the named native table with world and luck as its only extra context. Suitable for loot such as a mob fishing without a hook, which does not meet the native open-water condition. SDK: `require_luck_rolls`, `roll_with_luck`. |
+| | `generate_ambient(world, id, seed, pos, size)` | Appended at byte 136, size 144 on 64-bit hosts. Uses the same seeded slot distribution as `generate`, at the actual container with no attributed player or luck. Returns a proposal; publishing it must compare the exact unopened cell so a competing opener cannot reroll or overwrite existing stock. |
 | | `register_entity_pools(reg, callback)` | Appended at byte 128, size 136 on 64-bit hosts. Alternative to the legacy and tool-context suppliers. Only invoked for loot rolls with both an entity and damage context. Receives the entity's namespaced kind (logical mod kind when registered), serialized direct damage weapon and its Fortune level. Arrows and tridents use their saved launch weapon, not the shooter's current hand. Missing or oversized weapon NBT is empty. Borrowed data is valid only for the synchronous callback. SDK: `require_entity_pools`, `register_entity_pools`. |
 | | `table_exists(world, id)` | Appended at byte 80, size 88 on 64-bit hosts. Read the active native loot catalog without rolling or loading chunks. A registered table with no drops still exists. Accepts namespaced IDs or vanilla shorthand, up to 256 bytes. Returns 1 if present, 0 if absent, and -1 for an invalid ID or unavailable world. Older hosts and -1 both map to `None` in `ContainerLoot::table_exists`. |
 | | `register_result_transform(reg, id, callback)` | Appended at byte 112, size 120 on 64-bit hosts. Register against an exact namespaced loot table ID up to 256 bytes. SDK: `ContainerLoot::require_result_transform()`, then `register_result_transform::<T>(reg, id)` with a `LootResultTransform` implementation. See [Native loot result transforms](#native-loot-result-transforms). |
@@ -2024,6 +2026,17 @@ lease against the same subject and poll `input` for bounded look angles and the
 client's aimed entity ID. Validate range, line of sight and interaction with the
 aimed entity before acting. The host ends the lease on death, dimension changes,
 disconnect, target removal or two seconds without input.
+
+## Borrowed Java camera (`moddedmc:borrowed_camera` v1)
+
+An opt-in lease projects the same-world subject through stock Java, not the
+engine's moving spectator camera. It does not teleport the viewer or change
+their game mode. A viewer may hold only one lease; companion Remote View stays
+on its own input protocol and cannot replace a borrowed view. Renew against
+the two exact live actors with `movement_keys`; this reports native WASD/jump
+state, not a new client-authored target. Ending restores the viewer's own view.
+Death, disconnect, dimension/target changes or two seconds without renewal
+close it without carrying a camera across worlds.
 
 ## Firework payload damage
 
@@ -4110,6 +4123,27 @@ one-use native frame must admit both the bucket mode and its charged gesture.
 No storage-supplied bucket, foreign provider, uncharged fallback or spill is
 admitted.
 
+Version 17 appends `containers::require_linked_catalogue_bucket_cohort()`.
+A real ordinary linked plain water/lava bucket action can settle from or into
+owned digital cells of both loaded worlds in one player decision. Each world
+must contribute at least one changed cell and two unchanged route witnesses
+within the existing eight-cell budget. The genuine native bucket frame still
+pays from actual carried stock or the exact filled cursor/main slot. Routing,
+bank ordering and the full single-bucket amount are the owning mod's
+responsibility. No device charge, stored payer, foreign provider, archive or
+partial fallback is admitted.
+
+Version 18 appends `containers::require_linked_catalogue_device_split()`.
+One genuine charged item action can debit or credit an owned Receiver-side bank
+and may also change owned Controller-side banks. Both worlds must be loaded in
+the same save, with exactly two unchanged route witnesses each and at least
+one changed local cell within the existing eight-cell budget. An entirely
+local bank gesture still fences the other world's unchanged route. The same
+one-use native catalogue frame and physical device-slot check authorize the
+player result or input and the charge; the opening device cannot fund the item
+gesture. Far-only actions keep their earlier route. No spill, foreign provider,
+archive, or uncharged fallback is admitted.
+
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 
 Require `containers::require_native_container_withdraw()` and call `withdraw` from a deferred menu action after screen locks have been released. The source must be loaded, match the supplied state and complete saved stack, and allow extraction from the given face. The host resolves double chests in native slot order.
@@ -5094,6 +5128,17 @@ ownership, the backing slot mapping and opaque state accounting; the
 host validates the proposed menu transfer and journals the exact player
 and entity images before publishing either. False means no decision was
 committed; incomplete committed decisions require startup recovery.
+
+Version 2 preserves that original prefix and adds `pick_up_one` and
+`settle_cell` at bytes 16 and 24. Require
+`inventory_menu::require_managed_mob_delivery()` for a registered mob's own
+world tick. Pickup uses the native item event and moves exactly one matching
+loose item into its otherwise empty off hand; a stale item, occupied hand or
+cancelled event leaves both untouched. Settlement compares the actual hand and
+one nearby same-namespace custom cell, then publishes the physical offhand
+remainder and complete saved block entity together. The port owns its tag,
+capacity and recipe decisions. The existing actor/block checkpoint covers
+settlement; pickup uses ordinary native live pickup semantics.
 
 `moddedmc:actor_transaction` v1 is a separate named interface; require it
 with `native_entity::require_transactions()`. It compares the actor's full
@@ -10536,6 +10581,18 @@ physical cohort for the touched face; both worlds' preimages are fenced and
 the changes share the existing journal decision. No new tick ownership,
 legacy provider callback, archive, partial proposal, receipt or chunk load
 is granted. A refusal spends neither side.
+
+V6 appends `fluid_world::require_linked_machine_source_cohort()`. One
+authentic adjacent machine tick may place or remove an exact native water or
+lava source when both its local owned banks and the linked world's owned banks
+contribute. The physical native cell and both owned cohorts share the existing
+journal. Each world includes two unchanged route witnesses and at least one
+changed bank; the native cell counts toward the same eight-participant budget.
+A placement uses the scoped Constructor rule and retains its native fluid tick;
+a drain accepts only a matching literal source, not flowing or waterlogged
+cells. The world's border, both loaded owner cohorts, and the native cell are
+checked before commitment. No new tick ownership, foreign provider, archive,
+partial measure, or fallback is granted.
 
 ### Exact loaded fluid stock (`moddedmc:fluid_stock_view` v1)
 

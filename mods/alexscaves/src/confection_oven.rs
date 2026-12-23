@@ -263,6 +263,10 @@ pub(crate) fn tick_man(mob: Entity<'_>) {
     }
 }
 
+pub(crate) fn oven_born(mob: Entity<'_>) -> bool {
+    OvenMan::load(mob).is_some()
+}
+
 fn publish(world: World<'_>, at: Pos, facing: Facing, color: i32) -> Option<[u8; 16]> {
     let mobs = mobs::require().ok()?;
     let entities = entities::require().ok()?;
