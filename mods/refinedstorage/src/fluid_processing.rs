@@ -983,6 +983,10 @@ impl ResourceReceipts {
         self.unclaimed
     }
 
+    pub(crate) fn observed(&self) -> bool {
+        !self.cells.is_empty()
+    }
+
     pub(crate) fn finish(
         self,
         stored: u32,
