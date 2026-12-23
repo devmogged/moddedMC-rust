@@ -56,14 +56,19 @@ enum Transfer {
 }
 
 impl Deferred {
+    fn root_incarnation(world: World<'_>, root: &crate::receiver::Address) -> Option<u64> {
+        let here = world.dimension_id()?;
+        let dimension = (here != root.dimension).then_some(root.dimension.as_str());
+        crate::topology::with_storage(world, dimension, |root_world| {
+            Some(root_world.entity_snapshot(root.pos)?.incarnation)
+        })?
+    }
+
     fn for_target(target: &Target<'_, '_>, imprint: Stack, intent: Transfer) -> Option<Self> {
-        // Execute from the actual Root-side Drawer and its owner tick.
-        // A Drawer itself joined to a different-world Root is a separate route.
+        // The gesture runs where the player actually touches the Drawer.
+        // Witness the Root in the graph's dimension, never at a local lookalike.
         let root = target.net.root.clone();
-        if target.world.dimension_id() != Some(root.dimension.as_str()) {
-            return None;
-        }
-        let root_incarnation = target.world.entity_snapshot(root.pos)?.incarnation;
+        let root_incarnation = Self::root_incarnation(target.world, &root)?;
         Some(Self {
             root,
             root_incarnation,
@@ -83,13 +88,13 @@ impl Deferred {
         let player = actor.as_player()?;
         let (policy, view) = filter::load_snapshot(world, site, ID)?;
         let imprint = policy.patterns.first()?;
-        if !imprint.same_item(&self.imprint)
-            || world.entity_snapshot(self.root.pos)?.incarnation != self.root_incarnation
-        {
+        if !imprint.same_item(&self.imprint) {
             return None;
         }
         let net = crate::receiver::graph(api, world, site, true).ok()?;
-        if net.root != self.root {
+        if net.root != self.root
+            || Self::root_incarnation(world, &net.root)? != self.root_incarnation
+        {
             return None;
         }
         let drawer = Target {

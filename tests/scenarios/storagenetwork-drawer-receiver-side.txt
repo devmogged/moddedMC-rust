@@ -1,0 +1,104 @@
+# A physical Drawer on the Receiver side taps the Root's registered Barrel across dimensions.
+mods target/mods/storagenetwork.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 30 moddedmc: loaded storagenetwork
+cmd difficulty peaceful
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 \bINV_DRAWER_LOADED$ && execute if loaded 1026 150 1027 in minecraft:the_nether if loaded 1028 150 1027 run say INV_DRAWER_LOADED
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1024 149 1024 1032 156 1032 minecraft:stone hollow
+cmd setblock 1026 150 1026 storagenetwork:inventory
+cmd setblock 1026 150 1027 storagenetwork:master
+cmd execute in minecraft:the_nether run setblock 1025 150 1027 storagenetwork:drawer[facing=north]
+cmd setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+cmd execute in minecraft:the_nether run setblock 1028 150 1027 sophisticatedstorage:barrel[facing=north]
+cmd execute in minecraft:the_nether run data merge block 1028 150 1027 {Items:[{Slot:7b,id:"minecraft:emerald",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]}
+cmd data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerPaid:61}}},{Slot:1b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{DrawerPaid:61}}}]}
+botstart tester
+await 25 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 1026.5 150 1024.5
+await 12 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with storagenetwork:receiver
+bot hotbar 0
+bot use 1026 150 1027 north
+await 8 Network Receiver bound to minecraft:overworld
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1025.5
+await 15 \[bot\] teleported to .*1025\.5.*1025\.5
+bot use 1026 149 1027 up
+await-cmd 10 \bINV_DRAWER_PAID$ && execute in minecraft:the_nether if data block 1026 150 1027 boundMaster{Version:1,Dimension:"minecraft:overworld",X:1026,Y:150,Z:1027} unless data entity tester Inventory[{id:"storagenetwork:receiver"}] run say INV_DRAWER_PAID
+cmd execute in minecraft:overworld run tp tester 1026.5 150 1024.5
+await 14 Teleported tester
+wait 1.2
+
+bot hotbar 8
+bot use 1026 150 1026 north
+bot expect inventory-within 8 slot 0 minecraft:emerald 64
+await 8 expect inventory ok slot 0 emerald 64
+bot inventory-close
+# Add the same-item competitor after the independent terminal control.
+cmd data merge block 1028 150 1027 {Items:[{Slot:0b,id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerPaid:61}}},{Slot:1b,id:"minecraft:emerald",count:6,components:{"minecraft:custom_data":{DrawerPaid:61}}},{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{DrawerOther:62}}}]}
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1024.5
+await 10 Teleported tester
+wait 0.7
+cmd item replace entity tester hotbar.0 with minecraft:emerald[minecraft:custom_data={DrawerImprint:60}]
+bot hotbar 0
+bot input sneak
+wait 0.3
+bot use 1025 150 1027 north
+bot input none
+await-cmd 8 \bINV_DRAWER_IMPRINTED$ && execute in minecraft:the_nether if data block 1025 150 1027 storagenetwork_filter.patterns[{components:{"minecraft:custom_data":{DrawerImprint:60}}}] if data entity tester Inventory[{id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerImprint:60}}}] run say INV_DRAWER_IMPRINTED
+cmd item replace entity tester hotbar.0 with minecraft:air
+
+# Two real swings at one tick pay only the first. It is the far stock, not the imprint.
+cmd tick freeze
+await 8 The game is frozen
+bot dig start 1025 150 1027 north
+bot dig abort
+bot dig start 1025 150 1027 north
+bot dig abort
+await 8 \[bot\] did: dig abort$
+cmd tick step 2
+await-cmd 10 \bINV_DRAWER_ONE$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerPaid:61}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:overworld if data block 1028 150 1027 Items[{Slot:0b,count:63,components:{"minecraft:custom_data":{DrawerPaid:61}}}] run say INV_DRAWER_ONE
+cmd tick unfreeze
+await 8 The game is running normally
+await-cmd 12 following entity data: .*\b73\b && execute in minecraft:the_nether run data get entity @e[type=minecraft:text_display,x=1025.5,y=150.5,z=1026.99,distance=..0.05,limit=1] text
+
+# Take the actual Link away, then show the unchanged hand and provider restore.
+cmd setblock 1027 150 1027 minecraft:air
+bot use 1025 150 1027 north
+wait 1
+await-cmd 8 \bINV_DRAWER_CUT$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{DrawerPaid:61}}}] if data block 1028 150 1027 Items[{Slot:0b,count:63}] run say INV_DRAWER_CUT
+cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
+wait 1
+bot use 1025 150 1027 north
+await-cmd 10 \bINV_DRAWER_RETURNED$ && execute unless data entity tester Inventory[{id:"minecraft:emerald"}] in minecraft:the_nether if data block 1025 150 1027 storagenetwork_filter.patterns[{components:{"minecraft:custom_data":{DrawerImprint:60}}}] in minecraft:overworld if data block 1028 150 1027 Items[{Slot:0b,count:64,components:{"minecraft:custom_data":{DrawerPaid:61}}}] run say INV_DRAWER_RETURNED
+cmd save-all flush
+await 16 Saved the game
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded storagenetwork
+cmd forceload add 1024 1024
+cmd execute in minecraft:the_nether run forceload add 1024 1024
+await-cmd 30 \bINV_DRAWER_COLD$ && execute if loaded 1028 150 1027 in minecraft:the_nether if loaded 1025 150 1027 run say INV_DRAWER_COLD
+botstart tester
+await 25 \[bot\] joined as tester
+cmd execute in minecraft:the_nether run tp tester 1025.5 150 1024.5
+await 12 Teleported tester
+wait 1
+await-cmd 12 following entity data: .*\b74\b && execute in minecraft:the_nether run data get entity @e[type=minecraft:text_display,x=1025.5,y=150.5,z=1026.99,distance=..0.05,limit=1] text
+bot input sneak
+wait 0.4
+bot dig start 1025 150 1027 north
+bot dig abort
+bot input none
+await-cmd 10 \bINV_DRAWER_COLD_STACK$ && execute if data entity tester Inventory[{id:"minecraft:emerald",count:64,components:{"minecraft:custom_data":{DrawerPaid:61}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:overworld unless data block 1028 150 1027 Items[{Slot:0b}] if data block 1028 150 1027 Items[{Slot:1b,count:6,components:{"minecraft:custom_data":{DrawerPaid:61}}}] if data block 1028 150 1027 Items[{Slot:2b,count:4,components:{"minecraft:custom_data":{DrawerOther:62}}}] run say INV_DRAWER_COLD_STACK
+await-cmd 12 following entity data: .*\b10\b && execute in minecraft:the_nether run data get entity @e[type=minecraft:text_display,x=1025.5,y=150.5,z=1026.99,distance=..0.05,limit=1] text
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
