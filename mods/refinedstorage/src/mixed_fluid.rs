@@ -840,7 +840,15 @@ fn export_to(
         .upgrades
         .iter()
         .any(|item| item.id == Upgrade::Autocrafting.id());
-    let refused = !port.fuzzy && target.quote(filter, 1, false) == 0;
+    let has_room = target.tanks.iter().any(|tank| {
+        tank.amount < tank.capacity
+            && tank
+                .resource
+                .as_ref()
+                .is_none_or(|contents| contents == filter)
+    });
+    let refused =
+        !port.fuzzy && (!has_room || target.quote(filter, needed.min(quota) as u32, false) == 0);
     observe(filter, needed, autocraft, refused)
 }
 

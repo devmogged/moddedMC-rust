@@ -3059,11 +3059,12 @@ fn show_view_scoped(
                     .contains(&control.tag))
         })
         .fold(0u64, |mask, control| mask | 1 << control.slot);
-    let kind = if role == Role::Interface || searchable || pattern_buttons != 0 {
-        api.matrix_kind
-    } else {
-        api.kind
-    };
+    let kind =
+        if matches!(role, Role::Interface | Role::Exporter) || searchable || pattern_buttons != 0 {
+            api.matrix_kind
+        } else {
+            api.kind
+        };
     if ghost_slots != 0 && !api.cursor.accept(player, kind, id, ghost_slots) {
         moddedmc_api::error("refinedstorage: grid ghost slots could not accept cursor clicks");
     }
