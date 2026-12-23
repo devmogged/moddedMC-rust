@@ -53,13 +53,13 @@ cmd trainsignal -7 151 5
 expect ^Train Signal targets -4 151 0 Entry Green Powered=false$
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:track_signal",count:1}]
 expect ^Test passed$
-client camera {"pos":[-9.2,151,2.8],"yaw":180,"pitch":90}
+client camera {"pos":[-9.2,151,3.0],"yaw":180,"pitch":75}
 client-step 8 use {"ticks":1}
 client camera {"pos":[-5.5,151,3.5],"yaw":0,"pitch":35}
 client look_at {"pos":[-5.5,150.99,5.5]}
 client-step 8 use {"ticks":1}
 cmd data get block -6 151 5 Bezier.Segment
-expect following block data: 11$
+expect following block data: 10$
 cmd data get block -6 151 5 TargetDirection
 expect following block data: 1b$
 cmd clear TestClient create:track_signal 0

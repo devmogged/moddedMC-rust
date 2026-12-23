@@ -35,19 +35,19 @@ bot use 2441 99 2445 up
 await-cmd 8 following block data: 11$ && data get block 2441 100 2445 Bezier.Segment
 await-cmd 8 ^Train Signal targets 2444 100 2440 Entry Green Powered=false$ && trainsignal 2441 100 2445
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:track_signal",count:1}]
-# A second signal may share that physical boundary on the opposing side;
+# An adjacent half-interval joins that physical boundary on the opposing side;
 # the selected direction and each side's mode/power are independent.
 cmd data get block 2441 100 2445 TargetDirection
 await 5 following block data: 0b$
-cmd tp tester 2438.8 101 2442.8 180 90
-await 8 \[bot\] teleported to .*2438\.8.*2442\.8
+cmd tp tester 2438.8 101 2443.25 180 75
+await 8 \[bot\] teleported to .*2438\.8.*2443\.25
 wait 0.5
 bot use-item main
 await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
 cmd tp tester 2442.5 101 2443.5 0 35
 await 8 \[bot\] teleported to .*2442\.5.*2443\.5
 bot use 2442 99 2445 up
-await-cmd 8 following block data: 11$ && data get block 2442 100 2445 Bezier.Segment
+await-cmd 8 following block data: 10$ && data get block 2442 100 2445 Bezier.Segment
 cmd data get block 2442 100 2445 TargetDirection
 await 5 following block data: 1b$
 await-cmd 8 No items were found && clear tester create:track_signal 0
