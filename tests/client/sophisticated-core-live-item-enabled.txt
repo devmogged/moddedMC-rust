@@ -3,8 +3,11 @@ properties save-player-data=true
 seed 622
 area -6 145 -6 6 157 6
 gamerules deterministic
+world-file ../fixtures/sophisticated-core-recipe-conditions/live-trigger.mcmeta datapacks/core_reload/pack.mcmeta
 config-file ../fixtures/sophisticated-core-recipe-conditions/core-common.toml sophisticatedcore-local.toml
 start
+cmd datapack enable "file/core_reload" last
+expect Enabling data pack|already enabled
 cmd difficulty peaceful
 cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
 cmd fill -5 149 -5 5 155 5 minecraft:air
@@ -47,8 +50,9 @@ client assert_result {"pointer":"/slots/1/item","equals":"minecraft:oak_planks"}
 client assert_result {"pointer":"/slots/2/count","equals":1}
 # The same marked ingredient, still in the grid, now pays after the actual reload.
 config-update ../fixtures/sophisticated-core-recipe-conditions/live-swapped.toml sophisticatedcore-local.toml
-cmd reload
-expect Reloading
+# Toggling this empty witness uses the same game datapack reload as /reload.
+cmd datapack disable "file/core_reload"
+expect Disabling data pack
 cmd recipe give TestClient sophisticatedstorage:storage_filter_upgrade_from_backpack_filter_upgrade
 expect Unlocked 1 recipe
 cmd recipe give TestClient sophisticatedstorage:backpack_filter_upgrade_from_storage_filter_upgrade
