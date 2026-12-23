@@ -964,6 +964,14 @@ scripts/pack-mod.ps1 -Crate storagenetwork -AssetPack cache/ssn-gui.zip -OutDir 
 python scripts/port_art.py --port mods/storagenetwork --screens --served path/to/server/cache/moddedmc/resource-pack-HASH.zip
 ```
 
+A layout can also bind saved machine banks. The `saved_banks` names point to fields already
+proved by constructor widths; the reader accepts an unchanged read/write pair on the same
+field and literal key. For Create's Millstone and the CAA Rolling Mill this selects the
+Forge-family `ItemStackHandler` compound; New Age uses the `SimpleContainer` list; the
+older Caves Furnace uses `ContainerHelper`'s byte-indexed items. The shared native codec
+retains exact saved stacks, numbered slots, and existing ordered-bank holes. Recipes,
+world snapshots and payment remain with each machine.
+
 For a new binding use `port_layouts.py --write` to create the file, review its callers and use `--modules --adopt layouts --write` on the same release. Keep the behavior, input routing and storage logic handwritten. [Catalogue panels](MOD-ABI.md#searchable-catalogue-panels-moddedmccatalogue_panel-v1) can display a grid larger than the physical menu. [Test its last rows and restart](../tests/client/storagenetwork-catalogue.txt).
 
 `--screens` includes the backgrounds and atlases in `moddedmc/screens.json` and GUI textures listed in `moddedmc/local_client_assets.json`. For a tiled background, [screen-art.json](../mods/storagenetwork/screen-art.json) can declare a new target, canvas size and ordered layers. Each layer copies a rectangle from its source's top left to `at`, optionally repeating it vertically for `rows`. Only composition needs Pillow. The source sprites remain local unless separately selected. The served check verifies that the declared PNG files reached the client pack. Check rendering and interaction separately, including the fallback with no local ZIP.

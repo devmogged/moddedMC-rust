@@ -79,6 +79,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
         row = dict(path=str(output), rules=str(rules), family=name)
         extra = {}
         resources = {}
+        scopes = {}
         try:
             safe_path(rules)
             if name == "factory":
@@ -176,6 +177,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen, resources = port_state_models.partial_products(entry["jar"], policy, port, expected=entry["sha256"])
                 expected = port_state_models.partial_models_module(chosen)
+                scopes = {path: set(port_state_models.partial_aliases(chosen)) for path in resources}
                 row.update(groups=len(chosen), partials=sum(len(binding["parts"]) for binding in chosen.values()))
             elif name == "ground":
                 policy, _ = decode(rules.read_bytes(), rules)
@@ -297,11 +299,13 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
             changes = changed_files(files, {}, False) | extra
             row["status"] = "matches" if not changes else "differs" if output.exists() else "missing"
             if not extra:
-                row["module"] = port_modules.describe(port, name, expected, resources)
+                row["module"] = port_modules.describe(port, name, expected, resources, scopes)
                 if products is not None:
                     products[name] = expected
                     if resources:
                         products[f"{name}_resources"] = resources
+                    if scopes:
+                        products[f"{name}_resource_scopes"] = scopes
                 if name == "settings" and settings_bindings is not None and not changes:
                     settings_bindings.update(chosen)
         except (ValueError, OSError) as error:
