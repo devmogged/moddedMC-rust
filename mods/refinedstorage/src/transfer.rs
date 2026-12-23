@@ -1011,7 +1011,14 @@ pub fn export_with_missing(
 }
 
 pub fn external_connections(world: World<'_>, net: &Network) -> Vec<(Endpoint, External)> {
-    connections(world, net, false)
+    external_connections_at(world, net.external.iter().copied())
+}
+
+pub(crate) fn external_connections_at(
+    world: World<'_>,
+    sites: impl IntoIterator<Item = (Pos, u8)>,
+) -> Vec<(Endpoint, External)> {
+    connections(world, sites, false)
 }
 
 /// Unloaded or unknown providers cannot participate in a saved-cell operation.
@@ -1026,14 +1033,17 @@ pub(crate) fn has_unplanned_external(world: World<'_>, net: &Network) -> bool {
 
 /// Same-mod Interfaces use the storage cell path, including for Grid clicks.
 pub(crate) fn interface_connections(world: World<'_>, net: &Network) -> Vec<(Endpoint, External)> {
-    connections(world, net, true)
+    connections(world, net.external.iter().copied(), true)
 }
 
-fn connections(world: World<'_>, net: &Network, interfaces: bool) -> Vec<(Endpoint, External)> {
-    let connected: Vec<_> = net
-        .external
-        .iter()
-        .filter_map(|&(site, face)| {
+fn connections(
+    world: World<'_>,
+    sites: impl IntoIterator<Item = (Pos, u8)>,
+    interfaces: bool,
+) -> Vec<(Endpoint, External)> {
+    let connected: Vec<_> = sites
+        .into_iter()
+        .filter_map(|(site, face)| {
             let target = endpoint(site, face)?;
             let mut state = [moddedmc_api::content::UNLOADED_STATE];
             if !world.read(&[target.pos], &mut state)

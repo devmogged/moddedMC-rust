@@ -131,14 +131,31 @@ fn access_branch(
     world: World<'_>,
     receiver: Pos,
 ) -> Option<HashMap<Pos, crate::network::Node>> {
-    receiver_leaf(api, world, receiver, false)
+    receiver_leaf(api, world, receiver, LeafStorage::None)
+}
+
+#[derive(Clone, Copy)]
+enum LeafStorage {
+    None,
+    Digital,
+    ItemGrid,
+}
+
+impl LeafStorage {
+    fn for_device(role: Role) -> Self {
+        if role == Role::Grid {
+            Self::ItemGrid
+        } else {
+            Self::Digital
+        }
+    }
 }
 
 fn receiver_leaf(
     api: Runtime,
     world: World<'_>,
     receiver: Pos,
-    digital: bool,
+    storage: LeafStorage,
 ) -> Option<HashMap<Pos, crate::network::Node>> {
     let (nodes, controller) =
         crate::network::component(|at| crate::loaded_node(api, world, at), receiver, &[]).ok()?;
@@ -155,7 +172,9 @@ fn receiver_leaf(
                         | Role::Importer
                         | Role::Exporter
                 )
-                || (digital && matches!(node.role, Role::Drive | Role::Storage))
+                || (!matches!(storage, LeafStorage::None)
+                    && matches!(node.role, Role::Drive | Role::Storage))
+                || (matches!(storage, LeafStorage::ItemGrid) && node.role == Role::External)
         }))
     .then_some(nodes)
 }
@@ -196,6 +215,7 @@ pub(crate) struct WiredGrid {
     receiver_incarnation: u64,
     controller: Pos,
     controller_incarnation: u64,
+    device_role: Role,
 }
 
 impl WiredGrid {
@@ -207,6 +227,49 @@ impl WiredGrid {
         self.receiver
     }
 
+    fn receiver_storage(self) -> LeafStorage {
+        LeafStorage::for_device(self.device_role)
+    }
+
+    pub(crate) fn observe_receiver<R>(self, visit: impl FnOnce(World<'_>) -> R) -> Option<R> {
+        moddedmc_api::content::loaded_worlds::require()
+            .ok()?
+            .with_world(&self.receiver_world.name()?, visit)
+    }
+
+    fn receiver_nodes(
+        self,
+        api: Runtime,
+        local: World<'_>,
+    ) -> Option<HashMap<Pos, crate::network::Node>> {
+        if !self.receiver_world.matches(local.dimension_id()?)
+            || local.entity_snapshot(self.receiver)?.incarnation != self.receiver_incarnation
+        {
+            return None;
+        }
+        receiver_leaf(api, local, self.receiver, self.receiver_storage())
+    }
+
+    /// Physical providers on the player's own side keep their exact local
+    /// capabilities; the remote Controller never borrows their callbacks.
+    pub(crate) fn receiver_external(
+        self,
+        api: Runtime,
+        local: World<'_>,
+    ) -> Option<Vec<(crate::transfer::Endpoint, crate::transfer::External)>> {
+        if self.device_role != Role::Grid {
+            return None;
+        }
+        let nodes = self.receiver_nodes(api, local)?;
+        Some(crate::transfer::external_connections_at(
+            local,
+            nodes
+                .into_iter()
+                .filter(|(_, node)| node.role == Role::External)
+                .map(|(pos, node)| (pos, node.face)),
+        ))
+    }
+
     pub(crate) fn receiver_targets(self, api: Runtime) -> Option<Vec<OutboundTarget>> {
         let link = Outbound {
             sender: self.sender,
@@ -216,13 +279,10 @@ impl WiredGrid {
             receiver: self.receiver,
             sender_incarnation: self.sender_incarnation,
             receiver_incarnation: self.receiver_incarnation,
+            storage: self.receiver_storage(),
         };
-        link.observe(|local| {
-            if local.entity_snapshot(self.receiver)?.incarnation != self.receiver_incarnation {
-                return None;
-            }
-            let nodes = receiver_leaf(api, local, self.receiver, true)?;
-            collect_leaf_targets(api, local, nodes, link)
+        self.observe_receiver(|local| {
+            collect_leaf_targets(api, local, self.receiver_nodes(api, local)?, link)
         })?
     }
 }
@@ -268,7 +328,8 @@ pub(crate) fn with_receiver_device<R>(
         .iter()
         .filter_map(|(&at, node)| (node.role == Role::NetworkReceiver).then_some(at));
     let receiver = receivers.next()?;
-    if receivers.next().is_some() || receiver_leaf(api, local, receiver, true).is_none() {
+    let storage = LeafStorage::for_device(role);
+    if receivers.next().is_some() || receiver_leaf(api, local, receiver, storage).is_none() {
         return None;
     }
     let target = Location {
@@ -314,6 +375,7 @@ pub(crate) fn with_receiver_device<R>(
             receiver_incarnation,
             controller: net.controller,
             controller_incarnation: world.entity_snapshot(net.controller)?.incarnation,
+            device_role: role,
         };
         if expected.is_some_and(|bound| bound != link) {
             return None;
@@ -331,6 +393,7 @@ pub(crate) struct Outbound {
     receiver: Pos,
     sender_incarnation: u64,
     receiver_incarnation: u64,
+    storage: LeafStorage,
 }
 
 pub(crate) struct OutboundTarget {
@@ -424,7 +487,7 @@ impl Outbound {
             .ok()?
             .with_world(&name, |remote| {
                 if remote.entity_snapshot(self.receiver)?.incarnation != self.receiver_incarnation
-                    || !receiver_leaf(api, remote, self.receiver, true)?
+                    || !receiver_leaf(api, remote, self.receiver, self.storage)?
                         .get(&target)
                         .is_some_and(|node| matches!(node.role, Role::Drive | Role::Storage))
                 {
@@ -478,7 +541,9 @@ pub(crate) fn outbound_targets(
             continue;
         };
         let read = worlds.with_world(&destination.dimension, |remote| {
-            let Some(nodes) = receiver_leaf(api, remote, destination.position, true) else {
+            let Some(nodes) =
+                receiver_leaf(api, remote, destination.position, LeafStorage::Digital)
+            else {
                 return Some(());
             };
             let link = Outbound {
@@ -489,6 +554,7 @@ pub(crate) fn outbound_targets(
                 receiver: destination.position,
                 sender_incarnation: sender_entity.incarnation,
                 receiver_incarnation: remote.entity_snapshot(destination.position)?.incarnation,
+                storage: LeafStorage::Digital,
             };
             targets.extend(collect_leaf_targets(api, remote, nodes, link)?);
             (targets.len() <= crate::network::LIMIT).then_some(())
@@ -589,9 +655,10 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
     moddedmc_api::content::loaded_worlds::require()
         .ok()?
         .with_world(&target.dimension, |other| {
-            let nodes = receiver_leaf(api, other, target.position, true)?;
-            // A redstone-disabled digital store is not a reason to erase the
-            // Receiver's usage or the cost of the other reachable devices.
+            let nodes = receiver_leaf(api, other, target.position, LeafStorage::ItemGrid)?;
+            // Physical storage and the other Receiver devices draw from the
+            // powered Controller too; a disabled provider does not erase
+            // the rest of the branch's demand.
             Some(
                 nodes
                     .into_iter()

@@ -1356,7 +1356,21 @@ fn stored(
             }
         }
     }
-    for (external, policy) in transfer::external_connections(world, net) {
+    visit_external_stock(
+        api,
+        world,
+        &transfer::external_connections(world, net),
+        visit,
+    )
+}
+
+fn visit_external_stock(
+    api: Runtime,
+    world: World<'_>,
+    external: &[(transfer::Endpoint, transfer::External)],
+    mut visit: impl FnMut(&Stack, u64) -> bool,
+) -> Option<()> {
+    for &(external, ref policy) in external {
         if !policy.can_extract {
             continue;
         }
