@@ -146,7 +146,7 @@ cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpa
 expect ^Test passed$
 tick 85
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PassiveCargo:972}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{NeverMove:973}}}}]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 client look_at {"pos":[6.5,155,5.5]}
 client-step 18 use {"ticks":1}
 client-step 18 slot_click {"slot":49,"button":0}
@@ -154,6 +154,8 @@ client-step 18 slot_click {"slot":51,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/51/item","equals":"minecraft:gray_dye"}
 client close_screen
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
 cmd effect give TestClient minecraft:hunger 60 255 true
 tick 600
 cmd data get entity TestClient foodLevel
@@ -206,7 +208,7 @@ client-step 18 slot_click {"slot":82,"button":0}
 client-step 18 slot_click {"slot":2,"button":0}
 client-step 18 slot_click {"slot":83,"button":0}
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PassiveCargo:972}}}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{PausedCargo:974}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{NeverMove:973}}}}]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 client close_screen
 client assert_no_render_errors
 client disconnect

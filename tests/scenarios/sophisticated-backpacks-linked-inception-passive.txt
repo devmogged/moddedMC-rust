@@ -111,7 +111,7 @@ cmd tp builder 1028.5 100 1026.5 0 0
 await 10 \[bot\] teleported to .*1028\.5.*1026\.5
 cmd summon minecraft:item 1031.5 100.25 1026.5 {Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PassiveCargo:972}}},PickupDelay:2000s,NoGravity:1b}
 cmd summon minecraft:item 1031.5 100.25 1025.5 {Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{NeverMove:973}}},PickupDelay:32767s,NoGravity:1b}
-await-cmd 15 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PassiveCargo:972}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{NeverMove:973}}}}]
+await-cmd 15 ^Test passed\. Count: 1$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{PassiveCargo:972}}}}] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{NeverMove:973}}}}]
 # Return the primary temporarily to the hotbar to pause its actual upgrade.
 bot inventory-click 6 left
 bot expect inventory-within 8 cursor sophisticatedbackpacks:iron_backpack 1
@@ -130,7 +130,10 @@ bot expect inventory-within 8 slot 51 minecraft:gray_dye 1
 await 10 expect inventory ok slot 51 gray_dye 1
 bot inventory-close
 await 10 \[bot\] did: inventory-close
+cmd difficulty easy
+cmd gamerule minecraft:spawn_mobs false
 cmd effect give builder minecraft:hunger 60 255 true
+await-cmd 8 ^Test passed$ && execute if data entity builder active_effects[{id:"minecraft:hunger"}]
 await-cmd 40 builder has the following entity data: 0$ && data get entity builder foodLevel
 cmd effect clear builder minecraft:hunger
 cmd summon minecraft:item 1031.5 100.25 1026.5 {Item:{id:"minecraft:amethyst_shard",count:1,components:{"minecraft:custom_data":{PausedCargo:974}}},PickupDelay:2000s,NoGravity:1b}
