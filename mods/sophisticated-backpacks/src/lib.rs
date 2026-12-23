@@ -162,6 +162,8 @@ const SORT_MODE: u64 = 323;
 const SETTINGS_SELECT_ALL: u64 = 324;
 const SETTINGS_CLEAR_ALL: u64 = 325;
 const WORN_SHARING: u64 = 326;
+const NOSORT_COLOR: u64 = 327;
+const NOSORT_COLOR_SLOT: u8 = 51;
 const DISPLAY_PAGE: u8 = 147;
 const DISPLAY_SLOT: u64 = 7100;
 const DISPLAY_ROTATE_LEFT: u64 = 7150;
@@ -4183,7 +4185,7 @@ fn open(
     };
     if let Some(screen) = &template_screen {
         screen.draw(
-            bag.items.len(),
+            &bag.items,
             &mut stacks,
             &mut controls,
             ctx.guest_holder.is_none() && sophisticated_template_data::supports_export(),
@@ -4255,14 +4257,20 @@ fn open(
                     .cloned()
                     .or_else(|| raw.clone())
             } else {
-                raw.clone()
+                use sophisticated_template_data::{SlotImage, no_sort_sample};
+                let color = bag.settings.no_sort_color;
+                let selected = bag.settings.no_sort.contains(&index).then_some(color);
+                if let Some(raw) = raw {
+                    no_sort_sample(raw, selected, SlotImage::Item).or_else(|| Some(raw.clone()))
+                } else if let Some(selected) = selected {
+                    marker(&format!("minecraft:{}_stained_glass_pane", color.name()))
+                        .and_then(|raw| no_sort_sample(&raw, Some(selected), SlotImage::Empty))
+                } else {
+                    None
+                }
             };
             if stacks[slot].is_none() {
-                stacks[slot] = marker(if !memory && bag.settings.no_sort.contains(&index) {
-                    "minecraft:red_stained_glass_pane"
-                } else {
-                    "minecraft:gray_stained_glass_pane"
-                });
+                stacks[slot] = marker("minecraft:gray_stained_glass_pane");
             }
             controls.push(Control {
                 slot: slot as u8,
@@ -4327,6 +4335,18 @@ fn open(
             DISPLAY_DEPTH_UP => linked::control_icon(icon, "Increase display depth"),
             DISPLAY_DEPTH_RESET => linked::control_icon(icon, "Reset display depth"),
             DISPLAY_COLOR => linked::control_icon(icon, "Cycle display selection color"),
+            NOSORT_COLOR => {
+                use sophisticated_template_data::{SlotImage, no_sort_sample};
+                let color = bag.settings.no_sort_color;
+                linked::control_icon(
+                    icon,
+                    &format!(
+                        "No Sort color: {} (left: next, right: previous)",
+                        color.name().replace('_', " ")
+                    ),
+                )
+                .and_then(|raw| no_sort_sample(&raw, Some(color), SlotImage::Swatch))
+            }
             tag if (u64::from(DISPLAY_PAGE)..u64::from(DISPLAY_PAGE + UPGRADES)).contains(&tag) => {
                 linked::control_icon(icon, "Item display settings")
             }
@@ -4569,6 +4589,14 @@ fn open(
             );
         } else {
             control(49, SORT_MODE, "minecraft:comparator");
+            if guest_holder.is_none() {
+                let dye = bag.settings.no_sort_color.name();
+                control(
+                    NOSORT_COLOR_SLOT,
+                    NOSORT_COLOR,
+                    &format!("minecraft:{dye}_dye"),
+                );
+            }
         }
     } else if template_screen.is_some() {
         // The template screen supplies its own controls.
@@ -5621,6 +5649,28 @@ fn open(
                 ..Default::default()
             },
         );
+        if ctx.settings_page().is_some_and(|(memory, _)| !memory) && !ctx.display_page() {
+            let samples = controls
+                .iter()
+                .filter(|control| {
+                    control.tag == NOSORT_COLOR
+                        || (NOSORT_TOGGLE..NOSORT_TOGGLE + PAGE_SIZE as u64).contains(&control.tag)
+                })
+                .fold(0u64, |mask, control| mask | (1u64 << control.slot));
+            let gestures = inventory_menu::require_managed_catalogue()
+                .is_ok_and(|gesture| gesture.allow(&player, kind, ctx.menu, samples, 0, false));
+            moddedmc_api::native_screen::projected_slot_style(
+                &player,
+                kind,
+                ctx.menu,
+                samples,
+                if gestures { samples } else { 0 },
+            );
+        } else if let Some(template) = &template_screen
+            && let Some(samples) = template.preview_mask()
+        {
+            moddedmc_api::native_screen::projected_slot_style(&player, kind, ctx.menu, samples, 0);
+        }
         if page < UPGRADES && ctx.slots > 0 {
             let phrase = &bag.settings.search.phrase;
             let initial = if ctx.guest_holder.is_none()
@@ -5764,7 +5814,7 @@ fn action(event: Action<'_>) {
         } else if let Some((memory, page)) = ctx.settings_page()
             && guest_settings_edit(ctx, event.tag)
         {
-            edit_settings(&event, ctx, memory, page);
+            edit_settings(&event, ctx, memory, page, None);
         } else if let Some(destination) = guest_navigation(ctx, event.tag, event.quick_move) {
             queue(
                 event.world,
@@ -6019,12 +6069,12 @@ fn action(event: Action<'_>) {
                 },
             );
         } else {
-            edit_settings(&event, ctx, memory, page);
+            edit_settings(&event, ctx, memory, page, None);
         }
         return;
     }
     if ctx.page < UPGRADES && event.tag == SORT_COUNT {
-        edit_settings(&event, ctx, false, ctx.page);
+        edit_settings(&event, ctx, false, ctx.page, None);
         return;
     }
     if let Some(slot) = ctx.filter_slot() {
@@ -6170,7 +6220,68 @@ fn action(event: Action<'_>) {
     );
 }
 
-fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
+fn no_sort_click(event: inventory_menu::GhostClick<'_>) {
+    let click = || {
+        if event.kind != inventory_menu::GhostClickKind::Pickup
+            || event.player_slot.is_some()
+            || event.cursor.is_some_and(|cursor| !cursor.is_empty())
+        {
+            return None;
+        }
+        let select = match event.button {
+            0 => true,
+            1 => false,
+            _ => return None,
+        };
+        let ctx: Context = serde_json::from_slice(event.context).ok()?;
+        let (memory, page) = ctx.settings_page()?;
+        if ctx.menu != event.inventory || memory || ctx.display_page() || !active(ctx) {
+            return None;
+        }
+        let slot = event.slot?;
+        let tag = if slot == usize::from(NOSORT_COLOR_SLOT) && ctx.guest_holder.is_none() {
+            NOSORT_COLOR
+        } else if slot < ctx.slots {
+            NOSORT_TOGGLE + slot as u64
+        } else {
+            return None;
+        };
+        let &kind = KIND.get()?;
+        if !inventory_menu::require_cursor()
+            .ok()?
+            .get(&event.player, kind, event.inventory)?
+            .is_empty()
+        {
+            return None;
+        }
+        let host = HOST.get()?;
+        host.entities
+            .with_entity(event.world, ctx.owner.entity, |e| {
+                ctx.owner.matches(e)
+                    && e.as_player()
+                        .is_some_and(|p| p.name() == event.player.name())
+                    && authorized_context(event.world, e, ctx)
+            })?
+            .then_some(())?;
+        edit_settings(
+            &Action {
+                player: event.player,
+                world: event.world,
+                inventory: event.inventory,
+                tag,
+                quick_move: false,
+            },
+            ctx,
+            false,
+            page,
+            Some(select),
+        );
+        Some(())
+    };
+    let _ = click();
+}
+
+fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8, select: Option<bool>) {
     let Some(host) = HOST.get() else {
         return;
     };
@@ -6252,6 +6363,14 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
             };
             bag.items = sorted;
         }
+        NOSORT_COLOR
+            if !memory
+                && !ctx.display_page()
+                && ctx.guest_holder.is_none()
+                && ctx.settings_page().is_some() =>
+        {
+            bag.settings.no_sort_color = bag.settings.no_sort_color.cycle(select == Some(false));
+        }
         SORT_MODE if !memory && ctx.settings_page().is_some() => {
             bag.settings.sort_mode = bag.settings.sort_mode.next();
         }
@@ -6297,7 +6416,18 @@ fn edit_settings(event: &Action<'_>, ctx: Context, memory: bool, page: u8) {
             if index >= bag.items.len() {
                 return;
             }
-            bag.settings.toggle_no_sort(index);
+            if let Some(select) = select {
+                let changed = if select {
+                    bag.settings.no_sort.insert(index)
+                } else {
+                    bag.settings.no_sort.remove(&index)
+                };
+                if !changed {
+                    return;
+                }
+            } else {
+                bag.settings.toggle_no_sort(index);
+            }
             event
                 .player
                 .action_bar(if bag.settings.no_sort.contains(&index) {
@@ -8265,6 +8395,11 @@ impl Mod for Backpacks {
             host.menus
                 .register(reg, changed, action, valid, accepts, route)?,
         );
+        if inventory_menu::require_managed_catalogue().is_ok()
+            && let Ok(ghost) = inventory_menu::require_catalogue()
+        {
+            ghost.bind(valid, no_sort_click)?;
+        }
         let item_defaults =
             items::require_defaults().map_err(|_| RegistrationError::InvalidDefinition)?;
         let bag_defaults = defaults("minecraft:paper", true, false)?;

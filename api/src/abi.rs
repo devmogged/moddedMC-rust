@@ -13605,6 +13605,16 @@ pub struct NativeScreenSearchV5 {
     ) -> bool,
 }
 
+pub const NATIVE_SCREEN_SLOT_STYLE: &str = "moddedmc:native_screen_slot_style";
+
+/// Style only read-only samples in the current managed view. Native gestures
+/// must be a subset of the view's already enabled ghost-click slots.
+#[repr(C)]
+pub struct NativeScreenSlotStyleV1 {
+    pub size: usize,
+    pub attach: unsafe extern "C" fn(PlayerRef, u64, u64, u64, u64) -> bool,
+}
+
 pub const NATIVE_SCREEN_TEXT: &str = "moddedmc:native_screen_text";
 pub type NativeScreenTextFn = unsafe extern "C" fn(WorldRef, Str, Str);
 
