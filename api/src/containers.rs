@@ -1294,6 +1294,66 @@ pub struct LinkedFluidProvider<'a> {
     pub insert: bool,
 }
 
+/// Fill a carried bucket with one opted-in physical reservoir and owned fluid.
+#[derive(Clone, Copy)]
+pub struct PlayerBucketProvider(&'static abi::NativeInventoryTransferV15);
+
+pub fn require_player_bucket_provider() -> Result<PlayerBucketProvider, InterfaceUnavailable> {
+    // SAFETY: the version supplies the complete optional suffix after the V14 prefix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 15) }
+        .map(PlayerBucketProvider)
+}
+
+pub struct PlayerBucketProviderPayment<'a> {
+    pub provider: LinkedFluidProvider<'a>,
+    /// Unchanged interaction block, Controller, and directly adjacent External.
+    pub local_guards: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub owned_amount: u32,
+}
+
+impl PlayerBucketProvider {
+    /// Re-plan the native provider from its exact physical face and saved image.
+    /// Pays only from a genuine carried bucket, including overflow to a native drop.
+    pub fn fill(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        pay: PlayerBucketProviderPayment<'_>,
+    ) -> bool {
+        if pay.local_guards.len() != 3
+            || pay.cells.is_empty()
+            || pay.cells.len() + 3 >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(guards), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.local_guards),
+            crate::multi_entity_cas::encode_participants(pay.cells),
+        ) else {
+            return false;
+        };
+        let provider = crate::fluid_world::provider_edit(
+            pay.provider.target,
+            pay.provider.fluid,
+            pay.provider.amount,
+            pay.provider.insert,
+        );
+        let request = abi::PlayerBucketProviderEdit {
+            provider,
+            local_guards: guards.as_ptr(),
+            local_count: guards.len(),
+            cells: cells.as_ptr(),
+            cell_count: cells.len(),
+            owned_amount: pay.owned_amount,
+        };
+        // SAFETY: the world, player, typed fluid and exact route images outlive the synchronous call.
+        unsafe {
+            (self.0.fill_player_bucket_provider)(world.raw(), player.raw(), &raw const request)
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct LinkedCatalogueFluidProvider(&'static abi::NativeInventoryTransferV10);
 

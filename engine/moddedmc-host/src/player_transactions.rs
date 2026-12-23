@@ -4907,7 +4907,10 @@ pub fn transfer_player_bucket(
 ) -> bool {
     use crate::containers::{MenuTarget, PlayerEnd};
     matches!(end, PlayerEnd::PlayerBucket { .. })
-        && matches!(target, MenuTarget::Bucket(..) | MenuTarget::Cells(_))
+        && matches!(
+            target,
+            MenuTarget::Bucket(..) | MenuTarget::Cells(_) | MenuTarget::LinkedProvider { .. }
+        )
         && !crate::interaction::has_staged_hand_use(player)
         && !player.is_spectator()
         && player.living_entity.is_alive()

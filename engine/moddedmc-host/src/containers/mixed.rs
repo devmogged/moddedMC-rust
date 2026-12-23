@@ -650,16 +650,27 @@ pub static NATIVE_INVENTORY_TRANSFER_V12: abi::NativeInventoryTransferV12 =
     native_inventory_transfer_v12(size_of::<abi::NativeInventoryTransferV12>());
 
 mod catalogue_cohort;
+mod player_bucket_provider;
 mod registered_bucket;
 
 pub static NATIVE_INVENTORY_TRANSFER_V13: abi::NativeInventoryTransferV13 =
     native_inventory_transfer_v13(size_of::<abi::NativeInventoryTransferV13>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V14: abi::NativeInventoryTransferV14 =
-    abi::NativeInventoryTransferV14 {
-        base: native_inventory_transfer_v13(size_of::<abi::NativeInventoryTransferV14>()),
-        fill_linked_registered_bucket: registered_bucket::fill,
+    native_inventory_transfer_v14(size_of::<abi::NativeInventoryTransferV14>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V15: abi::NativeInventoryTransferV15 =
+    abi::NativeInventoryTransferV15 {
+        base: native_inventory_transfer_v14(size_of::<abi::NativeInventoryTransferV15>()),
+        fill_player_bucket_provider: player_bucket_provider::fill,
     };
+
+const fn native_inventory_transfer_v14(size: usize) -> abi::NativeInventoryTransferV14 {
+    abi::NativeInventoryTransferV14 {
+        base: native_inventory_transfer_v13(size),
+        fill_linked_registered_bucket: registered_bucket::fill,
+    }
+}
 
 const fn native_inventory_transfer_v13(size: usize) -> abi::NativeInventoryTransferV13 {
     abi::NativeInventoryTransferV13 {
