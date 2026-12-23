@@ -27,6 +27,7 @@ client-step 18 assert_sound {"id":"alexscaves:luxtructosaurus_roar","timeout_ms"
 client-step 11 assert_sound {"id":"alexscaves:tephra_whistle","timeout_ms":16000}
 cmd execute if entity @e[type=alexscaves:tephra,x=1040.5,y=184,z=1040.5,distance=..35] if block 1040 188 1040 minecraft:deepslate run say stock-witnessed-physical-tephra
 expect stock-witnessed-physical-tephra$
+client-step 32 assert_sound {"id":"alexscaves:tephra_hit","timeout_ms":18000}
 client assert_no_render_errors
 client disconnect
 restart
@@ -39,8 +40,7 @@ cmd gamemode spectator TestClient
 client camera {"pos":[1040.5,154,1040.5],"yaw":0,"pitch":0}
 client wait_chunks
 cmd kill @e[tag=roar_source]
-client-step 30 assert_sound {"id":"alexscaves:tephra_hit","timeout_ms":18000}
-tick 20
+tick 30
 cmd execute unless entity @e[type=alexscaves:tephra] if block 1040 188 1040 minecraft:deepslate if block 1040 149 1040 minecraft:smooth_stone run say stock-cold-impact-no-grief
 expect stock-cold-impact-no-grief$
 client assert_no_render_errors
