@@ -281,7 +281,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7 | `deposit_linked_carried_catalogue_bucket` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4 | `register_catalogue_preview`, `enable_catalogue_preview` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
@@ -4375,12 +4375,22 @@ available. A native block entity uses exact NBT and zero incarnation. The same
 existing transfer settlement makes the cell and archive effects durable before it
 returns success. It does not pick a shape, replace an obstruction or invent cargo.
 
-The optional callback is only for marked ordinary rideable minecarts receiving
-an already-admitted damage removal, with native unmarked/other carts untouched.
+The optional callback is only for marked native cart cargo receiving an
+already-admitted damage removal, with unmarked/other carts untouched.
 It does not handle administrative discard or transfer the cart itself. If the
 cargo can no longer be verified or no safe loaded exit fits, keep this owned
 cart. A stale marker is not cargo; after successful release it is safe to drop
 the ordinary cart according to the engine's usual rules.
+
+The optional Furnace suffix also admits ordinary chest and furnace carriers.
+`Minecarts::supports_furnace_cargo` tests for the complete suffix without
+changing older hosts. On the registering owner's ordinary world tick,
+`furnace_state` reads a marked, live native Furnace Minecart's actual reservoir
+and the loaded rail at or beneath it. If it has fewer than five fuel ticks,
+`refill_furnace` applies the exact owner's before/after archive debit and adds
+3,600 fuel ticks to the matching native cart with its push direction retained.
+The owner chooses the eligible stack and computes its exact NBT remainder.
+If the fuel or archive preimage doesn't match, neither is replaced.
 
 The optional portable suffix binds an owner's Wrench and carried-item planner to
 its existing cargo archive. The Host checks the actual wielded tool, selected

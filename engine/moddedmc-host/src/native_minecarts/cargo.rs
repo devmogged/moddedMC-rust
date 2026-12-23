@@ -9,12 +9,20 @@ use pumpkin_core::{
     },
     world::{World, is_protected_cell},
 };
-use pumpkin_data::{Block, BlockStateId};
+use pumpkin_data::{
+    Block, BlockStateId,
+    tag::{self, Taggable},
+};
+use pumpkin_nbt::compound::NbtCompound;
 use pumpkin_util::math::position::BlockPos;
 use uuid::Uuid;
 
-use crate::menu_checkpoint::transfer::block;
-use crate::{block_output, content, entities, lock, native};
+use crate::{
+    block_output, content, entities, lock,
+    menu_checkpoint::transfer::{Edit, Target, Transfer, block, entity as records},
+    native,
+    saved_data::{self, TransferOutcome},
+};
 
 #[derive(Clone)]
 pub struct Registration {
@@ -134,6 +142,157 @@ fn owned_rail(world: &World, anchor: Pos, name: &str) -> bool {
     content::native_rail_callback(block).is_some() && content::block_owner(block) == Some(name)
 }
 
+fn marker_matches(
+    owners: &[Registration],
+    owner: &Registration,
+    actor: &Entity,
+    world: &World,
+) -> bool {
+    let marker = lock(actor.custom_data());
+    marker
+        .get_compound(&owner.marker)
+        .is_some_and(|tag| marker_valid(tag, actor, world))
+        && owners.iter().all(|other| {
+            other.archive == owner.archive || !marker.child_tags.contains_key(other.marker.as_str())
+        })
+}
+
+fn furnace_owned(raw: WorldRef, world: &World, cart: &AbstractMinecart, key: u64) -> Option<()> {
+    let owners = OWNERS.snapshot()?;
+    let owner = owners.iter().find(|owner| owner.archive == key)?;
+    let actor = cart.get_entity();
+    (cart.minecart_type() == MinecartType::Furnace
+        && content::in_owned_tick(raw, owner.owner)
+        && actor.is_alive()
+        && !actor.is_removed()
+        && !actor.has_vehicle()
+        && ptr::eq(world, actor.world.load().as_ref())
+        && ptr::eq(
+            world.get_entity_by_uuid(actor.entity_uuid)?.get_entity(),
+            actor,
+        )
+        && marker_matches(&owners, owner, actor, world))
+    .then_some(())
+}
+
+fn furnace_rail(world: &World, pos: BlockPos) -> bool {
+    [pos.down(), pos].into_iter().any(|pos| {
+        world
+            .get_block_state_id_if_loaded(&pos)
+            .is_some_and(|state| {
+                state.to_block().has_tag(&tag::Block::MINECRAFT_RAILS)
+                    || super::rail_axis(state).is_some()
+            })
+    })
+}
+
+pub unsafe extern "C" fn furnace_state(
+    raw: WorldRef,
+    cart: abi::EntityRef,
+    key: u64,
+    out: *mut abi::NativeFurnaceState,
+) -> bool {
+    // SAFETY: the synchronous call borrows the exact handles and writable out slot.
+    let (Some(world), Some(cart), Some(out)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(cart)
+                .and_then(|base| base.cast_any().downcast_ref::<AbstractMinecart>()),
+            out.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    if furnace_owned(raw, world, cart, key).is_none() {
+        return false;
+    }
+    let mut state = NbtCompound::new();
+    cart.write_custom_nbt(&mut state);
+    let Some(fuel) = state.get_short("Fuel") else {
+        return false;
+    };
+    *out = abi::NativeFurnaceState {
+        fuel,
+        on_rail: furnace_rail(world, cart.get_entity().block_pos.load()),
+    };
+    true
+}
+
+fn settle_furnace(
+    raw: WorldRef,
+    world: &World,
+    cart: &AbstractMinecart,
+    expected_fuel: i16,
+    archive: &abi::OutputArchiveEdit,
+) -> Option<()> {
+    const REFILL_THRESHOLD: i16 = 5;
+    const FUEL_PER_ITEM: i16 = 3_600;
+    if expected_fuel >= REFILL_THRESHOLD {
+        return None;
+    }
+    let server = world.server.upgrade()?;
+    let gate = world.try_entity_checkpoint()?;
+    let actor = cart.get_entity();
+    let _mutation = actor.try_checkpoint_mutation()?;
+    furnace_owned(raw, world, cart, archive.key)?;
+    let debit = block_output::archive_edit(archive)?;
+    if debit.before.is_none() {
+        return None;
+    }
+    let (mut storage, record) = records::checkpoint_root(&server, world, &gate, actor)?;
+    if record.get_short("Fuel") != Some(expected_fuel) {
+        return None;
+    }
+    let before = records::encode(&storage.dimension, storage.id, &record)?;
+    let mut fueled = record;
+    fueled.put_short("Fuel", expected_fuel + FUEL_PER_ITEM);
+    let after = records::encode(&storage.dimension, storage.id, &fueled)?;
+    let transfer = Transfer {
+        id: Uuid::new_v4(),
+        edits: vec![
+            debit,
+            Edit {
+                target: Target::Entity(storage.id),
+                before: Some(before),
+                after: Some(after),
+            },
+        ],
+    };
+    match saved_data::commit_transfer(&saved_data::world_save_path(world), &transfer, &mut storage)
+    {
+        TransferOutcome::Rejected(_) => None,
+        TransferOutcome::Applied => {
+            // The checkpoint already owns this fuel. Publish the matching live
+            // reservoir without changing push, motion, display or passengers.
+            cart.read_custom_nbt(&fueled);
+            Some(())
+        }
+        TransferOutcome::CommittedPending(_) => {
+            saved_data::fail_stop("mounted furnace refill requires recovery")
+        }
+    }
+}
+
+pub unsafe extern "C" fn refill_furnace(
+    raw: WorldRef,
+    cart: abi::EntityRef,
+    expected_fuel: i16,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    // SAFETY: the exact handles and both archive images are borrowed for this call.
+    let (Some(world), Some(cart), Some(archive)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(cart)
+                .and_then(|base| base.cast_any().downcast_ref::<AbstractMinecart>()),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    settle_furnace(raw, world, cart, expected_fuel, archive).is_some()
+}
+
 fn decode_cargo(
     world: &World,
     anchor: Pos,
@@ -208,18 +367,8 @@ fn settle_owned(
     {
         return None;
     }
-    {
-        let marker = lock(actor.custom_data());
-        if !marker
-            .get_compound(&owner.marker)
-            .is_some_and(|tag| marker_valid(tag, actor, world))
-            || owners.iter().any(|other| {
-                other.archive != owner.archive
-                    && marker.child_tags.contains_key(other.marker.as_str())
-            })
-        {
-            return None;
-        }
+    if !marker_matches(&owners, owner, actor, world) {
+        return None;
     }
 
     let removal =

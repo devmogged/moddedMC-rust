@@ -11,6 +11,7 @@ const STRAIGHT_RAIL_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, register_
 const CART_CARGO_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mounted_cells);
 
 const PORTABLE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, place_portable);
+const FURNACE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, refill_furnace);
 
 /// The argument has no raw player/world/entity handle. The archive owner describes its
 /// released cargo only; the host handles the real interaction and physical item.
@@ -108,6 +109,51 @@ pub fn require() -> Result<Minecarts, InterfaceUnavailable> {
 }
 
 impl Minecarts {
+    /// Chest and Furnace Minecarts can carry mounted cargo on this host.
+    pub fn supports_furnace_cargo(self) -> bool {
+        self.0.upto(FURNACE_OFFSET).is_some()
+    }
+
+    /// Read the exact native furnace reservoir and current loaded rail.
+    pub fn furnace_state(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        key: crate::saved_data::Key,
+    ) -> Option<abi::NativeFurnaceState> {
+        let api = self.0.upto(FURNACE_OFFSET)?;
+        let mut state = abi::NativeFurnaceState::default();
+        // SAFETY: the complete suffix and borrowed actor/world are live for this call.
+        unsafe {
+            ((&raw const (*api).furnace_state).read())(world.raw(), cart.raw(), key.0, &mut state)
+        }
+        .then_some(state)
+    }
+
+    /// Settle one bounded, paid 3,600-tick refill while native fuel remains below five ticks.
+    ///
+    /// The owner removes a real fuel item from its preimage; the host keeps the
+    /// native push direction and admits only the same cart/reservoir on success.
+    pub fn refill_furnace(
+        self,
+        world: World<'_>,
+        cart: crate::entities::Entity<'_>,
+        fuel: i16,
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(api) = self.0.upto(FURNACE_OFFSET) else {
+            return false;
+        };
+        if archive.expected.is_none() {
+            return false;
+        }
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the suffix and borrowed descriptors stay live for settlement.
+        unsafe {
+            ((&raw const (*api).refill_furnace).read())(world.raw(), cart.raw(), fuel, &archive)
+        }
+    }
+
     pub fn require_portable(self) -> Result<Self, InterfaceUnavailable> {
         self.0
             .upto(PORTABLE_OFFSET)

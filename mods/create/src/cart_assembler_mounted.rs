@@ -292,6 +292,7 @@ pub(crate) fn has_saved_data(world: World<'_>) -> bool {
 struct Ride {
     load: Load,
     displays: ContraptionDisplays,
+    furnace_empty: bool,
     position: Option<[f64; 3]>,
     orientation: Option<Orientation>,
     contacts: Option<crate::mounted_contacts::Actors>,
@@ -315,6 +316,7 @@ impl Ride {
             next_state: 0,
             load,
             displays: ContraptionDisplays::default(),
+            furnace_empty: false,
             position: None,
         }
     }
@@ -373,6 +375,71 @@ impl Load {
 }
 
 impl Ride {
+    fn power_furnace(&mut self, world: World<'_>, cart: Entity<'_>) {
+        use moddedmc_api::entities::{EntityChange, SET_MOTION};
+
+        let Some(&(_, rails, key)) = SAVE.get() else {
+            return;
+        };
+        let Some(furnace) = rails.furnace_state(world, cart, key) else {
+            return;
+        };
+        if furnace.on_rail
+            && furnace.fuel > 1
+            && let Some(view) = cart.view()
+        {
+            let [x, y, z] = view.motion;
+            let length = x.hypot(y).hypot(z);
+            if length.is_finite() {
+                let motion = if length < 1.0e-4 {
+                    [0.0; 3]
+                } else {
+                    view.motion.map(|part| part / length)
+                };
+                if motion != view.motion {
+                    cart.change(&EntityChange {
+                        mask: SET_MOTION,
+                        motion,
+                        ..EntityChange::default()
+                    });
+                }
+            }
+        }
+        if furnace.fuel >= 5 || self.furnace_empty {
+            return;
+        }
+        let Some((Some(before), mut archive)) = read(world) else {
+            return;
+        };
+        let Some(index) = archive.loads.iter().position(|load| {
+            load.cart == self.load.cart
+                && load.dimension == self.load.dimension
+                && load.capture == self.load.capture
+        }) else {
+            return;
+        };
+        if !archive.loads[index].blocks.take_furnace_cart_fuel() {
+            // Simple mounted containers cannot be opened while riding. Retry
+            // an exhausted load only on its next capture or cold load.
+            self.furnace_empty = true;
+            return;
+        }
+        if fastnbt::to_bytes(&archive).is_ok_and(|after| {
+            rails.refill_furnace(
+                world,
+                cart,
+                furnace.fuel,
+                ArchiveEdit {
+                    key,
+                    expected: Some(&before),
+                    replacement: &after,
+                },
+            )
+        }) {
+            self.load.blocks = archive.loads.swap_remove(index).blocks;
+        }
+    }
+
     fn tangent(&mut self, world: World<'_>, point: [f64; 3]) -> Option<[f64; 2]> {
         let pos = cart_cell(point);
         let below = Pos {
@@ -504,11 +571,14 @@ pub(crate) struct MountedCarts {
 }
 
 fn body_position(cart: Entity<'_>) -> Option<[f64; 3]> {
-    if !matches!(
-        cart.registry_id(),
-        "minecraft:minecart" | "minecraft:chest_minecart" | "minecraft:furnace_minecart"
-    ) || cart.flags() & abi::ENTITY_ALIVE == 0
-    {
+    let supported = match cart.registry_id() {
+        "minecraft:minecart" => true,
+        "minecraft:chest_minecart" | "minecraft:furnace_minecart" => SAVE
+            .get()
+            .is_some_and(|&(_, rails, _)| rails.supports_furnace_cargo()),
+        _ => false,
+    };
+    if !supported || cart.flags() & abi::ENTITY_ALIVE == 0 {
         return None;
     }
     let body = cart.body()?;
@@ -932,6 +1002,9 @@ impl MountedCarts {
                     let Some(point) = body_position(cart) else {
                         return false;
                     };
+                    if cart.registry_id() == "minecraft:furnace_minecart" {
+                        ride.power_furnace(world, cart);
+                    }
                     ride.render(world, cart, point);
                     true
                 })
