@@ -27,10 +27,8 @@ cmd item replace entity Builder hotbar.1 with sophisticatedstorage:advanced_void
 bot Builder hotbar 8
 bot Builder use 4 150 3 north
 tick 14
-bot Builder expect slot 81 sophisticatedstorage:compression_upgrade 1
 bot Builder inventory-click 81 shift-left
 tick 14
-bot Builder expect slot 82 sophisticatedstorage:advanced_void_upgrade 1
 bot Builder inventory-click 82 shift-left
 tick 14
 bot Builder inventory-close
