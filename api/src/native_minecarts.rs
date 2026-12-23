@@ -15,6 +15,8 @@ const FURNACE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, refill_furnace)
 const CART_CLICK_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, move_coupled_cart);
 const CART_PAIR_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mounted_pair);
 const PORTABLE_FAMILY_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, register_portable_family);
+const PORTABLE_DISPENSER_OFFSET: usize =
+    offset_of!(abi::NativeMinecartsV1, enable_portable_dispenser);
 
 /// A real player clicked a native cart with one of the owner's tools.
 pub struct CartClick<'a> {
@@ -78,6 +80,17 @@ pub struct PortablePlan {
 
 pub type PortablePlanner = fn(PortableCart<'_>) -> Option<PortablePlan>;
 static PORTABLE: OnceLock<PortablePlanner> = OnceLock::new();
+
+pub type PortablePlaced = fn(World<'_>);
+static PORTABLE_PLACED: OnceLock<PortablePlaced> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_portable_placed(raw: abi::WorldRef) {
+    crate::guard("portable cart dispensed", (), || {
+        if let Some((world, callback)) = World::borrowed(raw).zip(PORTABLE_PLACED.get()) {
+            callback(world);
+        }
+    });
+}
 
 unsafe extern "C" fn dispatch_portable(
     raw: *const abi::NativePortableCart,
@@ -382,6 +395,32 @@ impl Minecarts {
         })?;
         PORTABLE
             .set(planner)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        Ok(true)
+    }
+
+    /// Enable the native item outlet after registering the portable family.
+    /// Older hosts continue to support ordinary player placement only.
+    pub fn enable_portable_dispenser(
+        self,
+        registry: &mut Registry<'_>,
+        placed: PortablePlaced,
+    ) -> Result<bool, RegistrationError> {
+        let Some(api) = self.0.upto(PORTABLE_DISPENSER_OFFSET) else {
+            return Ok(false);
+        };
+        if PORTABLE_PLACED.get().is_some() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the checked suffix is installed and the registrar is borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).enable_portable_dispenser).read())(
+                registry.reg,
+                dispatch_portable_placed,
+            )
+        })?;
+        PORTABLE_PLACED
+            .set(placed)
             .map_err(|_| RegistrationError::DuplicateId)?;
         Ok(true)
     }

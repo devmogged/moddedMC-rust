@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 
 use fastnbt::IntArray;
 use moddedmc_api::{
+    content::World,
     interaction::{UseOnBlock, UseResult},
     native_minecarts::{PortableCart, PortablePlan},
 };
@@ -60,11 +61,18 @@ pub(crate) fn register(
 ) -> Result<(), moddedmc_api::RegistrationError> {
     if let Some((_, rails, _)) = SAVE.get()
         && rails.require_portable().is_ok()
-        && !rails.register_portable_family(reg, crate::WRENCH, RIDEABLE, CHEST, FURNACE, plan)?
     {
-        rails.register_portable(reg, crate::WRENCH, RIDEABLE, plan)?;
+        if rails.register_portable_family(reg, crate::WRENCH, RIDEABLE, CHEST, FURNACE, plan)? {
+            rails.enable_portable_dispenser(reg, refresh)?;
+        } else {
+            rails.register_portable(reg, crate::WRENCH, RIDEABLE, plan)?;
+        }
     }
     Ok(())
+}
+
+fn refresh(world: World<'_>) {
+    super::with_pending(world.id(), |pending| pending.refresh = true);
 }
 
 pub(crate) fn is_portable(item: &str) -> bool {
@@ -190,7 +198,7 @@ pub(crate) fn place(context: &UseOnBlock<'_>) -> UseResult {
             .player
             .is_some_and(|player| rails.place_portable(player))
     {
-        super::with_pending(context.world.id(), |pending| pending.refresh = true);
+        refresh(context.world);
         UseResult::Success
     } else {
         UseResult::Fail

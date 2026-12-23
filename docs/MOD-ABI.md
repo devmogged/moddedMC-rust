@@ -283,7 +283,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 | `supports_linked_fluid_provider`, `quote_linked_fluid_provider`, `exchange_linked_provider_container` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
@@ -4523,6 +4523,14 @@ module's portable bytes. A plain Chest Minecart's own contents are emitted at
 its old position in the same transfer; it places an empty new native chest.
 A Furnace Minecart places a fresh unlit chassis. Mounted storage inside the
 planner's body remains separate from those native chassis states.
+
+`enable_portable_dispenser` optionally binds that owner to registered items in
+an ordinary native Dispenser. It spends the actual selected slot only after
+guarding the loaded outlet and publishing both the matching native cart and
+its one cargo archive. The supplied callback refreshes the output projection
+only after a committed cart publication. A known off-rail outlet ejects the
+same item normally; an unavailable cell or changed preimage makes no writes.
+A Dropper remains ordinary item ejection and never enters the cart planner.
 
 ## Native actor identity (`moddedmc:native_actor_identity` v1)
 

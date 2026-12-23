@@ -50,7 +50,7 @@ pub mod mixed;
 pub use archive_insert::JOURNALED_TRANSFER;
 pub use archive_insert::{ARCHIVE_INSERT, ARCHIVE_STACKED_INSERT};
 pub use archive_insert::{ARCHIVE_SLOT_TRANSFER, ARCHIVE_SLOT_TRANSFER_V3};
-pub use archive_insert::{extract_to, insert_from};
+pub use archive_insert::{dispense_from, extract_to, insert_from};
 pub use ground_insert::GROUND_INSERT;
 pub use mixed::replace_dispenser_slot;
 pub use mixed::{

@@ -1704,8 +1704,10 @@ impl ItemBehaviour for ItemUse {
     }
 
     fn dispenser_transaction(&self, item: u16) -> Option<pumpkin_core::item::DispenserTransaction> {
-        crate::content::dispenser_mob_callback(item).map(|_| {
-            crate::projectile_world::dispense_mob as pumpkin_core::item::DispenserTransaction
+        crate::native_minecarts::dispenser_transaction(item).or_else(|| {
+            crate::content::dispenser_mob_callback(item).map(|_| {
+                crate::projectile_world::dispense_mob as pumpkin_core::item::DispenserTransaction
+            })
         })
     }
 
