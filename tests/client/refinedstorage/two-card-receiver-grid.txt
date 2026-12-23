@@ -21,7 +21,7 @@ cmd data merge block -1 100 0 {refinedstorage_storage_block:{tier:"1k",items:[{i
 cmd setblock 1 100 0 refinedstorage:network_transmitter
 cmd setblock 11 100 0 refinedstorage:network_receiver
 cmd setblock 12 100 0 refinedstorage:grid[facing=north]
-cmd setblock 11 100 -2 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{WrongRoot:391}}}]}
+cmd setblock 10 100 -2 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{WrongRoot:391}}}]}
 cmd execute in minecraft:the_nether run setblock 0 100 0 refinedstorage:network_receiver
 cmd execute in minecraft:the_nether run setblock 1 100 0 refinedstorage:cable
 cmd execute in minecraft:the_nether run setblock 2 100 0 refinedstorage:grid[facing=north]
@@ -117,7 +117,7 @@ tick 20
 cmd execute if block 12 100 0 refinedstorage:grid[active=false]
 expect ^Test passed$
 client-step 14 slot_click {"slot":0,"button":0,"mode":"quick_move"}
-cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{TwoCards:391}}}] if data block 11 100 -2 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{WrongRoot:391}}}] run data get block -1 100 0 refinedstorage_storage_block.items[0].amount
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{TwoCards:391}}}] if data block 10 100 -2 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{WrongRoot:391}}}] run data get block -1 100 0 refinedstorage_storage_block.items[0].amount
 expect following block data: 3L$
 client close_screen
 cmd execute in minecraft:the_nether run setblock 0 100 0 refinedstorage:network_receiver
@@ -145,7 +145,7 @@ client assert_result {"pointer":"/slots/0/count","equals":3}
 client-step 14 slot_click {"slot":81,"button":0,"mode":"quick_move"}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":5}
-cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data block 11 100 -2 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{WrongRoot:391}}}] run data get block -1 100 0 refinedstorage_storage_block.items[0].amount
+cmd execute unless data entity TestClient Inventory[{id:"minecraft:diamond"}] if data block 10 100 -2 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{WrongRoot:391}}}] run data get block -1 100 0 refinedstorage_storage_block.items[0].amount
 expect following block data: 5L$
 client close_screen
 client assert_no_render_errors
