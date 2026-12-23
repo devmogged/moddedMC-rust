@@ -717,6 +717,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Right-clicking a stocked Train Station with an ordinary held item returns its Depot schedule and plays the released item pickup sound; holding a Wrench or Filled Map takes its own interaction instead.
   Survival retains all three marked ingots and hears the pickup sound. With [all inventory slots occupied](../tests/scenarios/create-train-station-blank-depot.txt), the marked original lands once and is collectible after freeing a slot. A Wrench opens the controls and a map does not take the ticket; a valid shared map marker is not implemented.
 - [ ] Using a Filled Map on a linked Train Station toggles the station's marker on that map.
+- [ ] While a map resamples a marked station's target column, a renamed station refreshes the marker's label; destroying the station or changing its target removes the old marker.
 - [ ] If a linked Train Station has no Depot schedule, using it with an ordinary held item opens the normal station or assembly controls without placing or consuming the item.
   The normal linked station opens its existing controls for an ordinary vanilla item: the stock player renames it while both marked cobblestone remain in hand and the face stays empty. Assembly controls and other mod items are not claimed, and native paid schedule targeting remains separate.
 - [x] The station's assembly controls enter and leave assembly mode, assemble a physical train, and disassemble the train currently at that station.

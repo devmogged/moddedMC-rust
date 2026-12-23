@@ -1,6 +1,7 @@
 //! `moddedmc:interaction`: item uses on blocks.
 
 pub mod face_pattern;
+pub mod map_waypoint;
 mod melee_admission;
 pub mod stored_placement;
 
