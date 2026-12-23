@@ -418,9 +418,7 @@ impl Bag {
                 self.void_filter = None;
                 self.pending_void.clear();
             }
-            if !self.upgrades.iter().flatten().any(|raw| {
-                filters::kind(raw).is_some_and(|(kind, _, _)| kind == filters::Kind::Compacting)
-            }) {
+            if !processing::has_insert_compaction(self) {
                 self.pending_compact.clear();
             }
         } else {
@@ -8256,14 +8254,19 @@ impl Mod for Backpacks {
             )?;
         }
         everlasting::register(reg)?;
-        if moddedmc_api::stack_interactions::archive_available() {
+        use moddedmc_api::stack_interactions;
+        if stack_interactions::archive_available() {
             let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+            let live = stack_interactions::world_available();
             for (id, ..) in TIERS {
-                moddedmc_api::stack_interactions::register_archive::<transfers::QuickStash>(
-                    reg,
-                    &format!("{NS}{id}"),
-                    key,
-                )?;
+                let id = format!("{NS}{id}");
+                if live {
+                    stack_interactions::register_world_archive::<transfers::QuickStash>(
+                        reg, &id, key,
+                    )?;
+                } else {
+                    stack_interactions::register_archive::<transfers::QuickStash>(reg, &id, key)?;
+                }
             }
         }
         if moddedmc_api::stack_interactions::fresh_pair_available() {
