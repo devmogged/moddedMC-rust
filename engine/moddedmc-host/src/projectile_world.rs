@@ -31,11 +31,21 @@ pub static PROJECTILE_WORLD: abi::ProjectileWorldV1 = abi::ProjectileWorldV1 {
 pub static PROJECTILE_CONTEXT: abi::ProjectileWorldV2 =
     projectile_context(size_of::<abi::ProjectileWorldV2>());
 
-pub static NATIVE_ARROWS: abi::ProjectileWorldV3 = abi::ProjectileWorldV3 {
-    base: projectile_context(size_of::<abi::ProjectileWorldV3>()),
-    arrow_ammo_kind: crate::entities::native_arrow_ammo_kind,
-    spawn_native_arrow: crate::entities::spawn_native_arrow,
+pub static NATIVE_ARROWS: abi::ProjectileWorldV3 =
+    native_arrows(size_of::<abi::ProjectileWorldV3>());
+
+pub static NATIVE_SPLASH: abi::ProjectileWorldV4 = abi::ProjectileWorldV4 {
+    base: native_arrows(size_of::<abi::ProjectileWorldV4>()),
+    throw_splash: crate::entities::throw_native_splash,
 };
+
+const fn native_arrows(size: usize) -> abi::ProjectileWorldV3 {
+    abi::ProjectileWorldV3 {
+        base: projectile_context(size),
+        arrow_ammo_kind: crate::entities::native_arrow_ammo_kind,
+        spawn_native_arrow: crate::entities::spawn_native_arrow,
+    }
+}
 
 const fn projectile_context(size: usize) -> abi::ProjectileWorldV2 {
     abi::ProjectileWorldV2 {

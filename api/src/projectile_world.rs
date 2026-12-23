@@ -373,6 +373,47 @@ impl NativeArrows {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct NativeSplash(&'static abi::ProjectileWorldV4);
+
+pub struct NativeSplashShot<'a> {
+    pub position: [f64; 3],
+    pub direction: [f64; 3],
+    /// Complete saved stack for one `minecraft:splash_potion`.
+    pub stack: &'a [u8],
+    pub speed: f64,
+    pub uncertainty: f64,
+}
+
+pub fn require_native_splash() -> Result<NativeSplash, InterfaceUnavailable> {
+    content::require()?;
+    entities::require()?;
+    // SAFETY: version four identifies the complete native splash table.
+    unsafe { require_interface(abi::PROJECTILE_WORLD, 4) }.map(NativeSplash)
+}
+
+impl NativeSplash {
+    /// Start an ordinary owned splash projectile. The native carrier controls flight,
+    /// block/entity contact, dilution and persistence. The caller owns any stack debit.
+    pub fn throw_potion(
+        self,
+        world: World<'_>,
+        shooter: Entity<'_>,
+        shot: &NativeSplashShot<'_>,
+    ) -> Option<i32> {
+        let shot = abi::NativeSplashShot {
+            position: abi::Vec3(shot.position),
+            direction: abi::Vec3(shot.direction),
+            stack: abi::Str::new(shot.stack),
+            speed: shot.speed,
+            uncertainty: shot.uncertainty,
+        };
+        // SAFETY: all handles, descriptor and stack bytes are borrowed through return.
+        let id = unsafe { (self.0.throw_splash)(world.raw(), shooter.raw(), &raw const shot) };
+        (id >= 0).then_some(id)
+    }
+}
+
 pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: this is the published version-two table.
