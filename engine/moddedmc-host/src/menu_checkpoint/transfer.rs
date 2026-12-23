@@ -426,27 +426,31 @@ pub enum ReplayError {
     Stale,
 }
 
-/// The larger budget is exclusively one changed, already funded archive
-/// and physical structure cells in the same dimension. No other edits.
+/// The existing grouped-cell subset has only one external participant:
+/// an already funded cargo archive, or a new actor taking plain terrain.
 fn mounted_shape(edits: &[Edit]) -> bool {
-    let [
-        Edit {
-            target: Target::Archive(_),
-            before: Some(_),
-            after: Some(_),
-        },
-        Edit {
-            target: Target::MountedCell { dimension, .. },
-            ..
-        },
-        rest @ ..,
-    ] = edits
-    else {
+    let [owner, first, rest @ ..] = edits else {
         return false;
     };
-    rest.iter().all(|edit| {
-        matches!(&edit.target, Target::MountedCell { dimension: key, .. } if key == dimension)
-    })
+    let Target::MountedCell { dimension, .. } = &first.target else {
+        return false;
+    };
+    let cells = std::iter::once(first).chain(rest);
+    match (&owner.target, &owner.before, &owner.after) {
+        (Target::Archive(_), Some(_), Some(_)) => cells.into_iter().all(|edit| {
+            matches!(&edit.target, Target::MountedCell { dimension: key, .. } if key == dimension)
+        }),
+        (Target::Publication(id), None, Some(bytes)) => {
+            edits.len() <= moddedmc_api::abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS + 1
+                && super::DropPlan::decode(*id, bytes)
+                    .is_some_and(|plan| plan.dimension == *dimension)
+                && cells.into_iter().all(|edit| {
+                    matches!(&edit.target, Target::MountedCell { dimension: key, .. } if key == dimension)
+                        && block::valid_terrain_capture_edit(edit)
+                })
+        }
+        _ => false,
+    }
 }
 
 impl Transfer {

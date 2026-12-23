@@ -185,10 +185,13 @@ unsafe extern "C" fn bind_actor_identity(raw: abi::EntityRef, id: Str, physics: 
 
 mod persistent_dismount;
 
-pub static NATIVE_ENTITIES: abi::NativeEntitiesV1PassengerFall =
-    abi::NativeEntitiesV1PassengerFall {
-        base: NATIVE_ENTITIES_PREFIX,
-        set_passenger_fall_damage,
+pub static NATIVE_ENTITIES: abi::NativeEntitiesV1TerrainCapture =
+    abi::NativeEntitiesV1TerrainCapture {
+        base: abi::NativeEntitiesV1PassengerFall {
+            base: NATIVE_ENTITIES_PREFIX,
+            set_passenger_fall_damage,
+        },
+        capture_terrain: crate::player_transactions::capture_terrain,
     };
 
 const NATIVE_ENTITIES_PREFIX: abi::NativeEntitiesV1EmptyHandPrediction =
@@ -208,7 +211,7 @@ const NATIVE_ENTITIES_PREFIX: abi::NativeEntitiesV1EmptyHandPrediction =
                                                     visual: abi::NativeEntitiesV1Visual {
                                                         base: abi::NativeEntitiesV1 {
                                                             size: size_of::<
-                                                                abi::NativeEntitiesV1PassengerFall,
+                                                                abi::NativeEntitiesV1TerrainCapture,
                                                             >(
                                                             ),
                                                             register: stage,
@@ -1352,6 +1355,15 @@ unsafe extern "C" fn spawn(settings: *const abi::NativeEntitySpawn) -> bool {
         return false;
     };
     world.spawn_entity(carrier)
+}
+
+pub(crate) fn kind_owner(id: u64) -> Option<&'static str> {
+    KINDS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .values()
+        .find(|kind| kind.id == id)
+        .map(|kind| kind.owner)
 }
 
 pub fn prepare_spawn(

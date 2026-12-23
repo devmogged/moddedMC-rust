@@ -1067,6 +1067,76 @@ pub fn settle_mounted_cargo(
     )
 }
 
+pub fn terrain_capture_cell(position: BlockPos, state: BlockStateId) -> Option<CellSettlement> {
+    if state.to_state().is_air()
+        || state.to_state().has_block_entity()
+        || pumpkin_core::world::is_protected_cell(state)
+    {
+        return None;
+    }
+    Some(CellSettlement {
+        position,
+        expected: BlockCellSnapshot {
+            state,
+            incarnation: 0,
+            entity: None,
+        },
+        replacement: CellImage {
+            state: BlockStateId::AIR,
+            entity: None,
+        },
+    })
+}
+
+pub fn valid_terrain_capture_edit(edit: &Edit) -> bool {
+    let Target::MountedCell { pos, .. } = &edit.target else {
+        return false;
+    };
+    let [x, y, z] = *pos;
+    let Some(before) = edit
+        .before
+        .as_deref()
+        .and_then(|bytes| CellImage::decode(*pos, bytes))
+    else {
+        return false;
+    };
+    let Some(after) = edit
+        .after
+        .as_deref()
+        .and_then(|bytes| CellImage::decode(*pos, bytes))
+    else {
+        return false;
+    };
+    before.entity.is_none()
+        && after.entity.is_none()
+        && after.state == BlockStateId::AIR
+        && terrain_capture_cell(BlockPos::new(x, y, z), before.state).is_some()
+}
+
+/// Same grouped physical preimages and exact durable publication, without a
+/// mounted inventory or an invented mod-private transaction record.
+pub fn settle_terrain_capture(
+    world: &World,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    cells: &[CellSettlement],
+    publication: Edit,
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    let mut edits = Vec::with_capacity(cells.len() + 1);
+    edits.push(publication);
+    append_cell_edits(&dimension, cells, &mut edits, true)?;
+    settle_cells(
+        world,
+        &dimension,
+        cells,
+        edits,
+        false,
+        None,
+        Settlement::TerrainCapture(gate),
+        || {},
+    )
+}
+
 pub fn decode_removal(edit: &abi::OutputCellEdit) -> Option<CellSettlement> {
     decode_custom_removal(edit, false)
 }
@@ -2743,6 +2813,7 @@ enum Settlement<'a> {
         gate: &'a tokio::sync::MutexGuard<'a, ()>,
         capture: bool,
     },
+    TerrainCapture(&'a tokio::sync::MutexGuard<'a, ()>),
 }
 
 fn with_settlement_checkpoints(
@@ -2760,6 +2831,12 @@ fn with_settlement_checkpoints(
             world.with_block_checkpoints(gate, positions, settle)
         };
         let (result, changes) = decision.ok_or(ReplayError::Unavailable)?;
+        return result.map(|()| changes);
+    }
+    if let Settlement::TerrainCapture(gate) = mode {
+        let (result, changes) = world
+            .with_block_checkpoints(gate, positions, settle)
+            .ok_or(ReplayError::Unavailable)?;
         return result.map(|()| changes);
     }
     // Off-tick destruction can race the tick's shared mutation fence. Retry
@@ -2965,8 +3042,9 @@ fn settle_cells(
             if edits.is_empty() && !has_player {
                 return Ok(());
             }
-            let mounted = (matches!(mode, Settlement::MountedCargo { .. })
-                && cells.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+            let mounted = (matches!(mode, Settlement::TerrainCapture(_))
+                || (matches!(mode, Settlement::MountedCargo { .. })
+                    && cells.len() > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS))
                 .then(|| MountedChunks {
                     cells: cells
                         .iter()
