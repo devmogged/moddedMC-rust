@@ -58,8 +58,11 @@ start
 cmd gamerule minecraft:mob_griefing true
 cmd gamerule minecraft:mob_explosion_drop_decay false
 cmd forceload add 1088 1088 1135 1135
-await-cmd 30 ^Test passed$ && execute if loaded 1106 149 1106 if loaded 1106 188 1106
+await-cmd 30 ^Test passed$ && execute if loaded 1091 148 1091 if loaded 1121 148 1091 if loaded 1091 148 1121 if loaded 1121 148 1121 if loaded 1106 188 1106
+cmd fill 1091 148 1091 1121 148 1121 minecraft:obsidian
+await 8 Successfully filled 961 block\(s\)
 cmd fill 1091 149 1091 1121 149 1121 minecraft:dirt
+await 8 Successfully filled 961 block\(s\)
 cmd fill 1094 150 1094 1117 187 1117 minecraft:air
 cmd fill 1094 188 1094 1117 188 1117 minecraft:obsidian
 cmd setblock 1106 149 1106 minecraft:bedrock
