@@ -8832,6 +8832,26 @@ pub struct BlockFireV1 {
 }
 
 /// Paid native Firework Rocket publication. Never an uncharged world spawn.
+pub const MOUNTED_NATIVE_DISPENSING: &str = "moddedmc:mounted_native_dispensing";
+
+#[repr(C)]
+pub struct MountedDispenseSite {
+    pub activation: Pos,
+    pub normal: Vec3,
+    pub carrier_motion: Vec3,
+}
+
+#[repr(C)]
+pub struct MountedNativeDispensingV1 {
+    pub size: usize,
+    pub dispense: unsafe extern "C" fn(
+        WorldRef,
+        *const MountedDispenseSite,
+        *const OutputArchiveEdit,
+        Str,
+    ) -> bool,
+}
+
 pub const MACHINE_FIREWORKS: &str = "moddedmc:machine_fireworks";
 
 /// The stationary machine's unchanged site and its actual block-facing outlet.

@@ -510,6 +510,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A piston-mounted Dispenser fills a glass bottle from water without draining the source. The result uses its private inventory first, then carried storage, then ejects when both refuse.
   The [native cases](../tests/scenarios/create-mounted-container-dispensing.txt) preserve a waterlogged slab and the last bottle sample, and show exactly one water potion taking each return path. The [stock Survival case](../tests/client/create-mounted-container-dispensing.txt) recovers the water potion from the original Dispenser menu after reconnecting.
 - [ ] Mounted Dispensers dispatch the released specialized and wrapped item actions and handle any returned items.
+- [ ] A rail-mounted Dispenser launches the actual Splash or Lingering Potion from its turned outlet, retaining the selected potion and its carrier motion rather than dropping the bottle.
+- [ ] A rail-mounted Dispenser spends an open-outlet Fire Charge on a native Small Fireball, keeping its original item and separating an accepting container from refusal.
+- [ ] A rail-mounted Dispenser primes one TNT entity at the transformed open outlet; a receiving container handles the item instead.
+- [ ] A mounted Dispenser uses the released native Spawn Egg action at its transformed outlet, preserving the selected egg and the carried mob type.
 - [x] A rail-mounted Dispenser launches the paid native Firework Rocket from its transformed open outlet.
   The [two-boot native minecart](../tests/scenarios/create-cart-mounted-firework-rockets.txt), [scheduled train](../tests/scenarios/create-train-mounted-firework-rockets.txt) and [stock Survival minecart](../tests/client/create-cart-mounted-firework-rockets.txt) pay the real rocket through the transformed outlet, preserve the marked stack and flight after restart, and recover the intended exemplar. A real accepting Barrel takes the unchanged item, a full receiver pays nothing, and the separate Dropper still ejects a loose stack.
 - [ ] A piston- or bearing-mounted Dispenser launches Firework Rockets using the released specialized action.

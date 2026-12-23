@@ -20,7 +20,7 @@ use crate::{
     menu_checkpoint::{
         DropPlan, dimension_key,
         transfer::{
-            Target,
+            Edit, Target,
             block::{decode_participant, settle_content_entities_with_output},
         },
     },
@@ -46,16 +46,7 @@ fn stage(
     stack: ItemStack,
     face: Option<Vector3<f64>>,
 ) -> Option<DropPlan> {
-    let block = BlockPos::floored_v(position);
-    if !world.is_in_build_limit(block)
-        || world.get_block_state_id_if_loaded(&block).is_none()
-        || !crate::lock(&world.worldborder).is_within_bounds(position.x, position.z, 0.0)
-        || world
-            .server
-            .upgrade()?
-            .plugin_manager
-            .has_handlers::<EntitySpawnEvent>()
-    {
+    if !can_stage_at(world, position) {
         return None;
     }
     let base = Entity::from_uuid(
@@ -77,6 +68,44 @@ fn stage(
         dimension: dimension_key(world)?,
         record,
     })
+}
+
+pub fn can_stage_at(world: &World, position: Vector3<f64>) -> bool {
+    let block = BlockPos::floored_v(position);
+    world.is_in_build_limit(block)
+        && world.get_block_state_id_if_loaded(&block).is_some()
+        && crate::lock(&world.worldborder).is_within_bounds(position.x, position.z, 0.0)
+        && world
+            .server
+            .upgrade()
+            .is_some_and(|server| !server.plugin_manager.has_handlers::<EntitySpawnEvent>())
+}
+
+pub fn mounted_archive(
+    raw: WorldRef,
+    face: Vec3,
+    archive: &abi::OutputArchiveEdit,
+) -> Option<(Vector3<f64>, Edit)> {
+    let direction = Vector3::new(face.0[0], face.0[1], face.0[2]);
+    let norm = direction.dot(&direction);
+    if !norm.is_finite()
+        || (norm - 1.0).abs() > 1.0e-4
+        || saved_data::external_checkpoint().is_some()
+    {
+        return None;
+    }
+    let archive = archive_edit(archive)?;
+    let Target::Archive(key) = &archive.target else {
+        return None;
+    };
+    if archive.before.is_none()
+        || key
+            .split_once(':')
+            .is_none_or(|(owner, _)| !content::in_named_owner_tick(raw, owner))
+    {
+        return None;
+    }
+    Some((direction, archive))
 }
 
 unsafe extern "C" fn place(
@@ -154,32 +183,17 @@ unsafe extern "C" fn mounted(
     archive: *const abi::OutputArchiveEdit,
     stack: Str,
 ) -> bool {
-    let direction = Vector3::new(face.0[0], face.0[1], face.0[2]);
-    let norm = direction.dot(&direction);
-    if !norm.is_finite()
-        || (norm - 1.0).abs() > 1.0e-4
-        || saved_data::external_checkpoint().is_some()
-    {
-        return false;
-    }
     // SAFETY: the SDK borrows the world, archive and exact stack for this call.
     let (Some(world), Some(archive), Some(stack)) = (
         unsafe { content::world(raw) },
-        unsafe { archive.as_ref() }.and_then(archive_edit),
+        unsafe { archive.as_ref() },
         rocket_unit(stack),
     ) else {
         return false;
     };
-    let Target::Archive(key) = &archive.target else {
+    let Some((direction, archive)) = mounted_archive(raw, face, archive) else {
         return false;
     };
-    if archive.before.is_none()
-        || key
-            .split_once(':')
-            .is_none_or(|(owner, _)| !content::in_named_owner_tick(raw, owner))
-    {
-        return false;
-    }
     let position = block_pos(activation).to_centered_f64() + direction * 0.7;
     let Some(plan) = stage(world, position, stack, Some(direction)) else {
         return false;

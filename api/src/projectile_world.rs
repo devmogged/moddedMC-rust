@@ -942,6 +942,55 @@ impl MachineFireworks {
     }
 }
 
+/// One exact ownerless vanilla output whose payment is a mounted inventory archive.
+#[derive(Clone, Copy)]
+pub struct MountedNativeDispensing(&'static abi::MountedNativeDispensingV1);
+
+pub fn require_mounted_native_dispensing() -> Result<MountedNativeDispensing, InterfaceUnavailable>
+{
+    // SAFETY: the named version identifies the complete mounted output table.
+    unsafe { crate::require_interface(abi::MOUNTED_NATIVE_DISPENSING, 1) }
+        .map(MountedNativeDispensing)
+}
+
+pub struct MountedDispenseSite {
+    pub activation: crate::Pos,
+    pub normal: [f64; 3],
+    pub carrier_motion: [f64; 3],
+}
+
+impl MountedNativeDispensing {
+    /// Stage exactly one Splash Potion, Lingering Potion, fire charge, or primed
+    /// TNT after the real mounted owner inventory can pay. The caller owns
+    /// container admission; the Host emits the native cue only on payment.
+    pub fn dispense(
+        self,
+        world: World<'_>,
+        site: MountedDispenseSite,
+        unit: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if unit.is_empty() || archive.expected.is_none() {
+            return false;
+        }
+        let site = abi::MountedDispenseSite {
+            activation: site.activation,
+            normal: abi::Vec3(site.normal),
+            carrier_motion: abi::Vec3(site.carrier_motion),
+        };
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the actual outlet, stack and exact archive bytes are borrowed synchronously.
+        unsafe {
+            (self.0.dispense)(
+                world.raw(),
+                &raw const site,
+                &raw const archive,
+                abi::Str::new(unit),
+            )
+        }
+    }
+}
+
 /// A lease-controlled native projectile that owns its mod state across saves.
 pub struct StatefulSpawn<'a> {
     pub kind: &'a str,

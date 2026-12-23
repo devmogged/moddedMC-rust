@@ -69,6 +69,7 @@ mod mmc_archive;
 mod mob_ai;
 mod mob_presentation;
 mod mobs;
+mod mounted_native_dispensing;
 mod native;
 mod native_block_rules;
 mod native_entity;
