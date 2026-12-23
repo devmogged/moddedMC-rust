@@ -5,6 +5,8 @@
 use crate::{RegistrationError, Registry, abi};
 use std::ffi::c_void;
 
+pub mod typed;
+
 pub const NAME: &str = "machine_recipe_view";
 pub const VERSION: u32 = 1;
 pub const MAX_ALTERNATIVES: usize = 32;

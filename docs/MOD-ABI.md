@@ -5,6 +5,16 @@
 
 Stock Companion negotiates the separate versioned `moddedmc:machine_recipes` channel only when recipes are enabled and a provider is installed. It exposes inspection, not recipe transfer, inventory actions, or JEI registration. A reopened guide reads the current datapack generation.
 
+Version 2 of the named catalogue describes independent required groups of
+plain item or measured fluid alternatives, typed products, and the machine's
+heat requirement. The optional native-cooking projection selects an ordinary
+live cooking family and its fixed time scale; the guide resolves the first
+actual recipe per input and honors the same active replacements, tag members
+and blocked vanilla rows. Custom or component-patched recipes not represented
+by these descriptors are omitted, not approximated. An independent Companion
+feature bit keeps version 1 available with older clients and hosts. Both
+formats retain the existing rate, row and packet bounds.
+
 ## Retained native source states
 
 The optional `moddedmc:fluid_world` v1 suffix registers exact already staged dry and wet states of one owned entityless block with a canonical still fluid. The native server owns the real bucket event, exact state compare, result and placement effects. A wet state reports its actual source to loaded fluid queries without replacing its block identity or receiving an independent inventory payment. This registration does not authorize archive or network automation.

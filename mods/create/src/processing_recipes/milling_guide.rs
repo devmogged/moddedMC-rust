@@ -4,7 +4,7 @@ use moddedmc_api::{
 };
 use moddedmc_processing_ingredients::RecipeInput;
 
-use super::{Recipe, item_id};
+use super::{Recipe, guide_recipe_id, item_id};
 
 pub(super) struct MillingRow {
     id: String,
@@ -15,8 +15,7 @@ pub(super) struct MillingRow {
 
 impl MillingRow {
     pub(super) fn from_recipe(path: &str, input: &RecipeInput, recipe: &Recipe) -> Option<Self> {
-        let (namespace, path) = path.split_once(":recipe/")?;
-        let id = format!("{namespace}:{}", path.strip_suffix(".json")?);
+        let id = guide_recipe_id(path)?;
         let inputs = input.ordinary_items()?;
         if !(1..=view::MAX_ALTERNATIVES).contains(&inputs.len())
             || !(1..=view::MAX_RESULTS).contains(&recipe.outputs.len())

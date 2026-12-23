@@ -45,6 +45,7 @@ pub(crate) fn register(
     interaction::require()
         .map_err(|_| RegistrationError::InvalidDefinition)?
         .on_player_placed(registry, placed)?;
+    recipes::publish_guide(registry)?;
     processing::register(content, registry)
 }
 

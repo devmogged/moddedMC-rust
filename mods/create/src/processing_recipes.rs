@@ -1,4 +1,10 @@
+pub(crate) mod basin_guide;
 pub(crate) mod milling_guide;
+
+fn guide_recipe_id(resource: &str) -> Option<String> {
+    let (namespace, path) = resource.split_once(":recipe/")?;
+    Some(format!("{namespace}:{}", path.strip_suffix(".json")?))
+}
 
 use std::{
     collections::{HashMap, HashSet},
