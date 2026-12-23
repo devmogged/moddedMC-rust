@@ -31,7 +31,7 @@ cmd setblock 19 220 1 minecraft:dirt
 cmd setblock 19 220 0 alexscaves:frostmint[type=bottom,waterlogged=false]
 await-cmd 12 ^Test passed$ && execute unless block 19 220 0 alexscaves:frostmint if block 19 220 1 minecraft:air if block 18 220 -1 minecraft:bedrock if block 18 220 0 alexscaves:purple_soda
 await-cmd 5 following entity data: 1[0-9][0-9]$ && data get entity @e[tag=frost_burst_near,limit=1] TicksFrozen
-await-cmd 5 ^Test passed$ && execute if entity @e[tag=frost_burst_near] unless entity @e[tag=frost_burst_near,nbt={Health:100f}]
+await-cmd 5 following entity data: [1-9][0-9](?:\.[0-9]+)?f$ && data get entity @e[tag=frost_burst_near,limit=1] Health
 await-cmd 5 ^Test passed\. Count: 1$ && execute if entity @e[tag=frost_burst_far,nbt={Health:10f}]
 await-cmd 5 ^Test passed$ && execute if block 31 220 0 alexscaves:frostmint[type=bottom]
 reject-log (?i)panicked|failed to register|unknown entity
