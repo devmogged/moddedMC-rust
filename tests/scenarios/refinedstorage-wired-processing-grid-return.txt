@@ -108,6 +108,74 @@ bot expect inventory-within 8 slot 84 minecraft:stick 1
 await 10 expect inventory ok slot 84 stick 1
 bot inventory-click 84 shift-left
 await-cmd 20 \bRF_RECEIPT_COMPLETE$ && execute if data block 1025 150 1027 refinedstorage_storage_block.items[{item:{id:"minecraft:stick",components:{"minecraft:custom_data":{FluidCoproduct:4730}}},amount:1L}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1027 150 1027 refinedstorage_autocrafting{locked:0b} unless data block 1027 150 1027 refinedstorage_autocrafting.tasks[0] in minecraft:the_nether if block 1029 150 1026 minecraft:lava_cauldron if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:diamond",count:9}] run say RF_RECEIPT_COMPLETE
+bot inventory-close
+# Fabric only runs Root listeners at execute time. An ordinary full bank cannot
+# simulate even one whole bucket, so the paid child must still wait.
+cmd setblock 1027 150 1027 minecraft:air
+cmd setblock 1027 150 1027 refinedstorage:autocrafter[facing=east]
+cmd setblock 1028 150 1027 minecraft:cauldron
+cmd setblock 1027 150 1026 refinedstorage:cable
+cmd setblock 1027 150 1025 refinedstorage:cable
+cmd setblock 1026 150 1025 refinedstorage:autocrafter[facing=north]
+cmd setblock 1026 150 1024 minecraft:barrel
+cmd data merge block 1026 150 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:64000L}]}}
+cmd data modify block 1025 150 1027 refinedstorage_storage_block.items append value {item:{id:"minecraft:iron_nugget",count:1},amount:1L}
+cmd data merge block 1026 150 1028 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:iron_nugget",count:1},{},{},{},{},{},{},{},{}],outputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd tp tester 1026.5 150 1030.5 180 0
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot hotbar 0
+bot use 1026 150 1028 south
+await 8 Refined Storage processing Pattern encoded
+cmd tp tester 1024.5 150 1025.5 -90 0
+await 8 \[bot\] teleported to
+bot use 1026 150 1025 west
+await 8 Autocrafter Pattern installed
+cmd data merge block 1026 150 1028 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:81000L},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:gold_ingot",count:1},{},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd tp tester 1026.5 150 1030.5 180 0
+await 8 \[bot\] teleported to
+cmd item replace entity tester hotbar.0 with refinedstorage:pattern
+bot use 1026 150 1028 south
+await 8 Refined Storage processing Pattern encoded
+cmd tp tester 1027.5 150 1029.5 180 0
+await 8 \[bot\] teleported to
+bot use 1027 150 1027 south
+await 8 Autocrafter Pattern installed
+bot use 1027 150 1027 south
+wait 0.4
+bot expect inventory-within 8 slot 0 minecraft:gold_ingot 1
+await 10 expect inventory ok slot 0 gold_ingot 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+await-cmd 20 ^Test passed$ && execute if data block 1026 150 1024 Items[{id:"minecraft:iron_nugget",count:1}] if block 1028 150 1027 minecraft:cauldron if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}]
+cmd execute in minecraft:the_nether run setblock 1028 150 1026 minecraft:water_cauldron[level=3]
+cmd execute in minecraft:the_nether run tp tester 1028.5 150 1029.5 180 0
+await 8 Teleported tester
+wait 0.7
+cmd item replace entity tester hotbar.1 with minecraft:bucket
+bot hotbar 1
+bot use 1028 150 1026 south
+await-cmd 10 \bRF_CHILD_LIVE_PAYER$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] in minecraft:the_nether if block 1028 150 1026 minecraft:cauldron run say RF_CHILD_LIVE_PAYER
+bot hotbar 8
+bot use 1027 150 1027 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 1 minecraft:lava_bucket 1
+await 8 expect inventory ok slot 1 lava_bucket 1
+bot inventory-click 82 shift-left
+wait 0.6
+await-cmd 10 \bRF_CHILD_FULL_REFUSED$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:64000L}] if block 1028 150 1027 minecraft:cauldron if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:0b}].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] run say RF_CHILD_FULL_REFUSED
+# Withdraw a real lava bucket with the now-empty physical slot 2 payer.
+bot inventory-click 1 left
+bot expect inventory-within 8 cursor minecraft:lava_bucket 1
+await 8 expect inventory ok cursor lava_bucket 1
+bot inventory-click 83 left
+await-cmd 10 \bRF_CHILD_ROOM$ && execute if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63000L}] run say RF_CHILD_ROOM
+bot inventory-click 82 shift-left
+await-cmd 20 \bRF_CHILD_ADMITTED$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:lava_bucket",count:1}] if block 1028 150 1027 minecraft:water_cauldron[level=3] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:63000L}] unless data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water"}] if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[{root:1b}].progress.expected[{item:{id:"minecraft:gold_ingot"},amount:1L}] run say RF_CHILD_ADMITTED
+bot inventory-close
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
