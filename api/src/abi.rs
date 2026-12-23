@@ -11811,6 +11811,7 @@ pub struct InventoryMenuHotbarActionsV1 {
     pub action_hotbar: unsafe extern "C" fn(*const InventoryMenuAction) -> InventoryMenuHotbarPress,
 }
 
+/// Exact hotbar source lent only for a live native number-key action.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct InventoryMenuHotbarPress {
