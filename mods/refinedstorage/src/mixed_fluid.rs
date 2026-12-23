@@ -584,7 +584,17 @@ fn with_sided_amount<Plan>(
     quote: impl Fn(u32) -> u32,
     prepare: impl Fn(u32) -> (Plan, u32),
 ) -> Option<(u32, Plan)> {
-    let available = quote(limit);
+    match_sided_offer(limit, quote(limit), quote, prepare)
+}
+
+/// Reuse a genuine first provider quote rather than walking the same fluid
+/// cohort twice. A bank's shorter offer must still fit the provider exactly.
+fn match_sided_offer<Plan>(
+    limit: u32,
+    available: u32,
+    quote: impl Fn(u32) -> u32,
+    prepare: impl Fn(u32) -> (Plan, u32),
+) -> Option<(u32, Plan)> {
     if available == 0 || available > limit {
         return None;
     }
