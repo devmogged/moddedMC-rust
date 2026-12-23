@@ -343,7 +343,7 @@ public final class LogicalBlockShapes {
                 Integer woodWire = woodMining.remove(id);
                 if (woodWire != null && (minesAsChest || minesAsWool || woodWire != carrierId))
                     throw new IOException("Mismatched logical mining reservation");
-                Block material = minesAsChest ? Blocks.CHEST : minesAsWool ? Blocks.WHITE_WOOL
+                Block material = minesAsChest ? Blocks.CHEST : minesAsWool ? Blocks.WOOL.white()
                         : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD : null;
                 if (material != null) miningCarriers.add(carrier);
                 result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision,

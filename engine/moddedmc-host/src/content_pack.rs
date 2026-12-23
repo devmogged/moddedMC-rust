@@ -3019,34 +3019,50 @@ fn registered_mining_material(block: &Block) -> HashSet<u16> {
         .collect()
 }
 
-/// Registers client mining only where both the declared material and the physical template agree.
-/// Existing logical state IDs, wire carriers, and all server-side interaction checks stay unchanged.
-struct ChestMining {
-    registered: HashSet<u16>,
-    logical_states: Vec<u32>,
+/// Export tool rules only for reserved carriers with matching physical templates.
+struct CarrierMining {
+    chest_materials: HashSet<u16>,
+    chest: Vec<u32>,
+    wool: Vec<u32>,
+    wood: BTreeMap<u32, u16>,
 }
 
-impl ChestMining {
+impl CarrierMining {
     fn new() -> Self {
         Self {
-            registered: registered_mining_material(&Block::CHEST),
-            logical_states: Vec::new(),
+            chest_materials: registered_mining_material(&Block::CHEST),
+            chest: Vec::new(),
+            wool: Vec::new(),
+            wood: BTreeMap::new(),
         }
     }
 
-    fn record(&mut self, entry: &pumpkin_data::content::StateEntry<'_>) {
+    fn record(&mut self, entry: &pumpkin_data::content::StateEntry<'_>, dual_tool_wood: bool) {
+        if entry.carrier.vanilla_view() == entry.carrier {
+            return;
+        }
         let carrier = entry.carrier.to_block();
+        let id = entry.state.id.as_u32();
         let chest = Block::CHEST.default_state;
-        if self.registered.contains(&entry.block.id.as_u16())
+        if self.chest_materials.contains(&entry.block.id.as_u16())
             && entry.physical_state.to_block() == &Block::CHEST
-            && entry.carrier.vanilla_view() != entry.carrier
             && (carrier == &Block::TRIPWIRE
                 || carrier == &Block::SCULK_SENSOR
                 || carrier == &Block::CALIBRATED_SCULK_SENSOR)
             && entry.block.hardness.to_bits() == Block::CHEST.hardness.to_bits()
             && entry.state.tool_required() == chest.tool_required()
         {
-            self.logical_states.push(entry.state.id.as_u32());
+            self.chest.push(id);
+        } else if carrier == &Block::TRIPWIRE
+            && wool_mining_template(
+                entry.physical_state.to_block(),
+                entry.block.hardness,
+                entry.state.tool_required(),
+            )
+        {
+            self.wool.push(id);
+        } else if dual_tool_wood && dual_tool_wood_wire(entry) {
+            self.wood.insert(id, entry.carrier.as_u16());
         }
     }
 }
@@ -3056,7 +3072,6 @@ impl ChestMining {
 fn dual_tool_wood_wire(entry: &pumpkin_data::content::StateEntry<'_>) -> bool {
     let donor = Block::STRIPPED_SPRUCE_WOOD.default_state;
     entry.physical_state.to_block() == &Block::OAK_PLANKS
-        && entry.carrier.vanilla_view() != entry.carrier
         && entry.block.hardness.to_bits() == Block::STRIPPED_SPRUCE_WOOD.hardness.to_bits()
         && entry.state.tool_required() == donor.tool_required()
 }
@@ -5723,10 +5738,8 @@ impl Pack {
             .collect();
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
-        let mut chest_mining = ChestMining::new();
-        let mut wool_mining = Vec::new();
+        let mut mining = CarrierMining::new();
         let wood_materials = registered_mining_material(&Block::STRIPPED_SPRUCE_WOOD);
-        let mut wood_mining = BTreeMap::new();
         let mut hidden_carriers = BTreeMap::new();
         let mut fixed_tripwire_states = BTreeSet::new();
         let mut logical_shapes = Vec::new();
@@ -5796,20 +5809,7 @@ impl Pack {
                     shape_key.catalog_index(&mut logical_shape_indices, &mut logical_shapes);
                 if let Some(index) = index {
                     record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
-                    chest_mining.record(&entry);
-                    if entry.carrier.to_block() == &Block::TRIPWIRE
-                        && entry.carrier.vanilla_view() != entry.carrier
-                        && wool_mining_template(
-                            entry.physical_state.to_block(),
-                            block.hardness,
-                            state.tool_required(),
-                        )
-                    {
-                        wool_mining.push(state.id.as_u32());
-                    }
-                    if dual_tool_wood && dual_tool_wood_wire(&entry) {
-                        wood_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
-                    }
+                    mining.record(&entry, dual_tool_wood);
                     logical_states.insert(
                         state.id.as_u32(),
                         [usize::from(entry.carrier.as_u16()), index],
@@ -5825,9 +5825,9 @@ impl Pack {
                     "states": logical_states,
                     "hidden_carriers": hidden_carriers,
                     "fixed_tripwire": fixed_tripwire_states,
-                    "chest_mining": chest_mining.logical_states,
-                    "wool_mining": wool_mining,
-                    "dual_tool_wood_mining": wood_mining,
+                    "chest_mining": mining.chest,
+                    "wool_mining": mining.wool,
+                    "dual_tool_wood_mining": mining.wood,
                 }),
             )?;
         }
