@@ -23,12 +23,12 @@ client look_at {"pos":[7.5,150.5,9.04]}
 client-step 20 use {"ticks":1}
 client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen","include_layout":true}
 client-step 16 slot_click {"slot":86,"button":0}
-client-step 16 slot_click {"slot":0,"button":0}
-client-step 16 slot_click {"slot":87,"button":0}
 client-step 16 slot_click {"slot":1,"button":0}
+client-step 16 slot_click {"slot":87,"button":0}
+client-step 16 slot_click {"slot":0,"button":0}
 client read_screen {"include_layout":true}
-client assert_result {"pointer":"/slots/0/count","equals":3}
-client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/1/count","equals":3}
+client assert_result {"pointer":"/slots/0/count","equals":2}
 client assert_result {"pointer":"/slots/0/active","equals":true}
 client assert_result {"pointer":"/slots/1/active","equals":true}
 client screen_click {"dx":-45,"dy":-104}
@@ -36,15 +36,16 @@ client type_text {"text":"@minecraft #field pocket"}
 client-step 10 wait_ticks {"ticks":10}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":"@minecraft #field pocket"}
-client assert_result {"pointer":"/slots/0/active","equals":true}
-client assert_result {"pointer":"/slots/1/active","equals":false}
-client assert_result {"pointer":"/slots/1/count","equals":2}
-cmd execute if data block 7 150 9 Items[{Slot:0b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{SearchSample:73}}}] if data block 7 150 9 Items[{Slot:1b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{SearchSample:74}}}]
+client assert_result {"pointer":"/slots/1/active","equals":true}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+client assert_result {"pointer":"/slots/1/pos","equals":[8,18]}
+client assert_result {"pointer":"/slots/0/count","equals":2}
+cmd execute if data block 7 150 9 Items[{Slot:1b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{SearchSample:73}}}] if data block 7 150 9 Items[{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{SearchSample:74}}}]
 expect ^Test passed$
 # The matching compacted slot still pays its physical source; tools and player slots stay unfiltered.
-client-step 16 slot_click {"slot":0,"button":1}
+client-step 16 screen_click {"dx":-72,"dy":-87,"button":1}
 client-step 16 slot_click {"slot":86,"button":0}
-cmd execute if data block 7 150 9 {"sophisticatedstorage:searchPhrase":"@minecraft #field pocket",Items:[{Slot:0b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SearchSample:73}}},{Slot:1b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{SearchSample:74}}}]} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SearchSample:73}}}]
+cmd execute if data block 7 150 9 {"sophisticatedstorage:searchPhrase":"@minecraft #field pocket",Items:[{Slot:1b,id:"minecraft:emerald",count:1,components:{"minecraft:custom_data":{SearchSample:73}}},{Slot:0b,id:"minecraft:iron_ingot",count:2,components:{"minecraft:custom_data":{SearchSample:74}}}]} if data entity TestClient Inventory[{Slot:5b,id:"minecraft:emerald",count:2,components:{"minecraft:custom_data":{SearchSample:73}}}]
 expect ^Test passed$
 client-step 16 slot_click {"slot":51,"button":0,"mode":"quick_move"}
 client-step 16 slot_click {"slot":47,"button":0}
@@ -113,9 +114,9 @@ client-step 20 use {"ticks":1}
 client screen_click {"dx":-45,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":"@minecraft #field pocket"}
-client assert_result {"pointer":"/slots/0/count","equals":1}
-client assert_result {"pointer":"/slots/1/active","equals":false}
-client assert_result {"pointer":"/slots/1/count","equals":2}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/0/active","equals":false}
+client assert_result {"pointer":"/slots/0/count","equals":2}
 client close_screen
 client hotbar_select {"slot":3}
 client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
