@@ -34,7 +34,9 @@ client look_at {"pos":[1066.5,222.4,1067.5]}
 # Let the stock client send ordinary grounded movement while the Witch fights.
 # Per-tick fences left the stationary client floating long enough to disconnect.
 live 45000
-client wait_ticks {"ticks":380}
+client wait_ticks {"ticks":125}
+client wait_ticks {"ticks":125}
+client wait_ticks {"ticks":130}
 freeze
 cmd data get entity TestClient active_effects[{id:"minecraft:hunger"}].amplifier
 expect following entity data: 4b$
