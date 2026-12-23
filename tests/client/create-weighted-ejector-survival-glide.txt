@@ -15,11 +15,14 @@ cmd setblock 0 101 19 create:creative_motor[facing=south]
 cmd setblock 0 101 20 create:weighted_ejector[facing=east]
 cmd setblock 0 101 24 create:creative_motor[facing=south]
 cmd setblock 0 101 25 create:weighted_ejector[facing=east]
+cmd setblock 0 101 27 create:creative_motor[facing=south]
+cmd setblock 0 101 28 create:weighted_ejector[facing=east]
 tick 18
 cmd data merge block 0 101 0 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
 cmd data merge block 0 101 10 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
 cmd data merge block 0 101 20 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
 cmd data merge block 0 101 25 {WeightedEjector:{Target:{horizontal:0,vertical:8,facing:5b}}}
+cmd data merge block 0 101 28 {WeightedEjector:{Target:{horizontal:24,vertical:0,facing:5b}}}
 cmd setworldspawn 4 101 6
 live 120000
 client join {"timeout_ms":120000}
@@ -87,12 +90,14 @@ expect entity data: 25\.5(0+)?d$
 
 # A crouching player may still be on a pad when another eligible occupant
 # trips it: the Pig does not grant the player permission to suppress the pad.
-cmd tp TestClient 0.5 103.8 0.5 25 15
+cmd data get block 0 101 28 WeightedEjector.State
+expect block data: "CHARGED"$
+cmd tp TestClient 0.5 103.8 28.5 25 15
 client-step 18 key_press {"mapping":"key.sneak","phase":"hold","ticks":18}
-cmd execute if entity @a[name=TestClient,x=0,y=101,z=0,dx=1,dy=1,dz=1]
+cmd execute if entity @a[name=TestClient,x=0,y=101,z=28,dx=1,dy=1,dz=1]
 expect ^Test passed\. Count: 1$
-cmd summon minecraft:pig 0.5 105.2 0.5 {Tags:["ejector_other"],PersistenceRequired:1b}
-client-step 20 wait_ticks {"ticks":20}
+cmd summon minecraft:pig 0.5 105.2 28.5 {Tags:["ejector_other"],PersistenceRequired:1b}
+client-step 30 wait_ticks {"ticks":30}
 cmd data get entity @e[type=minecraft:pig,tag=ejector_other,limit=1] Pos
 cmd data get entity TestClient Pos[0]
 expect entity data: ([4-9]|[1-9][0-9]+)(\.\d+)?d$
