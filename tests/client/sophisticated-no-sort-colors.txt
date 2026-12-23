@@ -166,13 +166,13 @@ cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:gold_ingo
 expect ^Test passed$
 # Use the pixels rendered by the stock client, not the fallback dye/pane stack.
 # The Backpack editor uses a different background than its named preview.
-client assert_screenshot_pixels {"names":["storage-light-blue","storage-preview-blue-not-yellow","storage-cold-light-blue"],"x":485,"y":190,"width":16,"height":16,"rgb":"7298a4","min":256,"max":256}
-client assert_screenshot_pixels {"names":["storage-light-blue","storage-preview-blue-not-yellow","storage-cold-light-blue"],"x":630,"y":200,"width":22,"height":21,"rgb":"7298a4","min":110,"max":120}
-client assert_screenshot_pixels {"names":["storage-light-blue","storage-cold-light-blue"],"x":742,"y":362,"width":10,"height":13,"rgb":"4baac9","min":130,"max":130}
-client assert_screenshot_pixels {"names":["backpack-pink","backpack-cold-pink"],"x":562,"y":202,"width":16,"height":16,"rgb":"c3acc1","min":256,"max":256}
+client assert_screenshot_pixels {"names":["storage-light-blue","storage-preview-blue-not-yellow","storage-cold-light-blue"],"x":485,"y":190,"width":16,"height":16,"rgb":"7298a4","min":768,"max":768}
+client assert_screenshot_pixels {"names":["storage-light-blue","storage-preview-blue-not-yellow","storage-cold-light-blue"],"x":630,"y":200,"width":22,"height":21,"rgb":"7298a4","min":330,"max":360}
+client assert_screenshot_pixels {"names":["storage-light-blue","storage-cold-light-blue"],"x":742,"y":362,"width":10,"height":13,"rgb":"4baac9","min":260,"max":260}
+client assert_screenshot_pixels {"names":["backpack-pink","backpack-cold-pink"],"x":562,"y":202,"width":16,"height":16,"rgb":"c3acc1","min":512,"max":512}
 client assert_screenshot_pixels {"names":["backpack-preview-pink"],"x":562,"y":202,"width":16,"height":16,"rgb":"ac8b95","min":256,"max":256}
-client assert_screenshot_pixels {"names":["backpack-pink","backpack-preview-pink","backpack-cold-pink"],"x":633,"y":203,"width":24,"height":20,"rgb":"e0c0ca","min":110,"max":120}
-client assert_screenshot_pixels {"names":["backpack-pink","backpack-cold-pink"],"x":704,"y":381,"width":12,"height":13,"rgb":"e495b1","min":156,"max":156}
+client assert_screenshot_pixels {"names":["backpack-pink","backpack-preview-pink","backpack-cold-pink"],"x":633,"y":203,"width":24,"height":20,"rgb":"e0c0ca","min":330,"max":360}
+client assert_screenshot_pixels {"names":["backpack-pink","backpack-cold-pink"],"x":704,"y":381,"width":12,"height":13,"rgb":"e495b1","min":312,"max":312}
 client assert_no_render_errors
 client disconnect
 stop
