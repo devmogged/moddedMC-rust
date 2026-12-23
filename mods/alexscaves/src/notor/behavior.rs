@@ -17,6 +17,8 @@ use moddedmc_api::{
 
 use super::ID;
 
+mod flight;
+
 const MIND: &str = "alexscaves:notor_mind";
 const BEAM: &str = "alexscaves:notor_scan_beam";
 const IGNORE: &str = "alexscaves:notor_ignores";
@@ -108,7 +110,7 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mobs::require_lifecycle()?;
     effects::require()?.require_entity_sound()?;
     tags::require()?;
-    Ok(())
+    flight::require(content)
 }
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -139,6 +141,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             controls,
         },
     )?;
+    flight::register(reg, goals)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,
         ID,
@@ -156,6 +159,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 
 fn spawn(_: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
     mob.set_opaque_data(BEAM, &[]);
+    flight::clear(mob);
     if reason != vanilla_spawn_reason::LOAD
         && let Some(roll) = random.below(220)
     {
@@ -206,7 +210,9 @@ pub(super) fn move_control(
             ..EntityChange::default()
         });
     }
-    let moving = wanted.is_some_and(|point| !crate::mob_catalog::approach(mob, point, 0.05, 1.));
+    let moving = flight::direct(mob)
+        .or(wanted)
+        .is_some_and(|point| !crate::mob_catalog::approach(mob, point, 0.05, 1.));
     native.set_no_gravity(mob, beam_active || moving);
     true
 }

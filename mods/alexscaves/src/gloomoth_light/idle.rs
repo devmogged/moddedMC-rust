@@ -1,9 +1,6 @@
 //! Ordinary (unlit) Gloomoth waypoints from the 2.0.2 flight goal.
-use std::sync::OnceLock;
-
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
-    abi::UNLOADED_STATE,
     content::{World, WorldExtension},
     entities::{self, Entity},
     mob_ai::{self, Goal, StatefulGoal, goal_control},
@@ -11,6 +8,7 @@ use moddedmc_api::{
 };
 
 use super::{GLOOMOTH, distance_sq, forlorn_light};
+use crate::flight_terrain::{over_fluid_or_void, support_below};
 
 pub(super) fn supported() -> bool {
     worldgen_lookup::require().is_ok()
@@ -64,54 +62,6 @@ struct FlyIdle {
 fn feet(at: [f64; 3]) -> Pos {
     let [x, y, z] = at.map(|v| v.floor() as i32);
     Pos { x, y, z }
-}
-
-fn support_below(world: World<'_>, mut pos: Pos, bottom: i32) -> Option<Pos> {
-    while pos.y > bottom && !world.block_solid(pos)? {
-        pos.y -= 1;
-    }
-    Some(pos)
-}
-
-fn over_fluid_or_void(world: World<'_>, mut pos: Pos, bottom: i32) -> Option<bool> {
-    static AIR: OnceLock<Option<[u32; 3]>> = OnceLock::new();
-    let content = crate::CONTENT.get()?;
-    let air = AIR
-        .get_or_init(|| {
-            Some([
-                content.state("minecraft:air")?,
-                content.state("minecraft:cave_air")?,
-                content.state("minecraft:void_air")?,
-            ])
-        })
-        .as_ref()?;
-    // Sample the column in small loaded batches. Empty space does not require
-    // any string lookups, even in a high chamber or in void.
-    while pos.y > bottom {
-        let len = usize::try_from((pos.y - bottom).min(16)).ok()?;
-        let mut positions = [pos; 16];
-        let mut states = [UNLOADED_STATE; 16];
-        for (offset, p) in positions[..len].iter_mut().enumerate() {
-            p.y -= offset as i32;
-        }
-        if !world.read(&positions[..len], &mut states[..len]) {
-            return None;
-        }
-        for (&cell, &state) in positions[..len].iter().zip(&states) {
-            if state == UNLOADED_STATE {
-                return None;
-            }
-            if !air.contains(&state) {
-                let desc = content.describe_state(state)?;
-                return Some(
-                    desc.split('[').next()? == "minecraft:vine"
-                        || world.fluid_id(cell)? != "minecraft:empty",
-                );
-            }
-        }
-        pos.y -= len as i32;
-    }
-    Some(true)
 }
 
 fn choose(world: World<'_>, moth: Entity<'_>, at: [f64; 3]) -> Option<Destination> {

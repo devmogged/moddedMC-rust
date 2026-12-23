@@ -60,6 +60,7 @@ mod drowned_diving_gear;
 mod extinction_spear;
 mod face_decor;
 mod ferrouslime;
+mod flight_terrain;
 mod forlorn_light;
 mod forlorn_spawns;
 mod formations;
