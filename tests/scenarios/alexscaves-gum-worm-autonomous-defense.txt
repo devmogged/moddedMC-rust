@@ -1,0 +1,23 @@
+# Original Gum Worm defends against an actual attacker, not any nearby player.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 96 96 127 127
+await-cmd 50 ^Test passed$ && execute if loaded 112 150 112
+cmd fill 96 149 96 126 149 126 minecraft:stone
+cmd fill 96 150 96 126 159 126 minecraft:air
+botstart tester
+await 25 \[bot\] joined as tester
+bot physics manual
+cmd gamemode survival tester
+cmd tp tester 108.5 150 112.5 -90 0
+await 20 \[bot\] teleported to .*108\.5.*112\.5
+cmd summon alexscaves:gum_worm 112.5 150 112.5 {PersistenceRequired:1b,Tags:["unprovoked_worm"]}
+await-cmd 10 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm,tag=unprovoked_worm] if entity @e[type=alexscaves:gum_worm_segment]
+wait 2.4
+await-cmd 4 unprovoked-player-unhurt$ && execute if data entity tester {Health:20f} run say unprovoked-player-unhurt
+# Retaliation and terrain breach assertions belong to the same vertical.
+bot quit
+stop
