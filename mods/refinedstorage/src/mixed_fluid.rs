@@ -1,5 +1,6 @@
 //! Move sided fluids and digital storage together in one durable exchange.
 use moddedmc_api::{
+    Pos,
     abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS,
     content::{EntitySnapshot, UNLOADED_STATE, World},
     fluid_world,
@@ -212,29 +213,20 @@ impl<'w> Sided<'w> {
                 )
             });
             let unclaimed = receipts.as_ref().map_or(amount, |plan| plan.unclaimed());
-            let (edits, moved, stored) = self.prepare(digital, resource, unclaimed, into_digital);
-            (edits, moved + (amount - unclaimed), stored, receipts)
+            let (edits, moved, stored) = self.prepare(
+                self.world,
+                digital,
+                resource,
+                unclaimed,
+                into_digital,
+                usize::from(self.provider.is_some()),
+            );
+            ((edits, stored, receipts), moved + (amount - unclaimed))
         };
-        let available = quote(limit);
-        if available == 0 {
+        let Some((moved, (mut edits, stored, receipts))) = with_sided_amount(limit, quote, prepare)
+        else {
             return false;
-        }
-        let (mut edits, mut moved, mut stored, mut receipts) = prepare(available);
-        if moved == 0 {
-            return false;
-        }
-        if moved != available {
-            let exact = quote(moved);
-            if exact != moved {
-                if exact == 0 {
-                    return false;
-                }
-                (edits, moved, stored, receipts) = prepare(exact);
-                if moved == 0 || moved != exact {
-                    return false;
-                }
-            }
-        }
+        };
         let components = if resource.components.is_empty() {
             Vec::new()
         } else if let Ok(bytes) = fastnbt::to_bytes(&resource.components) {
@@ -251,14 +243,7 @@ impl<'w> Sided<'w> {
             };
             edits.extend(task_edits);
         }
-        let participants: Vec<_> = edits
-            .iter()
-            .map(|cell| Participant {
-                position: cell.site,
-                expected: &cell.before,
-                replacement: &cell.replacement,
-            })
-            .collect();
+        let participants = participants(&edits);
         self.api.mixed_fluid.compare(
             self.world,
             pos,
@@ -336,15 +321,18 @@ impl<'w> Sided<'w> {
 
     fn prepare(
         &self,
+        bank_world: World<'_>,
         digital: &[Target],
         resource: &Resource,
         amount: u32,
         into_digital: bool,
+        reserved: usize,
     ) -> (Vec<BucketCell>, u32, u32) {
         let mut cells = Vec::<BucketCell>::new();
         let mut remaining = amount;
         let mut committed = 0;
-        let max = MAX_MULTI_ENTITY_CAS_PARTICIPANTS - usize::from(self.provider.is_some());
+        let max = MAX_MULTI_ENTITY_CAS_PARTICIPANTS.saturating_sub(reserved);
+        let local = self.world.dimension_id() == bank_world.dimension_id();
         let actor = if into_digital {
             IMPORTER_ACTOR
         } else {
@@ -354,12 +342,14 @@ impl<'w> Sided<'w> {
             if remaining == 0 || cells.len() == max {
                 break;
             }
-            if target.site == self.endpoint.pos || cells.iter().any(|cell| cell.site == target.site)
+            if (local && target.site == self.endpoint.pos)
+                || (!local && target.is_interface())
+                || cells.iter().any(|cell| cell.site == target.site)
             {
                 continue;
             }
             let Some((before, mut replacement, (accepted, stored))) = target.prepare_fluid_move_as(
-                self.world,
+                bank_world,
                 resource,
                 u64::from(remaining),
                 into_digital,
@@ -383,6 +373,167 @@ impl<'w> Sided<'w> {
         }
         (cells, amount - remaining, committed)
     }
+
+    fn exchange_linked(
+        &self,
+        banks: &LinkedBanks<'_, '_>,
+        resource: &Resource,
+        limit: u32,
+        into_digital: bool,
+    ) -> bool {
+        // A native world transition can be rechecked in the receiver tick.
+        // Do not use this route to call a foreign registered fluid provider.
+        if self.provider.is_some()
+            || !resource.components.is_empty()
+            || !matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
+        {
+            return false;
+        }
+        let Ok(transfer) = fluid_world::require_linked_fluid_transfer() else {
+            return false;
+        };
+        let quote = |amount| self.quote(resource, amount, into_digital);
+        let prepare = |amount| {
+            let (cells, moved, _) = self.prepare(
+                banks.world,
+                banks.digital,
+                resource,
+                amount,
+                into_digital,
+                banks.local.len() + banks.remote.len(),
+            );
+            (cells, moved)
+        };
+        let Some((moved, mut edits)) = with_sided_amount(limit, quote, prepare) else {
+            return false;
+        };
+        let Some(local) = unchanged(self.world, &banks.local) else {
+            return false;
+        };
+        let Some(remote) = unchanged(banks.world, &banks.remote) else {
+            return false;
+        };
+        if remote
+            .iter()
+            .any(|guard| edits.iter().any(|cell| cell.site == guard.site))
+        {
+            return false;
+        }
+        edits.extend(remote);
+        transfer.compare_native_cell(
+            self.world,
+            fluid_world::LinkedNativeFluidCell {
+                position: self.endpoint.pos,
+                face: self.endpoint.face,
+                expected_state: self.state,
+                fluid: &resource.id,
+                amount: moved,
+                insert: !into_digital,
+            },
+            &participants(&local),
+            banks.world,
+            &participants(&edits),
+        )
+    }
+}
+
+pub(crate) struct LinkedBanks<'a, 'w> {
+    pub world: World<'w>,
+    pub digital: &'a [Target],
+    pub local: [Pos; 2],
+    pub remote: [Pos; 2],
+}
+
+impl LinkedBanks<'_, '_> {
+    pub(crate) fn import(
+        &self,
+        api: Runtime,
+        world: World<'_>,
+        endpoint: Endpoint,
+        port: &Port,
+    ) -> bool {
+        let Some(source) = Sided::open(api, world, endpoint) else {
+            return false;
+        };
+        import_from(&source, port, |key, limit| {
+            source.exchange_linked(self, key, limit, true)
+        })
+    }
+
+    pub(crate) fn export(
+        &self,
+        api: Runtime,
+        world: World<'_>,
+        endpoint: Endpoint,
+        port: &Port,
+        filter: Option<&Resource>,
+    ) -> bool {
+        let Some(target) = Sided::open(api, world, endpoint) else {
+            return false;
+        };
+        export_to(
+            &target,
+            self.world,
+            self.digital,
+            port,
+            filter,
+            |key, limit| target.exchange_linked(self, key, limit, false),
+        )
+    }
+}
+
+fn participants(cells: &[BucketCell]) -> Vec<Participant<'_>> {
+    cells
+        .iter()
+        .map(|cell| Participant {
+            position: cell.site,
+            expected: &cell.before,
+            replacement: &cell.replacement,
+        })
+        .collect()
+}
+
+fn unchanged(world: World<'_>, positions: &[Pos]) -> Option<Vec<BucketCell>> {
+    positions
+        .iter()
+        .map(|&site| {
+            let before = world.entity_snapshot(site)?;
+            Some(BucketCell {
+                site,
+                replacement: before.nbt.clone(),
+                before,
+            })
+        })
+        .collect()
+}
+
+/// A world cell may only support particular fluid amounts. Match the same
+/// physical quantity against digital capacity again before committing either.
+fn with_sided_amount<Plan>(
+    limit: u32,
+    quote: impl Fn(u32) -> u32,
+    prepare: impl Fn(u32) -> (Plan, u32),
+) -> Option<(u32, Plan)> {
+    let available = quote(limit);
+    if available == 0 || available > limit {
+        return None;
+    }
+    let (plan, moved) = prepare(available);
+    if moved == 0 || moved > available {
+        return None;
+    }
+    if moved == available {
+        return Some((moved, plan));
+    }
+    let exact = quote(moved);
+    if exact == moved {
+        return Some((moved, plan));
+    }
+    if exact == 0 || exact > moved {
+        return None;
+    }
+    let (plan, moved) = prepare(exact);
+    (moved == exact).then_some((moved, plan))
 }
 
 pub(crate) fn import(
@@ -396,6 +547,16 @@ pub(crate) fn import(
     let Some(source) = Sided::open(api, world, source) else {
         return false;
     };
+    import_from(&source, port, |key, limit| {
+        source.exchange(digital, key, limit, true, Some(net))
+    })
+}
+
+fn import_from(
+    source: &Sided<'_>,
+    port: &Port,
+    mut exchange: impl FnMut(&Resource, u32) -> bool,
+) -> bool {
     source.tanks.iter().any(|tank| {
         let Some(resource) = &tank.resource else {
             return false;
@@ -408,7 +569,7 @@ pub(crate) fn import(
             .amount(resource)
             .saturating_sub(desired)
             .min(BUCKET * u64::from(port.rate())) as u32;
-        source.exchange(digital, resource, limit, true, Some(net))
+        exchange(resource, limit)
     })
 }
 
@@ -423,23 +584,38 @@ pub(crate) fn export(
     let Some(target) = Sided::open(api, world, target) else {
         return false;
     };
+    export_to(&target, world, digital, port, filter, |key, limit| {
+        target.exchange(digital, key, limit, false, None)
+    })
+}
+
+fn export_to(
+    target: &Sided<'_>,
+    bank_world: World<'_>,
+    digital: &[Target],
+    port: &Port,
+    filter: Option<&Resource>,
+    mut exchange: impl FnMut(&Resource, u32) -> bool,
+) -> bool {
     let quota = BUCKET * u64::from(port.rate());
-    let send = |resource: &Resource| {
+    let mut send = |resource: &Resource| {
         let desired = regulator::desired_fluid(&port.upgrades, resource);
         let limit = if desired == 0 {
             quota
         } else {
             desired.saturating_sub(target.amount(resource)).min(quota)
         };
-        target.exchange(digital, resource, limit as u32, false, None)
+        exchange(resource, limit as u32)
     };
     if let Some(filter) = filter.filter(|_| !port.fuzzy) {
         return send(filter);
     }
     let mut attempted = Vec::<Resource>::new();
+    let local = target.world.dimension_id() == bank_world.dimension_id();
     digital
         .iter()
-        .filter_map(|cell| cell.fluid_records(world))
+        .filter(|cell| local || !cell.is_interface())
+        .filter_map(|cell| cell.fluid_records(bank_world))
         .flatten()
         .any(|record| {
             let resource = record.resource;

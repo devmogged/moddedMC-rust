@@ -3,7 +3,7 @@
 use crate::{
     Runtime, Stack,
     item_exchange::ExternalSlots,
-    mixed_fluid, regulator,
+    regulator,
     storage_policy::{Access, Target},
     transfer::{self, Endpoint, Live, MachineProvider, Port, Provider, Slots, Upgrade},
 };
@@ -270,10 +270,10 @@ pub fn export(
     api: Runtime,
     io: &mut Live<'_>,
     sources: &[MachineProvider<'_>],
-    digital: &[Target],
     target: Endpoint,
     port: &mut Port,
     seed: u64,
+    mut export_fluid: impl FnMut(&Port, Option<&crate::fluid_storage::Resource>) -> bool,
     mut missing: impl FnMut(&Stack, u64),
 ) -> bool {
     let accepts_items = io.size(target).is_some_and(|size| size > 0 && size <= 256);
@@ -289,7 +289,7 @@ pub fn export(
     let quota = port.rate();
     if !port.allowlist {
         return accepts_items && route.transfer(port, None, quota).moved > 0
-            || mixed_fluid::export(api, route.io.world, target, digital, port, None);
+            || export_fluid(port, None);
     }
     let tasks: Vec<_> = port
         .filters
@@ -305,7 +305,7 @@ pub fn export(
     let success = port.scheduling.execute(&mut index, tasks.len(), seed, |i| {
         let (item, fluid) = tasks[i];
         if let Some(fluid) = fluid {
-            return mixed_fluid::export(api, route.io.world, target, digital, port, Some(fluid));
+            return export_fluid(port, Some(fluid));
         }
         let Some(filter) = item.as_ref().filter(|_| accepts_items) else {
             return false;
