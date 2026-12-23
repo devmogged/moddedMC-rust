@@ -1,5 +1,6 @@
 # Alex's Caves 2.0.2 slab fall: native two-tick launch with its state,
 # top-to-bottom merge, fluid residue, and real Soda contact during flight.
+seed 12345
 mods target/mods/alexscaves.mmc
 properties save-player-data=true
 start
@@ -67,6 +68,7 @@ await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,advanc
 # that merely schedules a fresh fall when the world reopens.
 cmd tp witness 38.5 222 3.5
 cmd gamemode creative witness
+cmd fill 39 246 -1 41 261 1 minecraft:air
 cmd setblock 40 260 0 alexscaves:frostmint[type=top]
 cmd tick step 4
 wait 0.5
