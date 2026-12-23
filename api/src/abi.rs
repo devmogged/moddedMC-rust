@@ -4260,6 +4260,16 @@ pub struct WorldExplosionV1 {
     pub explode_keep: unsafe extern "C" fn(WorldRef, Vec3, f32) -> bool,
 }
 
+/// Additive world-blast suffix for attacks that supply their own entity effects.
+#[repr(C)]
+pub struct WorldExplosionV2 {
+    /// Unchanged v1 source-free explosion table.
+    pub base: WorldExplosionV1,
+    /// Affect dry terrain with decay while passing through intact fluid, using a
+    /// block stop tag. This applies no native entity damage or knockback.
+    pub fluid_transparent_terrain: unsafe extern "C" fn(WorldRef, Vec3, f32, Str) -> bool,
+}
+
 /// Four textured vertices in winding order: local x, y, z, u, v.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -5533,6 +5543,12 @@ pub struct ResourcesV1 {
     /// Parse one entire UTF-8 SNBT compound to ordinary binary NBT, with
     /// source and nesting bounds. It cannot read files or execute commands.
     pub parse_snbt_compound: unsafe extern "C" fn(source: Str, out: Sink) -> bool,
+    /// Publish settings-only SNBT into this online player's generated save datapack.
+    /// The host derives the directory and namespace; the caller supplies only a logical name.
+    pub publish_settings_template: unsafe extern "C" fn(WorldRef, PlayerRef, Str, Str) -> bool,
+    /// The settings-template catalogue revision, including live exports. Does not
+    /// reload or change the generation of recipes or other datapack resources.
+    pub settings_template_generation: unsafe extern "C" fn() -> u64,
 }
 
 pub const CONTAINERS: &str = "moddedmc:containers";
