@@ -139,6 +139,53 @@ def declarations(methods, initializers):
                 yield registers[holder], op[1], factory, properties
 
 
+def tagged_item_factory(methods, entry, tag_owner, tag_field, owner, resolve_factory):
+    """Recognize the declared ItemBuilder -> tag -> register path for a generated family."""
+    code = methods.get(entry, [])
+    expected_tag = [("INT", "1"), ("ARRAY", "net/minecraft/tags/TagKey"),
+                    ("DUP",), ("INT", "0"), ("GETSTATIC", tag_owner, tag_field, f"L{tag_owner};"),
+                    ("GETFIELD", tag_owner, "tag", TAG), ("AASTORE",), TAGS]
+    tag_init = methods.get((tag_owner, "<clinit>", "()V"), [])
+    if not any(op == ("PUTSTATIC", tag_owner, tag_field, f"L{tag_owner};")
+               and tag_init[i - 3] == ("STRING", tag_field)
+               for i, op in enumerate(tag_init) if i >= 3):
+        return False
+    expected = ("INVOKESTATIC", CREATE, "registrate", f"()L{REGISTRATE};")
+    candidate = False
+    for i, op in enumerate(code):
+        if op != ITEM or i < 6:
+            continue
+        holder, arg, name, path, captured, factory = code[i - 6:i]
+        if (holder != expected or arg != captured or arg[0] != "LOAD"
+                or name[0] != "INVOKEVIRTUAL" or name[2:] != (
+                    "getItemId", "()Lnet/minecraft/resources/ResourceLocation;")
+                or path != ("INVOKEVIRTUAL", "net/minecraft/resources/ResourceLocation",
+                            "getPath", "()Ljava/lang/String;")
+                or factory[:2] != ("LAMBDA", "apply") or factory[3] not in {"STATIC", "CONSTRUCTOR"}
+                or resolve_factory(methods, factory[4:]) != owner):
+            continue
+        j = i + 1
+        if code[j:j + 1] and code[j][0] == "LAMBDA" and code[j + 1:j + 2] == [PROPERTIES]:
+            j += 2
+        if code[j:j + len(expected_tag)] == expected_tag and code[-1:] == [("ARETURN",)]:
+            candidate = True
+    if not candidate:
+        return False
+    for (caller, method, _), body in methods.items():
+        if method != "<clinit>" or caller == entry[0]:
+            continue
+        for i, op in enumerate(body[:-1]):
+            if op != ("INVOKESTATIC", *entry) or body[i + 1][0] != "STORE":
+                continue
+            slot = body[i + 1][1]
+            for j in range(i + 2, min(i + 40, len(body) - 1)):
+                if body[j] == ("STORE", slot):
+                    break
+                if body[j:j + 2] == [("LOAD", slot), REGISTER]:
+                    return True
+    return False
+
+
 BLOCK_BUILDER = API + "/builders/BlockBuilder"
 BLOCK_ENTRY = "L" + API + "/util/entry/BlockEntry;"
 BLOCK_FACTORY_DESCRIPTOR = f"(Ljava/lang/String;L{API}/util/nullness/NonNullFunction;)L{BLOCK_BUILDER};"

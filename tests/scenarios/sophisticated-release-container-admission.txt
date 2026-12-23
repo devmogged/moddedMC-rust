@@ -1,6 +1,7 @@
 # Released per-item nesting applies even to Create packages with little or no cargo.
-mods target/mods/sophisticated-storage.mmc target/mods/create.mmc
+mods target/mods/sophisticated-storage.mmc target/mods/create.mmc target/mods/sophisticated-backpacks.mmc
 config-file ../fixtures/sophisticated-release-container-admission/shulker.json sophisticated-storage/shulker.json
+config-file ../fixtures/sophisticated-containers/restricted.json sophisticated-backpacks/storage.json
 start
 await 25 moddedmc: loaded sophisticated-storage
 cmd difficulty peaceful
@@ -26,5 +27,127 @@ bot expect inventory-within 10 cursor create:cardboard_package_12x12 1
 await 12 expect inventory ok cursor .*cardboard_package_12x12 1
 bot inventory-click 37 left
 await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:1b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{StrictParcel:981}}}].components."minecraft:custom_data"."create:package".package_contents[0] unless data entity hauler Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+
+# A real Shulker primary refuses both package styles and the default non-nestable Backpack.
+cmd setblock 1036 100 1028 sophisticatedstorage:iron_shulker_box[facing=north]
+cmd tp hauler 1036.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1036\.5.*1025\.5
+cmd item replace entity hauler hotbar.2 with sophisticatedcore:ender_linker
+cmd item replace entity hauler hotbar.3 with sophisticatedstorage:iron_shulker_box[minecraft:custom_data={StrictShell:983}]
+bot hotbar 2
+bot use 1036 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1036 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} if data entity hauler Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor .*air 0
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:3b,id:"sophisticatedstorage:iron_shulker_box",components:{"minecraft:custom_data":{StrictShell:983}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity hauler Inventory[{id:"sophisticatedcore:ender_linker"}]
+cmd item replace entity hauler hotbar.4 with create:rare_creeper_package[minecraft:custom_data={StrictRare:984}]
+cmd item replace entity hauler hotbar.5 with sophisticatedbackpacks:backpack[minecraft:custom_data={StrictBag:985}]
+cmd item replace entity hauler hotbar.6 with minecraft:emerald[minecraft:custom_data={StrictEmerald:986}] 4
+bot inventory-click 37 left
+bot expect inventory-within 10 cursor create:cardboard_package_12x12 1
+await 12 expect inventory ok cursor .*cardboard_package_12x12 1
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor create:cardboard_package_12x12 1
+await 12 expect inventory ok cursor .*cardboard_package_12x12 1
+bot inventory-click 37 left
+bot inventory-click 40 left
+bot expect inventory-within 10 cursor create:rare_creeper_package 1
+await 12 expect inventory ok cursor .*rare_creeper_package 1
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor create:rare_creeper_package 1
+await 12 expect inventory ok cursor .*rare_creeper_package 1
+bot inventory-click 40 left
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:backpack 1
+await 12 expect inventory ok cursor .*backpack 1
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor sophisticatedbackpacks:backpack 1
+await 12 expect inventory ok cursor .*backpack 1
+bot inventory-click 41 left
+bot inventory-click 42 left
+bot expect inventory-within 10 cursor minecraft:emerald 4
+await 12 expect inventory ok cursor .*emerald 4
+bot inventory-click 39 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor .*air 0
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:4b,id:"create:rare_creeper_package",components:{"minecraft:custom_data":{StrictRare:984}}}] if data entity hauler Inventory[{Slot:5b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{StrictBag:985}}}] unless data entity hauler Inventory[{id:"minecraft:emerald"}]
+
+# The shell is still a Shulker, but an independent Chest bank accepts the exact marked parcel.
+cmd setblock 1034 100 1028 sophisticatedstorage:iron_chest[facing=north,type=single,waterlogged=false]
+cmd tp hauler 1034.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1025\.5
+cmd item replace entity hauler hotbar.2 with sophisticatedcore:ender_linker
+cmd item replace entity hauler hotbar.7 with sophisticatedstorage:iron_shulker_box[minecraft:custom_data={StrictShell:987}]
+bot hotbar 2
+bot use 1034 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1034 100 1028 {"sophisticatedstorage:shared_bank":{Group:2L,Member:2L}} if data entity hauler Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 43 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor .*air 0
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:7b,id:"sophisticatedstorage:iron_shulker_box",components:{"minecraft:custom_data":{StrictShell:987}}}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity hauler Inventory[{id:"sophisticatedcore:ender_linker"}]
+bot inventory-click 43 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 12 expect inventory ok cursor .*iron_shulker_box 1
+bot inventory-click 37 right
+bot expect inventory-within 10 slot 37 minecraft:air 0
+await 12 expect inventory ok slot 37 .*air 0
+bot inventory-click 43 left
+await-cmd 12 ^Test passed$ && execute unless data entity hauler Inventory[{id:"create:cardboard_package_12x12"}] unless data entity hauler Inventory[{Slot:7b}].components."minecraft:custom_data"."pumpkin:portable_block_entity".Items[0]
+
+# Independent strict Backpack admits ordinary marked cargo, not the same parcel family.
+bot inventory-click 41 left
+bot expect inventory-within 10 cursor sophisticatedbackpacks:backpack 1
+await 12 expect inventory ok cursor .*backpack 1
+bot inventory-click 40 right
+bot expect inventory-within 10 slot 40 create:rare_creeper_package 1
+await 12 expect inventory ok slot 40 .*rare_creeper_package 1
+bot inventory-click 41 left
+cmd item replace entity hauler hotbar.6 with minecraft:redstone[minecraft:custom_data={StrictDust:988}] 3
+bot inventory-click 42 left
+bot expect inventory-within 10 cursor minecraft:redstone 3
+await 12 expect inventory ok cursor .*redstone 3
+bot inventory-click 41 right
+bot expect inventory-within 10 cursor minecraft:air 0
+await 12 expect inventory ok cursor .*air 0
+bot quit
+stop
+
+start
+await 25 moddedmc: loaded sophisticated-storage
+botstart hauler
+await 25 \[bot\] joined as hauler
+cmd tp hauler 1034.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1034\.5.*1025\.5
+bot hotbar 8
+bot use 1034 100 1028 north
+bot expect inventory-within 10 slot 0 create:cardboard_package_12x12 1
+await 12 expect inventory ok slot 0 .*cardboard_package_12x12 1
+bot inventory-click 0 swap-1
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:1b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{StrictParcel:981}}}].components."minecraft:custom_data"."create:package".package_contents[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{StrictCargo:982}}}}]
+bot inventory-close
+await 10 did: inventory-close
+cmd tp hauler 1036.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1036\.5.*1025\.5
+bot use 1036 100 1028 north
+bot expect inventory-within 10 slot 0 minecraft:emerald 4
+await 12 expect inventory ok slot 0 .*emerald 4
+bot inventory-click 0 swap-2
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StrictEmerald:986}}}]
+bot inventory-close
+await 10 did: inventory-close
+bot hotbar 5
+bot use-item main
+bot expect inventory-within 10 slot 0 minecraft:redstone 3
+await 12 expect inventory ok slot 0 .*redstone 3
+bot inventory-click 0 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{id:"minecraft:redstone",count:3,components:{"minecraft:custom_data":{StrictDust:988}}}] if data entity hauler Inventory[{Slot:4b,id:"create:rare_creeper_package",components:{"minecraft:custom_data":{StrictRare:984}}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
 bot quit
 stop
