@@ -290,7 +290,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16 | `transfer_linked_catalogue_bucket_device` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17 | `transfer_linked_catalogue_bucket_cohort` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
@@ -4109,6 +4109,16 @@ and two unchanged Controller/Transmitter snapshots fence the route. The same
 one-use native frame must admit both the bucket mode and its charged gesture.
 No storage-supplied bucket, foreign provider, uncharged fallback or spill is
 admitted.
+
+Version 17 appends `containers::require_linked_catalogue_bucket_cohort()`.
+A real ordinary linked plain water/lava bucket action can settle from or into
+owned digital cells of both loaded worlds in one player decision. Each world
+must contribute at least one changed cell and two unchanged route witnesses
+within the existing eight-cell budget. The genuine native bucket frame still
+pays from actual carried stock or the exact filled cursor/main slot. Routing,
+bank ordering and the full single-bucket amount are the owning mod's
+responsibility. No device charge, stored payer, foreign provider, archive or
+partial fallback is admitted.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

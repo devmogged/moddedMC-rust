@@ -293,8 +293,8 @@ impl WiredGrid {
         Some(leaf_external(local, &nodes))
     }
 
-    pub(crate) fn receiver_targets(self, api: Runtime) -> Option<Vec<OutboundTarget>> {
-        let link = Outbound {
+    fn outbound(self) -> Outbound {
+        Outbound {
             sender: self.sender,
             controller: self.controller,
             controller_incarnation: self.controller_incarnation,
@@ -303,10 +303,37 @@ impl WiredGrid {
             sender_incarnation: self.sender_incarnation,
             receiver_incarnation: self.receiver_incarnation,
             storage: self.receiver_storage(),
-        };
+        }
+    }
+
+    pub(crate) fn receiver_targets(self, api: Runtime) -> Option<Vec<OutboundTarget>> {
         self.observe_receiver(|local| {
-            collect_leaf_targets(api, local, self.receiver_nodes(api, local)?, link)
+            collect_leaf_targets(
+                api,
+                local,
+                self.receiver_nodes(api, local)?,
+                self.outbound(),
+            )
         })?
+    }
+
+    /// A pure owned fluid quote must not skip any attached External route,
+    /// including one that is not currently loaded or has no capability yet.
+    pub(crate) fn owned_receiver_banks(
+        self,
+        api: Runtime,
+        local: World<'_>,
+    ) -> Option<Vec<crate::storage_policy::Target>> {
+        let nodes = self.receiver_nodes(api, local)?;
+        if nodes.values().any(|node| node.role == Role::External) {
+            return None;
+        }
+        Some(
+            collect_leaf_targets(api, local, nodes, self.outbound())?
+                .into_iter()
+                .map(|entry| entry.target)
+                .collect(),
+        )
     }
 }
 

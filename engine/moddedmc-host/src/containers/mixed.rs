@@ -288,6 +288,10 @@ pub enum MenuTarget<'a> {
         local: &'a [ContentEntitySettlement],
         remote: &'a [ContentEntitySettlement],
     },
+    LinkedBucketCohort {
+        local: &'a [ContentEntitySettlement],
+        remote: &'a [ContentEntitySettlement],
+    },
     Cells(&'a [ContentEntitySettlement]),
     LinkedRegisteredBucket {
         local: &'a [ContentEntitySettlement],
@@ -649,6 +653,7 @@ pub static NATIVE_INVENTORY_TRANSFER_V11: abi::NativeInventoryTransferV11 =
 pub static NATIVE_INVENTORY_TRANSFER_V12: abi::NativeInventoryTransferV12 =
     native_inventory_transfer_v12(size_of::<abi::NativeInventoryTransferV12>());
 
+mod catalogue_bucket_cohort;
 mod catalogue_bucket_device;
 mod catalogue_cohort;
 mod player_bucket_provider;
@@ -664,10 +669,20 @@ pub static NATIVE_INVENTORY_TRANSFER_V15: abi::NativeInventoryTransferV15 =
     native_inventory_transfer_v15(size_of::<abi::NativeInventoryTransferV15>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V16: abi::NativeInventoryTransferV16 =
-    abi::NativeInventoryTransferV16 {
-        base: native_inventory_transfer_v15(size_of::<abi::NativeInventoryTransferV16>()),
-        transfer_linked_catalogue_bucket_device: catalogue_bucket_device::transfer,
+    native_inventory_transfer_v16(size_of::<abi::NativeInventoryTransferV16>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V17: abi::NativeInventoryTransferV17 =
+    abi::NativeInventoryTransferV17 {
+        base: native_inventory_transfer_v16(size_of::<abi::NativeInventoryTransferV17>()),
+        transfer_linked_catalogue_bucket_cohort: catalogue_bucket_cohort::transfer,
     };
+
+const fn native_inventory_transfer_v16(size: usize) -> abi::NativeInventoryTransferV16 {
+    abi::NativeInventoryTransferV16 {
+        base: native_inventory_transfer_v15(size),
+        transfer_linked_catalogue_bucket_device: catalogue_bucket_device::transfer,
+    }
+}
 
 const fn native_inventory_transfer_v15(size: usize) -> abi::NativeInventoryTransferV15 {
     abi::NativeInventoryTransferV15 {
@@ -1946,6 +1961,8 @@ pub fn settle_menu_transfer(
                 |_, _, _, _, edits, storage| commit(edits, storage),
             );
         }
+        // Coordinate both writable world fences and the player record in the same decision.
+        MenuTarget::LinkedBucketCohort { .. } => return false,
         MenuTarget::LinkedRegisteredBucket { remote, payer, .. } => {
             return registered_bucket::settle(world, gate, remote, payer, commit);
         }

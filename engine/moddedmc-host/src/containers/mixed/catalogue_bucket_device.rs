@@ -55,7 +55,13 @@ pub(super) unsafe extern "C" fn transfer(
     let (Some(local), Some(remote_cells), Some(end)) = (
         participants(local, 2),
         participants(cells, 2),
-        bucket_end(request, &cursor, filled),
+        bucket_end(
+            request.end,
+            request.expected_slot,
+            &cursor,
+            filled,
+            Some(request.device.slot),
+        ),
     ) else {
         return false;
     };
@@ -88,7 +94,7 @@ fn charged(edit: &abi::PlayerSlotEdit) -> bool {
         && !before.are_items_and_components_equal(&after)
 }
 
-fn participants(
+pub(super) fn participants(
     entries: &[abi::ContentEntityEdit],
     guards: usize,
 ) -> Option<Vec<ContentEntitySettlement>> {
@@ -109,28 +115,33 @@ fn participants(
     .then_some(cells)
 }
 
-fn bucket_end(
-    offer: &abi::LinkedCatalogueBucketDeviceEdit,
+pub(super) fn bucket_end(
+    end: i32,
+    expected_slot: Str,
     cursor: &ItemStack,
     filled: &'static Item,
+    blocked_slot: Option<u32>,
 ) -> Option<PlayerEnd> {
     let native = ItemStack::new(1, filled);
-    match offer.end {
+    match end {
         abi::CATALOGUE_TO_CURSOR | abi::CATALOGUE_TO_INVENTORY
-            if cursor.is_empty() && offer.expected_slot.len == 0 =>
+            if cursor.is_empty() && expected_slot.len == 0 =>
         {
             Some(PlayerEnd::LinkedBucketResult {
-                quick: offer.end == abi::CATALOGUE_TO_INVENTORY,
+                quick: end == abi::CATALOGUE_TO_INVENTORY,
                 carried: true,
             })
         }
         abi::CATALOGUE_FROM_CURSOR
-            if offer.expected_slot.len == 0 && player_transactions::same(cursor, &native) =>
+            if expected_slot.len == 0 && player_transactions::same(cursor, &native) =>
         {
             Some(PlayerEnd::LinkedCarriedDeposit { slot: None, filled })
         }
-        s @ 0..=35 if cursor.is_empty() && i64::from(offer.device.slot) != i64::from(s) => {
-            let source = read_exact_stack(offer.expected_slot)?;
+        s @ 0..=35
+            if cursor.is_empty()
+                && blocked_slot.is_none_or(|blocked| i64::from(blocked) != i64::from(s)) =>
+        {
+            let source = read_exact_stack(expected_slot)?;
             player_transactions::same(&source, &native).then_some(PlayerEnd::LinkedCarriedDeposit {
                 slot: Some(s as usize),
                 filled,
