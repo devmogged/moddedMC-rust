@@ -26,7 +26,7 @@ mod conversion;
 
 pub(crate) use conversion::{TREAT, use_block, use_treat};
 
-const ID: &str = "alexscaves:conversion_crucible";
+const ID: &str = crate::release_machine_owners::CONVERSION_CRUCIBLE[0];
 const ESSENCE: &str = "alexscaves:licowitch_radiant_essence";
 const REMEMBERED: &str = "alexscaves:licowitch_crucible";
 const MODE: &str = "WitchModeDuration";

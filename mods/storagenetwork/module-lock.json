@@ -18,6 +18,13 @@
       },
       "sha256": "a2682ceec4431190ed19d57c0e9de9b0824b820a60b1d9821530bded32d13cce"
     },
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "425e7a6062bc7fa7d620f989b5149fd515915f348e41a579cc02af3dadd420df"
+      },
+      "sha256": "6c9b7f3f81f5dc2d441f1eb71b8fafbe910a5f12d15dbd6d6dbf273dd0576872"
+    },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {

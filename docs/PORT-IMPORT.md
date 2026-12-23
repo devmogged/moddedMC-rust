@@ -373,6 +373,16 @@ Use `machine_owners-rules.json` to select the release namespace, registration cl
 
 Use the generated IDs for native registration and routing, then adopt with `--modules --adopt machine_owners` and the pinned archive. This selects an owner, not a tick, recipe or capability implementation. Computed holders and unresolved dependency registries stay in review.
 
+Set `"registration": "deferred"` for loader-owned Forge or NeoForge suppliers. The
+pass verifies the literal namespace on the correct block and block-entity
+registries, follows the actual constructor through either direct allocation or
+the released builder, and resolves the initializer's physical holders in order.
+A local block-and-item helper qualifies only when it returns the original block
+holder. Alex's Caves' Furnace and Crucible, Easy Villagers' eight utility and
+trade stations, and Simple Storage Network's Root, Receiver and cables consume
+these generated owners. This does not infer which sides are accessible or change the
+device's runtime behavior.
+
 Optional `capabilities` entries select an exact event entry, registration method, capability kinds, and (for a constructor listener) the mod entrypoint class. The generator checks the live NeoForge server mod-bus declaration and the exact item, fluid or energy provider bound to that previously proved block-entity field. It follows an unconditional static event forward or a same-class private helper with the original event and holder. Emitted `*_PORTS` groups are consumed by native machine wiring, while sided access, transfer amounts, refusals and settlement stay in the port. Client-only, conditional, computed and unknown registrations are not emitted.
 
 The same pass accepts optional `shafts` for stationary blocks. It resolves the actual registered block allocation, its exact inherited vanilla orientation property, and both released `getRotationAxis` and `hasShaftTowards` methods. Front-only, back-only and two-ended shaft faces remain distinct. An optional `horizontal_axis` entry permits a Rust block to retain only an axis if both signs have identical results. For a Create add-on, pin the exact dependency and enumerate only the inherited property owners. Side effects, shadow properties, world-sensitive predicates and unrecognized factories stay manual. The pass does not generate speed, energy, stress or placement logic from a face mask.

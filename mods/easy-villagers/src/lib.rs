@@ -7,6 +7,7 @@
 mod blocks;
 mod capsule;
 mod config;
+mod release_machine_owners;
 mod sound;
 mod station;
 mod trading;
