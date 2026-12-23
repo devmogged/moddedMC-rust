@@ -4,6 +4,7 @@ seed 20261210
 area -8 149 -6 23 158 12
 gamerules deterministic
 properties gamemode=survival
+properties save-player-data=true
 start
 cmd difficulty peaceful
 cmd time set noon
