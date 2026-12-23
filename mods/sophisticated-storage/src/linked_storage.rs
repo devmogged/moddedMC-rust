@@ -1149,10 +1149,9 @@ impl SharedBank {
                         ticket,
                         payer,
                         selected_stack,
-                    }) => multi_entity_cas::require_menu_hotbar_debit().ok()?.compare(
-                        world,
-                        actor,
-                        multi_entity_cas::MenuHotbarDebitRequest {
+                    }) => {
+                        let offhand = payer.slot == u32::from(moddedmc_api::abi::MENU_SWAP_OFFHAND);
+                        let request = multi_entity_cas::MenuHotbarDebitRequest {
                             menu: edit.menu,
                             ticket,
                             payer,
@@ -1160,8 +1159,17 @@ impl SharedBank {
                             selected_stack,
                             members: &cells,
                             archive,
-                        },
-                    ),
+                        };
+                        if offhand {
+                            multi_entity_cas::require_menu_offhand_debit()
+                                .ok()?
+                                .compare(world, actor, request)
+                        } else {
+                            multi_entity_cas::require_menu_hotbar_debit()
+                                .ok()?
+                                .compare(world, actor, request)
+                        }
+                    }
                     Some(MenuDebitOffer::Cursor {
                         ticket,
                         selected_stack,

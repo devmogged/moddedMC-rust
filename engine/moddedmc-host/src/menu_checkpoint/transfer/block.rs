@@ -392,12 +392,24 @@ pub static MULTI_ENTITY_CAS_V10: abi::MultiEntityCasV10 =
 
 pub static MULTI_ENTITY_CAS_V11: abi::MultiEntityCasV11 =
     multi_entity_cas_v11(size_of::<abi::MultiEntityCasV11>());
-pub static MULTI_ENTITY_CAS_V12: abi::MultiEntityCasV12 = abi::MultiEntityCasV12 {
-    base: multi_entity_cas_v11(size_of::<abi::MultiEntityCasV12>()),
-    allow_menu_cursor_debit: crate::inventory_menu::allow_menu_cursor_debit,
-    action_cursor_debit_ticket: crate::inventory_menu::action_cursor_debit_ticket,
-    compare_menu_cursor_debit: crate::player_transactions::menu_cells::compare_menu_cursor_debit,
+pub static MULTI_ENTITY_CAS_V12: abi::MultiEntityCasV12 =
+    multi_entity_cas_v12(size_of::<abi::MultiEntityCasV12>());
+pub static MULTI_ENTITY_CAS_V13: abi::MultiEntityCasV13 = abi::MultiEntityCasV13 {
+    base: multi_entity_cas_v12(size_of::<abi::MultiEntityCasV13>()),
+    allow_menu_offhand: crate::inventory_menu::allow_menu_offhand,
+    action_menu_offhand: crate::inventory_menu::action_menu_offhand,
+    compare_menu_offhand_debit: crate::player_transactions::menu_cells::compare_menu_offhand_debit,
 };
+
+const fn multi_entity_cas_v12(size: usize) -> abi::MultiEntityCasV12 {
+    abi::MultiEntityCasV12 {
+        base: multi_entity_cas_v11(size),
+        allow_menu_cursor_debit: crate::inventory_menu::allow_menu_cursor_debit,
+        action_cursor_debit_ticket: crate::inventory_menu::action_cursor_debit_ticket,
+        compare_menu_cursor_debit:
+            crate::player_transactions::menu_cells::compare_menu_cursor_debit,
+    }
+}
 
 const fn multi_entity_cas_v11(size: usize) -> abi::MultiEntityCasV11 {
     abi::MultiEntityCasV11 {
