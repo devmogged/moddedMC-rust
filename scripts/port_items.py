@@ -189,6 +189,95 @@ def declarations(methods):
                 yield ns, key[1], factory, []
 
 
+
+def direct_factory_type(methods, factory):
+    """Return the allocated type of an unbranched constructor/reference, not its declared return type."""
+    if not factory:
+        return None
+    owner, name, _ = factory
+    if name == "<init>":
+        return owner if methods.get(factory, [])[:1] == [("INSTANCE",)] else None
+    code = methods.get(factory, [])
+    if not 5 <= len(code) <= 64 or code[0] != ("STATIC",) or code[1][0] != "NEW":
+        return None
+    owner = code[1][1]
+    if (code[2] != ("DUP",) or code[-1] != ("ARETURN",)
+            or code[-2][:3] != ("INVOKESPECIAL", owner, "<init>")):
+        return None
+    # Track the number of argument values above the fresh receiver. Calls
+    # construct only arguments; none can consume the allocated item.
+    count = 0
+    for op in code[3:-2]:
+        kind = op[0]
+        if kind in {"LOAD", "GETSTATIC", "STRING", "INT", "FLOAT", "ACONST_NULL"}:
+            takes, produces = 0, 1
+        elif kind == "DUP":
+            takes, produces = 1, 2
+        elif kind == "POP":
+            takes, produces = 1, 0
+        elif kind in {"GETFIELD", "CHECKCAST"}:
+            takes, produces = 1, 1
+        elif kind in {"LAMBDA", "INVOKESTATIC", "INVOKEVIRTUAL", "INVOKEINTERFACE"}:
+            sig = op[2] if kind == "LAMBDA" else op[3]
+            takes = arity(sig) + int(kind in {"INVOKEVIRTUAL", "INVOKEINTERFACE"})
+            produces = int(not sig.endswith(")V"))
+        else:
+            return None
+        if count < takes:
+            return None
+        count += produces - takes
+    return owner if count == arity(code[-2][3]) else None
+
+
+def arity(descriptor):
+    return len(re.findall(r"\[*(?:L[^;]+;|[ZBCSIJFD])", descriptor.split(")", 1)[0][1:]))
+
+
+BOOLEAN_VALUE = "net/neoforged/neoforge/common/ModConfigSpec$BooleanValue"
+
+
+def nesting_contract(methods, owner):
+    """Recognize the concrete override, keeping startup-configured behavior distinct."""
+    code = methods.get((owner, "canFitInsideContainerItems", "()Z"), [])
+    if code == [("INSTANCE",), ("INT", "0"), ("IRETURN",)]:
+        return False
+    if (len(code) != 7 or code[0] != ("INSTANCE",)
+            or code[1][0] != "GETSTATIC" or code[2][0] != "GETFIELD"
+            or code[1][3] != f"L{code[2][1]};" or code[2][3] != f"L{BOOLEAN_VALUE};"
+            or code[3:] != [("INVOKEVIRTUAL", BOOLEAN_VALUE, "get", "()Ljava/lang/Object;"),
+                            ("CHECKCAST", "java/lang/Boolean"),
+                            ("INVOKEVIRTUAL", "java/lang/Boolean", "booleanValue", "()Z"),
+                            ("IRETURN",)]):
+        return None
+    field_owner, field, field_type = code[2][1:]
+    writes = [body[i - 3:i] for (klass, name, _), body in methods.items()
+              for i, op in enumerate(body)
+              if klass == field_owner and name == "<init>" and i >= 3
+              and op == ("PUTFIELD", field_owner, field, field_type)]
+    if len(writes) == 1:
+        name, initial, setter = writes[0]
+        if (name[0] == "STRING" and initial in {("INT", "0"), ("INT", "1")}
+                and setter == ("INVOKEVIRTUAL", "net/neoforged/neoforge/common/ModConfigSpec$Builder",
+                               "define", f"(Ljava/lang/String;Z)L{BOOLEAN_VALUE};")):
+            return name[1], bool(int(initial[1]))
+    return None
+
+
+def compact_registrations(methods):
+    """Share declaration matching with the compact reader, without sacrificing typed factory bodies."""
+    def compact(op):
+        if op[0] == "LAMBDA":
+            if op[1] == "apply":
+                return ("FACTORY", *op[4:])
+            if op[1:3] == ("get", "()Ljava/util/function/Supplier;"):
+                return ("SUPPLIER", *op[4:])
+        if op[0] == "CHECKCAST":
+            return ("CHECKCAST",)
+        if op[0] == "LOAD" and int(op[1]) <= 3:
+            return (f"ALOAD_{op[1]}",)
+        return op
+    return {key: [compact(op) for op in body[1:]] for key, body in methods.items()}
+
 def property_chain(code, methods, values, *, holders=None):
     # Follow only a leading chain of no-argument property factories. The
     # resulting body still has to construct a fresh builder at its start.

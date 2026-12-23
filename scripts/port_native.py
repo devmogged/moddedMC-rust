@@ -15,6 +15,8 @@ from pathlib import Path
 import port_blocks
 import port_crops
 import port_effects
+import port_items
+import port_registrate
 import port_spawns
 from port_items import ITEM, MAX_REGISTRATION_BYTES, PROPS, Registrations, analyze, item_label, method_groups
 from port_jar import MAX_ENTRIES, Release, changed_files, identifier, local_data, scaffold, write_files
@@ -210,6 +212,73 @@ pub(crate) fn contains(id: &str) -> bool {
 }
 """).encode()
 
+
+
+NESTING_TAG = "resources/data/moddedmc/tags/item/non_nestable_container_items.json"
+
+
+def nesting_tag(jar, path):
+    """Generate game-facing admission from exact constructor and boolean override sources."""
+    policy = json.loads(path.read_text(encoding="utf-8"))
+    keys = {"namespace", "source_sha256", "classes", "owner", "config", "family"}
+    if not isinstance(policy, dict) or set(policy) - keys or keys - policy.keys() - {"config", "family"}:
+        raise ValueError("invalid container admission policy")
+    ns, digest, classes, owner = (policy[k] for k in ("namespace", "source_sha256", "classes", "owner"))
+    class_name = r"[a-zA-Z0-9_$]+(?:/[a-zA-Z0-9_$]+)+"
+    if (not isinstance(ns, str) or not identifier(ns) or ns == "minecraft"
+            or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+            or not isinstance(classes, list) or not 1 <= len(classes) <= 16
+            or not all(isinstance(c, str) and re.fullmatch(class_name, c) for c in classes)
+            or len(set(classes)) != len(classes) or owner not in classes):
+        raise ValueError("container admission requires pinned namespace and exact Java source classes")
+    visitor = Registrations()
+    selected = {name + ".class" for name in classes}
+    def visit(kind, name, raw):
+        if kind == "class" and name in selected:
+            if len(visitor.classes) + 4 + len(raw) > MAX_REGISTRATION_BYTES:
+                raise ValueError("oversized container admission classes")
+            visitor.classes.extend(struct.pack(">I", len(raw)))
+            visitor.classes.extend(raw)
+            selected.remove(name)
+    release = Release(jar, visit, normalize=False)
+    if release.sha256 != digest or selected:
+        raise ValueError("container admission release pin or class selection changed")
+    methods = next(method_groups([visitor], "--tables"))
+    contract = port_items.nesting_contract(methods, owner)
+    config = policy.get("config")
+    if config is not None and (not isinstance(config, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", config)):
+        raise ValueError("expected the exact server boolean option name")
+    if contract != ((config, False) if config else False):
+        raise ValueError("container admission override changed or is not an exact supported contract")
+    if "family" in policy:
+        family = policy["family"]
+        if (not isinstance(family, dict) or set(family) != {"method", "tag_enum", "tag"}
+                or not isinstance(family["method"], list) or len(family["method"]) != 3
+                or not all(isinstance(part, str) for part in family["method"])
+                or family["method"][0] not in classes
+                or family["tag_enum"] not in classes or not isinstance(family["tag"], str)
+                or not re.fullmatch(r"[a-z][a-z0-9_]*", family["tag"])):
+            raise ValueError("expected a reviewed returning builder and exact emitted item family tag")
+        tag = family["tag"]
+        if not port_registrate.tagged_item_factory(
+                methods, tuple(family["method"]), family["tag_enum"], tag.upper(), owner,
+                port_items.direct_factory_type):
+            raise ValueError("cannot prove released class, builder tag and registration belong to the same factory")
+        member = f"{ns}/tags/item/{tag}.json"
+        data, _ = release.data.get(member, (None, None))
+        if member in release.issues or not isinstance(data, dict) or data.keys() != {"values"}:
+            raise ValueError("expected the simple tag emitted by the released item builder")
+        values = data["values"]
+    else:
+        values = [f"{mod}:{item}" for mod, item, factory, _ in
+                  port_items.declarations(port_items.compact_registrations(methods))
+                  if mod == ns and port_items.direct_factory_type(methods, factory) == owner]
+    if (not isinstance(values, list) or not 1 <= len(values) <= 512
+            or not all(isinstance(value, str) and value.startswith(ns + ":")
+                       and all(map(identifier, value[len(ns) + 1:].split("/"))) for value in values)
+            or len(set(values)) != len(values)):
+        raise ValueError("expected unique exact registered item IDs owned by the port")
+    return (json.dumps({"values": sorted(values)}, indent=2) + "\n").encode()
 
 def reviewed_item_catalog(jar, policy, *, expected):
     """Migrate explicit native registrations; resource names alone do not admit new items."""
@@ -789,6 +858,8 @@ def main(argv=None):
                     help="extract egg colors and optionally generate eggs for existing native mobs (JDK 25+)")
     ai.add_argument("--crafting-materials", type=Path, metavar="POLICY",
                     help="generate plain inputs of reviewed ordinary recipes; jar points to the pinned releases directory")
+    ai.add_argument("--nesting-policy", type=Path, metavar="POLICY",
+                    help="generate a native non-nestable item tag from exact released declarations")
     parser.add_argument("--against-spawns", type=Path, metavar="OLD_POLICY",
                         help="previous spawn selection when changing the policy")
     parser.add_argument("--against-motion", type=Path, metavar="OLD_POLICY",
@@ -852,6 +923,17 @@ def main(argv=None):
     if args.against_spawns and not (args.against and args.spawns and args.spawns is not True):
         parser.error("--against-spawns requires --spawns POLICY, --against and --write")
     try:
+        if args.nesting_policy:
+            if (not args.port or not (args.write or args.check) or args.init or args.against
+                    or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
+                parser.error("--nesting-policy needs --port and --write or --check")
+            output = args.port / NESTING_TAG
+            changed = changed_files({output: nesting_tag(args.jar, args.nesting_policy)}, {}, False)
+            if args.check and changed:
+                raise ValueError(f"native containment tag requires regeneration: {output}")
+            if args.write:
+                write_files(changed)
+            return 0
         if args.crafting_materials:
             if (not args.port or not (args.write or args.check) or args.init or args.against
                     or args.scenario or args.client_scenario or args.blocks or args.select or args.partial):
