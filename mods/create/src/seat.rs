@@ -15,6 +15,9 @@ use crate::{CONTENT, ENTITIES, StateIds, TAGS};
 
 const KEY: &str = "create:seat";
 const TRAIN_KEY: &str = "create:train_seat";
+const STATIONARY_KEY: &str = "moddedmc:stationary_seat";
+
+const MAX_RIDER_BIAS: f64 = 0.125;
 
 const DEFAULT_SEAT_HOSTILE_MOBS: bool = true;
 
@@ -66,6 +69,11 @@ fn can_pick_up(mob: Entity<'_>) -> bool {
             DEFAULT_SEAT_HOSTILE_MOBS
         })
     });
+    if crate::logistics_package_entity::is_seat_passenger(mob) {
+        return !TAGS.get().is_some_and(|tags| {
+            tags.contains("entity_type", "create:ignore_seat", "create:package")
+        });
+    }
     if !mob
         .view()
         .is_some_and(|view| view.kind & (ENTITY_PLAYER | ENTITY_LIVING) == ENTITY_LIVING)
@@ -96,11 +104,104 @@ pub(crate) fn is_train_carrier(entity: Entity<'_>) -> bool {
     })
 }
 
-pub(crate) fn mark_train_carrier(entity: Entity<'_>, active: bool) -> bool {
-    entity.type_id() == "item_display"
-        && entity.data(KEY).is_some()
-        && fastnbt::to_bytes(&TrainSeatTag { active })
-            .is_ok_and(|bytes| entity.set_data(TRAIN_KEY, &bytes))
+#[derive(serde::Deserialize, serde::Serialize)]
+struct FixedSeat {
+    support_tag: String,
+    #[serde(default)]
+    rider_bias: f64,
+    #[serde(default)]
+    allow_actor_pickup: bool,
+}
+
+fn fixed_rider_bias(rider: Entity<'_>) -> f64 {
+    if crate::logistics_package_entity::is_seat_passenger(rider) {
+        return 0.09375;
+    }
+    match rider.registry_id() {
+        "minecraft:cat" | "minecraft:parrot" => f64::from(1.0f32 / 12.0),
+        "minecraft:wolf" => 0.0625,
+        // The declared class is Skeleton, not AbstractSkeleton. The release
+        // does include CaveSpider through its Spider superclass.
+        "minecraft:skeleton" | "minecraft:spider" | "minecraft:cave_spider" => MAX_RIDER_BIAS,
+        "minecraft:frog" => 0.09375,
+        _ => 0.0,
+    }
+}
+
+fn carrier_bias(entity: Entity<'_>) -> f64 {
+    entity
+        .data(STATIONARY_KEY)
+        .and_then(|bytes| fastnbt::from_bytes::<FixedSeat>(&bytes).ok())
+        .filter(|rule| (0.0..=MAX_RIDER_BIAS).contains(&rule.rider_bias))
+        .map_or(0.0, |rule| rule.rider_bias)
+}
+
+fn fixed_position(mut base: [f64; 3], bias: f64) -> [f64; 3] {
+    base[1] += bias;
+    base
+}
+
+fn set_fixed(entity: Entity<'_>, base: [f64; 3], bias: f64) -> bool {
+    let rule = FixedSeat {
+        support_tag: "create:seats".into(),
+        rider_bias: bias,
+        allow_actor_pickup: true,
+    };
+    if !fastnbt::to_bytes(&rule).is_ok_and(|tag| entity.set_data(STATIONARY_KEY, &tag)) {
+        return false;
+    }
+    // The native Item Display supplies the regular passenger attachment rules
+    // to both the server and a stock client. Move its invisible anchor instead
+    // of applying a server-only correction to the rider's rendered position.
+    entity.set_position(fixed_position(base, bias));
+    true
+}
+
+fn set_moving(entity: Entity<'_>, base: [f64; 3]) -> bool {
+    if !entity.set_data(STATIONARY_KEY, &[]) {
+        return false;
+    }
+    entity.set_position(base);
+    true
+}
+
+fn current_rider_bias(world: World<'_>, seat: Entity<'_>) -> f64 {
+    let Some(id) = mobs::require()
+        .ok()
+        .and_then(|mobs| mobs.passengers(seat).first().copied())
+    else {
+        return 0.0;
+    };
+    ENTITIES
+        .get()
+        .and_then(|entities| entities.with_entity(world, id, fixed_rider_bias))
+        .unwrap_or(0.0)
+}
+
+pub(crate) fn mark_train_carrier(world: World<'_>, entity: Entity<'_>, active: bool) -> bool {
+    if entity.type_id() != "item_display" || entity.data(KEY).is_none() {
+        return false;
+    }
+    let Ok(tag) = fastnbt::to_bytes(&TrainSeatTag { active }) else {
+        return false;
+    };
+    let Some(view) = entity.view() else {
+        return false;
+    };
+    let base = fixed_position(view.position, -carrier_bias(entity));
+    let before = entity.data(TRAIN_KEY);
+    if !entity.set_data(TRAIN_KEY, &tag) {
+        return false;
+    }
+    let set = if active {
+        set_moving(entity, base)
+    } else {
+        set_fixed(entity, base, current_rider_bias(world, entity))
+    };
+    if !set {
+        entity.set_data(TRAIN_KEY, before.as_deref().unwrap_or_default());
+    }
+    set
 }
 const COLORS: [&str; 16] = [
     "white",
@@ -267,7 +368,7 @@ pub fn carrier_at(world: World<'_>, position: [f64; 3], range: f64) -> Option<i3
         .entities_matching(
             world,
             position.map(|n| n - range),
-            position.map(|n| n + range),
+            fixed_position(position.map(|n| n + range), MAX_RIDER_BIAS),
             -1,
             ENTITY_PASSENGER,
         )
@@ -277,7 +378,8 @@ pub fn carrier_at(world: World<'_>, position: [f64; 3], range: f64) -> Option<i3
                 entity.type_id() == "item_display"
                     && entity.data(KEY).is_some()
                     && entity.view().is_some_and(|view| {
-                        (0..3).all(|i| (view.position[i] - position[i]).abs() <= range)
+                        let base = fixed_position(view.position, -carrier_bias(entity));
+                        (0..3).all(|i| (base[i] - position[i]).abs() <= range)
                     })
             }) == Some(true)
         })
@@ -288,7 +390,32 @@ pub fn move_carrier(world: World<'_>, before: [f64; 3], after: [f64; 3]) {
         && let Some(id) = carrier_at(world, before, 0.1)
         && let Some(entities) = ENTITIES.get()
     {
-        entities.with_entity(world, id, |entity| entity.set_position(after));
+        entities.with_entity(world, id, |entity| {
+            entity.set_position(fixed_position(after, carrier_bias(entity)));
+        });
+    }
+}
+
+/// Ordinary linear/rotating contraptions move physical seat carriers rather
+/// than retaining a train UUID. Only marked, non-train Create carriers cross
+/// between the two lifetimes, and only after the associated block move commits.
+pub(crate) fn set_contraption_seat(
+    world: World<'_>,
+    before: [f64; 3],
+    placed_at: Option<[f64; 3]>,
+) {
+    if let Some(id) = carrier_at(world, before, 0.1)
+        && let Some(entities) = ENTITIES.get()
+    {
+        entities.with_entity(world, id, |entity| {
+            if !is_train_carrier(entity) {
+                if let Some(base) = placed_at {
+                    set_fixed(entity, base, current_rider_bias(world, entity));
+                } else {
+                    set_moving(entity, before);
+                }
+            }
+        });
     }
 }
 
@@ -402,17 +529,17 @@ pub(crate) fn board_train(
             return mounted.then_some(uuid);
         }
         let id = rider.map_or_else(
-            || sit_down(world, position, player),
+            || sit_down(world, position, player, false),
             |rider| {
                 entities
-                    .with_entity(world, rider, |mob| sit_down(world, position, mob))
+                    .with_entity(world, rider, |mob| sit_down(world, position, mob, false))
                     .flatten()
             },
         )?;
         let uuid = entities
             .with_entity(world, id, |entity| {
                 let uuid = mobs.uuid(entity)?;
-                mark_train_carrier(entity, true).then_some(uuid)
+                mark_train_carrier(world, entity, true).then_some(uuid)
             })
             .flatten();
         if uuid.is_none() {
@@ -471,17 +598,45 @@ pub(crate) fn passenger_name(world: World<'_>, pos: Pos) -> Option<String> {
         .flatten()
 }
 
-fn sit_down(world: World<'_>, position: [f64; 3], rider: Entity<'_>) -> Option<i32> {
+fn sit_down(
+    world: World<'_>,
+    position: [f64; 3],
+    rider: Entity<'_>,
+    stationary: bool,
+) -> Option<i32> {
     let entities = ENTITIES.get()?;
+    let position_bias = stationary.then(|| fixed_rider_bias(rider));
+    let anchor = fixed_position(position, position_bias.unwrap_or(0.0));
     let carrier = entities
-        .spawn_carrier(world, CARRIER_TAMEABLE_SEAT, position, KEY, TAG)
-        .or_else(|| entities.spawn_carrier(world, CARRIER_SEAT, position, KEY, TAG))?;
-    if rider.start_riding(carrier, true) {
-        Some(carrier)
-    } else {
-        entities.with_entity(world, carrier, |seat| seat.discard());
-        None
+        .spawn_carrier(world, CARRIER_TAMEABLE_SEAT, anchor, KEY, TAG)
+        .or_else(|| entities.spawn_carrier(world, CARRIER_SEAT, anchor, KEY, TAG))?;
+    if ride(world, position, rider, carrier, true, position_bias) {
+        return Some(carrier);
     }
+    entities.with_entity(world, carrier, |seat| seat.discard());
+    None
+}
+
+fn ride(
+    world: World<'_>,
+    base: [f64; 3],
+    rider: Entity<'_>,
+    carrier: i32,
+    force: bool,
+    fixed_bias: Option<f64>,
+) -> bool {
+    if !rider.start_riding(carrier, force) {
+        return false;
+    }
+    if let Some(bias) = fixed_bias
+        && ENTITIES.get().and_then(|entities| {
+            entities.with_entity(world, carrier, |seat| set_fixed(seat, base, bias))
+        }) != Some(true)
+    {
+        rider.stop_riding();
+        return false;
+    }
+    true
 }
 
 #[derive(serde::Deserialize)]
@@ -567,18 +722,19 @@ pub fn use_item_on(context: &UseBlock<'_>, selector: &str) -> BlockUseResult {
                 entities.with_entity(world, rider, |rider| rider.stop_riding());
             }
         }
-        return if player.start_riding(carrier, false) {
+        return if ride(world, pos, player, carrier, false, Some(0.0)) {
             BlockUseResult::Success
         } else {
             BlockUseResult::Fail
         };
     }
     let seated = leashed_passenger(world, player).map_or_else(
-        || sit_down(world, pos, player).is_some(),
+        || sit_down(world, pos, player, true).is_some(),
         |rider| {
             ENTITIES.get().is_some_and(|entities| {
-                entities.with_entity(world, rider, |mob| sit_down(world, pos, mob).is_some())
-                    == Some(true)
+                entities.with_entity(world, rider, |mob| {
+                    sit_down(world, pos, mob, true).is_some()
+                }) == Some(true)
             })
         },
     );
@@ -607,10 +763,17 @@ pub(crate) fn on_landed(
     let position = position(pos);
     if let Some(carrier) = carrier_at(world, position, 0.1) {
         if passenger(world, position, carrier).is_none() {
-            entity.start_riding(carrier, false);
+            ride(
+                world,
+                position,
+                entity,
+                carrier,
+                false,
+                Some(fixed_rider_bias(entity)),
+            );
         }
     } else {
-        sit_down(world, position, entity);
+        sit_down(world, position, entity, true);
     }
 }
 
