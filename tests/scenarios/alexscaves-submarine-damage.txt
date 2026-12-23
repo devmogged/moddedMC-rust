@@ -1,0 +1,73 @@
+# Real Survival clicks enter a healthy-enough hull, refuse a critical one,
+# pay exactly one copper to reopen it and recover the original salvage once.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 40 ^Test passed$ && execute if loaded 1030 201 1027
+cmd fill 1024 199 1024 1039 199 1039 minecraft:bedrock
+cmd fill 1024 200 1024 1039 208 1039 minecraft:air
+botstart pilot
+await 25 \[bot\] joined as pilot
+bot physics manual
+cmd gamemode survival pilot
+cmd tp pilot 1030.5 201 1030.2 180 27
+await 12 \[bot\] teleported to .*1030\.5.*201\.0.*1030\.2
+cmd summon alexscaves:submarine 1030.5 200 1027.5 {DamageLevel:3,Oxidization:2}
+cmd tag @e[type=alexscaves:submarine,x=1030.5,y=200,z=1027.5,distance=..1,limit=1] add hull_target
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:submarine,tag=hull_target]
+bot expect entity-within 12 minecraft:interaction near 1030.5 200 1027.5 within 0.7 count 1
+await 14 \[bot\] did: expect entity-within 12 minecraft:interaction
+cmd damage @e[tag=hull_target,limit=1] 10 minecraft:drown
+bot use-entity interaction 1030.5 200 1027.5 main
+await-cmd 7 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[tag=hull_target]
+cmd ride pilot dismount
+cmd tp pilot 1030.5 201 1030.2 180 27
+await 12 \[bot\] teleported to .*1030\.5.*201\.0.*1030\.2
+cmd damage @e[tag=hull_target,limit=1] 6 minecraft:generic
+await 5 \[bot\] sound: alexscaves:submarine_hit
+cmd damage @e[tag=hull_target,limit=1] 5 minecraft:generic
+await 5 \[bot\] sound: alexscaves:submarine_hit
+bot use-entity interaction 1030.5 200 1027.5 main
+wait 0.5
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+cmd item replace entity pilot weapon.offhand with minecraft:copper_ingot[minecraft:custom_data={repair:"hull-check"}] 2
+bot use-entity interaction 1030.5 200 1027.5 off
+await 8 \[bot\] sound: alexscaves:submarine_repair
+await-cmd 6 ^Test passed\. Count: 1$ && execute if entity @a[name=pilot,nbt={Inventory:[{Slot:-106b,id:"minecraft:copper_ingot",count:1,components:{"minecraft:custom_data":{repair:"hull-check"}}}]}]
+bot use-entity interaction 1030.5 200 1027.5 main
+await-cmd 7 ^Test passed\. Count: 1$ && execute as pilot on vehicle if entity @s[tag=hull_target]
+cmd ride pilot dismount
+cmd tp pilot 1030.5 201 1030.2 180 27
+await 12 \[bot\] teleported to .*1030\.5.*201\.0.*1030\.2
+cmd damage @e[tag=hull_target,limit=1] 10 minecraft:generic
+await 5 \[bot\] sound: alexscaves:submarine_hit
+cmd item replace entity pilot weapon.mainhand with minecraft:netherite_axe
+cmd effect give pilot minecraft:strength 60 3 true
+wait 1
+bot attack minecraft:interaction 1030.5 200 1027.5
+await 6 \[bot\] sound: alexscaves:submarine_destroy
+cmd tp pilot 1036.5 201 1030.2
+await-cmd 7 ^Test passed\. Count: 1$ && execute unless entity @e[tag=hull_target] positioned 1030.5 200 1027.5 if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:copper_ingot"}},limit=1]
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await-cmd 20 ^Test passed$ && execute if loaded 1030 200 1027
+await-cmd 8 ^Test passed\. Count: 1$ && execute unless entity @e[tag=hull_target] positioned 1030.5 200 1027.5 if entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}},limit=1]
+# Collect the saved physical copper using the native player pickup; the
+# earlier marked repair remainder is cleared so it cannot pad the total.
+botstart pilot
+await 25 \[bot\] joined as pilot
+bot physics manual
+cmd clear pilot minecraft:copper_ingot
+cmd tp pilot 1030.5 200 1027.5
+await 10 \[bot\] teleported to .*1030\.5.*200\.0.*1027\.5
+cmd execute positioned 1030.5 200 1027.5 run tp @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}}] 1030.5 200.1 1027.5
+await-cmd 10 Found [2-4] matching item && clear pilot minecraft:copper_ingot 0
+await-cmd 5 ^Test passed$ && execute unless entity @e[tag=hull_target] positioned 1030.5 200 1027.5 unless entity @e[type=minecraft:item,distance=..5,nbt={Item:{id:"minecraft:copper_ingot"}}]
+reject-log (?i)panicked|\[bot\] error
+stop

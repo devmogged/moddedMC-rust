@@ -14,6 +14,8 @@
   "submarine_light_off",
   "submarine_light_on",
   "submarine_place",
+  "submarine_destroy",
+  "submarine_hit",
   "submarine_repair",
   "spelunkery_table_tablet_insert",
   "spelunkery_table_tablet_remove",
