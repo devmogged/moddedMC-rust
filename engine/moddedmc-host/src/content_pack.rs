@@ -3156,7 +3156,7 @@ fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
     let mut pass_through = base.clone();
     pass_through.player_collision = Some(Vec::new());
     let mut rebounding = thinner.clone();
-    rebounding.player_restitution = Some(f64::from(0.66_f32).to_bits());
+    rebounding.player_restitution = Some(f64::from(0.66f32).to_bits());
     let mut indices = HashMap::new();
     let mut definitions = Vec::new();
     assert_eq!(base.catalog_index(&mut indices, &mut definitions), Some(0));
@@ -3185,7 +3185,7 @@ fn logical_shape_catalog_keeps_player_collision_separate_from_default_shapes() {
     );
     assert_eq!(
         definitions[3]["player_restitution"],
-        json!(f64::from(0.66_f32))
+        json!(f64::from(0.66f32))
     );
     assert!(base.is_full_cube());
     assert!(!thinner.is_full_cube());
