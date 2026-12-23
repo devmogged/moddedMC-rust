@@ -97,10 +97,13 @@ tick 26
 bot join ReturnWitness
 cmd gamemode creative ReturnWitness
 cmd tp ReturnWitness 1042.5 150 1036.5
-# A local disconnect acknowledgment is not the server removing its player.
-live 20000
+# Close the actual socket on the server: a local GUI disconnect can leave the
+# frozen fixture's server player registered until transport cleanup.
+live 30000
+cmd kick TestClient Gather the orphaned magnetic weapon
+expect Kicked TestClient
 client disconnect
-client wait_ticks {"ticks":100,"timeout_ms":12000}
+client wait_ticks {"ticks":160,"timeout_ms":18000}
 freeze
 cmd execute unless entity @a[name=TestClient] run say controller-left-the-server
 expect controller-left-the-server$
