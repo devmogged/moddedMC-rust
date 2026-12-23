@@ -181,16 +181,7 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                     super::refresh(api, viewer, &player, id, &text);
                 }
                 Intent::Control(id, tag, quick_move) if open(id) => {
-                    crate::apply_action(
-                        Action {
-                            player,
-                            world: viewer,
-                            inventory: id,
-                            tag,
-                            quick_move,
-                        },
-                        true,
-                    );
+                    crate::apply_action(Action::click(player, viewer, id, tag, quick_move), true);
                 }
                 Intent::Click(id, click) if open(id) => {
                     super::clicks::dispatch(

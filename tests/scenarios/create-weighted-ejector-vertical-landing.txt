@@ -1,0 +1,43 @@
+# The original saved horizontal zero, not normal Wrench placement, uses the
+# off-axis midpoint shim before a near-vertical bounce. Use an actual falling
+# non-player and a powered twin with the same restored launcher settings.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 25 \[bot\] joined as tester
+cmd op tester
+cmd tp tester 2521.5 101 2524.5
+await 8 \[bot\] teleported to .*2521\.5.*2524\.5
+cmd forceload add 2517 2517 2536 2539
+await-cmd 20 \bvertical_ejectors_loaded$ && execute if loaded 2520 101 2520 if loaded 2520 101 2530 run say vertical_ejectors_loaded
+cmd fill 2518 100 2518 2536 100 2536 minecraft:stone
+cmd fill 2518 101 2518 2536 116 2536 minecraft:air
+cmd setblock 2520 101 2519 create:creative_motor[facing=south]
+cmd setblock 2520 101 2520 create:weighted_ejector[facing=east]
+cmd setblock 2520 101 2529 create:creative_motor[facing=south]
+cmd setblock 2520 101 2530 create:weighted_ejector[facing=east]
+cmd setblock 2519 101 2530 minecraft:redstone_block
+await-cmd 8 block data: "CHARGED"$ && data get block 2520 101 2530 WeightedEjector.State
+cmd data merge block 2520 101 2520 {WeightedEjector:{Target:{horizontal:0,vertical:8,facing:5b}}}
+cmd data merge block 2520 101 2530 {WeightedEjector:{Target:{horizontal:0,vertical:8,facing:5b}}}
+cmd summon minecraft:pig 2520.49 104.7 2530.12 {Tags:["vertical_held"],PersistenceRequired:1b}
+await-cmd 8 \bpowered_vertical_does_not_launch$ && execute if entity @e[type=minecraft:pig,tag=vertical_held,x=2520,y=101,z=2530,dx=1,dy=1,dz=1] run say powered_vertical_does_not_launch
+cmd summon minecraft:pig 2520.49 104.7 2520.12 {Tags:["vertical_rider"],PersistenceRequired:1b}
+await-cmd 8 \bvertical_launches_centered$ && execute if entity @e[type=minecraft:pig,tag=vertical_rider,x=2520.32,y=106,z=2520.38,dx=0,dy=10,dz=0] run say vertical_launches_centered
+await-cmd 8 \bpowered_vertical_still_held$ && execute if entity @e[type=minecraft:pig,tag=vertical_held,x=2520,y=101,z=2530,dx=1,dy=1,dz=1] run say powered_vertical_still_held
+cmd kill @e[type=minecraft:pig,tag=vertical_rider]
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2521.5 101 2524.5
+await-cmd 20 block data: 0$ && data get block 2520 101 2520 WeightedEjector.Target.horizontal
+await-cmd 8 block data: "CHARGED"$ && data get block 2520 101 2520 WeightedEjector.State
+cmd summon minecraft:pig 2520.49 104.7 2520.12 {Tags:["vertical_cold"],PersistenceRequired:1b}
+await-cmd 8 \bvertical_launches_cold$ && execute if entity @e[type=minecraft:pig,tag=vertical_cold,x=2520.32,y=106,z=2520.38,dx=0,dy=10,dz=0] run say vertical_launches_cold
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

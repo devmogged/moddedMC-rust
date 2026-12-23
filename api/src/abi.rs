@@ -3429,6 +3429,10 @@ pub struct EntitiesV1 {
     pub player_has_item_prefix: unsafe extern "C" fn(entity: EntityRef, prefix: Str) -> bool,
     /// Native fire immunity from the entity type and its registered override; -1 if unavailable.
     pub fire_immune: unsafe extern "C" fn(EntityRef) -> i32,
+    /// Set a loaded player's actual look and synchronize it to their Java client.
+    pub set_player_look: unsafe extern "C" fn(EntityRef, f32, f32) -> bool,
+    /// Ask native equipped-glider admission without installing a mod flight lease.
+    pub try_start_player_glide: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
 #[repr(C)]
@@ -4859,6 +4863,14 @@ pub struct EffectsV1 {
     /// The same blast with one positional, Blocks-category sound in place of the generic cue.
     pub fluid_transparent_mob_explosion_sound:
         unsafe extern "C" fn(EntityRef, f32, Str, *const ExplosionSound) -> bool,
+    /// Publish one native cloud with bounded timed effects and a stock particle family.
+    pub spawn_registered_cloud_group: unsafe extern "C" fn(
+        WorldRef,
+        Vec3,
+        *const RegisteredCloudGroupSpec,
+        *const CloudTimedEffect,
+        usize,
+    ) -> bool,
 }
 
 /// A positional explosion's audio only. The pitch is
@@ -4881,6 +4893,30 @@ pub struct RegisteredCloudSpec {
     pub wait: i32,
     pub reapply: i32,
     pub amplifier: u8,
+}
+
+/// Timed status in a native cloud; the ID is borrowed only during publication.
+#[repr(C)]
+pub struct CloudTimedEffect {
+    pub id: Str,
+    pub ticks: i32,
+    pub amplifier: u8,
+}
+
+pub const CLOUD_PARTICLE_COLORED_EFFECT: u8 = 0;
+pub const CLOUD_PARTICLE_SQUID_INK: u8 = 1;
+pub const CLOUD_PARTICLE_GLOW_SQUID_INK: u8 = 2;
+pub const MAX_CLOUD_EFFECTS: usize = 8;
+
+/// One shared stock actor, lifetime, horizontal radius and reapplication interval.
+#[repr(C)]
+pub struct RegisteredCloudGroupSpec {
+    pub color: u32,
+    pub lifetime: i32,
+    pub radius: f32,
+    pub wait: i32,
+    pub reapply: i32,
+    pub particle: u8,
 }
 
 /// A null pointer with zero length inherits the carrier or ordinary hurt cue.
@@ -5797,7 +5833,7 @@ pub struct ContainerItemPlansV3 {
     pub capacity: unsafe extern "C" fn(*const ItemCapacityWitness, Str) -> i32,
 }
 
-/// Exact loaded foreign sided provider cell, lent to a pure capacity query.
+/// Exact loaded foreign sided provider cell, lent to a pure plan or capacity query.
 #[repr(C)]
 pub struct ItemCapacityWitness {
     pub world: WorldRef,
@@ -6585,12 +6621,35 @@ pub struct LinkedItemActionsV1 {
     ) -> bool,
 }
 
+/// Pay the fitting prefix of the real ground pickup into one opted-in foreign provider.
+#[repr(C)]
+pub struct LinkedItemActionsV2 {
+    pub base: LinkedItemActionsV1,
+    pub collect_provider: unsafe extern "C" fn(
+        source: WorldRef,
+        entity: EntityRef,
+        expected: Str,
+        limit: u32,
+        provider: *const ItemCapacityWitness,
+        local_guards: *const ContentEntityEdit,
+        local_count: usize,
+        remote_guards: *const ContentEntityEdit,
+        remote_count: usize,
+    ) -> u32,
+}
+
 const _: () = {
     let word = size_of::<usize>();
     assert!(std::mem::offset_of!(LinkedItemActionsV1, size) == 0);
     assert!(std::mem::offset_of!(LinkedItemActionsV1, place) == word);
     assert!(std::mem::offset_of!(LinkedItemActionsV1, collect) == 2 * word);
     assert!(size_of::<LinkedItemActionsV1>() == 3 * word);
+    assert!(std::mem::offset_of!(LinkedItemActionsV2, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedItemActionsV2, collect_provider)
+            == size_of::<LinkedItemActionsV1>()
+    );
+    assert!(size_of::<LinkedItemActionsV2>() == size_of::<LinkedItemActionsV1>() + word);
 };
 
 pub const LINKED_INVENTORY_TRANSFER: &str = "moddedmc:linked_inventory_transfer";
@@ -7033,6 +7092,35 @@ const _: () = {
     assert!(
         size_of::<NativeInventoryTransferV10>()
             == size_of::<NativeInventoryTransferV9>() + 3 * size_of::<usize>()
+    );
+};
+
+/// A genuine ordinary water or lava bucket in the same linked provider payment.
+#[repr(C)]
+pub struct NativeInventoryTransferV11 {
+    pub base: NativeInventoryTransferV10,
+    pub exchange_linked_provider_bucket: unsafe extern "C" fn(
+        remote: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cursor: Str,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        payment: *const LinkedFluidContainerEdit,
+        provider: *const FluidProviderEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV11, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV11, exchange_linked_provider_bucket)
+            == size_of::<NativeInventoryTransferV10>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV11>()
+            == size_of::<NativeInventoryTransferV10>() + size_of::<usize>()
     );
 };
 
@@ -7619,10 +7707,35 @@ pub struct LinkedFluidTransferV3 {
     pub compare_machine_drain: LinkedNativeFluidFn,
 }
 
+/// Version 4 couples one native cauldron to an opted-in linked sided provider.
+#[repr(C)]
+pub struct LinkedFluidTransferV4 {
+    pub base: LinkedFluidTransferV3,
+    pub compare_cauldron_provider: unsafe extern "C" fn(
+        local: WorldRef,
+        cauldron: *const LinkedNativeFluidEdit,
+        local_guards: *const ContentEntityEdit,
+        local_count: usize,
+        remote: WorldRef,
+        remote_guards: *const ContentEntityEdit,
+        remote_count: usize,
+        provider: *const FluidProviderEdit,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(
         std::mem::offset_of!(LinkedFluidTransferV2, compare_machine_source)
             == size_of::<LinkedFluidTransferV1>()
+    );
+    assert!(std::mem::offset_of!(LinkedFluidTransferV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedFluidTransferV4, compare_cauldron_provider)
+            == size_of::<LinkedFluidTransferV3>()
+    );
+    assert!(
+        size_of::<LinkedFluidTransferV4>()
+            == size_of::<LinkedFluidTransferV3>() + size_of::<usize>()
     );
 };
 
@@ -8923,6 +9036,21 @@ pub struct JournaledProjectileLaunchV2 {
     pub v1: JournaledProjectileLaunchV1,
     /// Compare the staged hand and debit the requested count outside creative mode.
     pub consume_hand: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        StackRef,
+        Str,
+        u8,
+        *const VanillaProjectileSpawn,
+    ) -> bool,
+}
+
+/// Adds a plain Snowball carrier that renders one exact selected-hand item.
+#[repr(C)]
+pub struct JournaledProjectileLaunchV3 {
+    pub v2: JournaledProjectileLaunchV2,
+    /// Pay like v2, preserving the hand preimage as one non-collectable flight item.
+    pub consume_hand_with_display: unsafe extern "C" fn(
         WorldRef,
         EntityRef,
         StackRef,
@@ -10941,6 +11069,12 @@ pub struct MobAiV1 {
     pub random_ground_away: unsafe extern "C" fn(EntityRef, i32, i32, Vec3, *mut Vec3) -> bool,
     /// Already-loaded closed wooden door selected by this actor's existing ground route.
     pub active_wooden_door: unsafe extern "C" fn(EntityRef, *mut Pos) -> bool,
+    /// Native directional sampler for a loaded destination, using the given
+    /// horizontal half-angle in radians and this mob's own path preferences.
+    pub random_ground_toward:
+        unsafe extern "C" fn(EntityRef, i32, i32, Vec3, f64, *mut Vec3) -> bool,
+    /// Native visual occlusion between the exact borrowed eyes, including players.
+    pub eye_visibility: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
 }
 
 #[repr(u8)]
@@ -11781,6 +11915,26 @@ pub struct InventoryMenuAction {
 }
 
 pub type InventoryMenuActionCallback = unsafe extern "C" fn(*const InventoryMenuAction);
+
+pub const INVENTORY_MENU_HOTBAR_ACTIONS: &str = "moddedmc:inventory_menu_hotbar_actions";
+
+/// Optional real number-key actions for a managed view's read-only controls.
+#[repr(C)]
+pub struct InventoryMenuHotbarActionsV1 {
+    pub size: usize,
+    pub allow: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub action_hotbar: unsafe extern "C" fn(*const InventoryMenuAction) -> InventoryMenuHotbarPress,
+}
+
+/// Exact hotbar source lent only for a live native number-key action.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct InventoryMenuHotbarPress {
+    /// Native hotbar index 0 through 8, or 255 for other actions.
+    pub slot: u8,
+    /// Exact native stack borrowed for the callback. Empty bytes mean an empty slot.
+    pub stack: Str,
+}
 
 /// A borrowed menu action with the native click kind.
 #[repr(C)]

@@ -130,6 +130,20 @@ pub(super) fn allow_result_actions(
         .is_some_and(|screen| screen.allow_result_actions(slots))
 }
 
+pub(super) fn allow_hotbar_actions(
+    handler: &mut dyn pumpkin_inventory::screen_handler::ScreenHandler,
+    id: InventoryId,
+    slots: u64,
+) -> bool {
+    if !is_open_view(handler, id) {
+        return false;
+    }
+    handler
+        .as_any_mut()
+        .downcast_mut::<ManagedScreen>()
+        .is_some_and(|screen| screen.allow_hotbar_actions(slots))
+}
+
 pub(super) unsafe extern "C" fn restrict_routes(
     raw: abi::PlayerRef,
     kind: u64,

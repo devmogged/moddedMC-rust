@@ -276,6 +276,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LINKED_ITEM_ACTIONS, 1) => {
             ptr::from_ref(&crate::containers::mixed::LINKED_ITEM_ACTIONS).cast()
         }
+        (abi::LINKED_ITEM_ACTIONS, 2) => {
+            ptr::from_ref(&crate::containers::mixed::LINKED_ITEM_ACTIONS_V2).cast()
+        }
 
         (abi::LINKED_ITEM_TRANSFER, 1) => {
             ptr::from_ref(&crate::containers::mixed::LINKED_ITEM_TRANSFER).cast()
@@ -328,6 +331,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_INVENTORY_TRANSFER, 10) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V10).cast()
         }
+        (abi::NATIVE_INVENTORY_TRANSFER, 11) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V11).cast()
+        }
         (abi::NATIVE_CONTAINER_DEPOSIT, 1) => {
             ptr::from_ref(&crate::containers::NATIVE_CONTAINER_DEPOSIT).cast()
         }
@@ -379,6 +385,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::LINKED_FLUID_TRANSFER, 3) => {
             ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER_V3).cast()
+        }
+        (abi::LINKED_FLUID_TRANSFER, 4) => {
+            ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER_V4).cast()
         }
         (abi::LINKED_FLUID_TRANSFER, 1 | 2) => {
             ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER).cast()
@@ -435,6 +444,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::JOURNALED_PROJECTILE_LAUNCH, 2) => {
             ptr::from_ref(&crate::journaled_projectiles::VANILLA_LAUNCH).cast()
+        }
+        (abi::JOURNALED_PROJECTILE_LAUNCH, 3) => {
+            ptr::from_ref(&crate::journaled_projectiles::ITEM_LAUNCH).cast()
         }
         (abi::NATIVE_MOB_LIFECYCLE, 1) => ptr::from_ref(&crate::native_mobs::TABLE).cast(),
         (abi::PROJECTILE_STATE, 1) => ptr::from_ref(&crate::projectile_world::STATE).cast(),
@@ -711,6 +723,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::INVENTORY_MENU, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::inventory_menu::INVENTORY_MENU).cast()
+        }
+        (abi::INVENTORY_MENU_HOTBAR_ACTIONS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::inventory_menu::HOTBAR_ACTIONS).cast()
         }
         (abi::INVENTORY_MENU_MANAGED_CATALOGUE, 1) => {
             native::request_pre_world();

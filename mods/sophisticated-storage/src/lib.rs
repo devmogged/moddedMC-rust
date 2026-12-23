@@ -742,6 +742,13 @@ fn open_view(
         load,
     );
     if view.compression {
+        if opened
+            && mask != 0
+            && container.shared_bank().is_none()
+            && let Ok(actions) = inventory_menu::require_hotbar_actions()
+        {
+            actions.allow(player, menu, view.menu_id(), mask);
+        }
         return opened
             && (mask == 0
                 || inventory_menu::require_result_actions()

@@ -1,11 +1,15 @@
 //! Catalogue actions query registered providers on the owner's serial world
 //! tick. The held item, player, and exact view still belong to their live world.
-use crate::{Runtime, apply_action, craft, drawer, remote, search, show_catalogue, within_reach};
+use crate::{
+    Runtime, apply_action, builder, craft, drawer, picker, remote, search, show_catalogue,
+    stack::Stack, topology::Network, within_reach,
+};
 use moddedmc_api::{
     Player, Pos,
     abi::MAX_STACK_BYTES,
     content::World,
-    entities,
+    entities::{self, Entity},
+    interaction::PreUseRay,
     inventory_menu::{Action, GhostClick, GhostClickKind},
     mobs,
 };
@@ -35,6 +39,7 @@ enum Intent {
         query: String,
     },
     Drawer(drawer::Deferred),
+    HeldTool(HeldTool, Tool),
     Action {
         inventory: u64,
         tag: u64,
@@ -103,6 +108,75 @@ pub(crate) fn drawer(
     request: drawer::Deferred,
 ) -> Option<()> {
     enqueue(player, world, site, None, Intent::Drawer(request))
+}
+
+pub(crate) enum Tool {
+    Builder(builder::Placement),
+    Picker { item: String, sneaking: bool },
+}
+
+/// One real main-hand use, borrowed only until the root's next serial tick.
+struct HeldTool {
+    slot: u32,
+    held: Stack,
+    target: Pos,
+    state: u32,
+}
+
+pub(crate) fn tool_needs_tick(viewer: World<'_>, net: &Network) -> bool {
+    viewer.dimension_id() == Some(net.root.dimension.as_str())
+        && (net.local.missing_link || net.remote.values().any(|side| side.missing_link))
+}
+
+pub(crate) fn tool(
+    ctx: &PreUseRay<'_>,
+    player: &Player<'_>,
+    root: Pos,
+    held: &Stack,
+    state: u32,
+    intent: Tool,
+) -> Option<()> {
+    let (target, _) = ctx.block?;
+    let slot = ctx.player.player_selected_slot().filter(|slot| *slot < 9)?;
+    enqueue(
+        player,
+        ctx.world,
+        root,
+        Some(ctx.world.dimension_id()?),
+        Intent::HeldTool(
+            HeldTool {
+                slot,
+                held: held.clone(),
+                target,
+                state,
+            },
+            intent,
+        ),
+    )
+}
+
+impl HeldTool {
+    fn ready(&self, world: World<'_>, root: Pos, actor: Entity<'_>, player: &Player<'_>) -> bool {
+        let Some((dimension, bound)) = picker::binding(&self.held) else {
+            return false;
+        };
+        let Some(current) = actor
+            .player_inventory_stack(self.slot)
+            .as_deref()
+            .and_then(Stack::parse)
+        else {
+            return false;
+        };
+        let mut state = [moddedmc_api::content::UNLOADED_STATE];
+        world.dimension_id() == Some(dimension.as_str())
+            && bound == root
+            && actor.player_selected_slot() == Some(self.slot)
+            && current.count == self.held.count
+            && current.same_item(&self.held)
+            && within_reach(player, &dimension, self.target)
+            && world.read(&[self.target], &mut state)
+            && state[0] == self.state
+    }
 }
 
 pub(crate) fn action(
@@ -219,6 +293,22 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                 Intent::Drawer(gesture) if id == drawer::ID => {
                     gesture.run(api, world, request.site, actor)?;
                 }
+                Intent::HeldTool(observed, tool) if id == "storagenetwork:master" => {
+                    if !observed.ready(world, request.site, actor, &player) {
+                        return None;
+                    }
+                    let _guard = crate::OPERATIONS.try_lock().ok()?;
+                    let net = crate::receiver::graph(api, world, request.site, true).ok()?;
+                    if net.root.pos != request.site || net.root.dimension != request.dimension {
+                        return None;
+                    }
+                    match tool {
+                        Tool::Builder(placement) => placement.finish(api, world, &net, &player),
+                        Tool::Picker { item, sneaking } => {
+                            picker::finish(api, world, &net, &player, item, *sneaking);
+                        }
+                    }
+                }
                 Intent::Open if id == "storagenetwork:inventory" => {
                     if !show_catalogue(
                         &player,
@@ -269,13 +359,7 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                     if !managed.is_open(world, kind, *inventory) {
                         return None;
                     }
-                    let action = Action {
-                        player,
-                        world,
-                        inventory: *inventory,
-                        tag: *tag,
-                        quick_move: *quick_move,
-                    };
+                    let action = Action::click(player, world, *inventory, *tag, *quick_move);
                     let click = click.as_ref().map(|saved| GhostClick {
                         player: action.player,
                         world,

@@ -286,3 +286,41 @@ class RepairSelectors(unittest.TestCase):
         modified[method]=[("INT","2") if op==("INT","1") else op for op in body]
         with self.assertRaises(ValueError):
             released_held_pair(modified,*method)
+
+
+class ReleasedArmorArrays(unittest.TestCase):
+    def test_primitive_and_boxed_slots_preserve_the_encoded_order(self):
+        ints = [("INT", "4"), ("NEWARRAY",)]
+        boxed = [("INT", "4"), ("ANEWARRAY", "java/lang/Integer")]
+        for slot, value in enumerate((2, 5, 8, 3)):
+            prefix = [("DUP",), ("INT", str(slot)), ("INT", str(value))]
+            ints.extend([*prefix, ("IASTORE",)])
+            boxed.extend([*prefix,
+                          ("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;"),
+                          ("AASTORE",)])
+        sentinel = ("STRING", "next operand")
+        for array in (ints, boxed, [boxed[0], ("ARRAY", "java/lang/Integer"), *boxed[2:]]):
+            self.assertEqual(profile.literal_armor_array([*array, sentinel]),
+                             ((2, 5, 8, 3), [sentinel]))
+
+    def test_unknown_element_source_and_sparse_or_duplicate_slots_stay_unported(self):
+        base = [("INT", "4"), ("NEWARRAY",)]
+        for slot in range(4):
+            base.extend([("DUP",), ("INT", str(slot)), ("INT", str(slot + 1)), ("IASTORE",)])
+        for at, bad in [
+            (0, ("INT", "6")), (3, ("INT", "3")), (4, ("GETSTATIC", "demo/Tier", "VALUE", "I")),
+            (5, ("AASTORE",)), (7, ("INT", "0")), (8, ("INT", "65536")),
+        ]:
+            code = base.copy()
+            code[at] = bad
+            with self.subTest(operand=bad), self.assertRaisesRegex(ValueError, "literal armor"):
+                profile.literal_armor_array(code)
+    def test_armor_color_is_a_literal_vanilla_operand_not_a_custom_factory(self):
+        dye = "net/minecraft/world/item/DyeColor"
+        color = "net/minecraft/world/level/material/MapColor"
+        literal = [("GETSTATIC", dye, "WHITE", f"L{dye};"),
+                   ("INVOKEVIRTUAL", dye, "getMapColor", f"()L{color};"),
+                   ("GETFIELD", color, "col", "I")]
+        self.assertTrue(profile.armor_color_operand(literal))
+        self.assertFalse(profile.armor_color_operand([(literal[0][0], "custom/Dye", *literal[0][2:]), *literal[1:]]))
+        self.assertFalse(profile.armor_color_operand([literal[0], literal[-1]]))

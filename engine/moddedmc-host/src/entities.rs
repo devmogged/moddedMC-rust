@@ -2283,6 +2283,44 @@ pub unsafe extern "C" fn set_player_fall_flying(raw: abi::EntityRef, flying: boo
     true
 }
 
+pub unsafe extern "C" fn set_player_look(raw: abi::EntityRef, yaw: f32, pitch: f32) -> bool {
+    use pumpkin_protocol::java::client::play::CPlayerRotation;
+    use pumpkin_util::math::wrap_degrees;
+
+    if !yaw.is_finite() || !(-90.0..=90.0).contains(&pitch) {
+        return false;
+    }
+    // SAFETY: the player is borrowed for the synchronous call.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    let entity = player.get_entity();
+    if entity.is_removed() || !entity.is_alive() {
+        return false;
+    }
+    let yaw = wrap_degrees(yaw);
+    let mutation = entity.checkpoint_mutation();
+    entity.yaw.store(yaw);
+    entity.pitch.store(pitch);
+    drop(mutation);
+    player.try_send_client_packet(&CPlayerRotation::new(yaw, pitch));
+    true
+}
+
+pub unsafe extern "C" fn try_start_player_glide(raw: abi::EntityRef) -> bool {
+    // SAFETY: the player is borrowed for the synchronous call.
+    let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {
+        return false;
+    };
+    player.get_entity().is_alive()
+        && !player.get_entity().is_removed()
+        && player
+            .world()
+            .server
+            .upgrade()
+            .is_some_and(|server| player.try_to_start_fall_flying(&server))
+}
+
 pub unsafe extern "C" fn player_flight_boost(raw: abi::EntityRef, ticks: u32) -> bool {
     // SAFETY: borrowed entity for this call.
     let Some(player) = (unsafe { entity(raw) }).and_then(EntityBase::get_player) else {

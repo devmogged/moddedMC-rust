@@ -311,6 +311,77 @@ impl LinkedMachineSourceDrain {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct LinkedCauldronProvider(&'static abi::LinkedFluidTransferV4);
+
+pub fn require_linked_cauldron_provider() -> Result<LinkedCauldronProvider, InterfaceUnavailable> {
+    // SAFETY: v4 validates the complete optional provider suffix.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 4) }.map(LinkedCauldronProvider)
+}
+
+impl LinkedCauldronProvider {
+    /// Pay one whole measure of plain water or lava through an adjacent native cauldron.
+    /// The other world lends one opted-in physical provider, not a digital cell or archive.
+    /// Exact unchanged witnesses include the local machine and remote provider-facing station.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        tank: LinkedNativeFluidCell<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_guards: &[crate::multi_entity_cas::Participant<'_>],
+        provider: crate::containers::LinkedFluidProvider<'_>,
+    ) -> bool {
+        if tank.amount != 1000
+            || provider.amount != tank.amount
+            || provider.insert == tank.insert
+            || provider.fluid.id != tank.fluid
+            || !provider.fluid.components.is_empty()
+            || local_guards.len().saturating_add(remote_guards.len())
+                >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 1
+        {
+            return false;
+        }
+        let (Some(local_guards), Some(remote_guards)) = (
+            crate::multi_entity_cas::encode_participants(local_guards),
+            crate::multi_entity_cas::encode_participants(remote_guards),
+        ) else {
+            return false;
+        };
+        let tank = linked_native_edit(tank);
+        let provider = provider_edit(
+            provider.target,
+            provider.fluid,
+            provider.amount,
+            provider.insert,
+        );
+        // SAFETY: the worlds and the exact bounded descriptors are borrowed through this call.
+        unsafe {
+            (self.0.compare_cauldron_provider)(
+                local.raw(),
+                &tank,
+                local_guards.as_ptr(),
+                local_guards.len(),
+                remote.raw(),
+                remote_guards.as_ptr(),
+                remote_guards.len(),
+                &provider,
+            )
+        }
+    }
+}
+
+fn linked_native_edit(cell: LinkedNativeFluidCell<'_>) -> abi::LinkedNativeFluidEdit {
+    abi::LinkedNativeFluidEdit {
+        position: cell.position,
+        face: cell.face,
+        expected_state: cell.expected_state,
+        fluid: abi::Str::from(cell.fluid),
+        amount: cell.amount,
+        insert: cell.insert,
+    }
+}
+
 fn compare_linked_native(
     compare: abi::LinkedNativeFluidFn,
     local: World<'_>,
@@ -326,14 +397,7 @@ fn compare_linked_native(
     {
         return false;
     }
-    let cell = abi::LinkedNativeFluidEdit {
-        position: cell.position,
-        face: cell.face,
-        expected_state: cell.expected_state,
-        fluid: abi::Str::from(cell.fluid),
-        amount: cell.amount,
-        insert: cell.insert,
-    };
+    let cell = linked_native_edit(cell);
     let local_guards = local_guards
         .iter()
         .map(crate::multi_entity_cas::Participant::raw)

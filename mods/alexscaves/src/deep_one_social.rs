@@ -1,5 +1,7 @@
-//! Neutral and helpful reactions from 2.0.2 DeepOneReactToPlayerGoal.
-//! The stalking path/cornering and original swimming presentation are separate.
+//! Loaded visitor reactions from 2.0.2 DeepOneReactToPlayerGoal.
+
+pub(crate) mod corner;
+mod stalk;
 
 use moddedmc_api::{
     RegistrationError, Registry,
@@ -25,7 +27,7 @@ pub(crate) fn register(reg: &mut Registry<'_>, kind: &str) -> Result<(), Registr
                 kind,
                 key: 0x646f_2d73_6f63_6961,
                 priority: 2,
-                controls: goal_control::MOVE | goal_control::LOOK,
+                controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK,
             },
         )
 }
@@ -37,6 +39,8 @@ struct Follow {
     refresh: i32,
     look: i32,
     following: bool,
+    stalking: stalk::Stalking,
+    cornered: Option<corner::Cornered>,
 }
 
 fn reaction(mob: Entity<'_>, player: Entity<'_>, points: i32) -> Reaction {
@@ -65,16 +69,38 @@ fn social_distance(reaction: Reaction) -> Option<(f64, f64, f32)> {
     }
 }
 
+fn reaction_bounds(reaction: Reaction) -> (f64, f64) {
+    match reaction {
+        Reaction::Stalking => (0., 80.),
+        Reaction::Aggressive => (0., 40.),
+        Reaction::Neutral => (10., 25.),
+        Reaction::Helpful => (8., 30.),
+    }
+}
+
 fn player_eligible(mob: Entity<'_>, player: Entity<'_>, reaction: Reaction) -> bool {
     if player.flags() & ENTITY_ALIVE == 0 || player.is_pickable() != Some(true) {
         return false;
     }
-    if reaction == Reaction::Neutral {
-        // On land a Neutral Deep One avoids a new dry visitor when it is wet.
+    if reaction == Reaction::Stalking
+        && !player
+            .view()
+            .zip(mob.view())
+            .is_some_and(|(player, own)| player.position[1] <= own.position[1] + 15.)
+    {
+        return false;
+    }
+    if matches!(reaction, Reaction::Neutral | Reaction::Stalking) {
+        // These reactions reject an out-of-water visitor when the Deep One is wet.
         return player.water_contact().is_some_and(|wet| wet.0)
             || mob.water_contact().is_some_and(|wet| !wet.0);
     }
-    reaction == Reaction::Helpful
+    if reaction == Reaction::Aggressive {
+        return mobs::require().is_ok_and(|mobs| {
+            magic_conch::is_summoned(mob) || mobs.game_mode(player).is_some_and(|mode| mode != 1)
+        });
+    }
+    true
 }
 
 fn points(world: World<'_>, player: Entity<'_>) -> Option<i32> {
@@ -163,6 +189,7 @@ impl StatefulGoal for Follow {
     }
 
     fn start(&mut self, _: World<'_>, mob: Entity<'_>) {
+        self.stalking.start();
         self.refresh = 20 + mob.combat_random_int(40).unwrap_or(0);
     }
 
@@ -172,9 +199,19 @@ impl StatefulGoal for Follow {
         else {
             return false;
         };
-        let Some((min, max, _)) = social_distance(reaction) else {
-            return false;
-        };
+        if self.cornered.is_some() {
+            return !deep_one_barter::combat_locked(world, mob)
+                && api
+                    .with_entity(world, id, |player| {
+                        player.flags() & ENTITY_ALIVE != 0
+                            && player.is_pickable() == Some(true)
+                            && player
+                                .view()
+                                .is_some_and(|at| distance2(at.position, origin.position) < 100.)
+                    })
+                    .unwrap_or(false);
+        }
+        let (min, max) = reaction_bounds(reaction);
         can_socialize(world, mob)
             && api
                 .with_entity(world, id, |player| {
@@ -197,6 +234,10 @@ impl StatefulGoal for Follow {
             return;
         };
         api.with_entity(world, id, |player| {
+            if let Some(cornered) = &mut self.cornered {
+                cornered.tick(world, mob, player, ai);
+                return;
+            }
             let Some(at) = player.view() else {
                 return;
             };
@@ -209,6 +250,22 @@ impl StatefulGoal for Follow {
                 self.refresh = 20 + mob.combat_random_int(40).unwrap_or(0);
             }
             self.refresh -= 1;
+            if self.reaction == Some(Reaction::Stalking) {
+                if self.stalking.tick(mob, player, ai) {
+                    ai.stop(mob);
+                    ai.set_navigator(mob, moddedmc_api::abi::MobNavigator::Ground);
+                    self.cornered = Some(corner::Cornered::default());
+                }
+                return;
+            }
+            if self.reaction == Some(Reaction::Aggressive) {
+                if mobs::require()
+                    .is_ok_and(|mobs| mobs.game_mode(player).is_some_and(|mode| mode != 1))
+                {
+                    ai.set_target(world, mob, Some(id));
+                }
+                return;
+            }
             let Some((_, _, speed)) = self.reaction.and_then(social_distance) else {
                 return;
             };
@@ -253,6 +310,8 @@ impl StatefulGoal for Follow {
         self.following = false;
         self.player = None;
         self.reaction = None;
+        self.stalking.stop();
+        self.cornered = None;
     }
 }
 
@@ -277,5 +336,7 @@ mod tests {
         assert_eq!(social_distance(Reaction::Aggressive), None);
         assert_eq!(social_distance(Reaction::Neutral), Some((10., 25., 0.1)));
         assert_eq!(social_distance(Reaction::Helpful), Some((8., 30., 0.4)));
+        assert_eq!(reaction_bounds(Reaction::Stalking), (0., 80.));
+        assert_eq!(reaction_bounds(Reaction::Aggressive), (0., 40.));
     }
 }

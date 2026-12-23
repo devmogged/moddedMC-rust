@@ -86,7 +86,20 @@ pub struct Registration {
 }
 
 type InventoryId = (Uuid, u64, u64);
-type ControlAction = Arc<dyn Fn(&dyn InventoryPlayer, bool, Option<&AtomicU64>) + Send + Sync>;
+enum ControlPress<'a> {
+    Click {
+        quick_move: bool,
+        result: Option<&'a AtomicU64>,
+    },
+    Hotbar(u8),
+}
+type ControlAction = Arc<dyn Fn(&dyn InventoryPlayer, ControlPress<'_>) + Send + Sync>;
+
+#[repr(C)]
+struct HotbarActionContext {
+    base: abi::InventoryMenuActionClick,
+    hotbar: abi::InventoryMenuHotbarPress,
+}
 type OpenInventory = Mutex<Option<LiveInventory>>;
 
 struct LiveInventory {
@@ -322,6 +335,12 @@ pub static MANAGED_CATALOGUE: abi::InventoryMenuManagedCatalogueV1 =
         size: size_of::<abi::InventoryMenuManagedCatalogueV1>(),
         allow: allow_managed_catalogue,
     };
+
+pub static HOTBAR_ACTIONS: abi::InventoryMenuHotbarActionsV1 = abi::InventoryMenuHotbarActionsV1 {
+    size: size_of::<abi::InventoryMenuHotbarActionsV1>(),
+    allow: allow_hotbar_actions,
+    action_hotbar,
+};
 
 pub static RETURN: abi::InventoryMenuReturnV1 = abi::InventoryMenuReturnV1 {
     size: size_of::<abi::InventoryMenuReturnV1>(),
@@ -928,7 +947,18 @@ fn open_menu(
         menu.set_validity(validity);
     }
     for (index, action) in actions {
-        if !menu.set_slot_action(index, Arc::new(move |player| action(player, false, None))) {
+        if !menu.set_slot_action(
+            index,
+            Arc::new(move |player| {
+                action(
+                    player,
+                    ControlPress::Click {
+                        quick_move: false,
+                        result: None,
+                    },
+                );
+            }),
+        ) {
             return false;
         }
     }
@@ -1011,7 +1041,7 @@ fn menu_actions(
             }
             let callback = kind.action?;
             let tag = control.tag;
-            let action: ControlAction = Arc::new(move |player, quick_move, view_marker| {
+            let action: ControlAction = Arc::new(move |player, press| {
                 let Some(player) = player.as_any().downcast_ref::<Player>() else {
                     return;
                 };
@@ -1019,25 +1049,47 @@ fn menu_actions(
                 if world.uuid != id.0 {
                     return;
                 }
-                let action = abi::InventoryMenuActionClick {
-                    base: abi::InventoryMenuAction {
-                        player: abi::PlayerRef(ptr::from_ref(player).cast()),
-                        world: ptr::from_ref(world.as_ref()).cast(),
-                        inventory: id.2,
-                        tag,
-                    },
-                    quick_move,
+                let (quick_move, hotbar, result) = match press {
+                    ControlPress::Click { quick_move, result } => (quick_move, u8::MAX, result),
+                    ControlPress::Hotbar(slot) => (false, slot, None),
                 };
-                let _scope = BucketResultGuard::enter(
-                    player,
-                    id,
-                    kind.mod_idx,
-                    index,
-                    quick_move,
-                    view_marker,
-                );
+                let offer = if hotbar == u8::MAX {
+                    Vec::new()
+                } else {
+                    let stack = player.inventory().get_slot(usize::from(hotbar));
+                    if stack.is_empty() {
+                        Vec::new()
+                    } else {
+                        let Some(nbt) = stack.to_nbt() else {
+                            return;
+                        };
+                        let bytes = Nbt::from(nbt).write_canonical().to_vec();
+                        if bytes.len() > abi::MAX_STACK_BYTES {
+                            return;
+                        }
+                        bytes
+                    }
+                };
+                let action = HotbarActionContext {
+                    base: abi::InventoryMenuActionClick {
+                        base: abi::InventoryMenuAction {
+                            player: abi::PlayerRef(ptr::from_ref(player).cast()),
+                            world: ptr::from_ref(world.as_ref()).cast(),
+                            inventory: id.2,
+                            tag,
+                        },
+                        quick_move,
+                    },
+                    hotbar: abi::InventoryMenuHotbarPress {
+                        slot: hotbar,
+                        stack: Str::new(&offer),
+                    },
+                };
+                let _scope = (hotbar == u8::MAX).then(|| {
+                    BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move, result)
+                });
                 // SAFETY: player, world and action context live through this synchronous callback.
-                unsafe { callback(&raw const action.base) };
+                unsafe { callback(&raw const action.base.base) };
             });
             Some((index, action))
         })
@@ -1048,6 +1100,19 @@ unsafe extern "C" fn action_quick_move(raw: *const abi::InventoryMenuAction) -> 
     // SAFETY: every action this host hands to the SDK has the extended context.
     unsafe { raw.cast::<abi::InventoryMenuActionClick>().as_ref() }
         .is_some_and(|action| action.quick_move)
+}
+
+unsafe extern "C" fn action_hotbar(
+    raw: *const abi::InventoryMenuAction,
+) -> abi::InventoryMenuHotbarPress {
+    // SAFETY: all live menu actions handed to the SDK have this first-field context.
+    unsafe { raw.cast::<HotbarActionContext>().as_ref() }.map_or(
+        abi::InventoryMenuHotbarPress {
+            slot: u8::MAX,
+            stack: Str::EMPTY,
+        },
+        |action| action.hotbar,
+    )
 }
 
 fn ghost_action(
@@ -1477,6 +1542,20 @@ unsafe extern "C" fn allow_result_actions(
     let id = (player.world().uuid, kind, inventory);
     let handler = lock(&player.current_screen_handler).clone();
     managed::allow_result_actions(&mut *lock(&handler), id, slots)
+}
+
+unsafe extern "C" fn allow_hotbar_actions(
+    raw: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    slots: u64,
+) -> bool {
+    let Some(player) = open_player(raw) else {
+        return false;
+    };
+    let id = (player.world().uuid, kind, inventory);
+    let handler = lock(&player.current_screen_handler).clone();
+    managed::allow_hotbar_actions(&mut *lock(&handler), id, slots)
 }
 
 unsafe extern "C" fn cursor(

@@ -19,7 +19,10 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
-    containers::{LinkedCatalogueFluidProvider, LinkedFluidProvider},
+    containers::{
+        self, CatalogueView, LinkedCatalogueFluidProvider, LinkedFluidContainer,
+        LinkedFluidProvider,
+    },
     content::{EntitySnapshot, World},
     entities::Entity,
     fluid_world::LiveFluidQuote,
@@ -46,6 +49,11 @@ impl Resource {
             components: Compound::new(),
         }
     }
+    fn plain_bucket_fluid(&self) -> bool {
+        self.components.is_empty()
+            && matches!(self.id.as_str(), "minecraft:water" | "minecraft:lava")
+    }
+
     pub(crate) fn name(&self, api: Runtime) -> String {
         let Some((namespace, path)) = self.id.split_once(':') else {
             return self.id.clone();
@@ -480,6 +488,7 @@ impl BucketTargets {
                 transfer::Provider::Physical(endpoint, policy) => {
                     if movement.resource.components.is_empty()
                         && movement.resource.id.starts_with("minecraft:")
+                        && !movement.plain_bucket()
                         || !policy.allows_fluid(&movement.resource)
                         || !(if insert {
                             policy.can_insert
@@ -1247,7 +1256,7 @@ fn linked_tanks(world: World<'_>, at: Endpoint) -> Option<Vec<item_fluid::Tank>>
 }
 
 fn aggregate_targets(world: World<'_>, targets: BucketTargets) -> Option<Vec<Record>> {
-    aggregate_sided_targets(world, targets, false)
+    aggregate_sided_targets(world, targets, false, false)
 }
 
 fn aggregate_linked_catalogue(
@@ -1255,15 +1264,21 @@ fn aggregate_linked_catalogue(
     world: World<'_>,
     net: &Network,
 ) -> Option<Vec<Record>> {
-    let live = moddedmc_api::containers::require_linked_catalogue_fluid_provider().ok();
+    let live = containers::require_linked_catalogue_fluid_provider().ok();
     let targets = BucketTargets::linked_catalogue(api, world, net, false, live)?;
-    aggregate_sided_targets(world, targets, true)
+    aggregate_sided_targets(
+        world,
+        targets,
+        true,
+        containers::require_linked_catalogue_bucket_provider().is_ok(),
+    )
 }
 
 fn aggregate_sided_targets(
     world: World<'_>,
     targets: BucketTargets,
     linked: bool,
+    include_plain: bool,
 ) -> Option<Vec<Record>> {
     let mut records: Vec<Record> = Vec::new();
     let mut add = |record: Record| {
@@ -1294,9 +1309,6 @@ fn aggregate_sided_targets(
             let Some(fluid) = tank.fluid else {
                 continue;
             };
-            if linked && fluid.components.is_empty() && fluid.id.starts_with("minecraft:") {
-                continue;
-            }
             let components = if fluid.components.is_empty() {
                 Compound::new()
             } else {
@@ -1306,7 +1318,13 @@ fn aggregate_sided_targets(
                 id: fluid.id,
                 components,
             };
-            if resource.valid() && policy.allows_fluid(&resource) {
+            if resource.valid()
+                && policy.allows_fluid(&resource)
+                && (!linked
+                    || !resource.components.is_empty()
+                    || !resource.id.starts_with("minecraft:")
+                    || (include_plain && resource.plain_bucket_fluid()))
+            {
                 add(Record {
                     resource,
                     amount: u64::from(tank.amount),
@@ -1851,10 +1869,7 @@ impl Grid {
                     return None;
                 }
                 if gesture == FluidClick::Right {
-                    let current = aggregate_targets(
-                        source,
-                        BucketTargets::digital(storage_policy::targets(api, source, net, false)?),
-                    )?;
+                    let current = aggregate_linked_catalogue(api, source, net)?;
                     if u64::from(gesture.available(displayed.amount)) < BUCKET
                         || !current.iter().any(|record| record == displayed)
                     {
@@ -1862,6 +1877,30 @@ impl Grid {
                     }
                 }
                 let actor = ctx.player.name();
+                // The old empty-cursor routes can only settle digital stock. Do
+                // not leapfrog a selected registered side to pay those instead.
+                if let Ok(live) = containers::require_linked_catalogue_fluid_provider()
+                    && containers::require_linked_catalogue_bucket_provider().is_ok()
+                {
+                    let targets =
+                        BucketTargets::linked_catalogue(api, source, net, false, Some(live))?;
+                    if !targets.external.is_empty() {
+                        let movement = ContainerMove::inspect(
+                            &Stack::of("minecraft:bucket")?.raw,
+                            Some(displayed),
+                            gesture,
+                        )?;
+                        let (_, _, quote) = movement.prepare(|amount| {
+                            targets.prepare_linked(source, Some(live), &movement, amount, actor)
+                        })?;
+                        if quote.tank.is_some() {
+                            ctx.player.action_bar(
+                                "Hold one empty bucket on the cursor to draw from this Tank",
+                            );
+                            return None;
+                        }
+                    }
+                }
                 let paid = match payer {
                     Payer::Carried(_) => linked_bucket_cells(
                         api,
@@ -2051,10 +2090,13 @@ impl Grid {
         slot: usize,
         mode: FluidClick,
     ) {
-        let action = Action {
-            tag: EXTRACT + slot as u64,
-            ..*ctx
-        };
+        let action = Action::click(
+            ctx.player,
+            ctx.world,
+            ctx.inventory,
+            EXTRACT + slot as u64,
+            ctx.quick_move,
+        );
         self.action_with(api, &action, page, dimension, mode);
     }
 
@@ -2155,12 +2197,7 @@ impl Grid {
                 }
             } else if !ctx.quick_move {
                 let source = ContainerSource::cursor_container(&cursor);
-                if source.registered() {
-                    let _ = self.exchange_linked_container(api, ctx, link, source, record, gesture);
-                } else if record.is_some() {
-                    // Keep the existing plain payer path on earlier hosts.
-                    let _ = self.deposit_linked_bucket(api, ctx, link, source);
-                }
+                self.linked_carried(api, ctx, link, source, record, gesture);
             }
             return;
         }
@@ -2390,6 +2427,10 @@ impl FluidClick {
 }
 
 impl ContainerMove {
+    fn plain_bucket(&self) -> bool {
+        self.provider.is_none() && self.resource.plain_bucket_fluid()
+    }
+
     pub(crate) fn inspect(
         raw: &[u8],
         clicked: Option<&Record>,
@@ -2667,31 +2708,39 @@ impl Grid {
         let Some(source) = ContainerSource::shift(ctx) else {
             return;
         };
-        let action = Action {
-            player: ctx.player,
-            world: ctx.world,
-            inventory: ctx.inventory,
-            tag: 0,
-            quick_move: true,
-        };
+        let action = Action::click(ctx.player, ctx.world, ctx.inventory, 0, true);
         if let Some(link) = self.wired {
-            if source.registered() {
-                let _ = self.exchange_linked_container(
-                    api,
-                    &action,
-                    link,
-                    source,
-                    None,
-                    FluidClick::Entire,
-                );
-            } else {
-                let _ = self.deposit_linked_bucket(api, &action, link, source);
-            }
+            self.linked_carried(api, &action, link, source, None, FluidClick::Entire);
         } else {
             self.container_click(api, &action, None, source, FluidClick::Entire);
         }
     }
 
+    fn linked_carried(
+        &self,
+        api: Runtime,
+        ctx: &Action<'_>,
+        link: crate::bridge::WiredGrid,
+        source: ContainerSource<'_>,
+        shown: Option<&Record>,
+        gesture: FluidClick,
+    ) {
+        if source.registered() {
+            let _ = self.exchange_linked_container(api, ctx, link, source, shown, gesture);
+            return;
+        }
+        if containers::require_linked_catalogue_bucket_provider().is_ok()
+            && self.exchange_linked_container(api, ctx, link, source, shown, gesture) != Some(false)
+        {
+            return;
+        }
+        if shown.is_some() || source.physical.is_some() {
+            let _ = self.deposit_linked_bucket(api, ctx, link, source);
+        }
+    }
+
+    // False means no provider was chosen and no gesture was consumed. A refused
+    // or stale provider must never fall back to a different payment.
     fn exchange_linked_container(
         &self,
         api: Runtime,
@@ -2700,16 +2749,25 @@ impl Grid {
         source: ContainerSource<'_>,
         shown: Option<&Record>,
         gesture: FluidClick,
-    ) -> Option<()> {
-        use moddedmc_api::containers::{self, CatalogueView, LinkedFluidContainer};
-
+    ) -> Option<bool> {
         if !matches!(source.payment, ContainerPayment::Container)
             || Stack::parse(source.observed())?.count != 1
         {
             return None;
         }
         let movement = source.movement(shown, gesture)?;
-        movement.provider?;
+        let (plain, transfer) = if movement.plain_bucket() {
+            (
+                Some(containers::require_linked_catalogue_bucket_provider().ok()?),
+                None,
+            )
+        } else {
+            movement.provider?;
+            (
+                None,
+                Some(containers::require_linked_catalogue_fluid_container().ok()?),
+            )
+        };
         let payer = match source.physical {
             Some((slot, item))
                 if ctx.quick_move && source.cursor.is_empty() && movement.into_grid =>
@@ -2719,14 +2777,13 @@ impl Grid {
             None if !ctx.quick_move => LinkedFluidContainer::Cursor,
             _ => return None,
         };
-        let transfer = containers::require_linked_catalogue_fluid_container().ok()?;
         let live = containers::require_linked_catalogue_fluid_provider().ok();
         let permission = if movement.into_grid {
             Permission::Insert
         } else {
             Permission::Extract
         };
-        let amount = crate::bridge::with_wired_grid(
+        let paid = crate::bridge::with_wired_grid(
             api,
             ctx.world,
             self.site,
@@ -2757,6 +2814,9 @@ impl Grid {
                 }
                 let targets =
                     BucketTargets::linked_catalogue(api, remote, net, movement.into_grid, live)?;
+                if plain.is_some() && targets.external.is_empty() {
+                    return Some(None);
+                }
                 let (
                     amount,
                     _,
@@ -2767,6 +2827,9 @@ impl Grid {
                 ) = movement.prepare(|offered| {
                     targets.prepare_linked(remote, live, &movement, offered, ctx.player.name())
                 })?;
+                if plain.is_some() && grouped.is_none() {
+                    return Some(None);
+                }
                 let group = grouped.map(|group| {
                     cells.push(group.station);
                     (group.endpoint, group.before, group.amount)
@@ -2786,21 +2849,19 @@ impl Grid {
                     cursor: source.cursor,
                 };
                 let settled = if let Some((endpoint, before, paid)) = &group {
-                    live?.exchange(
-                        remote,
-                        view,
-                        &participants,
-                        LinkedFluidProvider {
-                            target: (endpoint.pos, endpoint.face, before),
-                            fluid: &movement.fluid,
-                            amount: *paid,
-                            insert: movement.into_grid,
-                        },
-                        amount,
-                        payer,
-                    )
+                    let provider = LinkedFluidProvider {
+                        target: (endpoint.pos, endpoint.face, before),
+                        fluid: &movement.fluid,
+                        amount: *paid,
+                        insert: movement.into_grid,
+                    };
+                    if let Some(plain) = plain {
+                        plain.exchange(remote, view, &participants, provider, payer)
+                    } else {
+                        live?.exchange(remote, view, &participants, provider, amount, payer)
+                    }
                 } else {
-                    transfer.exchange(
+                    transfer?.exchange(
                         remote,
                         view,
                         &participants,
@@ -2810,16 +2871,19 @@ impl Grid {
                         payer,
                     )
                 };
-                settled.then_some(amount)
+                settled.then_some(Some(amount))
             },
         )?;
+        let Some(amount) = paid else {
+            return Some(false);
+        };
         ctx.player.action_bar(&if movement.into_grid {
             format!("Stored {amount} mB in fluid storage")
         } else {
             format!("Extracted {amount} mB from fluid storage")
         });
         let _ = catalogue::redraw_fluid(api, ctx.world, &ctx.player, ctx.inventory);
-        Some(())
+        Some(true)
     }
 
     fn container_click(

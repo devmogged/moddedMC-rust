@@ -203,6 +203,8 @@ pub static MOB_AI: abi::MobAiV1 = abi::MobAiV1 {
     set_climbing,
     random_ground_away,
     active_wooden_door,
+    random_ground_toward,
+    eye_visibility,
 };
 
 unsafe extern "C" fn request_jump(raw: EntityRef) -> bool {
@@ -3456,23 +3458,51 @@ unsafe extern "C" fn random_ground_away(
     avoid: Vec3,
     out: *mut Vec3,
 ) -> bool {
-    if !(0..=64).contains(&horizontal)
-        || !(0..=64).contains(&vertical)
-        || !avoid
-            .0
-            .into_iter()
-            .all(|n| n.is_finite() && n.abs() <= 30_000_000.)
-    {
+    // SAFETY: the caller borrows the mob and output for this call.
+    let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
+        return false;
+    };
+    directional_ground(mob, out, horizontal, vertical, avoid, |mob, at| {
+        default_random_pos::get_pos_away(mob, horizontal, vertical, at)
+    })
+}
+
+unsafe extern "C" fn random_ground_toward(
+    raw: EntityRef,
+    horizontal: i32,
+    vertical: i32,
+    toward: Vec3,
+    half_angle: f64,
+    out: *mut Vec3,
+) -> bool {
+    if !(0.0..=std::f64::consts::PI).contains(&half_angle) {
         return false;
     }
     // SAFETY: the caller borrows the mob and output for this call.
     let (Some(mob), Some(out)) = (unsafe { mob(raw) }, unsafe { out.as_mut() }) else {
         return false;
     };
-    let [x, y, z] = avoid.0;
-    let Some(pos) =
-        default_random_pos::get_pos_away(mob, horizontal, vertical, Vector3::new(x, y, z))
-    else {
+    directional_ground(mob, out, horizontal, vertical, toward, |mob, at| {
+        default_random_pos::get_pos_towards(mob, horizontal, vertical, at, half_angle)
+    })
+}
+
+fn directional_ground(
+    mob: &dyn Mob,
+    out: &mut Vec3,
+    horizontal: i32,
+    vertical: i32,
+    point: Vec3,
+    sample: impl FnOnce(&dyn Mob, Vector3<f64>) -> Option<Vector3<f64>>,
+) -> bool {
+    if !(0..=64).contains(&horizontal)
+        || !(0..=64).contains(&vertical)
+        || !point.0.into_iter().all(|n| n.abs() <= 30_000_000.)
+    {
+        return false;
+    }
+    let [x, y, z] = point.0;
+    let Some(pos) = sample(mob, Vector3::new(x, y, z)) else {
         return false;
     };
     let world = mob.get_entity().world.load();
@@ -3661,6 +3691,16 @@ unsafe extern "C" fn can_see(raw: EntityRef, target: EntityRef) -> bool {
         return false;
     };
     mob.has_line_of_sight(target.get_entity())
+}
+
+unsafe extern "C" fn eye_visibility(raw: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both exact entities are borrowed by the caller.
+    let (Some(observer), Some(other)) = (unsafe { entity(raw) }, unsafe { entity(target) }) else {
+        return false;
+    };
+    let (observer, other) = (observer.get_entity(), other.get_entity());
+    std::sync::Arc::ptr_eq(&observer.world.load_full(), &other.world.load_full())
+        && observer.has_line_of_sight(other)
 }
 
 unsafe extern "C" fn start_target_goal(raw: EntityRef, key: u64) -> bool {

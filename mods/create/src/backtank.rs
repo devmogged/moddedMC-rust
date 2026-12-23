@@ -142,7 +142,7 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
                     "value": if netherite {
                         15i32
                     } else {
-                        crate::release_tool_properties::COPPER_ARMOR_ENCHANTABILITY
+                        crate::release_tool_properties::COPPER_ARMOR_PROFILE.enchantability
                     }
                 }),
             ),

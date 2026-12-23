@@ -73,6 +73,7 @@ mod grottoceratops;
 mod gumbeeper;
 mod heart;
 mod hullbreaker;
+mod ink_bombs;
 mod lanternfish_school;
 mod licoroot_growth;
 mod licowitch;
@@ -172,6 +173,9 @@ use moddedmc_api::{
 const WATER: &str = "minecraft:water";
 
 fn projectile_impact(event: moddedmc_api::mobs::ProjectileImpact<'_>) -> bool {
+    if deep_one_social::corner::ink_impact(&event) {
+        return true;
+    }
     tesla_bulb::projectile_hit(&event);
     frostmint::projectile_hit(&event);
     nuclear_bomb::projectile_hit(&event);
@@ -488,6 +492,9 @@ fn use_block(args: &mut interaction::UseBlock<'_>) -> interaction::BlockUseResul
 }
 
 fn use_item(args: &mut interaction::UseItem<'_>) -> interaction::UseResult {
+    if matches!(args.item, ink_bombs::ID | ink_bombs::GLOW_ID) {
+        return ink_bombs::use_item(args);
+    }
     if args.item == remote_detonator::ID {
         return remote_detonator::request(args);
     }

@@ -460,6 +460,64 @@ impl LinkedItemActions {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct LinkedPickupProvider(&'static abi::LinkedItemActionsV2);
+
+pub fn require_linked_pickup_provider() -> Result<LinkedPickupProvider, InterfaceUnavailable> {
+    // SAFETY: version 2 negotiates the complete optional ground/provider suffix.
+    unsafe { crate::require_interface(abi::LINKED_ITEM_ACTIONS, 2) }.map(LinkedPickupProvider)
+}
+
+impl LinkedPickupProvider {
+    /// During the genuine pickup callback, commit a prefix of this exact ground stack
+    /// to one sided provider in another loaded dimension of the same save. The provider
+    /// supplies its own pure afterimage. A stale witness or refusal pays zero.
+    /// Caller route witnesses are unchanged and the remote ones include the adjacent Link.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one exact borrowed pickup decision"
+    )]
+    pub fn collect(
+        self,
+        source: World<'_>,
+        entity: crate::entities::Entity<'_>,
+        expected: &[u8],
+        limit: u32,
+        provider: ItemSnapshotCell<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote_guards: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> u32 {
+        if expected.is_empty()
+            || limit == 0
+            || local_guards.len().saturating_add(remote_guards.len())
+                >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return 0;
+        }
+        let (Some(local_guards), Some(remote_guards)) = (
+            crate::multi_entity_cas::encode_participants(local_guards),
+            crate::multi_entity_cas::encode_participants(remote_guards),
+        ) else {
+            return 0;
+        };
+        let provider = provider.capacity_witness();
+        // SAFETY: the worlds, witnessed entity and all descriptors are borrowed until return.
+        unsafe {
+            (self.0.collect_provider)(
+                source.raw(),
+                entity.raw(),
+                abi::Str::new(expected),
+                limit,
+                &provider,
+                local_guards.as_ptr(),
+                local_guards.len(),
+                remote_guards.as_ptr(),
+                remote_guards.len(),
+            )
+        }
+    }
+}
+
 /// Journal a menu or crafting archive against an inventory in another loaded
 /// dimension of this save. Pass the storage world to each operation.
 #[derive(Clone, Copy)]
@@ -1132,6 +1190,20 @@ impl LinkedCatalogueFluidProvider {
         amount: u32,
         payer: LinkedFluidContainer<'_>,
     ) -> bool {
+        self.exchange_with(remote, view, cells, provider, amount, payer, None)
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "one borrowed catalogue payment")]
+    fn exchange_with(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        provider: LinkedFluidProvider<'_>,
+        amount: u32,
+        payer: LinkedFluidContainer<'_>,
+        bucket: Option<&abi::NativeInventoryTransferV11>,
+    ) -> bool {
         let fill_container = !provider.insert;
         let (source_slot, expected_slot) = match payer {
             LinkedFluidContainer::Cursor if !view.cursor.is_empty() => (-1, abi::Str::EMPTY),
@@ -1162,9 +1234,12 @@ impl LinkedCatalogueFluidProvider {
             provider.amount,
             provider.insert,
         );
+        let exchange = bucket.map_or(self.0.exchange_linked_provider_container, |table| {
+            table.exchange_linked_provider_bucket
+        });
         // SAFETY: all exact preimages, world and scoped catalogue handles are lent until return.
         unsafe {
-            (self.0.exchange_linked_provider_container)(
+            exchange(
                 remote.raw(),
                 view.player.raw,
                 view.menu.0.0,
@@ -1176,6 +1251,49 @@ impl LinkedCatalogueFluidProvider {
                 &raw const provider,
             )
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueBucketProvider(&'static abi::NativeInventoryTransferV11);
+
+pub fn require_linked_catalogue_bucket_provider()
+-> Result<LinkedCatalogueBucketProvider, InterfaceUnavailable> {
+    // SAFETY: negotiation validates the complete optional V11 suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 11) }
+        .map(LinkedCatalogueBucketProvider)
+}
+
+impl LinkedCatalogueBucketProvider {
+    /// Pay one ordinary water or lava bucket through a genuine linked catalogue gesture.
+    /// The opted-in physical side must supply/receive a positive part of the whole 1000 mB;
+    /// any remainder must be covered by exact owned digital edits. No network or hand payment.
+    /// The cursor may fill or drain; an authenticated main slot may only drain.
+    pub fn exchange(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        provider: LinkedFluidProvider<'_>,
+        payer: LinkedFluidContainer<'_>,
+    ) -> bool {
+        if !provider.fluid.components.is_empty()
+            || !matches!(
+                provider.fluid.id.as_str(),
+                "minecraft:water" | "minecraft:lava"
+            )
+        {
+            return false;
+        }
+        LinkedCatalogueFluidProvider(&self.0.base).exchange_with(
+            remote,
+            view,
+            cells,
+            provider,
+            1000,
+            payer,
+            Some(self.0),
+        )
     }
 }
 
