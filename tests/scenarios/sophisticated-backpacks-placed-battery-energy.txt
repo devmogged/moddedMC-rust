@@ -78,5 +78,79 @@ bot use 1032 101 1029
 await 12 \[bot\] sound: block\.note_block\.xylophone
 await-cmd 18 block data: 37L$ && data get block 1033 101 1029 stored
 await-cmd 10 ^Test passed$ && execute if data entity Charger Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{BatteryDonor:72}}}] unless data entity Charger Inventory[{Slot:2b}].components."minecraft:custom_data".energy
+
+# Charge the same placed Battery from a separate finite alternator.
+# Disconnect the spent outgoing wire so fresh FE cannot escape to the first Grid.
+cmd setblock 1029 101 1029 minecraft:air
+cmd forceload add 1008 1024 1023 1039
+await-cmd 12 ^Test passed$ && execute if loaded 1023 101 1029
+cmd setblock 1023 101 1029 create:creative_motor[facing=east]
+cmd setblock 1024 101 1029 createaddition:alternator[facing=east]
+await-cmd 12 rpm=16 && createaddition_energy 1024 101 1029
+cmd kinetics 1023 101 1029 256
+await-cmd 25 energy=5000 .*rpm=256 && createaddition_energy 1024 101 1029
+cmd setblock 1023 101 1029 minecraft:air
+await-cmd 12 energy=5000 .*rpm=0 && createaddition_energy 1024 101 1029
+cmd tp Charger 1026.5 101 1026.5 0 25
+await 10 \[bot\] teleported to .*1026\.5.*1026\.5
+cmd item replace entity Charger hotbar.0 with createaddition:connector 2
+bot hotbar 0
+bot input sneak
+bot use 1024 101 1029 east
+wait 0.5
+bot use 1028 101 1029 west
+wait 0.5
+bot input none
+await-cmd 12 ^createaddition wire facing=west,mode=pull,.*adjacent_mode=1 && createaddition_wire 1025 101 1029
+# An extract-and-receive battery defaults to pull. The original wrench
+# changes the physical connector's mode without changing its endpoint.
+await-cmd 12 ^createaddition wire facing=east,mode=pull,.*adjacent_mode=1 && createaddition_wire 1027 101 1029
+cmd item replace entity Charger hotbar.0 with create:wrench
+bot expect inventory-within 10 slot 36 create:wrench 1
+await 10 expect inventory ok slot 36 .*wrench 1
+bot use 1027 101 1029
+await-cmd 12 ^createaddition wire facing=east,mode=push, && createaddition_wire 1027 101 1029
+cmd item replace entity Charger hotbar.0 with createaddition:copper_spool 2
+bot use 1025 101 1029
+wait 0.5
+bot use 1027 101 1029
+await 12 \[bot\] sound: block\.note_block\.xylophone
+await-cmd 20 energy=0 .*rpm=0 && createaddition_energy 1024 101 1029
+await-cmd 20 nodes=1 healthy=true input=0 output=0 && createaddition_wire 1027 101 1029
+await-cmd 10 block data: 37L$ && data get block 1033 101 1029 stored
+bot quit
+stop
+start
+await 25 moddedmc: loaded sophisticated-backpacks
+botstart Charger
+await 25 \[bot\] joined as Charger
+cmd tp Charger 1028.5 101 1026.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity Charger hotbar.3 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":3L,BatteryReceiver:73}]
+bot hotbar 8
+bot use 1028 101 1029 north
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 .*smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:redstone 1
+await 10 expect inventory ok slot 10 .*redstone 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:redstone 1
+await 10 expect inventory ok slot 13 .*redstone 1
+bot inventory-click 84 left
+bot expect inventory-within 10 cursor refinedstorage:wireless_grid 1
+await 10 expect inventory ok cursor .*wireless_grid 1
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 refinedstorage:wireless_grid 1
+await 10 expect inventory ok slot 1 .*wireless_grid 1
+wait 1.5
+bot inventory-click 1 left
+bot expect inventory-within 10 cursor refinedstorage:wireless_grid 1
+await 10 expect inventory ok cursor .*wireless_grid 1
+bot inventory-click 84 left
+await-cmd 12 ^Test passed$ && execute if data entity Charger Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":1000L,BatteryReceiver:73}}}]
+await-cmd 8 energy=0 .*rpm=0 && createaddition_energy 1024 101 1029
+await-cmd 8 block data: 37L$ && data get block 1033 101 1029 stored
+bot inventory-close
 bot quit
 stop
