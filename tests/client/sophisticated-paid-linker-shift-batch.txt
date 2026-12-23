@@ -82,6 +82,7 @@ client-step 10 slot_click {"slot":7,"button":0}
 client-step 10 slot_click {"slot":41,"button":0}
 cmd execute if data entity TestClient Inventory[{Slot:7b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:306}}}].components."minecraft:custom_data"."moddedmc:data" if data entity TestClient Inventory[{Slot:8b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CraftKey:306}}}].components."minecraft:custom_data"."moddedmc:data" run say STORAGE_SHIFT_BOTH_KEYS
 expect STORAGE_SHIFT_BOTH_KEYS
+client screenshot {"name":"paid-storage-shift-keys"}
 client-step 10 slot_click {"slot":43,"button":0}
 client-step 10 slot_click {"slot":4,"button":0}
 client-step 10 slot_click {"slot":40,"button":0}
