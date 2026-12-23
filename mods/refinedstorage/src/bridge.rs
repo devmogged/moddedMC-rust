@@ -1127,7 +1127,9 @@ fn status(api: Runtime, world: World<'_>, site: Pos, config: &Transmitter) -> St
     }
     let network = match crate::graph(api, world, site) {
         Ok(network) => network,
-        Err(network::Error::MissingController) if relayed::transmitter_active(api, world, site) => {
+        Err(crate::network::Error::MissingController)
+            if relayed::transmitter_active(api, world, site) =>
+        {
             return Status::Active;
         }
         Err(_) => return Status::Inactive,

@@ -4,7 +4,7 @@ use super::{Location, Transmitter, WorldKey, find_sender, only_sender};
 use crate::{
     Network, Runtime, energy,
     network::{self, Role},
-    settings,
+    settings::{self, Settings},
     storage_policy::Redstone,
 };
 use moddedmc_api::{
@@ -61,10 +61,19 @@ impl Route {
             self.root_transmitter,
             self.controller,
         ];
+        let sender = transmitter.snapshot(world)?;
+        if saved_target(&sender)?
+            != (Location {
+                dimension: self.transit.name()?,
+                position: self.relay_receiver.pos,
+            })
+        {
+            return None;
+        }
         Some([
             (grid.pos, grid.snapshot(world)?),
             (terminal.pos, terminal.snapshot(world)?),
-            (transmitter.pos, transmitter.snapshot(world)?),
+            (transmitter.pos, sender),
             (controller.pos, controller.snapshot(world)?),
         ])
     }
@@ -78,11 +87,20 @@ impl Route {
             .with_world(&self.transit.name()?, |world| {
                 let receiver = self.relay_receiver;
                 let transmitter = self.relay_transmitter;
+                let sender = transmitter.snapshot(world)?;
+                if saved_target(&sender)?
+                    != (Location {
+                        dimension: self.local.name()?,
+                        position: self.terminal.pos,
+                    })
+                {
+                    return None;
+                }
                 visit(
                     world,
                     [
                         (receiver.pos, receiver.snapshot(world)?),
-                        (transmitter.pos, transmitter.snapshot(world)?),
+                        (transmitter.pos, sender),
                     ],
                 )
             })?
@@ -125,6 +143,12 @@ fn root(api: Runtime, world: World<'_>, transmitter: Pos) -> Option<(Network, Po
         && adjacent(topology.controller, transmitter)
         && adjacent(topology.controller, storage))
     .then_some((topology, storage))
+}
+
+fn saved_target(snapshot: &EntitySnapshot) -> Option<Location> {
+    let data = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let saved = Transmitter::decode(&data)?;
+    (saved.redstone == Redstone::Ignore).then(|| saved.target())?
 }
 
 fn fixed_target(api: Runtime, world: World<'_>, at: Pos) -> Option<Location> {
