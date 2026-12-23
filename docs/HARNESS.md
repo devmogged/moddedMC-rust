@@ -110,8 +110,10 @@ Choose a new run directory each time. The graphical smoke acquires the
 shared machine-wide client slot, generates its own private token and starts
 the Gradle/JVM tree inside a Windows kill-on-close job. The test-only mod is
 not part of the companion or oracle server. It disables the NeoForge early
-splash window, sets the GLFW no-focus hints before window creation and
-prevents desktop mouse grabbing. The isolated game options set render
+splash window, creates an invisible GLFW window with focus disabled and
+prevents desktop mouse grabbing. Both profiles stop if a frame reports a
+visible or focused window. Screenshots come from the main render target.
+The isolated game options set render
 distance 6, 1280x720, 60 FPS and no pause on lost focus; the smoke waits for
 the title controls to finish fading in, observes GLFW focus each rendered
 frame, writes `screenshots/bootstrap.png` and shuts down.
@@ -138,6 +140,32 @@ shaft position failed. A real right-click opened `Brown Toolbox`, whose
 68 slots and empty cursor were observed; its screenshot showed the original
 toolbox layout. The framebuffer was 1280x720 and the client shut down.
 These are reference-only observations, not a claim of differential parity.
+
+### Original Legendary Monsters client
+
+Use the same Java 21 and NeoForge 21.1.219 setup in a separate
+`cache/harness-oracle/legendary-neoforge-1.21.1/` directory in this worktree.
+Run the NeoForge installer with `--installServer` in that directory. Save the
+descriptor above as `oracle.json`, with your Java 21 JDK path. Install only
+`mods/legendary_monsters-2.2.4 MC 1.21.1.jar`. The release declares version
+`1.21.1` in its mod metadata. The launcher pins the release by SHA-256 and
+the test client verifies the mod ID and declared version before connecting.
+
+```powershell
+powershell -NoProfile -File scripts/legendary-reference.ps1 -RunDir cache/lm-preflight-01 -PrepareOnly
+engine/target/pack/moddedmc-harness.exe client tests/oracle/legendary-monsters-flame-drifter-model.txt `
+    --subject oracle:cache/harness-oracle/legendary-neoforge-1.21.1/oracle.json `
+    --client-launcher scripts/legendary-reference.ps1 --port 25654 `
+    --startup-timeout-ms 750000 --run-root cache/lm-reference-01 --json
+```
+
+Choose a free port and fresh directories. The launcher compiles only the
+selected release's client hooks. Create, Flywheel and the kinetic probes
+stay out of this run. The client loads the original assets locally and
+waits for resource loading to finish. Inspect the front, idle and side
+captures in the report. For a comparison, use the same camera poses, sky,
+lighting and tick intervals with the packaged mod on the 26.3 server.
+A successful reference capture alone establishes no visual match.
 
 ### Graphical Create differential
 
