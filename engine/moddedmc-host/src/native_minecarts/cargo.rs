@@ -196,7 +196,10 @@ fn settle_owned(
     let mutation = actor.try_checkpoint_mutation()?;
     if !actor.is_alive()
         || actor.is_removed()
-        || cart.minecart_type() != MinecartType::Rideable
+        || !matches!(
+            cart.minecart_type(),
+            MinecartType::Rideable | MinecartType::Chest | MinecartType::Furnace
+        )
         || !ptr::eq(world, actor.world.load().as_ref())
         || !ptr::eq(
             world.get_entity_by_uuid(actor.entity_uuid)?.get_entity(),

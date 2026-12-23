@@ -504,7 +504,11 @@ pub(crate) struct MountedCarts {
 }
 
 fn body_position(cart: Entity<'_>) -> Option<[f64; 3]> {
-    if cart.registry_id() != "minecraft:minecart" || cart.flags() & abi::ENTITY_ALIVE == 0 {
+    if !matches!(
+        cart.registry_id(),
+        "minecraft:minecart" | "minecraft:chest_minecart" | "minecraft:furnace_minecart"
+    ) || cart.flags() & abi::ENTITY_ALIVE == 0
+    {
         return None;
     }
     let body = cart.body()?;
