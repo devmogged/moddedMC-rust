@@ -3705,6 +3705,124 @@ pub fn use_block(
     (result, committed.get())
 }
 
+fn mob_hand_context(
+    world: &World,
+    player: &Player,
+    mob: &dyn EntityBase,
+    stack: abi::StackRef,
+) -> Option<(TransactionHand, Hand, usize)> {
+    let hand = HAND_USE
+        .get()
+        .filter(|active| ptr::eq(active.player, player))?
+        .transaction?;
+    let HandTarget::Entity(target) = hand.target else {
+        return None;
+    };
+    let inventory = player.inventory();
+    if !ptr::eq(hand.world, world)
+        || !ptr::eq(world, player.world().as_ref())
+        || !ptr::eq(target, mob.get_entity())
+        || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
+        || hand.committed()
+        || mob.get_entity().is_removed()
+        || mob.get_living_entity().is_none()
+        || !BORROWED_HANDS.with_borrow(|hands| {
+            hands
+                .iter()
+                .filter(|entry| ptr::eq(entry.player, player))
+                .count()
+                == 1
+        })
+    {
+        return None;
+    }
+    let (opposite, slot) = match hand.hand {
+        Hand::Right => (
+            Hand::Left,
+            pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT,
+        ),
+        Hand::Left => (Hand::Right, usize::from(inventory.get_selected_slot())),
+    };
+    Some((hand, opposite, slot))
+}
+
+pub unsafe extern "C" fn opposite_mob_hand(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    mob: abi::EntityRef,
+    stack: abi::StackRef,
+    out: abi::Sink,
+) -> bool {
+    // SAFETY: the handles are borrowed by the active synchronous living-use callback.
+    let (Some(world), Some(player), Some(mob)) = (
+        unsafe { crate::content::world(world) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { crate::content::entity(mob) },
+    ) else {
+        return false;
+    };
+    let inventory = player.inventory();
+    let Some(selection) = inventory.try_selection_gate() else {
+        return false;
+    };
+    let Some((hand, opposite, _)) = mob_hand_context(world, player, mob, stack) else {
+        return false;
+    };
+    if !hand.matches(player, hand.slot, &inventory.get_stack_in_hand(hand.hand)) {
+        return false;
+    }
+    let saved = inventory.get_stack_in_hand(opposite).to_nbt();
+    drop(selection);
+    let bytes = saved.map_or_else(Vec::new, |tag| {
+        pumpkin_nbt::Nbt::from(tag).write_canonical().to_vec()
+    });
+    // SAFETY: the output bytes and the caller's sink are borrowed for this call.
+    unsafe { (out.put)(out.ctx, 0, Str::new(&bytes)) };
+    true
+}
+
+pub unsafe extern "C" fn consume_opposite_mob_hand(
+    world: abi::WorldRef,
+    player: abi::EntityRef,
+    mob: abi::EntityRef,
+    stack: abi::StackRef,
+    expected: Str,
+) -> bool {
+    // SAFETY: the handles and NBT are borrowed by the synchronous living-use callback.
+    let (Some(world), Some(player), Some(mob)) = (
+        unsafe { crate::content::world(world) },
+        unsafe { crate::content::entity(player) }.and_then(EntityBase::get_player),
+        unsafe { crate::content::entity(mob) },
+    ) else {
+        return false;
+    };
+    let inventory = player.inventory();
+    let Some(selection) = inventory.try_selection_gate() else {
+        return false;
+    };
+    let Some((hand, _, opposite)) = mob_hand_context(world, player, mob, stack) else {
+        return false;
+    };
+    // SAFETY: the authenticated hand frame owns this borrowed stack for the callback.
+    let clicked = unsafe { &*hand.stack };
+    if !hand.matches(player, hand.slot, clicked) {
+        return false;
+    }
+    let creative = player.is_creative();
+    let Some(replacement) = crate::player_transactions::consume_other_mob_hand(
+        player, hand.slot, clicked, opposite, expected, creative,
+    ) else {
+        return false;
+    };
+    if !creative {
+        // SAFETY: the commit flag belongs to this authenticated hand frame.
+        unsafe { (*hand.committed).set(true) };
+        drop(selection);
+        player.sync_hand_slot(opposite, replacement);
+    }
+    true
+}
+
 /// Vanilla `Mob.mobInteract` for a mod mob. `stack` is a copy of the stack in `hand`, which the
 /// caller writes back.
 pub fn use_mob(

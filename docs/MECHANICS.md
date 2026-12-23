@@ -1089,9 +1089,12 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 ## Quark
 - [x] Pickarang and Flamarang take the enchantability of the released diamond and netherite pickaxe donors respectively, and pay for compatible Piercing offers through the ordinary Survival enchanting table.
 - [x] Earn the Just the Parrots advancement on a successful parrot egg throw; disabling the module removes the advancement.
-- [ ] Throw the five colored parrot eggs from either hand and hatch the matching parrot at the projectile position and yaw with an initial age of -24,000.
-  - The current native egg-spawn operation centers the hatch on the impact block; the 26.3 parrot does not restore a negative age from egg data.
-- [ ] Feed a tamed parrot its tagged food to start its configurable laying timer; after its loaded ticks elapse it lays an egg of its own or a randomly chosen color.
+- [x] Throw the five colored parrot eggs from either hand and hatch the matching parrot at the projectile position and yaw with an initial age of -24,000.
+  - The [five paid variants](../tests/scenarios/quark-parrot-eggs.txt) preserve native signed age. [The contact and restart case](../tests/scenarios/quark-parrot-eggs-contact.txt) checks the actual wall-contact coordinates, yaw and age rather than a hit-block center. [Stock Survival](../tests/client/quark-parrot-eggs.txt) pays the green Egg, sees its visible particle, and recovers the real hatch and earned advancement after restart.
+- [x] Feed a tamed parrot its tagged food to start its configurable laying timer; after its loaded ticks elapse it lays an egg of its own or a randomly chosen color.
+  - [Native feeding and cold recovery](../tests/scenarios/quark-parrot-eggs-laying.txt) debit one marked seed from either physical payer, never debit a repeat feed or the offhand packet by itself, and produce one valid egg per timer after restarting. [Stock Survival](../tests/client/quark-parrot-eggs.txt) pays the seed and sees and hears the actual egg drop.
+- [ ] Show the original five Quark Egg sprites using supplied, distribution-cleared source art.
+  - Packaged defaults deliberately tint the stock egg model in five distinct colors; upstream textures are withheld.
 - [ ] Show the optional special texture on gray parrots selected by their UUID.
 - [x] Spawner replacement, obsidian pressure plate and ambient discs
 - [x] The released Monster Box reward table yields randomly enchanted books and retains the original wear roll on its Diamond Sword.

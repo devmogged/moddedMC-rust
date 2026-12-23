@@ -2789,6 +2789,7 @@ struct Runtime {
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
     pre_use_living: BTreeMap<usize, abi::UseMobFn>,
+    native_mob_ticks: BTreeMap<u16, Vec<(usize, abi::NativeMobTickFn)>>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_placements: BTreeMap<usize, abi::PlayerBlockPlacedObserver>,
@@ -2840,6 +2841,7 @@ pub struct Hooks {
     pub use_item: Option<abi::UseItemFn>,
     pub use_living: Option<abi::UseMobFn>,
     pub pre_use_living: Option<abi::UseMobFn>,
+    pub native_mob_tick: Option<(u16, abi::NativeMobTickFn)>,
     pub player_placed: Option<abi::PlayerPlacedFn>,
     pub block_item_placed: Option<abi::BlockItemPlacedFn>,
     pub player_block_placements: Option<abi::PlayerBlockPlacedObserver>,
@@ -2881,6 +2883,7 @@ struct Pending {
     use_item: BTreeMap<usize, abi::UseItemFn>,
     use_living: BTreeMap<usize, abi::UseMobFn>,
     pre_use_living: BTreeMap<usize, abi::UseMobFn>,
+    native_mob_ticks: BTreeMap<u16, Vec<(usize, abi::NativeMobTickFn)>>,
     player_placed: BTreeMap<usize, abi::PlayerPlacedFn>,
     block_item_placed: BTreeMap<usize, abi::BlockItemPlacedFn>,
     player_block_placements: BTreeMap<usize, abi::PlayerBlockPlacedObserver>,
@@ -2938,6 +2941,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     use_item: BTreeMap::new(),
     use_living: BTreeMap::new(),
     pre_use_living: BTreeMap::new(),
+    native_mob_ticks: BTreeMap::new(),
     player_placed: BTreeMap::new(),
     block_item_placed: BTreeMap::new(),
     player_block_placements: BTreeMap::new(),
@@ -7551,6 +7555,13 @@ pub fn register(
     if let Some(callback) = hooks.pre_use_living {
         pending.pre_use_living.insert(owner, callback);
     }
+    if let Some((kind, callback)) = hooks.native_mob_tick {
+        pending
+            .native_mob_ticks
+            .entry(kind)
+            .or_default()
+            .push((owner, callback));
+    }
     if let Some(callback) = hooks.use_on_block {
         pending.use_on_block.insert(owner, callback);
     }
@@ -8977,6 +8988,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         use_item,
         use_living,
         pre_use_living,
+        native_mob_ticks,
         player_placed,
         block_item_placed,
         player_block_placements,
@@ -9160,6 +9172,7 @@ pub fn open_world(path: &Path, config: &mut AdvancedConfiguration) -> io::Result
         use_item,
         use_living,
         pre_use_living,
+        native_mob_ticks,
         player_placed,
         block_item_placed,
         player_block_placements,
@@ -14895,6 +14908,19 @@ pub fn use_item_callback(item: u16) -> Option<abi::UseItemFn> {
         .use_item
         .get(&runtime.item_owners.get(item)?)
         .copied()
+}
+
+pub fn has_native_mob_ticks() -> bool {
+    RUNTIME
+        .get()
+        .is_some_and(|runtime| !runtime.native_mob_ticks.is_empty())
+}
+
+pub fn native_mob_tick_callbacks(kind: u16) -> &'static [(usize, abi::NativeMobTickFn)] {
+    RUNTIME
+        .get()
+        .and_then(|runtime| runtime.native_mob_ticks.get(&kind))
+        .map_or(&[], Vec::as_slice)
 }
 
 pub fn pre_use_living_callbacks() -> impl Iterator<Item = abi::UseMobFn> {

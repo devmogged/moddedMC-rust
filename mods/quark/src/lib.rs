@@ -523,7 +523,11 @@ impl Mod for Quark {
         seed_pouch::require(content)?;
         animal_interactions::require(content)?;
         parrot_eggs::require(content)?;
-        if poison_potato::enabled() || slime_bucket::enabled() || animal_interactions::enabled() {
+        if poison_potato::enabled()
+            || slime_bucket::enabled()
+            || animal_interactions::enabled()
+            || parrot_eggs::active()
+        {
             use moddedmc_api::interaction::{self, InteractionExtension};
             interaction::require()?.require_extension(InteractionExtension::PreLivingUse)?;
         }
@@ -693,7 +697,11 @@ impl Mod for Quark {
         ancient_tomes::register(registry)?;
         slime_bucket::register(registry)?;
         seed_pouch::register(registry)?;
-        if poison_potato::enabled() || slime_bucket::enabled() || animal_interactions::enabled() {
+        if poison_potato::enabled()
+            || slime_bucket::enabled()
+            || animal_interactions::enabled()
+            || parrot_eggs::active()
+        {
             use moddedmc_api::interaction::{self, UseResult};
             interaction::require()
                 .map_err(|_| RegistrationError::InvalidDefinition)?
@@ -701,6 +709,7 @@ impl Mod for Quark {
                     for handler in [
                         slime_bucket::capture,
                         poison_potato::feed,
+                        parrot_eggs::feed,
                         animal_interactions::interact,
                     ] {
                         match handler(args) {
