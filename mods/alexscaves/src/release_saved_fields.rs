@@ -85,3 +85,28 @@ pub(crate) mod confection_oven {
         }
     }
 }
+
+pub(crate) mod gobthumper {
+    use std::collections::BTreeMap;
+
+    use fastnbt::Value;
+
+    pub(crate) struct SavedFields {
+        pub(crate) summoned: i32,
+    }
+
+    impl SavedFields {
+        pub(crate) fn read(nbt: &BTreeMap<String, Value>) -> Self {
+            Self {
+                summoned: match nbt.get("SummonedWormID") {
+                    Some(Value::Int(value)) => *value,
+                    _ => 0,
+                },
+            }
+        }
+
+        pub(crate) fn write_to(self, nbt: &mut BTreeMap<String, Value>) {
+            nbt.insert("SummonedWormID".into(), Value::Int(self.summoned));
+        }
+    }
+}
