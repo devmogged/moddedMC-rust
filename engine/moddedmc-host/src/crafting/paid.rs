@@ -14,6 +14,7 @@ use pumpkin_inventory::crafting::{
 };
 
 use super::{CraftResultSink, encode_grid_stack};
+use crate::player_transactions::paid_crafting;
 
 #[derive(Clone, Copy)]
 struct Route {
@@ -241,52 +242,58 @@ fn take_result(
             },
             |save, cursor, _selection| {
                 let mut live = grid.items.try_write().ok()?;
-                let route = route(&recipe, &live)?;
+                let selected = route(&recipe, &live)?;
                 let world = player.world();
-                let (key, before) =
-                    crate::saved_data::owned_archive_image(&world, route.owner, route.archive)?;
-                let (output, remainders, after) = plan_take(
-                    player,
-                    &recipe,
-                    grid.width,
-                    grid.height,
-                    &live,
-                    before.as_deref(),
-                    route.take,
+                let (key, expected) = crate::saved_data::owned_archive_image(
+                    &world,
+                    selected.owner,
+                    selected.archive,
                 )?;
-                if !player.can_take_recipe_result(&live, &output) {
-                    return None;
-                }
-                let deferred = crate::player_transactions::commit_paid_craft(
+                paid_crafting::commit(
                     storage,
                     &world,
                     player,
                     save,
                     cursor,
                     &mut live,
-                    crate::player_transactions::PaidCraftDecision {
+                    paid_crafting::Take {
                         key,
-                        before,
-                        after,
-                        output: output.clone(),
-                        remainders,
+                        expected,
                         shift,
+                        plan: |current: &[ItemStack], archive: Option<&[u8]>| {
+                            let next = route(&recipe, current)?;
+                            if next.owner != selected.owner || next.archive != selected.archive {
+                                return None;
+                            }
+                            let step = plan_take(
+                                player,
+                                &recipe,
+                                grid.width,
+                                grid.height,
+                                current,
+                                archive,
+                                next.take,
+                            )?;
+                            player
+                                .can_take_recipe_result(current, &step.output)
+                                .then_some(step)
+                        },
                     },
-                )?;
-                Some((output, deferred))
+                )
             },
         )
     } else {
         None
     };
-    if let Some((output, edits)) = finished {
-        crate::player_transactions::finish_paid_craft(player, edits);
-        player.increment_stat(
-            pumpkin_data::statistic::StatisticCategory::Crafted,
-            output.item.id as i32,
-            i32::from(output.item_count),
-        );
-        player.on_recipe_crafted(&output);
+    if let Some(delivery) = finished {
+        for output in delivery.publish(player) {
+            player.increment_stat(
+                pumpkin_data::statistic::StatisticCategory::Crafted,
+                output.item.id as i32,
+                i32::from(output.item_count),
+            );
+            player.on_recipe_crafted(&output);
+        }
     }
     // Always repair an unsuccessful claim's predicted inventory/cursor as well.
     if let Ok(mut live) = screen.lock() {
@@ -329,7 +336,7 @@ fn plan_take(
     grid: &[ItemStack],
     archive: Option<&[u8]>,
     planner: abi::PaidCraftingPlanFn,
-) -> Option<(ItemStack, Vec<Option<ItemStack>>, Vec<u8>)> {
+) -> Option<paid_crafting::Step> {
     let saved: Vec<_> = grid.iter().map(encode_grid_stack).collect::<Option<_>>()?;
     let views: Vec<_> = saved.iter().map(|bytes| Str::new(bytes)).collect();
     let request = abi::PaidCraftingRequest {
@@ -352,5 +359,9 @@ fn plan_take(
     if !unsafe { planner(&raw const request, sink) } || out.recipe.invalid {
         return None;
     }
-    Some((out.recipe.output?, out.recipe.remainders, out.archive?))
+    Some(paid_crafting::Step {
+        output: out.recipe.output?,
+        remainders: out.recipe.remainders,
+        archive: out.archive?,
+    })
 }
