@@ -82,5 +82,10 @@ bot expect inventory-within 8 cursor minecraft:air 0
 await 12 expect inventory ok cursor air 0
 await-cmd 10 \bPROMOTED_LOCAL_CREDIT_FIRST$ && execute if data block 1026 150 1025 Items[{Slot:0b,count:7,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 1028 150 1027 Items[{Slot:7b,count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:7,components:{"minecraft:custom_data":{PaidNether:57}}}] run say PROMOTED_LOCAL_CREDIT_FIRST
 bot inventory-close
+# The same ordered route also owns a real cable import, not just changes from the UI.
+cmd setblock 1026 150 1028 storagenetwork:import_kabel[south=inventory]
+cmd setblock 1026 150 1029 minecraft:barrel[facing=north]
+cmd item replace block 1026 150 1029 container.0 with minecraft:oak_log[minecraft:custom_data={PaidNether:57}] 1
+await-cmd 18 \bPROMOTED_LOCAL_AUTOMATION$ && execute unless data block 1026 150 1029 Items[0] if data block 1026 150 1025 Items[{Slot:0b,count:8,components:{"minecraft:custom_data":{PaidNether:57}}}] in minecraft:the_nether if data block 1028 150 1027 Items[{Slot:7b,count:7,components:{"minecraft:custom_data":{PaidNether:57}}}] run say PROMOTED_LOCAL_AUTOMATION
 bot quit
 stop
