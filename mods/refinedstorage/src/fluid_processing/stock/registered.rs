@@ -1,7 +1,7 @@
 //! A player callback cannot enter another mod's automation callbacks. Ask the
 //! normal serial tick for a read-only quote, never a reservation or mutation.
 use super::{Resource, Runtime, network, registered_slots, transfer};
-use crate::{Stack, blocks, task::List};
+use crate::{Stack, blocks, fluid_storage, mixed_fluid::Sided, task::List};
 use moddedmc_api::{
     Pos,
     containers::{self, ItemSnapshotCell},
@@ -22,8 +22,15 @@ struct Key {
     face: u8,
 }
 
+type FluidRows = Vec<(fluid_storage::Resource, Option<(Pos, u32)>)>;
+
 struct Quote {
     source: EntitySnapshot,
+    items: Option<ItemQuote>,
+    fluids: FluidRows,
+}
+
+struct ItemQuote {
     stock: Vec<Stack>,
     bucket: Option<Vec<u8>>,
     linked_bucket: Option<Option<u32>>,
@@ -46,7 +53,7 @@ pub(crate) fn linked_bucket_quote(
     endpoint: transfer::Endpoint,
 ) -> Option<LinkedBucketQuote> {
     let (key, before) = source(api, world, endpoint)?;
-    let slot = request(key, &before, |quote| quote.linked_bucket)??;
+    let slot = request(key, &before, |quote| quote.items.as_ref()?.linked_bucket)??;
     Some(match slot {
         Some(slot) => LinkedBucketQuote::Slot { before, slot },
         None => LinkedBucketQuote::Empty,
@@ -126,11 +133,18 @@ pub(crate) fn bucket_quote(
 ) -> Option<Option<BucketDebit>> {
     let (key, before) = source(api, world, endpoint)?;
     request(key, &before, |quote| {
-        quote.bucket.clone().map(|replacement| BucketDebit {
-            before: before.clone(),
-            replacement,
-        })
-    })
+        Some(
+            quote
+                .items
+                .as_ref()?
+                .bucket
+                .clone()
+                .map(|replacement| BucketDebit {
+                    before: before.clone(),
+                    replacement,
+                }),
+        )
+    })?
 }
 
 pub(crate) fn warm(api: Runtime, world: World<'_>, net: &network::Network) {
@@ -149,20 +163,38 @@ pub(super) fn quote(
     endpoint: transfer::Endpoint,
     policy: &transfer::External,
     list: &mut List<Resource>,
-) -> bool {
+    credited: &mut Vec<(Pos, fluid_storage::Resource)>,
+) -> (bool, Vec<fluid_storage::Resource>) {
     let Some((key, before)) = source(api, world, endpoint) else {
-        return false;
+        return (false, Vec::new());
     };
-    let _ = request(key, &before, |quote| {
-        for item in quote
-            .stock
-            .iter()
-            .filter(|item| policy.can_extract && policy.allows(item))
-        {
-            list.add(&Resource::Item(item.clone()), u64::from(item.count));
+    let live = request(key, &before, |quote| {
+        if let Some(items) = &quote.items {
+            for item in items
+                .stock
+                .iter()
+                .filter(|item| policy.can_extract && policy.allows(item))
+            {
+                list.add(&Resource::Item(item.clone()), u64::from(item.count));
+            }
         }
-    });
-    true
+        let mut handled = Vec::new();
+        for (fluid, stock) in &quote.fluids {
+            handled.push(fluid.clone());
+            if let Some((bank, count)) = stock
+                && policy.allows_fluid(fluid)
+                && !credited
+                    .iter()
+                    .any(|(site, key)| site == bank && key == fluid)
+            {
+                credited.push((*bank, fluid.clone()));
+                list.add(&Resource::Fluid(fluid.clone()), u64::from(*count));
+            }
+        }
+        handled
+    })
+    .unwrap_or_default();
+    (true, live)
 }
 
 fn capture(api: Runtime, world: World<'_>, key: Key) -> Option<Quote> {
@@ -182,6 +214,25 @@ fn capture(api: Runtime, world: World<'_>, key: Key) -> Option<Quote> {
         return None;
     }
     let (_, before) = source(api, world, endpoint)?;
+    let items = capture_items(api, world, endpoint, &before);
+    let fluid = Sided::open(api, world, endpoint);
+    if items.is_none() && fluid.is_none() {
+        return None;
+    }
+    let fluids = fluid.map_or_else(Vec::new, |fluid| fluid.task_live_stock());
+    Some(Quote {
+        source: before,
+        items,
+        fluids,
+    })
+}
+
+fn capture_items(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: transfer::Endpoint,
+    before: &EntitySnapshot,
+) -> Option<ItemQuote> {
     // Record only what this owner exposes and can actually extract. The live
     // bridge filter is applied at each read and again before committing.
     let open = transfer::External::default();
@@ -194,7 +245,7 @@ fn capture(api: Runtime, world: World<'_>, key: Key) -> Option<Quote> {
                     world,
                     position: endpoint.pos,
                     face: endpoint.face,
-                    before: &before,
+                    before,
                 },
                 &plain,
             )
@@ -210,7 +261,7 @@ fn capture(api: Runtime, world: World<'_>, key: Key) -> Option<Quote> {
         else {
             continue;
         };
-        if !same_source(&seen, &before) {
+        if !same_source(&seen, before) {
             return None;
         }
         if bucket.is_none() && paid.same_item(&plain) {
@@ -219,14 +270,13 @@ fn capture(api: Runtime, world: World<'_>, key: Key) -> Option<Quote> {
             } else {
                 slots
                     .task_extract(slot, &open, &plain, 1)
-                    .filter(|(item, seen, _)| item.count == 1 && same_source(seen, &before))
+                    .filter(|(item, seen, _)| item.count == 1 && same_source(seen, before))
                     .map(|(_, _, after)| after)
             };
         }
         stock.push(paid);
     }
-    Some(Quote {
-        source: before,
+    Some(ItemQuote {
         stock,
         bucket,
         linked_bucket,
