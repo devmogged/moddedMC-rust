@@ -868,6 +868,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [native two-boot run](../tests/scenarios/create-seat-lifetime.txt) measures the actual Cat and Wolf feet at the stationary Seat origin plus their released offsets. The Cat regains its fixed height on the moved Seat after a horizontal bearing settles. Tilted moving origins and the logical Package carrier are not qualified.
 - [ ] On a placed Seat, turning the passenger updates their head yaw to their actual facing.
 - [ ] Dismounting a placed Create Seat adds half a block upward to the released vanilla dismount location.
+  A real sneak dismount with this Seat's floor at y=101 teleports the rider to y=101.0625 in the current native runtime. The released stationary carrier is at the block origin and adds 0.5 to the ordinary dismount location.
 - [x] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
   A [powered Deployer](../tests/scenarios/create-seat-deployer-pass-through.txt) keeps its original dye without recoloring or reserving the seat, then spends a plank normally. A real Survival player still dyes and boards the same seat.
 - [x] Trains on the same connected railway can pass on vertically separated parallel tracks without derailing the other train.

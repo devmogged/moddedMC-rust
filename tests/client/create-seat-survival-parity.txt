@@ -62,10 +62,10 @@ expect ^Test passed\. Count: 1$
 bot Builder look -82 0
 tick 8
 client camera {"pos":[8.5,151,4.5],"yaw":180,"pitch":12}
-client entity_bounds {"entity":{"pos":[8,151,1],"type":"minecraft:player"},"ranges":{"head_yaw":[-86,-78]}}
+client entity_bounds {"entity":"a1b1b4de-45be-3659-b2e1-5c9a1693e63b","ranges":{"head_yaw":[-86,-78]}}
 bot Builder look 94 0
 tick 8
-client entity_bounds {"entity":{"pos":[8,151,1],"type":"minecraft:player"},"ranges":{"head_yaw":[90,98]}}
+client entity_bounds {"entity":"a1b1b4de-45be-3659-b2e1-5c9a1693e63b","ranges":{"head_yaw":[90,98]}}
 bot Builder input sneak
 tick 9
 bot Builder input none
