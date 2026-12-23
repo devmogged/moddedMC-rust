@@ -121,7 +121,12 @@ struct Backpack {
 }
 
 impl Backpack {
-    fn load(world: World<'_>, pos: Pos, state: Option<u32>, nested: bool) -> Option<Self> {
+    fn load(
+        world: World<'_>,
+        pos: Pos,
+        state: Option<u32>,
+        routes: impl FnOnce(&Store, u64, u8) -> Vec<u64>,
+    ) -> Option<Self> {
         let key = *KEY.get()?;
         let expected = HOST.get()?.saved.read(&world, key)?;
         let store = Store::decode(&expected)?;
@@ -137,12 +142,10 @@ impl Backpack {
         if state.is_some_and(|state| cell.state != state) || !store.idle_upgrade_root(root) {
             return None;
         }
-        let mut members = inception::members(&store, root);
-        members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
         if !no_foreign_carrier(world, None, carrier) {
             return None;
         }
-        let members = inception::ordered(&store, root, &members, nested);
+        let members = routes(&store, carrier, tier);
         Some(Self {
             expected,
             key,
@@ -157,14 +160,23 @@ impl Backpack {
         if !connects(world, pos, face) {
             return None;
         }
-        Self::load(world, pos, Some(state), inception::inventories_enabled())
+        Self::load(world, pos, Some(state), |store, carrier, tier| {
+            inception::item_routes(store, carrier, tier, |child, bank| {
+                store.idle_upgrade_root(bank) && no_foreign_carrier(world, None, child)
+            })
+        })
     }
 
     fn fluids(world: World<'_>, pos: Pos, face: u8) -> Option<Self> {
         if !connects(world, pos, face) {
             return None;
         }
-        Self::load(world, pos, None, inception::upgrades_enabled())
+        Self::load(world, pos, None, |store, carrier, _tier| {
+            let root = store.canonical(carrier);
+            let mut members = inception::members(store, root);
+            members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
+            inception::ordered(store, root, &members, inception::upgrades_enabled())
+        })
     }
 
     fn commit(
