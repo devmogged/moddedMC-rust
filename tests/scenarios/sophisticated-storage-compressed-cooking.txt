@@ -85,11 +85,15 @@ bot expect inventory-within 28 slot 4 minecraft:bucket 1
 await 30 expect inventory ok slot 4 bucket 1
 bot expect inventory-within 28 slot 5 minecraft:iron_ingot 9
 await 30 expect inventory ok slot 5 iron_ingot 9
-bot inventory-click 3 shift-left
-bot inventory-click 4 shift-left
-bot inventory-click 5 shift-left
-await-cmd 12 \bCOLD_WORKSHOP_PAID$ && execute if data entity Smith Inventory[{id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{Workshop:804}}}] if data entity Smith Inventory[{id:"minecraft:iron_ingot",count:9}] if data entity Smith Inventory[{id:"minecraft:bucket",count:1}] unless data entity Smith Inventory[{id:"minecraft:raw_iron"}] unless data entity Smith Inventory[{id:"minecraft:raw_iron_block"}] run say COLD_WORKSHOP_PAID
+# The stock test handles the actual three player payouts. Independently see
+# the saved bank's final filter reserve here while the physical cells stay empty.
+bot expect inventory-within 16 slot 3 minecraft:raw_gold 3
+await 18 expect inventory ok slot 3 raw_gold 3
+bot expect inventory-within 16 slot 0 minecraft:air 0
+await 18 expect inventory ok slot 0 air 0
+bot expect inventory-within 16 slot 1 minecraft:air 0
+await 18 expect inventory ok slot 1 air 0
+await-cmd 12 ^Test passed$ && execute unless data block 1028 100 1028 Items[0] unless data block 1033 100 1028 Items[0] unless data block 1028 101 1028 Items[0]
 bot quit
 reject-log (?i)panicked|\[bot\] error:
 stop
-
