@@ -3960,6 +3960,21 @@ pub struct InteractionV1 {
     pub entity_use_hit: unsafe extern "C" fn(EntityRef, StackRef, *mut EntityUseHit) -> bool,
     /// Read-only admission for direct player attacks and native arm swings.
     pub on_player_melee_action: unsafe extern "C" fn(Reg, PlayerMeleeActionFn) -> i32,
+    /// Pay one item from the authenticated use ray for one cell and an optional
+    /// dropped stack at the native point of contact, then emit plant growth.
+    pub settle_growth_at_use_ray:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const UseRayGrowth) -> bool,
+}
+
+/// A paid physical-hand growth attempt on the active native use ray.
+#[repr(C)]
+pub struct UseRayGrowth {
+    pub state: u32,
+    pub replacement_state: u32,
+    pub expected_hand: Str,
+    /// Empty when growth replaces the cell without dropping an item, or the
+    /// released duplication roll accepts the action without an output.
+    pub output: Str,
 }
 
 pub const HOTBAR_PLACEMENT: &str = "moddedmc:hotbar_placement";
@@ -4216,7 +4231,11 @@ fn player_melee_admission_extends_interaction_after_entity_hit() {
         std::mem::offset_of!(InteractionV1, on_player_melee_action),
         488
     );
-    assert_eq!(std::mem::size_of::<InteractionV1>(), 496);
+    assert_eq!(
+        std::mem::offset_of!(InteractionV1, settle_growth_at_use_ray),
+        496
+    );
+    assert_eq!(std::mem::size_of::<InteractionV1>(), 504);
 }
 
 /// Return false to veto the action. State is the intended placement or existing destruction
@@ -5709,6 +5728,34 @@ pub type CraftingFinishFn = unsafe extern "C" fn(
 pub const CRAFTING_V1_BASE_SIZE: usize = std::mem::offset_of!(CraftingV1, enumerate_recipes);
 pub const RECIPE_CATALOG_OUTPUT_KEY: u64 = 256;
 pub const CRAFTING_PLACEMENT_VANILLA_SOURCE_KEY: u64 = 256;
+
+/// Bounded, opt-in exclusions for a packaged mod's own recipes, re-evaluated on datapack load.
+pub const PACK_RECIPE_RELOAD: &str = "moddedmc:pack_recipe_reload";
+
+/// Maximum recipes affected by one package rule, independent of the number of available recipes.
+pub const MAX_PACK_RECIPE_RELOAD_IDS: usize = 8192;
+/// Limit one shared preparation input before any package consumes it.
+pub const MAX_PACK_RECIPE_RELOAD_BYTES: usize = 256 * 1024;
+
+/// Read one complete configuration value into sink key zero; false means unavailable.
+pub type RecipeReloadSource = unsafe extern "C" fn(Sink) -> bool;
+/// Emit only registered recipe IDs excluded by these exact input bytes.
+pub type RecipeReloadExclusions = unsafe extern "C" fn(Str, Sink) -> bool;
+
+/// Associate one prepared source and a bounded set of own packaged recipe IDs.
+#[repr(C)]
+pub struct PackRecipeReloadV1 {
+    pub size: usize,
+    /// `source_id` shares one input image between participating packages for this generation.
+    pub register: unsafe extern "C" fn(
+        Reg,
+        Str,
+        *const Str,
+        usize,
+        RecipeReloadSource,
+        RecipeReloadExclusions,
+    ) -> i32,
+}
 
 pub const RESOURCES: &str = "moddedmc:resources";
 
@@ -9041,6 +9088,21 @@ pub struct MountedDispenseSite {
 pub struct MountedNativeDispensingV1 {
     pub size: usize,
     pub dispense: unsafe extern "C" fn(
+        WorldRef,
+        *const MountedDispenseSite,
+        *const OutputArchiveEdit,
+        Str,
+    ) -> bool,
+}
+
+/// Adds exact registered spawn-egg classification and native publication to the paid outlet.
+#[repr(C)]
+pub struct MountedNativeDispensingV2 {
+    pub v1: MountedNativeDispensingV1,
+    /// True only for vanilla or mod eggs actually registered in this runtime.
+    pub is_spawn_egg: unsafe extern "C" fn(Str) -> bool,
+    /// Publish a creature from one exact paid egg at its moving dispenser outlet.
+    pub spawn_egg: unsafe extern "C" fn(
         WorldRef,
         *const MountedDispenseSite,
         *const OutputArchiveEdit,

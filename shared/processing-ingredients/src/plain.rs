@@ -1,6 +1,6 @@
 //! Whole-input decoders selected by the released machine adapter.
 //! These do not resolve host stack components: typed operands use RecipeInput instead.
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
 use serde_json::Value as Json;
 
@@ -116,6 +116,45 @@ pub fn legacy_cooking_items(
         }
     }
     Some(output)
+}
+
+/// Compare plain admitted operands when a release distinguishes ordered item lists.
+/// Flat disjoint alternatives are provable; overlapping or unsupported selectors
+/// cannot supply a multiplicity proxy. This does not change ordinary matching.
+pub fn ordered_plain_items(
+    raw: &Json,
+    tags: &mut impl FnMut(&str) -> Option<Arc<[String]>>,
+) -> Option<Vec<String>> {
+    let mut values = Vec::new();
+    let mut seen = HashSet::new();
+    for raw in raw
+        .as_array()
+        .map_or(std::slice::from_ref(raw), Vec::as_slice)
+    {
+        let leaf = if let Some(text) = raw.as_str() {
+            text_leaf(text)
+        } else if raw.as_object().is_some_and(|obj| obj.len() == 1) {
+            item(raw)
+                .map(Leaf::Item)
+                .or_else(|| tag(raw).map(Leaf::Tag))?
+        } else {
+            return None;
+        };
+        let members = match leaf {
+            Leaf::Item(id) => Arc::from([super::canonical(id)?]),
+            Leaf::Tag(id) => tags(&super::canonical(id)?)?,
+        };
+        for id in members.iter() {
+            if id == "minecraft:air"
+                || !seen.insert(id.clone())
+                || values.len() >= super::MAX_ENTRIES
+            {
+                return None;
+            }
+            values.push(id.clone());
+        }
+    }
+    (!values.is_empty()).then_some(values)
 }
 
 #[cfg(test)]

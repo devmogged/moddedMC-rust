@@ -448,6 +448,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOUNTED_NATIVE_DISPENSING, 1) => {
             ptr::from_ref(&crate::mounted_native_dispensing::TABLE).cast()
         }
+        (abi::MOUNTED_NATIVE_DISPENSING, 2) => {
+            ptr::from_ref(&crate::mounted_native_dispensing::WITH_EGGS).cast()
+        }
         (abi::MACHINE_FIREWORKS, 1) => ptr::from_ref(&crate::machine_fireworks::TABLE).cast(),
         (abi::JOURNALED_PROJECTILE_LAUNCH, 1) => {
             ptr::from_ref(&crate::journaled_projectiles::JOURNALED_LAUNCH).cast()
@@ -690,6 +693,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOB_STEERING, 2) => ptr::from_ref(&crate::mob_ai::AQUATIC_STEERING).cast(),
         (abi::MOB_STEERING, 3) => ptr::from_ref(&crate::mob_ai::GROUND_STEERING).cast(),
         (abi::MOB_TARGET_VETO, 1) => ptr::from_ref(&crate::mob_ai::TARGET_VETO).cast(),
+        (abi::PACK_RECIPE_RELOAD, 1) => ptr::from_ref(&crate::resources::RECIPE_RELOAD).cast(),
         (abi::RESOURCES, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::resources::RESOURCES).cast()

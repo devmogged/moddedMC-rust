@@ -61,7 +61,10 @@ logs as `server/bot-<name>-<restart-index>.log`. See `tests/client/harness-peer.
 
 Use `config-file <source> <dest>` before `start` to give the isolated server a
 configuration fixture. The source resolves under `tests/`, and the destination
-is relative to the run's `server/config/`. Restarts reuse that copy. See
+is relative to the run's `server/config/`. Use `config-update <source> <dest>`
+while the server is running and the harness is frozen to replace that same
+staged server file before exercising a real reload. Restarts reuse the
+current copy. See
 [the scenario syntax](HARNESS.md#running-a-subject-client-scenario) for the
 shared `world-file` and `config-file` bounds.
 

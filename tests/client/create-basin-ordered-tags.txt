@@ -1,0 +1,137 @@
+# The Stock Survival player pays both equal-order Press routes and the reversed-order Mixer, not the other Press.
+seed 12345
+area -3 144 -6 20 155 8
+gamerules deterministic
+world-file ../fixtures/create-basin-ordered-tags/data/moddedmc/recipe/ordered_dye_square.json datapacks/ordered-crafts/data/moddedmc/recipe/ordered_dye_square.json
+world-file ../fixtures/create-basin-ordered-tags/data/moddedmc/recipe/ordered_metal_square.json datapacks/ordered-crafts/data/moddedmc/recipe/ordered_metal_square.json
+world-file ../fixtures/create-basin-ordered-tags/data/moddedmc/recipe/reversed_dye_mixture.json datapacks/ordered-crafts/data/moddedmc/recipe/reversed_dye_mixture.json
+world-file ../fixtures/create-basin-ordered-tags/data/moddedmc/tags/item/golden_dyes.json datapacks/ordered-crafts/data/moddedmc/tags/item/golden_dyes.json
+world-file ../fixtures/create-basin-ordered-tags/data/moddedmc/tags/item/golden_dyes_reversed.json datapacks/ordered-crafts/data/moddedmc/tags/item/golden_dyes_reversed.json
+world-file ../fixtures/create-basin-ordered-tags/data/moddedmc/tags/item/ordered_dyes.json datapacks/ordered-crafts/data/moddedmc/tags/item/ordered_dyes.json
+world-file ../fixtures/create-basin-ordered-tags/data/moddedmc/tags/item/ordered_dyes_copy.json datapacks/ordered-crafts/data/moddedmc/tags/item/ordered_dyes_copy.json
+world-file ../fixtures/create-basin-ordered-tags/data/moddedmc/tags/item/ordered_metals.json datapacks/ordered-crafts/data/moddedmc/tags/item/ordered_metals.json
+world-file ../fixtures/create-basin-ordered-tags/data/moddedmc/tags/item/ordered_metals_copy.json datapacks/ordered-crafts/data/moddedmc/tags/item/ordered_metals_copy.json
+world-file ../fixtures/create-basin-ordered-tags/pack.mcmeta datapacks/ordered-crafts/pack.mcmeta
+start
+cmd difficulty peaceful
+cmd weather clear
+cmd time set noon
+cmd fill -3 149 -6 20 154 8 minecraft:air
+cmd fill -3 148 -6 20 148 8 minecraft:smooth_stone
+cmd setblock 1 149 2 create:basin
+cmd setblock 1 151 2 create:mechanical_press[facing=east]
+cmd setblock 0 151 2 create:creative_motor[facing=east]
+cmd setblock 6 149 2 create:basin
+cmd setblock 6 151 2 create:mechanical_press[facing=east]
+cmd setblock 5 151 2 create:creative_motor[facing=east]
+cmd setblock 11 149 2 create:basin
+cmd setblock 11 151 2 create:mechanical_press[facing=east]
+cmd setblock 10 151 2 create:creative_motor[facing=east]
+cmd setblock 16 149 2 create:basin
+cmd setblock 16 151 2 create:mechanical_mixer
+cmd setblock 15 150 2 create:creative_motor[facing=up]
+cmd setblock 15 151 2 create:cogwheel[axis=y,waterlogged=false]
+tick 20
+cmd kinetics 0 151 2 0
+cmd kinetics 5 151 2 0
+cmd kinetics 10 151 2 0
+cmd kinetics 15 150 2 0
+client join
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd recipe give TestClient moddedmc:ordered_dye_square
+expect Unlocked 1 recipe|already knows
+cmd recipe give TestClient moddedmc:ordered_metal_square
+expect Unlocked 1 recipe|already knows
+cmd recipe give TestClient moddedmc:reversed_dye_mixture
+expect Unlocked 1 recipe|already knows
+cmd tp TestClient 1.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:white_dye 2
+cmd item replace entity TestClient hotbar.1 with minecraft:light_gray_dye 2
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 1.5 149 -0.5
+tick 30
+cmd execute if data block 1 149 2 InputItems.Items[{id:"minecraft:white_dye",count:2}] if data block 1 149 2 InputItems.Items[{id:"minecraft:light_gray_dye",count:2}]
+expect ^Test passed$
+cmd tp TestClient 6.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with createaddition:electrum_ingot 5
+cmd item replace entity TestClient hotbar.1 with create_new_age:overcharged_iron 4
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 6.5 149 -0.5
+tick 30
+cmd execute if data block 6 149 2 InputItems.Items[{id:"createaddition:electrum_ingot",count:5}] if data block 6 149 2 InputItems.Items[{id:"create_new_age:overcharged_iron",count:4}]
+expect ^Test passed$
+cmd tp TestClient 11.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:orange_dye 2
+cmd item replace entity TestClient hotbar.1 with minecraft:yellow_dye 2
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 11.5 149 -0.5
+tick 30
+cmd execute if data block 11 149 2 InputItems.Items[{id:"minecraft:orange_dye",count:2}] if data block 11 149 2 InputItems.Items[{id:"minecraft:yellow_dye",count:2}]
+expect ^Test passed$
+cmd tp TestClient 16.5 151 2.5 0 90
+cmd item replace entity TestClient hotbar.0 with minecraft:orange_dye 2
+cmd item replace entity TestClient hotbar.1 with minecraft:yellow_dye 2
+client open_screen {"screen":"inventory"}
+client-step 3 slot_click {"slot":36,"button":1,"mode":"throw"}
+client-step 3 slot_click {"slot":37,"button":1,"mode":"throw"}
+client close_screen
+cmd tp TestClient 16.5 149 -0.5
+tick 30
+cmd execute if data block 16 149 2 InputItems.Items[{id:"minecraft:orange_dye",count:2}] if data block 16 149 2 InputItems.Items[{id:"minecraft:yellow_dye",count:2}]
+expect ^Test passed$
+cmd kinetics 0 151 2 128
+cmd kinetics 5 151 2 128
+cmd kinetics 10 151 2 128
+cmd kinetics 15 150 2 128
+tick 180
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+cmd execute if data block 1 149 2 OutputItems.Items[{id:"minecraft:calcite",count:1}] unless data block 1 149 2 OutputItems.Items[1] unless data block 1 149 2 InputItems.Items[0]
+expect ^Test passed$
+cmd tp TestClient 1.82 149 -0.5
+client look_at {"pos":[1.82,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,149,2]}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:calcite 0
+expect Found 1 matching item
+cmd execute if data block 6 149 2 OutputItems.Items[{id:"createaddition:electrum_block",count:1}] unless data block 6 149 2 OutputItems.Items[1] unless data block 6 149 2 InputItems.Items[0]
+expect ^Test passed$
+cmd tp TestClient 6.82 149 -0.5
+client look_at {"pos":[6.82,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[6,149,2]}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient createaddition:electrum_block 0
+expect Found 1 matching item
+cmd execute if data block 11 149 2 InputItems.Items[{id:"minecraft:orange_dye",count:2}] if data block 11 149 2 InputItems.Items[{id:"minecraft:yellow_dye",count:2}] unless data block 11 149 2 OutputItems.Items[0]
+expect ^Test passed$
+cmd execute if data block 16 149 2 OutputItems.Items[{id:"minecraft:ochre_froglight",count:1}] unless data block 16 149 2 OutputItems.Items[1] unless data block 16 149 2 InputItems.Items[0]
+expect ^Test passed$
+cmd tp TestClient 16.82 149 -0.5
+client look_at {"pos":[16.82,149.5,2.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[16,149,2]}
+client hotbar_select {"slot":8}
+client-step 5 use
+client-step 10 wait_ticks {"ticks":10}
+cmd clear TestClient minecraft:ochre_froglight 0
+expect Found 1 matching item
+client assert_no_render_errors
+client disconnect
+stop

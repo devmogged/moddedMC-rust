@@ -1002,6 +1002,16 @@ pub struct MountedDispenseSite {
     pub carrier_motion: [f64; 3],
 }
 
+impl MountedDispenseSite {
+    fn raw(self) -> abi::MountedDispenseSite {
+        abi::MountedDispenseSite {
+            activation: self.activation,
+            normal: abi::Vec3(self.normal),
+            carrier_motion: abi::Vec3(self.carrier_motion),
+        }
+    }
+}
+
 impl MountedNativeDispensing {
     /// Stage exactly one Splash Potion, Lingering Potion, fire charge, or primed
     /// TNT after the real mounted owner inventory can pay. The caller owns
@@ -1016,15 +1026,54 @@ impl MountedNativeDispensing {
         if unit.is_empty() || archive.expected.is_none() {
             return false;
         }
-        let site = abi::MountedDispenseSite {
-            activation: site.activation,
-            normal: abi::Vec3(site.normal),
-            carrier_motion: abi::Vec3(site.carrier_motion),
-        };
+        let site = site.raw();
         let archive = crate::block_output::raw_archive(archive);
         // SAFETY: the actual outlet, stack and exact archive bytes are borrowed synchronously.
         unsafe {
             (self.0.dispense)(
+                world.raw(),
+                &raw const site,
+                &raw const archive,
+                abi::Str::new(unit),
+            )
+        }
+    }
+}
+
+/// Exact registered egg dispatch on the same paid, owner-bound mounted outlet.
+#[derive(Clone, Copy)]
+pub struct MountedSpawnEggs(&'static abi::MountedNativeDispensingV2);
+
+pub fn require_mounted_spawn_eggs() -> Result<MountedSpawnEggs, InterfaceUnavailable> {
+    // SAFETY: the named version identifies the complete v2 mounted output table.
+    unsafe { require_interface(abi::MOUNTED_NATIVE_DISPENSING, 2) }.map(MountedSpawnEggs)
+}
+
+impl MountedSpawnEggs {
+    /// A mere `_spawn_egg` suffix or data component cannot register a creature.
+    pub fn recognizes(self, item: &str) -> bool {
+        // SAFETY: the identifier is borrowed for the call.
+        unsafe { (self.0.is_spawn_egg)(s(item)) }
+    }
+
+    /// Spawn one real creature from a fully described, funded archive change.
+    /// An accepting receiver transfers the egg itself, so callers must check
+    /// its actual outlet container before requesting an open-outlet spawn.
+    pub fn spawn(
+        self,
+        world: World<'_>,
+        site: MountedDispenseSite,
+        unit: &[u8],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        if unit.is_empty() || archive.expected.is_none() {
+            return false;
+        }
+        let site = site.raw();
+        let archive = crate::block_output::raw_archive(archive);
+        // SAFETY: the actual outlet, stack and exact archive bytes are borrowed synchronously.
+        unsafe {
+            (self.0.spawn_egg)(
                 world.raw(),
                 &raw const site,
                 &raw const archive,

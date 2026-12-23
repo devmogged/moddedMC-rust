@@ -1,6 +1,9 @@
 //! `moddedmc:resources` v1: the merged datapack files.
 
+mod recipe_reload;
 mod settings_templates;
+
+pub use recipe_reload::{Rule as RecipeReloadRule, TABLE as RECIPE_RELOAD};
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -553,13 +556,19 @@ unsafe extern "C" fn disable_pack_resource(reg: abi::Reg, id: Str) -> i32 {
 struct PackFilters {
     items: BTreeSet<String>,
     resources: BTreeSet<String>,
+    reload: Option<RecipeReloadRule>,
 }
 
 static PACK_FILTERS: std::sync::Mutex<BTreeMap<&'static str, PackFilters>> =
     std::sync::Mutex::new(BTreeMap::new());
 
-pub fn commit_pack_filters(mod_id: &'static str, items: Vec<String>, resources: Vec<String>) {
-    if !items.is_empty() || !resources.is_empty() {
+pub fn commit_pack_filters(
+    mod_id: &'static str,
+    items: Vec<String>,
+    resources: Vec<String>,
+    reload: Option<RecipeReloadRule>,
+) {
+    if !items.is_empty() || !resources.is_empty() || reload.is_some() {
         PACK_FILTERS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -568,6 +577,7 @@ pub fn commit_pack_filters(mod_id: &'static str, items: Vec<String>, resources: 
                 PackFilters {
                     items: items.into_iter().collect(),
                     resources: resources.into_iter().collect(),
+                    reload,
                 },
             );
     }
@@ -579,9 +589,12 @@ pub fn filtered_pack(mod_id: &str, source: &Path) -> Result<PathBuf, String> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(mod_id)
         .cloned();
-    let Some(filters) = ids else {
+    let Some(mut filters) = ids else {
         return Ok(source.to_owned());
     };
+    if let Some(rule) = filters.reload.as_ref() {
+        filters.resources.extend(rule.startup_files());
+    }
     crate::pack_item_filter::materialize(source, &filters.items, &filters.resources)
         .map_err(|error| error.to_string())
 }
@@ -595,9 +608,12 @@ pub fn filtered_archive(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(mod_id)
         .cloned();
-    let Some(filters) = ids else {
+    let Some(mut filters) = ids else {
         return Ok(archive);
     };
+    if let Some(rule) = filters.reload.take() {
+        return recipe_reload::ReloadingRecipeArchive::wrap(archive, filters, rule);
+    }
     crate::pack_item_filter::filter_archive(archive, &filters.items, &filters.resources)
         .map_err(|error| error.to_string())
 }

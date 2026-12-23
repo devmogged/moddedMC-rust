@@ -36,6 +36,7 @@ pub(crate) enum Effect {
         offered: Vec<u8>,
     },
     MountedNative {
+        native: NativeOutput,
         site: MountedDispenseSite,
         offered: Vec<u8>,
     },
@@ -72,7 +73,13 @@ impl PaidBucketAction {
 enum OpenOutlet {
     Loose,
     Rocket,
-    Native,
+    Native(NativeOutput),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum NativeOutput {
+    Payload,
+    SpawnEgg,
 }
 
 enum BucketPlacement {
@@ -114,11 +121,12 @@ impl Visit {
         let paid = stack_without_slot(&raw, 1);
         let outlet = match action {
             Action::Firework => OpenOutlet::Rocket,
-            Action::NativeDispense => OpenOutlet::Native,
+            Action::NativeDispense => OpenOutlet::Native(NativeOutput::Payload),
+            Action::SpawnEgg => OpenOutlet::Native(NativeOutput::SpawnEgg),
             _ => OpenOutlet::Loose,
         };
         let effect = match action {
-            Action::Ordinary | Action::Firework | Action::NativeDispense => {
+            Action::Ordinary | Action::Firework | Action::NativeDispense | Action::SpawnEgg => {
                 let Some(effect) = self.delivery(world, &paid, outlet) else {
                     return fallback(changed);
                 };
@@ -179,9 +187,10 @@ impl Visit {
             }
         };
         debit(body, self.block, slot, &raw)?;
-        // DefaultMountedDispenseBehavior has no animation or sound on a direct
-        // transfer of these native payloads to a receiver; their cues belong to firing.
-        Some((effect, matches!(outlet, OpenOutlet::Loose)))
+        // The released default returns immediately when a native Container
+        // handles the item, regardless of which open-outlet action it preempts.
+        let cue = matches!(outlet, OpenOutlet::Loose) && !matches!(effect, Effect::Insert { .. });
+        Some((effect, cue))
     }
 
     fn place(self, world: World<'_>, fluid: &str) -> Option<BucketPlacement> {
@@ -300,7 +309,8 @@ impl Visit {
                     normal: self.outlet.normal,
                     offered: fastnbt::to_bytes(item).ok()?,
                 }),
-                OpenOutlet::Native => Some(Effect::MountedNative {
+                OpenOutlet::Native(native) => Some(Effect::MountedNative {
+                    native,
                     site: MountedDispenseSite {
                         activation: self.outlet.origin,
                         normal: self.outlet.normal,
@@ -417,13 +427,24 @@ impl Effect {
                 }
                 committed
             }
-            Self::MountedNative { site, offered } => edit.expected.is_some_and(|before| {
-                moddedmc_api::projectile_world::require_mounted_native_dispensing().is_ok_and(
-                    |api| {
-                        saved_data::flush_funded(world, edit.key, before)
-                            && api.dispense(world, site, &offered, edit)
-                    },
-                )
+            Self::MountedNative {
+                native,
+                site,
+                offered,
+            } => edit.expected.is_some_and(|before| {
+                if !saved_data::flush_funded(world, edit.key, before) {
+                    return false;
+                }
+                match native {
+                    NativeOutput::Payload => {
+                        moddedmc_api::projectile_world::require_mounted_native_dispensing()
+                            .is_ok_and(|api| api.dispense(world, site, &offered, edit))
+                    }
+                    NativeOutput::SpawnEgg => {
+                        moddedmc_api::projectile_world::require_mounted_spawn_eggs()
+                            .is_ok_and(|api| api.spawn(world, site, &offered, edit))
+                    }
+                }
             }),
             Self::Hive {
                 target: (position, expected),

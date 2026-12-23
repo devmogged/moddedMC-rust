@@ -125,6 +125,7 @@ pub static INTERACTION: abi::InteractionV1 = abi::InteractionV1 {
     block_use_allowed,
     entity_use_hit,
     on_player_melee_action: melee_admission::register,
+    settle_growth_at_use_ray,
 };
 
 pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
@@ -623,8 +624,18 @@ static BLOCK_ATTACK_START_CALLBACKS: crate::native::HookList<abi::BlockAttackSta
 static PRE_USE_RAY_CALLBACKS: crate::native::HookList<abi::PreUseRayFn> =
     crate::native::HookList::new();
 
+#[derive(Clone, Copy)]
+struct UseRayHit {
+    actor: i32,
+    hand: Hand,
+    slot: usize,
+    block: BlockPos,
+    face: BlockDirection,
+    position: Vector3<f64>,
+}
+
 thread_local! {
-    static ACTIVE_USE_RAY: Cell<Option<(i32, Hand, BlockPos, BlockDirection)>> = const { Cell::new(None) };
+    static ACTIVE_USE_RAY: Cell<Option<UseRayHit>> = const { Cell::new(None) };
     // The current synchronous ray target until its narrow fence binder takes over.
     static NATIVE_FENCE_FALLBACK: Cell<Option<(i32, BlockPos)>> = const { Cell::new(None) };
 }
@@ -691,8 +702,18 @@ fn dispatch_pre_use_ray(
         may_build: player.may_build(),
     };
     let target = (!hit.is_miss).then_some((player.entity_id(), hit.block_pos));
-    let previous_ray =
-        ACTIVE_USE_RAY.replace(target.map(|(id, pos)| (id, hand, pos, hit.direction)));
+    let previous_ray = ACTIVE_USE_RAY.replace(target.map(|(actor, block)| UseRayHit {
+        actor,
+        hand,
+        slot: if hand == Hand::Right {
+            usize::from(player.inventory().get_selected_slot())
+        } else {
+            pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+        },
+        block,
+        face: hit.direction,
+        position: hit.location,
+    }));
     let previous = NATIVE_FENCE_FALLBACK.replace(target);
     let handled = callbacks.iter().any(|callback| {
         // SAFETY: all context handles and snapshot bytes are borrowed for this call.
@@ -721,7 +742,13 @@ unsafe extern "C" fn secondary_use_at(
     expected: u32,
     main_hand: bool,
 ) -> bool {
-    let Some((id, hand, origin, _)) = ACTIVE_USE_RAY.get() else {
+    let Some(UseRayHit {
+        actor: id,
+        hand,
+        block: origin,
+        ..
+    }) = ACTIVE_USE_RAY.get()
+    else {
         return false;
     };
     // SAFETY: the active use callback lends the world and player.
@@ -770,6 +797,50 @@ unsafe extern "C" fn secondary_use_at(
         pumpkin_core::net::java::JavaClient::use_secondary_block(&live, hand, pos, state);
     ACTIVE_USE_RAY.set(active);
     consumed
+}
+
+unsafe extern "C" fn settle_growth_at_use_ray(
+    raw: abi::WorldRef,
+    actor: abi::EntityRef,
+    edit: *const abi::UseRayGrowth,
+) -> bool {
+    let Some(hit) = ACTIVE_USE_RAY.get() else {
+        return false;
+    };
+    // SAFETY: the active use ray lends the handles and this descriptor.
+    let (Some(world), Some(player), Some(edit)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            edit.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if player.entity_id() != hit.actor
+        || !ptr::eq(world, player.world().as_ref())
+        || !player.may_build()
+        || !player.living_entity.is_alive()
+    {
+        return false;
+    }
+    if !crate::player_transactions::settle_growth(
+        world,
+        player,
+        hit.slot,
+        hit.block,
+        hit.position,
+        edit,
+    ) {
+        return false;
+    }
+    // Vanilla 1505 data 0 uses the standard count and samples the grown cell.
+    world.sync_world_event(
+        pumpkin_data::world::WorldEvent::ParticlesAndSoundPlantGrowth,
+        hit.block,
+        0,
+    );
+    true
 }
 
 unsafe extern "C" fn exchange_at_use_ray(
@@ -2828,6 +2899,7 @@ pub fn has_staged_hand_use(player: &Player) -> bool {
 
 pub enum TransactionAccess {
     Live,
+    PinnedRay(usize),
     Block(TransactionHand),
     Item(ItemHands),
     Disjoint(usize),
@@ -2837,6 +2909,12 @@ impl TransactionAccess {
     pub fn matches(&self, player: &Player, slot: usize, expected: &ItemStack) -> bool {
         match self {
             Self::Live => true,
+            // with_transfer_save already holds the selection gate while
+            // this check executes; never try to lock it twice.
+            Self::PinnedRay(active) => slot == *active
+                && (slot
+                    == pumpkin_inventory::player::player_inventory::PlayerInventory::OFF_HAND_SLOT
+                    || slot == usize::from(player.inventory().get_selected_slot())),
             Self::Block(hand) => hand.matches(player, slot, expected),
             Self::Item(hands) => hands.matches(player, slot, expected),
             Self::Disjoint(selected) => usize::from(player.inventory().get_selected_slot())
@@ -3441,7 +3519,14 @@ unsafe extern "C" fn select_plain_replacement_at(
     out_state: *mut u32,
     sound_sink: abi::Sink,
 ) -> bool {
-    let Some((id, hand, clicked, face)) = ACTIVE_USE_RAY.get() else {
+    let Some(UseRayHit {
+        actor: id,
+        hand,
+        block: clicked,
+        face,
+        ..
+    }) = ACTIVE_USE_RAY.get()
+    else {
         return false;
     };
     // SAFETY: the current admitted ray lends these handles, plan and writable output.

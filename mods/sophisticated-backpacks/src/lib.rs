@@ -8327,10 +8327,12 @@ impl Mod for Backpacks {
     }
     fn register(&self, reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
         use moddedmc_api::commands::{self, Argument, Node};
-        moddedmc_recipe_conditions::sophisticated::register_sets(
-            reg,
-            release_item_conditions::ITEM_ENABLED,
-        )?;
+        struct ItemEnabledRecipes;
+        impl moddedmc_recipe_conditions::sophisticated::ReleasedRecipeGates for ItemEnabledRecipes {
+            const SETS: &'static [moddedmc_recipe_conditions::sophisticated::GateSet<'static>] =
+                release_item_conditions::ITEM_ENABLED;
+        }
+        moddedmc_recipe_conditions::sophisticated::register_reloadable::<ItemEnabledRecipes>(reg)?;
         recovery::register(reg)?;
         storage_config::register(reg)?;
         templates::register(reg)?;

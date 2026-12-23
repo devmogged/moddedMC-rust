@@ -892,6 +892,23 @@ pub fn decode_output_cell(
     player: &Player,
     edit: &abi::OutputCellEdit,
 ) -> Option<CellSettlement> {
+    decode_output_cell_inner(world, player, edit, false)
+}
+
+pub fn decode_growth_cell(
+    world: &World,
+    player: &Player,
+    edit: &abi::OutputCellEdit,
+) -> Option<CellSettlement> {
+    decode_output_cell_inner(world, player, edit, true)
+}
+
+fn decode_output_cell_inner(
+    world: &World,
+    player: &Player,
+    edit: &abi::OutputCellEdit,
+    allow_unchanged: bool,
+) -> Option<CellSettlement> {
     use pumpkin_core::block::registry::player_block_allowed;
     let before = BlockStateId::from_runtime_id(edit.state)?;
     let after = BlockStateId::from_runtime_id(edit.replacement_state)?;
@@ -900,7 +917,7 @@ pub fn decode_output_cell(
         || pumpkin_core::world::is_protected_cell(after)
         || world.is_in_spawn_protection(player, &cell.position)
         || !crate::lock(&world.worldborder).contains_block(edit.position.x, edit.position.z)
-        || (before == after && cell.expected.entity == cell.replacement.entity)
+        || (!allow_unchanged && before == after && cell.expected.entity == cell.replacement.entity)
         || (!before.to_state().is_air()
             && !player_block_allowed(world, player, cell.position, before, false))
         || (!after.to_state().is_air()
@@ -1119,6 +1136,40 @@ pub fn settle_replacements_with_player(
         &dimension,
         cells,
         edits,
+        false,
+        Some((player, checkpoint)),
+        Settlement::Normal,
+        publish,
+    )
+}
+
+/// A growth roll can pay and drop an item without changing its source cell.
+/// Keep that cell's live checkpoint pinned and compared, but never put an
+/// identity transition in the published journal or write it on replay.
+pub fn settle_growth_with_player(
+    world: &World,
+    cell: &CellSettlement,
+    drops: Vec<Edit>,
+    player: &Player,
+    checkpoint: crate::saved_data::ExternalCheckpoint,
+    publish: impl FnOnce(),
+) -> Result<Vec<pumpkin_core::world::BlockCellChange>, ReplayError> {
+    if cell.expected.state != cell.replacement.state {
+        return settle_replacements_with_player(
+            world,
+            std::slice::from_ref(cell),
+            drops,
+            player,
+            checkpoint,
+            publish,
+        );
+    }
+    let dimension = crate::menu_checkpoint::dimension_key(world).ok_or(ReplayError::Unavailable)?;
+    settle_cells(
+        world,
+        &dimension,
+        std::slice::from_ref(cell),
+        drops,
         false,
         Some((player, checkpoint)),
         Settlement::Normal,
