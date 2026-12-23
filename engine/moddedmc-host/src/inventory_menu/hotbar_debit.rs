@@ -63,10 +63,10 @@ pub(super) fn capture(
 }
 
 fn allows(screen: &ManagedScreen, control: usize, payer: Option<u8>) -> bool {
-    match payer {
-        Some(slot) => screen.allows_swap_control(control, slot),
-        None => screen.allows_cursor_debit(control),
-    }
+    payer.map_or_else(
+        || screen.allows_cursor_debit(control),
+        |slot| screen.allows_swap_control(control, slot),
+    )
 }
 
 #[derive(Clone, Copy)]
