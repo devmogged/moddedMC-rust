@@ -214,6 +214,7 @@ impl<'w> Sided<'w> {
             digital,
             notify,
             reserved: usize::from(self.provider.is_some()),
+            require_kept: false,
         };
         let Some((moved, edits)) = with_sided_amount(
             limit,
@@ -270,6 +271,7 @@ impl<'w> Sided<'w> {
                 digital,
                 notify,
                 reserved,
+                require_kept: false,
             };
             self.distribute(&banks, resource, amount, into_digital)
         }) {
@@ -453,6 +455,7 @@ impl<'w> Sided<'w> {
             digital: banks.digital,
             notify: into_digital.then_some(banks.network),
             reserved: 1 + banks.local.len() + banks.remote.len(),
+            require_kept: false,
         };
         let Some((moved, mut edits)) = with_sided_amount(
             limit,
@@ -520,31 +523,14 @@ impl<'w> Sided<'w> {
             local.len() + remote.len(),
             |amount| quote.quote(self.world, provider(amount)),
             |amount, reserved| {
-                if into_digital
-                    && crate::fluid_processing::ResourceReceipts::plan(
-                        banks.world,
-                        banks.network,
-                        autocrafting::Resource::Fluid(resource.clone()),
-                        amount,
-                    )
-                    .unclaimed()
-                        != amount
-                {
-                    // This payment is reserved for owned stock, not a live job receipt.
-                    return (Vec::new(), 0);
-                }
-                let (cells, accepted, kept) = self.prepare(
-                    banks.world,
-                    banks.digital,
-                    resource,
-                    amount,
-                    into_digital,
+                let plan = BankPlan {
+                    world: banks.world,
+                    digital: banks.digital,
+                    notify: into_digital.then_some(banks.network),
                     reserved,
-                );
-                if accepted != kept {
-                    return (Vec::new(), 0);
-                }
-                (cells, kept)
+                    require_kept: true,
+                };
+                self.distribute(&plan, resource, amount, into_digital)
             },
         ) else {
             return Some(false);
@@ -701,6 +687,11 @@ impl<'w> Sided<'w> {
             into_digital,
             banks.reserved,
         );
+        if banks.require_kept && moved != stored {
+            // The linked provider still requires a real kept or reserved
+            // amount. A voiding destination is not a paid receipt.
+            return (Vec::new(), 0);
+        }
         if let Some(receipts) = receipts {
             let room = MAX_MULTI_ENTITY_CAS_PARTICIPANTS
                 .saturating_sub(banks.reserved)
@@ -762,6 +753,7 @@ struct BankPlan<'a, 'w> {
     digital: &'a [Target],
     notify: Option<&'a Network>,
     reserved: usize,
+    require_kept: bool,
 }
 
 pub(crate) struct LinkedBanks<'a, 'w> {
