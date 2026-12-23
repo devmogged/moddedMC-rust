@@ -46,6 +46,19 @@ impl<T> RecipeCache<T> {
         self.resolve(|| resources.generation(), || load(resources))
     }
 
+    /// Like current(), plus live publications to the settings-template directory.
+    /// Old hosts continue to offer their ordinary merged datapack catalogue.
+    pub fn current_settings_templates(
+        &self,
+        resources: Resources,
+        load: impl FnOnce(Resources) -> Option<T>,
+    ) -> Option<(u64, Arc<T>)> {
+        self.resolve(
+            || resources.settings_template_generation(),
+            || load(resources),
+        )
+    }
+
     fn resolve(
         &self,
         generation: impl Fn() -> u64,
@@ -323,6 +336,52 @@ impl Resources {
         let ok = unsafe { ((*table).read_stack)(abi::Str::new(id.as_bytes()), generation, sink) };
         (ok && data.valid && data.next.is_multiple_of(2) && !data.entries.is_empty())
             .then_some(data.entries)
+    }
+
+    pub fn supports_settings_template_export(self) -> bool {
+        self.0
+            .upto(std::mem::offset_of!(
+                abi::ResourcesV1,
+                publish_settings_template
+            ))
+            .is_some()
+    }
+
+    /// Publish current inventory settings (not inventory contents) in the
+    /// online player's save datapack. No filesystem location is accepted.
+    pub fn publish_settings_template(
+        self,
+        world: crate::World<'_>,
+        player: &crate::Player<'_>,
+        name: &str,
+        source: &[u8],
+    ) -> bool {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::ResourcesV1,
+            publish_settings_template
+        )) else {
+            return false;
+        };
+        // SAFETY: handles and both byte buffers are borrowed synchronously.
+        unsafe {
+            ((*table).publish_settings_template)(
+                world.raw,
+                player.raw,
+                abi::Str::new(name.as_bytes()),
+                abi::Str::new(source),
+            )
+        }
+    }
+
+    fn settings_template_generation(self) -> u64 {
+        let Some(table) = self.0.upto(std::mem::offset_of!(
+            abi::ResourcesV1,
+            settings_template_generation
+        )) else {
+            return self.generation();
+        };
+        // SAFETY: the field is present in the advertised optional suffix.
+        unsafe { ((*table).settings_template_generation)() }
     }
 
     pub fn require_structure_switch(self) -> Result<(), InterfaceUnavailable> {
