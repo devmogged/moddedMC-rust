@@ -34,6 +34,16 @@ tick 300
 tick 300
 tick 300
 cmd execute as @e[type=alexscaves:magnetron,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add stock_natural_candidate
+# Leave actual Magnetrons alone; remove only other test-world population to
+# keep competing ambient/hostile caps from exhausting the natural observation.
+cmd execute unless entity @e[tag=stock_natural_candidate] run kill @e[type=!minecraft:player,type=!alexscaves:magnetron,x=7036.5,y=-32,z=-2287.5,distance=..128]
+tick 400
+tick 400
+cmd execute as @e[type=alexscaves:magnetron,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add stock_natural_candidate
+cmd execute unless entity @e[tag=stock_natural_candidate] run kill @e[type=!minecraft:player,type=!alexscaves:magnetron,x=7036.5,y=-32,z=-2287.5,distance=..128]
+tick 400
+tick 400
+cmd execute as @e[type=alexscaves:magnetron,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add stock_natural_candidate
 cmd execute if entity @e[tag=stock_natural_candidate]
 expect ^Test passed\. Count: [1-9][0-9]*$
 cmd gamerule minecraft:spawn_mobs false
@@ -67,6 +77,8 @@ expect ^Test passed$
 cmd attribute @e[tag=stock_natural_magnetron,limit=1] minecraft:max_health base get
 expect 80(?:\.0)?$
 client assert_sound {"id":"alexscaves:magnetron_assemble","since_tick":0}
+cmd effect give TestClient minecraft:night_vision 40 0 true
+tick 8
 client screenshot {"name":"naturally-encountered-magnetron"}
 client disconnect
 restart
