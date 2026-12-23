@@ -1,0 +1,59 @@
+# 2.0.2 Notor: a real remembered Survival player draws a real hostile.
+seed 12345
+area 1025 150 1025 1065 158 1046
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:natural_health_regeneration false
+cmd forceload add 1024 1024 1071 1055
+tick 45
+cmd execute if loaded 1036 151 1033 if loaded 1060 151 1033
+expect ^Test passed$
+cmd fill 1025 150 1025 1065 150 1046 minecraft:stone
+cmd fill 1025 151 1025 1065 158 1046 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1037.5 151 1032.5 180 0
+client wait_position {"pos":[1037.5,151,1032.5],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd summon alexscaves:notor 1033.5 152 1032.5 {PersistenceRequired:1b,Tags:["stock_notor_scan"]}
+tick 350
+tick 300
+client assert_sound {"id":"alexscaves:hologram_stop","since_tick":0}
+cmd execute if data entity @e[tag=stock_notor_scan,limit=1] data."alexscaves:notor_mind"[21]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if data entity @e[tag=stock_notor_scan,limit=1] data."alexscaves:notor_mind"[21]
+expect ^Test passed$
+cmd gamemode survival TestClient
+cmd attribute TestClient minecraft:max_health base set 100
+cmd effect give TestClient minecraft:instant_health 1 5 true
+cmd effect give TestClient minecraft:resistance 70 1 true
+tick 8
+cmd data get entity TestClient Health
+expect 100(?:\.0)?f$
+cmd data merge entity @e[tag=stock_notor_scan,limit=1] {NoAI:1b}
+cmd summon minecraft:husk 1046.5 151 1032.5 {PersistenceRequired:1b,attributes:[{id:"minecraft:follow_range",base:2d}],Tags:["stock_notor_husk"]}
+cmd execute if entity @e[tag=stock_notor_husk,x=1046.5,y=151,z=1032.5,distance=..1]
+expect ^Test passed\. Count: 1$
+tick 120
+cmd data get entity TestClient Health
+expect 100(?:\.0)?f$
+cmd data merge entity @e[tag=stock_notor_scan,limit=1] {NoAI:0b}
+tick 300
+tick 300
+cmd data get entity TestClient Health
+expect following entity data: (?:[1-9]|[1-9][0-9])(?:\.[0-9]+)?f$
+cmd execute if entity @e[tag=stock_notor_husk,x=1037.5,y=151,z=1032.5,distance=..5]
+expect ^Test passed\. Count: 1$
+client assert_no_render_errors
+client disconnect
+stop
