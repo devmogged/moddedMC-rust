@@ -248,11 +248,9 @@ mod tests {
         for parent in [&mods, &libraries] {
             let run = parent.join("run");
             fs::create_dir(&run)?;
+            let result = oracle.mount(&run);
             assert!(
-                oracle
-                    .mount(&run)
-                    .unwrap_err()
-                    .contains("oracle run directory inside source")
+                result.is_err_and(|error| error.contains("oracle run directory inside source"))
             );
             assert!(fs::read_dir(run)?.next().is_none());
         }
