@@ -108,9 +108,9 @@
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "c88dd65a4e17d18af2b585160351f6e5844c470d438d133769991997266b39f8"
+        "settings-rules.json": "d12eb204b7429de8824845848ad17e3ae6a3d64690d207116ad1c27eed2c5ca2"
       },
-      "sha256": "c2acb7a05652cae4f5e5ac4fd1d6398a2eb81c16c4ac1cc7550824f722bd77fe"
+      "sha256": "16f3be05e5edca13cdad7a987c429f1ded5883f0c5eb681394c31e6abead3845"
     },
     "sound": {
       "path": "src/release_sounds.rs",
