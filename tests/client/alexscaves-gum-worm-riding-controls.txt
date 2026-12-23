@@ -28,12 +28,14 @@ tick 29
 cmd execute as TestClient on vehicle if entity @s[type=alexscaves:gum_worm_segment] run say genuine-worm-rider
 expect genuine-worm-rider$
 cmd item replace entity TestClient weapon.offhand with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:2}]
-client look_at {"yaw":180,"pitch":82}
+# Cast down onto the neighboring tail link, then observe both heads
+# following the mounted socket rather than counting an unanchored flight.
+client look_at {"yaw":180,"pitch":60}
 client-step 8 use {"ticks":1}
-tick 6
-cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+tick 14
+cmd execute as TestClient on vehicle at @s positioned ~ ~2.25 ~ if entity @e[type=alexscaves:candy_cane_hook,distance=..0.9]
 expect ^Test passed\. Count: 2$
-cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~ ~ ~2.0 {NoAI:1b,Tags:["bite_target"]}
+cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~0.25 ~0.2 ~0.1 {NoAI:1b,Tags:["bite_target"]}
 client-step 7 key_press {"mapping":"key.attack","phase":"tap","ticks":1}
 tick 6
 cmd execute if entity @e[tag=bite_target] unless entity @e[tag=bite_target,nbt={Health:20f}] if data entity TestClient {Health:20f} run say genuine-worm-attack
