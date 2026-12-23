@@ -436,12 +436,23 @@ def constructor(code, known, shared=None):
     return kind, material(chain, known, kind)
 
 
-def simple_terrain_tag(jar, digest):
+def simple_terrain_tag(jar, digest, registrate_provider=None):
     """Emit optional block members from actual exact base-block factories, not models or IDs."""
+    from contextlib import ExitStack
+
+    import port_registrate as registrate
     from port_factories import straight
+    from port_probe import java_ids
 
     reader = BlockRegistrations()
-    release = Release(jar, reader, normalize=False)
+    registrate_owners = set()
+    signature = registrate.BLOCK_FACTORY_DESCRIPTOR.encode()
+    def visit(kind, name, raw):
+        reader(kind, name, raw)
+        if (kind == "class" and not name.startswith("META-INF/") and signature in raw
+                and registrate.REGISTRATE.encode() in raw):
+            registrate_owners.add(name.removesuffix(".class"))
+    release = Release(jar, visit, normalize=False)
     if release.sha256 != digest:
         raise ValueError("simple terrain release does not match its pinned SHA-256")
     methods = reader.methods()
@@ -465,6 +476,27 @@ def simple_terrain_tag(jar, digest):
                     and body[-2:] == [("INVOKESPECIAL", owner, "<init>", f"(L{SETTINGS};)V"), ("ARETURN",)]):
                 values.append(name)
                 break
+    if registrate_owners:
+        with ExitStack() as stack:
+            archive = stack.enter_context(zipfile.ZipFile(jar))
+            local = registrate.release_methods(release, archive)
+            parent = None
+            if registrate_provider:
+                provider_name, provider_digest = registrate_provider
+                rule = dict(jar=provider_name, sha256=provider_digest, classes=[
+                    "com/simibubi/create/foundation/data/ModelGen",
+                    "com/simibubi/create/foundation/data/TagGen",
+                ])
+                peer_path, peer_release = registrate.material_dependency(jar, rule)
+                peer = stack.enter_context(zipfile.ZipFile(peer_path))
+                if "create" not in java_ids(peer_path):
+                    raise ValueError("simple terrain provider must own Create Registrate")
+                parent = registrate.material_sources(
+                    release, local, peer_release, registrate.release_methods(peer_release, peer), rule["classes"])
+            for name in registrate.plain_terrain_registrations(
+                    local, registrate_owners - shadowed, java_ids(jar), decorations=parent):
+                if name in reader.states and not ids[name]:
+                    values.append(name)
     if not values:
         raise ValueError("no unique supported simple terrain constructors in this release")
     rows = [{"id": name, "required": False} for name in sorted(values)]
@@ -1789,13 +1821,18 @@ def placement_main():
     mode.add_argument("--placement", type=Path)
     mode.add_argument("--comparator", type=Path)
     mode.add_argument("--simple-terrain", metavar="SHA256", help="emit a tag from exact registered plain constructors")
-    parser.add_argument("--check", type=Path, help="compare existing Rust instead of printing it")
+    parser.add_argument("--registrate-provider", nargs=2, metavar=("JAR", "SHA256"),
+                        help="review a pinned Create JAR beside a terrain add-on")
+    parser.add_argument("--check", type=Path, help="compare existing generated output instead of printing it")
     args=parser.parse_args()
     try:
+        if args.registrate_provider and (not args.simple_terrain
+                                        or not re.fullmatch("[0-9a-f]{64}", args.registrate_provider[1])):
+            raise ValueError("expected an exact sibling Create release pin for terrain")
         if args.simple_terrain:
             if not re.fullmatch("[0-9a-f]{64}", args.simple_terrain):
                 raise ValueError("expected an exact simple terrain release pin")
-            body = simple_terrain_tag(args.jar, args.simple_terrain)
+            body = simple_terrain_tag(args.jar, args.simple_terrain, args.registrate_provider)
         else:
             path = args.placement or args.comparator
             policy, _ = decode(safe_path(path).read_bytes(), path)
