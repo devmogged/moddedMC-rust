@@ -98,7 +98,8 @@ client close_screen
 
 # Storage's Player switch must not affect the separate Backpack family.
 client hotbar_select {"slot":3}
-client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
 client screen_click {"dx":-45,"dy":-104}
 client type_text {"text":"Map"}
 client-step 10 wait_ticks {"ticks":10}
@@ -112,7 +113,8 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
 client close_screen
 client hotbar_select {"slot":4}
-client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
 client screen_click {"dx":-45,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":""}
@@ -122,7 +124,8 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
 client close_screen
 client hotbar_select {"slot":3}
-client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
 client-step 16 slot_click {"slot":50,"button":0}
 client-step 16 slot_click {"slot":48,"button":0}
 client read_screen {"include_item_properties":true}
@@ -133,7 +136,8 @@ client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember S
 client assert_result {"pointer":"/slots/48/properties/name","equals":"Main settings: Container"}
 client close_screen
 client hotbar_select {"slot":3}
-client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
 client screen_click {"dx":-45,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":"Map"}
@@ -144,7 +148,8 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: Off"}
 client close_screen
 client hotbar_select {"slot":3}
-client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
 client screen_click {"dx":-45,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":""}
@@ -186,7 +191,8 @@ cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:3,
 expect ^Test passed$
 client close_screen
 client hotbar_select {"slot":3}
-client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
 client screen_click {"dx":-45,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":""}
@@ -200,13 +206,15 @@ client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/51/properties/name","equals":"Remember Search: On"}
 client close_screen
 client hotbar_select {"slot":3}
-client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
 client screen_click {"dx":-45,"dy":-104}
 client read_screen {"include_layout":true,"include_focused_edit":true}
 client assert_result {"pointer":"/focused_edit","equals":"Map"}
 client close_screen
 client hotbar_select {"slot":4}
-client-step 20 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client camera {"pos":[7.5,150,6.5],"yaw":0,"pitch":-48}
+client-step 20 use {"ticks":1}
 client-step 16 slot_click {"slot":50,"button":0}
 client-step 16 slot_click {"slot":48,"button":0}
 client read_screen {"include_item_properties":true}
