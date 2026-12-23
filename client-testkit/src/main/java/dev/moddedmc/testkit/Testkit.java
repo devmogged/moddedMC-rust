@@ -45,6 +45,7 @@ import dev.moddedmc.testkit.mixin.ChatComponentAccess;
 import dev.moddedmc.testkit.mixin.HudOverlayAccess;
 import dev.moddedmc.testkit.mixin.WidgetTooltipAccess;
 import dev.moddedmc.testkit.mixin.TooltipTextAccess;
+import dev.moddedmc.testkit.mixin.MouseInputAccess;
 import dev.moddedmc.testkit.mixin.MousePositionAccess;
 import net.minecraft.world.phys.Vec3;
 import java.io.IOException;
@@ -660,6 +661,39 @@ public final class Testkit implements FabricClientGameTest {
         }
         throw fail("ASSERTION", "Slot has no widget on this screen");
     }
+    private static void positionPointer(Minecraft mc, double x, double y) {
+        var window = mc.getWindow();
+        var mouse = (MousePositionAccess) mc.mouseHandler;
+        mouse.testkitXpos(x * window.getScreenWidth() / window.getGuiScaledWidth());
+        mouse.testkitYpos(y * window.getScreenHeight() / window.getGuiScaledHeight());
+    }
+
+    private static boolean clickScreen(Minecraft mc, Screen screen, MouseButtonEvent press, MouseButtonEvent release) {
+        // In 26.4 container slots hit-test the live pointer and input type, even on button events.
+        // Scope both to this gesture in the isolated client. No SDL cursor or focus changes.
+        var mouse = (MousePositionAccess) mc.mouseHandler;
+        var input = (MouseInputAccess) mc;
+        double oldX = mouse.testkitGetXpos(), oldY = mouse.testkitGetYpos();
+        var oldType = mc.getLastInputType();
+        try {
+            input.testkitInputType(InputType.MOUSE);
+            positionPointer(mc, press.x(), press.y());
+            boolean accepted = screen.mouseClicked(press, false);
+            try {
+                if (release != press) {
+                    positionPointer(mc, release.x(), release.y());
+                    accepted = accepted && mc.gui.screen() == screen
+                            && screen.mouseDragged(release, release.x() - press.x(), release.y() - press.y());
+                }
+            } finally { screen.mouseReleased(release); }
+            return accepted;
+        } finally {
+            mouse.testkitXpos(oldX);
+            mouse.testkitYpos(oldY);
+            input.testkitInputType(oldType);
+        }
+    }
+
     private JsonObject slotClick(Wire.Request r) {
         var a = r.args();
         int index = Wire.integer(a, "slot", 0, Integer.MAX_VALUE);
@@ -2140,12 +2174,7 @@ public final class Testkit implements FabricClientGameTest {
                     int y = screen.height / 2 + integer(a, "dy", -screen.height / 2, (screen.height - 1) / 2, 0);
                     // Explicitly opt into the pointer the renderer reads for hover
                     // captures; legacy moves still dispatch only the screen event.
-                    if (bool(a, "rendered", false)) {
-                        var window = mc.getWindow();
-                        var mouse = (MousePositionAccess) mc.mouseHandler;
-                        mouse.testkitXpos((double)x * window.getScreenWidth() / window.getGuiScaledWidth());
-                        mouse.testkitYpos((double)y * window.getScreenHeight() / window.getGuiScaledHeight());
-                    }
+                    if (bool(a, "rendered", false)) positionPointer(mc, x, y);
                     screen.mouseMoved(x, y);
                 });
                 waitTicks(r, 1);
@@ -2272,12 +2301,7 @@ public final class Testkit implements FabricClientGameTest {
                             throw new IllegalArgumentException("Drag endpoint outside screen");
                         release = new MouseButtonEvent(tx, ty, event.buttonInfo());
                     }
-                    boolean accepted = screen.mouseClicked(event, false);
-                    try {
-                        if (release != event) accepted = accepted && mc.gui.screen() == screen
-                                && screen.mouseDragged(release, release.x() - x, release.y() - y);
-                    } finally { screen.mouseReleased(release); }
-                    return accepted;
+                    return clickScreen(mc, screen, event, release);
                 });
                 waitTicks(r, 1);
                 yield Wire.object("handled", handled);
