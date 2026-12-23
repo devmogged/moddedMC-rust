@@ -1865,6 +1865,21 @@ pub struct RemoteViewInput {
     pub aimed_entity: i32,
 }
 
+pub const BORROWED_CAMERA: &str = "moddedmc:borrowed_camera";
+
+/// An exclusive Java camera lease separate from a player's moving spectator camera.
+/// No companion handshake or client-authored camera target is required.
+#[repr(C)]
+pub struct BorrowedCameraV1 {
+    pub size: usize,
+    /// Attach an idle Java view to a live same-world subject, leaving the player body in Survival.
+    pub begin: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Renew the exact lease and read held stock WASD/jump input; -1 means the lease ended.
+    pub movement_keys: unsafe extern "C" fn(EntityRef, EntityRef) -> i32,
+    /// Return the view to the original player only for this exact lease.
+    pub end: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+}
+
 pub const ACTOR_CONTROLS: &str = "moddedmc:actor_controls";
 
 #[repr(C)]
@@ -5697,7 +5712,7 @@ pub struct CraftingV1 {
     /// owner's saved archive. Normal recipes and previews never publish a plan.
     pub register_paid_recipe:
         unsafe extern "C" fn(Reg, Str, Str, u64, CraftingMatchFn, PaidCraftingPlanFn) -> i32,
-    /// Opt a packaged shaped recipe into a paid override for a physically present anchor.
+    /// Opt an ordinary packaged recipe into a paid override for a physically present anchor.
     /// The host matches its real shape and required output before the preview is called.
     pub register_matched_paid_recipe: unsafe extern "C" fn(
         Reg,
@@ -7403,6 +7418,163 @@ const _: () = {
     );
 };
 
+/// One plain bucket gesture and exact opening-device charge from a linked menu.
+#[repr(C)]
+pub struct LinkedCatalogueBucketDeviceEdit {
+    pub local_guards: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub remote_cells: *const ContentEntityEdit,
+    pub remote_count: usize,
+    pub fluid: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+    pub device: PlayerSlotEdit,
+}
+
+/// Version 16 adds charged linked plain bucket pickup, return and quick-move.
+#[repr(C)]
+pub struct NativeInventoryTransferV16 {
+    pub base: NativeInventoryTransferV15,
+    pub transfer_linked_catalogue_bucket_device: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueBucketDeviceEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV16, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV16,
+            transfer_linked_catalogue_bucket_device
+        ) == size_of::<NativeInventoryTransferV15>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV16>()
+            == size_of::<NativeInventoryTransferV15>() + size_of::<usize>()
+    );
+};
+
+/// One genuine ordinary carried bucket gesture and two bounded owned digital cohorts.
+#[repr(C)]
+pub struct LinkedCatalogueBucketCohortEdit {
+    pub local_cells: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub remote_cells: *const ContentEntityEdit,
+    pub remote_count: usize,
+    pub fluid: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+}
+
+/// Version 17 adds ordinary carried bucket gestures paid by both loaded worlds.
+#[repr(C)]
+pub struct NativeInventoryTransferV17 {
+    pub base: NativeInventoryTransferV16,
+    pub transfer_linked_catalogue_bucket_cohort: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueBucketCohortEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV17, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV17,
+            transfer_linked_catalogue_bucket_cohort
+        ) == size_of::<NativeInventoryTransferV16>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV17>()
+            == size_of::<NativeInventoryTransferV16>() + size_of::<usize>()
+    );
+};
+
+/// One genuine charged item gesture with bounded owned banks and route witnesses.
+#[repr(C)]
+pub struct LinkedCatalogueDeviceSplitEdit {
+    pub local_cells: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub remote_cells: *const ContentEntityEdit,
+    pub remote_count: usize,
+    pub moved: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+    pub device: PlayerSlotEdit,
+}
+
+/// Version 18 adds charged item gestures that use an owned Receiver-side bank.
+#[repr(C)]
+pub struct NativeInventoryTransferV18 {
+    pub base: NativeInventoryTransferV17,
+    pub transfer_linked_catalogue_device_split: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueDeviceSplitEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV18, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV18,
+            transfer_linked_catalogue_device_split
+        ) == size_of::<NativeInventoryTransferV17>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV18>()
+            == size_of::<NativeInventoryTransferV17>() + size_of::<usize>()
+    );
+};
+
+/// One paid ordinary carried bucket gesture with two owned digital cohorts.
+#[repr(C)]
+pub struct LinkedCatalogueBucketDeviceSplitEdit {
+    pub bucket: LinkedCatalogueBucketCohortEdit,
+    pub device: PlayerSlotEdit,
+}
+
+/// Version 19 charges the real opening device for a two-owned-world bucket gesture.
+#[repr(C)]
+pub struct NativeInventoryTransferV19 {
+    pub base: NativeInventoryTransferV18,
+    pub transfer_linked_catalogue_bucket_device_split: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueBucketDeviceSplitEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV19, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV19,
+            transfer_linked_catalogue_bucket_device_split
+        ) == size_of::<NativeInventoryTransferV18>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV19>()
+            == size_of::<NativeInventoryTransferV18>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
@@ -8100,7 +8272,23 @@ pub struct LinkedFluidTransferV5 {
     ) -> bool,
 }
 
+/// Version 6 couples one native source placement or drain to owned banks on both sides.
+#[repr(C)]
+pub struct LinkedFluidTransferV6 {
+    pub base: LinkedFluidTransferV5,
+    pub compare_machine_source_cohort: LinkedNativeFluidFn,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(LinkedFluidTransferV6, base) == 0);
+    assert!(
+        std::mem::offset_of!(LinkedFluidTransferV6, compare_machine_source_cohort)
+            == size_of::<LinkedFluidTransferV5>()
+    );
+    assert!(
+        size_of::<LinkedFluidTransferV6>()
+            == size_of::<LinkedFluidTransferV5>() + size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(LinkedFluidTransferV5, base) == 0);
     assert!(
         std::mem::offset_of!(LinkedFluidTransferV5, compare_local_provider)
@@ -10414,6 +10602,40 @@ pub struct SpawnDefinition {
     pub carrier_rules: bool,
 }
 
+pub const NAMED_NATURAL_SPAWNS: &str = "moddedmc:named_natural_spawns";
+
+/// Startup policy for the namespaced category in SpawnDefinition.category.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct NamedSpawnCategoryPolicy {
+    pub cap: i32,
+    pub despawn_distance: i32,
+    pub friendly: bool,
+    pub persistent: bool,
+}
+
+/// Stopping rules from the logical mob class, not the biome's random group-size range.
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct NamedSpawnPackLimits {
+    pub max_cluster_size: i32,
+    pub use_carrier_group_stop: bool,
+}
+
+/// Startup registration of a separate, mod-owned natural population.
+#[repr(C)]
+pub struct NamedNaturalSpawnsV1 {
+    pub size: usize,
+    /// Add a biome pool entry and its own native local/global spawn category.
+    pub add: unsafe extern "C" fn(
+        Reg,
+        *const SpawnDefinition,
+        NamedSpawnCategoryPolicy,
+        NamedSpawnPackLimits,
+        SpawnCheckFn,
+    ) -> i32,
+}
+
 /// A position the spawner is trying for a mod mob.
 #[repr(C)]
 pub struct SpawnCheck {
@@ -12531,6 +12753,17 @@ pub struct ManagedMobTransactionsV1 {
     pub commit: unsafe extern "C" fn(*mut c_void, EntityRef, *const ManagedMobStateEdit) -> bool,
 }
 
+/// A registered living owner's physical off hand and its nearby native participants.
+#[repr(C)]
+pub struct ManagedMobTransactionsV2 {
+    pub base: ManagedMobTransactionsV1,
+    /// Claim one exact loose item into an empty native off hand.
+    pub pick_up_one: unsafe extern "C" fn(WorldRef, EntityRef, EntityRef, Str) -> bool,
+    /// Replace the exact physical off hand and a nearby registered block entity together.
+    pub settle_cell:
+        unsafe extern "C" fn(WorldRef, EntityRef, Str, Str, *const ContentEntityEdit) -> bool,
+}
+
 pub type InventoryMenuManagedCallback = unsafe extern "C" fn(*const InventoryMenuManagedChange);
 
 #[repr(C)]
@@ -13860,6 +14093,8 @@ pub struct ContainerLootV1 {
     pub roll_with_luck: unsafe extern "C" fn(WorldRef, Str, f32, i64, Sink) -> bool,
     /// Supply additive pools for entity loot rolls, including the direct damage weapon.
     pub register_entity_pools: unsafe extern "C" fn(Reg, LootEntityPoolsFn) -> i32,
+    /// Propose the original distributed inventory with a position, but no player or luck.
+    pub generate_ambient: unsafe extern "C" fn(WorldRef, Str, i64, Pos, usize, Sink) -> bool,
 }
 
 pub const MAX_LOOT_RESULT_STACKS: usize = 256;

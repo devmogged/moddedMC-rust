@@ -1,4 +1,6 @@
 //! Native shared inventories for the abyssal barrels and the one-row Gingerbarrel.
+pub(crate) mod ginger;
+
 use std::collections::BTreeMap;
 
 use fastnbt::Value;
@@ -125,7 +127,7 @@ fn read_slot(stack: Option<&[u8]>) -> Option<Option<Nbt>> {
 
 fn prepare(
     world: World<'_>,
-    player: &Player<'_>,
+    player: Option<&Player<'_>>,
     at: Pos,
     snapshot: &EntitySnapshot,
     barrel: Barrel,
@@ -146,14 +148,13 @@ fn prepare(
         Some(Value::Long(seed)) => *seed,
         _ => return None,
     };
-    let rolled = container_loot::require().ok()?.generate(
-        world,
-        player,
-        table,
-        seed,
-        at,
-        inventory.slots.len(),
-    )?;
+    let loot = container_loot::require().ok()?;
+    let size = inventory.slots.len();
+    let rolled = if let Some(player) = player {
+        loot.generate(world, player, table, seed, at, size)?
+    } else {
+        loot.generate_ambient(world, table, seed, at, size)?
+    };
     inventory.slots = rolled
         .iter()
         .map(|stack| read_slot(stack.as_deref()))
@@ -177,7 +178,13 @@ pub(crate) fn use_block(event: &UseBlock<'_>) -> Option<BlockUseResult> {
     let opened = (|| {
         let player = event.player?.as_player()?;
         let snapshot = event.world.entity_snapshot(event.position)?;
-        let inventory = prepare(event.world, &player, event.position, &snapshot, barrel)?;
+        let inventory = prepare(
+            event.world,
+            Some(&player),
+            event.position,
+            &snapshot,
+            barrel,
+        )?;
         let menu = *crate::workstations::MENU.get()?;
         let Pos { x, y, z } = event.position;
         let context = fastnbt::to_bytes(&View {

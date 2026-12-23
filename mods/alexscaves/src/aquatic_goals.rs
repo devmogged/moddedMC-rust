@@ -59,6 +59,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         TRILOCARIS,
         SWEETISH,
         crate::hullbreaker::ID,
+        crate::gum_worm::ID,
     ] {
         physics.configure(registry, kind, travel)?;
     }
@@ -400,6 +401,9 @@ pub(crate) fn trilocaris_tick(world: World<'_>, mob: Entity<'_>) {
 
 fn travel(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
     let kind = crate::mob_catalog::logical_entity_id(mob);
+    if kind == crate::gum_worm::ID {
+        return crate::gum_worm::travel(world, mob);
+    }
     let wet = if kind == SWEETISH {
         in_liquid(world, mob, SODA)
     } else {

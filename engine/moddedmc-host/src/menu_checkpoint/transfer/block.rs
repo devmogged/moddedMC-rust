@@ -1638,10 +1638,11 @@ pub enum MixedDestination<'a> {
     GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
-    /// A native source with its unchanged adjacent machine and route witnesses.
+    /// A native source with the adjacent machine, route witnesses and any owned banks.
     GuardedFluidSource {
-        guards: &'a [ContentEntitySettlement],
-        placement: &'a pumpkin_core::block::registry::JournaledPlacementCell,
+        participants: &'a [ContentEntitySettlement],
+        source: &'a pumpkin_core::block::registry::JournaledPlacementCell,
+        schedule_fill: bool,
     },
 }
 
@@ -1830,9 +1831,11 @@ pub fn with_fenced_destination(
             (cells, &[][..])
         }
         MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
-        MixedDestination::GuardedFluidSource { guards, placement } => {
-            (guards, std::slice::from_ref(placement))
-        }
+        MixedDestination::GuardedFluidSource {
+            participants,
+            source,
+            ..
+        } => (participants, std::slice::from_ref(source)),
     };
     let mut edits = if entities.is_empty() {
         Vec::new()
@@ -1860,7 +1863,11 @@ pub fn with_fenced_destination(
     {
         return None;
     }
-    let fluid_position = if let MixedDestination::GuardedFluidSource { placement, .. } = destination
+    let fluid_position = if let MixedDestination::GuardedFluidSource {
+        source,
+        schedule_fill: true,
+        ..
+    } = destination
     {
         let tail = edits.last_mut()?;
         let Target::Cell { dimension, pos } = &tail.target else {
@@ -1870,7 +1877,7 @@ pub fn with_fenced_destination(
             dimension: dimension.clone(),
             pos: *pos,
         };
-        Some(placement.position)
+        Some(source.position)
     } else {
         None
     };

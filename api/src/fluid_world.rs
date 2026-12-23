@@ -311,6 +311,45 @@ impl LinkedMachineSourceDrain {
     }
 }
 
+/// Place or drain one plain native source against digital stock in both worlds.
+#[derive(Clone, Copy)]
+pub struct LinkedMachineSourceCohort(&'static abi::LinkedFluidTransferV6);
+
+pub fn require_linked_machine_source_cohort()
+-> Result<LinkedMachineSourceCohort, InterfaceUnavailable> {
+    // SAFETY: v6 lends the complete appended two-world source operation.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 6) }.map(LinkedMachineSourceCohort)
+}
+
+impl LinkedMachineSourceCohort {
+    /// Settle a complete ordinary source in the actual adjacent machine tick.
+    ///
+    /// An insertion uses the linked Constructor's native placement rules; a
+    /// removal accepts only a matching literal source. Include two unchanged
+    /// route witnesses and at least one changed owned cell in each world, with
+    /// room in the existing budget for the native source itself.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        source: LinkedNativeFluidCell<'_>,
+        local_cells: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if source.amount != 1000 || local_cells.len() < 3 || remote_cells.len() < 3 {
+            return false;
+        }
+        compare_linked_native(
+            self.0.compare_machine_source_cohort,
+            local,
+            source,
+            local_cells,
+            remote,
+            remote_cells,
+        )
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct LinkedCauldronProvider(&'static abi::LinkedFluidTransferV4);
 

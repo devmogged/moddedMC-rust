@@ -107,6 +107,19 @@ release JARs when the server's ancestors do not contain the repository cache
 or the release filename otherwise differs from its asset namespace. Managed inventory
 screens fall back to their generic drawing if their chosen texture is absent.
 
+For Create, point `MODDEDMC_ASSET_JARS` at your local `create-1.21.1-6.0.10.jar`
+for the released Station map glyph, Chassis checkerboard, and Train whistle
+audio. These upstream assets are not bundled in the Rust port. Without the
+release JAR, the map uses its native red-X glyph and caption, and the Chassis
+board still draws the terrain outline. The whistles need the release audio.
+
+Create's Quill **Save Locally** writes a structure file under `schematics`
+inside the active client game directory without converting the Quill. In a
+Schematic Table, put an Empty Schematic in the input and choose a file with the
+paper control. Only the selected file is sent to the current server. An
+occupied output or unreadable template does not spend a blank. Unsupported
+entity and block-entity data is rejected rather than silently discarded.
+
 Native equipment can use vanilla layered definitions. List same-namespace
 equipment paths in `assets/<namespace>/moddedmc/local_equipment.json`.
 The host publishes each `equipment/<path>.json` with its referenced

@@ -1,0 +1,9 @@
+{
+  "namespace": "sophisticatedstorage",
+  "source_sha256": "a7dfcf7613d6a268c4edee29d9b0ccf53c84fc7c94d983ca034dbe4a8e8b0b49",
+  "classes": [
+    "net/p3pp3rf1y/sophisticatedstorage/init/ModBlocks",
+    "net/p3pp3rf1y/sophisticatedstorage/item/ShulkerBoxItem"
+  ],
+  "owner": "net/p3pp3rf1y/sophisticatedstorage/item/ShulkerBoxItem"
+}

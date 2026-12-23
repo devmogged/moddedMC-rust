@@ -66,6 +66,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let equipment = equipment::require().map_err(unavailable)?;
     for id in [
         CLUB,
+        crate::totem_of_possession::ID,
         crate::frostmint_spear::ID,
         crate::extinction_spear::ITEM,
         crate::desolate_dagger::ID,
@@ -132,6 +133,10 @@ fn stunned_tick(_: World<'_>, living: Entity<'_>, _: EffectInstance) -> bool {
 }
 
 fn successful_hit(world: World<'_>, item: &str, attacker: Entity<'_>, quarry: Entity<'_>, _: f32) {
+    if item == crate::totem_of_possession::ID {
+        crate::totem_of_possession::bind_hit(world, attacker, quarry);
+        return;
+    }
     if item == crate::desolate_dagger::ID {
         crate::desolate_dagger::melee(world, attacker, quarry);
         return;

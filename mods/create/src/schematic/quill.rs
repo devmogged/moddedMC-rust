@@ -410,7 +410,10 @@ fn resize(
 fn show(player: &Player<'_>, nonce: u64, a: Pos, b: Pos) {
     let save = format!("{ACTION}{nonce}/save");
     let edit = format!("{ACTION}{nonce}/name");
+    let local = format!("{ACTION}{nonce}/local");
     let title = "Schematic Name:";
+    let (min, max) = bounds(a, b);
+    let local_bounds = [coords(min), coords(max)].concat();
     let size = format!(
         "Schematic Size: {}x{}x{}",
         i64::from(b.x) - i64::from(a.x) + 1,
@@ -437,12 +440,17 @@ fn show(player: &Player<'_>, nonce: u64, a: Pos, b: Pos) {
                         "initial": DEFAULT_NAME,
                         "hint": "Enter: Save and Upload Immediately",
                         "keyboard_rows": true,
-                        "rows": [{
-                            "label": "Save and Upload Immediately", "action": save,
-                            "typed": edit, "free_text": true, "close": true
-                        }]
+                        "local_bounds": local_bounds,
+                        "rows": [
+                            {
+                                "label": "Save and Upload Immediately", "action": save,
+                                "typed": edit, "free_text": true, "close": true
+                            },{
+                                "label": "Save Locally", "action": local, "local_file": true
+                            }
+                        ]
                     },
-                    "actions": {(save): false, (edit.clone()): true},
+                    "actions": {(save): false, (edit.clone()): true, (local): false},
                     "free_text_actions": [edit]
                 })
                 .to_string(),
@@ -461,7 +469,8 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
     let Ok(nonce) = nonce.parse::<u64>() else {
         return;
     };
-    let name = if op == "save" {
+    let local = op == "local";
+    let name = if op == "save" || local {
         DEFAULT_NAME
     } else if let Some(name) = op.strip_prefix("name/") {
         let name = name.trim();
@@ -496,7 +505,7 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
         {
             return;
         }
-        if print(world, entity, &prompt, first, second, name).is_some() {
+        if local || print(world, entity, &prompt, first, second, name).is_some() {
             if let Some(saved) = SELECTIONS
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -505,7 +514,9 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 saved.first = None;
                 saved.second = None;
             }
-            message(entity, &format!("Saved as {name}"));
+            if !local {
+                message(entity, &format!("Saved as {name}"));
+            }
         } else {
             message(
                 entity,

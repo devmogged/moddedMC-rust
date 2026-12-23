@@ -349,6 +349,18 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::NATIVE_INVENTORY_TRANSFER, 11) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V11).cast()
         }
+        (abi::NATIVE_INVENTORY_TRANSFER, 19) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V19).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 18) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V18).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 17) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V17).cast()
+        }
+        (abi::NATIVE_INVENTORY_TRANSFER, 16) => {
+            ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V16).cast()
+        }
         (abi::NATIVE_INVENTORY_TRANSFER, 15) => {
             ptr::from_ref(&crate::containers::mixed::NATIVE_INVENTORY_TRANSFER_V15).cast()
         }
@@ -418,6 +430,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::LINKED_FLUID_TRANSFER, 4) => {
             ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER_V4).cast()
+        }
+        (abi::LINKED_FLUID_TRANSFER, 6) => {
+            ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER_V6).cast()
         }
         (abi::LINKED_FLUID_TRANSFER, 5) => {
             ptr::from_ref(&crate::fluid_world::LINKED_FLUID_TRANSFER_V5).cast()
@@ -569,6 +584,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::ACTOR_LEASHES, 1) => ptr::from_ref(&crate::actor_leashes::LEASHES).cast(),
         (abi::ACTOR_CONTROLS, 1) => ptr::from_ref(&crate::actor_controls::CONTROLS).cast(),
         (abi::REMOTE_VIEW, 1) => ptr::from_ref(&crate::remote_view::REMOTE_VIEW).cast(),
+        (abi::BORROWED_CAMERA, 1) => ptr::from_ref(&crate::remote_view::BORROWED_CAMERA).cast(),
         (abi::ENTITIES, 1) => ptr::from_ref(&crate::content::ENTITIES).cast(),
         (abi::ITEM_STACKS, 1) => ptr::from_ref(&crate::stacks::ITEM_STACKS).cast(),
         (abi::GROUND_ENTITIES, 1) => ptr::from_ref(&crate::stacks::GROUND_ENTITIES).cast(),
@@ -659,6 +675,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LIVING_FALLS, 1) => ptr::from_ref(&crate::mob_ai::LIVING_FALLS).cast(),
         (abi::DRAGON_FIGHT_DROPS, 1) => ptr::from_ref(&crate::dragon_fight_drops::TABLE).cast(),
         (abi::MOB_LOOT, 1) => ptr::from_ref(&crate::mobs::MOB_LOOT).cast(),
+        (abi::NAMED_NATURAL_SPAWNS, 1) => ptr::from_ref(&crate::mobs::NAMED_NATURAL_SPAWNS).cast(),
         (abi::MOB_STORAGE, 1) => ptr::from_ref(&crate::mobs::MOB_STORAGE).cast(),
         (abi::MOB_STORAGE, 2) => ptr::from_ref(&crate::mobs::MOB_STORAGE_V2).cast(),
         (abi::STRUCTURE_MOBS, 1) => ptr::from_ref(&crate::mobs::STRUCTURE_MOBS).cast(),
@@ -811,6 +828,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         }
         (abi::NATIVE_MINECARTS, 1) => ptr::from_ref(&crate::native_minecarts::TABLE).cast(),
         (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::player_transactions::managed_mob::TABLE.base).cast()
+        }
+        (abi::MANAGED_MOB_TRANSACTIONS, 2) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_transactions::managed_mob::TABLE).cast()
         }

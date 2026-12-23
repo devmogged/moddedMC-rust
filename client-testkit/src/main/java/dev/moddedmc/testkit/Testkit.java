@@ -338,8 +338,11 @@ public final class Testkit implements FabricClientGameTest {
         if (mc.player == null) return new JsonObject();
         var camera = mc.gameRenderer.mainCamera();
         Vec3 pos = camera.position();
+        Entity view = mc.getCameraEntity();
         return Wire.object("pos", List.of(pos.x, pos.y, pos.z),
-            "yaw", camera.yRot(), "pitch", camera.xRot(), "target", SpatialProbes.target(mc));
+            "yaw", camera.yRot(), "pitch", camera.xRot(), "target", SpatialProbes.target(mc),
+            "camera_entity", view == null ? null : view.getUUID().toString(),
+            "camera_is_player", view == mc.player);
     }
     private JsonObject playerPosition() {
         return ctx.computeOnClient(mc -> {

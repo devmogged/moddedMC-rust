@@ -1,0 +1,97 @@
+# Exact Town-born resident pays real loose tagged sweets into a Gingerbarrel.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty hard
+cmd gamerule minecraft:spawn_mobs true
+cmd forceload add -2528 -1680 -2449 -1601
+await-cmd 90 ^Test passed$ && execute if loaded -2501 -15 -1653 if loaded -2496 -15 -1666
+cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:gingerbread_town
+await 20 alexscaves:gingerbread_town is at \[-2496, ~, -1648\]
+await-cmd 15 ^Test passed$ && execute if biome -2496 -30 -1648 alexscaves:candy_cavity if block -2501 -15 -1653 alexscaves:gingerbarrel[facing=south]
+botstart townwatch
+await 30 \[bot\] joined as townwatch
+bot physics manual
+cmd gamemode survival townwatch
+cmd effect give townwatch minecraft:resistance 600 4 true
+cmd tp townwatch -2495.5 -13 -1678.5 0 0
+await 20 \[bot\] teleported
+cmd tick sprint 1000
+await 90 commands.tick.sprint.report
+await-cmd 15 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:gingerbread_man,x=-2496,y=-16,z=-1648,distance=..36]
+cmd gamerule minecraft:spawn_mobs false
+# Take one genuine Town resident to a bare loaded yard. No summoned fixture actor.
+cmd fill -2463 172 -1616 -2450 172 -1599 minecraft:stone
+cmd fill -2463 173 -1616 -2450 177 -1599 minecraft:air
+cmd execute positioned -2496 -16 -1648 run tag @e[type=alexscaves:gingerbread_man,distance=..36,sort=nearest,limit=1] add barrel_resident
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=barrel_resident,type=alexscaves:gingerbread_man]
+# Keep this natural resident while the fixture moves from the cave up to the yard.
+cmd data merge entity @e[tag=barrel_resident,limit=1] {PersistenceRequired:1b}
+await-cmd 12 ^Test passed$ && execute if data entity @e[tag=barrel_resident,limit=1] {PersistenceRequired:1b}
+cmd tp @e[tag=barrel_resident,limit=1] -2456.5 173 -1609.5 0 0
+await 12 Teleported.*-2456\.5
+await-cmd 20 ^Test passed\. Count: 1$ && execute if entity @e[tag=barrel_resident,type=alexscaves:gingerbread_man,x=-2456,y=173,z=-1610,distance=..4]
+cmd setblock -2454 173 -1609 alexscaves:gingerbarrel[facing=north]
+cmd data merge block -2454 173 -1609 {LootTable:"alexscaves:chests/gingerbread_town",LootTableSeed:59L,Items:[]}
+await-cmd 12 ^Test passed$ && execute if data block -2454 173 -1609 LootTable unless data block -2454 173 -1609 Items[0]
+cmd effect clear townwatch minecraft:resistance
+cmd tp townwatch -2456.5 173 -1611.5 0 0
+await 20 \[bot\] teleported to .*-2456\.5.*-1611\.5
+# A resident, not the player, opens an untouched release table before its first insert.
+cmd item replace entity townwatch hotbar.0 with minecraft:cookie[minecraft:custom_data={FirstOpener:92}] 2
+bot hotbar 0
+bot look-at -2456.5 174 -1609.5
+bot drop-item
+cmd tick sprint 260
+await 45 commands.tick.sprint.report
+await-cmd 18 ^Test passed$ && execute unless data block -2454 173 -1609 LootTable if data block -2454 173 -1609 Items[1] if data block -2454 173 -1609 Items[{id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{FirstOpener:92}}}]
+await-cmd 12 ^Test passed$ && execute if data entity townwatch Inventory[{Slot:0b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{FirstOpener:92}}}]
+cmd data merge block -2454 173 -1609 {Items:[{Slot:0b,id:"alexscaves:gumball_pile",count:1},{Slot:1b,id:"alexscaves:caramel_apple",count:1},{Slot:2b,id:"alexscaves:sweet_tooth",count:1},{Slot:3b,id:"alexscaves:frostmint",count:1},{Slot:4b,id:"alexscaves:candy_cane",count:1},{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1},{Slot:6b,id:"alexscaves:sundae",count:1},{Slot:7b,id:"alexscaves:sundrop",count:1}]}
+await-cmd 20 ^Test passed$ && execute if block -2454 173 -1609 alexscaves:gingerbarrel[open=false] if data block -2454 173 -1609 Items[7] unless data block -2454 173 -1609 Items[8]
+cmd item replace entity townwatch hotbar.0 with minecraft:cookie 2
+cmd tick rate 5
+bot hotbar 0
+bot look-at -2456.5 174 -1609.5
+bot drop-item
+await-cmd 16 ^Test passed$ && execute if data entity townwatch Inventory[{Slot:0b,id:"minecraft:cookie",count:1}]
+await-cmd 45 ^Test passed$ && execute if block -2454 173 -1609 alexscaves:gingerbarrel[open=true]
+cmd tick rate 20
+cmd tick sprint 260
+await 45 commands.tick.sprint.report
+await-cmd 20 ^Test passed$ && execute if block -2454 173 -1609 alexscaves:gingerbarrel[open=false] if data block -2454 173 -1609 Items[0].id unless data block -2454 173 -1609 Items[1] unless entity @e[type=minecraft:item,x=-2456,y=173,z=-1610,distance=..10,nbt={Item:{id:"minecraft:cookie"}}]
+await-cmd 10 ^Test passed$ && execute if data entity townwatch {Health:20.0f}
+cmd data get block -2454 173 -1609 Items[0]
+await 12 gingerbread_(boots|leggings|chestplate|helmet)
+# A second full nine-kind payment cannot park its armor in an occupied slot.
+# Preserve the first reward in its original barrel; set a different full one.
+cmd fill -2498 172 -1616 -2488 172 -1604 minecraft:stone
+cmd fill -2498 173 -1616 -2488 177 -1604 minecraft:air
+cmd setblock -2493 173 -1609 alexscaves:gingerbarrel[facing=north]
+cmd data merge block -2493 173 -1609 {Items:[{Slot:0b,id:"alexscaves:gumball_pile",count:2},{Slot:1b,id:"alexscaves:caramel_apple",count:2},{Slot:2b,id:"alexscaves:sweet_tooth",count:2},{Slot:3b,id:"alexscaves:frostmint",count:2},{Slot:4b,id:"alexscaves:candy_cane",count:2},{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:2},{Slot:6b,id:"alexscaves:sundae",count:2},{Slot:7b,id:"alexscaves:sundrop",count:2},{Slot:8b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{GingerMark:42}}}]}
+# Move the same real resident and donor to a separate loaded yard.
+cmd tp @e[tag=barrel_resident,limit=1] -2494.5 173 -1609.5 0 0
+cmd tp townwatch -2494.5 173 -1611.5 0 0
+await 20 \[bot\] teleported to .*-2494\.5.*-1611\.5
+cmd item replace entity townwatch hotbar.0 with minecraft:cookie[minecraft:custom_data={GingerMark:42}] 2
+bot hotbar 0
+bot look-at -2494.5 174 -1609.5
+bot drop-item
+cmd tick sprint 260
+await 45 commands.tick.sprint.report
+await-cmd 20 ^Test passed$ && execute if block -2493 173 -1609 alexscaves:gingerbarrel[open=false] if data block -2493 173 -1609 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1}] if data block -2493 173 -1609 Items[{Slot:8b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{GingerMark:42}}}]
+cmd data get entity @e[tag=barrel_resident,limit=1] equipment.offhand
+await 12 gingerbread_(boots|leggings|chestplate|helmet)
+await-cmd 10 ^Test passed$ && execute if data entity townwatch Inventory[{Slot:0b,id:"minecraft:cookie",count:1,components:{"minecraft:custom_data":{GingerMark:42}}}]
+bot quit
+stop
+start
+cmd forceload add -2465 -1616 -2450 -1599
+cmd forceload add -2498 -1616 -2488 -1604
+await-cmd 60 ^Test passed$ && execute if loaded -2454 173 -1609
+await-cmd 20 ^Test passed$ && execute if block -2454 173 -1609 alexscaves:gingerbarrel[open=false] if data block -2454 173 -1609 Items[0].id unless data block -2454 173 -1609 Items[1] unless entity @e[type=minecraft:item,x=-2456,y=173,z=-1610,distance=..10,nbt={Item:{id:"minecraft:cookie"}}]
+cmd data get block -2454 173 -1609 Items[0]
+await 12 gingerbread_(boots|leggings|chestplate|helmet)
+await-cmd 20 ^Test passed$ && execute if block -2493 173 -1609 alexscaves:gingerbarrel[open=false] if data block -2493 173 -1609 Items[{Slot:0b,id:"alexscaves:gumball_pile",count:1}] if data block -2493 173 -1609 Items[{Slot:8b,id:"minecraft:cookie",count:2,components:{"minecraft:custom_data":{GingerMark:42}}}]
+cmd data get entity @e[tag=barrel_resident,limit=1] equipment.offhand
+await 12 gingerbread_(boots|leggings|chestplate|helmet)
+reject-log (?i)failed to register|panicked|transfer requires recovery
+stop

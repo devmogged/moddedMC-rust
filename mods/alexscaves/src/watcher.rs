@@ -1,4 +1,6 @@
-//! WatcherEntity and WatcherAttackGoal, Alex's Caves 2.0.2. Ordinary unpossessed combat.
+//! WatcherEntity and WatcherAttackGoal, Alex's Caves 2.0.2.
+
+mod possession;
 
 use std::{
     collections::HashSet,
@@ -25,6 +27,7 @@ const GROUND_ERROR: f32 = 1.732_050_8;
 
 pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     content.require_extension(WorldExtension::GameTime)?;
+    possession::require()?;
     let api = entities::require()?;
     api.require_extension(EntitiesExtension::CombatRandom)?;
     api.require_extension(EntitiesExtension::CollisionBox)?;
@@ -212,6 +215,7 @@ struct Strike {
 #[derive(Default)]
 struct Hunt {
     shade: Shade,
+    possession: possession::Possession,
     check_path_at: i64,
     can_ground: bool,
     strike: Option<Strike>,
@@ -261,6 +265,7 @@ impl Hunt {
             return;
         }
         let gap = length(delta(own.position, target.position));
+        self.possession.observe(world, mob, victim, now, gap);
         let visible = ai.can_see(mob, victim);
         let head = (their_body.min[1] + their_body.max[1]) * 0.5;
         ai.look_at(mob, [target.position[0], head, target.position[2]]);
@@ -368,7 +373,10 @@ impl StatefulGoal for Hunt {
         self.strike = None;
     }
 
-    fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
+    fn stop(&mut self, world: World<'_>, mob: Entity<'_>) {
+        if let Some(now) = world.game_time() {
+            self.possession.finish(world, mob, now);
+        }
         if let Ok(ai) = mob_ai::require() {
             self.shade.set(mob, ai, false);
             ai.stop(mob);

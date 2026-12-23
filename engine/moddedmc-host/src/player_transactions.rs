@@ -4948,6 +4948,70 @@ fn prepare_transfer_slots<'a>(
     .then_some(prepared)
 }
 
+fn authorized_linked_bucket_view(
+    player: &Player,
+    menu: (u64, u64),
+    player_end: &crate::containers::PlayerEnd,
+    target: &crate::containers::MenuTarget<'_>,
+) -> Option<crate::inventory_menu::ScreenView> {
+    use crate::containers::{MenuTarget, PlayerEnd};
+    if let PlayerEnd::LinkedBucketResult { quick, carried } = player_end {
+        let charged = matches!(
+            target,
+            MenuTarget::LinkedDeviceCohort { .. } | MenuTarget::LinkedDeviceSplit { .. }
+        );
+        return crate::inventory_menu::linked_bucket_result_view(
+            player,
+            menu,
+            *quick,
+            charged,
+            |owner| {
+                let owned = |cell: &menu_checkpoint::transfer::block::ContentEntitySettlement| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                };
+                match target {
+                    MenuTarget::Cells(cells) => cells.iter().all(owned),
+                    MenuTarget::LinkedRegisteredBucket {
+                        local,
+                        remote,
+                        payer,
+                    } => payer.owner != owner && local.iter().chain(*remote).all(owned),
+                    MenuTarget::LinkedDeviceCohort { local, remote }
+                    | MenuTarget::LinkedDeviceSplit { local, remote }
+                    | MenuTarget::LinkedBucketCohort { local, remote }
+                        if *carried =>
+                    {
+                        local.iter().chain(*remote).all(owned)
+                    }
+                    _ => false,
+                }
+            },
+        );
+    }
+    if let PlayerEnd::LinkedCarriedDeposit { slot, filled } = *player_end {
+        let (local, remote, charged) = match target {
+            MenuTarget::Cells(cells) => ([].as_slice(), *cells, false),
+            MenuTarget::LinkedDeviceCohort { local, remote }
+            | MenuTarget::LinkedDeviceSplit { local, remote } => (*local, *remote, true),
+            MenuTarget::LinkedBucketCohort { local, remote } => (*local, *remote, false),
+            _ => return None,
+        };
+        return crate::inventory_menu::linked_bucket_deposit_view(
+            player,
+            menu,
+            slot,
+            filled,
+            charged,
+            |owner| {
+                local.iter().chain(remote).all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+            },
+        );
+    }
+    None
+}
+
 fn authorized_menu_transfer_view(
     player: &Player,
     menu: (u64, u64),
@@ -4956,37 +5020,11 @@ fn authorized_menu_transfer_view(
     target: &crate::containers::MenuTarget<'_>,
 ) -> Option<crate::inventory_menu::ScreenView> {
     use crate::containers::{MenuTarget, PlayerEnd};
-    if let PlayerEnd::LinkedBucketResult { quick, .. } = player_end {
-        return crate::inventory_menu::linked_bucket_result_view(player, menu, *quick, |owner| {
-            let owned = |cell: &menu_checkpoint::transfer::block::ContentEntitySettlement| {
-                crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
-            };
-            match target {
-                MenuTarget::Cells(cells) => cells.iter().all(owned),
-                MenuTarget::LinkedRegisteredBucket {
-                    local,
-                    remote,
-                    payer,
-                } => payer.owner != owner && local.iter().chain(*remote).all(owned),
-                _ => false,
-            }
-        });
-    }
-    if let PlayerEnd::LinkedCarriedDeposit { slot, filled } = *player_end {
-        let MenuTarget::Cells(cells) = target else {
-            return None;
-        };
-        return crate::inventory_menu::linked_bucket_deposit_view(
-            player,
-            menu,
-            slot,
-            filled,
-            |owner| {
-                cells.iter().all(|cell| {
-                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
-                })
-            },
-        );
+    if matches!(
+        player_end,
+        PlayerEnd::LinkedBucketResult { .. } | PlayerEnd::LinkedCarriedDeposit { .. }
+    ) {
+        return authorized_linked_bucket_view(player, menu, player_end, target);
     }
     if let PlayerEnd::LinkedFluidContainer { slot, fill, .. } = player_end {
         let (cells, provider) = match target {
@@ -5225,6 +5263,96 @@ fn settle_inventory<const REMOTE: bool>(
 
 type WorldFence<'a, 'g> = (&'a World, Option<&'a tokio::sync::MutexGuard<'g, ()>>);
 
+struct SplitCatalogueStorage<'a> {
+    local_dimension: &'a str,
+    remote_dimension: &'a str,
+    local: &'a mut dyn Storage,
+    remote: &'a mut dyn Storage,
+}
+
+impl SplitCatalogueStorage<'_> {
+    fn for_target(&mut self, target: &Target) -> Result<&mut dyn Storage, ReplayError> {
+        if matches!(target, Target::Player(_)) {
+            return Ok(&mut *self.local);
+        }
+        let Target::Cell { dimension, .. } = target else {
+            return Err(ReplayError::Unavailable);
+        };
+        if dimension == self.local_dimension {
+            Ok(&mut *self.local)
+        } else if dimension == self.remote_dimension {
+            Ok(&mut *self.remote)
+        } else {
+            Err(ReplayError::Unavailable)
+        }
+    }
+}
+
+impl Storage for SplitCatalogueStorage<'_> {
+    fn read(&mut self, target: &Target) -> Result<Option<Vec<u8>>, ReplayError> {
+        self.for_target(target)?.read(target)
+    }
+
+    fn apply(&mut self, edit: &TransferEdit) -> Result<(), ReplayError> {
+        self.for_target(&edit.target)?.apply(edit)
+    }
+
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        let local = self.local.finish();
+        local.and(self.remote.finish())
+    }
+}
+
+fn commit_split_catalogue(
+    (remote, remote_gate): (&World, &tokio::sync::MutexGuard<'_, ()>),
+    (local, local_gate): WorldFence<'_, '_>,
+    local_cells: &[menu_checkpoint::transfer::block::ContentEntitySettlement],
+    remote_cells: menu_checkpoint::transfer::block::MixedDestination<'_>,
+    mut transfer: Transfer,
+) -> bool {
+    use menu_checkpoint::transfer::block::{with_fenced_content, with_fenced_destination};
+    let Some(local_gate) = local_gate else {
+        return false;
+    };
+    with_fenced_content(
+        local,
+        local_gate,
+        &[],
+        local_cells,
+        |server, local_dimension, _, _, here, local_storage| {
+            with_fenced_destination(
+                remote,
+                remote_gate,
+                &[],
+                remote_cells,
+                |_, remote_dimension, _, _, there, remote_storage| {
+                    if local_dimension == remote_dimension {
+                        return false;
+                    }
+                    transfer.edits.extend(here);
+                    transfer.edits.extend(there);
+                    commit_inventory_transfer(
+                        &saved_data::world_save_path(remote),
+                        &transfer,
+                        remote,
+                        server,
+                        &mut SplitCatalogueStorage {
+                            local_dimension,
+                            remote_dimension,
+                            local: local_storage,
+                            remote: remote_storage,
+                        },
+                    )
+                },
+            )
+            .is_some_and(|(paid, changes)| {
+                debug_assert!(changes.is_empty());
+                paid
+            })
+        },
+    )
+}
+
 fn commit_catalogue_peer(
     world: &World,
     server: &pumpkin_core::server::Server,
@@ -5234,7 +5362,27 @@ fn commit_catalogue_peer(
     mut transfer: Transfer,
     publications: Vec<TransferEdit>,
 ) -> bool {
+    use crate::containers::MenuTarget;
     use menu_checkpoint::transfer::block::{MixedDestination, with_fenced_destination};
+    let split = match &target {
+        MenuTarget::LinkedBucketCohort { local, remote } => {
+            Some((*local, MixedDestination::Entities(remote)))
+        }
+        MenuTarget::LinkedDeviceSplit { local, remote } => {
+            // The v18 boundary requires exactly two unchanged cells on each side.
+            let peer = if remote.len() == 2 {
+                MixedDestination::GuardedEntities(remote)
+            } else {
+                MixedDestination::Entities(remote)
+            };
+            Some((*local, peer))
+        }
+        _ => None,
+    };
+    if let Some((local, remote)) = split {
+        return publications.is_empty()
+            && commit_split_catalogue((world, gate), destination, local, remote, transfer);
+    }
     let path = saved_data::world_save_path(world);
     let player_data = menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
     let local_guards = match &target {

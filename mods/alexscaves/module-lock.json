@@ -108,16 +108,16 @@
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "b85adbf8859d09b11bb0947b517040b1df6ed5f80c35bd36b9d211f671486350"
+        "persisted-rules.json": "dc2c65188757d0d20514b1fe09cf2c151f7cca387df1d3190403e5d1e7f83eef"
       },
-      "sha256": "0d84beb2b90d812901bda3d2af55e76eaa0c3f3c803a2f631bc9e242b04db696"
+      "sha256": "b5e95b16816150583e8d1873b00fc58ca300ab86a3d508471c6796e5c5d68dd8"
     },
     "settings": {
       "path": "src/release_settings.rs",
       "rules": {
-        "settings-rules.json": "d12eb204b7429de8824845848ad17e3ae6a3d64690d207116ad1c27eed2c5ca2"
+        "settings-rules.json": "f2f03b5a025fae171c3f60fc8b3bd97cbcd9e331b4369bbe3c249016eb25d603"
       },
-      "sha256": "16f3be05e5edca13cdad7a987c429f1ded5883f0c5eb681394c31e6abead3845"
+      "sha256": "355a6290a68802c45a7cd2df7a7cba6a62c17cb3c7369c11428f1cebdfeb376a"
     },
     "sound": {
       "path": "src/release_sounds.rs",

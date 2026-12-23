@@ -141,7 +141,7 @@ fn access_branch(
     receiver_leaf(api, world, receiver, LeafStorage::None)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LeafStorage {
     None,
     Digital,
@@ -229,6 +229,7 @@ pub(crate) struct WiredGrid {
     controller: Pos,
     controller_incarnation: u64,
     device_role: Role,
+    leaf_storage: LeafStorage,
 }
 
 impl WiredGrid {
@@ -242,10 +243,6 @@ impl WiredGrid {
 
     pub(crate) fn receiver_guard(self) -> Pos {
         self.receiver
-    }
-
-    fn receiver_storage(self) -> LeafStorage {
-        LeafStorage::for_device(self.device_role)
     }
 
     pub(crate) fn observe_receiver<R>(self, visit: impl FnOnce(World<'_>) -> R) -> Option<R> {
@@ -264,7 +261,16 @@ impl WiredGrid {
         {
             return None;
         }
-        receiver_leaf(api, local, self.receiver, self.receiver_storage())
+        receiver_leaf(api, local, self.receiver, self.leaf_storage)
+    }
+
+    /// The first paid wireless fluid path selects far owned banks only.
+    pub(crate) fn receiver_has_storage(self, api: Runtime, world: World<'_>) -> Option<bool> {
+        Some(
+            self.receiver_nodes(api, world)?
+                .values()
+                .any(|node| matches!(node.role, Role::Drive | Role::Storage | Role::External)),
+        )
     }
 
     /// Physical providers on the player's own side keep their exact local
@@ -284,8 +290,8 @@ impl WiredGrid {
         Some(leaf_external(local, &nodes))
     }
 
-    pub(crate) fn receiver_targets(self, api: Runtime) -> Option<Vec<OutboundTarget>> {
-        let link = Outbound {
+    fn outbound(self) -> Outbound {
+        Outbound {
             sender: self.sender,
             controller: self.controller,
             controller_incarnation: self.controller_incarnation,
@@ -293,11 +299,38 @@ impl WiredGrid {
             receiver: self.receiver,
             sender_incarnation: self.sender_incarnation,
             receiver_incarnation: self.receiver_incarnation,
-            storage: self.receiver_storage(),
-        };
+            storage: self.leaf_storage,
+        }
+    }
+
+    pub(crate) fn receiver_targets(self, api: Runtime) -> Option<Vec<OutboundTarget>> {
         self.observe_receiver(|local| {
-            collect_leaf_targets(api, local, self.receiver_nodes(api, local)?, link)
+            collect_leaf_targets(
+                api,
+                local,
+                self.receiver_nodes(api, local)?,
+                self.outbound(),
+            )
         })?
+    }
+
+    /// A pure owned fluid quote must not skip any attached External route,
+    /// including one that is not currently loaded or has no capability yet.
+    pub(crate) fn owned_receiver_banks(
+        self,
+        api: Runtime,
+        local: World<'_>,
+    ) -> Option<Vec<crate::storage_policy::Target>> {
+        let nodes = self.receiver_nodes(api, local)?;
+        if nodes.values().any(|node| node.role == Role::External) {
+            return None;
+        }
+        Some(
+            collect_leaf_targets(api, local, nodes, self.outbound())?
+                .into_iter()
+                .map(|entry| entry.target)
+                .collect(),
+        )
     }
 }
 
@@ -360,6 +393,44 @@ pub(crate) fn with_receiver_device<R>(
     expected: Option<WiredGrid>,
     visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
 ) -> Option<R> {
+    with_receiver_device_leaf(
+        api,
+        local,
+        (device, role, LeafStorage::for_device(role)),
+        expected,
+        visit,
+    )
+}
+
+/// Only the negotiated native source payer can include receiver-side banks.
+/// In particular, a Destructor's separate item/pickup path must keep its
+/// legacy topology rather than silently ignore those banks.
+pub(crate) fn with_receiver_fluid_machine<R>(
+    api: Runtime,
+    local: World<'_>,
+    device: Pos,
+    role: Role,
+    owned_banks: bool,
+    visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
+) -> Option<R> {
+    if !matches!(role, Role::Constructor | Role::Destructor) {
+        return None;
+    }
+    let storage = if owned_banks {
+        LeafStorage::Digital
+    } else {
+        LeafStorage::None
+    };
+    with_receiver_device_leaf(api, local, (device, role, storage), None, visit)
+}
+
+fn with_receiver_device_leaf<R>(
+    api: Runtime,
+    local: World<'_>,
+    (device, role, storage): (Pos, Role, LeafStorage),
+    expected: Option<WiredGrid>,
+    visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
+) -> Option<R> {
     if !matches!(
         role,
         Role::Grid
@@ -391,7 +462,6 @@ pub(crate) fn with_receiver_device<R>(
         .iter()
         .filter_map(|(&at, node)| (node.role == Role::NetworkReceiver).then_some(at));
     let receiver = receivers.next()?;
-    let storage = LeafStorage::for_device(role);
     if receivers.next().is_some() || receiver_leaf(api, local, receiver, storage).is_none() {
         return None;
     }
@@ -439,6 +509,7 @@ pub(crate) fn with_receiver_device<R>(
             controller: net.controller,
             controller_incarnation: world.entity_snapshot(net.controller)?.incarnation,
             device_role: role,
+            leaf_storage: storage,
         };
         if expected.is_some_and(|bound| bound != link) {
             return None;

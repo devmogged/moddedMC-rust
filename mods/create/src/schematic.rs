@@ -3,6 +3,7 @@ pub(crate) mod cannon;
 mod deployment;
 mod edit;
 mod quill;
+pub(crate) mod table;
 mod template;
 mod transform;
 
@@ -20,6 +21,7 @@ pub(crate) fn register(
 
 pub(crate) fn click(player: &moddedmc_api::Player<'_>, action: &str) {
     quill::click(player, action);
+    table::click(player, action);
     edit::click(player, action);
 }
 

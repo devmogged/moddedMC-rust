@@ -1,0 +1,79 @@
+# Real stock drop, original Town resident, nine-kind reward and cold native menu retrieval.
+seed 12345
+area -2509 -32 -1679 -2450 177 -1603
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty hard
+cmd gamerule minecraft:spawn_mobs true
+cmd forceload add -2528 -1680 -2449 -1601
+cmd setblock -2496 -14 -1679 alexscaves:rock_candy_yellow
+cmd setworldspawn -2496 -13 -1679
+cmd execute positioned -2260 -30 -1464 run locate structure alexscaves:gingerbread_town
+expect alexscaves:gingerbread_town is at \[-2496, ~, -1648\]
+cmd execute if biome -2496 -30 -1648 alexscaves:candy_cavity if block -2501 -15 -1653 alexscaves:gingerbarrel[facing=south]
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd effect give TestClient minecraft:resistance 120 4 true
+cmd tp TestClient -2495.5 -13 -1678.5 0 0
+client wait_position {"pos":[-2495.5,-13,-1678.5],"tolerance":0.25}
+tick 1000
+cmd execute if entity @e[type=alexscaves:gingerbread_man,x=-2496,y=-16,z=-1648,distance=..36]
+expect ^Test passed\. Count: [1-9][0-9]*$
+cmd gamerule minecraft:spawn_mobs false
+cmd fill -2463 172 -1616 -2450 172 -1599 minecraft:stone
+cmd fill -2463 173 -1616 -2450 177 -1599 minecraft:air
+cmd execute positioned -2496 -16 -1648 run tag @e[type=alexscaves:gingerbread_man,distance=..36,sort=nearest,limit=1] add barrel_resident
+cmd execute if entity @e[tag=barrel_resident,type=alexscaves:gingerbread_man]
+expect ^Test passed\. Count: 1$
+cmd data merge entity @e[tag=barrel_resident,limit=1] {PersistenceRequired:1b}
+cmd execute if data entity @e[tag=barrel_resident,limit=1] {PersistenceRequired:1b}
+expect ^Test passed$
+cmd tp @e[tag=barrel_resident,limit=1] -2456.5 173 -1609.5 0 0
+cmd execute if entity @e[tag=barrel_resident,type=alexscaves:gingerbread_man,x=-2456,y=173,z=-1610,distance=..4]
+expect ^Test passed\. Count: 1$
+cmd setblock -2454 173 -1609 alexscaves:gingerbarrel[facing=north]
+cmd data merge block -2454 173 -1609 {Items:[{Slot:0b,id:"alexscaves:gumball_pile",count:1},{Slot:1b,id:"alexscaves:caramel_apple",count:1},{Slot:2b,id:"alexscaves:sweet_tooth",count:1},{Slot:3b,id:"alexscaves:frostmint",count:1},{Slot:4b,id:"alexscaves:candy_cane",count:1},{Slot:5b,id:"alexscaves:hot_chocolate_bottle",count:1},{Slot:6b,id:"alexscaves:sundae",count:1},{Slot:7b,id:"alexscaves:sundrop",count:1}]}
+cmd effect clear TestClient minecraft:resistance
+cmd tp TestClient -2456.5 173 -1611.5 0 0
+client wait_position {"pos":[-2456.5,173,-1611.5],"tolerance":0.25}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with minecraft:cookie 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[-2456.5,174,-1609.5]}
+client key_press {"mapping":"key.drop","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cookie",count:1}]
+expect ^Test passed$
+tick 260
+cmd execute if block -2454 173 -1609 alexscaves:gingerbarrel[open=false] if data block -2454 173 -1609 Items[0].id unless data block -2454 173 -1609 Items[1] unless entity @e[type=minecraft:item,x=-2456,y=173,z=-1610,distance=..10,nbt={Item:{id:"minecraft:cookie"}}]
+expect ^Test passed$
+cmd execute if data entity TestClient {Health:20.0f}
+expect ^Test passed$
+cmd data get block -2454 173 -1609 Items[0]
+expect gingerbread_(boots|leggings|chestplate|helmet)
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd data get block -2454 173 -1609 Items[0]
+expect gingerbread_(boots|leggings|chestplate|helmet)
+cmd tp TestClient -2453.5 173 -1610.5 180 10
+client wait_position {"pos":[-2453.5,173,-1610.5],"tolerance":0.2}
+client look_at {"pos":[-2453.5,173.55,-1609.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[-2454,173,-1609]}
+client hotbar_select {"slot":8}
+client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Gingerbarrel"}
+client-step 6 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+cmd data get entity TestClient Inventory
+expect gingerbread_(boots|leggings|chestplate|helmet)
+cmd execute unless data block -2454 173 -1609 Items[0] if data entity TestClient Inventory[{Slot:0b,id:"minecraft:cookie",count:1}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

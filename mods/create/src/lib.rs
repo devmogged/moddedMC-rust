@@ -3390,6 +3390,11 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     {
         return trains::observer::use_item(context, content);
     }
+    if context.item == trains::station::ID
+        && let Some(&content) = CONTENT.get()
+    {
+        return trains::station::use_item(context, content);
+    }
     match context.item {
         potato_cannon::ID => potato_cannon::use_item(context),
         linked_controller::ID => linked_controller::use_item(context),
@@ -3566,6 +3571,9 @@ fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 /// `useItemOn` for the mod's blocks.
 fn use_block(context: &mut UseBlock<'_>) -> BlockUseResult {
     if let Some(result) = schematic::cannon::use_block(context) {
+        return result;
+    }
+    if let Some(result) = schematic::table::use_block(context) {
         return result;
     }
     if let Some(result) = cart_assembler_rail::refuse_unmatched_exchange(context) {

@@ -32,6 +32,7 @@ pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amoun
         }
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
         crate::luxtructosaurus::ID => crate::luxtructosaurus::mitigate(world, mob, source, amount),
+        crate::gum_worm::ID => crate::gum_worm::vulnerable(source),
         _ => true,
     }
 }
@@ -51,6 +52,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::nucleeper::ID) => crate::nucleeper::tick(world, mob),
         Some(crate::gumbeeper::ID) => crate::gumbeeper::tick(world, mob),
+        Some(crate::gum_worm::ID) => crate::gum_worm::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(mob),
@@ -198,6 +200,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::notor::register(registry, natural_spawn)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
+    crate::gum_worm::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
     crate::magnetron::register_natural(registry, natural_spawn)?;
     crate::licowitch::register(registry)?;
@@ -209,6 +212,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::worldgen::abyssal_ruins::register_guardian_spawns(registry, natural_spawn)?;
     crate::worldgen::licowitch_tower::register_population(registry, natural_spawn)?;
     crate::worldgen::gingerbread_town::register_population(registry, natural_spawn)?;
+    crate::barrels::ginger::register(registry)?;
     // Discard the ravager's default goals; the Tremorsaurus has its own targeting.
     crate::release_goals::register_replacements(registry)
 }

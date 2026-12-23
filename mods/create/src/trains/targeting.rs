@@ -1,4 +1,4 @@
-//! Common straight-track targeting for stations and signals.
+//! Common straight- and curved-track targeting for ordered railway edge points.
 use super::{
     curve_target::CurvePoint, graph::TrackEdge, math::Vec3, railway, runtime, save::RailwayData,
 };
@@ -7,7 +7,7 @@ use moddedmc_api::{
     Pos,
     content::{self, BlockUpdate, Content, World},
     effects::SOUND_BLOCKS,
-    interaction::{UseOnBlock, UseResult},
+    interaction::{Stack, UseOnBlock, UseResult},
 };
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,42 @@ pub(super) struct Selection {
     pub front: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub curve: Option<CurvePoint>,
+}
+
+/// The released placement window is 0.75 blocks. Neighboring half-block curve
+/// points overlap even if the owner selected the opposite direction.
+pub(super) fn same_track_window(left: &Selection, right: &Selection) -> bool {
+    if left.dimension != right.dimension || left.target != right.target {
+        return false;
+    }
+    match (left.curve, right.curve) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a.end == b.end && a.segment.abs_diff(b.segment) <= 1,
+        _ => false,
+    }
+}
+
+pub(super) fn select_curve(
+    world: World<'_>,
+    selection: &Selection,
+    stack: &mut Stack<'_>,
+    sneaking: bool,
+    available: impl FnOnce() -> bool,
+) -> bool {
+    let changed = if sneaking && stack.data().is_some() {
+        stack.set_data(&[])
+    } else {
+        available() && fastnbt::to_bytes(selection).is_ok_and(|bytes| stack.set_data(&bytes))
+    };
+    if changed {
+        sound(
+            world,
+            pos(selection.target),
+            "minecraft:block.lever.click",
+            if sneaking { 0.5 } else { 1.0 },
+        );
+    }
+    changed
 }
 
 pub(super) fn pos([x, y, z]: [i32; 3]) -> Pos {
@@ -220,6 +256,16 @@ struct TargetNbt {
     target: IntArray,
     #[serde(rename = "TargetDirection")]
     front: bool,
+    #[serde(rename = "Bezier", skip_serializing_if = "Option::is_none")]
+    bezier: Option<BezierNbt>,
+}
+
+#[derive(Serialize)]
+struct BezierNbt {
+    #[serde(rename = "Key")]
+    key: IntArray,
+    #[serde(rename = "Segment")]
+    segment: i32,
 }
 
 pub(super) fn place_block(
@@ -231,9 +277,18 @@ pub(super) fn place_block(
 ) -> UseResult {
     let (position, previous, offsets) = placement;
     let world = context.world;
+    let bezier = selection.curve.map(|curve| {
+        let at = coords(position);
+        let key: [i32; 3] = std::array::from_fn(|axis| curve.end[axis] - at[axis]);
+        BezierNbt {
+            key: IntArray::new(key.to_vec()),
+            segment: i32::from(curve.segment),
+        }
+    });
     let Ok(nbt) = fastnbt::to_bytes(&TargetNbt {
         target: IntArray::new(offsets.to_vec()),
         front: selection.front,
+        bezier,
     }) else {
         return UseResult::Fail;
     };

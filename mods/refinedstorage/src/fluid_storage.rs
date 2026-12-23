@@ -34,6 +34,10 @@ use moddedmc_api::{
 };
 use std::{borrow::Cow, cmp::Reverse};
 
+mod charged_bucket;
+pub(crate) mod combined_banks;
+pub(crate) use charged_bucket::can_open as charged_receiver_available;
+
 pub const BUCKET: u64 = 1000;
 const MAX_TYPES: usize = 1024;
 
@@ -956,7 +960,8 @@ impl BucketTargets {
         resource: &Resource,
         amount: u32,
         actor: &str,
-    ) -> Option<(u32, Vec<BucketCell>)> {
+        simulate_storage_first: bool,
+    ) -> Option<BucketQuote> {
         let arrivals = crate::fluid_processing::ResourceReceipts::plan(
             world,
             net,
@@ -964,6 +969,18 @@ impl BucketTargets {
             amount,
         );
         let left = arrivals.unclaimed();
+        // Fabric TransferHelper first simulates the Root as ordinary storage.
+        // Its beforeInsert listeners intercept only execution, so a linked
+        // plain bucket that fails the whole native simulation pays nothing.
+        if simulate_storage_first
+            && left != amount
+            && self
+                .prepare_amount(world, resource, amount, true, None)?
+                .accepted
+                != amount
+        {
+            return None;
+        }
         let mut bank = if left == 0 {
             BucketQuote::default()
         } else {
@@ -977,14 +994,18 @@ impl BucketTargets {
             )
             .unwrap_or_default()
         };
-        let accepted = amount.checked_sub(left)?.checked_add(bank.accepted)?;
-        if accepted == 0 {
+        let intercepted = amount.checked_sub(left)?;
+        bank.accepted = intercepted.checked_add(bank.accepted)?;
+        if bank.accepted == 0 {
             return None;
         }
         let room =
             moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS.checked_sub(bank.cells.len())?;
         bank.cells.extend(arrivals.finish(bank.retained, room)?);
-        Some((accepted, bank.cells))
+        // A routed intermediate is retained by its task instead of a disk.
+        // Voided storage still does not count toward a paid fluid receipt.
+        bank.retained = intercepted.checked_add(bank.retained)?;
+        Some(bank)
     }
 }
 
@@ -1734,7 +1755,12 @@ pub fn show(
     };
     if !blocks::node(api.content, snapshot.state).is_some_and(|node| {
         if opened.wireless() {
-            !opened.monitor() && node.role == Role::Controller
+            !opened.monitor()
+                && if wired.is_some_and(crate::bridge::WiredGrid::wireless) {
+                    node.role == Role::Wireless && charged_receiver_available(opened, wired)
+                } else {
+                    node.role == Role::Controller
+                }
         } else {
             matches!(node.role, Role::Grid | Role::CraftingGrid)
         }
@@ -1772,22 +1798,10 @@ impl Grid {
                 && blocks::same_view_state(api.content, self.state, snapshot.state)
         }) && security_manager::allowed(api, world, self.site, player, Permission::Open)
             && self.wired.is_none_or(|bound| {
-                crate::bridge::with_wired_grid(
-                    api,
-                    world,
-                    self.site,
-                    Some(bound),
-                    |source, net, _| {
-                        security_manager::allowed(
-                            api,
-                            source,
-                            net.controller,
-                            player,
-                            Permission::Open,
-                        )
+                crate::with_grid_network(api, world, self.site, Some(bound), |source, net| {
+                    security_manager::allowed(api, source, net.controller, player, Permission::Open)
                         .then_some(())
-                    },
-                )
+                })
                 .is_some()
             })
     }
@@ -1815,11 +1829,24 @@ impl Grid {
                         history.extend(target.fluid_tracked(source)?);
                     }
                 }
+                if let Some(link) = self.wired.filter(|link| link.wireless()) {
+                    // The paid antenna boundary is only owned liquid stock.
+                    // Do not dispatch remote provider or crafting preview callbacks.
+                    let records = charged_bucket::records(api, world, source, net, link)?;
+                    return Some((records, history, Vec::new()));
+                }
                 if self.wired.is_none() || containers::require_linked_registered_bucket().is_ok() {
                     crate::fluid_processing::warm(api, source, net);
                 }
                 if self.wired.is_some() {
-                    let records = aggregate_linked_catalogue(api, source, net)?;
+                    let mut records = aggregate_linked_catalogue(api, source, net)?;
+                    if combined_banks::supported()
+                        && let Some(link) = self.wired
+                        && let Some(banks) =
+                            combined_banks::Banks::of(api, world, source, net, link, false)
+                    {
+                        banks.records(&mut records)?;
+                    }
                     Some((records, history, pattern_fluids(api, source, net)))
                 } else {
                     Some((
@@ -2340,13 +2367,14 @@ impl Grid {
         gesture: FluidClick,
     ) {
         if ctx.tag == BACK {
-            crate::show_view(
+            crate::show_view_scoped(
                 &ctx.player,
                 ctx.world,
                 self.site,
                 0,
                 self.opened,
                 crate::ViewMode::GridSearch(&page.query),
+                self.wired,
             );
             return;
         }
@@ -2373,8 +2401,14 @@ impl Grid {
             let Some(cursor) = api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory) else {
                 return;
             };
+            if link.wireless() {
+                charged_bucket::action(self, api, ctx, record, &cursor, gesture);
+                return;
+            }
             if cursor.is_empty() {
-                if let Some(record) = record {
+                if let Some(record) = record
+                    && !combined_banks::withdraw(self, api, ctx, link, record, gesture)
+                {
                     let _ = self.withdraw_linked_bucket(api, ctx, link, record, gesture);
                 }
             } else if !ctx.quick_move {
@@ -2483,7 +2517,16 @@ fn linked_bucket_cells(
     actor: &str,
 ) -> Option<Vec<BucketCell>> {
     let targets = BucketTargets::digital(storage_policy::targets(api, world, net, insert)?);
-    let cells = targets.prepare(world, resource, insert, Some(actor))?;
+    let cells = if insert {
+        let quote =
+            targets.prepare_processing_return(world, net, resource, BUCKET as u32, actor, true)?;
+        if u64::from(quote.accepted) != BUCKET {
+            return None;
+        }
+        quote.cells
+    } else {
+        targets.prepare(world, resource, false, Some(actor))?
+    };
     fence_linked_cells(world, link, cells)
 }
 
@@ -2915,7 +2958,11 @@ impl Grid {
         };
         let action = Action::click(ctx.player, ctx.world, ctx.inventory, 0, true);
         if let Some(link) = self.wired {
-            self.linked_carried(api, &action, link, source, None, FluidClick::Entire);
+            if link.wireless() {
+                charged_bucket::deposit(self, api, &action, source);
+            } else {
+                self.linked_carried(api, &action, link, source, None, FluidClick::Entire);
+            }
         } else {
             self.container_click(api, &action, None, source, FluidClick::Entire);
         }
@@ -2930,6 +2977,9 @@ impl Grid {
         shown: Option<&Record>,
         gesture: FluidClick,
     ) {
+        if combined_banks::deposit(self, api, ctx, link, source, shown.is_some()) {
+            return;
+        }
         if source.registered() {
             let _ = self.exchange_linked_container(api, ctx, link, source, shown, gesture);
             return;
@@ -3149,13 +3199,15 @@ impl Grid {
         let targets = BucketTargets::network(api, world, &net, movement.into_grid)?;
         let (amount, replacement, cells) = movement.prepare(|amount| {
             if movement.into_grid {
-                targets.prepare_processing_return(
+                let quote = targets.prepare_processing_return(
                     world,
                     &net,
                     &movement.resource,
                     amount,
                     ctx.player.name(),
-                )
+                    false,
+                )?;
+                Some((quote.accepted, quote.cells))
             } else {
                 let quote = targets.prepare_amount(
                     world,

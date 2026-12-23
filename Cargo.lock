@@ -274,6 +274,7 @@ name = "create"
 version = "0.1.0"
 dependencies = [
  "fastnbt",
+ "flate2",
  "moddedmc-api",
  "moddedmc-block-components",
  "moddedmc-processing-ingredients",

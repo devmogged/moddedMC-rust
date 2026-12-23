@@ -1286,6 +1286,294 @@ impl LinkedCatalogueFluidContainer {
     }
 }
 
+/// Charged, exact plain bucket gestures for a linked digital catalogue.
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueBucketDevice(&'static abi::NativeInventoryTransferV16);
+
+pub fn require_linked_catalogue_bucket_device()
+-> Result<LinkedCatalogueBucketDevice, InterfaceUnavailable> {
+    // SAFETY: version 16 extends the complete native inventory transfer prefix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 16) }
+        .map(LinkedCatalogueBucketDevice)
+}
+
+pub struct LinkedCatalogueBucketCharge<'a> {
+    pub local_guards: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub remote_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub fluid: &'a str,
+    pub player: CatalogueEnd<'a>,
+    pub device: crate::player_transactions::SlotEdit<'a>,
+}
+
+impl LinkedCatalogueBucketDevice {
+    /// Pay one physical opening-device charge and one whole plain water/lava bucket.
+    /// The real fill consumes an eligible carried bucket; the real return uses
+    /// the exact filled cursor or Shift-clicked main slot. The two unchanged
+    /// local and two unchanged remote guards must fence the owned digital route.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        charge: LinkedCatalogueBucketCharge<'_>,
+    ) -> bool {
+        if charge.local_guards.len() != 2
+            || !(3..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 2)
+                .contains(&charge.remote_cells.len())
+        {
+            return false;
+        }
+        let (Some(local), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(charge.local_guards),
+            crate::multi_entity_cas::encode_participants(charge.remote_cells),
+        ) else {
+            return false;
+        };
+        let (end, expected_slot) = match charge.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::LinkedCatalogueBucketDeviceEdit {
+            local_guards: local.as_ptr(),
+            local_count: local.len(),
+            remote_cells: cells.as_ptr(),
+            remote_count: cells.len(),
+            fluid: abi::Str::from(charge.fluid),
+            end,
+            expected_slot,
+            device: charge.device.raw(),
+        };
+        // SAFETY: this synchronous call borrows the view, route and exact stack images.
+        unsafe {
+            (self.0.transfer_linked_catalogue_bucket_device)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &raw const offer,
+            )
+        }
+    }
+}
+
+/// Ordinary carried bucket gestures for linked digital stock in both worlds.
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueBucketCohort(&'static abi::NativeInventoryTransferV17);
+
+pub fn require_linked_catalogue_bucket_cohort()
+-> Result<LinkedCatalogueBucketCohort, InterfaceUnavailable> {
+    // SAFETY: v17 supplies the complete appended two-cohort action.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 17) }
+        .map(LinkedCatalogueBucketCohort)
+}
+
+pub struct LinkedCatalogueBucketCohortPayment<'a> {
+    pub local_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub remote_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub fluid: &'a str,
+    pub player: CatalogueEnd<'a>,
+}
+
+impl LinkedCatalogueBucketCohort {
+    /// Settle one plain held bucket with exact owned fluid cells in both worlds.
+    /// Include two unchanged route witnesses per world and at least one funded
+    /// owned cell per side. This is not a stored payer, provider or device charge.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        pay: LinkedCatalogueBucketCohortPayment<'_>,
+    ) -> bool {
+        if pay.local_cells.len() < 3
+            || pay.remote_cells.len() < 3
+            || pay.local_cells.len().saturating_add(pay.remote_cells.len())
+                > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(local), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.local_cells),
+            crate::multi_entity_cas::encode_participants(pay.remote_cells),
+        ) else {
+            return false;
+        };
+        let (end, expected_slot) = match pay.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::LinkedCatalogueBucketCohortEdit {
+            local_cells: local.as_ptr(),
+            local_count: local.len(),
+            remote_cells: cells.as_ptr(),
+            remote_count: cells.len(),
+            fluid: abi::Str::from(pay.fluid),
+            end,
+            expected_slot,
+        };
+        // SAFETY: this synchronous call borrows the actual view and exact state images.
+        unsafe {
+            (self.0.transfer_linked_catalogue_bucket_cohort)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &raw const offer,
+            )
+        }
+    }
+}
+
+/// Charged ordinary item gestures using owned Receiver-side digital stock.
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueDeviceSplit(&'static abi::NativeInventoryTransferV18);
+
+pub fn require_linked_catalogue_device_split()
+-> Result<LinkedCatalogueDeviceSplit, InterfaceUnavailable> {
+    // SAFETY: v18 supplies the complete appended charged split action.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 18) }
+        .map(LinkedCatalogueDeviceSplit)
+}
+
+pub struct LinkedCatalogueDeviceSplitPayment<'a> {
+    pub local_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub remote_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub moved: &'a [u8],
+    pub player: CatalogueEnd<'a>,
+    pub device: crate::player_transactions::SlotEdit<'a>,
+}
+
+impl LinkedCatalogueDeviceSplit {
+    /// Settle one ordinary item gesture with the real opening-device charge.
+    /// Include two unchanged route witnesses per world and at least one changed
+    /// local owned cell. Remote cells may be guard-only. No foreign provider is admitted.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        pay: LinkedCatalogueDeviceSplitPayment<'_>,
+    ) -> bool {
+        if pay.local_cells.len() < 3
+            || pay.remote_cells.len() < 2
+            || pay.local_cells.len().saturating_add(pay.remote_cells.len())
+                > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(local), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.local_cells),
+            crate::multi_entity_cas::encode_participants(pay.remote_cells),
+        ) else {
+            return false;
+        };
+        let (end, expected_slot) = match pay.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::LinkedCatalogueDeviceSplitEdit {
+            local_cells: local.as_ptr(),
+            local_count: local.len(),
+            remote_cells: cells.as_ptr(),
+            remote_count: cells.len(),
+            moved: abi::Str::new(pay.moved),
+            end,
+            expected_slot,
+            device: pay.device.raw(),
+        };
+        // SAFETY: this synchronous call borrows the actual view and exact state images.
+        unsafe {
+            (self.0.transfer_linked_catalogue_device_split)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &raw const offer,
+            )
+        }
+    }
+}
+
+/// Charged carried bucket gestures for linked digital stock in both worlds.
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueBucketDeviceSplit(&'static abi::NativeInventoryTransferV19);
+
+pub fn require_linked_catalogue_bucket_device_split()
+-> Result<LinkedCatalogueBucketDeviceSplit, InterfaceUnavailable> {
+    // SAFETY: v19 supplies the complete appended charged bucket action.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 19) }
+        .map(LinkedCatalogueBucketDeviceSplit)
+}
+
+pub struct LinkedCatalogueBucketDeviceSplitPayment<'a> {
+    pub local_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub remote_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub fluid: &'a str,
+    pub player: CatalogueEnd<'a>,
+    pub device: crate::player_transactions::SlotEdit<'a>,
+}
+
+impl LinkedCatalogueBucketDeviceSplit {
+    /// Settle one plain held bucket and the exact physical opening-device charge.
+    /// Include two unchanged route witnesses per world and at least one changed
+    /// owned cell per side. This is not a stored payer or provider transfer.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        pay: LinkedCatalogueBucketDeviceSplitPayment<'_>,
+    ) -> bool {
+        if pay.local_cells.len() < 3
+            || pay.remote_cells.len() < 3
+            || pay.local_cells.len().saturating_add(pay.remote_cells.len())
+                > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let (Some(local), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(pay.local_cells),
+            crate::multi_entity_cas::encode_participants(pay.remote_cells),
+        ) else {
+            return false;
+        };
+        let (end, expected_slot) = match pay.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::LinkedCatalogueBucketDeviceSplitEdit {
+            bucket: abi::LinkedCatalogueBucketCohortEdit {
+                local_cells: local.as_ptr(),
+                local_count: local.len(),
+                remote_cells: cells.as_ptr(),
+                remote_count: cells.len(),
+                fluid: abi::Str::from(pay.fluid),
+                end,
+                expected_slot,
+            },
+            device: pay.device.raw(),
+        };
+        // SAFETY: this synchronous call borrows the actual view and exact state images.
+        unsafe {
+            (self.0.transfer_linked_catalogue_bucket_device_split)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &raw const offer,
+            )
+        }
+    }
+}
+
 /// Exact sided resource and amount consumed or supplied by the linked provider.
 pub struct LinkedFluidProvider<'a> {
     pub target: (Pos, u8, &'a crate::content::EntitySnapshot),

@@ -71,7 +71,9 @@ mod galena;
 mod galena_gauntlet;
 mod gammaroach;
 mod gloomoth_light;
+mod gobthumper;
 mod grottoceratops;
+mod gum_worm;
 mod gumbeeper;
 mod gummy_bear;
 mod heart;
@@ -145,6 +147,7 @@ mod submarine_visual;
 mod sugar_staff;
 mod sweets;
 mod tesla_bulb;
+mod totem_of_possession;
 mod toxic_materials;
 mod tremorsaurus_hunt;
 mod tremorsaurus_taming;
@@ -207,6 +210,8 @@ impl Mod for AlexsCaves {
         cave_signs::require(content)?;
         cave_devices::require(content)?;
         confection_oven::require(content)?;
+        gobthumper::require(content)?;
+        gum_worm::require(content)?;
         barrels::require(content)?;
         cave_fluids::require()?;
         marine_snow::require(content)?;
@@ -271,6 +276,7 @@ impl Mod for AlexsCaves {
         magnet::require(content)?;
         discovery::require(content)?;
         sweets::require()?;
+        totem_of_possession::require(content)?;
         radiation::require()?;
         raycat::require(content)?;
         items::require_defaults()?;
@@ -419,6 +425,7 @@ impl Mod for AlexsCaves {
             &[
                 amber_monolith::ID,
                 confection_oven::ID,
+                gobthumper::ID,
                 worldgen::abyssal_ruins::PENDING_WRECK,
             ],
             tick_active_block_entity,
@@ -470,6 +477,8 @@ fn tick_active_block_entity(
         worldgen::abyssal_ruins::tick_wreck(world, now, pos, state, incarnation);
     } else if confection_oven::is_oven(state) {
         confection_oven::tick(world, pos, state, incarnation);
+    } else if gobthumper::is_thumper(state) {
+        gobthumper::tick(world, now, pos, state, incarnation);
     } else {
         amber_monolith::tick(world, now, pos, state, incarnation);
     }
@@ -481,6 +490,7 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     dreadbow::tick(world);
     galena_gauntlet::tick(world);
     gummy_bear::publish_ready(world);
+    barrels::ginger::publish_ready(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);
     nuclear_furnace::on_changes(world, events);
