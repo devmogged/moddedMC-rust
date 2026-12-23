@@ -1,0 +1,93 @@
+# Core's disabled output is not craftable under its native recipe alias.
+properties save-player-data=true
+seed 2518
+area -6 145 -6 6 157 6
+gamerules deterministic
+config-file ../fixtures/sophisticated-core-recipe-conditions/full-upgrades.toml sophisticatedcore-local.toml
+start
+cmd difficulty peaceful
+cmd fill -5 148 -5 5 148 5 minecraft:smooth_stone
+cmd fill -5 149 -5 5 155 5 minecraft:air
+cmd setblock 0 149 0 minecraft:crafting_table
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd recipe give TestClient sophisticated-backpacks:advanced_alchemy_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticated-backpacks:advanced_magnet_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticated-backpacks:advanced_magnet_upgrade_from_basic
+expect Unknown recipe
+cmd recipe give TestClient sophisticated-backpacks:copper_backpack
+expect Unknown recipe
+cmd recipe give TestClient sophisticated-backpacks:iron_backpack_from_copper
+expect Unlocked 1 recipe
+cmd recipe give TestClient sophisticatedstorage:backpack_advanced_alchemy_upgrade_from_storage_advanced_alchemy_upgrade
+expect Unknown recipe
+cmd recipe give TestClient sophisticatedstorage:storage_advanced_alchemy_upgrade_from_backpack_advanced_alchemy_upgrade
+expect Unknown recipe
+cmd item replace entity TestClient inventory.0 with sophisticatedbackpacks:alchemy_upgrade[minecraft:custom_data={PaidAlchemy:2518}]
+cmd item replace entity TestClient inventory.1 with minecraft:gold_ingot 2
+cmd item replace entity TestClient inventory.2 with minecraft:diamond
+cmd item replace entity TestClient inventory.3 with minecraft:redstone 3
+client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":22}
+client look_at {"pos":[0.5,149.5,0.01]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,149,0]}
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 12 slot_click {"slot":10,"button":0}
+client-step 12 slot_click {"slot":5,"button":0}
+client-step 12 slot_click {"slot":11,"button":0}
+client-step 12 slot_click {"slot":4,"button":1}
+client-step 12 slot_click {"slot":6,"button":1}
+client-step 12 slot_click {"slot":12,"button":0}
+client-step 12 slot_click {"slot":2,"button":0}
+client-step 12 slot_click {"slot":13,"button":0}
+client-step 12 slot_click {"slot":7,"button":1}
+client-step 12 slot_click {"slot":8,"button":1}
+client-step 12 slot_click {"slot":9,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:air"}
+client assert_result {"pointer":"/slots/5/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+client-step 12 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade",count:1,components:{"minecraft:custom_data":{PaidAlchemy:2518}}}] if data entity TestClient Inventory[{id:"minecraft:diamond",count:1}] if data entity TestClient Inventory[{id:"minecraft:gold_ingot",count:2}] if data entity TestClient Inventory[{id:"minecraft:redstone",count:3}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}]
+expect ^Test passed$
+
+# An existing Copper Backpack is still a legal paid ingredient for the enabled Iron destination.
+cmd item replace entity TestClient inventory.6 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={PaidBag:2519}]
+cmd item replace entity TestClient inventory.7 with minecraft:iron_ingot 4
+client-step 18 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.CraftingScreen"}
+client-step 12 slot_click {"slot":16,"button":0}
+client-step 12 slot_click {"slot":5,"button":0}
+client-step 12 slot_click {"slot":17,"button":0}
+client-step 12 slot_click {"slot":2,"button":1}
+client-step 12 slot_click {"slot":4,"button":1}
+client-step 12 slot_click {"slot":6,"button":1}
+client-step 12 slot_click {"slot":8,"button":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client close_screen
+client-step 12 wait_ticks {"ticks":8}
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{PaidBag:2519}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack"}] unless data entity TestClient Inventory[{id:"minecraft:iron_ingot"}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if data entity TestClient Inventory[{id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{PaidBag:2519}}}] if data entity TestClient Inventory[{id:"sophisticatedbackpacks:alchemy_upgrade",count:1,components:{"minecraft:custom_data":{PaidAlchemy:2518}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:advanced_alchemy_upgrade"}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack"}]
+expect ^Test passed$
+cmd recipe give TestClient sophisticated-backpacks:sleeping_upgrade
+expect Unknown recipe
+client assert_no_render_errors
+client disconnect
+stop

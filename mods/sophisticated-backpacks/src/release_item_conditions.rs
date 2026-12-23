@@ -1,8 +1,10 @@
-//! Exact item-enabled condition operands and recipe IDs for Sophisticated Backpacks 26.3-3.26.23.2266 (98c17fc2).
-//! These are condition data, not a list of item outputs or crafting ingredients.
+//! Exact item-enabled conditions for Sophisticated Backpacks 26.3-3.26.24.2271.
+//! The operand is the released item ID; the locator is the actual packaged recipe namespace.
+
+use moddedmc_recipe_conditions::sophisticated::GateSet;
 
 #[rustfmt::skip]
-pub(crate) const ITEM_ENABLED: &[(&str, &[&str])] = &[
+const RELEASE_NAMESPACE: &[(&str, &[&str])] = &[
     ("sophisticatedbackpacks:alchemy_upgrade", &["alchemy_upgrade"]),
     ("sophisticatedbackpacks:anvil_upgrade", &["anvil_upgrade"]),
     ("sophisticatedbackpacks:auto_blasting_upgrade", &["auto_blasting_upgrade_from_auto_smelting_upgrade"]),
@@ -51,4 +53,36 @@ pub(crate) const ITEM_ENABLED: &[(&str, &[&str])] = &[
     ("sophisticatedbackpacks:upgrade_base", &["upgrade_base"]),
     ("sophisticatedbackpacks:void_upgrade", &["void_upgrade"]),
     ("sophisticatedbackpacks:xp_pump_upgrade", &["xp_pump_upgrade"]),
+];
+
+#[rustfmt::skip]
+const NATIVE_CRAFTING_NAMESPACE: &[(&str, &[&str])] = &[
+    ("sophisticatedbackpacks:advanced_alchemy_upgrade", &["advanced_alchemy_upgrade"]),
+    ("sophisticatedbackpacks:advanced_compacting_upgrade", &["advanced_compacting_upgrade"]),
+    ("sophisticatedbackpacks:advanced_deposit_upgrade", &["advanced_deposit_upgrade"]),
+    ("sophisticatedbackpacks:advanced_feeding_upgrade", &["advanced_feeding_upgrade"]),
+    ("sophisticatedbackpacks:advanced_filter_upgrade", &["advanced_filter_upgrade"]),
+    ("sophisticatedbackpacks:advanced_jukebox_upgrade", &["advanced_jukebox_upgrade"]),
+    ("sophisticatedbackpacks:advanced_magnet_upgrade", &["advanced_magnet_upgrade", "advanced_magnet_upgrade_from_basic"]),
+    ("sophisticatedbackpacks:advanced_mob_catcher_upgrade", &["advanced_mob_catcher_upgrade"]),
+    ("sophisticatedbackpacks:advanced_pickup_upgrade", &["advanced_pickup_upgrade"]),
+    ("sophisticatedbackpacks:advanced_pump_upgrade", &["advanced_pump_upgrade"]),
+    ("sophisticatedbackpacks:advanced_refill_upgrade", &["advanced_refill_upgrade"]),
+    ("sophisticatedbackpacks:advanced_restock_upgrade", &["advanced_restock_upgrade"]),
+    ("sophisticatedbackpacks:advanced_tool_swapper_upgrade", &["advanced_tool_swapper_upgrade"]),
+    ("sophisticatedbackpacks:advanced_void_upgrade", &["advanced_void_upgrade"]),
+    ("sophisticatedbackpacks:auto_blasting_upgrade", &["auto_blasting_upgrade"]),
+    ("sophisticatedbackpacks:auto_smelting_upgrade", &["auto_smelting_upgrade"]),
+    ("sophisticatedbackpacks:auto_smoking_upgrade", &["auto_smoking_upgrade"]),
+    ("sophisticatedbackpacks:copper_backpack", &["copper_backpack"]),
+    ("sophisticatedbackpacks:diamond_backpack", &["diamond_backpack"]),
+    ("sophisticatedbackpacks:gold_backpack", &["gold_backpack"]),
+    ("sophisticatedbackpacks:iron_backpack", &["iron_backpack", "iron_backpack_from_copper"]),
+    ("sophisticatedbackpacks:magnet_upgrade", &["magnet_upgrade"]),
+    ("sophisticatedbackpacks:sleeping_upgrade", &["sleeping_upgrade"]),
+];
+
+pub(crate) const ITEM_ENABLED: &[GateSet<'_>] = &[
+    GateSet::new("sophisticatedbackpacks", RELEASE_NAMESPACE),
+    GateSet::new("sophisticated-backpacks", NATIVE_CRAFTING_NAMESPACE),
 ];
