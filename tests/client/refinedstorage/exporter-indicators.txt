@@ -42,7 +42,7 @@ cmd item replace block 2 150 0 container.0 with minecraft:air
 tick 25
 client read_screen
 client assert_result {"pointer":"/slots/9/count","equals":0}
-cmd execute if data block 2 150 0 Items[{Slot:0b,id:"minecraft:iron_ingot",count:1}]
+cmd execute if data block 2 150 0 Items[{Slot:0b,id:"minecraft:iron_ingot"}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:iron_ingot"},amount:27L}]
 expect ^Test passed$
 cmd data remove block -1 150 0 refinedstorage_storage_block.items[0]
 tick 25
