@@ -177,8 +177,8 @@ cmd data modify block 1025 100 1023 refinedstorage_detector.fuzzy set value 0b
 await-cmd 14 \bRF_FUZZY_COLD_EXACT$ && execute if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=true] run say RF_FUZZY_COLD_EXACT
 bot hotbar 8
 bot use 1027 100 1028 east
-bot expect inventory-within 8 slot 16 minecraft:bucket 1
-await 8 expect inventory ok slot 16 bucket 1
+bot expect inventory-within 8 slot 16 minecraft:glass_bottle 1
+await 8 expect inventory ok slot 16 glass_bottle 1
 bot inventory-click 47 left
 bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
 await 8 \[bot\] expect inventory ok cursor railways:empty_paint_pitcher 1
