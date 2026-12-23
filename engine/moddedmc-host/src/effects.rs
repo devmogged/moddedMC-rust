@@ -18,7 +18,9 @@ use pumpkin_core::{
         World,
         bossbar::BossbarFlags,
         entity_tracker::TrackedEntity,
-        explosion::{BlockInteraction, Explosion, ExplosionDamageCalculator},
+        explosion::{
+            BlockInteraction, Explosion, ExplosionDamageCalculator, SimpleExplosionDamageCalculator,
+        },
     },
 };
 use pumpkin_data::{
@@ -2310,10 +2312,67 @@ fn valid_explosion_power(power: f32) -> bool {
     power.is_finite() && power > 0.0 && power <= 64.0
 }
 
-pub static WORLD_EXPLOSION: abi::WorldExplosionV1 = abi::WorldExplosionV1 {
-    size: size_of::<abi::WorldExplosionV1>(),
-    explode_keep: world_explosion_keep,
+pub static WORLD_EXPLOSION: abi::WorldExplosionV2 = abi::WorldExplosionV2 {
+    base: abi::WorldExplosionV1 {
+        size: size_of::<abi::WorldExplosionV2>(),
+        explode_keep: world_explosion_keep,
+    },
+    fluid_transparent_terrain,
 };
+
+unsafe extern "C" fn fluid_transparent_terrain(
+    raw: WorldRef,
+    position: abi::Vec3,
+    power: f32,
+    stop_tag: Str,
+) -> bool {
+    if !valid_explosion_power(power) || stop_tag.ptr.is_null() || !(1..=256).contains(&stop_tag.len)
+    {
+        return false;
+    }
+    // SAFETY: the world and bounded stop tag are lent for this callback.
+    let (Some(world), Some(position), Ok(stop_tag)) = (
+        (unsafe { world(raw) }).and_then(crate::content::shared),
+        finite(position),
+        std::str::from_utf8(unsafe { stop_tag.bytes() }),
+    ) else {
+        return false;
+    };
+    let cell = BlockPos::floored_v(position);
+    if !world.is_in_build_limit(cell) || !world.is_loaded(&cell) {
+        return false;
+    }
+    let Some(stops) = blast_stop_blocks(&world, stop_tag) else {
+        return false;
+    };
+    let blast = Explosion::new(power, position, BlockInteraction::DestroyWithDecay)
+        .with_fluid_transparent_rays(stops)
+        .with_damage_calculator(Arc::new(SimpleExplosionDamageCalculator::new(
+            true,
+            false,
+            Some(0.),
+            None,
+        )));
+    world.run_explosion(&blast);
+    true
+}
+
+fn blast_stop_blocks(world: &World, tag: &str) -> Option<Vec<pumpkin_data::BlockId>> {
+    if !crate::valid_resource_id(tag) {
+        return None;
+    }
+    let server = world.server.upgrade()?;
+    let generation = server.datapack_manager.generation();
+    let tags = crate::tags::resolve_with_manager(&server.datapack_manager, "block", tag)?;
+    if !(1..=4096).contains(&tags.len()) {
+        return None;
+    }
+    let stops = tags
+        .iter()
+        .map(|id| Block::from_registry_key(id).map(|block| block.id))
+        .collect::<Option<Vec<_>>>()?;
+    (generation == server.datapack_manager.generation()).then_some(stops)
+}
 
 unsafe extern "C" fn world_explosion_keep(raw: WorldRef, position: abi::Vec3, power: f32) -> bool {
     // SAFETY: the world is borrowed for this call.
@@ -2478,24 +2537,9 @@ unsafe fn fluid_mob_explosion(
     {
         return false;
     }
-    let generation = server.datapack_manager.generation();
-    let Some(tags) = crate::tags::resolve_with_manager(&server.datapack_manager, "block", stop_tag)
-    else {
+    let Some(stops) = blast_stop_blocks(&world, stop_tag) else {
         return false;
     };
-    if !(1..=4096).contains(&tags.len()) {
-        return false;
-    }
-    let Some(stops) = tags
-        .iter()
-        .map(|id| Block::from_registry_key(id).map(|block| block.id))
-        .collect::<Option<Vec<_>>>()
-    else {
-        return false;
-    };
-    if generation != server.datapack_manager.generation() {
-        return false;
-    }
     let blast = Explosion::new(
         power,
         position,

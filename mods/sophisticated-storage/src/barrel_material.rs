@@ -16,7 +16,7 @@ use crate::{
 
 pub(crate) const SERIALIZER: &str = "sophisticated-storage:barrel_material";
 pub(crate) const MATERIALS: &str = "sophisticatedstorage:barrel_materials";
-const CUBES: &[&str] = &[
+pub(crate) const CUBES: &[&str] = &[
     "minecraft:stone",
     "minecraft:cobblestone",
     "minecraft:stone_bricks",

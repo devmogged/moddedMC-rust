@@ -33,6 +33,7 @@ const BACK: usize = 45;
 const PREV: usize = 46;
 const NEXT: usize = 47;
 const APPLY: usize = 49;
+const EXPORT: usize = 50;
 const PREVIEW: usize = 64;
 const SAVE: usize = 96;
 const ACCESS: [Access; 54] = [Access {
@@ -69,6 +70,7 @@ enum Choice {
 #[derive(Clone)]
 enum Panel {
     List(usize),
+    Export(usize),
     Preview {
         list: usize,
         key: Choice,
@@ -348,7 +350,23 @@ fn draw(
                 "minecraft:name_tag",
                 "Type a name above to save these settings",
             )?);
+            if sophisticated_template_data::supports_export() {
+                button!(
+                    EXPORT,
+                    EXPORT,
+                    "minecraft:writable_book",
+                    "Export current settings to the world's datapack"
+                );
+            }
             "Personal storage templates".to_owned()
+        }
+        Panel::Export(_) => {
+            button!(BACK, BACK, "minecraft:arrow", "Back to personal templates");
+            stacks[49] = Some(control_stack(
+                "minecraft:name_tag",
+                "Type a filename to export these settings",
+            )?);
+            "Export Storage settings".to_owned()
         }
         Panel::Preview {
             key, preset, page, ..
@@ -426,7 +444,7 @@ fn show(
     let (title, stacks, controls) = draw(&mut active, book, &container.inventory()?)?;
     let &menu = MENU.get()?;
     let context = id.to_le_bytes();
-    let list = matches!(active.panel, Panel::List(_));
+    let text_screen = matches!(active.panel, Panel::List(_) | Panel::Export(_));
     SESSIONS
         .lock()
         .ok()?
@@ -450,7 +468,7 @@ fn show(
         SESSIONS.lock().ok()?.remove(&session_key(world, player));
         return None;
     }
-    if list && let Ok(screens) = native_screen::require() {
+    if text_screen && let Ok(screens) = native_screen::require() {
         let slots = (0u8..54)
             .map(|index| Slot {
                 index,
@@ -541,6 +559,10 @@ pub(crate) fn action(
             write(world, archive)?;
             Panel::List(list)
         }
+        (Panel::List(list), EXPORT) if sophisticated_template_data::supports_export() => {
+            Panel::Export(list)
+        }
+        (Panel::Export(list), BACK) => Panel::List(list),
         (Panel::Preview { list, .. }, BACK) => Panel::List(list),
         (
             Panel::Preview {
@@ -648,20 +670,32 @@ pub(crate) fn tick(world: World<'_>) {
         entities.with_entity(world, entity_id, |entity| {
             let player = entity.as_player()?;
             let active = current(world, &player, id)?;
-            let Panel::List(list) = active.panel else {
-                return None;
-            };
             let target = load(world, &player, entity, &active)?.inventory()?;
-            let mut archive = read(world)?;
-            archive
-                .entry(owner_key(active.uuid))
-                .or_default()
-                .named
-                .insert(
-                    name,
-                    PersonalPreset::capture(target.entity_data(), target.capacity()),
-                );
-            write(world, archive)?;
+            let preset = PersonalPreset::capture(target.entity_data(), target.capacity());
+            let list = match active.panel {
+                Panel::List(list) => {
+                    let mut archive = read(world)?;
+                    archive
+                        .entry(owner_key(active.uuid))
+                        .or_default()
+                        .named
+                        .insert(name, preset);
+                    write(world, archive)?;
+                    list
+                }
+                Panel::Export(list) => {
+                    let published = preset.export_settings().is_some_and(|source| {
+                        sophisticated_template_data::publish(world, &player, &name, &source)
+                    });
+                    if !published {
+                        player.action_bar("Couldn't export these Storage settings.");
+                        return None;
+                    }
+                    player.action_bar("Exported Storage settings to this world's datapack.");
+                    list
+                }
+                Panel::Preview { .. } => return None,
+            };
             show(world, &player, entity, active.target, Panel::List(list))
         });
     }

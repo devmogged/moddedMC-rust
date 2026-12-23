@@ -3,6 +3,7 @@ mod auto_cooking;
 mod automation;
 mod barrel_material;
 mod barrel_material_brush;
+mod barrel_visual;
 mod blocks;
 mod compacting;
 mod compression;
@@ -218,6 +219,7 @@ impl Mod for SophisticatedStorage {
             tanks::placed(event);
             decoration::placed(event);
             barrel_material::placed(event);
+            barrel_visual::refresh(event.world, event.position);
             barrel_material_brush::placed_holder(event);
             controller::automatic::placed(event.world, event.position);
         })?;
@@ -294,6 +296,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
     lock_visual::tick(world, events);
     upgrade_visual::tick(world, events);
     tier_visual::tick(world, events);
+    barrel_visual::tick(world, events);
     tanks::tick(world, time, events);
     xp_pump::tick(world, time, events);
     compacting::tick(world);
