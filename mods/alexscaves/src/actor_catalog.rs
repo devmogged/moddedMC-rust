@@ -97,7 +97,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::extinction_spear::actor_event(&event) {
             return false;
         }
-        if crate::relicheirus::actor_event(&event) {
+        if crate::relicheirus::actor_event(&event) || crate::atlatitan::stomp::actor_event(&event) {
             return false;
         }
         crate::mine_guardian::actor_event(&event);
@@ -106,6 +106,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     })?;
     crate::submarine::register_kind(kind)?;
     crate::relicheirus::register_kind(kind)?;
+    crate::atlatitan::stomp::register_kind(kind)?;
     crate::spears::register_kind(kind)?;
     crate::galena_gauntlet::register_kind(kind)?;
     crate::quarry::register(registry, kind)?;
@@ -156,6 +157,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         }
         if definition.id == crate::relicheirus::FALLING_TREE {
             types.register::<crate::relicheirus::TreeFactory>(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
+            continue;
+        }
+        if definition.id == crate::atlatitan::stomp::ID {
+            types.register::<crate::atlatitan::stomp::Factory>(
                 registry,
                 &definition.id,
                 definition.width,

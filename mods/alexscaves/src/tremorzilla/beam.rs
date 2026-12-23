@@ -283,6 +283,10 @@ fn on_action(world: World<'_>, player: Entity<'_>, _: &str, phase: u8) {
         return;
     };
     es.with_entity(world, id, |mob| {
+        if api.kind(mob) == Some(crate::atlatitan::ID) {
+            crate::atlatitan::stomp::on_action(world, mob, player, api);
+            return;
+        }
         let (Some(view), Some((key, t, _))) = (
             combat::controlling(mob, player),
             super::location(world, mob, api),

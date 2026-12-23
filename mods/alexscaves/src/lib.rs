@@ -151,6 +151,7 @@ mod submarine_assembly;
 mod submarine_visual;
 mod sugar_staff;
 mod sweets;
+mod terrain_actor;
 mod tesla_bulb;
 mod totem_of_possession;
 mod toxic_materials;
@@ -499,6 +500,8 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     galena_gauntlet::tick(world);
     gummy_bear::publish_ready(world);
     relicheirus::publish_ready(world);
+    atlatitan::stomp::publish_ready(world);
+    terrain_actor::settle_ready(world);
     barrels::ginger::publish_ready(world);
     magnet::tick(world, tick, events);
     tesla_bulb::on_changes(world, events);

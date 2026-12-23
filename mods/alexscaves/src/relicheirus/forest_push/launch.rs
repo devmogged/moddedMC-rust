@@ -362,7 +362,6 @@ pub(crate) fn publish_ready(world: World<'_>) {
                 .or_insert(entry);
         }
     }
-    tree::settle_ready(world);
 }
 
 #[cfg(test)]
