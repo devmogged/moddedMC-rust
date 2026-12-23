@@ -12,3 +12,15 @@ pub(crate) const FIRE_RESISTANT: &[&str] = &[
     "alexscaves:ominous_catalyst",
     "alexscaves:tectonic_shard",
 ];
+
+pub(crate) const CANDY_CANE_HOOK_ENCHANTABILITY: i32 = 1;
+pub(crate) const DREADBOW_ENCHANTABILITY: i32 = 1;
+pub(crate) const EXTINCTION_SPEAR_ENCHANTABILITY: i32 = 1;
+pub(crate) const GALENA_GAUNTLET_ENCHANTABILITY: i32 = 1;
+pub(crate) const MAGIC_CONCH_ENCHANTABILITY: i32 = 1;
+pub(crate) const PRIMITIVE_CLUB_ENCHANTABILITY: i32 = 1;
+pub(crate) const RAYGUN_ENCHANTABILITY: i32 = 1;
+pub(crate) const RESISTOR_SHIELD_ENCHANTABILITY: i32 = 1;
+pub(crate) const SEA_STAFF_ENCHANTABILITY: i32 = 1;
+pub(crate) const SUGAR_STAFF_ENCHANTABILITY: i32 = 1;
+pub(crate) const TOTEM_OF_POSSESSION_ENCHANTABILITY: i32 = 1;

@@ -138,7 +138,13 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             ("minecraft:max_stack_size", Value::Int(1)),
             (
                 "minecraft:enchantable",
-                fastnbt::nbt!({"value": if netherite { 15i32 } else { 7i32 }}),
+                fastnbt::nbt!({
+                    "value": if netherite {
+                        15i32
+                    } else {
+                        crate::release_tool_properties::COPPER_ARMOR_ENCHANTABILITY
+                    }
+                }),
             ),
             (
                 "minecraft:equippable",

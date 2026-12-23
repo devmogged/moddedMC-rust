@@ -89,14 +89,22 @@ fn tools_and_boats(
             .and_then(|config| config.get(key)?.as_bool())
             .unwrap_or(default)
     };
-    for (path, name, enabled, damage, fireproof) in [
-        ("pickarang", "Pickarang", pickarang, 800, false),
+    for (path, name, enabled, damage, fireproof, enchantability_donor) in [
+        (
+            "pickarang",
+            "Pickarang",
+            pickarang,
+            800,
+            false,
+            crate::release_tool_properties::PICKARANG_ENCHANTABILITY_DONOR,
+        ),
         (
             "flamerang",
             "Flamarang",
             pickarang && flag("enableFlamerang", true),
             1040,
             true,
+            crate::release_tool_properties::FLAMERANG_ENCHANTABILITY_DONOR,
         ),
     ] {
         let id = format!("quark:{path}");
@@ -110,8 +118,18 @@ fn tools_and_boats(
             .and_then(|value| i32::try_from(value).ok())
             .filter(|&value| value >= 0)
             .unwrap_or(damage);
+        let enchantability = moddedmc_api::enchantments::require()
+            .map_err(|_| RegistrationError::InvalidDefinition)?
+            .item_enchantability(enchantability_donor)
+            .ok_or(RegistrationError::InvalidDefinition)?;
         let mut components = fastnbt::nbt!({"minecraft:max_stack_size": 1i32});
         if let fastnbt::Value::Compound(fields) = &mut components {
+            if enchantability > 0 {
+                fields.insert(
+                    "minecraft:enchantable".to_owned(),
+                    fastnbt::nbt!({"value": enchantability}),
+                );
+            }
             if fireproof {
                 fields.insert(
                     "minecraft:damage_resistant".to_owned(),
