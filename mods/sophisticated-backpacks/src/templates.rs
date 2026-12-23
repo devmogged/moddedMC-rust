@@ -164,9 +164,27 @@ const NEXT: u64 = 7603;
 const APPLY: u64 = 7604;
 const EXPORT: u64 = 7605;
 const MAIN_CONTEXT: u64 = 7606;
+const REMEMBER: u64 = 7607;
 const LOAD: u64 = 7620;
 const SAVE: u64 = 7680;
 const NAMED_PER_PAGE: usize = 18;
+
+static SEARCH_PREFS: std::sync::OnceLock<sophisticated_template_data::PlayerSearchPreferences> =
+    std::sync::OnceLock::new();
+
+pub(super) fn register(
+    reg: &mut moddedmc_api::Registry<'_>,
+) -> Result<(), moddedmc_api::RegistrationError> {
+    SEARCH_PREFS
+        .set(sophisticated_template_data::PlayerSearchPreferences::register(reg)?)
+        .map_err(|_| moddedmc_api::RegistrationError::DuplicateId)
+}
+
+pub(super) fn remember_for(world: super::World<'_>, owner: [u8; 16]) -> bool {
+    SEARCH_PREFS
+        .get()
+        .is_some_and(|prefs| prefs.enabled(world, owner))
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct PackChoice {
@@ -275,10 +293,16 @@ pub(super) struct Screen {
     next: bool,
     capacity: usize,
     main_context: sophisticated_template_data::MainSettingsContext,
+    remember_search: Option<bool>,
 }
 
 impl Screen {
-    pub(super) fn new(view: View, source: &PlayerTemplates, bag: &super::Bag) -> Option<Self> {
+    pub(super) fn new(
+        view: View,
+        source: &PlayerTemplates,
+        bag: &super::Bag,
+        remember_search: Option<bool>,
+    ) -> Option<Self> {
         let capacity = bag.items.len();
         let list = match view {
             View::List(n) | View::Export(n) | View::Preview { list: n, .. } => n,
@@ -341,6 +365,7 @@ impl Screen {
             next: total.saturating_sub(offset) > NAMED_PER_PAGE,
             capacity,
             main_context: bag.settings.search.context,
+            remember_search,
         })
     }
 
@@ -448,6 +473,16 @@ impl Screen {
                     "minecraft:compass",
                     self.main_context.label(),
                 );
+                if let Some(remember_search) = self.remember_search {
+                    control(
+                        51,
+                        REMEMBER,
+                        sophisticated_template_data::SearchSettings::remember_icon(remember_search),
+                        sophisticated_template_data::SearchSettings::remember_label(
+                            remember_search,
+                        ),
+                    );
+                }
                 control(
                     49,
                     BACK,
@@ -535,6 +570,7 @@ enum Edit<'a> {
     Name(&'a str),
     Apply(&'a Key, &'a Settings),
     ToggleMainContext,
+    ToggleRememberSearch,
 }
 
 fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<()> {
@@ -582,6 +618,18 @@ fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<
         Edit::ToggleMainContext => {
             bag.settings.search.context = bag.settings.search.context.toggled();
         }
+        Edit::ToggleRememberSearch => {
+            use sophisticated_template_data::MainSettingsContext;
+            let search = &mut bag.settings.search;
+            match search.context {
+                MainSettingsContext::Player => {
+                    return SEARCH_PREFS.get()?.toggle(world, ctx.owner.uuid);
+                }
+                MainSettingsContext::Container => {
+                    search.forget_in_container = !search.forget_in_container;
+                }
+            }
+        }
         Edit::Apply(key, settings) => {
             let current = match key {
                 Key::Number(n) => store.templates.get(&player)?.numbered().get(*n)?.clone(),
@@ -594,11 +642,15 @@ fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<
             if *settings != current {
                 return None;
             }
+            // Core overwrites the slot setting categories only, not the
+            // wrapper's Main Settings or its separate search phrase.
+            let search = bag.settings.search.clone();
             bag.settings = if matches!(key, Key::Pack(..)) {
                 current
             } else {
                 fit(current, bag.items.len())
             };
+            bag.settings.search = search;
         }
     }
     super::write(world, &store).then_some(())
@@ -671,6 +723,11 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
         }
         (View::List(list), MAIN_CONTEXT) if ctx.guest_holder.is_none() => {
             if edit(world, ctx, Edit::ToggleMainContext).is_some() {
+                navigate(world, ctx, View::List(list));
+            }
+        }
+        (View::List(list), REMEMBER) if ctx.guest_holder.is_none() => {
+            if edit(world, ctx, Edit::ToggleRememberSearch).is_some() {
                 navigate(world, ctx, View::List(list));
             }
         }

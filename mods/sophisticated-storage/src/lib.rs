@@ -763,7 +763,7 @@ fn open_view(
             view.menu_id(),
             (1u64 << page.item_count()) - 1,
             sophisticated_template_data::SearchSettings::MAX_UNITS,
-            &search.phrase,
+            search.initial_phrase(|| templates::remember_for(player)),
         );
     }
     opened
@@ -787,7 +787,7 @@ impl moddedmc_api::native_screen::PhysicalSearch for StorageSearch {
             }
             let mut inventory = container.inventory()?;
             let mut search = memory::search_settings(inventory.entity_data());
-            if search.phrase != phrase {
+            if search.remembers(|| templates::remember_for(player)) && search.phrase != phrase {
                 search.phrase = phrase.to_owned();
                 memory::set_search_settings(inventory.entity_data_mut(), search);
                 container.commit(world, inventory).then_some(())?;
