@@ -18,7 +18,7 @@ cmd setblock 1025 150 1027 minecraft:oak_log[axis=x]
 cmd setblock 1025 150 1028 minecraft:stone
 cmd setblock 1026 150 1028 minecraft:stone
 cmd setblock 1027 150 1028 minecraft:stone
-cmd setblock 1025 150 1029 minecraft:glass
+cmd setblock 1025 150 1029 minecraft:torch
 botstart tester
 await 30 \[bot\] joined as tester
 cmd gamemode survival tester
@@ -46,7 +46,7 @@ await 12 Teleported tester
 wait 0.6
 bot use 1025 150 1028 south
 wait 0.4
-await-cmd 8 ^Test passed$ && execute if block 1025 150 1029 minecraft:glass if data block 1028 150 1027 Items[{Slot:7b,count:5}]
+await-cmd 8 ^Test passed$ && execute if block 1025 150 1029 minecraft:torch if data block 1028 150 1027 Items[{Slot:7b,count:5}]
 bot use 1026 150 1028 south
 await-cmd 8 ^Test passed$ && execute if block 1026 150 1029 minecraft:oak_log[axis=x] if data block 1028 150 1027 Items[{Slot:7b,count:4,components:{"minecraft:custom_data":{BuilderMark:51}}}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{BuilderDecoy:52}}}]
 # Repeated use on occupied space and then a severed Link cannot pay another.
@@ -70,7 +70,7 @@ await 12 Teleported tester
 wait 0.6
 bot hotbar 0
 bot use 1027 150 1028 south
-await-cmd 8 ^Test passed$ && execute if block 1026 150 1029 minecraft:oak_log[axis=x] if block 1027 150 1029 minecraft:oak_log[axis=x] if block 1025 150 1029 minecraft:glass if data block 1028 150 1027 Items[{Slot:7b,count:3,components:{"minecraft:custom_data":{BuilderMark:51}}}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{BuilderDecoy:52}}}] if data entity tester Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1}] unless data entity tester Inventory[{id:"minecraft:oak_log"}]
+await-cmd 8 ^Test passed$ && execute if block 1026 150 1029 minecraft:oak_log[axis=x] if block 1027 150 1029 minecraft:oak_log[axis=x] if block 1025 150 1029 minecraft:torch if data block 1028 150 1027 Items[{Slot:7b,count:3,components:{"minecraft:custom_data":{BuilderMark:51}}}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{BuilderDecoy:52}}}] if data entity tester Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1}] unless data entity tester Inventory[{id:"minecraft:oak_log"}]
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
