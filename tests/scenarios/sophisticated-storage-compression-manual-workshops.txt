@@ -1,0 +1,65 @@
+# A real manual furnace on a Compression bank must pay its smelting XP at output take.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setworldspawn 1028 100 1025
+cmd setblock 1028 100 1028 sophisticatedstorage:diamond_barrel[facing=north]
+cmd data merge block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+botstart Cook
+await 25 \[bot\] joined as Cook
+cmd gamemode survival Cook
+cmd experience set Cook 0 levels
+cmd experience set Cook 0 points
+cmd tp Cook 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5
+cmd item replace entity Cook hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Kitchen:91}]
+cmd item replace entity Cook hotbar.1 with sophisticatedstorage:smelting_upgrade[minecraft:custom_data={Kitchen:92}]
+cmd item replace entity Cook hotbar.2 with sophisticatedstorage:smoking_upgrade[minecraft:custom_data={Kitchen:93}]
+cmd item replace entity Cook hotbar.4 with minecraft:honeycomb 9
+cmd item replace entity Cook hotbar.5 with minecraft:diamond[minecraft:custom_data={Kitchen:95}] 7
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 \bPAID_RANGE$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Kitchen:91}}}] unless data entity Cook Inventory[{Slot:0b}] run say PAID_RANGE
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 12 \bPAID_FURNACE$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:smelting_upgrade",components:{"minecraft:custom_data":{Kitchen:92}}}] unless data entity Cook Inventory[{Slot:1b}] run say PAID_FURNACE
+bot hotbar 2
+bot use 1028 100 1028 north
+await 12 \[bot\] did: use 1028 100 1028 north
+await-cmd 12 \bSECOND_COOKER_REFUSED$ && execute unless data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:smoking_upgrade"}] if data entity Cook Inventory[{Slot:2b,id:"sophisticatedstorage:smoking_upgrade",count:1,components:{"minecraft:custom_data":{Kitchen:93}}}] run say SECOND_COOKER_REFUSED
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 12 menu 90
+await 14 expect inventory ok menu 90
+bot inventory-click 1 swap-4
+bot inventory-click 6 swap-5
+await-cmd 12 \bPAID_STOCK$ && execute if data block 1028 100 1028 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:2}] if data block 1028 100 1028 Items[{Slot:1b,id:"minecraft:honeycomb",count:1}] if data block 1028 100 1028 Items[{Slot:6b,id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{Kitchen:95}}}] run say PAID_STOCK
+bot inventory-click 52 left
+bot expect inventory-within 12 menu 63
+await 14 expect inventory ok menu 63
+cmd item replace entity Cook hotbar.0 with minecraft:raw_gold[minecraft:custom_data={Kitchen:96}] 2
+cmd item replace entity Cook hotbar.1 with minecraft:lava_bucket
+bot expect inventory-within 12 slot 54 minecraft:raw_gold 2
+await 14 expect inventory ok slot 54 raw_gold 2
+bot inventory-click 54 shift-left
+bot inventory-click 55 shift-left
+await-cmd 12 \bDEBIT_FURNACE$ && execute unless data entity Cook Inventory[{id:"minecraft:raw_gold"}] unless data entity Cook Inventory[{id:"minecraft:lava_bucket"}] run say DEBIT_FURNACE
+bot expect inventory-within 20 slot 14 minecraft:gold_ingot 2
+await 22 expect inventory ok slot 14 gold_ingot 2
+bot expect inventory-within 10 slot 19 minecraft:bucket 1
+await 12 expect inventory ok slot 19 bucket 1
+cmd experience query Cook points
+await 10 Cook has 0 experience points
+bot inventory-click 14 shift-left
+bot inventory-click 19 swap-1
+await-cmd 12 \bPAID_GOLD$ && execute if data entity Cook Inventory[{id:"minecraft:gold_ingot",count:2}] if data entity Cook Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] run say PAID_GOLD
+await-cmd 8 Cook has 2 experience points && experience query Cook points
+bot quit
+stop
