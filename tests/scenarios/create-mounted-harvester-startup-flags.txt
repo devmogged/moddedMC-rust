@@ -1,0 +1,21 @@
+# Released startup flags let the real Harvester take immature as well as ripe crops,
+# leave both dry cells empty, and retain rather than spend the seed reserved for replanting.
+mods target/mods/create.mmc
+config-file ../fixtures/create-mounted-output/harvest-without-replant.toml create/server.toml
+start
+steps create-mounted-output-harvester-setup
+await-cmd 8 ^Test passed$ && execute if block 2627 281 2621 create:mechanical_harvester[facing=east]
+await-cmd 8 ^Test passed$ && execute if block 2624 281 2621 minecraft:air if block 2625 281 2621 minecraft:air if block 2624 280 2621 minecraft:farmland if block 2625 280 2621 minecraft:farmland
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat_seeds"}}] if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat"}}]
+await-cmd 8 following block data: 63$ && data get block 2626 282 2620 Inventory.Items[{Slot:19}].count
+bot quit
+stop
+
+start
+botstart tester
+await 12 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 2624 281 2621 minecraft:air if block 2625 281 2621 minecraft:air if block 2627 281 2621 create:mechanical_harvester[facing=east]
+await-cmd 8 ^Test passed && execute if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat_seeds"}}] if entity @e[type=minecraft:item,x=2621,y=278,z=2619,dx=7,dy=7,dz=6,nbt={Item:{id:"minecraft:wheat"}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

@@ -222,6 +222,30 @@ enum Harvest {
     Shear,
 }
 
+#[derive(Clone, Copy)]
+struct CropPolicy {
+    partial: bool,
+    replant: bool,
+}
+
+impl CropPolicy {
+    fn startup() -> Self {
+        let (partial, replant) = crate::server_settings::harvester_crops();
+        Self { partial, replant }
+    }
+
+    fn admits(
+        self,
+        age: i32,
+        reset_age: i32,
+        at_maximum: impl FnOnce() -> Option<bool>,
+    ) -> Option<bool> {
+        // Newly replanted age zero (age one for berries) isn't repeatedly
+        // harvested unless the same configuration also stops replanting.
+        Some((!self.replant || age > reset_age) && (self.partial || at_maximum()?))
+    }
+}
+
 fn harvest(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Option<Harvest> {
     let tags = TAGS.get()?;
     let name = entry.name.as_str();
@@ -236,27 +260,30 @@ fn harvest(world: World<'_>, pos: Pos, entry: &PaletteEntry) -> Option<Harvest> 
             .and_then(|age| age.parse::<i32>().ok())
     {
         let reset_age = i32::from(name == "minecraft:sweet_berry_bush");
-        if age > reset_age {
+        let policy = CropPolicy::startup();
+        if policy.admits(age, reset_age, || {
             let mut next_age = entry.clone();
             next_age
                 .properties
                 .insert("age".into(), age.checked_add(1)?.to_string());
-            // A parsed selector can resolve to the default age when the property is out of range.
-            let has_next_age = next_age
-                .state()
-                .and_then(|state| CONTENT.get()?.describe_state(state))
-                .is_some_and(|state| PaletteEntry::parse(&state) == next_age);
-            if !has_next_age {
-                return Some(
-                    if is_growing_plant(name)
-                        || tags.contains("block", "create:sugar_cane_variants", name)
-                    {
-                        Harvest::Cut
-                    } else {
-                        Harvest::Replant(reset_age)
-                    },
-                );
-            }
+            // Resolving a selector with an invalid age can return the default state.
+            Some(
+                !next_age
+                    .state()
+                    .and_then(|state| CONTENT.get()?.describe_state(state))
+                    .is_some_and(|state| PaletteEntry::parse(&state) == next_age),
+            )
+        })? {
+            return Some(
+                if !policy.replant
+                    || is_growing_plant(name)
+                    || tags.contains("block", "create:sugar_cane_variants", name)
+                {
+                    Harvest::Cut
+                } else {
+                    Harvest::Replant(reset_age)
+                },
+            );
         }
         if name != "minecraft:sugar_cane" && !is_growing_plant(name) {
             return None;

@@ -154,6 +154,14 @@ fn startup_config() -> &'static crate::release_settings::StartupSettings {
     &CONFIG
 }
 
+pub(crate) fn harvester_crops() -> (bool, bool) {
+    let settings = startup_config();
+    (
+        settings.harvest_partially_grown,
+        settings.harvester_replants,
+    )
+}
+
 pub(crate) fn mechanical_pump_range() -> u32 {
     startup_config().mechanical_pump_range
 }
