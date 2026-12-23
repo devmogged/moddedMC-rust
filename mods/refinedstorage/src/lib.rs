@@ -6549,25 +6549,73 @@ fn run_autocrafter(
     }
 }
 
-/// `DetectorBlockEntity.updateActiveness`: the state follows `isActivated`, which is
-/// false without a network.
-fn refresh_detector(api: Runtime, world: World<'_>, site: Pos, state: u32, net: Option<&Network>) {
+/// A Detector reports one paid owner's storage, even when its trigger is on
+/// the Receiver cable. Never read foreign legacy automation for a signal.
+fn receiver_detector_amount(
+    api: Runtime,
+    local: World<'_>,
+    site: Pos,
+    config: &detector::Detector,
+) -> Option<u64> {
+    bridge::with_receiver_device(
+        api,
+        local,
+        site,
+        Role::Detector,
+        None,
+        |source, root, link| {
+            let amount = storage_policy::targets(api, source, root, false)?
+                .iter()
+                .try_fold(0u64, |total, target| {
+                    Some(total.saturating_add(config.stored_in(source, target)?))
+                })?;
+            link.receiver_targets(api)?
+                .iter()
+                .try_fold(amount, |total, target| {
+                    Some(total.saturating_add(config.stored_in(local, &target.target)?))
+                })
+        },
+    )
+}
+
+fn root_detector_amount(
+    api: Runtime,
+    world: World<'_>,
+    (net, linked): (&Network, &[bridge::OutboundTarget]),
+    config: &detector::Detector,
+) -> Option<u64> {
+    let amount = if let Some(resource) = &config.fluid {
+        fluid_storage::network_amount(api, world, net, resource, config.fuzzy)?
+    } else {
+        network_amount(api, world, net, config.filter.as_ref()?, config.fuzzy)?
+    };
+    linked.iter().try_fold(amount, |total, target| {
+        let amount = target
+            .link
+            .observe(|remote| config.stored_in(remote, &target.target))??;
+        Some(total.saturating_add(amount))
+    })
+}
+
+/// A Detector is off without a powered reachable network.
+fn refresh_detector(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    state: u32,
+    root: Option<(&Network, &[bridge::OutboundTarget])>,
+) {
     let Some((definition, face)) = blocks::kind(api.content, state) else {
         return;
     };
-    let powered = net
-        .zip(detector::load(world, site))
-        .is_some_and(|(net, config)| {
-            let amount = if let Some(resource) = &config.fluid {
-                fluid_storage::network_amount(api, world, net, resource, config.fuzzy)
-            } else {
-                config
-                    .filter
-                    .as_ref()
-                    .and_then(|item| network_amount(api, world, net, item, config.fuzzy))
-            };
-            amount.is_some_and(|stored| config.activated(stored))
-        });
+    let powered = detector::load(world, site).is_some_and(|config| {
+        let amount = if let Some(root) = root {
+            root_detector_amount(api, world, root, &config)
+        } else {
+            receiver_detector_amount(api, world, site, &config)
+        };
+        amount.is_some_and(|stored| config.activated(stored))
+    });
     if powered != blocks::powered(api.content, state)
         && let Some(next) = blocks::state(api.content, &definition, face, powered)
     {
@@ -6983,13 +7031,14 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     networks.len() - 1
                 }),
             };
-            refresh_detector(
-                api,
-                world,
-                site,
-                state[0],
-                index.map(|index| &networks[index]),
-            );
+            let root = index.and_then(|index| {
+                let net = &networks[index];
+                let linked = outbound
+                    .entry(net.controller)
+                    .or_insert_with(|| bridge::outbound_targets(api, world, net));
+                Some((net, linked.as_deref()?))
+            });
+            refresh_detector(api, world, site, state[0], root);
             continue;
         }
         let index = if let Some(index) = networks

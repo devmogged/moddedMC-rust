@@ -174,6 +174,7 @@ fn receiver_leaf(
                         | Role::Importer
                         | Role::Exporter
                         | Role::Constructor
+                        | Role::Detector
                 )
                 || (!matches!(storage, LeafStorage::None)
                     && matches!(node.role, Role::Drive | Role::Storage))
@@ -306,7 +307,7 @@ pub(crate) fn with_receiver_device<R>(
 ) -> Option<R> {
     if !matches!(
         role,
-        Role::Grid | Role::Importer | Role::Exporter | Role::Constructor
+        Role::Grid | Role::Importer | Role::Exporter | Role::Constructor | Role::Detector
     ) {
         return None;
     }
