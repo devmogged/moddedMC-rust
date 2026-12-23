@@ -44,3 +44,44 @@ impl SavedFields {
         nbt.insert("CookTime".into(), Value::Int(value));
     }
 }
+
+pub(crate) mod confection_oven {
+    use std::collections::BTreeMap;
+
+    use fastnbt::Value;
+
+    pub(crate) const COOLDOWN_KEY: &str = "Cooldown";
+    pub(crate) const LEFT_KEY: &str = "GingerbreadSpawns";
+    pub(crate) const COLOR_KEY: &str = "TeamColor";
+
+    pub(crate) struct SavedFields {
+        pub(crate) cooldown: i32,
+        pub(crate) left: i32,
+        pub(crate) color: i32,
+    }
+
+    impl SavedFields {
+        pub(crate) fn read(nbt: &BTreeMap<String, Value>) -> Self {
+            Self {
+                cooldown: match nbt.get("Cooldown") {
+                    Some(Value::Int(value)) => *value,
+                    _ => 0,
+                },
+                left: match nbt.get("GingerbreadSpawns") {
+                    Some(Value::Int(value)) => *value,
+                    _ => 0,
+                },
+                color: match nbt.get("TeamColor") {
+                    Some(Value::Int(value)) => *value,
+                    _ => 0,
+                },
+            }
+        }
+
+        pub(crate) fn write_to(self, nbt: &mut BTreeMap<String, Value>) {
+            nbt.insert("Cooldown".into(), Value::Int(self.cooldown));
+            nbt.insert("GingerbreadSpawns".into(), Value::Int(self.left));
+            nbt.insert("TeamColor".into(), Value::Int(self.color));
+        }
+    }
+}

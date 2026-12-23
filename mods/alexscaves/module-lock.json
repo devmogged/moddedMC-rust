@@ -101,9 +101,9 @@
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {
-        "persisted-rules.json": "a3340cf2034989ee9498d6fbe29431ba1253de6e5bb130914b595e2d8165db9d"
+        "persisted-rules.json": "b85adbf8859d09b11bb0947b517040b1df6ed5f80c35bd36b9d211f671486350"
       },
-      "sha256": "02d6983299644239de0b6e52e9639d422431b95f51e3a0e5aa90da3a222b9f48"
+      "sha256": "0d84beb2b90d812901bda3d2af55e76eaa0c3f3c803a2f631bc9e242b04db696"
     },
     "settings": {
       "path": "src/release_settings.rs",

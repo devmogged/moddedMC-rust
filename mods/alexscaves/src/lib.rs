@@ -40,6 +40,7 @@ mod cave_tubes;
 mod cave_vines;
 mod cave_wood_controls;
 mod cave_wood_doors;
+mod confection_oven;
 mod corrodent;
 mod deep_one_barter;
 mod deep_one_combat;
@@ -203,6 +204,7 @@ impl Mod for AlexsCaves {
         content.require_axe_stripping()?;
         cave_signs::require(content)?;
         cave_devices::require(content)?;
+        confection_oven::require(content)?;
         barrels::require(content)?;
         cave_fluids::require()?;
         marine_snow::require(content)?;
@@ -402,6 +404,7 @@ impl Mod for AlexsCaves {
         ferrouslime::register(registry)?;
         sea_pig::register(registry)?;
         gummy_bear::register(registry)?;
+        confection_oven::register(registry)?;
         aquatic_life::register(registry)?;
         actor_catalog::register(registry)?;
         mine_guardian::register(registry)?;
@@ -411,7 +414,11 @@ impl Mod for AlexsCaves {
         worldgen::abyssal_ruins::register_wreck(content, registry)?;
         content.on_active_entity_tick_end(
             registry,
-            &[amber_monolith::ID, worldgen::abyssal_ruins::PENDING_WRECK],
+            &[
+                amber_monolith::ID,
+                confection_oven::ID,
+                worldgen::abyssal_ruins::PENDING_WRECK,
+            ],
             tick_active_block_entity,
         )?;
         submarine::register(registry)?;
@@ -459,6 +466,8 @@ fn tick_active_block_entity(
 ) {
     if worldgen::abyssal_ruins::is_wreck(state) {
         worldgen::abyssal_ruins::tick_wreck(world, now, pos, state, incarnation);
+    } else if confection_oven::is_oven(state) {
+        confection_oven::tick(world, pos, state, incarnation);
     } else {
         amber_monolith::tick(world, now, pos, state, incarnation);
     }
