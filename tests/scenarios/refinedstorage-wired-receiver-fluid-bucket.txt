@@ -163,7 +163,9 @@ await 10 expect inventory ok slot 85 water_bucket 1
 bot inventory-click 85 shift-left
 wait 0.5
 await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] in minecraft:overworld if data block 1025 100 1024 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}] if data block 1025 100 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:500L}]
-bot inventory-click 1 left
+bot expect inventory-within 8 slot 0 minecraft:water_bucket 1
+await 10 expect inventory ok slot 0 water_bucket 1
+bot inventory-click 0 left
 bot expect inventory-within 8 cursor minecraft:water_bucket 1
 await 10 expect inventory ok cursor water_bucket 1
 bot inventory-click 84 left
