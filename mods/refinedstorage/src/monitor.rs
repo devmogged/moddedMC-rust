@@ -551,7 +551,7 @@ pub(super) fn plan_receiver_cancel<R>(
     let charge = session
         .opened
         .charge(&ctx.player, &session.dimension, session.site, cost)?;
-    if charge.before == charge.after {
+    if !charge.spent_energy() {
         return None;
     }
     with_receiver(api, ctx.world, session.site, link, |source, _, provider| {
