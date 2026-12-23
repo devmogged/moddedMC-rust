@@ -1838,10 +1838,16 @@ fn queue_capability_refresh(world: World<'_>, context: Context) {
 /// After a paid archive mutation, refresh only viewers actually showing the
 /// changed cargo. Editors and unrelated pages keep their current screen.
 fn queue_cargo_refresh(world: World<'_>, store: &Store, source: u64) {
+    for ctx in changed_cargo_views(store, source) {
+        queue_capability_refresh(world, ctx);
+    }
+}
+
+fn changed_cargo_views(store: &Store, source: u64) -> Vec<Context> {
     let Some(after) = store.bags.get(&source) else {
-        return;
+        return Vec::new();
     };
-    let contexts = if let Ok(views) = ACTIVE.lock() {
+    if let Ok(views) = ACTIVE.lock() {
         views
             .values()
             .filter_map(|view| {
@@ -1858,12 +1864,9 @@ fn queue_cargo_refresh(world: World<'_>, store: &Store, source: u64) {
                     || before.iter().zip(after).any(|(a, b)| !same_stack(a, b)))
                 .then_some(ctx)
             })
-            .collect::<Vec<_>>()
+            .collect()
     } else {
-        return;
-    };
-    for ctx in contexts {
-        queue_capability_refresh(world, ctx);
+        Vec::new()
     }
 }
 
@@ -8269,10 +8272,14 @@ impl Mod for Backpacks {
                 }
             }
         }
-        if moddedmc_api::stack_interactions::fresh_pair_available() {
+        if stack_interactions::archive_commit_available() {
+            let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
+            stack_interactions::on_archive_committed::<transfers::QuickStash>(reg, key)?;
+        }
+        if stack_interactions::fresh_pair_available() {
             let key = *KEY.get().ok_or(RegistrationError::InvalidDefinition)?;
             for (id, ..) in TIERS {
-                moddedmc_api::stack_interactions::register_fresh_pair::<linked::FreshPrimary>(
+                stack_interactions::register_fresh_pair::<linked::FreshPrimary>(
                     reg,
                     linked::LINKER,
                     &format!("{NS}{id}"),

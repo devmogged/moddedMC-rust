@@ -8,7 +8,8 @@ use moddedmc_api::player_transactions::{
 };
 
 use moddedmc_api::stack_interactions::{
-    ArchiveDecision, ArchiveInteraction, ArchivePress, WorldArchiveInteraction,
+    ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction, ArchivePress,
+    WorldArchiveInteraction,
 };
 
 pub(super) fn amount(raw: &[u8]) -> Option<u32> {
@@ -52,6 +53,31 @@ impl ArchiveInteraction for QuickStash {
 impl WorldArchiveInteraction for QuickStash {
     fn secondary(world: World<'_>, press: ArchivePress<'_>) -> ArchiveDecision {
         Self::offer(Some(world), press)
+    }
+}
+
+impl ArchiveCommitObserver for QuickStash {
+    fn committed(event: ArchiveCommitted<'_>) {
+        if !ACTIVE.has_entries() {
+            return;
+        }
+        let (Some((id, _)), Some(store), Some(host)) = (
+            single_bag(event.registered_after),
+            read_shared(event.world),
+            HOST.get(),
+        ) else {
+            return;
+        };
+        // The physical alias authorizes only its currently shared cargo. Do
+        // not change another screen until the exact paid press has committed.
+        for ctx in changed_cargo_views(&store, store.canonical(id)) {
+            host.entities
+                .with_entity_uuid(event.world, ctx.owner.uuid, |world, viewer| {
+                    if ctx.owner.matches(viewer) {
+                        queue_capability_refresh(world, ctx);
+                    }
+                });
+        }
     }
 }
 

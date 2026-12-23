@@ -1357,6 +1357,11 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A worn Backpack renders its selected Item Display sample on the player’s backpack layer.
 - [ ] Client parity
 
+- [ ] A carried Backpack runs its paid Compacting Upgrade when quick-stashing from either cursor orientation, directly or through an Ender-linked alias.
+  The [native Survival case](../tests/scenarios/sophisticated-backpacks-stateful-quick-stash.txt) stashes five loose flint into a Basic wrapper and nineteen copper ingots into the linked Advanced wrapper. Three boots preserve two shells, two copper blocks, both exact one-item remainders, and the separate marked copper sample without a second payout.
+- [ ] The placed primary's open Backpack screen updates when another player quick-stashes through its carried Ender-linked alias.
+  In the same native case a second player watches the placed primary become stocked without closing its screen or supplying the offered inputs.
+
 ## Sophisticated Storage
 - [ ] The shared item-enabled setting controls the availability of cross-mod storage/backpack upgrade recipes independently of whether the other package is installed.
   The shared `config/sophisticatedcore-local.toml` reads the released `enabledItems = ["namespace:item|false"]` settings at launch. [Stock Survival](../tests/client/sophisticated-core-item-enabled.txt) cannot craft a disabled destination, returns the marked ingredients, and still lets an existing disabled Storage upgrade pay a different enabled Backpack recipe. The [paired](../tests/scenarios/sophisticated-core-item-enabled.txt) and [Storage-only](../tests/scenarios/sophisticated-storage-item-enabled-solo.txt) cases keep the item condition separate from package presence. Changing the setting without a server restart is not covered.
