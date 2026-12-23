@@ -776,6 +776,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] A player flight of more than 30 blocks from a Weighted Ejector awards the released maximum-ejector advancement.
 - [ ] Extending a Rope Pulley across 200 blocks of rope awards the released maximum-pulley advancement.
 - [ ] Wrenching up a mounted minecart contraption containing more than 200 blocks awards the released Cart Pickup advancement.
+- [ ] The released `kinetics.contraptions.maxBlocksMoved` setting changes the maximum moved-block count from its default of 2,048 for newly assembled contraptions.
 - [x] A Furnace Minecart mounted in a contraption burns eligible fuel from its carried storage to keep moving.
   The [native route](../tests/scenarios/create-cart-assembler-furnace-fuel.txt) starts at zero fuel, pays one of three marked charcoal, stays fueled after a cold restart, and recovers the other two charcoal and all ordinary cargo. An adjacent Hopper Minecart traverses a powered assembler without capturing its Barrel or spending its coal. The [stock route](../tests/client/create-cart-assembler-furnace-chest.txt) sees live fuel, then opens the recovered Barrel with exactly two charcoal and four unspent planks.
 - [x] A structure over two aligned Cart Assemblers can couple two minecarts beneath it. Both carts must reach assemblers set to disassemble before the structure comes off.
