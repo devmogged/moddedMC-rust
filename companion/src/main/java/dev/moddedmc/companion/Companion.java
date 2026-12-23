@@ -206,6 +206,10 @@ public final class Companion implements ClientModInitializer {
         return negotiated && (capabilities & Protocol.MACHINE_RECIPES) != 0;
     }
 
+    static boolean typedMachineRecipes() {
+        return negotiated && (capabilities & Protocol.TYPED_MACHINE_RECIPES) != 0;
+    }
+
     public static boolean negotiated() {
         return negotiated;
     }

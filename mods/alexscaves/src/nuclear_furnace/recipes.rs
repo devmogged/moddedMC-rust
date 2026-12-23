@@ -85,6 +85,40 @@ impl Mode {
     }
 }
 
+struct OrdinaryCooking;
+impl moddedmc_api::services::machine_recipe_view::typed::Catalogue for OrdinaryCooking {
+    fn visit(
+        _: &mut dyn FnMut(moddedmc_api::services::machine_recipe_view::typed::Recipe<'_>) -> bool,
+    ) -> bool {
+        true
+    }
+
+    fn cooking() -> Option<moddedmc_api::services::machine_recipe_view::typed::Cooking<'static>> {
+        let (kind, denominator) = match mode() {
+            Mode::Blasting => (CookingKind::Blasting, 5),
+            Mode::Smelting => (CookingKind::Smelting, 10),
+            // The normal family must not appear in the exclusive custom mode.
+            Mode::Custom => return None,
+        };
+        Some(
+            moddedmc_api::services::machine_recipe_view::typed::Cooking {
+                machine: super::CORE,
+                kind,
+                numerator: 1,
+                denominator,
+                minimum_ticks: 5,
+            },
+        )
+    }
+}
+
+pub(super) fn publish_guide(
+    registry: &mut moddedmc_api::Registry<'_>,
+) -> Result<(), moddedmc_api::RegistrationError> {
+    use moddedmc_api::services::machine_recipe_view::typed;
+    typed::publish::<OrdinaryCooking>(registry, "alexscaves")
+}
+
 fn book() -> Option<Arc<Book>> {
     release_machine_recipes::current(resources::require().ok()?)
 }

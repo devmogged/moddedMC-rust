@@ -1265,6 +1265,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Verify remaining optional viewer integrations and compatibility with third-party menus when installed (#2697, #63)
 - [x] Stock Companion players can search the live ordinary Create Milling catalogue, including admitted Farmer’s Delight additions, and inspect the exact independently rolled outputs without moving items.
   [Stock Survival](../tests/client/companion-machine-recipe-guide.txt) verifies recipe search, exact Farmer’s Delight rice and straw, wheat’s three independent rolls, live datapack removal, paid ordinary crafting and real Millstone collection. [Native Survival](../tests/scenarios/companion-machine-recipe-guide.txt) verifies the real paid add-on output through restart. Optional JEI integration is not covered.
+- [x] Stock Companion players can find the live heated Chocolate Basin recipes by their exact IDs and inspect the admitted Nuclear Furnace blasting recipe with its scaled duration, without moving items.
+  [Stock Survival](../tests/client/companion-measured-machine-guide.txt) distinguishes the measured recipe from melting a bar, pays the actual ingredients and furnace frame, and retains both products cold. Removing the live cooking override drops its Guide row without removing Chocolate. [Native Survival](../tests/scenarios/companion-measured-machine-guide.txt) verifies the exact paid results through restart. Custom typed variants and optional JEI integration are not covered.
 
 ## Quark
 - [x] Pickarang and Flamarang take the enchantability of the released diamond and netherite pickaxe donors respectively, and pay for compatible Piercing offers through the ordinary Survival enchanting table.
