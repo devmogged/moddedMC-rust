@@ -777,6 +777,35 @@ fn void_changed_denominations(
     Some(())
 }
 
+/// The release checks a matching item anywhere in the storage for an empty
+/// target before it tries to exchange or insert. A projected denomination is
+/// an available sample, not another payout or a second source of stock.
+fn slot_overflow_match(
+    world: World<'_>,
+    inventory: &Inventory,
+    storage: &crate::blocks::Storage,
+    base: u32,
+    resource: &Compound,
+    gui: bool,
+) -> bool {
+    crate::voiding::slot_overflow_match_with(inventory, storage, resource, gui, |settings, id| {
+        live_layout(inventory).is_some_and(|parts| {
+            parts.0.into_iter().any(|part| {
+                projection(world, inventory, base, part.range(), false).is_some_and(|stacks| {
+                    stacks
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|raw| decode_stack(&raw))
+                        .any(|sample| {
+                            crate::filters::item_id(&sample) == Some(id)
+                                && crate::filters::matches_sample(settings, resource, id, &sample)
+                        })
+                })
+            })
+        })
+    })
+}
+
 fn offer_projected_cursor(
     world: World<'_>,
     inventory: &mut Inventory,
@@ -805,6 +834,9 @@ fn offer_projected_cursor(
         return None;
     }
     let (counts, rungs) = projected(&chain, &bank, base)?;
+    if counts[slot] == 0 && slot_overflow_match(world, inventory, storage, base, &input, true) {
+        return Some(Vec::new());
+    }
     let accepted = compression_ledger::insert(&rungs, slot, amount).map_or(0, |quote| quote.moved);
     let discard_remainder = counts[slot] != 0
         && crate::voiding::matches(
@@ -856,13 +888,40 @@ fn offer_projected_hotbar(
 ) -> Option<Vec<u8>> {
     let (item, amount) = plain(source)?;
     let bank = inventory.page_stacks(part.range())?;
-    let anchor = bank_anchor(inventory, part.start, &bank)??;
-    let chain = resolve(crafting::require().ok()?, world, anchor)?.within(part.len);
+    let anchor = bank_anchor(inventory, part.start, &bank)?;
+    if anchor.is_none() && slot != 0 {
+        return None;
+    }
+    let occupied = anchor.is_some();
+    let chain = resolve(
+        crafting::require().ok()?,
+        world,
+        anchor.unwrap_or_else(|| item.clone()),
+    )?
+    .within(part.len);
     validate_memory(inventory, &chain, part.start, part.len)?;
+    let rung = chain.items.iter().position(|entry| *entry == item)?;
+    if occupied && rung != slot {
+        return None;
+    }
+    let slot = rung;
     let (counts, rungs) = projected(&chain, &bank, base)?;
     let count = *counts.get(slot)?;
-    if &item != chain.items.get(slot)? || count == 0 {
-        return None;
+    if count == 0 {
+        if slot_overflow_match(world, inventory, storage, base, &item, true) {
+            return Some(Vec::new());
+        }
+        let inserted = apply_chain(
+            inventory,
+            part.start,
+            &chain,
+            &bank,
+            base,
+            (slot, source),
+            Direction::Insert,
+        )?;
+        let remaining = amount.checked_sub(plain(&inserted)?.1)?;
+        return crate::limited::remainder(source, i32::try_from(remaining).ok()?);
     }
     let capacity = *compression_ledger::projected_capacity(&rungs)?.get(slot)?;
     let retained = if crate::voiding::matches(
@@ -1757,26 +1816,7 @@ pub(crate) fn offer_processed(
             continue;
         }
         let void_empty = admission != Admission::Stock
-            && voiding::slot_overflow_match_with(inventory, storage, &resource, |settings, id| {
-                live_layout(inventory).is_some_and(|parts| {
-                    parts.0.into_iter().any(|part| {
-                        projection(world, inventory, base, part.range(), false).is_some_and(
-                            |stacks| {
-                                stacks
-                                    .into_iter()
-                                    .flatten()
-                                    .filter_map(|raw| decode_stack(&raw))
-                                    .any(|sample| {
-                                        crate::filters::item_id(&sample) == Some(id)
-                                            && crate::filters::matches_sample(
-                                                settings, &resource, id, &sample,
-                                            )
-                                    })
-                            },
-                        )
-                    })
-                })
-            });
+            && slot_overflow_match(world, inventory, storage, base, &resource, false);
         let left = if void_empty {
             let mut candidate = inventory.clone();
             if target
