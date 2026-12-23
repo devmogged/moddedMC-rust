@@ -322,6 +322,107 @@ impl PlayerFluidTransfer {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct LiveProviderTransfer(&'static abi::MixedFluidTransferV6);
+
+/// Require the optional same-world typed physical provider settlement.
+pub fn require_live_provider_transfer() -> Result<LiveProviderTransfer, InterfaceUnavailable> {
+    // SAFETY: this requests the complete V6 table and validates its size.
+    unsafe { require_interface(abi::MIXED_FLUID_TRANSFER, 6) }.map(LiveProviderTransfer)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LiveFluidQuote {
+    Unsupported,
+    Refused,
+    Amount { amount: u32, provider_cells: usize },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LiveFluidOutcome {
+    Unsupported,
+    Refused,
+    Applied,
+}
+
+type ProviderCell<'a> = (Pos, u8, &'a crate::content::EntitySnapshot);
+
+fn provider_edit(
+    (position, face, before): ProviderCell<'_>,
+    fluid: &crate::services::item_fluid::Fluid,
+    amount: u32,
+    insert: bool,
+) -> abi::FluidProviderEdit {
+    abi::FluidProviderEdit {
+        position,
+        face,
+        state: before.state,
+        incarnation: before.incarnation,
+        expected: abi::Str::new(&before.nbt),
+        fluid: abi::Str::from(fluid.id.as_str()),
+        components: abi::Str::new(&fluid.components),
+        amount,
+        insert,
+    }
+}
+
+impl LiveProviderTransfer {
+    /// Read only: quotes at most `limit` and the exact number of provider cell
+    /// participants (including its touched alias). An optional archive does
+    /// not consume this cell budget. Only Unsupported permits legacy fallback.
+    pub fn quote(
+        self,
+        world: World<'_>,
+        target: ProviderCell<'_>,
+        fluid: &crate::services::item_fluid::Fluid,
+        limit: u32,
+        insert: bool,
+    ) -> LiveFluidQuote {
+        let edit = provider_edit(target, fluid, limit, insert);
+        // SAFETY: the world and typed resource descriptor are borrowed to return.
+        let quote = unsafe { (self.0.quote_live)(world.raw(), &raw const edit) };
+        match quote.status {
+            abi::LIVE_FLUID_UNSUPPORTED => LiveFluidQuote::Unsupported,
+            abi::LIVE_FLUID_ADMITTED
+                if (1..=limit).contains(&quote.amount)
+                    && (1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+                        .contains(&usize::from(quote.provider_cells)) =>
+            {
+                LiveFluidQuote::Amount {
+                    amount: quote.amount,
+                    provider_cells: usize::from(quote.provider_cells),
+                }
+            }
+            _ => LiveFluidQuote::Refused,
+        }
+    }
+
+    /// Re-plan this exact resource and amount jointly with the consumer-owned
+    /// cells. Refusal leaves both participants untouched.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        target: ProviderCell<'_>,
+        fluid: &crate::services::item_fluid::Fluid,
+        amount: u32,
+        insert: bool,
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> LiveFluidOutcome {
+        let Some(edits) = crate::multi_entity_cas::encode_participants(participants) else {
+            return LiveFluidOutcome::Refused;
+        };
+        let edit = provider_edit(target, fluid, amount, insert);
+        // SAFETY: the world, typed resource and exact settlement images are borrowed.
+        match unsafe {
+            (self.0.compare_live)(world.raw(), &raw const edit, edits.as_ptr(), edits.len())
+        } {
+            abi::LIVE_FLUID_UNSUPPORTED => LiveFluidOutcome::Unsupported,
+            abi::LIVE_FLUID_ADMITTED => LiveFluidOutcome::Applied,
+            _ => LiveFluidOutcome::Refused,
+        }
+    }
+}
+
 impl FluidProviderPlans {
     /// Plan only. Compare this replacement with the provider preimage during settlement.
     pub fn plan(
@@ -332,18 +433,7 @@ impl FluidProviderPlans {
         amount: u32,
         insert: bool,
     ) -> Option<Vec<u8>> {
-        let (position, face, expected) = endpoint;
-        let edit = abi::FluidProviderEdit {
-            position,
-            face,
-            state: expected.state,
-            incarnation: expected.incarnation,
-            expected: abi::Str::new(&expected.nbt),
-            fluid: abi::Str::from(fluid.id.as_str()),
-            components: abi::Str::new(&fluid.components),
-            amount,
-            insert,
-        };
+        let edit = provider_edit(endpoint, fluid, amount, insert);
         let mut result = Vec::new();
         // SAFETY: the descriptors and sink borrow their contents for this call.
         unsafe {
