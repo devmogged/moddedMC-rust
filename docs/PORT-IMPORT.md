@@ -2777,6 +2777,17 @@ Adopt the `comparator` module when the block's exact release reads a multiblock 
 
 `--item-properties` is the same command. An optional `fire_opt_ins` group names the released item factories whose own settings request fire resistance: a fresh Forge builder, a NeoForge BlockItem factory, or an applied typed operator. A similarly named block registration is not an item, and a callback that is merely constructed is not evidence. Output identifies explicit original opt-ins, not arbitrary modded damage tags or later equipment behavior. The native item defaults preserve each port’s other components.
 
+The same policy can name `enchantability` sources: selected fresh allocations
+with literal getters and a single-item admission guard, wrapped armor-material
+registrations, or a module event whose installed item delegates to a vanilla item.
+The reader follows the integer through constructor wrappers and checks both arms
+of a nullable item-getter delegate. A delegate emits the original item ID so the
+native port reads that item's real enchantability instead of duplicating a
+vanilla constant. The same registration can preserve an explicit named support
+addition without widening the item to every enchantment in the donor's category.
+This does not generate enchantment effects or establish book eligibility,
+tradeability, or loot rules.
+
 Run `python scripts/port_factories.py GAMEPLAY.jar --port mods/PORT --repair` to compare the released repair selectors, or add `--write` to regenerate `src/release_repair.rs`. The same selector represents a literal item (`namespace:item`) or a live tag (`#namespace:tag`); these are not interchangeable. The pass recognizes a registered item’s complete direct repair predicate, an armor-material constructor’s actual ingredient supplier, and paired handheld and inventory item tests in a reviewed Fabric method. Unknown parents, reordered operands, ambiguous callbacks, and different selection/debit predicates remain manual. Small Ships owns its physical two-slot payment and repair math; the extractor does not synthesize either. For Fabric 1.20.1 names the field mappings are from Yarn’s [Items](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/item/Items.html) and [ItemTags](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/registry/tag/ItemTags.html).
 
 ### Released placement directions

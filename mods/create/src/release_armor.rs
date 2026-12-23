@@ -108,13 +108,13 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
                 "create:cardboard",
                 "minecraft:item.armor.equip_leather",
                 crate::release_repair::CARDBOARD,
-                4i32,
+                crate::release_tool_properties::CARDBOARD_ARMOR_ENCHANTABILITY,
             ),
             Material::Copper => (
                 "create:copper_diving",
                 "create:copper_armor_equip",
                 crate::release_repair::COPPER,
-                7,
+                crate::release_tool_properties::COPPER_ARMOR_ENCHANTABILITY,
             ),
             Material::Netherite => (
                 "create:netherite_diving",

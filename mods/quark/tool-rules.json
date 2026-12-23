@@ -1,0 +1,12 @@
+{
+  "sha256": "bd7e38bc3ea20b9643b93868bfd1b0dac7673974e7f698395a6183a9c8af651b",
+  "namespace": "quark",
+  "owner": "org/violetmoon/quark/content/tools/module/PickarangModule",
+  "tools": [],
+  "enchantability": {
+    "delegates": {
+      "event": ["register", "(Lorg/violetmoon/zeta/event/load/ZRegister;)V"],
+      "items": ["flamerang", "pickarang"]
+    }
+  }
+}

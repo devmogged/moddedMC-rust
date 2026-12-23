@@ -208,9 +208,79 @@ def conditional_registration(code, start, end):
     return False
 
 
-def registered_tool(methods, owner, namespace, path, forwarded_parent):
-    import port_registrate as reg
+def enchantability_value(methods, owner):
+    """Read a literal getter or the same nullable item donor on both arms."""
+    choices = [body for name in ("getEnchantmentValue", "m_6473_")
+               if (body := methods.get((owner, name, "()I"))) is not None]
+    if len(choices) != 1:
+        return
+    code, = choices
+    if len(code) == 3 and code[0] == ("INSTANCE",) and code[1][0] == "INT" and code[2] == ("IRETURN",):
+        value = int(code[1][1])
+        return value if 0 <= value <= 255 else None
+    if len(code) != 12 or code[:2] != [("INSTANCE",), load(0)] or code[1:4] != code[5:8]:
+        return
+    first, second = code[2:4]
+    if (len(first) != 4 or first[:2] != ("GETFIELD", owner)
+            or not first[3].startswith("L") or not first[3].endswith(";")
+            or len(second) != 4 or second[:2] != ("GETFIELD", first[3][1:-1])
+            or second[3] != f"L{ITEM};" or code[4] != ("IFNULL", "9")
+            or code[8:] != [("INVOKEVIRTUAL", ITEM, "getEnchantmentValue", "()I"),
+                           ("GOTO", "10"), ("INT", "0"), ("IRETURN",)]):
+        return
+    return first[1:], second[1:]
 
+
+def checked_enchantable_item(methods, owner):
+    """Only states equivalent to a native single-stack enchantable default."""
+    desc = f"({STACK})Z"
+    options = [body for name in ("isEnchantable", "m_8120_")
+               if (body := methods.get((owner, name, desc))) is not None]
+    if len(options) != 1:
+        return False
+    code, = options
+    if code == [("INSTANCE",), ("INT", "1"), ("IRETURN",)]:
+        return True
+    return (len(code) == 9 and code[:2] == [("INSTANCE",), load(1)]
+            and code[2] in {("INVOKEVIRTUAL", ITEM + "Stack", name, "()I")
+                            for name in ("getCount", "m_41613_")}
+            and code[3:] == [("INT", "1"), ("IF_ICMPNE", "6"), ("INT", "1"),
+                             ("GOTO", "7"), ("INT", "0"), ("IRETURN",)])
+
+
+def enchantment_additions(methods, owner):
+    """Exact positive named-holder tests followed by an unchanged parent query."""
+    import re
+
+    holder = "net/minecraft/core/Holder"
+    key = "Lnet/minecraft/resources/ResourceKey;"
+    desc = f"({STACK}L{holder};)Z"
+    getter = "supportsEnchantment"
+    code = methods.get((owner, getter, desc), [])
+    if not 6 <= len(code) <= 42 or code[0] != ("INSTANCE",):
+        return
+    parent = [name for cls, kind, name in methods if cls == owner and kind == "<type>"]
+    if (len(parent) != 1 or code[-5:] != [load(0), load(1), load(2),
+                                        ("INVOKESPECIAL", parent[0], getter, desc), ("IRETURN",)]):
+        return
+    end = len(code) - 5
+    if (end - 1) % 6:
+        return
+    result = []
+    for i in range(1, end, 6):
+        row = code[i:i+6]
+        field = row[1]
+        if (row[0] != load(2) or len(field) != 4
+                or field[:2] != ("GETSTATIC", "net/minecraft/world/item/enchantment/Enchantments")
+                or field[3] != key or not re.fullmatch(r"[A-Z][A-Z0-9_]*", field[2])
+                or row[2:] != [("INVOKEINTERFACE", holder, "is", f"({key})Z"),
+                               ("IFEQ", str(i + 5)), ("INT", "1"), ("IRETURN",)]):
+            return
+        result.append("minecraft:" + field[2].lower())
+    return tuple(result) if len(set(result)) == len(result) else None
+
+
+def registered_tool_chain(methods, owner, path):
     code = methods.get((owner, "<clinit>", "()V"), [])
     sites = [i for i, op in enumerate(code) if op == ("STRING", path)]
     if len(sites) != 1 or sites[0] < 1:
@@ -222,14 +292,201 @@ def registered_tool(methods, owner, namespace, path, forwarded_parent):
     holder = code[i - 1]
     if holder[0] != "GETSTATIC" or code[end][1] != owner or code.count(code[end]) != 1:
         raise ValueError("review tool holder: " + path)
-    chain = code[i + 1:end]
+    return holder, code[i + 1:end], code[end]
+
+
+def registered_tool(methods, owner, namespace, path, forwarded_parent):
+    import port_registrate as reg
+
+    holder, chain, result = registered_tool_chain(methods, owner, path)
     if holder[-1] == f"L{reg.REGISTRATE};":
-        if reg.registered_namespace(methods, holder) != namespace or code[end][-1] != f"L{reg.ENTRY};":
+        if reg.registered_namespace(methods, holder) != namespace or result[-1] != f"L{reg.ENTRY};":
             raise ValueError("Registrate tool namespace/entry mismatch")
         return reg.tool_builder(methods, owner, chain)
 
     factory = deferred_item_factory(methods, holder, chain, namespace, path)
     return deferred_wear(methods, factory, forwarded_parent)
+
+
+def registered_enchantability(methods, owner, namespace, path):
+    holder, chain, _ = registered_tool_chain(methods, owner, path)
+    factory = deferred_item_factory(methods, holder, chain, namespace, path)
+    code = methods.get(factory[-3:], [])
+    if (len(code) < 5 or code[0] != ("STATIC",) or code[1][0] != "NEW" or code[2] != ("DUP",)
+            or code[-2][:3] != ("INVOKESPECIAL", code[1][1], "<init>")
+            or code[-1] != ("ARETURN",) or any(op[0].startswith(("IF", "GOTO", "RETURN")) for op in code[:-1])
+            or sum(op[0] == "ARETURN" for op in code) != 1):
+        raise ValueError("review registered enchantable item factory: " + path)
+    result = enchantability_value(methods, code[1][1])
+    if type(result) is not int or not checked_enchantable_item(methods, code[1][1]):
+        raise ValueError("review released enchantability admission: " + path)
+    return result
+
+
+def field_initializer(methods, field):
+    """Find a unique, unconditional assignment in its declaring static initializer."""
+    code = methods.get((field[0], "<clinit>", "()V"), [])
+    stores = [i for i, op in enumerate(code) if op == ("PUTSTATIC", *field)]
+    if len(stores) != 1:
+        return
+    end, = stores
+    start = max((i for i in range(end) if code[i][0] == "PUTSTATIC"), default=0) + 1
+    if not conditional_registration(code, start, end):
+        return code[start:end]
+
+
+def constructor_field_input(methods, ctor, field):
+    body = methods.get(ctor, [])
+    stores = [i for i, op in enumerate(body) if op == ("PUTFIELD", *field)]
+    if (len(stores) != 1 or not body or body[-1] != ("RETURN",)
+            or any(op[0].startswith(("IF", "GOTO")) for op in body)):
+        return
+    target, = stores
+    if (target >= 2 and body[target - 2] == load(0) and body[target - 1][0] == "LOAD"
+            and body[target - 1][1].isdigit()):
+        local = int(body[target - 1][1])
+        if local and not any(op[0] in ("STORE", "INC") and op[1] == str(local) for op in body):
+            return local
+
+
+def configured_enchantability_donor(methods, owner, event, path):
+    """Follow a reviewed loader registration through its variant and vanilla Item delegate."""
+    code = methods.get((owner, *event), [])
+    positions = [i for i, op in enumerate(code) if op == ("STRING", path)]
+    if len(positions) != 1 or positions[0] < 2:
+        raise ValueError("missing registered donor-backed item: " + path)
+    i, = positions
+    seed = code[i - 1]
+    factory_sites = [j for j in range(i + 1, min(i + 9, len(code))) if code[j][:2] == ("INVOKEVIRTUAL", owner)]
+    if (len(factory_sites) != 1 or code[i - 2] != load(0) or seed[:2] != ("GETSTATIC", owner)):
+        raise ValueError("review backed item variant registration: " + path)
+    j, = factory_sites
+    _, _, name, desc = code[j]
+    args, _, result = desc[1:].partition(")")
+    if (not args.startswith(seed[3] + "Ljava/lang/String;") or not result.startswith("L")
+            or conditional_registration(code, i - 2, j)
+            or any(op[0] not in {"LAMBDA", "GETSTATIC"} for op in code[i + 1:j])):
+        raise ValueError("review backed item registration arguments: " + path)
+    cls = result[1:-1]
+    resolved = enchantability_value(methods, cls)
+    if not isinstance(resolved, tuple):
+        raise ValueError("review registered item donor getter: " + path)
+    member, equivalent = resolved
+    body = methods.get((owner, name, desc), [])
+    ctors = [k for k, op in enumerate(body) if op[:3] == ("INVOKESPECIAL", cls, "<init>")]
+    if len(ctors) != 1 or body.count(("NEW", cls)) != 1 or body[-1:] != [("ARETURN",)]:
+        raise ValueError("unproven backed item allocation: " + path)
+    k, = ctors
+    allocation = body.index(("NEW", cls))
+    ctor = tuple(body[k][1:])
+    ctor_args = java_parameters(ctor[2])
+    local = constructor_field_input(methods, ctor, member)
+    if (not ctor_args or ctor_args[0] != "Ljava/lang/String;" or ctor_args[-1] != seed[3]
+            or local != parameter_slots(ctor_args, 1)[-1] or body[k - 1] != load(1)
+            or body[allocation:allocation + 3] != [("NEW", cls), ("DUP",), load(2)]
+            or conditional_registration(body, allocation, k)):
+        raise ValueError("registered variant is not the released item's actual receiver: " + path)
+    variant_code = field_initializer(methods, tuple(seed[1:]))
+    if (not variant_code or variant_code[:2] != [("NEW", equivalent[0]), ("DUP",)]
+            or variant_code[-1][:3] != ("INVOKESPECIAL", equivalent[0], "<init>")):
+        raise ValueError("review variant default constructor: " + path)
+    variant_ctor = tuple(variant_code[-1][1:])
+    ctor_args = java_parameters(variant_ctor[2])
+    source = constructor_field_input(methods, variant_ctor, equivalent)
+    if (not ctor_args or source not in parameter_slots(ctor_args, 1)
+            or len(variant_code[2:-1]) != len(ctor_args)
+            or any(op[0] not in {"GETSTATIC", "INT", "DOUBLE", "FLOAT", "LONG"} for op in variant_code[2:-1])):
+        raise ValueError("review backed variant default inputs: " + path)
+    n = parameter_slots(ctor_args, 1).index(source)
+    operand = variant_code[n + 2]
+    if (ctor_args[n] != f"L{ITEM};" or len(operand) != 4
+            or operand[:2] != ("GETSTATIC", ITEM + "s") or operand[-1] != f"L{ITEM};"
+            or not operand[2].isascii() or not operand[2].replace("_", "A").isalnum() or not operand[2].isupper()):
+        raise ValueError("backed item's default donor is not a named vanilla item: " + path)
+    additions = enchantment_additions(methods, cls)
+    if additions is None:
+        raise ValueError("review supported enchantment additions: " + path)
+    return "minecraft:" + operand[2].lower(), additions
+
+
+def java_parameters(descriptor):
+    from re import findall
+    args, sep, _ = descriptor[1:].partition(")")
+    if not descriptor.startswith("(") or not sep:
+        return
+    fields = findall(r"\[*L[^;()]+;|\[*[ZBCSIJFD]", args)
+    return fields if "".join(fields) == args else None
+
+
+def parameter_slots(params, first):
+    slots = []
+    for param in params:
+        slots.append(first)
+        first += 2 if param in ("J", "D") else 1
+    return slots
+
+
+def armor_enchantability(methods, owner, namespace, field):
+    """Bind the integer fed to ArmorMaterial, not an array or nearby coefficient."""
+    material = "net/minecraft/world/item/ArmorMaterial"
+    holder = "Lnet/minecraft/core/Holder;"
+    string, supplier, vec = "Ljava/lang/String;", "Ljava/util/function/Supplier;", "Ljava/util/List;"
+    deferred = "net/neoforged/neoforge/registries/DeferredRegister"
+    alloc = field_initializer(methods, (owner, field, holder))
+    params = (string, "[I", "I", holder, "F", "F", supplier)
+    if (not alloc or len(alloc) < 10 or alloc[0][0] != "STRING" or alloc[1][0] != "INT"
+            or alloc[2] != ("NEWARRAY",) or alloc[-1][:2] != ("INVOKESTATIC", owner)
+            or alloc[-1][3] != "(" + "".join(params) + ")" + holder):
+        raise ValueError("review registered armor material allocation: " + field)
+    n = int(alloc[1][1])
+    if not 1 <= n <= 16 or len(alloc) <= (pos := 3 + n * 4):
+        raise ValueError("review armor defense array: " + field)
+    for i in range(n):
+        a, b, v, c = alloc[3 + i*4:7 + i*4]
+        if a != ("DUP",) or b != ("INT", str(i)) or v[0] != "INT" or c != ("IASTORE",):
+            raise ValueError("review armor defense array sources: " + field)
+    if alloc[pos][0] != "INT" or not 0 <= (value := int(alloc[pos][1])) <= 255:
+        raise ValueError("review armor enchantability operand: " + field)
+    tail = alloc[pos + 1:-1]
+    if (len(tail) not in (4, 5) or tail[0][0] != "GETSTATIC"
+            or (len(tail) == 4 and tail[0][-1] != holder)
+            or (len(tail) == 5 and (tail[1][0] != "INVOKEVIRTUAL" or tail[1][-1] != "()" + holder))
+            or any(op[0] != "FLOAT" for op in tail[-3:-1]) or tail[-1][:3] != ("LAMBDA", "get", "()" + supplier)):
+        raise ValueError("review armor material argument types: " + field)
+    outer = methods.get(tuple(alloc[-1][1:]), [])
+    forward_desc = "(" + "".join(params) + vec + ")" + holder
+    forward = ("INVOKESTATIC", owner, alloc[-1][2], forward_desc)
+    tail_loads = [load(i) for i in range(8)]
+    if (outer[-10:] != [*tail_loads, forward, ("ARETURN",)]
+            or sum(op[0] == "ARETURN" for op in outer) != 1
+            or any(op[0] in ("STORE", "INC") and op[1] == "2" for op in outer)):
+        raise ValueError("review forwarded armor enchantability: " + field)
+    inner = methods.get(forward[1:], [])
+    if (len(inner) < 12 or inner[-1] != ("ARETURN",) or sum(op[0] == "ARETURN" for op in inner) != 1
+            or inner[-2] != ("INVOKEVIRTUAL", deferred, "register", f"({string}{supplier})Lnet/neoforged/neoforge/registries/DeferredHolder;")
+            or inner[-3][:2] != ("LAMBDA", "get") or inner[-3][3:5] != ("STATIC", owner)):
+        raise ValueError("review material registry/supplier: " + field)
+    capture = java_parameters(inner[-3][2])
+    constructor = java_parameters(inner[-3][-1])
+    if (capture is None or len(capture) != 7 or constructor != capture or capture[1] != "I"
+            or inner[-3][2] != "(" + "".join(capture) + ")" + supplier
+            or not inner[-3][-1].endswith(f")L{material};")
+            or inner[-9] != load(2) or inner[-11] != load(0) or inner[-12][:2] != ("GETSTATIC", owner)
+            or any(op[0] in ("STORE", "INC") and op[1] in ("0", "2") for op in inner)):
+        raise ValueError("material registration does not capture the unchanged enchantability: " + field)
+    registry = field_initializer(methods, tuple(inner[-12][1:]))
+    registry_key = "Lnet/minecraft/resources/ResourceKey;"
+    if registry != [
+            ("GETSTATIC", "net/minecraft/core/registries/Registries", "ARMOR_MATERIAL", registry_key),
+            ("STRING", namespace),
+            ("INVOKESTATIC", deferred, "create", f"({registry_key}{string})L{deferred};")]:
+        raise ValueError("armor registration namespace mismatch: " + field)
+    lam = methods.get(inner[-3][-3:], [])
+    vanilla = ("Ljava/util/Map;", "I", holder, supplier, vec, "F", "F")
+    if (lam != [("STATIC",), ("NEW", material), ("DUP",), *(load(i) for i in range(7)),
+                ("INVOKESPECIAL", material, "<init>", "(" + "".join(vanilla) + ")V"), ("ARETURN",)]):
+        raise ValueError("material constructor does not preserve its wrapped inputs: " + field)
+    return value
 
 
 def deferred_item_factory(methods, holder, chain, namespace, path):
@@ -362,6 +619,52 @@ def applied_fire_operator(methods, v, props):
     return True
 
 
+def released_enchantability_lines(methods, rules, policy):
+    import re
+
+    def names(values):
+        if (not isinstance(values, list) or len(values) > 128
+                or any(not isinstance(v, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", v) for v in values)
+                or len(values) != len(set(values))):
+            raise ValueError("expected unique released enchantability names")
+        return sorted(values)
+
+    if (not isinstance(policy, dict) or not policy or policy.keys() - {"items", "materials", "delegates"}):
+        raise ValueError("invalid enchantability sources")
+    lines = []
+    for item in names(policy.get("items", [])):
+        value = registered_enchantability(methods, rules["owner"], rules["namespace"], item)
+        lines.append(f"pub(crate) const {item.upper()}_ENCHANTABILITY: i32 = {value};")
+    materials = policy.get("materials", {})
+    if not isinstance(materials, dict):
+        raise ValueError("invalid enchantable material sources")
+    for name in names(list(materials)):
+        source = materials[name]
+        if (not isinstance(source, dict) or source.keys() != {"owner", "field"}
+                or not isinstance(source["owner"], str) or not re.fullmatch(r"[\w$/]+", source["owner"], re.ASCII)
+                or not isinstance(source["field"], str) or not re.fullmatch(r"[A-Za-z_]\w*", source["field"], re.ASCII)):
+            raise ValueError("invalid enchantable material binding: " + name)
+        value = armor_enchantability(methods, source["owner"], rules["namespace"], source["field"])
+        lines.append(f"pub(crate) const {name.upper()}_ENCHANTABILITY: i32 = {value};")
+    if "delegates" in policy:
+        group = policy["delegates"]
+        if (not isinstance(group, dict) or group.keys() != {"event", "items"}
+                or not isinstance(group["event"], list) or len(group["event"]) != 2
+                or not all(isinstance(v, str) for v in group["event"])
+                or not re.fullmatch(r"[A-Za-z_$][\w$]*", group["event"][0], re.ASCII)
+                or java_parameters(group["event"][1]) is None or not group["event"][1].endswith(")V")):
+            raise ValueError("invalid delegated enchantability registration")
+        for item in names(group["items"]):
+            donor, additions = configured_enchantability_donor(methods, rules["owner"], group["event"], item)
+            lines.append(f'pub(crate) const {item.upper()}_ENCHANTABILITY_DONOR: &str = "{donor}";')
+            joined = ", ".join(f'"{ident}"' for ident in additions)
+            lines.append(f"pub(crate) const {item.upper()}_ENCHANTMENT_ADDITIONS: &[&str] = &[{joined}];")
+    symbols = [line.split()[2].rstrip(":") for line in lines]
+    if not lines or len(symbols) != len(set(symbols)):
+        raise ValueError("empty or ambiguous enchantability bindings")
+    return lines
+
+
 def released_tool_module(jar, rules):
     """Compile original item properties; neither identity nor defaults are inferred from names."""
     import re
@@ -370,14 +673,15 @@ def released_tool_module(jar, rules):
     from port_jar import Release
     from port_registrate import release_methods
 
-    if (not isinstance(rules, dict) or rules.keys() - {"sha256", "namespace", "owner", "tools", "forwarded_parent", "fire_opt_ins"}
+    if (not isinstance(rules, dict) or rules.keys() - {"sha256", "namespace", "owner", "tools", "forwarded_parent",
+                                                    "fire_opt_ins", "enchantability"}
             or not all(isinstance(rules.get(key), str) for key in ("sha256", "namespace", "owner"))
             or not re.fullmatch(r"[a-z][a-z0-9_]*", rules["namespace"]) or rules["namespace"] == "minecraft"
             or not re.fullmatch(r"[\w$/]+", rules["owner"], re.ASCII)
             or ("forwarded_parent" in rules and (not isinstance(rules["forwarded_parent"], str)
                 or not re.fullmatch(r"[\w$/]+", rules["forwarded_parent"], re.ASCII)))
             or not isinstance(rules.get("tools"), list) or len(rules["tools"]) > 128
-            or not rules["tools"] and not rules.get("fire_opt_ins")
+            or not rules["tools"] and not rules.get("fire_opt_ins") and not rules.get("enchantability")
             or any(not isinstance(path, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", path) for path in rules["tools"])
             or len(set(rules["tools"])) != len(rules["tools"])):
         raise ValueError("expected pinned, named tool registration policy")
@@ -422,4 +726,12 @@ def released_tool_module(jar, rules):
                 output.append(inline)
             else:
                 output.extend([declaration, *(f"    {v}," for v in literals), "];"])
+        if "enchantability" in rules:
+            names = released_enchantability_lines(release_methods(release, archive, "--typed-tables"),
+                                                  rules, rules["enchantability"])
+            if symbols & {line.split()[2].rstrip(":") for line in names}:
+                raise ValueError("tool and enchantability symbols collide")
+            if output[-1]:
+                output.append("")
+            output.extend(names)
     return ("\n".join(output) + "\n").encode()
