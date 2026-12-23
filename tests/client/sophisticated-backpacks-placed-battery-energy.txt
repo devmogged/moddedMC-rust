@@ -62,7 +62,9 @@ expect ^createaddition wire facing=west,mode=pull,
 cmd createaddition_wire 5 150 7
 expect ^createaddition wire facing=east,mode=pull,
 cmd item replace entity WireEngineer hotbar.0 with create:wrench
-bot WireEngineer expect slot 36 create:wrench 1
+cmd execute if data entity WireEngineer Inventory[{Slot:0b,id:"create:wrench",count:1}]
+expect ^Test passed$
+tick 5
 bot WireEngineer use 5 150 7
 tick 12
 cmd createaddition_wire 5 150 7
