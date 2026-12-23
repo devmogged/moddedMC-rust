@@ -2,6 +2,7 @@
 use super::{
     bogey::{AssemblyTrack, Placement as BogeyPlacement},
     carriage::Train,
+    curve_target::{self, CurvePoint},
     driving::TrainRuntime,
     railway, runtime, schedule, signal,
     targeting::{
@@ -14,7 +15,9 @@ use moddedmc_api::entities::Entity;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
-    interaction::{BlockUseResult, UseBlock, UseOnBlock, UseResult},
+    interaction::{
+        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock, UseOnBlock, UseResult,
+    },
     player_transactions::require_atomic_give,
     saved_data::{Key, SavedData},
 };
@@ -47,6 +50,8 @@ struct Station {
     position: [i32; 3],
     target: [i32; 3],
     front: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    curve: Option<CurvePoint>,
     name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     last_disassembled_train_name: Option<String>,
@@ -537,19 +542,60 @@ pub(crate) fn registered(world: World<'_>, position: Pos) -> bool {
 }
 
 fn occupied(stations: &Stations, selection: &Selection) -> bool {
-    // Straight track centers are separated by at least one block.
-    stations.stations.iter().any(|station| {
-        station.dimension == selection.dimension && station.target == selection.target
-    })
+    stations
+        .stations
+        .iter()
+        .any(|station| super::targeting::same_track_window(&station.selection(), selection))
+}
+
+fn available(world: World<'_>, content: Content, selection: &Selection) -> bool {
+    !claimed(world, selection)
+        && !signal::claimed(world, selection)
+        && !super::observer::claimed(world, content, selection)
+        && !super::switches::claimed(world, selection)
+        && !super::couplers::claimed(world, selection)
+}
+
+pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> ItemUseResult {
+    if context.phase != ItemUsePhase::Start || !context.main_hand {
+        return ItemUseResult::Pass;
+    }
+    let Some(player) = context.player else {
+        return ItemUseResult::Pass;
+    };
+    let Some(target) = curve_target::pick(context.world, player, context.creative) else {
+        return ItemUseResult::Pass;
+    };
+    let world = context.world;
+    super::targeting::select_curve(
+        world,
+        &target,
+        &mut context.stack,
+        player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0,
+        || available(world, content, &target),
+    );
+    ItemUseResult::Handled
 }
 
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
+    if let Some(player) = context.player
+        && let Some(target) = curve_target::pick(context.world, player, context.creative)
+    {
+        let world = context.world;
+        return if super::targeting::select_curve(
+            world,
+            &target,
+            &mut context.stack,
+            context.sneaking,
+            || available(world, content, &target),
+        ) {
+            UseResult::Success
+        } else {
+            UseResult::Fail
+        };
+    }
     match use_target(context, content, |world, selection| {
-        !claimed(world, selection)
-            && !signal::claimed(world, selection)
-            && !super::observer::claimed(world, content, selection)
-            && !super::switches::claimed(world, selection)
-            && !super::couplers::claimed(world, selection)
+        available(world, content, selection)
     }) {
         TargetUse::Handled(result) => result,
         TargetUse::Place(selection, clicked) => {
@@ -598,6 +644,7 @@ fn place(
         position: target,
         target: selection.target,
         front: selection.front,
+        curve: selection.curve,
         name: "Track Station".to_owned(),
         last_disassembled_train_name: None,
         schedule_template: None,
@@ -1295,8 +1342,13 @@ fn toggle_station_marker(context: &UseBlock<'_>, content: Content) -> BlockUseRe
     let Some(station) = stations.at(dimension, context.position) else {
         return BlockUseResult::Fail;
     };
+    let target = pos(station.target);
+    let marker = station
+        .curve
+        .and_then(|curve| curve.map_position(world, target))
+        .unwrap_or(target);
     if directed_edge(&tracks, world, content, &station.selection()).is_none()
-        || !waypoint.toggle(context, pos(station.target), "station", &station.name)
+        || !waypoint.toggle(context, marker, "station", &station.name)
     {
         return BlockUseResult::Fail;
     }
@@ -1661,7 +1713,7 @@ impl Station {
             dimension: self.dimension.clone(),
             target: self.target,
             front: self.front,
-            curve: None,
+            curve: self.curve,
         }
     }
 }

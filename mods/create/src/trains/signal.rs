@@ -188,7 +188,7 @@ pub(super) fn claimed(world: World<'_>, selection: &Selection) -> bool {
 }
 
 fn same_track(a: &Selection, b: &Selection) -> bool {
-    a.dimension == b.dimension && a.target == b.target
+    targeting::same_track_window(a, b)
 }
 
 impl Signal {
