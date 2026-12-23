@@ -985,6 +985,41 @@ pub fn require_loot() -> Result<MobLoot, InterfaceUnavailable> {
 }
 
 impl MobLoot {
+    pub fn require_pulsed_death_drops(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(std::mem::offset_of!(abi::MobLootV1, release_deferred_item))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:mob_loot.release_deferred_item",
+                version: 1,
+            })
+    }
+
+    /// Use the mob's already rolled native loot, not a second roll. During its
+    /// own death callback, release one pending stack near the actor with native
+    /// drop flags and the specified item velocity. The caller controls cadence.
+    pub fn release_deferred_item(
+        self,
+        mob: Entity<'_>,
+        position: [f64; 3],
+        velocity: [f64; 3],
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(std::mem::offset_of!(abi::MobLootV1, release_deferred_item))
+        else {
+            return false;
+        };
+        // SAFETY: the host checks this callback's live mob; both vectors are by value.
+        unsafe {
+            ((&raw const (*api).release_deferred_item).read())(
+                mob.raw(),
+                abi::Vec3(position),
+                abi::Vec3(velocity),
+            )
+        }
+    }
+
     pub fn require_drop_paid_stack(self) -> Result<(), InterfaceUnavailable> {
         self.0
             .upto(std::mem::offset_of!(abi::MobLootV1, drop_paid_stack))

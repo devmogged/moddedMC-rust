@@ -5058,7 +5058,11 @@ fn authorized_menu_transfer_view(
             },
         );
     }
-    if let Some((local, remote)) = target.charged_cells() {
+    let owned_gesture_cells = match target {
+        MenuTarget::RelayedCatalogue { local, transit } => Some((*local, *transit)),
+        _ => target.charged_cells(),
+    };
+    if let Some((local, remote)) = owned_gesture_cells {
         use crate::inventory_menu::CatalogueDeviceGesture::{
             Cursor, CursorInsert, QuickPlayer, QuickResult,
         };
@@ -5105,11 +5109,11 @@ fn inventory_transfer_actor_current(
     destination: &World,
     remote: bool,
     player_end: &crate::containers::PlayerEnd,
-    paid_device: bool,
+    requires_active_survival: bool,
 ) -> bool {
     std::ptr::eq(destination, player.world().as_ref())
         && !player.get_entity().is_removed()
-        && (!(paid_device
+        && (!(requires_active_survival
             || matches!(
                 player_end,
                 crate::containers::PlayerEnd::LinkedBucketResult { .. }
@@ -5168,7 +5172,11 @@ fn settle_inventory<const REMOTE: bool>(
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
-    let paid_device = target.charged_cells().is_some();
+    let requires_active_survival = target.charged_cells().is_some()
+        || matches!(
+            target,
+            crate::containers::MenuTarget::RelayedCatalogue { .. }
+        );
     // A block use lends a detached hand. Compare it before committing and
     // mirror the debit so the caller cannot restore the pre-transfer stack.
     let Ok(staged @ (TransactionAccess::Live | TransactionAccess::Block(_))) =
@@ -5192,7 +5200,7 @@ fn settle_inventory<const REMOTE: bool>(
                     &destination,
                     remote,
                     player_end,
-                    paid_device,
+                    requires_active_survival,
                 )
             {
                 return None;
@@ -5365,6 +5373,9 @@ fn commit_catalogue_peer(
     use crate::containers::MenuTarget;
     use menu_checkpoint::transfer::block::{MixedDestination, with_fenced_destination};
     let split = match &target {
+        MenuTarget::RelayedCatalogue { local, transit } => {
+            Some((*local, MixedDestination::GuardedEntities(transit)))
+        }
         MenuTarget::LinkedBucketCohort { local, remote } => {
             Some((*local, MixedDestination::Entities(remote)))
         }

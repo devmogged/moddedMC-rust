@@ -212,7 +212,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:effects` | v1 | `play_sound`, `particles`, `play_entity_sound`, `particles_with_options`, `on_effect`, `boss_bar`, `remove_boss_bar`, `loop_music`, `stop_music`, `block_animation`, `start_entity_audio`, `stop_entity_audio`, `set_entity_silent`, `active_effects`, `fall_distance`, `entity_chatter`, `add_effect_with_flags`, `has_effect`, `camera_impulse`, `screen_shake`, `debug_overlay`, `debug_allowed`, `debug_ground_path`, `debug_goals`, `mob_experience_reward`, `experience_orb_value`, `arrow_lifecycle`, `player_afterimage`, `custom_explosion`, `register_custom_effect`, `effect_instance`, `emit_game_event`, `mob_sounds`, `play_player_sound`, `mob_explosion`, `teams_allow_damage`, `projectile_left_owner`, `projectile_can_hit`, `ignite_at`, `absorb_experience_orb`, `custom_explosion_with_fire`, `spawn_visual_lightning`, `custom_particles`, `pvp_allowed`, `can_harm_player`, `experience_orb_snapshot`, `debit_experience_orb`, `item_stack_particles`, `block_explosion`, `enable_full_hunger_food_use`, `natural_regeneration`, `set_food_exhaustion`, `boat_acceleration`, `mounted_view`, `play_block_break_sound`, `status_effect_in_tag`, `private_custom_particle`, `offer_mounted_use`, `teams_allow_collision`, `queue_mob_explosion`, `mob_sound_profile`, `tracked_boss_bar`, `alternate_mob_sounds`, `entity_explosion_keep`, `play_block_hit_sound`, `held_item_animation`, `custom_effect_policy`, `set_living_health`, `spawn_registered_cloud`, `fluid_transparent_mob_explosion`, `fluid_transparent_mob_explosion_sound`, `spawn_registered_cloud_group` |
 | `moddedmc:enchantments` | v1 | `snapshot`, `item_enchantability`, `add_enchantment_support`, `add_enchantment_tag_rule`, `apply_tagged` |
 | [moddedmc:energy_world](#world-energy-plans-moddedmcenergy_world-v1) | v1 | `plan` |
-| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner`, `is_pickable`, `player_permission_level`, `player_is_listed_operator`, `player_has_named_permission`, `entity_vertical_collision`, `trace_motion`, `seat_occupant`, `controlling_passenger`, `is_animal`, `is_enemy`, `is_crouching`, `world_random_int`, `combat_random_int`, `combat_random_float`, `combat_random_gaussian`, `dominant_arm`, `is_equine`, `equine_control`, `notify_arrow_hit`, `is_simulated_player`, `launch_from_vehicle`, `item_frame`, `damage_blocking_item`, `registry_id`, `opaque_data`, `set_opaque_data`, `set_mob_dimensions`, `fluid_depths`, `previous_yaw`, `projectile_owner_uuid`, `set_mob_collision_disabled`, `reset_player_floating_ticks`, `player_has_item_prefix`, `fire_immune`, `set_player_look`, `try_start_player_glide` |
+| `moddedmc:entities` | v1 | `on_entity_inside`, `view`, `type_id`, `change`, `id`, `with_entity`, `flags`, `move_by`, `set_position`, `body`, `reset_fall_distance`, `add_effect`, `step_height`, `set_step_height`, `entities_in`, `has_indirect_passenger`, `data`, `set_data`, `may_build`, `spawn_carrier`, `discard`, `start_riding`, `stop_riding`, `vehicle`, `entities_matching`, `as_player`, `with_player_context`, `hurt`, `has_scoreboard_tag`, `players`, `age`, `hurt_by`, `remove_effect`, `attribute_value`, `ticks_frozen`, `set_ticks_frozen`, `spawn_projectile`, `projectile_owner`, `can_freeze`, `shulker_bullet_target`, `player_inventory_item`, `player_inventory_stack`, `player_fall_flying`, `set_player_fall_flying`, `player_flight_boost`, `player_selected_slot`, `can_move_by`, `player_item_cooldown`, `player_damage_held_item`, `player_reset_attack`, `is_attackable`, `broadcast_event`, `remove_all_effects`, `set_custom_name`, `player_fall_state`, `game_events`, `on_item_destroyed`, `mob_geometry`, `mob_spawn_clear`, `eye_height`, `with_entity_uuid`, `set_incoming_damage`, `collision_box_clear`, `set_pitch`, `air_supply`, `set_air_supply`, `navigation_state`, `is_projectile`, `on_damage_accepted`, `drop_damage_loot`, `previous_position`, `on_damage_observed`, `on_damage_rejected`, `perception_state`, `water_contact`, `on_item_loss`, `player_activity`, `on_item_explosion_immunity`, `entity_horizontal_collision`, `entity_in_wall`, `teleport_with_passengers`, `discard_journaled`, `compare_data_archive`, `is_arthropod`, `display_name`, `on_ground_spawn_position`, `clean_grounded_arrows`, `on_hurt_cooldown`, `discard_villager`, `burning_raid_banner`, `is_pickable`, `player_permission_level`, `player_is_listed_operator`, `player_has_named_permission`, `entity_vertical_collision`, `trace_motion`, `seat_occupant`, `controlling_passenger`, `is_animal`, `is_enemy`, `is_crouching`, `world_random_int`, `combat_random_int`, `combat_random_float`, `combat_random_gaussian`, `dominant_arm`, `is_equine`, `equine_control`, `notify_arrow_hit`, `is_simulated_player`, `launch_from_vehicle`, `item_frame`, `damage_blocking_item`, `registry_id`, `opaque_data`, `set_opaque_data`, `set_mob_dimensions`, `fluid_depths`, `previous_yaw`, `projectile_owner_uuid`, `set_mob_collision_disabled`, `reset_player_floating_ticks`, `player_has_item_prefix`, `fire_immune`, `set_player_look`, `try_start_player_glide`, `incoming_hit_region` |
 | `moddedmc:entity_container_mob_extract` | v1 | `slots`, `stack`, `extract` |
 | [moddedmc:entity_loot](#entity-loot-moddedmcentity_loot-v1) | v1 | `roll_at`, `roll_gift` |
 | [moddedmc:equine_swimming](#equine-swimming-moddedmcequine_swimming-v1) | v1 | `set_lift` |
@@ -285,7 +285,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:mob_hand_transaction](#mob-and-hand-transactions-moddedmcmob_hand_transaction-v1) | v1 | `compare`, `compare_entity` |
 | [moddedmc:mob_health](#direct-mob-health-moddedmcmob_health-v1) | v1 | `set_health`, `set_attribute_base`, `set_death_animation_ticks` |
 | [moddedmc:mob_lifecycle](#mob-lifecycle-moddedmcmob_lifecycle-v1) | v1 | `configure`, `age`, `name`, `attribute_base` |
-| [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items`, `on_kill`, `set_immediate_death_drop_flags`, `finish_barter`, `drop_paid_stack` |
+| [moddedmc:mob_loot](#mob-loot-moddedmcmob_loot-v1) | v1 | `suppress`, `select_default`, `killer_looting_bonus`, `append_death`, `defer_death_drops`, `prepare_delayed_items`, `on_kill`, `set_immediate_death_drop_flags`, `finish_barter`, `drop_paid_stack`, `release_deferred_item` |
 | [moddedmc:mob_presentation](#mob-presentation-moddedmcmob_presentation-v1) | v1 | `set`, `set_parts`, `set_scatter` |
 | [moddedmc:mob_replacement](#journaled-mob-replacement-moddedmcmob_replacement-v1) | v1 | `replace`, `restore`, `purchase` |
 | [moddedmc:mob_steering](#mob-steering-moddedmcmob_steering-v1) | v1, v2, v3 | `ground` |
@@ -301,7 +301,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19 | `transfer_linked_catalogue_bucket_device_split` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20 | `transfer_relayed_catalogue` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
@@ -4212,6 +4212,17 @@ and charged frames, exact carried payer/cursor or physical Shift slot, and
 device slot preimage. The operation cannot pay from the device slot, spill,
 borrow a registered provider, or fall back to an uncharged gesture.
 
+### Ordinary relayed catalogue payments (`moddedmc:native_inventory_transfer` v20)
+
+`containers::require_relayed_catalogue()` pays one genuine uncharged catalogue
+gesture with the player and one changed owned item bank in the same world.
+The mod resolves the two installed cards and powered root; the host pins one
+direct adjacent terminal Grid/Receiver pair, one root Transmitter/Controller
+pair with an adjacent bank, and the two unchanged adjacent relay entities in
+the other loaded world of the same save. The active owner and gesture are
+revalidated before settlement. The relay receives no edits, and no archive,
+device charge, foreign provider or third world is admitted.
+
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 
 Require `containers::require_native_container_withdraw()` and call `withdraw` from a deferred menu action after screen locks have been released. The source must be loaded, match the supplied state and complete saved stack, and allow extraction from the given face. The host resolves double chests in native slot order.
@@ -7549,6 +7560,20 @@ It sets the publication point for pending items and returns the cell so
 the mod can prepare the surrounding blocks. The default drop point is the
 mob's final position. Require the appended operations through
 `MobLoot::require_deferred_death_drops`.
+
+The append-only pulsed loot suffix requires
+`MobLoot::require_pulsed_death_drops`. From the exact registered corpse's
+death tick, `release_deferred_item` publishes one randomly selected native
+pending stack at a loaded nearby position with explicit bounded velocity.
+It never repeats the loot roll; a refused publication retains the stack,
+and the native final tick settles any remainder. This suffix also admits
+`IMMEDIATE_EXPERIENCE` on the initial deferred setup, keeping native XP at
+the kill while items are held.
+
+`Entity::incoming_hit_region` exposes the exact zero-based native part
+chosen for that entity in a synchronous damage callback. An ordinary
+unsegmented hit or a different actor has no region. Require
+`EntitiesExtension::IncomingHitRegion` before using it.
 
 `MobLoot::set_immediate_death_drop_flags(mob, flags)` applies `GLOWING` and/or
 `EXTENDED_LIFETIME` to native table and equipment drops in the initial death

@@ -23,6 +23,8 @@ use std::{
     },
 };
 
+pub(crate) mod relayed;
+
 pub const CARD: &str = "refinedstorage:network_card";
 pub const RECEIVER: &str = "refinedstorage:network_receiver";
 pub const TRANSMITTER: &str = "refinedstorage:network_transmitter";
@@ -190,6 +192,28 @@ fn receiver_leaf(
                 || (matches!(storage, LeafStorage::ItemGrid) && node.role == Role::External)
         }))
     .then_some(nodes)
+}
+
+fn find_sender(api: Runtime, target: &Location) -> Option<(WorldKey, Pos)> {
+    let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
+    let sources = SITES.lock().ok()?.clone();
+    let mut found = None;
+    for (index, (name, sites)) in sources.iter().enumerate() {
+        if sites.is_empty() {
+            continue;
+        }
+        worlds.with_world(name, |world| {
+            for &sender in sites {
+                if live_target(api, world, sender).as_ref() == Some(target)
+                    && found.replace((WorldKey(index), sender)).is_some()
+                {
+                    return None;
+                }
+            }
+            Some(())
+        })??;
+    }
+    found
 }
 
 fn only_sender(api: Runtime, source: &Location, target: &Location) -> bool {
@@ -471,25 +495,7 @@ fn with_receiver_device_leaf<R>(
     };
     let receiver_incarnation = local.entity_snapshot(receiver)?.incarnation;
     let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
-    let sources = SITES.lock().ok()?.clone();
-    let mut match_at = None;
-    for (index, (name, sites)) in sources.iter().enumerate() {
-        if sites.is_empty() {
-            continue;
-        }
-        worlds.with_world(name, |world| {
-            for &sender in sites {
-                if live_target(api, world, sender).as_ref() != Some(&target) {
-                    continue;
-                }
-                if match_at.replace((WorldKey(index), sender)).is_some() {
-                    return None;
-                }
-            }
-            Some(())
-        })??;
-    }
-    let (source, sender) = match_at?;
+    let (source, sender) = find_sender(api, &target)?;
     let source_name = source.name()?;
     if source_name == dimension {
         return None;
@@ -955,7 +961,7 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
     {
         return None;
     }
-    moddedmc_api::content::loaded_worlds::require()
+    let direct = moddedmc_api::content::loaded_worlds::require()
         .ok()?
         .with_world(&target.dimension, |other| {
             let nodes = receiver_leaf(api, other, target.position, LeafStorage::ItemGrid)?;
@@ -970,7 +976,8 @@ pub fn remote_usage(api: Runtime, world: World<'_>, site: Pos, target: &Location
                     })
                     .fold(0i64, i64::saturating_add),
             )
-        })?
+        })?;
+    direct.or_else(|| relayed::forward_usage(api, world, site, target))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1118,8 +1125,14 @@ fn status(api: Runtime, world: World<'_>, site: Pos, config: &Transmitter) -> St
     if !config.redstone.active(world.has_neighbor_signal(site)) {
         return Status::Inactive;
     }
-    let Ok(network) = crate::graph(api, world, site) else {
-        return Status::Inactive;
+    let network = match crate::graph(api, world, site) {
+        Ok(network) => network,
+        Err(crate::network::Error::MissingController)
+            if relayed::transmitter_active(api, world, site) =>
+        {
+            return Status::Active;
+        }
+        Err(_) => return Status::Inactive,
     };
     if config.target().is_some_and(|location| {
         if world.dimension_id() == Some(location.dimension.as_str()) {

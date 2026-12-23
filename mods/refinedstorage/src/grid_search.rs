@@ -22,6 +22,7 @@ pub(super) enum StockScope {
     Source,
     Receiver(crate::bridge::WiredGrid),
     PaidWireless(crate::bridge::WiredGrid),
+    Relayed(crate::bridge::relayed::Route),
 }
 
 impl StockScope {
@@ -32,7 +33,7 @@ impl StockScope {
         net: &Network,
     ) -> Option<crate::bridge::OutboundStock> {
         match self {
-            Self::Local => Some(crate::bridge::OutboundStock::default()),
+            Self::Local | Self::Relayed(_) => Some(crate::bridge::OutboundStock::default()),
             Self::PaidWireless(link) => {
                 // Older hosts can only debit Controller-side owned cells.
                 let digital =
@@ -95,6 +96,13 @@ impl Grid {
             scope,
             query: String::new(),
             serial: false,
+        }
+    }
+
+    pub(super) fn relay(&self) -> Option<crate::bridge::relayed::Route> {
+        match self.scope {
+            StockScope::Relayed(route) => Some(route),
+            _ => None,
         }
     }
 
@@ -170,9 +178,9 @@ pub(super) fn resources(
     input: &str,
     scope: StockScope,
 ) -> Option<(Vec<Request>, bool)> {
-    let paid_wireless = matches!(scope, StockScope::PaidWireless(_));
-    let mut stacks = if paid_wireless {
-        // Only owned digital cells may compete in the paired, charged path.
+    let owned_only = matches!(scope, StockScope::PaidWireless(_) | StockScope::Relayed(_));
+    let mut stacks = if owned_only {
+        // These guarded catalogue routes advertise only their own digital stock.
         // Do not borrow a foreign handler even to advertise a stock row.
         let mut entries = Vec::new();
         for target in storage_policy::targets(api, world, net, false)? {
@@ -242,7 +250,7 @@ pub(super) fn resources(
     }
     let mut requests = stack::aggregate_counts(stacks);
     // The Grid also lists what the network's patterns make, stored or not.
-    let craftable = if paid_wireless {
+    let craftable = if owned_only {
         Vec::new()
     } else {
         craftable(api, world, net)
@@ -470,13 +478,15 @@ pub(super) fn refresh(api: Runtime, world: World<'_>, player: &Player<'_>, id: u
     let Some(grid) = session.grid.as_mut() else {
         return;
     };
-    let Some((requests, serial)) = crate::with_grid_network(
+    let relay = grid.relay();
+    let Some((requests, serial)) = crate::with_item_grid_network(
         api,
         world,
         session.site,
         session.wired_grid,
+        relay,
         |source, net| {
-            if session.wired_grid.is_some()
+            if (session.wired_grid.is_some() || relay.is_some())
                 && !security_manager::allowed(
                     api,
                     source,

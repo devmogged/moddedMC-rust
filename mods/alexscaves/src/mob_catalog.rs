@@ -33,6 +33,7 @@ pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amoun
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
         crate::luxtructosaurus::ID => crate::luxtructosaurus::mitigate(world, mob, source, amount),
         crate::gum_worm::ID => crate::gum_worm::vulnerable(source),
+        crate::hullbreaker::ID => crate::hullbreaker::before_hurt(mob, source, amount),
         _ => true,
     }
 }
@@ -55,6 +56,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::gum_worm::ID) => crate::gum_worm::tick(world, mob),
         Some(crate::sea_pig::ID) => crate::sea_pig::tick(world, mob),
         Some(crate::gossamer_worm::ID) => crate::gossamer_worm::body_tick(world, mob),
+        Some(crate::hullbreaker::ID) => crate::hullbreaker::tick(world, mob),
         Some(crate::relicheirus::PREDATOR) => crate::relicheirus::tick(mob),
         Some(crate::atlatitan::ID) => crate::atlatitan::tick(mob),
         Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
