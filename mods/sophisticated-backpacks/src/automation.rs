@@ -111,6 +111,18 @@ pub(super) fn connects(world: World<'_>, pos: Pos, face: u8) -> bool {
             })
 }
 
+pub(super) fn placed_routes(
+    world: World<'_>,
+    store: &Store,
+    carrier: u64,
+    tier: u8,
+    enabled: bool,
+) -> Vec<u64> {
+    inception::placed_routes(store, carrier, tier, enabled, |child, bank| {
+        store.idle_upgrade_root(bank) && no_foreign_carrier(world, None, child)
+    })
+}
+
 struct Backpack {
     expected: Vec<u8>,
     key: Key,
@@ -161,9 +173,13 @@ impl Backpack {
             return None;
         }
         Self::load(world, pos, Some(state), |store, carrier, tier| {
-            inception::item_routes(store, carrier, tier, |child, bank| {
-                store.idle_upgrade_root(bank) && no_foreign_carrier(world, None, child)
-            })
+            placed_routes(
+                world,
+                store,
+                carrier,
+                tier,
+                inception::inventories_enabled(),
+            )
         })
     }
 
@@ -171,11 +187,8 @@ impl Backpack {
         if !connects(world, pos, face) {
             return None;
         }
-        Self::load(world, pos, None, |store, carrier, _tier| {
-            let root = store.canonical(carrier);
-            let mut members = inception::members(store, root);
-            members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
-            inception::ordered(store, root, &members, inception::upgrades_enabled())
+        Self::load(world, pos, None, |store, carrier, tier| {
+            placed_routes(world, store, carrier, tier, inception::upgrades_enabled())
         })
     }
 
