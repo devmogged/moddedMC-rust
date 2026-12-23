@@ -227,7 +227,12 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
         host.physics
             .set_landing_bounce(registry, id, rebound, rebound * 0.8)?;
     }
-    host.physics.on_land(registry, &IDS, on_landed)
+    let blocks: Vec<_> = IDS
+        .into_iter()
+        .chain([crate::weighted_ejector::ID])
+        .collect();
+    host.physics
+        .on_land(registry, &blocks, crate::on_content_landed)
 }
 
 pub fn placed_state(args: Placement<'_>, id: &str) -> Option<u32> {
@@ -581,7 +586,13 @@ pub fn use_item_on(context: &UseBlock<'_>, selector: &str) -> BlockUseResult {
     }
 }
 
-fn on_landed(world: World<'_>, pos: Pos, _state: u32, entity: Entity<'_>, _distance: f64) {
+pub(crate) fn on_landed(
+    world: World<'_>,
+    pos: Pos,
+    _state: u32,
+    entity: Entity<'_>,
+    _distance: f64,
+) {
     if entity.vehicle().is_some()
         || !can_pick_up(entity)
         || !entity

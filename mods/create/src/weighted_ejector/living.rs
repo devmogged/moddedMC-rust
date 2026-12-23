@@ -5,7 +5,7 @@ use std::{
 };
 
 use moddedmc_api::{
-    InterfaceUnavailable, Pos, RegistrationError, Registry,
+    InterfaceUnavailable, Pos,
     abi::{
         ENTITY_ALIVE, ENTITY_FLYING, ENTITY_HANGING, ENTITY_ITEM, ENTITY_NO_PHYSICS,
         ENTITY_PASSENGER, ENTITY_PLAYER, ENTITY_PUSH_IGNORED, ENTITY_SNEAKING, EntityChange,
@@ -17,7 +17,7 @@ use moddedmc_api::{
     mobs,
 };
 
-use super::{ID, Lid, Target};
+use super::{Lid, Target};
 
 type Landings = HashMap<Pos, u64>;
 static LANDINGS: LazyLock<Mutex<HashMap<usize, Landings>>> = LazyLock::new(Mutex::default);
@@ -25,12 +25,6 @@ static LANDINGS: LazyLock<Mutex<HashMap<usize, Landings>>> = LazyLock::new(Mutex
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     block_physics::require()?.require_land()?;
     entities::require()?.require_extension(EntitiesExtension::Carriers)
-}
-
-pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
-    block_physics::require()
-        .map_err(|_| RegistrationError::InvalidDefinition)?
-        .on_land(registry, &[ID], on_landed)
 }
 
 fn actor_view(entity: Entity<'_>) -> Option<EntityView> {
@@ -45,7 +39,7 @@ fn actor_view(entity: Entity<'_>) -> Option<EntityView> {
     (flags & ENTITY_ALIVE != 0 && flags & skip == 0 && view.kind & ENTITY_ITEM == 0).then_some(view)
 }
 
-fn on_landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>, _distance: f64) {
+pub(crate) fn on_landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>) {
     let Some(view) = actor_view(entity) else {
         return;
     };

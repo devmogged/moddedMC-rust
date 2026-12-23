@@ -601,7 +601,6 @@ impl Mod for Create {
         portable_interface::register(*content, registry)?;
         depot::register(*content, registry)?;
         weighted_ejector::custody::register(registry)?;
-        weighted_ejector::living::register(registry)?;
         schematic::register(registry)?;
         schematic::cannon::register(registry)?;
         weighted_ejector::stack_setting::register()?;
@@ -3170,6 +3169,19 @@ fn redstone_connects(state: u32, direction: u8) -> bool {
         direction < 6
     } else {
         threshold_switch::connects(state, direction) || elevator::connects(state, direction)
+    }
+}
+
+// BlockPhysics uses one landing trampoline per module. Seats and
+// Weighted Ejectors keep their individual behaviour behind that callback.
+fn on_content_landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'_>, distance: f64) {
+    if matches!(
+        states().and_then(|states| states.kind(state)),
+        Some(Kind::WeightedEjector(_))
+    ) {
+        weighted_ejector::living::on_landed(world, pos, state, entity);
+    } else {
+        seat::on_landed(world, pos, state, entity, distance);
     }
 }
 
