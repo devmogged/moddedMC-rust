@@ -266,6 +266,16 @@ pub(crate) fn register(
             cluster.material,
         )?;
         content.set_block_entityless(registry, &id)?;
+        if matches!(kind, Kind::Sulfur(_)) {
+            for &face in kind.faces() {
+                crate::retained_terrain::register(
+                    registry,
+                    &id,
+                    crate::retained_terrain::ACID,
+                    |liquid| kind.properties(face, 1, liquid),
+                )?;
+            }
+        }
         placement.set(
             registry,
             &id,
@@ -363,12 +373,10 @@ pub(crate) fn select(context: &placement::Context<'_>) -> Option<u32> {
                     [((context.hit.yaw / 90.0 + 0.5).floor() as i32).rem_euclid(4) as usize],
                 _ => usize::from(context.hit.clicked_face),
             };
-            let water = context.hit.water_source;
-            // Custom-fluid logging needs a generic per-state fluid mapping in the host.
-            let liquid = if water && kind.liquid().contains(&1) {
-                1
+            let liquid = if matches!(kind, Kind::Sulfur(_)) {
+                crate::retained_terrain::placing(context, crate::retained_terrain::ACID)
             } else {
-                0
+                u8::from(context.hit.water_source && kind.liquid().contains(&1))
             };
             (face, 1, liquid)
         };

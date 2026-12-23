@@ -1,0 +1,82 @@
+# Real stock player places a Gummy Ring and a Sulfur Cluster, pours each exact family into the
+# clicked solid, recovers it after restart, and can still use ordinary water in the dry ring.
+seed 12345
+area 1018 99 1018 1044 112 1044
+properties gamemode=survival
+properties difficulty=peaceful
+properties save-player-data=true
+gamerules deterministic
+start
+cmd time set noon
+cmd fill 1026 104 1026 1037 104 1036 minecraft:smooth_stone
+cmd fill 1026 105 1026 1037 109 1036 minecraft:air
+client join
+client wait_resource_pack
+cmd tp TestClient 1028.5 105 1030.5
+client wait_chunks
+cmd execute if block 1028 104 1030 minecraft:smooth_stone if block 1028 104 1033 minecraft:smooth_stone run say STOCK_RETAINED_ARENA_FLOOR
+expect STOCK_RETAINED_ARENA_FLOOR$
+cmd tp TestClient 1028.5 105 1030.5
+cmd item replace entity TestClient hotbar.0 with alexscaves:gummy_ring_red[minecraft:custom_data={RetainedFluidHost:1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1028.5,104.99,1033.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,104,1033]}
+client-step 6 use
+cmd execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] unless data entity TestClient Inventory[{Slot:0b}] run say STOCK_RING_PLACED
+expect STOCK_RING_PLACED$
+cmd item replace entity TestClient hotbar.1 with alexscaves:purple_soda_bucket
+client hotbar_select {"slot":1}
+client look_at {"pos":[1028.2,105.49,1033.2]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,105,1033]}
+client-step 6 use
+cmd execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=2] if block 1028 106 1033 minecraft:air if data entity TestClient Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] run say STOCK_RING_KEEPS_SODA
+expect STOCK_RING_KEEPS_SODA$
+cmd tp TestClient 1033.5 105 1030.5
+cmd item replace entity TestClient hotbar.0 with alexscaves:sulfur_cluster[minecraft:custom_data={RetainedFluidHost:2}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1033.5,104.99,1033.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,104,1033]}
+client-step 6 use
+cmd execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=0] unless data entity TestClient Inventory[{Slot:0b}] run say STOCK_CLUSTER_PLACED
+expect STOCK_CLUSTER_PLACED$
+cmd item replace entity TestClient hotbar.2 with alexscaves:acid_bucket
+client hotbar_select {"slot":2}
+client look_at {"pos":[1033.5,105.85,1033.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1033,105,1033]}
+client-step 6 use
+cmd execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] if block 1033 106 1033 minecraft:air if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] run say STOCK_CLUSTER_KEEPS_ACID
+expect STOCK_CLUSTER_KEEPS_ACID$
+client assert_no_render_errors
+client disconnect
+restart
+client join
+client wait_resource_pack
+cmd tp TestClient 1028.5 105 1030.5
+client wait_chunks
+cmd tp TestClient 1028.5 105 1030.5
+cmd execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=2] if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] run say STOCK_BOTH_SOURCE_FAMILIES_COLD
+expect STOCK_BOTH_SOURCE_FAMILIES_COLD$
+client hotbar_select {"slot":1}
+client look_at {"pos":[1028.2,105.49,1033.2]}
+client-step 6 use
+cmd execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:purple_soda_bucket",count:1}] run say STOCK_RING_REPAID_SODA
+expect STOCK_RING_REPAID_SODA$
+cmd tp TestClient 1033.5 105 1030.5
+client hotbar_select {"slot":2}
+client look_at {"pos":[1033.5,105.85,1033.5]}
+client-step 6 use
+cmd execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=0] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:acid_bucket",count:1}] run say STOCK_CLUSTER_REPAID_ACID
+expect STOCK_CLUSTER_REPAID_ACID$
+cmd tp TestClient 1028.5 105 1030.5
+cmd item replace entity TestClient hotbar.3 with minecraft:water_bucket
+client hotbar_select {"slot":3}
+client look_at {"pos":[1028.2,105.49,1033.2]}
+client-step 6 use
+cmd execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,liquid_logged=1] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket"}] run say STOCK_RING_KEEPS_VANILLA_WATER
+expect STOCK_RING_KEEPS_VANILLA_WATER$
+client-step 6 use
+cmd execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,liquid_logged=0] if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket"}] if data entity TestClient Inventory[{Slot:1b,id:"alexscaves:purple_soda_bucket"}] if data entity TestClient Inventory[{Slot:2b,id:"alexscaves:acid_bucket"}] run say STOCK_ORIGINAL_FAMILIES_UNCHANGED
+expect STOCK_ORIGINAL_FAMILIES_UNCHANGED$
+client assert_no_render_errors
+client disconnect
+stop

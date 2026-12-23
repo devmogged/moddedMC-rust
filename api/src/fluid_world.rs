@@ -1093,6 +1093,32 @@ impl NativeFluids {
     }
 }
 
+/// Author ordinary source-bearing states without supplying a mutable fluid callback.
+#[derive(Clone, Copy)]
+pub struct RetainedSources(&'static abi::FluidWorldV1RetainedSources);
+
+pub fn require_retained_sources() -> Result<RetainedSources, InterfaceUnavailable> {
+    // SAFETY: this requires the complete append-only registration suffix.
+    unsafe { require_interface(abi::FLUID_WORLD, 1) }.map(RetainedSources)
+}
+
+impl RetainedSources {
+    /// Register already staged entityless states owned by the same block. The native
+    /// bucket owns the payment, the state transition, and the filled-item publication.
+    pub fn register(
+        self,
+        registry: &mut crate::Registry<'_>,
+        dry: &str,
+        wet: &str,
+        still: &str,
+    ) -> Result<(), crate::RegistrationError> {
+        // SAFETY: registration borrows the valid handle and selectors only here.
+        crate::RegistrationError::from_code(unsafe {
+            (self.0.register_retained_source)(registry.reg, dry.into(), wet.into(), still.into())
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct NativeFluidPlacement(&'static abi::FluidWorldV1Placement);
 
