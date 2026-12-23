@@ -187,6 +187,6 @@ await 25 moddedmc: loaded sophisticated-backpacks
 botstart Charger
 await 25 \[bot\] joined as Charger
 await-cmd 12 ^Test passed$ && execute if data entity Charger Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:4003,BatteryDonor:72}}}] if data entity Charger Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":1000L,BatteryReceiver:73}}}] if data block 1033 101 1029 {stored:37L}
-reject-log (?i)panicked|failed to register|\\[bot\\] error
+reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
