@@ -83,22 +83,26 @@ client hotbar_select {"slot":8}
 client-step 18 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":10}
+client assert_result {"pointer":"/slots/86/count","equals":3}
+client assert_result {"pointer":"/slots/87/count","equals":2}
 client-step 18 screen_key {"key":"key.keyboard.7","slot":0}
 cmd execute if data entity TestClient Inventory[{Slot:6b,id:"minecraft:honeycomb_block",count:2,components:{"minecraft:custom_data":{DifferentBlock:732}}}]
 expect ^Test passed$
 client-step 18 screen_key {"key":"key.keyboard.6","slot":0}
-client assert_result {"pointer":"/slots/0/count","equals":3}
-bot Builder expect slot 0 minecraft:honeycomb_block 3
 cmd execute if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:10}] unless data entity Builder Inventory[{id:"minecraft:honeycomb_block"}]
 expect ^Test passed$
+bot Builder expect slot 0 minecraft:honeycomb_block 3
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":3}
 
 cmd item replace entity TestClient hotbar.7 with minecraft:honeycomb_block 63
 tick 10
 client-step 18 screen_key {"key":"key.keyboard.8","slot":0}
-client assert_result {"pointer":"/slots/0/count","equals":61}
-bot Builder expect slot 0 minecraft:honeycomb_block 61
 cmd execute if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb_block",count:3}]
 expect ^Test passed$
+bot Builder expect slot 0 minecraft:honeycomb_block 61
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":61}
 
 # Top off normally, then only the new five are voided; neither live screen gains or loses an old stack.
 cmd item replace entity TestClient hotbar.4 with minecraft:honeycomb_block 3
@@ -112,11 +116,13 @@ cmd item replace entity TestClient hotbar.3 with minecraft:honeycomb_block 5
 tick 10
 client-step 12 slot_click {"slot":87,"button":0}
 client-step 18 screen_key {"key":"key.keyboard.4","slot":0}
+client read_screen
 client assert_result {"pointer":"/cursor/count","equals":2}
 cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:honeycomb_block",count:5}]
 expect ^Test passed$
 client-step 12 slot_click {"slot":87,"button":0}
 client-step 18 screen_key {"key":"key.keyboard.4","slot":0}
+client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":64}
 bot Builder expect slot 0 minecraft:honeycomb_block 64
 cmd execute unless data entity TestClient Inventory[{Slot:3b}] unless data block 9 150 3 Items[0] unless data block 8 150 3 Items[0]
@@ -136,6 +142,7 @@ client-step 18 use {"ticks":1}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":64}
 client-step 18 screen_key {"key":"key.keyboard.9","slot":0}
+client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/cursor/count","equals":0}
 cmd execute if data entity TestClient Inventory[{Slot:8b,id:"minecraft:honeycomb_block",count:64}] if data entity TestClient Inventory[{Slot:5b,id:"minecraft:honeycomb_block",count:10}] if data entity TestClient Inventory[{Slot:7b,id:"minecraft:honeycomb_block",count:3}] if data entity TestClient Inventory[{Slot:6b,count:2,components:{"minecraft:custom_data":{DifferentBlock:732}}}] unless data entity TestClient Inventory[{Slot:3b}] unless data block 9 150 3 Items[0] unless data block 8 150 3 Items[0]
