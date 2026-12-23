@@ -238,6 +238,13 @@ impl Route<'_, '_> {
         else {
             return 0;
         };
+        if self.io.world.entity_snapshot(self.target.pos).is_some() {
+            // The registered owner selects its ingress (and it can cover
+            // several slots). Don't repeat a native slot sweep over that plan.
+            return target
+                .move_linked(self.api, source, 0, (item, amount), false, ACTOR)
+                .unwrap_or(0);
+        }
         let mut moved = 0;
         for slot in 0..target.size {
             moved += target
