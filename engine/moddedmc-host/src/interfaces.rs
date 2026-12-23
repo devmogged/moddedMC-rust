@@ -377,6 +377,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MIXED_ITEM_TRANSFER, 4) => {
             ptr::from_ref(&crate::containers::mixed::adjacent::TRANSFER).cast()
         }
+        (abi::MIXED_ITEM_TRANSFER, 6) => {
+            ptr::from_ref(&crate::containers::mixed::adjacent::ARCHIVE_DEBIT).cast()
+        }
         (abi::MIXED_ITEM_TRANSFER, 5) => {
             ptr::from_ref(&crate::containers::mixed::adjacent::ARCHIVE_TRANSFER).cast()
         }

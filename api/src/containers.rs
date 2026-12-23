@@ -1845,6 +1845,52 @@ impl AdjacentArchiveTransfer {
     }
 }
 
+/// Settle a fully discarded offer from an exactly observed adjacent vehicle.
+#[derive(Clone, Copy)]
+pub struct AdjacentArchiveDebit(&'static abi::MixedItemTransferV6);
+
+pub fn require_adjacent_archive_debit() -> Result<AdjacentArchiveDebit, InterfaceUnavailable> {
+    // SAFETY: request the complete table for the read-witness debit suffix.
+    unsafe { crate::require_interface(abi::MIXED_ITEM_TRANSFER, 6) }.map(AdjacentArchiveDebit)
+}
+
+impl AdjacentArchiveDebit {
+    /// The vehicle, exact slot, adjacent owned members and existing saved bank
+    /// must all still match. Only the vehicle is debited, never the archive.
+    pub fn compare(
+        self,
+        vehicle: &AdjacentInventory<'_>,
+        slot: u32,
+        expected: &[u8],
+        moved: &[u8],
+        participants: &[crate::multi_entity_cas::Participant<'_>],
+        archive: ArchiveWitness<'_>,
+    ) -> bool {
+        let Some(cells) = crate::multi_entity_cas::encode_participants(participants) else {
+            return false;
+        };
+        let raw_archive = abi::GuardedArchiveWitness {
+            key: archive.key.0,
+            expected: abi::Str::new(archive.expected),
+        };
+        // SAFETY: the world, selected vehicle, cells and their byte slices are borrowed.
+        unsafe {
+            (self.0.compare_adjacent_archive_debit)(
+                vehicle.world.raw(),
+                vehicle.position,
+                vehicle.face,
+                &raw const vehicle.selected,
+                slot,
+                abi::Str::new(expected),
+                abi::Str::new(moved),
+                cells.as_ptr(),
+                cells.len(),
+                &raw const raw_archive,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct GuardedArchiveTransfer(&'static abi::GuardedArchiveTransferV1);
 

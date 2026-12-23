@@ -1,0 +1,94 @@
+# The paid installed Hopper takes only a genuinely adjacent vehicle offer; Storage Overflow checks the whole projected bank and ordinary tail.
+mods target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/vehicle-five-slots.json sophisticated-storage/storage-slots.json
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+start
+await 30 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1038 99 1038 minecraft:smooth_stone
+cmd fill 1024 100 1024 1038 104 1038 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd setblock 1036 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
+botstart Porter
+await 25 \[bot\] joined as Porter
+cmd gamemode survival Porter
+cmd tp Porter 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity Porter hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={CartBank:601}]
+cmd item replace entity Porter hotbar.1 with sophisticatedstorage:advanced_void_upgrade[minecraft:custom_data={CartBank:602,"sophisticatedstorage:filter_settings":{void_type:"storage_overflow",is_allow_list:1b,match_components:1b,filter_items:{"0":{id:"minecraft:honeycomb",count:1}}}}]
+cmd item replace entity Porter hotbar.2 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={CartBank:603,"sophisticatedstorage:filter_settings":{pull_directions:[5b],push_directions:[]}}]
+cmd item replace entity Porter hotbar.3 with sophisticatedcore:ender_linker[minecraft:custom_data={CartBank:604}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:0b,id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{CartBank:601}}}] unless data entity Porter Inventory[{Slot:0b}]
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:1b,id:"sophisticatedstorage:advanced_void_upgrade",components:{"minecraft:custom_data":{CartBank:602}}}] unless data entity Porter Inventory[{Slot:1b}]
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{Slot:2b,id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{CartBank:603}}}] unless data entity Porter Inventory[{Slot:2b}]
+# Stage the edge immediately below true saturation. The only ordinary vacancy is slot 4.
+cmd data merge block 1028 100 1028 {Items:[{Slot:0b,id:"minecraft:honeycomb_block",count:64},{Slot:1b,id:"minecraft:honeycomb",count:62},{Slot:3b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{CartBank:605}}}]}
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 Items[{Slot:1b,count:62}] if data block 1028 100 1028 Items[{Slot:3b,count:7}] unless data block 1028 100 1028 Items[{Slot:4b}]
+bot hotbar 3
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}} unless data block 1028 100 1028 Items[0]
+cmd tp Porter 1036.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1036\.5.*1025\.5
+bot use 1036 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1036 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:2L}} unless data entity Porter Inventory[{Slot:3b}]
+bot hotbar 8
+bot use 1036 100 1028 north
+bot expect inventory-within 10 slot 3 minecraft:gold_ingot 7
+await 12 expect inventory ok slot 3 (?:minecraft:)?gold_ingot 7
+bot expect inventory-within 10 slot 4 minecraft:air 0
+await 12 expect inventory ok slot 4 (?:minecraft:)?air 0
+cmd summon minecraft:chest_minecart 1029.5 100.0625 1028.5 {Tags:["cart_supply"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:honeycomb",count:7}]}
+await-cmd 20 \bCART_PAID_AVAILABLE$ && execute unless data entity @e[tag=cart_supply,limit=1] Items[0] unless data block 1028 100 1028 Items[0] unless data block 1036 100 1028 Items[0] run say CART_PAID_AVAILABLE
+bot expect inventory-within 10 slot 4 minecraft:honeycomb 5
+await 12 expect inventory ok slot 4 (?:minecraft:)?honeycomb 5
+cmd data merge entity @e[tag=cart_supply,limit=1] {Items:[{Slot:0b,id:"minecraft:honeycomb",count:59}]}
+await-cmd 25 \bCART_FILLED_ORDINARY$ && execute unless data entity @e[tag=cart_supply,limit=1] Items[0] run say CART_FILLED_ORDINARY
+bot expect inventory-within 10 slot 4 minecraft:honeycomb 64
+await 12 expect inventory ok slot 4 (?:minecraft:)?honeycomb 64
+# A physical block provider on the same side wins even when it has no accepted item.
+cmd setblock 1029 100 1028 minecraft:chest[facing=north]
+cmd data merge entity @e[tag=cart_supply,limit=1] {Items:[{Slot:0b,id:"minecraft:honeycomb",count:5},{Slot:1b,id:"minecraft:honeycomb",count:6,components:{"minecraft:custom_data":{CartBank:606}}}]}
+cmd summon minecraft:chest_minecart 1037.5 100.0625 1028.5 {Tags:["cart_alias"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:honeycomb",count:4}]}
+wait 2
+await-cmd 12 \bBLOCK_WINS$ && execute if data entity @e[tag=cart_supply,limit=1] Items[{Slot:0b,count:5}] if data entity @e[tag=cart_alias,limit=1] Items[{Slot:0b,count:4}] run say BLOCK_WINS
+cmd item replace block 1029 100 1028 container.0 with minecraft:honeycomb 1
+await-cmd 16 \bBLOCK_PAID_VOID$ && execute unless data block 1029 100 1028 Items[0] if data entity @e[tag=cart_supply,limit=1] Items[{Slot:0b,count:5}] run say BLOCK_PAID_VOID
+cmd setblock 1029 100 1028 minecraft:air
+await-cmd 18 \bCART_PAID_VOID$ && execute unless data entity @e[tag=cart_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=cart_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:6,components:{"minecraft:custom_data":{CartBank:606}}}] if data entity @e[tag=cart_alias,limit=1] Items[{Slot:0b,count:4}] unless data block 1028 100 1028 Items[0] unless data block 1036 100 1028 Items[0] run say CART_PAID_VOID
+bot expect inventory-within 10 slot 4 minecraft:honeycomb 64
+await 12 expect inventory ok slot 4 (?:minecraft:)?honeycomb 64
+# Repeat the same paid extraction with a second eligible vehicle and different retained components.
+cmd tp @e[tag=cart_supply,limit=1] 1032.5 100.0625 1028.5
+cmd summon minecraft:oak_chest_boat 1029.5 100.0625 1028.5 {Tags:["boat_supply"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:honeycomb",count:3},{Slot:1b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{CartBank:607}}}]}
+await-cmd 18 \bBOAT_PAID_VOID$ && execute unless data entity @e[tag=boat_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=boat_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{CartBank:607}}}] run say BOAT_PAID_VOID
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 25 \bCART_COLD$ && execute unless data entity @e[tag=cart_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=cart_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:6,components:{"minecraft:custom_data":{CartBank:606}}}] if data entity @e[tag=cart_alias,limit=1] Items[{Slot:0b,count:4}] unless data entity @e[tag=boat_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=boat_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{CartBank:607}}}] unless data block 1028 100 1028 Items[0] unless data block 1036 100 1028 Items[0] run say CART_COLD
+botstart Porter
+await 25 \[bot\] joined as Porter
+cmd tp Porter 1036.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1036\.5.*1025\.5
+bot hotbar 8
+bot use 1036 100 1028 north
+bot expect inventory-within 10 slot 4 minecraft:honeycomb 64
+await 12 expect inventory ok slot 4 (?:minecraft:)?honeycomb 64
+bot expect inventory-within 10 slot 3 minecraft:gold_ingot 7
+await 12 expect inventory ok slot 3 (?:minecraft:)?gold_ingot 7
+bot inventory-click 3 shift-left
+await-cmd 12 \bCART_MARKED_RETURN$ && execute if data entity Porter Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{CartBank:605}}}] run say CART_MARKED_RETURN
+bot quit
+reject-log (?i)panicked|\[bot\] error:
+stop
