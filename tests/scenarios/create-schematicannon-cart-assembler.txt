@@ -61,8 +61,13 @@ botstart tester
 await 18 \[bot\] joined as tester
 await-cmd 8 ^Test passed$ && execute if block 375 100 381 minecraft:air if block 378 100 381 minecraft:air if data block 379 100 383 Items[{Slot:2b,count:2,components:{"minecraft:custom_data":{RailPrintStock:2}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0}
 cmd item replace block 379 100 383 container.4 with minecraft:detector_rail[minecraft:custom_data={RailPrintStock:4}] 2
-await-cmd 24 \bcannon_paid_installed_rail$ && execute if block 375 100 381 create:cart_assembler[rail_type=detector_rail,shape=east_west,backwards=true,powered=false,waterlogged=false] if block 378 100 381 minecraft:stone_bricks if data block 379 100 383 Items[{Slot:2b,id:"create:cart_assembler",count:1,components:{"minecraft:custom_data":{RailPrintStock:2}}}] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:powered_rail",count:2,components:{"minecraft:custom_data":{RailPrintStock:3}}}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:detector_rail",count:1,components:{"minecraft:custom_data":{RailPrintStock:4}}}] if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} run say cannon_paid_installed_rail
+await-cmd 24 \binstalled_detector_rail$ && execute if block 375 100 381 create:cart_assembler[rail_type=detector_rail,shape=east_west,backwards=true,powered=false,waterlogged=false] run say installed_detector_rail
+await-cmd 24 \bpaid_following_brick$ && execute if block 378 100 381 minecraft:stone_bricks if data block 379 100 383 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{RailPrintStock:1}}}] run say paid_following_brick
+await-cmd 8 \bone_paid_marked_shell$ && execute if data block 379 100 383 Items[{Slot:2b,id:"create:cart_assembler",count:1,components:{"minecraft:custom_data":{RailPrintStock:2}}}] run say one_paid_marked_shell
+await-cmd 8 \buntouched_decoy_rail$ && execute if data block 379 100 383 Items[{Slot:3b,id:"minecraft:powered_rail",count:2,components:{"minecraft:custom_data":{RailPrintStock:3}}}] run say untouched_decoy_rail
+await-cmd 8 \bone_paid_marked_detector_rail$ && execute if data block 379 100 383 Items[{Slot:4b,id:"minecraft:detector_rail",count:1,components:{"minecraft:custom_data":{RailPrintStock:4}}}] run say one_paid_marked_detector_rail
 await-cmd 8 ^375, 100, 381 has the following block data: 2$ && data get block 375 100 381 ScrollValue
+await-cmd 24 \bcannon_finished_assembler_print$ && execute if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} run say cannon_finished_assembler_print
 bot quit
 stop
 
