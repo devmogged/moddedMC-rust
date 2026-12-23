@@ -3509,6 +3509,9 @@ pub struct NativeMinecartsV1 {
         usize,
         *const OutputArchiveEdit,
     ) -> bool,
+    /// Register the rideable, chest and furnace portable chassis for one cargo owner.
+    pub register_portable_family:
+        unsafe extern "C" fn(Reg, Str, Str, Str, Str, NativeCartPortableFn) -> i32,
 }
 
 /// Two distinct borrowed native carts and their expected loaded rail cells.

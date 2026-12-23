@@ -549,7 +549,10 @@ impl DropPlan {
                     .get_float("height")
                     .is_some_and(|height| (0.001..=16.0).contains(&height));
         }
-        if self.record.get_string("id") == Some("minecraft:minecart") {
+        if matches!(
+            self.record.get_string("id"),
+            Some("minecraft:minecart" | "minecraft:chest_minecart" | "minecraft:furnace_minecart")
+        ) {
             return expected.is_none()
                 && pumpkin_core::entity::vehicle::minecart::mounted::matches_record(
                     &self.record,

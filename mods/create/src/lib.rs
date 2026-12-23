@@ -3399,7 +3399,7 @@ fn pre_use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
 }
 
 fn use_on_block(context: &mut UseOnBlock<'_>) -> UseResult {
-    if context.item == cart_assembler_mounted::portable::ITEM {
+    if cart_assembler_mounted::portable::is_portable(context.item) {
         return cart_assembler_mounted::portable::place(context);
     }
     if let Some(result) = states().and_then(|states| redstone_memory::wrench(context, states)) {
