@@ -41,8 +41,10 @@ cmd execute if block 12 151 12 create:mechanical_harvester[facing=east] if block
 expect ^Test passed$
 cmd execute if data block 11 151 10 Items[{Slot:26b,id:"minecraft:emerald",count:13,components:{"minecraft:custom_data":{MountedHarvestCargo:29}}}] unless data block 11 151 10 Items[{id:"minecraft:wheat"}] unless data block 11 151 10 Items[{id:"minecraft:wheat_seeds"}]
 expect ^Test passed$
-cmd execute if entity @e[type=minecraft:item,x=7,y=148,z=10,dx=9,dy=6,dz=6,nbt={Item:{id:"minecraft:wheat",count:1}}] if entity @e[type=minecraft:item,x=7,y=148,z=10,dx=9,dy=6,dz=6,nbt={Item:{id:"minecraft:wheat_seeds"}}]
-expect ^Test passed(?:\. Count: 1)?$
+cmd execute if entity @e[type=minecraft:item,x=7,y=148,z=10,dx=9,dy=6,dz=6,nbt={Item:{id:"minecraft:wheat",count:1}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:item,x=7,y=148,z=10,dx=9,dy=6,dz=6,nbt={Item:{id:"minecraft:wheat_seeds"}}]
+expect ^Test passed\. Count: [1-9][0-9]*$
 client disconnect
 restart
 live 120000
