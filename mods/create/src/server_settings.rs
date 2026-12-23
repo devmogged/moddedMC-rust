@@ -76,6 +76,52 @@ fn table() -> &'static toml::Table {
     &CONFIG
 }
 
+/// Reviewed CKinetics values below the constructor's `contraptions` group.
+/// Keep the exact nested paths on the shared startup reader: the existing
+/// Catnip extraction does not follow its group transitions.
+pub(crate) struct ContraptionLimits {
+    pub blocks_moved: usize,
+    pub chassis_range: i32,
+    pub piston_poles: i32,
+    pub rope_length: i32,
+    pub coupling_length: i32,
+}
+
+pub(crate) fn contraption_limits() -> &'static ContraptionLimits {
+    static LIMITS: LazyLock<ContraptionLimits> = LazyLock::new(|| {
+        use crate::release_settings::StartupScalar;
+        let root = table();
+        let setting = |key, default| StartupScalar {
+            section: &["kinetics", "contraptions"],
+            key,
+            default,
+            bounds: Some((1, i32::MAX)),
+        };
+        let coupling = setting("maxCartCouplingLength", 32);
+        // Preserve the older port's flat override only when the actual
+        // release key is absent. A malformed nested key uses the default.
+        let coupling = if coupling
+            .table(root)
+            .is_ok_and(|group| group.is_none_or(|group| !group.contains_key(coupling.key)))
+        {
+            StartupScalar {
+                section: &["kinetics"],
+                ..coupling
+            }
+        } else {
+            coupling
+        };
+        ContraptionLimits {
+            blocks_moved: setting("maxBlocksMoved", 2048).or_default(root) as usize,
+            chassis_range: setting("maxChassisRange", 16).or_default(root),
+            piston_poles: setting("maxPistonPoles", 64).or_default(root),
+            rope_length: setting("maxRopeLength", 384).or_default(root),
+            coupling_length: coupling.or_default(root),
+        }
+    });
+    &LIMITS
+}
+
 /// CKinetics.minecartContraptionInContainers: a direct kinetics setting,
 /// independent of the nested contraption pickup controls.
 pub(crate) fn minecart_contraption_in_containers() -> bool {

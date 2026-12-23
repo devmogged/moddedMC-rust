@@ -6,6 +6,7 @@ use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, State, UNLOADED_STATE, World},
     interaction::{BlockUseResult, UseBlock},
+    services::create_value_settings as settings,
 };
 use serde::Deserialize;
 
@@ -20,8 +21,6 @@ const LINEAR: &str = "create:linear_chassis";
 const SECONDARY: &str = "create:secondary_linear_chassis";
 const RADIAL: &str = "create:radial_chassis";
 const BLOCKS: [&str; 3] = [LINEAR, SECONDARY, RADIAL];
-const MAX_CHASSIS_RANGE: i32 = 16;
-const DEFAULT_RANGE: i32 = MAX_CHASSIS_RANGE / 2;
 
 pub fn is_chassis(id: &str) -> bool {
     BLOCKS.contains(&id)
@@ -133,6 +132,14 @@ pub fn register(content: Content, registry: &mut Registry<'_>) -> Result<(), Reg
                 states: &states,
             },
             Some(crate::placed_state),
+        )?;
+        crate::value_settings::add_provider(
+            id,
+            "ScrollValue",
+            "Range of Sticky Sides",
+            true,
+            settings::read_board::<RangeBoard>,
+            settings::write_board::<RangeBoard>,
         )?;
     }
     Ok(())
@@ -300,6 +307,98 @@ struct ChassisData {
     range: i32,
 }
 
+fn default_range() -> i32 {
+    (crate::server_settings::contraption_limits().chassis_range / 2).max(1)
+}
+
+struct RangeBoard;
+
+fn board_snapshot(
+    world: World<'_>,
+    context: &settings::Context,
+) -> Option<(
+    content::EntitySnapshot,
+    crate::filtering::Compound,
+    settings::Reading,
+)> {
+    let snapshot = world.entity_snapshot(context.position)?;
+    if snapshot.state != context.state || snapshot.incarnation != context.incarnation {
+        return None;
+    }
+    let selector = CONTENT.get()?.describe_state(snapshot.state)?;
+    if !is_chassis(selector.split('[').next()?) {
+        return None;
+    }
+    match context.purpose {
+        settings::COPY => {}
+        settings::EDIT => {
+            // CenteredSideValueBoxTransform's released 8,8,15.5 voxel
+            // location rotates to every side of the Chassis.
+            let normal = FACES.get(usize::from(context.face))?;
+            let squared = context
+                .hit
+                .iter()
+                .zip(normal)
+                .map(|(&hit, &n)| (hit - (0.5 + n as f32 * 7.5 / 16.0)).powi(2))
+                .sum::<f32>();
+            if !squared.is_finite() || squared >= 0.25_f32.powi(2) {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+    let tag: crate::filtering::Compound = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+    let configured = crate::server_settings::contraption_limits().chassis_range;
+    let saved = match tag.get("ScrollValue") {
+        Some(fastnbt::Value::Int(value)) => *value,
+        None => default_range(),
+        _ => return None,
+    };
+    let max = if context.purpose == settings::COPY {
+        configured.max(saved)
+    } else {
+        configured
+    };
+    Some((
+        snapshot,
+        tag,
+        settings::Reading {
+            value: saved.clamp(1, max),
+            min: 1,
+            max,
+            rows: 1,
+            step: 1,
+            row: 0,
+        },
+    ))
+}
+
+impl settings::BoardOwner for RangeBoard {
+    fn read(world: World<'_>, context: &settings::Context) -> Option<settings::Reading> {
+        board_snapshot(world, context).map(|(_, _, reading)| reading)
+    }
+
+    fn write(
+        world: World<'_>,
+        context: &settings::Context,
+        expected: settings::Reading,
+        row: i32,
+        value: i32,
+    ) -> Option<bool> {
+        let (snapshot, mut tag, reading) = board_snapshot(world, context)?;
+        if row != 0 || expected != reading {
+            return Some(false);
+        }
+        let value = value.clamp(
+            1,
+            crate::server_settings::contraption_limits().chassis_range,
+        );
+        tag.insert("ScrollValue".into(), fastnbt::Value::Int(value));
+        let bytes = fastnbt::to_bytes(&tag).ok()?;
+        Some(world.compare_entity(context.position, &snapshot, &bytes))
+    }
+}
+
 pub fn attachments(
     world: World<'_>,
     checks: &BlockMovementChecks,
@@ -315,7 +414,7 @@ pub fn attachments(
     let range = world
         .entity(pos)
         .and_then(|bytes| fastnbt::from_bytes::<ChassisData>(&bytes).ok())
-        .map_or(DEFAULT_RANGE, |data| data.range.clamp(1, MAX_CHASSIS_RANGE));
+        .map_or_else(default_range, |data| data.range.max(0));
     let mut included = Vec::new();
     for face in 0..6 {
         if radial && face_axis(face) != rotation_axis {
@@ -343,7 +442,7 @@ pub fn attachments(
         }
         return Some(included);
     }
-    let limit_squared = (2 * range + 1).pow(2);
+    let limit_squared = (2 * range as u64 + 1).pow(2);
     for face in 0..6 {
         if !sticky(entry, rotation_axis, face) {
             continue;
@@ -351,9 +450,11 @@ pub fn attachments(
         let mut frontier = VecDeque::from([offset(pos, FACES[usize::from(face)])]);
         let mut visited = HashSet::from([pos]);
         while let Some(cell) = frontier.pop_front() {
-            let squared =
-                (cell.x - pos.x).pow(2) + (cell.y - pos.y).pow(2) + (cell.z - pos.z).pow(2);
-            if 4 * squared >= limit_squared || !visited.insert(cell) {
+            let squared = u64::from(cell.x.abs_diff(pos.x))
+                .pow(2)
+                .saturating_add(u64::from(cell.y.abs_diff(pos.y)).pow(2))
+                .saturating_add(u64::from(cell.z.abs_diff(pos.z)).pow(2));
+            if squared.saturating_mul(4) >= limit_squared || !visited.insert(cell) {
                 continue;
             }
             if matches!(checks.classify(world, cell)?, BlockMovement::Air) {

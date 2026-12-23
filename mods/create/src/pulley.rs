@@ -23,7 +23,6 @@ use crate::{
 const ID: &str = "create:rope_pulley";
 const ROPE: &str = "create:rope";
 const MAGNET: &str = "create:pulley_magnet";
-const MAX_ROPE_LENGTH: i32 = 384;
 const MAXED_ROPE_DEPTH: f32 = 200.0;
 const DOWN: u8 = 0;
 const UP: u8 = 1;
@@ -152,10 +151,18 @@ fn rope_state(id: &str, wet: bool) -> Option<u32> {
 }
 
 fn extension_range(world: World<'_>, pos: Pos) -> i32 {
-    // The loaded controller and the rope column are in the same chunk.
-    let (mut low, mut high) = (0, MAX_ROPE_LENGTH);
+    let limit = crate::server_settings::contraption_limits().rope_length;
+    if let Some(bottom) = world.min_y() {
+        return limit.min(pos.y.saturating_sub(bottom).saturating_sub(1).max(0));
+    }
+    // Compatibility with older hosts that only expose loaded cells.
+    let (mut low, mut high) = (
+        0,
+        limit.min(pos.y.saturating_sub(i32::MIN).saturating_sub(1)),
+    );
     while low < high {
-        let middle = (low + high + 1) / 2;
+        let span = high - low;
+        let middle = low + span / 2 + span % 2;
         if state_at(world, below(pos, middle + 1)) == UNLOADED_STATE {
             high = middle - 1;
         } else {
