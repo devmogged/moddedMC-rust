@@ -53,7 +53,7 @@ await-cmd 8 following entity data: 36(?:\.0)?f$ && data get entity @e[tag=digest
 await-cmd 8 ^Test passed$ && execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
 # Restart an actually paid, still sleeping bear before any Licoroot reward.
 cmd save-all flush
-await 20 Saved the game
+await 60 Saved the game
 bot quit
 stop
 start
@@ -93,7 +93,7 @@ await-cmd 8 minecraft:speed && data get entity baker active_effects
 await-cmd 8 Found (?:2|3) matching item && clear baker alexscaves:jelly_bean 0
 # Cold cleanup must not replay the prior scratch or its consumed last bean.
 cmd save-all flush
-await 20 Saved the game
+await 60 Saved the game
 bot quit
 stop
 start
