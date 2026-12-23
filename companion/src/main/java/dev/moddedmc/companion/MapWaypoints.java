@@ -73,9 +73,12 @@ public final class MapWaypoints {
                 output.addVertex(matrix, -1, -1, layer).setColor(-1).setUv(sprite.getU0(), sprite.getV1()).setLight(light);
             });
             pose.popPose();
+            // Text is submitted in its own ordered pass. Mirror the native map
+            // renderer's depth transform so the caption sits above its backdrop.
             pose.translate(0, 6, -0.005);
-            pose.scale(0.8f, 0.8f, 1);
-            collector.submitText(pose, 0.5f - font.width(marker.caption()) / 2.0f, 0,
+            pose.scale(0.8f, 0.8f, -1);
+            pose.translate(0, 0, 0.1);
+            collector.order(1).submitText(pose, 0.5f - font.width(marker.caption()) / 2.0f, 0,
                     marker.caption().getVisualOrderText(), false, Font.DisplayMode.NORMAL, light,
                     -1, Integer.MIN_VALUE, 0);
             pose.popPose();
