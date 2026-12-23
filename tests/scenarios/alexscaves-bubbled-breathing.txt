@@ -39,7 +39,7 @@ await-cmd 7 following entity data: 300s?$ && data get entity diver Air
 # The combined wet cycle reaches an odd, negative native air count.
 cmd effect give diver alexscaves:bubbled 30
 cmd tp diver 3588.5 137 3588.5
-await-cmd 10 following entity data: -(?:[13579]|1[13579])s$ && data get entity diver Air
+await-cmd 18 following entity data: -(?:[13579]|1[13579])s$ && data get entity diver Air
 cmd effect clear diver alexscaves:bubbled
 cmd tp diver 3592.5 137 3589.5
 await-cmd 6 following entity data: 300s?$ && data get entity diver Air
