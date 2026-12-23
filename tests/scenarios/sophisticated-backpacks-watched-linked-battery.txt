@@ -1,0 +1,186 @@
+# Two physically wired Ender aliases must transfer the original paid charge while a friend watches.
+mods target/mods/create.mmc target/mods/createaddition.mmc target/mods/create-new-age.mmc target/mods/sophisticated-backpacks.mmc
+start
+await 25 sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1032 101 1028
+cmd fill 1024 100 1024 1039 100 1039 minecraft:smooth_stone
+cmd fill 1024 101 1024 1039 105 1039 minecraft:air
+botstart Electrician
+await 25 \[bot\] joined as Electrician
+cmd gamemode survival Electrician
+cmd tp Electrician 1028.5 101 1030.5 180 25
+await 10 teleported to .*1028\.5.*1030\.5
+cmd item replace entity Electrician hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Electrician hotbar.1 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={LinkedWire:401}]
+cmd item replace entity Electrician hotbar.2 with createaddition:capacitor[minecraft:custom_data={energy:37,LinkedDonor:403},minecraft:max_stack_size=1]
+bot hotbar 0
+bot look 180 -40
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 .*smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 .*arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 10 minecraft:redstone 1
+await 10 expect inventory ok slot 10 .*redstone 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:redstone 1
+await 10 expect inventory ok slot 13 .*redstone 1
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor createaddition:capacitor 1
+await 10 expect inventory ok cursor .*capacitor 1
+bot inventory-click 0 left
+wait 1
+bot inventory-click 0 left
+bot inventory-click 83 left
+await-cmd 12 \bDONOR_PAID$ && execute if data entity Electrician Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{LinkedDonor:403}}}] unless data entity Electrician Inventory[{Slot:2b}].components."minecraft:custom_data".energy run say DONOR_PAID
+bot inventory-close
+await 10 did: inventory-close
+bot look 180 35
+bot input sneak
+await 10 did: input sneak
+bot place 1028 100 1028 up
+await-cmd 12 ^Test passed$ && execute if block 1028 101 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity Electrician Inventory[{Slot:0b}]
+bot input none
+
+# Each downstream physical connection is at a real linked alias, not at the primary.
+cmd item replace entity Electrician hotbar.5 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Electrician hotbar.6 with sophisticatedcore:ender_linker
+bot hotbar 6
+bot use 1028 101 1028 south
+await-cmd 12 ^Test passed$ && execute if data entity Electrician Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp Electrician 1028.5 101 1024.5 0 25
+await 10 teleported to .*1028\.5.*1024\.5
+bot hotbar 5
+bot input sneak
+await 10 did: input sneak
+bot place 1028 100 1026 up
+await-cmd 12 ^Test passed$ && execute if block 1028 101 1026 sophisticatedbackpacks:netherite_backpack_block unless data entity Electrician Inventory[{Slot:5b}]
+bot input none
+bot hotbar 6
+bot use 1028 101 1026 north
+await-cmd 12 ^Test passed$ && execute unless data entity Electrician Inventory[{Slot:6b}]
+
+cmd tp Electrician 1032.5 101 1030.5 180 25
+await 10 teleported to .*1032\.5.*1030\.5
+cmd item replace entity Electrician hotbar.0 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Electrician hotbar.1 with sophisticatedbackpacks:battery_upgrade[minecraft:custom_data={LinkedWire:402}]
+bot hotbar 0
+bot look 180 -40
+bot use-item main
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 .*smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 .*arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 10 minecraft:redstone 1
+await 10 expect inventory ok slot 10 .*redstone 1
+bot inventory-close
+await 10 did: inventory-close
+bot look 180 35
+bot input sneak
+await 10 did: input sneak
+bot place 1032 100 1028 up
+await-cmd 12 ^Test passed$ && execute if block 1032 101 1028 sophisticatedbackpacks:netherite_backpack_block unless data entity Electrician Inventory[{Slot:0b}] unless data entity Electrician Inventory[{Slot:1b}]
+bot input none
+cmd item replace entity Electrician hotbar.5 with sophisticatedbackpacks:netherite_backpack
+cmd item replace entity Electrician hotbar.6 with sophisticatedcore:ender_linker
+bot hotbar 6
+bot use 1032 101 1028 south
+await-cmd 12 ^Test passed$ && execute if data entity Electrician Inventory[{Slot:6b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp Electrician 1032.5 101 1024.5 0 25
+await 10 teleported to .*1032\.5.*1024\.5
+bot hotbar 5
+bot input sneak
+await 10 did: input sneak
+bot place 1032 100 1026 up
+await-cmd 12 ^Test passed$ && execute if block 1032 101 1026 sophisticatedbackpacks:netherite_backpack_block unless data entity Electrician Inventory[{Slot:5b}]
+bot input none
+bot hotbar 6
+bot use 1032 101 1026 north
+await-cmd 12 ^Test passed$ && execute unless data entity Electrician Inventory[{Slot:6b}]
+
+botstart Visitor
+await 25 \[bot\] joined as Visitor
+cmd gamemode survival Visitor
+cmd tp Visitor 1032.5 101 1030.5 180 25
+await 10 teleported to .*1032\.5.*1030\.5
+cmd item replace entity Visitor hotbar.2 with createaddition:capacitor[minecraft:custom_data={LinkedReceiver:404},minecraft:max_stack_size=1]
+bot hotbar 8
+bot use 1032 101 1028 south
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 .*smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:redstone 1
+await 10 expect inventory ok slot 10 .*redstone 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:redstone 1
+await 10 expect inventory ok slot 13 .*redstone 1
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor createaddition:capacitor 1
+await 10 expect inventory ok cursor .*capacitor 1
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 createaddition:capacitor 1
+await 10 expect inventory ok slot 1 .*capacitor 1
+
+botselect Electrician
+cmd setblock 1028 101 1025 create_new_age:electrical_connector[facing=north,mode=pull]
+cmd setblock 1032 101 1025 create_new_age:electrical_connector[facing=north,mode=inert]
+cmd item replace entity Electrician hotbar.0 with create_new_age:copper_wire 2
+bot hotbar 0
+bot expect inventory-within 10 slot 36 create_new_age:copper_wire 2
+await 10 expect inventory ok slot 36 .*copper_wire 2
+bot use 1028 101 1025
+await-cmd 12 following entity data: \[B; && data get entity Electrician Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+bot use 1032 101 1025
+await-cmd 12 block data: "COPPER"$ && data get block 1028 101 1025 connections[0].wire
+wait 3
+botselect Visitor
+bot expect inventory-within 10 slot 1 createaddition:capacitor 1
+await 10 expect inventory ok slot 1 .*capacitor 1
+bot inventory-click 1 left
+bot inventory-click 83 left
+await-cmd 12 \bWATCHED_LINKED_PAYOUT$ && execute if data entity Visitor Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:37,LinkedReceiver:404}}}] unless data entity Electrician Inventory[{Slot:2b}].components."minecraft:custom_data".energy run say WATCHED_LINKED_PAYOUT
+bot inventory-close
+bot quit
+botselect Electrician
+bot quit
+stop
+
+start
+await 25 sophisticated_backpacks ready
+botstart Electrician
+await 25 \[bot\] joined as Electrician
+cmd tp Electrician 1028.5 101 1030.5 180 25
+await 10 teleported to .*1028\.5.*1030\.5
+bot hotbar 8
+bot use 1028 101 1028 south
+bot expect inventory-within 10 slot 49 minecraft:smithing_table 1
+await 10 expect inventory ok slot 49 .*smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:redstone 1
+await 10 expect inventory ok slot 10 .*redstone 1
+bot inventory-click 10 left
+bot expect inventory-within 10 slot 13 minecraft:redstone 1
+await 10 expect inventory ok slot 13 .*redstone 1
+bot inventory-click 83 left
+bot expect inventory-within 10 cursor createaddition:capacitor 1
+await 10 expect inventory ok cursor .*capacitor 1
+bot inventory-click 1 left
+wait 1
+bot inventory-click 1 left
+bot inventory-click 83 left
+await-cmd 12 \bSOURCE_COLD_EMPTY$ && execute if data entity Electrician Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{LinkedDonor:403}}}] unless data entity Electrician Inventory[{Slot:2b}].components."minecraft:custom_data".energy run say SOURCE_COLD_EMPTY
+bot inventory-close
+bot quit
+botstart Visitor
+await 25 \[bot\] joined as Visitor
+await-cmd 12 \bVISITOR_COLD_EXACT$ && execute if data entity Visitor Inventory[{Slot:2b,id:"createaddition:capacitor",count:1,components:{"minecraft:custom_data":{energy:37,LinkedReceiver:404}}}] run say VISITOR_COLD_EXACT
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
