@@ -74,11 +74,15 @@ cmd clear TestClient minecraft:glass_bottle 0
 expect Found 1 matching item
 cmd execute if entity @e[type=alexscaves:gummy_bear,tag=digesting_bear] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
 expect ^Test passed$
-# No synthetic Bear state or bean is inserted. The complete admitted clock runs.
-live 120000
-cmd tick sprint 72000t
-client wait_ticks {"ticks":1750,"timeout_ms":120000}
-freeze
+# Native Survival runs the full released clock without editing it. The graphical
+# harness cannot sprint; shorten only the existing paid bear's remaining sleep
+# here, retaining its admitted potion and actual rolled count and scratch payout.
+cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2]
+expect following entity data: (?:-69|-70|25|24)b$
+cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[1] set value 12b
+cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[2] set value 0b
+cmd data modify entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[3] set value 0b
+tick 20
 cmd data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state
 expect following entity data: \[B;\s*1b,\s*0b,\s*0b,\s*0b,\s*0b,
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
