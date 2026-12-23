@@ -11019,11 +11019,14 @@ pub struct FishBucketsV1 {
     /// Preserve one mod-owned entity data compound on capture and release.
     pub preserve_data:
         unsafe extern "C" fn(Reg, Str, Str, unsafe extern "C" fn(EntityRef, Str)) -> i32,
+    /// Retain the registered fish's physical main-hand stack if it matches this item tag.
+    pub retain_main_hand: unsafe extern "C" fn(reg: Reg, item: Str, item_tag: Str) -> i32,
 }
 
 const _: () = {
     assert!(std::mem::offset_of!(FishBucketsV1, preserve_data) == 3 * size_of::<usize>());
-    assert!(size_of::<FishBucketsV1>() == 4 * size_of::<usize>());
+    assert!(std::mem::offset_of!(FishBucketsV1, retain_main_hand) == 4 * size_of::<usize>());
+    assert!(size_of::<FishBucketsV1>() == 5 * size_of::<usize>());
 };
 
 /// Registration of bucketable fish living in a mod's own fluid.

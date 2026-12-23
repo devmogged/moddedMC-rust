@@ -1,5 +1,10 @@
 # Mods
 
+## Read-only machine recipe catalogue
+`<owner>:machine_recipe_view` version 1 is an optional process-lifetime named service. Publish it through `services::machine_recipe_view` from the same current resource generation the machine executes. A row describes one ordinary input item or a set of ordinary alternatives, nominal processing time, and independent item result counts and chances. Component-gated inputs and component-patched products are not representable and must not be reduced to item IDs.
+
+Stock Companion negotiates the separate versioned `moddedmc:machine_recipes` channel only when recipes are enabled and a provider is installed. It exposes inspection, not recipe transfer, inventory actions, or JEI registration. A reopened guide reads the current datapack generation.
+
 ## For server owners
 
 Put compatible `.mmc` files in your server folder's `mods/` and start the server.
@@ -3177,6 +3182,16 @@ component. Player and dispenser release restore it before the mob is published
 and invoke the registered callback synchronously. Old buckets without the
 compound still use the carrier's default restoration. Require
 `FishBuckets::require_preserved_data` before using this operation.
+
+`retain_main_hand(reg, item, item_tag)` appends at offset 32 on 64-bit hosts.
+After binding an item, opt into transferring the actual native main-hand stack
+through the standard fish bucket. The bound fish saves it only when it matches
+the item tag; release validates the current tag and exact stack and never
+overwrites a new actor's nonempty hand. Components are preserved, not synthesized
+from a mod payload. Legacy buckets and unconfigured fish still work without a
+saved hand. This is independent of the retained owner compound and does not save
+a mod's transient timer. Require `FishBuckets::require_retained_main_hand`
+during startup before using the operation.
 
 ## Fish buckets (`moddedmc:fish_buckets` v2)
 

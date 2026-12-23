@@ -1,9 +1,11 @@
 package dev.moddedmc.companion.mixin;
 
+import dev.moddedmc.companion.MachineRecipeGuide;
 import dev.moddedmc.companion.PlayerActions;
 import dev.moddedmc.companion.RecipeChoiceButton;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
@@ -25,6 +27,7 @@ abstract class InventoryWidgetMixin {
 
     @Unique private List<PlayerActions.InventoryWidget> moddedmc$inventoryWidgets;
     @Unique private RecipeChoiceButton moddedmc$recipeChoice;
+    @Unique private Button moddedmc$machineGuide;
 
     @Inject(method = {"init(II)V", "rebuildWidgets"}, at = @At("TAIL"))
     private void moddedmc$addInventoryWidgets(CallbackInfo ci) {
@@ -36,6 +39,8 @@ abstract class InventoryWidgetMixin {
             if (moddedmc$recipeChoice != null) {
                 addRenderableWidget(moddedmc$recipeChoice.button());
             }
+            moddedmc$machineGuide = MachineRecipeGuide.button(screen);
+            if (moddedmc$machineGuide != null) addRenderableWidget(moddedmc$machineGuide);
             var merchantButton = PlayerActions.merchantCycleButton(screen);
             if (merchantButton != null) addRenderableWidget(merchantButton);
         }
@@ -53,6 +58,7 @@ abstract class InventoryWidgetMixin {
     private void moddedmc$clearInventoryWidgets(CallbackInfo ci) {
         moddedmc$inventoryWidgets = null;
         moddedmc$recipeChoice = null;
+        moddedmc$machineGuide = null;
     }
 
     @Inject(method = "extractRenderState", at = @At("HEAD"))
@@ -63,6 +69,9 @@ abstract class InventoryWidgetMixin {
         }
         if (moddedmc$recipeChoice != null) {
             moddedmc$recipeChoice.updatePosition();
+        }
+        if (moddedmc$machineGuide != null) {
+            MachineRecipeGuide.refreshButton(moddedmc$machineGuide, (Screen) (Object) this);
         }
     }
 }

@@ -52,6 +52,7 @@ pub mod item_energy;
 pub mod item_fluid;
 pub mod item_storage;
 pub mod lootr_team;
+pub mod machine_recipe_view;
 pub mod released_entity_traits;
 pub mod ship_operator;
 pub mod siege_operator;

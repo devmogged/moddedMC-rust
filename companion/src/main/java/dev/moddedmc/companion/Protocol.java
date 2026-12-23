@@ -24,12 +24,13 @@ final class Protocol {
     static final int DISTANT_TERRAIN_LOD = 0x8000;
     static final int COMPACT_CHUNKS_V5 = 0x10000;
     static final int GAME_PACK_ASSETS = 0x20000;
+    static final int MACHINE_RECIPES = 0x40000;
     static final int FLAGS = HASHED_ASSETS | PLAYER_ACTIONS | BLOCK_DISPLAY_USE | ZIP_ASSETS
             | PRE_USE_RAY | LOGICAL_SHAPES | CUSTOM_EFFECTS | LOGICAL_SHAPE_RUNS
             | DISPLAY_VISIBILITY_TAGS | EXTENDED_ENTITY_LEASES
             | COMPACT_CHUNKS | STREAM_COMPRESSION | COMPACT_ENTITY_ANIMATION
             | LOGICAL_BLOCK_MODELS | MOB_IDENTITY | DISTANT_TERRAIN_LOD | COMPACT_CHUNKS_V5
-            | GAME_PACK_ASSETS;
+            | GAME_PACK_ASSETS | MACHINE_RECIPES;
     static final int HEADER_SIZE = Short.BYTES + Integer.BYTES;
 
     static byte[] hello() {

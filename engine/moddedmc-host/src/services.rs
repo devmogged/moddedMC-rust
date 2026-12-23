@@ -108,6 +108,21 @@ pub fn available(staged: &[Registration]) -> bool {
     })
 }
 
+pub fn named(path: &str, version: u32) -> Vec<(String, usize)> {
+    let tables = read_tables();
+    let mut entries = tables
+        .get(&version)
+        .into_iter()
+        .flat_map(|names| names.iter())
+        .filter_map(|(name, address)| {
+            let (namespace, candidate) = name.split_once(':')?;
+            (candidate == path).then(|| (namespace.to_owned(), *address))
+        })
+        .collect::<Vec<_>>();
+    entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    entries
+}
+
 pub fn lookup(name: &str, version: u32) -> *const c_void {
     read_tables()
         .get(&version)

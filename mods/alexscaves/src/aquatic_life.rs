@@ -17,6 +17,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     crate::aquatic_goals::require(content)?;
     crate::lanternfish_school::require(content)?;
     crate::tripodfish_perch::require(content)?;
+    crate::gossamer_worm::require(content)?;
     crate::hullbreaker::require(content)?;
     mobs::require()?.require_extension(MobsExtension::SpawnContext)?;
     entities::require()?.require_extension(EntitiesExtension::Data)?;
@@ -67,6 +68,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .on_spawn_context(registry, SWEETISH, sweetish_spawn)?;
     crate::lanternfish_school::register(registry)?;
     crate::tripodfish_perch::register(registry)?;
+    crate::gossamer_worm::register(registry)?;
     crate::hullbreaker::register(registry)?;
     crate::aquatic_goals::register(registry)
 }

@@ -144,6 +144,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
 }
 
 fn use_control(context: &mut ItemUse<'_, ItemUseStagePhase>, elapsed: u32) -> ItemUseControl {
+    if context.item == crate::candy_cane_hook::ID {
+        return crate::candy_cane_hook::use_item(context);
+    }
     if context.item == crate::totem_of_possession::ID {
         return crate::totem_of_possession::use_item(context, elapsed);
     }

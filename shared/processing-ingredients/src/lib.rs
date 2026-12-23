@@ -499,6 +499,11 @@ impl RecipeInput {
         self.ids.is_empty()
     }
 
+    /// Ordinary item/tag alternatives, without misrepresenting component predicates.
+    pub fn ordinary_items(&self) -> Option<&[String]> {
+        self.guard.is_none().then_some(&self.ids)
+    }
+
     /// Check one physical stack without encoding it for the ordinary item/tag case.
     pub fn matches_stack(&self, id: &str, saved: impl FnOnce() -> Option<Vec<u8>>) -> bool {
         self.ids
