@@ -1,0 +1,168 @@
+# One exact measured order receives paid water from a wired Receiver, then a charged Wireless after cold.
+seed 46
+area 1021 146 1020 1035 158 1035
+properties gamemode=survival
+properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+gamerules deterministic
+start
+await 30 moddedmc: loaded refinedstorage
+cmd difficulty peaceful
+cmd forceload add 1023 1023 1033 1033
+cmd execute in minecraft:the_nether run forceload add 1023 1023 1033 1033
+tick 55
+cmd execute if loaded 1028 150 1027 in minecraft:the_nether if loaded 1026 150 1027
+expect ^Test passed$
+cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
+cmd fill 1024 150 1024 1032 154 1032 minecraft:air
+cmd execute in minecraft:the_nether run fill 1022 149 1021 1033 156 1033 minecraft:stone hollow
+cmd setblock 1026 150 1027 refinedstorage:controller
+cmd data merge block 1026 150 1027 {stored:95000L}
+cmd setblock 1026 151 1027 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1026 150 1027 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1027 150 1027 refinedstorage:grid[facing=south]
+cmd execute in minecraft:the_nether run setblock 1028 150 1026 minecraft:water_cauldron[level=3]
+cmd execute in minecraft:the_nether run setblock 1029 150 1026 minecraft:lava_cauldron
+cmd execute in minecraft:the_nether run setblock 1030 150 1026 minecraft:water_cauldron[level=3]
+cmd execute in minecraft:the_nether run setblock 1026 150 1026 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{RFReceiptDecoy:4730}}}]}
+cmd setblock 1026 150 1028 refinedstorage:pattern_grid[facing=south]
+cmd setblock 1025 150 1027 refinedstorage:1k_storage_block
+cmd data merge block 1025 150 1027 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:iron_nugget",count:1},amount:1L}]}}
+cmd setblock 1025 150 1028 refinedstorage:grid[facing=south]
+cmd setblock 1027 150 1027 refinedstorage:autocrafter[facing=east]
+cmd setblock 1028 150 1027 minecraft:barrel
+cmd data merge block 1026 150 1028 {refinedstorage_processing_editor:{enabled:1b,sampleFluid:0b,version:2,inputs:[{id:"minecraft:iron_nugget",count:1},{},{},{},{},{},{},{},{}],outputs:[{id:"minecraft:stick",count:1,components:{"minecraft:custom_data":{FluidCoproduct:4730}}},{resource:{type:"refinedstorage:fluid",fluid:"minecraft:water",components:{}},amount:162000L},{},{},{},{},{},{},{}],alternatives:[[],[],[],[],[],[],[],[],[]]}}
+cmd setworldspawn 1026 150 1031
+tick 40
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client wait_chunks
+cmd data merge block 1026 150 1027 {stored:95000L}
+cmd execute in minecraft:the_nether run tp TestClient 1026.5 150 1030.5 180 21
+client wait_position {"pos":[1026.5,150,1030.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with refinedstorage:network_card
+client hotbar_select {"slot":0}
+client look_at {"pos":[1026.5,150.7,1027.8]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1027]}
+client-step 12 use {"ticks":1}
+cmd data get entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data".refinedstorage_network_location.dimension
+expect following entity data: "minecraft:the_nether"
+cmd execute in minecraft:overworld run tp TestClient 1026.5 150 1025.0 0 16
+client wait_position {"pos":[1026.5,150,1025.0],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1026.5,151.45,1027.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,151,1027]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1026 151 1027 refinedstorage_network_transmitter.card unless data entity TestClient Inventory[{id:"refinedstorage:network_card"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":25L,ReceiptDevice:4730}]
+client hotbar_select {"slot":1}
+client look_at {"pos":[1026.5,150.5,1027.1]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1027]}
+client-step 12 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":25L,ReceiptDevice:4730}}}].components."minecraft:custom_data"."moddedmc:data"
+expect ^Test passed$
+cmd setblock 1026 150 1026 refinedstorage:64b_fluid_storage_block
+cmd data merge block 1026 150 1026 {refinedstorage_storage_block:{tier:"64b",fluids:[{id:"minecraft:lava",amount:25L}]}}
+cmd execute in minecraft:the_nether run setblock 1026 150 1028 refinedstorage:wireless_transmitter[facing=north]
+cmd tp TestClient 1026.5 150 1030.5 180 21
+client wait_position {"pos":[1026.5,150,1030.5],"tolerance":0.35}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
+client hotbar_select {"slot":0}
+client look_at {"pos":[1026.5,150.55,1028.85]}
+client assert_result {"pointer":"/target/block_pos","equals":[1026,150,1028]}
+client-step 12 use {"ticks":1}
+cmd tp TestClient 1027.5 150 1029.5 180 21
+client wait_position {"pos":[1027.5,150,1029.5],"tolerance":0.35}
+client look_at {"pos":[1027.5,150.55,1027.85]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client-step 12 use {"ticks":1}
+cmd data modify block 1027 150 1027 refinedstorage_autocrafting.lm set value 3
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stick"}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+tick 24
+cmd execute if data block 1028 150 1027 Items[{Slot:0b,id:"minecraft:iron_nugget",count:1}] unless data block 1025 150 1027 refinedstorage_storage_block.items[0] if data block 1027 150 1027 refinedstorage_autocrafting{locked:1b} if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:2000L,item:{fluid:"minecraft:water"}}]
+expect ^Test passed$
+# Pay the first real Cauldron bucket through the wired Grid. It must reduce the exact outstanding amount.
+cmd execute in minecraft:the_nether run tp TestClient 1028.5 150 1029.5 180 21
+client wait_position {"pos":[1028.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.2 with minecraft:bucket
+client hotbar_select {"slot":2}
+client look_at {"pos":[1028.5,150.5,1026.85]}
+client assert_result {"pointer":"/target/block_pos","equals":[1028,150,1026]}
+client-step 12 use {"ticks":1}
+cmd execute in minecraft:the_nether if block 1028 150 1026 minecraft:cauldron if data entity TestClient Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":8}
+client look_at {"pos":[1027.5,150.55,1027.85]}
+client assert_result {"pointer":"/target/block_pos","equals":[1027,150,1027]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lava_bucket"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}] if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] unless data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:2000L,item:{fluid:"minecraft:water"}}]
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd forceload add 1023 1023 1033 1033
+cmd execute in minecraft:the_nether run forceload add 1023 1023 1033 1033
+cmd data merge block 1026 150 1027 {stored:95000L}
+cmd execute in minecraft:the_nether run tp TestClient 1030.5 150 1029.5 180 21
+client wait_position {"pos":[1030.5,150,1029.5],"tolerance":0.35}
+client wait_chunks
+tick 40
+cmd execute if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{amount:1000L,item:{fluid:"minecraft:water"}}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1000L}]
+expect ^Test passed$
+# The other real bucket goes through the charged Receiver antenna after restart.
+cmd item replace entity TestClient hotbar.3 with minecraft:bucket
+client hotbar_select {"slot":3}
+client look_at {"pos":[1030.5,150.55,1026.8]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1026]}
+client-step 12 use {"ticks":1}
+cmd execute in minecraft:the_nether if block 1030 150 1026 minecraft:cauldron if data entity TestClient Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}]
+expect ^Test passed$
+client hotbar_select {"slot":1}
+client look_at {"yaw":0,"pitch":-60}
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/84/item","equals":"minecraft:water_bucket"}
+client-step 12 slot_click {"slot":84,"button":0,"mode":"quick_move"}
+cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":15L,ReceiptDevice:4730}}}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:25L}] if data block 1027 150 1027 refinedstorage_autocrafting{locked:1b} if data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{id:"minecraft:stick"}}] unless data block 1027 150 1027 refinedstorage_autocrafting.tasks[0].patterns[0].progress.expected[{item:{fluid:"minecraft:water"}}]
+expect ^Test passed$
+client close_screen
+cmd execute in minecraft:overworld run tp TestClient 1025.5 150 1030.5 180 21
+client wait_position {"pos":[1025.5,150,1030.5],"tolerance":0.35}
+client wait_chunks
+cmd item replace entity TestClient hotbar.4 with minecraft:stick[minecraft:custom_data={FluidCoproduct:4730}]
+client hotbar_select {"slot":8}
+client look_at {"pos":[1025.5,150.55,1028.85]}
+client assert_result {"pointer":"/target/block_pos","equals":[1025,150,1028]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":85,"button":0,"mode":"quick_move"}
+tick 35
+cmd execute if data block 1025 150 1027 refinedstorage_storage_block.items[{item:{id:"minecraft:stick",components:{"minecraft:custom_data":{FluidCoproduct:4730}}},amount:1L}] if data block 1026 150 1026 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:2000L}] if data block 1027 150 1027 refinedstorage_autocrafting{locked:0b} unless data block 1027 150 1027 refinedstorage_autocrafting.tasks[0] in minecraft:the_nether if block 1029 150 1026 minecraft:lava_cauldron if data block 1026 150 1026 Items[{Slot:0b,id:"minecraft:diamond",count:9}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop
