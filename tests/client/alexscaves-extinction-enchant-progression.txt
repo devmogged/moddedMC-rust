@@ -88,7 +88,8 @@ client-step 5 use {"phase":"release"}
 tick 15
 cmd execute unless entity @e[type=alexscaves:dinosaur_spirit] unless entity @e[type=alexscaves:extinction_spear]
 expect ^Test passed$
-# Ordinary player attack and wear. The second quarry is never touched.
+# Ordinary one-point sweep reaches the close bystander; the dinosaur bite
+# must not touch it again.
 cmd summon minecraft:cow 8.8 150 2.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_chomp"]}
 cmd summon minecraft:cow 8.8 150 1.4 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_bystander"]}
 cmd attribute @e[tag=stock_ext_chomp,limit=1] minecraft:max_health base set 60
@@ -101,11 +102,13 @@ tick 33
 client-step 5 attack {"ticks":1}
 cmd execute if entity @e[type=alexscaves:dinosaur_spirit] if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:extinction_spear",components:{"minecraft:damage":20}}]
 expect ^Test passed$
+cmd data get entity @e[tag=stock_ext_bystander,limit=1] Health
+expect following entity data: 9f$
 tick 12
 cmd data get entity @e[tag=stock_ext_chomp,limit=1] Health
 expect following entity data: 44f$
 cmd data get entity @e[tag=stock_ext_bystander,limit=1] Health
-expect following entity data: 10f$
+expect following entity data: 9f$
 cmd summon minecraft:cow 10.5 150 12.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_ferry"]}
 # The ordinary ground blast still occurs; this control is outside its radius.
 cmd summon minecraft:cow 10.5 150 16.3 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_ext_ferry_control"]}
