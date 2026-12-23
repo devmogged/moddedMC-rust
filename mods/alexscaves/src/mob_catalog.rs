@@ -56,6 +56,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
         Some(crate::grottoceratops::ID) => crate::grottoceratops::tick(mob),
         Some(crate::caramel_cube::ID) => crate::caramel_cube::tick(world, mob),
         Some(crate::tremorzilla::ID) => crate::tremorzilla::tick(world, mob),
+        Some(crate::gummy_bear::ID) => crate::gummy_bear::tick(world, mob),
         Some(crate::aquatic_goals::TRILOCARIS) => crate::aquatic_goals::trilocaris_tick(world, mob),
         Some(crate::deep_one_knight::ID) => crate::deep_one_knight::idle_retrieval(world, mob),
         Some(crate::deep_one_mage::ID) => crate::deep_one_mage::tick_living(world, mob),
@@ -230,6 +231,7 @@ pub(crate) fn interact(
         Some(crate::atlatitan::ID) => crate::atlatitan::interact(ctx),
         Some(crate::nucleeper::ID) => crate::nucleeper::ignite(ctx),
         Some(crate::gumbeeper::ID) => crate::gumbeeper::ignite(ctx),
+        Some(crate::gummy_bear::ID) => crate::gummy_bear::feed(ctx),
         Some(crate::sea_pig::ID) => crate::sea_pig::feed(ctx),
         Some(crate::tremorsaurus_taming::ID) => {
             crate::tremorsaurus_taming::meal(ctx).unwrap_or_else(|| crate::pet_commands::feed(ctx))

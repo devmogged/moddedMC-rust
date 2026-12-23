@@ -10486,6 +10486,15 @@ pub struct MobLootV1 {
     pub set_immediate_death_drop_flags: unsafe extern "C" fn(EntityRef, u8) -> bool,
     /// Consume a mob's main-hand stack and drop a barter table with that mob as THIS_ENTITY.
     pub finish_barter: unsafe extern "C" fn(EntityRef, Str) -> bool,
+    /// Advance an exact live paid mob payload and publish one native stack above that mob.
+    pub drop_paid_stack: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const [u8; 16],
+        *const ActorPayloadEdit,
+        Str,
+        f32,
+    ) -> bool,
 }
 
 /// Arguments are world, killer and victim. True selects the empty native loot table.
