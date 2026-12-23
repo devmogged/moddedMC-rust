@@ -64,5 +64,15 @@ client-step 8 use {"phase":"tap"}
 client assert_sound {"id":"alexscaves:nuclear_bomb_defuse","since_tick":0}
 cmd execute unless entity @e[tag=stock_ride_bomb] if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:nuclear_bomb",count:1}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:shears",components:{"minecraft:damage":1}}]
 expect ^Test passed$
+# Separately observe the paid position-constructor branch from the front of
+# a real Dispenser, not the stationary actor produced by the player's Flint.
+cmd setblock 1043 154 1030 minecraft:dispenser[facing=east]
+cmd item replace block 1043 154 1030 container.0 with alexscaves:nuclear_bomb 2
+cmd setblock 1043 154 1031 minecraft:redstone_block
+tick 4
+cmd execute if data block 1043 154 1030 Items[{Slot:0b,id:"alexscaves:nuclear_bomb",count:1}] unless entity @e[type=minecraft:item,x=1044.5,y=154,z=1030.5,distance=..1] if entity @e[type=alexscaves:nuclear_bomb,x=1044.5,y=154,z=1030.5,distance=..1]
+expect ^Test passed\. Count: 1$
+cmd data get entity @e[type=alexscaves:nuclear_bomb,x=1044.5,y=154,z=1030.5,distance=..1,limit=1] Motion[1]
+expect entity data: 0\.[12][0-9]*d$
 client assert_no_render_errors
 stop
