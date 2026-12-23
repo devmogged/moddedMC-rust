@@ -117,6 +117,10 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
 }
 
 pub(crate) fn click(ctx: GhostClick<'_>) {
+    dispatch(ctx, false);
+}
+
+pub(super) fn dispatch(ctx: GhostClick<'_>, serial: bool) {
     let (Some(api), Ok(_guard)) = (RUNTIME.get().copied(), OPERATIONS.lock()) else {
         return;
     };
@@ -131,6 +135,10 @@ pub(crate) fn click(ctx: GhostClick<'_>) {
         return;
     };
     if ctx.context != ctx.inventory.to_le_bytes() {
+        return;
+    }
+    if !serial && session.grid.as_ref().is_some_and(|grid| grid.serial) {
+        super::deferred::click(&ctx, session.site);
         return;
     }
     click_inner(api, &ctx, &session);
@@ -223,7 +231,7 @@ impl Gesture {
         let external = transfer::external_connections(world, net);
         let providers = transfer::providers(&external, &targets, insert);
         let Some(other_bank) = session.grid.as_ref().map_or_else(
-            || Some(Vec::new()),
+            || Some(crate::bridge::OutboundStock::default()),
             |grid| grid.scope.targets(api, world, net),
         ) else {
             return;
@@ -260,48 +268,65 @@ impl Gesture {
                     true
                 },
             );
-        let mut apply = |current: Backend<'_, '_>, skip, providers: &[transfer::Provider<'_>]| {
-            let route = Route {
-                api,
-                world: current.world,
-                actor: ctx.player.name(),
-                skip,
-                providers,
-                insert,
-            };
-            route
-                .apply(&self.item, self.amount - moved, |change, part, _| {
-                    self.settle(current, ctx, &mut charge, change, moved, part.accepted)
-                        .then_some(())?;
-                    moved += part.accepted;
-                    // Keep local task notifications about local stock. Remote
-                    // autocrafting is a separate topology/settlement surface.
-                    if current.remote == remote {
-                        stored += part.stored;
-                    }
-                    voided += part.accepted - part.stored;
-                    Some(())
-                })
+        let mut apply =
+            |current: Backend<'_, '_>, skip, providers: &[transfer::Provider<'_>], foreign| {
+                let route = Route {
+                    api,
+                    world: current.world,
+                    actor: ctx.player.name(),
+                    skip,
+                    providers,
+                    insert,
+                };
+                let remaining = self.amount - moved;
+                let mut commit =
+                    |change: Change<'_>, part: crate::storage_policy::Moved, _: u32| {
+                        self.settle(current, ctx, &mut charge, change, moved, part.accepted)
+                            .then_some(())?;
+                        moved += part.accepted;
+                        // Keep local task notifications about local stock. Remote
+                        // autocrafting is a separate topology/settlement surface.
+                        if current.remote == remote {
+                            stored += part.stored;
+                        }
+                        voided += part.accepted - part.stored;
+                        Some(())
+                    };
+                if foreign {
+                    route.apply_foreign(&self.item, remaining, &mut commit)
+                } else {
+                    route.apply(&self.item, remaining, &mut commit)
+                }
                 .is_some()
-        };
+            };
         let local_skip = (!remote).then_some(session.site);
         let completed = if !ready {
             false
-        } else if other_bank.is_empty() && local_external.is_empty() {
-            apply(backend, local_skip, &providers)
+        } else if other_bank.digital.is_empty()
+            && other_bank.external.is_empty()
+            && local_external.is_empty()
+        {
+            apply(backend, local_skip, &providers, false)
         } else {
             enum Location {
                 Controller,
                 Player,
                 Linked(crate::bridge::Outbound),
+                Foreign(crate::bridge::Outbound),
             }
             let mut scoped = providers
                 .into_iter()
                 .map(|provider| (Location::Controller, provider))
-                .chain(other_bank.iter().map(|target| {
+                .chain(other_bank.digital.iter().map(|target| {
                     (
                         Location::Linked(target.link),
                         transfer::Provider::Digital(&target.target),
+                    )
+                }))
+                .chain(other_bank.external.iter().map(|target| {
+                    (
+                        Location::Foreign(target.link),
+                        transfer::Provider::Physical(target.endpoint, &target.policy),
                     )
                 }))
                 .chain(local_external.iter().map(|(at, policy)| {
@@ -321,6 +346,7 @@ impl Gesture {
                         },
                         Some(session.site),
                         one,
+                        false,
                     ),
                     (Location::Linked(link), [transfer::Provider::Digital(target)]) => link
                         .with_target(api, world, target.site, |source| {
@@ -334,11 +360,29 @@ impl Gesture {
                                 },
                                 None,
                                 one,
+                                false,
                             ))
                         })
                         .unwrap_or(true),
-                    (Location::Controller, _) => apply(backend, local_skip, one),
-                    (Location::Linked(_), _) => false,
+                    (Location::Foreign(link), [transfer::Provider::Physical(at, quoted)]) => link
+                        .with_external(api, world, *at, |source, policy| {
+                            if policy.priority != quoted.priority {
+                                return Some(false);
+                            }
+                            Some(apply(
+                                Backend {
+                                    world: source,
+                                    remote: true,
+                                    ..backend
+                                },
+                                None,
+                                &[transfer::Provider::Physical(*at, policy)],
+                                true,
+                            ))
+                        })
+                        .unwrap_or(true),
+                    (Location::Controller, _) => apply(backend, local_skip, one, false),
+                    (Location::Linked(_) | Location::Foreign(_), _) => false,
                 }
             })
         };
