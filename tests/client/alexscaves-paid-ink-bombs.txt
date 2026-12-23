@@ -26,7 +26,7 @@ client hotbar_select {"slot":0}
 client assert_item_context {"slot":"hand","item":"alexscaves:ink_bomb","context":"ground","expected":"alexscaves:ink_bomb","different":"alexscaves:glow_ink_bomb"}
 # A deliberate high throw makes the real carrier inspectable without changing its motion.
 client look_at {"yaw":0,"pitch":-45}
-client-step 4 use {"ticks":1}
+client-step 10 use {"ticks":1}
 cmd execute if data entity @e[type=minecraft:snowball,limit=1,sort=nearest] {Item:{id:"alexscaves:ink_bomb",count:1}}
 expect ^Test passed$
 client look_at {"yaw":0,"pitch":27}
@@ -46,11 +46,12 @@ cmd item replace entity TestClient hotbar.1 with alexscaves:glow_ink_bomb[minecr
 client hotbar_select {"slot":1}
 client assert_item_context {"slot":"hand","item":"alexscaves:glow_ink_bomb","context":"ground","expected":"alexscaves:glow_ink_bomb","different":"alexscaves:ink_bomb"}
 client look_at {"yaw":0,"pitch":-45}
-client-step 4 use {"ticks":1}
+client-step 10 use {"ticks":1}
 cmd execute if entity @e[type=minecraft:snowball,nbt={Item:{id:"alexscaves:glow_ink_bomb",count:1}}]
 expect ^Test passed(?:\. Count: 1)?$
-cmd item replace entity TestClient weapon.offhand from entity TestClient hotbar.1
-cmd item replace entity TestClient hotbar.1 with minecraft:air
+client-step 8 key_press {"mapping":"key.swapOffhand","ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"alexscaves:glow_ink_bomb",count:2,components:{"minecraft:custom_data":{InkPaid:88}}}] unless data entity TestClient Inventory[{Slot:1b}]
+expect ^Test passed$
 cmd summon minecraft:cow 1038.25 200 1031.3 {NoAI:1b,PersistenceRequired:1b,Tags:["glow-ink-target"]}
 client look_at {"yaw":0,"pitch":53}
 client-step 16 use {"ticks":1}
