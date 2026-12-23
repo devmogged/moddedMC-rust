@@ -11,10 +11,10 @@ cmd difficulty peaceful
 cmd forceload add -5 -5 6 6
 cmd execute in minecraft:the_nether run forceload add -5 -5 6 6
 tick 40
-cmd fill -4 99 -4 5 99 5 minecraft:stone
-cmd fill -4 100 -4 5 105 5 minecraft:air
-cmd execute in minecraft:the_nether run fill -4 99 -4 5 99 5 minecraft:stone
-cmd execute in minecraft:the_nether run fill -4 100 -4 5 105 5 minecraft:air
+cmd fill -4 99 -6 5 99 5 minecraft:stone
+cmd fill -4 100 -6 5 105 5 minecraft:air
+cmd execute in minecraft:the_nether run fill -4 99 -6 5 99 5 minecraft:stone
+cmd execute in minecraft:the_nether run fill -4 100 -6 5 105 5 minecraft:air
 cmd setblock 0 100 0 refinedstorage:controller
 cmd data merge block 0 100 0 {stored:95000L}
 cmd setblock -1 100 0 refinedstorage:1k_storage_block
