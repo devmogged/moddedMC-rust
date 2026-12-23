@@ -1,0 +1,128 @@
+# Guard a real turning train with a correctly directed curve signal. -Seed 20261210
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 15 \[bot\] joined as tester
+cmd gamemode creative tester
+cmd tp tester 2444.5 101 2438.5 90 35
+await-cmd 20 ^Test passed$ && execute if loaded 2432 99 2434 if loaded 2460 100 2453
+cmd fill 2432 100 2434 2460 107 2453 minecraft:air
+cmd fill 2432 99 2434 2460 99 2453 minecraft:stone
+cmd fill 2444 100 2440 2457 100 2440 create:track[shape=xo,turn=false,waterlogged=false]
+cmd fill 2436 100 2448 2436 100 2453 create:track[shape=zo,turn=false,waterlogged=false]
+await-cmd 10 Create railway: Graphs=2 && railway 2444 100 2440
+cmd item replace entity tester weapon.mainhand with create:track 32
+await 6 Replaced a slot on tester with .*Train Track
+bot use 2444 100 2440 up
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2436.5 101 2446.5 0 35
+await 8 \[bot\] teleported to .*2436\.5.*2446\.5
+bot use 2436 100 2448 up
+await-cmd 10 Create railway: Graphs=1 .* Curves=1$ && railway 2444 100 2440
+cmd gamemode survival tester
+cmd item replace entity tester weapon.mainhand with create:track_signal 2
+await 8 Replaced a slot on tester with .*Train Signal
+cmd tp tester 2438.8 101 2442.8 0 90
+await 8 \[bot\] teleported to .*2438\.8.*2442\.8
+wait 0.5
+bot use-item main
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2441.5 101 2443.5 0 35
+await 8 \[bot\] teleported to .*2441\.5.*2443\.5
+bot use 2441 99 2445 up
+await-cmd 8 following block data: 11$ && data get block 2441 100 2445 Bezier.Segment
+await-cmd 8 ^Train Signal targets 2444 100 2440 Entry Green Powered=false$ && trainsignal 2441 100 2445
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:track_signal",count:1}]
+# A second signal may share that physical boundary on the opposing side;
+# the selected direction and each side's mode/power are independent.
+cmd data get block 2441 100 2445 TargetDirection
+await 5 following block data: 0b$
+cmd tp tester 2438.8 101 2442.8 180 90
+await 8 \[bot\] teleported to .*2438\.8.*2442\.8
+wait 0.5
+bot use-item main
+await-cmd 8 entity data: \[B; && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."moddedmc:data"
+cmd tp tester 2442.5 101 2443.5 0 35
+await 8 \[bot\] teleported to .*2442\.5.*2443\.5
+bot use 2442 99 2445 up
+await-cmd 8 following block data: 11$ && data get block 2442 100 2445 Bezier.Segment
+cmd data get block 2442 100 2445 TargetDirection
+await 5 following block data: 1b$
+await-cmd 8 No items were found && clear tester create:track_signal 0
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2442.5 101 2447.5 180 30
+await 8 \[bot\] teleported to .*2442\.5.*2447\.5
+wait 0.4
+bot use 2442 100 2445 south
+await-cmd 8 ^Train Signal targets 2444 100 2440 Cross Green Powered=false$ && trainsignal 2442 100 2445
+cmd setblock 2441 100 2446 minecraft:redstone_block
+await-cmd 8 ^Train Signal targets 2444 100 2440 Entry Red Powered=true$ && trainsignal 2441 100 2445
+await-cmd 8 ^Train Signal targets 2444 100 2440 Cross Green Powered=false$ && trainsignal 2442 100 2445
+# A real straight destination lies beyond the curve and assembles no extra car.
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2438.5 101 2450.5 0 35
+await 8 \[bot\] teleported to .*2438\.5.*2450\.5
+wait 0.4
+bot use 2436 100 2451 up
+wait 0.4
+bot use 2438 99 2452 up
+await-cmd 8 ^Track Station targets 2436 100 2451 Connected at .* && station 2438 100 2452
+cmd item replace entity tester weapon.mainhand with create:track_station
+cmd tp tester 2454.5 101 2438.5 90 35
+await 8 \[bot\] teleported to .*2454\.5.*2438\.5
+wait 0.5
+bot use 2453 100 2440 up
+wait 0.4
+bot use 2454 99 2441 up
+await-cmd 8 ^Track Station targets 2453 100 2440 Connected at .* && station 2454 100 2441
+cmd item replace entity tester weapon.mainhand with minecraft:air
+wait 0.4
+bot use 2454 100 2441
+await-cmd 8 Assembling$ && station 2454 100 2441
+cmd item replace entity tester weapon.mainhand with create:railway_casing
+wait 0.4
+bot use 2454 100 2440 up
+await-cmd 8 ^Test passed$ && execute if block 2454 101 2440 create:small_bogey[axis=x]
+cmd setblock 2454 102 2440 create:controls[facing=east,open=false,waterlogged=false]
+cmd item replace entity tester weapon.mainhand with create:super_glue
+wait 0.4
+bot use 2454 101 2440 south
+wait 0.4
+bot use 2454 102 2440 south
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:marker,x=2454.5,y=101,z=2440.5,distance=..0.25]
+cmd item replace entity tester weapon.mainhand with minecraft:air
+bot input sneak
+wait 0.4
+bot use 2454 100 2441
+await-cmd 8 Docked Carriages=1 WheelPoints=2$ && station 2454 100 2441
+bot input none
+# A paid service starts turning, then waits before crossing the forced-red
+# half-block. Reopening the world still holds it; release once without rebuying.
+cmd item replace entity tester weapon.mainhand with create:schedule[minecraft:custom_data={CurveSignalTicket:17}]
+cmd tp tester 2438.5 101 2454.5 180 30
+await 8 \[bot\] teleported to .*2438\.5.*2454\.5
+wait 0.4
+bot use 2438 100 2452 south
+await 8 Destination selected
+cmd tp tester 2454.5 101 2442.5 180 35
+await 8 \[bot\] teleported to .*2454\.5.*2442\.5
+wait 0.4
+bot use 2454 100 2441 south
+await-cmd 8 No items were found && clear tester create:schedule 0
+await-cmd 20 \bturn_held_at_curve_signal$ && execute if entity @e[type=minecraft:item_display,x=2438.65,y=99.5,z=2440.5,dx=3,dy=1.25,dz=2.45,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say turn_held_at_curve_signal
+wait 1.2
+await-cmd 8 ^Track Station targets 2436 100 2451 Connected at [0-9.]+/[0-9.]+$ && station 2438 100 2452
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+await-cmd 15 ^Train Signal targets 2444 100 2440 Entry Red Powered=true$ && trainsignal 2441 100 2445
+await-cmd 15 \bturn_held_after_cold_boot$ && execute if entity @e[type=minecraft:item_display,x=2438.65,y=99.5,z=2440.5,dx=3,dy=1.25,dz=2.45,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say turn_held_after_cold_boot
+cmd setblock 2441 100 2446 minecraft:air
+await-cmd 26 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2452
+await-cmd 8 ^Train Signal targets 2444 100 2440 Entry Green Powered=false$ && trainsignal 2441 100 2445
+await-cmd 8 ^Train Signal targets 2444 100 2440 Cross Green Powered=false$ && trainsignal 2442 100 2445
+reject-log (?i)panicked|trapped|could not save|\[bot\] error
+stop
