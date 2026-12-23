@@ -89,3 +89,71 @@ fn direct_pair(nodes: &HashMap<Pos, Node>, receiver: Pos) -> Option<(Pos, Pos)> 
     }
     Some((antenna?, security?))
 }
+
+/// Read only manager policies attached to this root's actual forward Cards.
+/// A receiver in the source dimension is already covered by its normal graph.
+/// A loaded live provider with an unreadable/non-static policy never supplies
+/// an affirmative default; discovery does not lend its world any tick authority.
+pub(super) fn forwarded_policies(
+    api: Runtime,
+    source: World<'_>,
+    active: &network::Network,
+) -> Option<Vec<Manager>> {
+    let source_name = source.dimension_id()?;
+    let mut managers = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for (&sender, _) in active
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role == Role::NetworkTransmitter)
+    {
+        let Some(target) = super::live_target(api, source, sender) else {
+            continue;
+        };
+        if target.dimension == source_name {
+            continue;
+        }
+        let worlds = moddedmc_api::content::loaded_worlds::require().ok()?;
+        let result = worlds.with_world(&target.dimension, |peer| {
+            let loaded = crate::loaded_node(api, peer, target.position).ok()?;
+            if !loaded.is_some_and(|node| node.role == Role::NetworkReceiver) {
+                return Some(Vec::new());
+            }
+            let (nodes, controller) =
+                network::component(|at| crate::loaded_node(api, peer, at), target.position, &[])
+                    .ok()?;
+            let sites = nodes
+                .into_iter()
+                .filter_map(|(site, node)| (node.role == Role::SecurityManager).then_some(site))
+                .collect::<Vec<_>>();
+            if sites.is_empty() {
+                return Some(Vec::new());
+            }
+            if controller.is_some()
+                || !super::only_sender(
+                    api,
+                    &super::Location {
+                        dimension: source_name.to_owned(),
+                        position: sender,
+                    },
+                    &target,
+                )
+            {
+                return None;
+            }
+            let mut policies = Vec::new();
+            for site in sites {
+                if !seen.insert((target.dimension.clone(), site)) {
+                    continue;
+                }
+                let snapshot = peer.entity_snapshot(site)?;
+                policies.push(decode_policy(api, &snapshot)?);
+            }
+            Some(policies)
+        });
+        if let Some(policies) = result {
+            managers.extend(policies?);
+        }
+    }
+    Some(managers)
+}
