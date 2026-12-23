@@ -3385,15 +3385,13 @@ fn item_use(context: &mut ItemUse<'_>) -> ItemUseResult {
     if let Some(result) = logistics_chain::use_item(context) {
         return result;
     }
-    if context.item == trains::observer::ID
-        && let Some(&content) = CONTENT.get()
-    {
-        return trains::observer::use_item(context, content);
-    }
-    if context.item == trains::station::ID
-        && let Some(&content) = CONTENT.get()
-    {
-        return trains::station::use_item(context, content);
+    if let Some(&content) = CONTENT.get() {
+        match context.item {
+            trains::observer::ID => return trains::observer::use_item(context, content),
+            trains::signal::ID => return trains::signal::use_item(context, content),
+            trains::station::ID => return trains::station::use_item(context, content),
+            _ => {}
+        }
     }
     match context.item {
         potato_cannon::ID => potato_cannon::use_item(context),

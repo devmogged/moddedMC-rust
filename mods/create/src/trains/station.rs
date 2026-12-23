@@ -2,7 +2,7 @@
 use super::{
     bogey::{AssemblyTrack, Placement as BogeyPlacement},
     carriage::Train,
-    curve_target::{self, CurvePoint},
+    curve_target::CurvePoint,
     driving::TrainRuntime,
     railway, runtime, schedule, signal,
     targeting::{
@@ -15,9 +15,7 @@ use moddedmc_api::entities::Entity;
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::{self, Block, BlockUpdate, Content, ContentEvent, ShapeBox, State, World},
-    interaction::{
-        BlockUseResult, ItemUse, ItemUsePhase, ItemUseResult, UseBlock, UseOnBlock, UseResult,
-    },
+    interaction::{BlockUseResult, ItemUse, ItemUseResult, UseBlock, UseOnBlock, UseResult},
     player_transactions::require_atomic_give,
     saved_data::{Key, SavedData},
 };
@@ -560,42 +558,14 @@ fn available(world: World<'_>, content: Content, selection: &Selection) -> bool 
 }
 
 pub(crate) fn use_item(context: &mut ItemUse<'_>, content: Content) -> ItemUseResult {
-    if context.phase != ItemUsePhase::Start || !context.main_hand {
-        return ItemUseResult::Pass;
-    }
-    let Some(player) = context.player else {
-        return ItemUseResult::Pass;
-    };
-    let Some(target) = curve_target::pick(context.world, player, context.creative) else {
-        return ItemUseResult::Pass;
-    };
-    let world = context.world;
-    super::targeting::select_curve(
-        world,
-        &target,
-        &mut context.stack,
-        player.flags() & moddedmc_api::entities::ENTITY_SNEAKING != 0,
-        || available(world, content, &target),
-    );
-    ItemUseResult::Handled
+    super::targeting::use_curve_item(context, |world, target| available(world, content, target))
 }
 
 pub(crate) fn use_on_block(context: &mut UseOnBlock<'_>, content: Content) -> UseResult {
-    if let Some(player) = context.player
-        && let Some(target) = curve_target::pick(context.world, player, context.creative)
-    {
-        let world = context.world;
-        return if super::targeting::select_curve(
-            world,
-            &target,
-            &mut context.stack,
-            context.sneaking,
-            || available(world, content, &target),
-        ) {
-            UseResult::Success
-        } else {
-            UseResult::Fail
-        };
+    if let Some(result) = super::targeting::use_curve_on_block(context, |world, target| {
+        available(world, content, target)
+    }) {
+        return result;
     }
     match use_target(context, content, |world, selection| {
         available(world, content, selection)
