@@ -685,13 +685,12 @@ pub fn use_item_on(
     checks: &BlockMovementChecks,
     context: &mut UseBlock<'_>,
 ) -> BlockUseResult {
-    if context.sneaking {
+    if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
         return BlockUseResult::Fail;
     }
     if let Some(bytes) = context.stack.read() {
         if let Some(be) = kinetics.get_mut(context.position)
             && matches!(be.kind, Kind::Windmill(_))
-            && context.player.is_some_and(|player| player.may_build())
             && let Some(bearing) = &mut be.bearing
             && fastnbt::from_bytes::<fastnbt::Value>(&bytes)
                 .ok()
@@ -713,11 +712,6 @@ pub fn use_item_on(
     let Some(be) = kinetics.get_mut(context.position) else {
         return BlockUseResult::Pass;
     };
-    if matches!(be.kind, Kind::Clockwork(_))
-        && !context.player.is_some_and(|player| player.may_build())
-    {
-        return BlockUseResult::Fail;
-    }
     let Some(bearing) = &mut be.bearing else {
         return BlockUseResult::Pass;
     };

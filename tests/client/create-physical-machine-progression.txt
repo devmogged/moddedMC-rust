@@ -41,6 +41,12 @@ cmd setblock 8 101 15 minecraft:air
 client hotbar_select {"slot":1}
 client look_at {"pos":[0.5,100.35,0.95]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,100,0]}
+cmd gamemode adventure TestClient
+client-step 12 use {"timeout_ms":30000}
+cmd data get block 0 100 0 Bearing.Running
+expect following block data: 0b$
+cmd gamemode survival TestClient
+client-step 6 wait_ticks {"ticks":6}
 client-step 12 use {"timeout_ms":30000}
 tick 30
 cmd data get block 0 100 0 Bearing.Running

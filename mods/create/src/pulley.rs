@@ -973,11 +973,14 @@ impl RopePulley {
 
 pub fn use_item_on(kinetics: &mut Kinetics, context: &UseBlock<'_>) -> BlockUseResult {
     let is_elevator = matches!(kinetics.kind(context.position), Some(Kind::Elevator(_)));
-    if is_elevator && (context.sneaking || !context.player.is_some_and(|player| player.may_build()))
-    {
-        return BlockUseResult::Fail;
+    if context.sneaking || !context.player.is_some_and(|player| player.may_build()) {
+        return if is_elevator {
+            BlockUseResult::Fail
+        } else {
+            BlockUseResult::TryEmptyHand
+        };
     }
-    if context.sneaking || context.stack.read().is_some() {
+    if context.stack.read().is_some() {
         return BlockUseResult::TryEmptyHand;
     }
     let mut target = context.position;
