@@ -293,6 +293,7 @@ pub struct Staging<'a> {
     structure_replacements: Vec<worldgen_structure_replacements::Rule>,
     loot_pools: Option<container_loot::PoolCallback>,
     loot_tables: Option<abi::LootAppendTablesFn>,
+    map_waypoint_source: Option<(String, abi::MapWaypointSourceFn)>,
     loot_weighted_entries: Vec<container_loot::WeightedEntry>,
     loot_result_transforms: Vec<container_loot::result_transform::Registration>,
     crafting_finishers: Vec<crafting::FinisherRegistration>,
@@ -911,6 +912,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
         structure_replacements,
         loot_pools,
         loot_tables,
+        map_waypoint_source,
         loot_weighted_entries,
         loot_result_transforms,
         crafting_finishers,
@@ -1002,6 +1004,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             structure_replacements: Vec::new(),
             loot_pools: None,
             loot_tables: None,
+            map_waypoint_source: None,
             loot_weighted_entries: Vec::new(),
             loot_result_transforms: Vec::new(),
             crafting_finishers: Vec::new(),
@@ -1088,6 +1091,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
             staging.structure_replacements,
             staging.loot_pools,
             staging.loot_tables,
+            staging.map_waypoint_source,
             staging.loot_weighted_entries,
             staging.loot_result_transforms,
             staging.crafting_finishers,
@@ -1211,6 +1215,7 @@ fn register_mod(mod_idx: usize, module: Native) -> bool {
     worldgen_structure_replacements::commit(structure_replacements);
     container_loot::register(loot_pools);
     container_loot::commit_tables(loot_tables);
+    interaction::map_waypoint::commit_source(module.id, mod_idx, map_waypoint_source);
     container_loot::commit_weighted_entries(loot_weighted_entries);
     container_loot::result_transform::commit(loot_result_transforms);
     crafting::register_finishers(module.id, crafting_finishers);

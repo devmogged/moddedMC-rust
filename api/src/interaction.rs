@@ -2097,6 +2097,71 @@ impl HeldMapWaypoint {
     }
 }
 
+/// Current state of an existing marker's source when its target is sampled.
+pub enum MapWaypointSourceView {
+    Unavailable,
+    Missing,
+    Present { anchor: Pos, caption: String },
+}
+
+/// A read-only lookup of a mod's own loaded block used by a real map repaint.
+pub trait MapWaypointSource {
+    fn resolve(world: World<'_>, source: Pos) -> MapWaypointSourceView;
+}
+
+/// Opt the owner-local sprite into native source refresh. Older hosts can
+/// still toggle markers; they leave existing captions and anchors untouched.
+pub fn register_map_waypoint_source<S: MapWaypointSource>(
+    registry: &mut crate::Registry<'_>,
+    sprite: &str,
+) -> Result<bool, crate::RegistrationError> {
+    unsafe extern "C" fn dispatch<S: MapWaypointSource>(
+        raw: abi::WorldRef,
+        source: Pos,
+        anchor_out: *mut Pos,
+        caption_out: abi::Sink,
+    ) -> u8 {
+        use abi::map_waypoint_source::{MISSING, PRESENT, UNAVAILABLE};
+
+        let Some(world) = World::borrowed(raw) else {
+            return UNAVAILABLE;
+        };
+        let Ok(view) =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| S::resolve(world, source)))
+        else {
+            return UNAVAILABLE;
+        };
+        match view {
+            MapWaypointSourceView::Unavailable => UNAVAILABLE,
+            MapWaypointSourceView::Missing => MISSING,
+            MapWaypointSourceView::Present { anchor, caption } => {
+                if caption.len() > 256 || anchor_out.is_null() {
+                    return UNAVAILABLE;
+                }
+                // SAFETY: the host lends one output position and copies the caption now.
+                unsafe {
+                    *anchor_out = anchor;
+                    (caption_out.put)(caption_out.ctx, 0, abi::Str::from(caption.as_str()));
+                }
+                PRESENT
+            }
+        }
+    }
+
+    // SAFETY: require_interface checks this complete optional suffix size.
+    let Ok(table) = (unsafe {
+        crate::require_interface::<abi::HeldMapWaypointV1SourceRefresh>(abi::HELD_MAP_WAYPOINT, 1)
+    }) else {
+        return Ok(false);
+    };
+
+    // SAFETY: the registry stages this callback for the owner of this module.
+    crate::RegistrationError::from_code(unsafe {
+        (table.register_source)(registry.reg, abi::Str::from(sprite), dispatch::<S>)
+    })
+    .map(|()| true)
+}
+
 #[derive(Clone, Copy)]
 pub struct BlockReplacementSelection(&'static abi::BlockReplacementSelectionV1);
 

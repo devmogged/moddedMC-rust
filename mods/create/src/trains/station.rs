@@ -121,6 +121,9 @@ pub(crate) fn register(
     registry: &mut Registry<'_>,
     saved: SavedData,
 ) -> Result<(), RegistrationError> {
+    moddedmc_api::interaction::register_map_waypoint_source::<StationMapSource>(
+        registry, "station",
+    )?;
     let key = saved.register(registry, "create_stations")?;
     SAVE.set((saved, key))
         .map_err(|_| RegistrationError::DuplicateId)?;
@@ -1288,12 +1291,9 @@ fn use_held_at_station(context: &UseBlock<'_>, content: Content) -> BlockUseResu
     if let Some(result) = reclaim_template(context) {
         return result;
     }
-    // The released empty Depot opens the linked station screen. Keep the
-    // native schedule, railway tools and other mods' target uses intact.
-    if context.main_hand
-        && item.starts_with("minecraft:")
-        && name_at(context.world, context.position).is_some()
-    {
+    // Ordinary held items open the linked station even when they are
+    // supplied by a mod. The schedule, wrench and map have their own routes.
+    if name_at(context.world, context.position).is_some() {
         return crate::door_control::open_station(context).unwrap_or(BlockUseResult::Fail);
     }
     BlockUseResult::Pass
@@ -1312,17 +1312,47 @@ fn toggle_station_marker(context: &UseBlock<'_>, content: Content) -> BlockUseRe
     let Some(station) = stations.at(dimension, context.position) else {
         return BlockUseResult::Fail;
     };
-    let target = pos(station.target);
-    let marker = station
-        .curve
-        .and_then(|curve| curve.map_position(world, target))
-        .unwrap_or(target);
-    if directed_edge(&tracks, world, content, &station.selection()).is_none()
-        || !waypoint.toggle(context, marker, "station", &station.name)
+    let selection = station.selection();
+    if directed_edge(&tracks, world, content, &selection).is_none()
+        || !waypoint.toggle(
+            context,
+            map_anchor(world, &selection),
+            "station",
+            &station.name,
+        )
     {
         return BlockUseResult::Fail;
     }
     BlockUseResult::Success
+}
+
+pub(super) fn map_anchor(world: World<'_>, selection: &Selection) -> Pos {
+    let target = pos(selection.target);
+    selection
+        .curve
+        .and_then(|curve| curve.map_position(world, target))
+        .unwrap_or(target)
+}
+
+struct StationMapSource;
+
+impl moddedmc_api::interaction::MapWaypointSource for StationMapSource {
+    fn resolve(world: World<'_>, source: Pos) -> moddedmc_api::interaction::MapWaypointSourceView {
+        use moddedmc_api::interaction::MapWaypointSourceView::{Missing, Unavailable};
+
+        let (Some(&content), Some(state)) = (crate::CONTENT.get(), world.block_state(source))
+        else {
+            return Unavailable;
+        };
+        if !is_station(content, state) {
+            return Missing;
+        }
+        crate::with_world(world, |kinetics| {
+            kinetics
+                .train_runtime
+                .map_station_source(world, content, source)
+        })
+    }
 }
 
 /// StationBlock.useItemOn returns the Depot's original, not an installed
