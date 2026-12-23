@@ -917,6 +917,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::block_state_properties::TABLE).cast()
         }
         (abi::LIVING_DEATH, 1) => ptr::from_ref(&crate::living_death::TABLE).cast(),
+        (abi::LIVING_DEATH, 2) => ptr::from_ref(&crate::living_death::TABLE_V2).cast(),
         (abi::NATIVE_ITEM_USE, 1) => ptr::from_ref(&crate::native_item_use::TABLE).cast(),
         (abi::WORLD_POINTS, 1) => ptr::from_ref(&crate::world_points::API).cast(),
         (abi::WORLDGEN_LOOKUP, 1) => ptr::from_ref(&crate::worldgen_lookup::LOOKUP).cast(),

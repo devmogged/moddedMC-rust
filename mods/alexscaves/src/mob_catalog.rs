@@ -187,6 +187,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::corrodent::register(registry)?;
     crate::vesper::register(registry)?;
     crate::brainiac::register(registry)?;
+    crate::primitive_club::register_death_observer(registry)?;
     crate::tremorzilla::register(registry)?;
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;

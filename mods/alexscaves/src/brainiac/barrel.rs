@@ -7,7 +7,7 @@ use moddedmc_api::{
     content::{World, WorldExtension},
     entities::{EntitiesExtension, Entity},
     equipment,
-    living_death::{self, Death},
+    living_death::Death,
     mob_ai::{self, Goal, StatefulGoal, goal_control},
     mobs, world_points,
 };
@@ -51,7 +51,7 @@ pub(super) fn stack() -> Option<Vec<u8>> {
     fastnbt::to_bytes(&fastnbt::nbt!({ "id": DRUM, "count": 1i32 })).ok()
 }
 
-fn death(death: Death<'_>) -> Vec<Vec<u8>> {
+pub(super) fn death(death: &Death<'_>) -> Vec<Vec<u8>> {
     if crate::mob_catalog::logical_entity_id(death.victim) != ID
         || (death.direct.is_none() && death.causing.is_none())
         || !carried(death.victim)
@@ -99,9 +99,6 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             .is_ok_and(|api| api.require_extension(EntitiesExtension::Data).is_ok());
     if !ready {
         return Ok(());
-    }
-    if let Ok(deaths) = living_death::require() {
-        deaths.subscribe(reg, death)?;
     }
     mob_ai::require_stateful_goals()
         .map_err(|_| RegistrationError::InvalidDefinition)?

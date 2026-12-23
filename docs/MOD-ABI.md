@@ -247,7 +247,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1, v2 | `collect_provider` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
 | [moddedmc:linked_overflow_debit](#linked-overflow-debit-moddedmclinked_overflow_debit-v1) | v1 | `compare` |
-| [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1) | v1 | `subscribe` |
+| [moddedmc:living_death](#living-death-observers-moddedmcliving_death-v1-v2) | v1, v2 | `charged_creeper_head` |
 | [moddedmc:living_falls](#living-falls-moddedmcliving_falls-v1) | v1 | `register` |
 | [moddedmc:living_knockback](#living-knockback-moddedmcliving_knockback-v1) | v1 | `on_strength` |
 | `moddedmc:loaded_cell_replace` | v1 | `replace` |
@@ -830,7 +830,7 @@ tick concurrently. The borrowed world and position can be passed to
 chunk scans or loads are needed. Minecart and trial spawners do not emit this
 event. The engine does not install a hook when no mod subscribes.
 
-### Living death observers (`moddedmc:living_death` v1)
+### Living death observers (`moddedmc:living_death` v1, v2)
 
 Require `living_death::require()` before registration and subscribe once per
 mod. The callback observes the existing lethal-damage death event before
@@ -842,6 +842,13 @@ native item-spawn admission and pickup behavior, independently of the ordinary
 mob-loot gamerule. This is not a loot-table modifier or a cancellable death
 hook. Other observers and native drops are unaffected. Callbacks may run
 concurrently for different victims.
+
+Version 2 adds the current observer's native charged-Creeper special payout.
+`Death::charged_creeper_payout()` distinguishes non-mobs or unavailable hosts
+from eligible mobs that have no inherent head, and returns at most one saved
+head stack. It never spawns a Creeper, rolls table/equipment/XP again, or
+maps a named custom mob to its wire carrier's head. Real charged explosions
+use the same head eligibility but share one payout allowance per Creeper.
 
 ### Ordinary native item use (`moddedmc:native_item_use` v1)
 
