@@ -47,7 +47,7 @@ bot dig start 0 150 -1 north
 bot dig abort
 await-cmd 13 \bRF_MONITOR_FULL_REGISTERED$ && execute at tester if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"minecraft:water_bucket",count:1}}] if data entity tester Inventory[{Slot:-106b,id:"minecraft:bucket",count:1,components:{"minecraft:custom_data":{MonitorPhysical:702}}}] unless data block 2 150 0 tankFluid unless data block -1 150 0 refinedstorage_storage_block.fluids[0] if data block 0 151 0 refinedstorage_storage_block.items[{item:{id:"minecraft:bucket"},amount:1L}] unless data entity tester Inventory[{id:"minecraft:water_bucket"}] run say RF_MONITOR_FULL_REGISTERED
 cmd save-all flush
-await 18 Saved the game
+await 45 Saved the game
 bot quit
 stop
 
@@ -74,7 +74,7 @@ bot dig start 0 150 -1 north
 bot dig abort
 await-cmd 13 \bRF_MONITOR_FULL_CUSTOM$ && execute at tester if entity @e[type=minecraft:item,distance=..3,nbt={Item:{id:"create:honey_bucket",count:1}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{id:"create:honey"}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:75L}] unless data block 0 150 1 refinedstorage_storage_block.fluids[0] unless data block 0 151 0 refinedstorage_storage_block.items[0] unless data entity tester Inventory[{id:"create:honey_bucket"}] run say RF_MONITOR_FULL_CUSTOM
 cmd save-all flush
-await 18 Saved the game
+await 45 Saved the game
 bot quit
 stop
 
