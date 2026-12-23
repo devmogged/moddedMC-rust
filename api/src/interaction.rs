@@ -2076,6 +2076,57 @@ impl BlockReplacementSelection {
     }
 }
 
+/// State selection at a loaded explicit destination of a paid block use.
+#[derive(Clone, Copy)]
+pub struct BlockReplacementDestination(&'static abi::BlockReplacementSelectionV1Destination);
+
+pub fn require_block_replacement_destination()
+-> Result<BlockReplacementDestination, InterfaceUnavailable> {
+    // SAFETY: lookup checks the complete append-only destination table.
+    unsafe { crate::require_interface(abi::BLOCK_REPLACEMENT_SELECTION, 1) }
+        .map(BlockReplacementDestination)
+}
+
+impl BlockReplacementDestination {
+    /// Select a plain block for the exact use hand, clicked face, and
+    /// destination preimage. Unlike the legacy selector, both placement
+    /// selection and survival run at the destination. The caller still must
+    /// compare the destination/inventory together through a native transaction.
+    pub fn select_plain_at(
+        self,
+        ray: &PreUseRay<'_>,
+        clicked_state: u32,
+        destination: Pos,
+        expected: u32,
+        absolute_hit: [f64; 3],
+    ) -> Option<SelectedBlockReplacement> {
+        let mut state = 0;
+        let mut sound = Vec::new();
+        let selector = abi::PlainBlockReplacement {
+            position: destination,
+            clicked_state,
+            expected,
+            absolute_hit: abi::Vec3(absolute_hit),
+            held_stack: abi::Str::new(ray.stack_nbt),
+        };
+        // SAFETY: the active ray lends both handles, the exact hand bytes, and outputs.
+        let ok = unsafe {
+            (self.0.select_plain_at)(
+                ray.world.raw(),
+                ray.player.raw(),
+                &raw const selector,
+                &raw mut state,
+                crate::content::sink(&mut sound),
+            )
+        };
+        ok.then_some(SelectedBlockReplacement {
+            state,
+            entity: None,
+            place_sound: String::from_utf8(sound).ok()?,
+        })
+    }
+}
+
 /// A player about to break one of the mod's blocks, valid only during the callback.
 pub struct PlayerWillDestroy<'a> {
     pub world: World<'a>,

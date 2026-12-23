@@ -73,6 +73,7 @@ mod release_goals;
 mod release_ground_routes;
 mod release_item_catalog;
 mod release_saved_fields;
+mod release_scaffold_settings;
 mod release_settings;
 mod release_support;
 mod release_tool_properties;
@@ -80,6 +81,7 @@ mod release_trades;
 mod renewable_spore_blossoms;
 mod rope;
 mod safer_creatures;
+mod scaffold_replacement;
 mod seed_pouch;
 mod simple_harvest;
 mod slabs_to_blocks;
@@ -552,6 +554,7 @@ impl Mod for Quark {
         endermosh::require()?;
         ambient_discs::require()?;
         bottled_cloud::require(content, physics)?;
+        scaffold_replacement::require()?;
         abacus::require()?;
         auto_walk::require()?;
         double_doors::require(content)?;
@@ -970,7 +973,8 @@ impl Mod for Quark {
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_pre_use_ray(registry, |ray| {
                 furniture::stools::click(ray);
-                ladders::click(ray)
+                scaffold_replacement::click(ray)
+                    || ladders::click(ray)
                     || petals::click(ray)
                     || double_doors::click(ray)
                     || simple_harvest::click(ray)

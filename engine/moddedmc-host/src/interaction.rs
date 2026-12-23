@@ -133,10 +133,13 @@ pub static HOTBAR_PLACEMENT: abi::HotbarPlacementV1 = abi::HotbarPlacementV1 {
     place: place_hotbar_item,
 };
 
-pub static BLOCK_REPLACEMENT_SELECTION: abi::BlockReplacementSelectionV1 =
-    abi::BlockReplacementSelectionV1 {
-        size: size_of::<abi::BlockReplacementSelectionV1>(),
-        select: select_block_replacement,
+pub static BLOCK_REPLACEMENT_SELECTION: abi::BlockReplacementSelectionV1Destination =
+    abi::BlockReplacementSelectionV1Destination {
+        base: abi::BlockReplacementSelectionV1 {
+            size: size_of::<abi::BlockReplacementSelectionV1Destination>(),
+            select: select_block_replacement,
+        },
+        select_plain_at: select_plain_replacement_at,
     };
 
 fn timed_use_matches(
@@ -621,7 +624,7 @@ static PRE_USE_RAY_CALLBACKS: crate::native::HookList<abi::PreUseRayFn> =
     crate::native::HookList::new();
 
 thread_local! {
-    static ACTIVE_USE_RAY: Cell<Option<(i32, Hand, BlockPos)>> = const { Cell::new(None) };
+    static ACTIVE_USE_RAY: Cell<Option<(i32, Hand, BlockPos, BlockDirection)>> = const { Cell::new(None) };
     // The current synchronous ray target until its narrow fence binder takes over.
     static NATIVE_FENCE_FALLBACK: Cell<Option<(i32, BlockPos)>> = const { Cell::new(None) };
 }
@@ -688,7 +691,8 @@ fn dispatch_pre_use_ray(
         may_build: player.may_build(),
     };
     let target = (!hit.is_miss).then_some((player.entity_id(), hit.block_pos));
-    let previous_ray = ACTIVE_USE_RAY.replace(target.map(|(id, pos)| (id, hand, pos)));
+    let previous_ray =
+        ACTIVE_USE_RAY.replace(target.map(|(id, pos)| (id, hand, pos, hit.direction)));
     let previous = NATIVE_FENCE_FALLBACK.replace(target);
     let handled = callbacks.iter().any(|callback| {
         // SAFETY: all context handles and snapshot bytes are borrowed for this call.
@@ -717,7 +721,7 @@ unsafe extern "C" fn secondary_use_at(
     expected: u32,
     main_hand: bool,
 ) -> bool {
-    let Some((id, hand, origin)) = ACTIVE_USE_RAY.get() else {
+    let Some((id, hand, origin, _)) = ACTIVE_USE_RAY.get() else {
         return false;
     };
     // SAFETY: the active use callback lends the world and player.
@@ -3361,9 +3365,8 @@ unsafe extern "C" fn is_block_item(raw: Str) -> bool {
         .is_some()
 }
 
-/// State selection only: never call the normal placement/placed callbacks
-/// or mutate the source stack. The caller journals its resource accounting.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+/// Select without normal placement callbacks or an inventory write.
+#[allow(clippy::too_many_arguments)]
 unsafe extern "C" fn select_block_replacement(
     raw: abi::EntityRef,
     stack: abi::StackRef,
@@ -3374,15 +3377,12 @@ unsafe extern "C" fn select_block_replacement(
     entity_sink: abi::Sink,
     sound_sink: abi::Sink,
 ) -> bool {
-    use pumpkin_core::block::{
-        BlockIsReplacing,
-        entities::{create_block_entity_for_state, valid_journaled_vanilla_entity},
-    };
-    use pumpkin_data::block_properties::WaterLikeProperties;
-
-    // SAFETY: the callback lends the player; the other pointers are checked below.
-    let Some(player) = (unsafe { crate::content::entity(raw) }).and_then(EntityBase::get_player)
-    else {
+    // SAFETY: the callback lends the player and writable output for the call.
+    let (Some(player), Some(out_state), Some(&face)) = (
+        unsafe { crate::content::entity(raw) }.and_then(EntityBase::get_player),
+        unsafe { out_state.as_mut() },
+        BlockDirection::all().get(usize::from(face)),
+    ) else {
         return false;
     };
     let Ok(TransactionAccess::Block(hand)) = transaction_hand(player) else {
@@ -3392,19 +3392,9 @@ unsafe extern "C" fn select_block_replacement(
         return false;
     };
     let world = player.world();
-    let (Some(face), Some(out_state)) = (
-        BlockDirection::all().get(usize::from(face)).copied(),
-        // SAFETY: the caller lends one output state slot.
-        unsafe { out_state.as_mut() },
-    ) else {
-        return false;
-    };
     if hand.committed()
         || !ptr::eq(hand.stack, stack.cast::<ItemStack>())
         || !ptr::eq(hand.world, world.as_ref())
-        || !player.may_build()
-        || !player.living_entity.is_alive()
-        || hit.0.iter().any(|v| !v.is_finite())
         || world
             .get_block_state_id_if_loaded(&clicked)
             .map(BlockStateId::as_u32)
@@ -3416,33 +3406,180 @@ unsafe extern "C" fn select_block_replacement(
     if held.is_empty() || !hand.matches(player, hand.slot, &held) {
         return false;
     }
-    let Some(block) = Block::from_item_id(held.item.id) else {
+    let selector = crate::content::block_pos(selector);
+    if selector != clicked && selector != clicked.offset(face.to_offset()) {
+        return false;
+    }
+    let Some((state, entity)) = choose_replacement(
+        player,
+        &world,
+        &held,
+        ReplacementClick {
+            hand: hand.hand,
+            clicked,
+            selector,
+            face,
+            hit,
+            plain_expected: None,
+        },
+    ) else {
         return false;
     };
-    let selector = crate::content::block_pos(selector);
-    if (selector != clicked && selector != clicked.offset(face.to_offset()))
-        || !world.is_in_build_limit(clicked)
-        || !world.is_in_build_limit(selector)
+    *out_state = state.as_u32();
+    let sound = state.to_state().get_sound_type().place_sound.to_name();
+    // SAFETY: the entity bytes are borrowed through the synchronous write.
+    unsafe { (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity)) };
+    // SAFETY: the sound name is borrowed through the synchronous write.
+    unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
+    true
+}
+
+unsafe extern "C" fn select_plain_replacement_at(
+    raw_world: abi::WorldRef,
+    raw: abi::EntityRef,
+    plan: *const abi::PlainBlockReplacement,
+    out_state: *mut u32,
+    sound_sink: abi::Sink,
+) -> bool {
+    let Some((id, hand, clicked, face)) = ACTIVE_USE_RAY.get() else {
+        return false;
+    };
+    // SAFETY: the current admitted ray lends these handles, plan and writable output.
+    let (Some(world), Some(player), Some(plan), Some(out_state)) = (unsafe {
+        (
+            crate::content::world(raw_world),
+            crate::content::entity(raw).and_then(EntityBase::get_player),
+            plan.as_ref(),
+            out_state.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    let (Some(existing), Some(expected)) = (
+        world.get_block_state_id_if_loaded(&clicked),
+        BlockStateId::from_runtime_id(plan.expected),
+    ) else {
+        return false;
+    };
+    if id != player.entity_id()
+        || !ptr::eq(world, player.world().as_ref())
+        || existing.as_u32() != plan.clicked_state
+        || !may_replace_at(world, player, clicked, existing)
     {
         return false;
     }
-    let (Some(existing), Some(server)) = (
-        world.get_block_state_id_if_loaded(&selector),
-        world.server.upgrade(),
+    let held = player.inventory().get_stack_in_hand(hand);
+    if held.is_empty() {
+        return false;
+    }
+    let Some(saved) = held.to_nbt() else {
+        return false;
+    };
+    // SAFETY: SDK lends the saved stack at the start of the same active ray.
+    let expected_held = unsafe { plan.held_stack.bytes() };
+    if pumpkin_nbt::Nbt::from(saved).write_canonical().as_ref() != expected_held {
+        return false;
+    }
+    let Some((state, _)) = choose_replacement(
+        player,
+        world,
+        &held,
+        ReplacementClick {
+            hand,
+            clicked,
+            selector: crate::content::block_pos(plan.position),
+            face,
+            hit: plan.absolute_hit,
+            plain_expected: Some(expected),
+        },
     ) else {
         return false;
+    };
+    *out_state = state.as_u32();
+    let sound = state.to_state().get_sound_type().place_sound.to_name();
+    // SAFETY: the sound name is live through the synchronous callback.
+    unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
+    true
+}
+
+fn may_replace_at(
+    world: &World,
+    player: &Player,
+    position: BlockPos,
+    before: BlockStateId,
+) -> bool {
+    !pumpkin_core::world::is_protected_cell(before)
+        && !world.is_in_spawn_protection(player, &position)
+        && crate::lock(&world.worldborder).contains_block(position.0.x, position.0.z)
+        && pumpkin_core::block::registry::player_block_allowed(
+            world, player, position, before, false,
+        )
+}
+
+#[derive(Clone, Copy)]
+struct ReplacementClick {
+    hand: Hand,
+    clicked: BlockPos,
+    selector: BlockPos,
+    face: BlockDirection,
+    hit: abi::Vec3,
+    plain_expected: Option<BlockStateId>,
+}
+
+#[allow(clippy::too_many_lines)]
+fn choose_replacement(
+    player: &Player,
+    world: &World,
+    held: &ItemStack,
+    click: ReplacementClick,
+) -> Option<(BlockStateId, Vec<u8>)> {
+    use pumpkin_core::block::{
+        BlockIsReplacing,
+        entities::{create_block_entity_for_state, valid_journaled_vanilla_entity},
+        registry::player_block_allowed,
+    };
+    use pumpkin_data::block_properties::WaterLikeProperties;
+    let ReplacementClick {
+        hand,
+        clicked,
+        selector,
+        face,
+        hit,
+        plain_expected,
+    } = click;
+    if !player.may_build()
+        || !player.living_entity.is_alive()
+        || hit.0.iter().any(|v| !v.is_finite())
+        || !world.is_in_build_limit(clicked)
+        || !world.is_in_build_limit(selector)
+    {
+        return None;
+    }
+    let block = Block::from_item_id(held.item.id)?;
+    let existing = world.get_block_state_id_if_loaded(&selector)?;
+    let server = world.server.upgrade()?;
+    if plain_expected.is_some_and(|expected| {
+        existing != expected
+            || existing.to_state().has_block_entity()
+            || !may_replace_at(world, player, selector, existing)
+    }) {
+        return None;
+    }
+    let survival = if plain_expected.is_some() {
+        selector
+    } else {
+        clicked
     };
     let replacing = if existing.to_block() == block {
         BlockIsReplacing::Itself(existing)
     } else if existing.to_block() == &Block::WATER {
         BlockIsReplacing::Water(WaterLikeProperties::from_state_id(existing).level)
-    } else if selector == clicked {
+    } else if plain_expected.is_some() || selector == clicked {
         BlockIsReplacing::Other
     } else {
         BlockIsReplacing::None
     };
-    // Native selectors consume a normalized cursor, while some Java callers
-    // supply a synthetic absolute hit far outside the selected cell.
+    // Native selectors consume a normalized cursor, also for synthetic release hits.
     let relative = [
         hit.0[0] - f64::from(selector.0.x),
         hit.0[1] - f64::from(selector.0.y),
@@ -3450,8 +3587,8 @@ unsafe extern "C" fn select_block_replacement(
     ]
     .map(|v| v.clamp(0.0, 1.0) as f32);
     let packet = SUseItemOn {
-        hand: VarInt(i32::from(hand.hand != Hand::Right)),
-        position: clicked,
+        hand: VarInt(i32::from(hand != Hand::Right)),
+        position: survival,
         face: VarInt(i32::from(face.to_index())),
         cursor_pos: Vector3::new(relative[0], relative[1], relative[2]),
         inside_block: false,
@@ -3460,7 +3597,7 @@ unsafe extern "C" fn select_block_replacement(
     };
     let state = world.block_registry.on_place(
         &server,
-        &world,
+        world,
         player,
         block,
         &selector,
@@ -3469,42 +3606,37 @@ unsafe extern "C" fn select_block_replacement(
         &packet,
     );
     if state.to_state().is_air()
+        || (plain_expected.is_some()
+            && (state.to_state().has_block_entity()
+                || pumpkin_core::world::is_protected_cell(state)
+                || !player_block_allowed(world, player, selector, state, true)))
         || !world.block_registry.can_place_at(
             None,
-            Some(&world),
-            world.as_ref(),
+            Some(world),
+            world,
             None,
             state.to_block(),
             state.to_state(),
-            &clicked,
+            &survival,
             None,
             None,
         )
     {
-        return false;
+        return None;
     }
-    let entity =
+    let nbt =
         if state.to_state().has_block_entity() && !pumpkin_data::content::is_lazy_entity(state) {
-            let Some(entity) = create_block_entity_for_state(state, clicked) else {
-                return false;
-            };
+            let entity = create_block_entity_for_state(state, clicked)?;
             let mut nbt = NbtCompound::new();
             entity.write_internal(&mut nbt);
-            // Only replayable native images may enter the existing cell journal.
             if state.is_vanilla() && !valid_journaled_vanilla_entity(state, clicked, &nbt) {
-                return false;
+                return None;
             }
             pumpkin_nbt::Nbt::from(nbt).write_canonical().to_vec()
         } else {
             Vec::new()
         };
-    let sound = state.to_state().get_sound_type().place_sound.to_name();
-    *out_state = state.as_u32();
-    // SAFETY: the entity buffer lives through this synchronous call.
-    unsafe { (entity_sink.put)(entity_sink.ctx, 0, Str::new(&entity)) };
-    // SAFETY: the sound name outlives the borrowed output sink.
-    unsafe { (sound_sink.put)(sound_sink.ctx, 0, Str::from(sound)) };
-    true
+    Some((state, nbt))
 }
 
 unsafe extern "C" fn place_hotbar_item(

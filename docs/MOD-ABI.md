@@ -2530,7 +2530,7 @@ unavailable, and accepts a null buffer for a count query.
 ### Block replacement selection (`moddedmc:block_replacement_selection`)
 
 Require v1 through `interaction::require_block_replacement_selection()`.
-The size-prefixed two-word table selects a state for the exact active
+The size-prefixed original two-word prefix selects a state for the exact active
 block-use hand, without mutating a cell or spending the stack. The caller
 supplies the original clicked cell or its face-adjacent selector cell,
 and an absolute hit position (converted into a bounded native cursor).
@@ -2542,6 +2542,16 @@ currently barrel/shulker and registered content entities are supported.
 No normal placement callback, item-component copy, secondary placement,
 sound or item debit occurs. The caller must journal the exact source
 cell and inventory changes and play the sound after commitment.
+
+The optional append-only `select_plain_at` method requires an active server-clipped
+`PreUseRay` and the original clicked state, exact held-stack snapshot and
+explicit loaded destination preimage. It uses the ray's actual player, hand
+and hit face. Native build, border, spawn-protection and block permission
+checks apply to both the click and destination, and native placement state
+and survival are selected at the destination. This variant refuses cell
+entities and returns a plain state and sound only. It performs no write or
+payment. The native cell/slots transaction must still compare the exact
+destination and account for the cost and any displaced item.
 
 ### Native block rules (`moddedmc:native_block_rules`)
 
