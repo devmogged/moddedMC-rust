@@ -111,8 +111,15 @@ await 14 expect inventory ok cursor air 0
 bot expect inventory-within 12 slot 6 minecraft:honeycomb 5
 await 14 expect inventory ok slot 6 honeycomb 5
 await-cmd 12 ^Test passed$ && execute unless data entity Builder Inventory[{Slot:6b}] if data entity Builder Inventory[{Slot:7b,id:"minecraft:honeycomb",count:3,components:{"minecraft:custom_data":{Different:827}}}] unless data block 1028 100 1028 Items[0] unless data block 1033 100 1028 Items[0]
-# Preserve the qualified number-key companion route with a separate real offer.
+# Refresh the view after the cursor payment before a separate real SWAP.
+bot inventory-close
+await 12 \[bot\] did: inventory-close
 cmd item replace entity Builder hotbar.6 with minecraft:honeycomb 4
+bot use 1033 100 1028 north
+bot expect inventory-within 12 menu 90
+await 14 expect inventory ok menu 90
+bot expect inventory-within 12 slot 6 minecraft:honeycomb 5
+await 14 expect inventory ok slot 6 honeycomb 5
 bot expect inventory-within 12 slot 87 minecraft:honeycomb 4
 await 14 expect inventory ok slot 87 honeycomb 4
 bot inventory-click 4 swap-6
