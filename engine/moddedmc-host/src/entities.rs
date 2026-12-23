@@ -783,6 +783,63 @@ pub unsafe extern "C" fn spawn_native_arrow(
     }
 }
 
+pub unsafe extern "C" fn throw_native_splash(
+    raw: WorldRef,
+    shooter: abi::EntityRef,
+    shot: *const abi::NativeSplashShot,
+) -> i32 {
+    use pumpkin_core::entity::projectile::splash_potion::SplashPotionEntity;
+    use pumpkin_data::item::Item;
+
+    // SAFETY: the world, shooter, descriptor and saved stack are borrowed for this call.
+    let (Some(world), Some(shooter), Some(shot)) =
+        (unsafe { (world(raw).and_then(shared), entity(shooter), shot.as_ref()) })
+    else {
+        return -1;
+    };
+    let (Some(position), Some(direction), Some(stack)) = (
+        finite(shot.position),
+        finite(shot.direction),
+        crate::stacks::read_exact_stack(shot.stack),
+    ) else {
+        return -1;
+    };
+    let shooter = shooter.get_entity();
+    if stack.item != &Item::SPLASH_POTION
+        || stack.item_count != 1
+        || !shooter.is_alive()
+        || shooter.is_removed()
+        || !Arc::ptr_eq(&world, &shooter.world.load())
+        || (position - shooter.pos.load()).length_squared() > 16.0
+        || direction.length_squared() < f64::EPSILON
+        || !(0.0 < shot.speed && shot.speed <= 16.0)
+        || !(0.0..=32.0).contains(&shot.uncertainty)
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return -1;
+    }
+    let bottle = SplashPotionEntity::new_shot(
+        Entity::new(world.clone(), position, &EntityType::SPLASH_POTION),
+        shooter,
+    );
+    bottle.set_item_stack(stack);
+    bottle.thrown.set_velocity(
+        direction.x,
+        direction.y,
+        direction.z,
+        shot.speed,
+        shot.uncertainty,
+    );
+    let id = bottle.get_entity().entity_id;
+    if world.spawn_entity(Arc::new(bottle)) {
+        id
+    } else {
+        -1
+    }
+}
+
 pub unsafe extern "C" fn spawn_controlled_arrow(
     raw: WorldRef,
     owner: i32,

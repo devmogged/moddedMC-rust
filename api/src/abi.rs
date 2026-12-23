@@ -8321,6 +8321,23 @@ pub struct ProjectileWorldV3 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const NativeArrowShot) -> i32,
 }
 
+/// The native physics parameters and single saved stack for a splash throw.
+#[repr(C)]
+pub struct NativeSplashShot {
+    pub position: Vec3,
+    pub direction: Vec3,
+    pub stack: Str,
+    pub speed: f64,
+    pub uncertainty: f64,
+}
+
+/// Additive native splash-potion flight (not a fixed impact or a paid stack edit).
+#[repr(C)]
+pub struct ProjectileWorldV4 {
+    pub base: ProjectileWorldV3,
+    pub throw_splash: unsafe extern "C" fn(WorldRef, EntityRef, *const NativeSplashShot) -> i32,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(ProjectileWorldV2, base) == 0);
     assert!(
@@ -8330,6 +8347,10 @@ const _: () = {
     assert!(std::mem::offset_of!(ProjectileWorldV3, base) == 0);
     assert!(
         std::mem::offset_of!(ProjectileWorldV3, arrow_ammo_kind) == size_of::<ProjectileWorldV2>()
+    );
+    assert!(std::mem::offset_of!(ProjectileWorldV4, base) == 0);
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV4, throw_splash) == size_of::<ProjectileWorldV3>()
     );
 };
 

@@ -37,6 +37,7 @@ static STAFF_STACK: OnceLock<Option<Vec<u8>>> = OnceLock::new();
 enum Hand {
     Candy,
     Staff,
+    Potion,
 }
 
 impl Hand {
@@ -44,6 +45,7 @@ impl Hand {
         let (key, stack) = match self {
             Self::Candy => (CANDY, &CANDY_STACK),
             Self::Staff => (STAFF, &STAFF_STACK),
+            Self::Potion => return super::potion::held_stack(POSE_TAG),
         };
         stack
             .get_or_init(|| {
@@ -55,6 +57,13 @@ impl Hand {
             })
             .as_deref()
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum CastPose {
+    Staff,
+    Potion,
+    Unarmed,
 }
 
 #[derive(Default)]
@@ -95,7 +104,7 @@ impl Recovery {
 #[derive(Default)]
 struct Body {
     recovery: Recovery,
-    casting_until: Option<i64>,
+    casting_until: Option<(i64, CastPose)>,
     bowl_jump: Option<Jump>,
     last_seen: i64,
     hand: Option<Hand>,
@@ -163,18 +172,18 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     Ok(())
 }
 
-pub(super) fn casting(world: World<'_>, actor: Entity<'_>, active: bool) {
+pub(super) fn casting(world: World<'_>, actor: Entity<'_>, pose: Option<CastPose>) {
     if !ENABLED.load(Ordering::Relaxed) {
         return;
     }
     let Some((key, now)) = key(world, actor) else {
         return;
     };
-    if !active && !HAS_BODIES.load(Ordering::Relaxed) {
+    if pose.is_none() && !HAS_BODIES.load(Ordering::Relaxed) {
         return;
     }
     let mut bodies = STATES.lock().unwrap_or_else(PoisonError::into_inner);
-    let body = if active {
+    let body = if pose.is_some() {
         HAS_BODIES.store(true, Ordering::Relaxed);
         bodies.entry(key).or_default()
     } else {
@@ -186,7 +195,7 @@ pub(super) fn casting(world: World<'_>, actor: Entity<'_>, active: bool) {
     body.last_seen = now;
     // Reduced native selectors normally visit every two ticks. A disabled or
     // interrupted selector must not strand the held pose or block later meals.
-    body.casting_until = active.then(|| now.saturating_add(3));
+    body.casting_until = pose.map(|pose| (now.saturating_add(3), pose));
 }
 
 pub(super) fn recovering(world: World<'_>, actor: Entity<'_>) -> (bool, bool) {
@@ -284,23 +293,30 @@ pub(super) fn tick(world: World<'_>, actor: Entity<'_>) {
     let body = bodies.entry(key).or_default();
     body.last_seen = now;
     HAS_BODIES.store(true, Ordering::Relaxed);
-    let casting = body.casting_until.is_some_and(|until| now <= until);
+    let casting = body.casting_until.filter(|(until, _)| now <= *until);
     let jump = body.bowl_jump;
-    let heal = body.recovery.step(age, injured, casting || jump.is_some());
+    let heal = body
+        .recovery
+        .step(age, injured, casting.is_some() || jump.is_some());
     let desired = if body
         .recovery
         .frame(age)
         .is_some_and(|frame| frame < HEAL_FRAME)
     {
         Some(Hand::Candy)
-    } else if casting {
-        Some(Hand::Staff)
     } else {
-        None
+        match casting.map(|(_, pose)| pose) {
+            Some(CastPose::Staff) => Some(Hand::Staff),
+            Some(CastPose::Potion) => Some(Hand::Potion),
+            Some(CastPose::Unarmed) | None => None,
+        }
     };
     show(body, actor, desired);
     let hold_movement = body.recovery.movement_locked(age);
-    if jump.is_none() && !casting && body.recovery.frame(age).is_none() && age >= body.recovery.next
+    if jump.is_none()
+        && casting.is_none()
+        && body.recovery.frame(age).is_none()
+        && age >= body.recovery.next
     {
         bodies.remove(&key);
     }
