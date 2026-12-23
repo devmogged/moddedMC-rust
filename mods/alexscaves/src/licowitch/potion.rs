@@ -22,7 +22,12 @@ pub(super) fn require() -> Result<(), InterfaceUnavailable> {
 
 fn stack(owned_prop: Option<&'static str>) -> Option<Vec<u8>> {
     let payload = fastnbt::nbt!({
-        "custom_effects": [{"id": HUNGER, "duration": 1800i32, "amplifier": 4i32}]
+        // The paid/owned projectile interface takes a canonical saved stack,
+        // including the defaults emitted by the native potion codec.
+        "custom_effects": [{
+            "id": HUNGER, "duration": 1800i32, "amplifier": 4i32,
+            "ambient": 0i8, "show_particles": 1i8, "show_icon": 1i8
+        }]
     });
     let mut components =
         std::collections::HashMap::from([("minecraft:potion_contents".into(), payload)]);
