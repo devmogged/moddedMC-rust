@@ -331,7 +331,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:scoreboard](#native-scoreboard-moddedmcscoreboard-v1) | v1 | `rows`, `ensure_dummy`, `set_dummy_score`, `online_statistics`, `set_friendly_invisibles`, `team_exists`, `sync_team`, `set_team_member`, `remove_team`, `set_friendly_fire`, `flush` |
 | [moddedmc:secondary_block_use](#secondary-block-use-moddedmcsecondary_block_use-v1) | v1 | `use_at` |
 | [moddedmc:services](#inter-mod-services-moddedmcservices-v1) | v1 | `publish` |
-| [moddedmc:slime_splits](#slime-splits-moddedmcslime_splits-v1) | v1, v2 | `magma_on`, `registered_child` |
+| [moddedmc:slime_splits](#slime-splits-moddedmcslime_splits-v1v2) | v1, v2 | `magma_on`, `registered_child` |
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
@@ -3257,13 +3257,22 @@ and Hard before the random roll, without transferring equipment. The conversion
 retains trades, gossip, profession and experience and plays the infection event
 at the villager. Neither option changes the difficulty setting.
 
-## Slime splits (`moddedmc:slime_splits` v1)
+## Slime splits (`moddedmc:slime_splits` v1–v2)
 
 `mobs::require_slime_splits()?.magma_on(registry, damage)` selects magma cube
 offspring when a vanilla slime dies to the specified built-in damage type.
 Use a namespaced id such as `minecraft:hot_floor`. The decision is made at
 the lethal hit and saved through the death animation. Other deaths, modded
 carriers, and slimes too small to split keep their usual behavior.
+
+Version 2 adds `mobs::require_registered_slime_splits()?.spawn_child(parent, position, initialize)`
+for a dying registered mob's own logical species. The child gets a fresh native
+identity in the parent's world, and inherits only native persistence, the rich
+custom name, NoAI and invulnerability. The synchronous initializer runs on the
+prepared actor before any world publication, so it can set the released size,
+health and rotation. Returning false publishes nothing. Scoreboard tags,
+effects, equipment, passengers and arbitrary custom data are not copied. This
+prepares one child, not an atomic whole-cohort or cross-restart settlement.
 
 ## Living falls (`moddedmc:living_falls` v1)
 
