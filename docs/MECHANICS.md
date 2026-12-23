@@ -882,6 +882,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [Survival coupling case](../tests/scenarios/create-configured-contraption-coupling.txt) refuses a separation of three without spending the held stack, then spends one coupling at two. The authored nested key beats the older flat port override.
 - [ ] Holding Control when applying a Chassis range setting updates the connected chassis group.
 - [ ] Hovering a Chassis range selection previews the original included terrain before saving.
+- [ ] Looking at a Chassis with a Wrench outside the settings board refreshes the released single or Control-group range outline, which fades when the player looks away.
 - [x] The released `kinetics.contraptions.moveItemsToStorage` setting lets moving actors bypass cargo storage and throw loose drops with the motion of the moving contraption.
   [Stock Survival](../tests/client/create-mounted-drill-loose-output.txt) runs a powered Drill with a marked cargo Chest, reconnects to see the loose plank, picks it up once and opens the unchanged Chest. The native [Drill](../tests/scenarios/create-mounted-drill-loose-output.txt) and [Harvester](../tests/scenarios/create-mounted-harvester-loose-output.txt) contrasts leave ordinary cargo untouched while releasing actual drops across a restart.
 - [x] Create 6.0.10's mounted Harvester follows `[kinetics.contraptions].harvestPartiallyGrown` when choosing eligible crops and `harvesterReplants` when deciding whether to restore the crop and retain a seed or leave air or the original fluid.

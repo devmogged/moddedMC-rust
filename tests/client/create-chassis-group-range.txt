@@ -44,12 +44,14 @@ client wait_resource_pack
 client wait_chunks
 cmd item replace entity TestClient hotbar.0 with create:wrench
 client hotbar_select {"slot":0}
-client camera {"pos":[-2.5,151,0.5],"yaw":-90,"pitch":5}
+client camera {"pos":[-2.5,152,0.5],"yaw":-90,"pitch":22}
 client look_at {"pos":[0.02,152.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,152,0]}
 client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Range of Sticky Sides"}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"chassis-ordinary-preview"}
 client screen_move {"dx":-160,"dy":0}
 client-step 8 use {"phase":"release"}
 cmd execute if data block 0 152 0 {ScrollValue:1} if data block 0 152 -1 {ScrollValue:2} if data block 0 152 -2 {ScrollValue:2}
@@ -58,7 +60,13 @@ client-step 20 use {"phase":"hold","ticks":12}
 client read_screen
 client assert_result {"pointer":"/title","equals":"Range of Sticky Sides"}
 client screen_move {"dx":160,"dy":0}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"chassis-single-four"}
 client set_control_key {"down":true}
+client-step 5 wait_ticks {"ticks":5}
+client screenshot {"name":"chassis-group-four"}
+cmd execute if data block 0 152 0 {ScrollValue:1} if data block 0 152 -1 {ScrollValue:2} if data block 0 152 -2 {ScrollValue:2} if block 4 152 -2 minecraft:gold_block
+expect ^Test passed$
 client-step 8 use {"phase":"release"}
 client set_control_key {"down":false}
 cmd execute if data block 0 152 0 {ScrollValue:4} if data block 0 152 -1 {ScrollValue:4} if data block 0 152 -2 {ScrollValue:4}
