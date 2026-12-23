@@ -508,6 +508,27 @@ pub fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
     }
 }
 
+/// Update only live tasks from the same exact Autocrafter image. Their owned
+/// ingredient return remains on the ordinary task tick, not a separate credit
+/// minted by the Monitor. Repeated presses against a canceled task are no-ops.
+fn cancel_plan(
+    world: World<'_>,
+    provider: Pos,
+    selected: impl Fn(u64) -> bool,
+) -> Option<(moddedmc_api::content::EntitySnapshot, Vec<u8>)> {
+    let (before, after, ()) = autocrafting::prepare_update(world, provider, |state| {
+        let mut changed = false;
+        for task in &mut state.tasks {
+            if !task.cancelled && selected(task.id) {
+                task.cancel();
+                changed = true;
+            }
+        }
+        changed.then_some(())
+    })?;
+    Some((before, after))
+}
+
 /// `cancel(TaskId)`, or every listed task for Cancel all. Returns whether any changed.
 pub fn cancel(
     api: Runtime,
@@ -520,17 +541,8 @@ pub fn cancel(
     providers.dedup();
     let mut changed = false;
     for provider in providers {
-        let Some((snapshot, replacement, ())) =
-            autocrafting::prepare_update(world, provider, |state| {
-                let mut any = false;
-                for task in &mut state.tasks {
-                    if targets.contains(&(provider, task.id)) {
-                        task.cancel();
-                        any = true;
-                    }
-                }
-                any.then_some(())
-            })
+        let Some((snapshot, replacement)) =
+            cancel_plan(world, provider, |id| targets.contains(&(provider, id)))
         else {
             continue;
         };
