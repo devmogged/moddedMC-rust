@@ -48,12 +48,13 @@ cmd setblock 32 238 0 alexscaves:frostmint[type=top,waterlogged=false]
 cmd tick step 55
 wait 3
 await-cmd 8 ^Test passed$ && execute if block 32 220 0 alexscaves:frostmint[type=double] if block 32 221 0 alexscaves:frostmint[type=bottom] unless entity @e[type=minecraft:falling_block]
-# Real falling contact with original Soda, not a manually placed adjacent slab.
-cmd setblock 26 220 0 minecraft:bedrock
-cmd setblock 28 220 0 minecraft:bedrock
-cmd setblock 27 220 -1 minecraft:bedrock
-cmd setblock 27 220 1 minecraft:bedrock
-cmd setblock 27 220 0 alexscaves:purple_soda
+# Real falling contact above the bottom, not a horizontal neighbor reaction
+# or substitution of Soda during ordinary settlement.
+cmd fill 26 220 0 26 224 0 minecraft:bedrock
+cmd fill 28 220 0 28 224 0 minecraft:bedrock
+cmd fill 27 220 -1 27 224 -1 minecraft:bedrock
+cmd fill 27 220 1 27 224 1 minecraft:bedrock
+cmd fill 27 220 0 27 224 0 alexscaves:purple_soda
 cmd tp witness 30.5 220 0.5
 cmd gamemode survival witness
 cmd attribute witness minecraft:max_health base set 100
@@ -61,7 +62,7 @@ cmd effect give witness minecraft:instant_health 1 6 true
 cmd setblock 27 238 0 alexscaves:frostmint[type=bottom]
 cmd tick step 60
 wait 3.2
-await-cmd 8 ^Test passed$ && execute if block 27 220 0 alexscaves:purple_soda if block 26 220 0 minecraft:bedrock unless entity @e[type=minecraft:falling_block]
+await-cmd 8 ^Test passed$ && execute if block 27 220 0 alexscaves:purple_soda if block 27 224 0 alexscaves:purple_soda if block 26 224 0 minecraft:bedrock unless entity @e[type=minecraft:falling_block]
 await-cmd 8 following entity data: 1[0-9][0-9]$ && data get entity witness TicksFrozen
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=witness,advancements={alexscaves:alexscaves/frostmint_explosion=true}]
 # Stop with a separate slab actor already airborne, not a saved source block
