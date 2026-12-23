@@ -49,10 +49,10 @@ cmd effect give suite_diver minecraft:instant_health 1 5 true
 cmd tick step 20
 wait 1.3
 await-cmd 8 data: 20\.0f$ && data get entity suite_diver Health
-# An empty tank must not grant protection to the now-complete suit.
+# Spend the final real unit: the now-complete suit must stop protecting.
 cmd item replace entity suite_diver armor.legs with minecraft:netherite_leggings
 cmd item replace entity suite_diver armor.feet with minecraft:netherite_boots
-cmd item replace entity suite_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":0,SuitMark:82}]
+cmd item replace entity suite_diver armor.chest with create:netherite_backtank[minecraft:custom_data={"create:banktank_air":1,SuitMark:82}]
 cmd tp suite_diver 1029.5 201 1029.5
 await 15 \[bot\] teleported to .*1029\.5.*1029\.5
 cmd tick step 40
