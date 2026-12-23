@@ -1401,7 +1401,8 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         .register(registry, "linked_storage_banks")?;
     let _ = KEY.set(key);
     item::register(registry, key)?;
-    fluid::register(registry)
+    let fluid = fluid::register(registry)?;
+    item::register_crafting(registry, key, fluid)
 }
 
 fn linker(stack: &Compound) -> Option<Linker> {

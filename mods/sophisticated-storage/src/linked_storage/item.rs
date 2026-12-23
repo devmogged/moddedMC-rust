@@ -46,16 +46,6 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
             )?;
         }
     }
-    if let Ok(sdk) = crafting::require()
-        && sdk.require_paid_recipe().is_ok()
-    {
-        let routes: Vec<_> = STORAGE
-            .iter()
-            .filter(|storage| compatibility(storage).is_some())
-            .map(|storage| (ENDPOINT_RECIPE, storage.id, key))
-            .collect();
-        sdk.register_paid_recipes(reg, &routes, craft_preview, craft_take)?;
-    }
     if stack_interactions::archive_commit_available() {
         stack_interactions::on_archive_committed::<CarriedItem>(reg, key)?;
     }
@@ -69,7 +59,29 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
 
 const ENDPOINT_RECIPE: &str = "sophisticatedcore:ender_linker_endpoint";
 
-fn craft_inputs(grid: &[&[u8]]) -> Option<(usize, Compound, Linker, Vec<u8>)> {
+pub(super) fn register_crafting(
+    registry: &mut Registry<'_>,
+    items: Key,
+    fluids: Key,
+) -> Result<(), RegistrationError> {
+    let Ok(sdk) = crafting::require() else {
+        return Ok(());
+    };
+    if sdk.require_paid_recipe().is_err() {
+        return Ok(());
+    }
+    // One SDK dispatcher per package. The registered physical anchor selects
+    // the owned archive independently of whatever target the Linker claims.
+    let routes: Vec<_> = STORAGE
+        .iter()
+        .filter(|storage| compatibility(storage).is_some())
+        .map(|storage| (ENDPOINT_RECIPE, storage.id, items))
+        .chain(crate::tanks::ids().map(|id| (ENDPOINT_RECIPE, id, fluids)))
+        .collect();
+    sdk.register_paid_recipes(registry, &routes, craft_preview, craft_take)
+}
+
+fn craft_inputs(grid: &[&[u8]]) -> Option<(usize, Compound, Compound)> {
     let [(ai, a), (bi, b)] = crafting::exact_pair(grid)?;
     let (a, b) = (decode_stack(a)?, decode_stack(b)?);
     let (slot, mut key, shell) = if filters::item_id(&a)? == ITEM {
@@ -77,14 +89,18 @@ fn craft_inputs(grid: &[&[u8]]) -> Option<(usize, Compound, Linker, Vec<u8>)> {
     } else {
         (ai, b, a)
     };
-    let kind = linker(&key)?;
+    (filters::item_id(&key)? == ITEM).then_some(())?;
     count(&key)?;
     key.insert("count".into(), Value::Int(1));
-    let id = filters::item_id(&shell)?;
+    Some((slot, key, shell))
+}
+
+fn item_anchor(shell: &Compound) -> Option<Vec<u8>> {
+    let id = filters::item_id(shell)?;
     compatibility(STORAGE.iter().find(|storage| storage.id == id)?)?;
-    let units = count(&shell)?;
+    let units = count(shell)?;
     if units > 1 {
-        let portable = filters::compound(&shell, "components")
+        let portable = filters::compound(shell, "components")
             .and_then(|parts| filters::compound(parts, "minecraft:custom_data"))
             .and_then(|custom| custom.get(PORTABLE));
         if portable.is_some_and(|shell| {
@@ -93,11 +109,16 @@ fn craft_inputs(grid: &[&[u8]]) -> Option<(usize, Compound, Linker, Vec<u8>)> {
             return None;
         }
     }
-    Some((slot, key, kind, counted(&shell, 1)?))
+    counted(shell, 1)
 }
 
 fn craft_preview(input: &crafting::NativeRecipe<'_>) -> Option<crafting::Finished> {
-    let (_, key, kind, shell) = craft_inputs(&input.grid)?;
+    let (_, key, shell) = craft_inputs(&input.grid)?;
+    if filters::item_id(&shell).is_some_and(crate::tanks::is_id) {
+        return fluid::crafting::preview(&key, &shell);
+    }
+    let kind = linker(&key)?;
+    let shell = item_anchor(&shell)?;
     Some(crafting::Finished {
         result: if matches!(kind, Linker::Blank) {
             counted(&key, 1)?
@@ -109,7 +130,12 @@ fn craft_preview(input: &crafting::NativeRecipe<'_>) -> Option<crafting::Finishe
 }
 
 fn craft_take(input: &crafting::PaidCrafting<'_>) -> Option<crafting::PaidCraftingResult> {
-    let (slot, key, kind, shell) = craft_inputs(&input.grid)?;
+    let (slot, key, shell) = craft_inputs(&input.grid)?;
+    if filters::item_id(&shell).is_some_and(crate::tanks::is_id) {
+        return fluid::crafting::take(slot, &key, &shell, input.archive);
+    }
+    let kind = linker(&key)?;
+    let shell = item_anchor(&shell)?;
     let (bound, paid, archive) = enroll(&shell, &key, input.archive, kind)?;
     let finished = match kind {
         Linker::Blank => crafting::Finished {

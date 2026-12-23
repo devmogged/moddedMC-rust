@@ -4,6 +4,8 @@ use super::*;
 use crate::tanks;
 use moddedmc_api::block_output::{self, BreakDecision, PlayerBreak};
 
+pub(super) mod crafting;
+
 fn held_member(hand: &Compound) -> Option<(Mark, u8)> {
     if count(hand)? != 1 || !filters::item_id(hand).is_some_and(tanks::is_id) {
         return None;
@@ -59,13 +61,13 @@ impl BankProfile for &'static str {
     }
 }
 
-pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
+pub(super) fn register(registry: &mut Registry<'_>) -> Result<Key, RegistrationError> {
     let key = SAVED
         .get()
         .ok_or(RegistrationError::InvalidDefinition)?
         .register(registry, "linked_tank_banks")?;
     let _ = FLUID_KEY.set(key);
-    Ok(())
+    Ok(key)
 }
 
 pub(super) fn mark(data: &Compound) -> Option<Mark> {
