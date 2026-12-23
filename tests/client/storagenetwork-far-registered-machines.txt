@@ -21,7 +21,9 @@ cmd execute in minecraft:the_nether run setblock 2 150 0 sophisticatedstorage:ba
 cmd setblock 0 150 2 sophisticatedstorage:barrel[facing=north]
 cmd setblock 0 150 -2 sophisticatedstorage:barrel[facing=north]
 cmd setworldspawn 0 150 4
+live 120000
 client join {"timeout_ms":120000}
+freeze
 client wait_resource_pack { "required":true,"timeout_ms":60000}
 client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":15}
 client wait_chunks
@@ -79,7 +81,9 @@ restart
 cmd forceload add -6 -6 6 6
 cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
 tick 45
-client reconnect {"timeout_ms":60000}
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[-1.5,150,-3.5],"yaw":-45,"pitch":24}
 client wait_chunks

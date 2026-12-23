@@ -21,7 +21,9 @@ cmd execute in minecraft:the_nether run data merge block -3 150 0 {Items:[{Slot:
 cmd setblock 0 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
 cmd setblock 0 150 1 create:basin
 cmd data merge block 0 150 1 {InputTanks:[{TankContent:{Fluid:{id:"minecraft:water",amount:1000}}}],OutputItems:{Size:9,Items:[{Slot:0,id:"minecraft:flint",count:1}]}}
+live 120000
 client join {"timeout_ms":120000}
+freeze
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[-0.5,150,-2.5],"yaw":0,"pitch":15}
 client wait_chunks
@@ -103,7 +105,9 @@ cmd execute in minecraft:the_nether run setblock -2 150 0 storagenetwork:storage
 tick 185
 cmd execute if data block 0 150 0 storagenetwork_filter.process{pending:0} unless data block 0 150 1 OutputItems.Items[{id:"create:dough"}] in minecraft:the_nether if data block -3 150 0 Items[{id:"create:dough",count:2}]
 expect ^Test passed$
+live 120000
 client reconnect {"timeout_ms":120000}
+freeze
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_position {"pos":[-2.5,150,-2.5],"tolerance":0.5}
 client wait_chunks
