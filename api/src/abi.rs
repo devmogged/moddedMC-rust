@@ -7460,6 +7460,13 @@ pub struct LinkedFluidTransferV2 {
     pub compare_machine_source: LinkedNativeFluidFn,
 }
 
+/// Version 3 adds exact native source removal by an owned linked Destructor.
+#[repr(C)]
+pub struct LinkedFluidTransferV3 {
+    pub base: LinkedFluidTransferV2,
+    pub compare_machine_drain: LinkedNativeFluidFn,
+}
+
 const _: () = {
     assert!(
         std::mem::offset_of!(LinkedFluidTransferV2, compare_machine_source)

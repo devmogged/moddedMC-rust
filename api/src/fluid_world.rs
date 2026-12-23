@@ -264,6 +264,53 @@ impl LinkedMachineSourcePlacement {
     }
 }
 
+/// An exact native plain source facing a real local linked Destructor.
+pub struct LinkedNativeSourceDrain<'a> {
+    pub position: Pos,
+    pub face: u8,
+    pub expected_state: u32,
+    pub fluid: &'a str,
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedMachineSourceDrain(&'static abi::LinkedFluidTransferV3);
+
+pub fn require_linked_machine_source_drain()
+-> Result<LinkedMachineSourceDrain, InterfaceUnavailable> {
+    // SAFETY: v3 adds a complete, new drain call after the existing prefixes.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 3) }.map(LinkedMachineSourceDrain)
+}
+
+impl LinkedMachineSourceDrain {
+    /// Remove one native full source only with the same 1,000 mB exact owned
+    /// remote credit. All route witnesses stay pinned through that decision.
+    /// Flowing, waterlogged, registered and unloaded cells cannot be drained.
+    pub fn compare(
+        self,
+        local: World<'_>,
+        source: LinkedNativeSourceDrain<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        compare_linked_native(
+            self.0.compare_machine_drain,
+            local,
+            LinkedNativeFluidCell {
+                position: source.position,
+                face: source.face,
+                expected_state: source.expected_state,
+                fluid: source.fluid,
+                amount: 1000,
+                insert: false,
+            },
+            local_guards,
+            remote,
+            remote_cells,
+        )
+    }
+}
+
 fn compare_linked_native(
     compare: abi::LinkedNativeFluidFn,
     local: World<'_>,
