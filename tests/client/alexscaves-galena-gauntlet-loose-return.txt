@@ -121,6 +121,8 @@ cmd execute at @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",cou
 tick 30
 cmd execute if data entity TestClient Inventory[{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}]
 expect ^Test passed$
+cmd execute unless entity @e[type=alexscaves:magnetic_weapon]
+expect ^Test passed$
 client assert_no_render_errors
 client disconnect
 stop

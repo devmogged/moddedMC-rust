@@ -4508,41 +4508,34 @@ unsafe extern "C" fn retire_actor_to_ground(
     sources: *const Str,
     count: usize,
 ) -> bool {
-    if expected.len == 0 || !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&count) || sources.is_null()
+    if expected.len == 0
+        || expected.len > abi::MAX_ENTITY_DATA_BYTES
+        || expected.ptr.is_null()
+        || !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&count)
+        || sources.is_null()
     {
         return false;
     }
-    // SAFETY: the source handles and non-empty, bounded stack array are borrowed.
-    let (Some((world, actor)), Some(expected)) = (
-        unsafe { actor_item_source(raw, actor, uuid) },
-        payload_tag(expected),
-    ) else {
+    // SAFETY: the source handles and bounded stack array are borrowed for this call.
+    let Some((world, actor)) = (unsafe { actor_item_source(raw, actor, uuid) }) else {
         return false;
     };
-    let at = actor.pos.load();
-    let position = abi::Vec3([at.x, at.y, at.z]);
-    // SAFETY: the caller borrows this checked, bounded array for the call.
-    let outputs = unsafe { std::slice::from_raw_parts(sources, count) }
+    // SAFETY: the bounded payload and source descriptors are borrowed for this call.
+    let (expected, sources) =
+        unsafe { (expected.bytes(), std::slice::from_raw_parts(sources, count)) };
+    let stacks = sources
         .iter()
-        .map(|source| actor_return_publication(world, position, parse_stack(*source)?))
+        .map(|source| {
+            if source.len == 0 || source.len > abi::MAX_STACK_BYTES || source.ptr.is_null() {
+                return None;
+            }
+            // SAFETY: the source's borrowed length and pointer were just validated.
+            Some(unsafe { source.bytes() }.to_vec())
+        })
         .collect::<Option<Vec<_>>>();
-    let Some(outputs) = outputs else {
-        return false;
-    };
-    durable_actor_compare(
-        world,
-        actor,
-        PayloadKind::RetireActor,
-        None,
-        &[],
-        Some((expected, NbtTag::ByteArray(Box::new([])))),
-        Vec::new(),
-        None,
-        None,
-        None,
-        outputs,
-    )
-    .is_some()
+    stacks.is_some_and(|stacks| {
+        crate::entities::journal_actor_item_drops(world, actor, expected, stacks)
+    })
 }
 
 fn actor_return_publication(
@@ -5569,7 +5562,6 @@ fn payload_tag(bytes: Str) -> Option<NbtTag> {
 #[derive(Clone, Copy)]
 enum PayloadKind<'a> {
     Actor,
-    RetireActor,
     ActorRider(&'a RiderEdit<'a>),
     Mob,
     ManagedMob(managed_mob::Admission<'a>),
@@ -5580,9 +5572,7 @@ enum PayloadKind<'a> {
 impl PayloadKind<'_> {
     const fn keys(self) -> (&'static str, &'static str) {
         match self {
-            Self::Actor | Self::RetireActor | Self::ActorRider(_) => {
-                ("native_actor", "native_actor_data")
-            }
+            Self::Actor | Self::ActorRider(_) => ("native_actor", "native_actor_data"),
             Self::Mob | Self::ManagedMob(_) | Self::ReplaceVillager(..) | Self::RemoveRoot(_) => {
                 ("mob", "state")
             }
@@ -5594,11 +5584,7 @@ impl PayloadKind<'_> {
             Self::ManagedMob(admission) | Self::ReplaceVillager(admission, ..) => {
                 Some(admission.kind)
             }
-            Self::Actor
-            | Self::RetireActor
-            | Self::ActorRider(_)
-            | Self::Mob
-            | Self::RemoveRoot(_) => None,
+            Self::Actor | Self::ActorRider(_) | Self::Mob | Self::RemoveRoot(_) => None,
         }
     }
 }
@@ -6373,11 +6359,9 @@ fn durable_actor_compare(
         id: Uuid::new_v4(),
         edits: Vec::new(),
     };
-    let retire = matches!(kind, PayloadKind::RemoveRoot(_) | PayloadKind::RetireActor);
-    if retire {
-        if matches!(kind, PayloadKind::RemoveRoot(expected) if *expected != record)
-            || record.get("Passengers").is_some()
-        {
+    let retire = matches!(kind, PayloadKind::RemoveRoot(_));
+    if let PayloadKind::RemoveRoot(expected) = kind {
+        if *expected != record || record.get("Passengers").is_some() {
             return None;
         }
         transfer.edits.push(TransferEdit {

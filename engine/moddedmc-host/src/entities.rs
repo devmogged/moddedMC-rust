@@ -3461,9 +3461,9 @@ fn journal_discard(
         }
         TransferOutcome::Applied => {}
     }
-    // Mark the actor unavailable before releasing its exclusive mutation fence.
-    // Normal removal reacquires that fence and publishes the discard to clients.
-    actor.removed.store(true, Ordering::Release);
+    // The world checkpoint stays held until normal disposal has removed the
+    // live source. Do not pre-mark it removed: that makes disposal skip the
+    // index, tracking packets, and the native actor's removal callback.
     drop(mutation);
     actor.remove();
     Some(())
@@ -3589,11 +3589,21 @@ pub unsafe extern "C" fn discard_actor_drop(
     }
     // SAFETY: the descriptors were checked and are borrowed for this call.
     let (expected, stack) = unsafe { (expected.bytes(), stack.bytes()) };
-    journal_discard(world, actor.get_entity(), None, |record| {
+    journal_actor_item_drops(world, actor.get_entity(), expected, vec![stack.to_vec()])
+}
+
+/// Settle an exact unmounted native source into ordinary items at its live origin.
+pub fn journal_actor_item_drops(
+    world: &pumpkin_core::world::World,
+    actor: &Entity,
+    expected: &[u8],
+    stacks: Vec<Vec<u8>>,
+) -> bool {
+    journal_discard(world, actor, None, |record| {
         (record.get_list("Passengers").is_none_or(<[_]>::is_empty)
             && crate::native_entity::checkpoint_matches(&record, expected))
-        .then(|| DiscardPlan {
-            stacks: vec![stack.to_vec()],
+        .then_some(DiscardPlan {
+            stacks,
             ..DiscardPlan::default()
         })
     })

@@ -110,6 +110,7 @@ await-cmd 15 ^Test passed$ && execute if data entity pickup_witness Inventory[{i
 await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}]
 cmd execute at @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}},limit=1] run tp pickup_witness ~ ~ ~
 await-cmd 15 ^Test passed$ && execute if data entity pickup_witness Inventory[{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:scrap_metal",count:7,components:{"minecraft:custom_data":{AwayProof:72}}}}]
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:magnetic_weapon]
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
