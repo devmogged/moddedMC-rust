@@ -138,6 +138,7 @@ mod release_tool_properties;
 mod release_triggers;
 mod relicheirus;
 mod remote_detonator;
+mod retained_terrain;
 mod sea_pig;
 mod sea_staff;
 mod spears;

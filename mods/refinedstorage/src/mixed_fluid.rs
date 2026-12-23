@@ -44,11 +44,31 @@ pub(crate) struct Sided<'w> {
 }
 
 pub(crate) struct TaskFluidAdmission<'a> {
-    pub bank: Pos,
     pub provider: &'a EntitySnapshot,
     pub fluid: item_fluid::Fluid,
     pub amount: u32,
     pub footprint: usize,
+}
+
+fn task_fluid_admission(
+    provider: &EntitySnapshot,
+    fluid: item_fluid::Fluid,
+    quote: fluid_world::LiveFluidQuote,
+) -> Option<Option<TaskFluidAdmission<'_>>> {
+    use fluid_world::LiveFluidQuote;
+    match quote {
+        LiveFluidQuote::Unsupported => None,
+        LiveFluidQuote::Refused => Some(None),
+        LiveFluidQuote::Amount {
+            amount,
+            provider_cells,
+        } => Some(Some(TaskFluidAdmission {
+            provider,
+            fluid,
+            amount,
+            footprint: provider_cells,
+        })),
+    }
 }
 
 impl<'w> Sided<'w> {
@@ -124,8 +144,8 @@ impl<'w> Sided<'w> {
         &self,
         key: &Resource,
         limit: u32,
-    ) -> Option<Option<TaskFluidAdmission<'_>>> {
-        use fluid_world::{KnownFluidStock, LiveFluidQuote};
+    ) -> Option<Option<(Pos, TaskFluidAdmission<'_>)>> {
+        use fluid_world::KnownFluidStock;
         let provider = self.provider.as_ref()?;
         let fluid = crate::fluid_storage::as_provider_fluid(key)?;
         let target = (self.endpoint.pos, self.endpoint.face, provider);
@@ -144,23 +164,25 @@ impl<'w> Sided<'w> {
         if limit == 0 {
             return Some(None);
         }
-        match fluid_world::require_live_provider_transfer()
+        let quote = fluid_world::require_live_provider_transfer()
             .ok()?
-            .quote(self.world, target, &fluid, limit, false)
-        {
-            LiveFluidQuote::Unsupported => None,
-            LiveFluidQuote::Refused => Some(None),
-            LiveFluidQuote::Amount {
-                amount,
-                provider_cells,
-            } => Some(Some(TaskFluidAdmission {
-                bank,
-                provider,
-                fluid,
-                amount,
-                footprint: provider_cells,
-            })),
-        }
+            .quote(self.world, target, &fluid, limit, false);
+        task_fluid_admission(provider, fluid, quote).map(|found| found.map(|quote| (bank, quote)))
+    }
+
+    /// A return uses positive retained space, never ordinary accepted input.
+    pub(crate) fn task_live_return(
+        &self,
+        key: &Resource,
+        limit: u32,
+    ) -> Option<Option<TaskFluidAdmission<'_>>> {
+        let provider = self.provider.as_ref()?;
+        let fluid = crate::fluid_storage::as_provider_fluid(key)?;
+        let target = (self.endpoint.pos, self.endpoint.face, provider);
+        let quote = fluid_world::require_live_retained_provider_transfer()
+            .ok()?
+            .quote(self.world, target, &fluid, limit);
+        task_fluid_admission(provider, fluid, quote)
     }
 
     pub(crate) fn task_live_stock(&self) -> Vec<(Resource, Option<(Pos, u32)>)> {
@@ -170,7 +192,7 @@ impl<'w> Sided<'w> {
                 continue;
             }
             if let Some(quote) = self.task_live_extract(key, u32::MAX) {
-                stock.push((key.clone(), quote.map(|quote| (quote.bank, quote.amount))));
+                stock.push((key.clone(), quote.map(|(bank, quote)| (bank, quote.amount))));
             }
         }
         stock

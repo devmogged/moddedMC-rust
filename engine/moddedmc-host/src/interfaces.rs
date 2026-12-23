@@ -444,6 +444,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::fluid_world::stock_view::TABLE.base).cast()
         }
         (abi::FLUID_STOCK_VIEW, 2) => ptr::from_ref(&crate::fluid_world::stock_view::TABLE).cast(),
+        (abi::MIXED_FLUID_TRANSFER, 7) => {
+            ptr::from_ref(&crate::fluid_world::live_provider::RETAINED).cast()
+        }
         (abi::MIXED_FLUID_TRANSFER, 6) => {
             ptr::from_ref(&crate::fluid_world::LIVE_PROVIDER_TRANSFER).cast()
         }

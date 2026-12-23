@@ -2224,6 +2224,11 @@ struct ArrowRegistration {
     post_hit: Option<abi::ArrowPostHitFn>,
 }
 
+struct RetainedSourceDefinition {
+    dry: Arc<BTreeMap<String, String>>,
+    source: String,
+}
+
 pub struct RegisteredState {
     map_color: Option<u8>,
     pub properties: Arc<BTreeMap<String, String>>,
@@ -2233,6 +2238,7 @@ pub struct RegisteredState {
     connections: Option<content::ConnectionOverrides>,
     predicates: Option<content::StatePredicates>,
     water_fill: Option<bool>,
+    retained_source: Option<RetainedSourceDefinition>,
     pub physical: &'static BlockState,
     pub(crate) shape: Vec<pumpkin_util::math::boundingbox::BoundingBox>,
     outline_shape: Option<Vec<pumpkin_util::math::boundingbox::BoundingBox>>,
@@ -3609,6 +3615,7 @@ unsafe extern "C" fn add_block(reg: Reg, def: *const abi::ContentBlockDefinition
             connections: None,
             predicates: None,
             water_fill: None,
+            retained_source: None,
             physical,
             shape,
             outline_shape: None,
@@ -4660,6 +4667,7 @@ fn decode_state_predicates(
         conductor: flag(2),
         solid_render: flag(4),
         can_occlude: flag(8),
+        retained_fluid: false,
     })
 }
 
@@ -4848,6 +4856,42 @@ unsafe extern "C" fn set_water_fill(reg: Reg, id: Str, allowed: bool) -> i32 {
         return code::DUPLICATE_ID;
     }
     state.water_fill = Some(allowed);
+    code::OK
+}
+
+pub unsafe extern "C" fn register_retained_source(
+    reg: Reg,
+    dry: Str,
+    wet: Str,
+    source: Str,
+) -> i32 {
+    // SAFETY: the staging handle and selectors are borrowed for the call.
+    let (staging, dry, wet, source) =
+        unsafe { (native::staging(reg), dry.str(), wet.str(), source.str()) };
+    let (Some((dry_block, _)), Some((wet_block, _))) = (dry.split_once('['), wet.split_once('['))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if dry_block != wet_block || !source.contains(':') || source.len() > 255 {
+        return code::INVALID_DEFINITION;
+    }
+    let Some(dry) = staged_exact_state(staging, dry).map(|state| Arc::clone(&state.properties))
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    let Some(wet) = staged_exact_state(staging, wet) else {
+        return code::INVALID_DEFINITION;
+    };
+    if Arc::ptr_eq(&dry, &wet.properties) {
+        return code::INVALID_DEFINITION;
+    }
+    if wet.retained_source.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    wet.retained_source = Some(RetainedSourceDefinition {
+        dry,
+        source: source.to_owned(),
+    });
     code::OK
 }
 
@@ -8863,7 +8907,10 @@ fn block_definitions_tracked(
                 luminance: state.luminance,
                 face_support: state.face_support,
                 connections: state.connections,
-                predicates: state.predicates.clone().unwrap_or_default(),
+                predicates: content::StatePredicates {
+                    retained_fluid: state.retained_source.is_some(),
+                    ..state.predicates.clone().unwrap_or_default()
+                },
                 water_fill: state.water_fill,
                 random_ticks: block.random_tick.is_some()
                     || matches!(block.copper_stage, Some(0..=2))
@@ -9008,6 +9055,7 @@ fn open_registry(
                 registry.include_collision_envelope(envelope);
             }
         }
+        install_retained_sources(&mut registry, &block.states, registered.states)?;
         if let Some(ids) = &block.copper_ids {
             registry.add_copper_family(ids.each_ref().map(String::as_str))?;
         }
@@ -9017,6 +9065,33 @@ fn open_registry(
     // Freeing the definitions takes about 0.1 s with the full pack, so it leaves the boot thread.
     rayon::spawn(move || drop(definitions));
     Ok(registry)
+}
+
+fn install_retained_sources(
+    registry: &mut content::Registry,
+    states: &[RegisteredState],
+    installed: &[BlockState],
+) -> io::Result<()> {
+    for (wet, definition) in installed.iter().zip(states) {
+        let Some(entry) = &definition.retained_source else {
+            continue;
+        };
+        // Materializing the block definitions moved the staging property maps.
+        // Match the exact dry selector against the installed registry instead.
+        let dry = installed
+            .iter()
+            .find(|dry| {
+                registry.state(dry.id.as_u32()).is_some_and(|state| {
+                    state.properties.iter().eq(entry
+                        .dry
+                        .iter()
+                        .map(|(key, value)| (key.as_str(), value.as_str())))
+                })
+            })
+            .ok_or_else(|| io::Error::other("missing owned dry fluid-container state"))?;
+        registry.add_retained_source(dry.id, wet.id, &entry.source)?;
+    }
+    Ok(())
 }
 
 fn assign_block_display_carriers(
@@ -15546,6 +15621,33 @@ mod carrier_tests {
     use super::*;
 
     #[test]
+    fn retained_dry_state_resolves_after_boot_consumes_staging_properties() -> io::Result<()> {
+        let name = "testmod:source_container";
+        let mut blocks = [test_registration(
+            name,
+            Block::STONE.default_state,
+            3,
+            false,
+        )];
+        let states = &mut blocks[0].1.states;
+        states[2].retained_source = Some(RetainedSourceDefinition {
+            dry: Arc::clone(&states[1].properties),
+            source: "minecraft:water".into(),
+        });
+        let defs = block_definitions(&mut blocks, &mut BTreeMap::new())?;
+        assert!(blocks[0].1.states[1].properties.is_empty());
+
+        let dir = tempfile::tempdir()?;
+        let mut registry = content::Registry::open(&dir.path().join("registry.dat"), &defs, &[])?;
+        let installed = registry
+            .block(name)
+            .ok_or_else(|| io::Error::other("test block missing"))?
+            .states;
+        install_retained_sources(&mut registry, &blocks[0].1.states, installed)?;
+        Ok(())
+    }
+
+    #[test]
     fn overlay_registration_wakes_after_idle_and_after_last_unload() {
         use std::sync::atomic::Ordering::{AcqRel, Acquire};
 
@@ -15591,6 +15693,7 @@ mod carrier_tests {
                     connections: None,
                     predicates: None,
                     water_fill: None,
+                    retained_source: None,
                     physical,
                     shape: Vec::new(),
                     outline_shape: None,

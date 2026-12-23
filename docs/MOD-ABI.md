@@ -5,6 +5,10 @@
 
 Stock Companion negotiates the separate versioned `moddedmc:machine_recipes` channel only when recipes are enabled and a provider is installed. It exposes inspection, not recipe transfer, inventory actions, or JEI registration. A reopened guide reads the current datapack generation.
 
+## Retained native source states
+
+The optional `moddedmc:fluid_world` v1 suffix registers exact already staged dry and wet states of one owned entityless block with a canonical still fluid. The native server owns the real bucket event, exact state compare, result and placement effects. A wet state reports its actual source to loaded fluid queries without replacing its block identity or receiving an independent inventory payment. This registration does not authorize archive or network automation.
+
 ## For server owners
 
 Put compatible `.mmc` files in your server folder's `mods/` and start the server.
@@ -271,7 +275,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:merchant_offers](#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
-| [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3, v4, v5, v6 | `quote_live`, `compare_live` |
+| [moddedmc:mixed_fluid_transfer](#retained-fluid-provider-plans-moddedmcmixed_fluid_transfer-v7) | v1, v2, v3, v4, v5, v6, v7 | `quote_retained`, `compare_retained` |
 | [moddedmc:mixed_item_batch](#mixed-processing-inputs-moddedmcmixed_item_batch-v1) | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_adjacent_archive_debit` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing`, `random_ground_away`, `active_wooden_door`, `random_ground_toward`, `eye_visibility` |
@@ -10679,6 +10683,20 @@ without receiving a foreign tick or access to mutate anything. Consumers apply
 each exposed port's resource policy to the exact component-bearing row before
 combining aliases; a refusal is not treated as empty stock or authority to call
 an unregistered foreign provider.
+
+### Retained fluid provider plans (`moddedmc:mixed_fluid_transfer` v7)
+
+`fluid_world::require_live_retained_provider_transfer()` opts into same-world
+insertion through the physical loaded port and provider-owned content cells
+in an actual consumer world tick. The provider publishes the optional
+`<package ID>:fluid_retained_plan` via
+`fluid_handlers::register_retained_plan()`. A quote submits only the actual
+retained prefix, not any amount accepted or discarded by a Void upgrade.
+Compare replans that exact positive amount and commits only with the paying
+mod's exact loaded content witnesses through the existing journal. A stale,
+blocked or non-retaining opted-in provider refuses. Retained plans may not
+submit archives or grant foreign ticks. Ordinary transfer and linked
+provider callbacks do not use this service.
 
 ### Exact fluid provider plans (`moddedmc:mixed_fluid_transfer` v2)
 
