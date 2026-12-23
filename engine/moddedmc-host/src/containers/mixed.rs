@@ -1049,7 +1049,7 @@ unsafe extern "C" fn deposit_linked_carried_catalogue_bucket(
     crate::player_transactions::transfer_menu::<true>(
         destination,
         player,
-        Some(((kind, inventory), cursor)),
+        Some(((kind, inventory), &cursor)),
         &native,
         &PlayerEnd::LinkedCarriedDeposit { slot, filled },
         MenuTarget::Cells(&cells),
