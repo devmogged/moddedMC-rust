@@ -67,12 +67,16 @@ cmd setblock 1029 100 1028 minecraft:air
 await-cmd 18 \bCART_PAID_VOID$ && execute unless data entity @e[tag=cart_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=cart_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:6,components:{"minecraft:custom_data":{CartBank:606}}}] if data entity @e[tag=cart_alias,limit=1] Items[{Slot:0b,count:4}] unless data block 1028 100 1028 Items[0] unless data block 1036 100 1028 Items[0] run say CART_PAID_VOID
 bot expect inventory-within 10 slot 4 minecraft:honeycomb 64
 await 12 expect inventory ok slot 4 (?:minecraft:)?honeycomb 64
+# Repeat the same paid extraction with a second eligible vehicle and different retained components.
+cmd tp @e[tag=cart_supply,limit=1] 1032.5 100.0625 1028.5
+cmd summon minecraft:oak_chest_boat 1029.5 100.0625 1028.5 {Tags:["boat_supply"],NoGravity:1b,Items:[{Slot:0b,id:"minecraft:honeycomb",count:3},{Slot:1b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{CartBank:607}}}]}
+await-cmd 18 \bBOAT_PAID_VOID$ && execute unless data entity @e[tag=boat_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=boat_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{CartBank:607}}}] run say BOAT_PAID_VOID
 bot quit
 stop
 
 start
 await 30 moddedmc: loaded sophisticated-storage
-await-cmd 25 \bCART_COLD$ && execute unless data entity @e[tag=cart_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=cart_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:6,components:{"minecraft:custom_data":{CartBank:606}}}] if data entity @e[tag=cart_alias,limit=1] Items[{Slot:0b,count:4}] unless data block 1028 100 1028 Items[0] unless data block 1036 100 1028 Items[0] run say CART_COLD
+await-cmd 25 \bCART_COLD$ && execute unless data entity @e[tag=cart_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=cart_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:6,components:{"minecraft:custom_data":{CartBank:606}}}] if data entity @e[tag=cart_alias,limit=1] Items[{Slot:0b,count:4}] unless data entity @e[tag=boat_supply,limit=1] Items[{Slot:0b}] if data entity @e[tag=boat_supply,limit=1] Items[{Slot:1b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{CartBank:607}}}] unless data block 1028 100 1028 Items[0] unless data block 1036 100 1028 Items[0] run say CART_COLD
 botstart Porter
 await 25 \[bot\] joined as Porter
 cmd tp Porter 1036.5 100 1025.5 0 25
