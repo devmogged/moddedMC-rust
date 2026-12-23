@@ -77,7 +77,7 @@ expect ^Test passed$
 client hotbar_select {"slot":8}
 client look_at {"pos":[8.5,149.4,0.5]}
 client-step 24 use {"ticks":1}
-client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.ContainerScreen"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:nautilus_shell"}
 client assert_result {"pointer":"/slots/0/count","equals":2}
 client-step 20 slot_click {"slot":0,"button":0,"mode":"pickup"}
