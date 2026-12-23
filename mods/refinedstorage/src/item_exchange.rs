@@ -579,7 +579,26 @@ impl Route<'_, '_> {
     pub fn apply(
         &self,
         item: &Stack,
+        remaining: u32,
+        commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
+    ) -> Option<()> {
+        self.apply_scoped(item, remaining, false, commit)
+    }
+
+    pub fn apply_foreign(
+        &self,
+        item: &Stack,
+        remaining: u32,
+        commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
+    ) -> Option<()> {
+        self.apply_scoped(item, remaining, true, commit)
+    }
+
+    fn apply_scoped(
+        &self,
+        item: &Stack,
         mut remaining: u32,
+        foreign: bool,
         mut commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
     ) -> Option<()> {
         for provider in self.providers {
@@ -612,9 +631,23 @@ impl Route<'_, '_> {
                     if Some(endpoint.pos) == self.skip {
                         continue;
                     }
-                    let Some(slots) = ExternalSlots::open(self.api, self.world, *endpoint) else {
-                        continue;
+                    let slots = if foreign {
+                        if let Some(before) = self.world.entity_snapshot(endpoint.pos) {
+                            remaining = self.apply_snapshot(
+                                *endpoint,
+                                policy,
+                                before,
+                                item,
+                                remaining,
+                                &mut commit,
+                            )?;
+                            continue;
+                        }
+                        foreign_native(self.api, self.world, *endpoint)
+                    } else {
+                        ExternalSlots::open(self.api, self.world, *endpoint)
                     };
+                    let Some(slots) = slots else { continue };
                     // Complete occupied stacks before allocating an empty slot.
                     for empty in [false, true] {
                         if empty && !self.insert {
@@ -648,4 +681,155 @@ impl Route<'_, '_> {
         }
         Some(())
     }
+
+    fn apply_snapshot(
+        &self,
+        endpoint: Endpoint,
+        policy: &External,
+        before: EntitySnapshot,
+        item: &Stack,
+        mut remaining: u32,
+        commit: &mut impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
+    ) -> Option<u32> {
+        let Ok(plans) = containers::require_snapshot_item_plans() else {
+            return Some(remaining);
+        };
+        if !policy.allows(item) {
+            return Some(remaining);
+        }
+        if self.insert {
+            if policy.can_insert
+                && let Some((count, replacement)) =
+                    containers::OfferAdmission::Prefix.plan(remaining, |quantity| {
+                        plans
+                            .insert(
+                                snapshot_cell(self.world, endpoint, &before),
+                                &native_stack(item, quantity)?,
+                            )
+                            .filter(|after| changed_image(&before.nbt, after))
+                    })
+            {
+                remaining -= count;
+                commit(
+                    Change::Entity {
+                        site: endpoint.pos,
+                        before,
+                        replacement,
+                    },
+                    Moved {
+                        accepted: count,
+                        stored: count,
+                    },
+                    remaining,
+                )?;
+            }
+        } else if policy.can_extract
+            && let Some(view) = plans.view(snapshot_cell(self.world, endpoint, &before))
+        {
+            for (slot, raw) in view.occupied {
+                if remaining == 0 {
+                    break;
+                }
+                let offered = Stack::parse(&raw)?;
+                if !offered.same_item(item) {
+                    continue;
+                }
+                let current = self.world.entity_snapshot(endpoint.pos)?;
+                if current.incarnation != before.incarnation || current.state != before.state {
+                    return None;
+                }
+                let take = u8::try_from(remaining.min(offered.count)).ok()?;
+                let Some(quote) =
+                    plans.extract(snapshot_cell(self.world, endpoint, &current), slot, take)
+                else {
+                    continue;
+                };
+                let paid = Stack::parse(&quote.stack)?;
+                if !paid.same_item(item)
+                    || paid.count > u32::from(take)
+                    || !changed_image(&current.nbt, &quote.entity)
+                {
+                    return None;
+                }
+                remaining -= paid.count;
+                commit(
+                    Change::Entity {
+                        site: endpoint.pos,
+                        before: current,
+                        replacement: quote.entity,
+                    },
+                    Moved {
+                        accepted: paid.count,
+                        stored: paid.count,
+                    },
+                    remaining,
+                )?;
+            }
+        }
+        Some(remaining)
+    }
+}
+
+fn snapshot_cell<'a>(
+    world: World<'a>,
+    endpoint: Endpoint,
+    before: &'a EntitySnapshot,
+) -> containers::ItemSnapshotCell<'a> {
+    containers::ItemSnapshotCell {
+        world,
+        position: endpoint.pos,
+        face: endpoint.face,
+        before,
+    }
+}
+
+fn foreign_native<'w>(
+    api: Runtime,
+    world: World<'w>,
+    endpoint: Endpoint,
+) -> Option<ExternalSlots<'w>> {
+    let mut state = [UNLOADED_STATE];
+    if !world.read(&[endpoint.pos], &mut state)
+        || !api
+            .content
+            .describe_state(state[0])?
+            .starts_with("minecraft:")
+    {
+        return None;
+    }
+    ExternalSlots::open_readonly(api, world, endpoint)
+}
+
+pub(super) fn foreign_stock(
+    api: Runtime,
+    world: World<'_>,
+    endpoint: Endpoint,
+    policy: &External,
+    mut visit: impl FnMut(&Stack) -> Option<()>,
+) -> Option<()> {
+    if !policy.can_extract {
+        return Some(());
+    }
+    if let Some(before) = world.entity_snapshot(endpoint.pos) {
+        if let Some(rows) = containers::require_snapshot_item_plans()
+            .ok()
+            .and_then(|plans| plans.view(snapshot_cell(world, endpoint, &before)))
+        {
+            for (_, raw) in rows.occupied {
+                let item = Stack::parse(&raw)?;
+                if policy.allows(&item) {
+                    visit(&item)?;
+                }
+            }
+        }
+    } else if let Some(native) = foreign_native(api, world, endpoint) {
+        for slot in 0..native.size {
+            if let Some(item) = native.sample(slot)?
+                && policy.allows(&item)
+            {
+                visit(&item)?;
+            }
+        }
+    }
+    Some(())
 }

@@ -1426,6 +1426,14 @@ fn network_amount(
 }
 
 fn show(player: &Player<'_>, world: World<'_>, site: Pos, page: usize, opened: Opened) -> bool {
+    if opened == Opened::AtBlock
+        && RUNTIME.get().copied().is_some_and(|api| {
+            current_block(api, world, site, Role::Grid)
+                && grid_search::deferred::requires_open(api, world, site)
+        })
+    {
+        return grid_search::deferred::open(player, world, site, page);
+    }
     show_view(player, world, site, page, opened, ViewMode::Overview)
 }
 
@@ -2468,9 +2476,11 @@ fn show_view_scoped(
                     tag: fluid_storage::OPEN,
                 });
             }
-            let Some(requests) = with_grid_network(api, world, site, wired_grid, |source, net| {
-                grid_search::resources(api, source, net, preferences, query, scope)
-            }) else {
+            let Some((requests, serial)) =
+                with_grid_network(api, world, site, wired_grid, |source, net| {
+                    grid_search::resources(api, source, net, preferences, query, scope)
+                })
+            else {
                 return false;
             };
             grid_preferences::buttons(preferences, &mut slots, &mut controls, [50, 51, 52]);
@@ -2523,6 +2533,7 @@ fn show_view_scoped(
                     scope,
                     &mut controls,
                 );
+                panel.serial = serial;
                 let counts = panel.draw(requests, query, &mut page, &mut slots);
                 grid = Some(panel);
                 counts
@@ -4166,6 +4177,10 @@ fn use_immediate_item(ctx: &mut interaction::UseItem<'_>) -> interaction::UseRes
 }
 
 fn action(ctx: Action<'_>) {
+    apply_action(ctx, false);
+}
+
+fn apply_action(ctx: Action<'_>, serial: bool) {
     let Some(api) = RUNTIME.get().copied() else {
         return;
     };
@@ -4186,6 +4201,10 @@ fn action(ctx: Action<'_>) {
         return;
     };
     if !session.can_interact(api, ctx.world, &ctx.player) {
+        return;
+    }
+    if !serial && session.grid.as_ref().is_some_and(|grid| grid.serial) {
+        grid_search::deferred::action(&ctx, session.site);
         return;
     }
     let Ok(_guard) = OPERATIONS.lock() else {
@@ -6629,6 +6648,7 @@ fn tick(world: World<'_>, now: u64, events: &[ContentEvent]) {
     pattern_station::tick(api, world);
     portable_grid::tick(api, world, now, events);
     grid_search::catalogue::tick_placed(api, world, now);
+    grid_search::deferred::tick(api, world, now);
     monitor_visual::tick(api, world, now, events);
     let has_monitor = now.is_multiple_of(10) && HAS_MONITOR_SESSIONS.load(Ordering::Acquire);
     if events.is_empty()
