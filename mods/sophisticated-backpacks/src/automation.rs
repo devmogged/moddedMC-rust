@@ -5,7 +5,7 @@ use moddedmc_api::{
     abi::{Str, WorldRef},
     block_output::ArchiveEdit,
     content::{EntitySnapshot, World},
-    item_input::{self, HopperTransfer, Offer, OutputQuery, Take},
+    item_input::{self, HopperTransfer, Offer, OutputQuery, SparseOutput, Take},
     services::{self, fluid_handlers},
 };
 use std::ffi::c_void;
@@ -21,11 +21,17 @@ pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         request.dispatch(receive, extract)
     })?;
     // The sparse candidates and paged view expose the actual size, including Inception.
-    input.register_outputs(registry, blocks.map(|id| (id, 1)), |take| {
-        extract(take, None)
-    })?;
-    input.register_output_candidates(registry, &blocks, candidates)?;
-    input.register_output_view(registry, &blocks, output_page, output_limit)?;
+    input.register_sparse_output(
+        registry,
+        &blocks,
+        SparseOutput {
+            dense_slots: 1,
+            take: |take| extract(take, None),
+            candidates,
+            page: output_page,
+            limit: output_limit,
+        },
+    )?;
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
     // SAFETY: FLUIDS is an immutable, permanently allocated provider table.
     unsafe {

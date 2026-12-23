@@ -9,6 +9,8 @@
   "fabric": {
     "load": "registerContent",
     "blocks": "registerBlocks",
-    "entities": "registerBlockEntities"
+    "entities": "registerBlockEntities",
+    "capabilities": "registerCapabilities",
+    "item_ports": ["INTERFACE"]
   }
 }

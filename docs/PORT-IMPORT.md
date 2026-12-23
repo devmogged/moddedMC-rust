@@ -450,6 +450,17 @@ device's runtime behavior.
 
 Optional `capabilities` entries select an exact event entry, registration method, capability kinds, and (for a constructor listener) the mod entrypoint class. The generator checks the live NeoForge server mod-bus declaration and the exact item, fluid or energy provider bound to that previously proved block-entity field. It follows an unconditional static event forward or a same-class private helper with the original event and holder. Emitted `*_PORTS` groups are consumed by native machine wiring, while sided access, transfer amounts, refusals and settlement stay in the port. Client-only, conditional, computed and unknown registrations are not emitted.
 
+Fabric callback owners can add `capabilities` and `item_ports` inside the
+`fabric` rule. The main entrypoint must reach the named capability registrar
+after physical registration. The pass follows `ItemStorage.SIDED` through a
+typed provider and the getter for the same registered block-entity supplier;
+it rejects detached holder getters and wrappers that replace the queried face.
+Refined Storage's Interface consumes the emitted `INTERFACE_ITEM_PORTS` group.
+For sparse inventories, bind the generated owner group once with
+`ItemInput::register_sparse_output`: the bounded legacy view, candidates and
+paged/limit view must all describe the same owners. This preserves the actual
+provider's indices and leaves exact stack validation and settlement in the port.
+
 Modern NeoForge `DeferredHolder`/`Supplier` capabilities use the same pass for
 `ResourceHandler` items/fluids and `EnergyHandler` energy. Group selectors can
 share one event and list explicit machine fields. A `listener` names the release's

@@ -10,7 +10,7 @@ use crate::{
 use moddedmc_api::{
     Pos, RegistrationError, Registry,
     content::World,
-    item_input::{ItemInput, OutputQuery, Take},
+    item_input::{ItemInput, OutputQuery, SparseOutput, Take},
 };
 
 use std::cell::RefCell;
@@ -49,17 +49,23 @@ thread_local! {
 }
 
 pub fn require(input: ItemInput) -> Result<(), moddedmc_api::InterfaceUnavailable> {
-    input.require_output()?;
-    input.require_output_candidates()?;
-    input.require_output_view()?;
+    input.require_sparse_output()?;
     input.require_stack_access()
 }
 
 pub fn register(input: ItemInput, registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let ports = &crate::release_machine_owners::EXCHANGE_ITEM_PORTS;
-    input.register_output(registry, ports[0], DENSE_OUTPUT_SLOTS, take)?;
-    input.register_output_candidates(registry, ports, candidates)?;
-    input.register_output_view(registry, ports, page, limit)?;
+    input.register_sparse_output(
+        registry,
+        ports,
+        SparseOutput {
+            dense_slots: DENSE_OUTPUT_SLOTS,
+            take,
+            candidates,
+            page,
+            limit,
+        },
+    )?;
     input.register_stack_access(registry, ports[0], insert, extract)
 }
 
