@@ -63,6 +63,134 @@ bot inventory-close
 await-cmd 8 ^Test passed$ && execute unless data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"blue"},amount:625L}]
 # The entire 3750 mB must be paid across both physical parts or remain reserved.
 await-cmd 12 ^Test passed$ && execute if data block 2 150 0 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:3000}} if data block 2 151 0 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:750}} if data block 1 151 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:0L} unless data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[0]
+# A second full batch cannot pay the remaining 2,250 mB of an ordinary 6,000 mB column.
+cmd tp tester -0.5 150 3.5 180 20
+await 8 teleported to .*-0\.5.*3\.5
+cmd item replace entity tester hotbar.2 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:30,GroupOrder:775}]
+bot hotbar 8
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 83 railways:red_paint_pitcher 1
+await 8 expect inventory ok slot 83 .*red_paint_pitcher 1
+wait 0.8
+bot inventory-click 83 shift-left
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{GroupOrder:775}}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}]
+bot inventory-close
+cmd tp tester 1.5 150 2.5 180 18
+await 8 teleported to .*1\.5.*2\.5
+bot use 1 151 0 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+await 8 expect inventory ok slot 0 emerald 1
+bot inventory-click 0 left
+await 8 Autocrafting task started
+bot inventory-close
+wait 1.1
+await-cmd 10 ^Test passed$ && execute if data block 1 151 0 refinedstorage_autocrafting.tasks[1].internal[{item:{fluid:"railways:paint",components:{Color:"red"}},amount:3750L}] if data block 2 150 0 tankFluid{amount:3000} if data block 2 151 0 tankFluid{amount:750} unless data block 0 150 -1 refinedstorage_storage_block.items[0]
+# Enable Empty through the menu, then pay for a third Tank. There is now enough
+# room for another full iteration, but the already paid fluid still locks it.
+bot use 1 151 0 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+await 8 expect inventory ok slot 0 emerald 1
+bot inventory-click 52 left
+wait 0.3
+bot inventory-click 52 left
+await-cmd 8 following block data: 2$ && data get block 1 151 0 refinedstorage_autocrafting.lm
+bot inventory-close
+cmd tp tester 2.5 150 3.0 180 13
+await 8 teleported to .*2\.5.*3\.0
+cmd item replace entity tester hotbar.0 with sophisticatedstorage:tank
+bot hotbar 0
+bot place 2 151 0 up
+await-cmd 10 ^Test passed$ && execute if block 2 152 0 sophisticatedstorage:tank[form=top] unless data entity tester Inventory[{id:"sophisticatedstorage:tank"}]
+await-cmd 10 ^Test passed$ && execute if data block 1 151 0 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1 151 0 refinedstorage_autocrafting.tasks[1].internal[{item:{fluid:"railways:paint",components:{Color:"red"}},amount:3750L}] if data block 2 150 0 tankFluid{amount:3000} if data block 2 151 0 tankFluid{amount:750} unless data block 2 152 0 tankFluid.amount
+cmd save-all flush
+await 15 Saved the game
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 30 ^Test passed$ && execute if loaded 1 151 0 if data block 1 151 0 refinedstorage_autocrafting{lm:2,locked:1b} if data block 1 151 0 refinedstorage_autocrafting.tasks[1].internal[{item:{fluid:"railways:paint",components:{Color:"red"}},amount:3750L}] if data block 2 150 0 tankFluid{amount:3000} if data block 2 151 0 tankFluid{amount:750} unless data block 2 152 0 tankFluid.amount
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2.5 150 -3.5 0 25
+await 8 teleported to .*2\.5.*-3\.5
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+bot hotbar 0
+bot use 2 150 -1 north
+bot expect inventory-within 8 slot 54 minecraft:emerald 1
+await 8 expect inventory ok slot 54 emerald 1
+bot inventory-click 54 left
+bot expect inventory-within 8 cursor minecraft:emerald 1
+await 8 expect inventory ok cursor emerald 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:emerald"}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:1L}] if data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"railways:paint",components:{Color:"red"}},amount:3750L}] if data block 1 151 0 refinedstorage_autocrafting{lm:2,locked:1b}
+# The Tank gauge pays at most a bucket per empty Pitcher. Four real marked
+# returns remove the first batch; only then does Empty release the second.
+cmd tp tester 2.5 150 2.5 180 20
+await 8 teleported to .*2\.5.*2\.5
+cmd item replace entity tester hotbar.3 with railways:empty_paint_pitcher[minecraft:custom_data={GroupOrder:776}]
+cmd item replace entity tester hotbar.4 with railways:empty_paint_pitcher[minecraft:custom_data={GroupOrder:777}]
+bot hotbar 8
+bot use 2 151 0 south
+bot expect inventory-within 8 slot 46 railways:empty_paint_pitcher 1
+await 8 expect inventory ok slot 46 .*empty_paint_pitcher 1
+bot inventory-click 46 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 8 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 46 left
+bot expect inventory-within 8 slot 46 railways:red_paint_pitcher 1
+await 8 expect inventory ok slot 46 .*red_paint_pitcher 1
+bot inventory-click 47 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 8 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 47 railways:red_paint_pitcher 1
+await 8 expect inventory ok slot 47 .*red_paint_pitcher 1
+bot inventory-click 48 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 8 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 48 left
+bot expect inventory-within 8 slot 48 railways:red_paint_pitcher 1
+await 8 expect inventory ok slot 48 .*red_paint_pitcher 1
+bot inventory-click 49 left
+bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
+await 8 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
+await 8 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 49 railways:red_paint_pitcher 1
+await 8 expect inventory ok slot 49 .*red_paint_pitcher 1
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,GroupOrder:774}}}] if data entity tester Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,GroupOrder:775}}}] if data entity tester Inventory[{Slot:3b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,GroupOrder:776}}}] if data entity tester Inventory[{Slot:4b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:6,GroupOrder:777}}}] if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} unless data block 2 152 0 tankFluid.amount unless data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 151 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:0L} if data block 1 151 0 refinedstorage_autocrafting{lm:2,locked:1b}
+cmd tp tester 2.5 150 -3.5 0 25
+await 8 teleported to .*2\.5.*-3\.5
+cmd item replace entity tester hotbar.0 with minecraft:emerald
+bot hotbar 0
+bot use 2 150 -1 north
+bot expect inventory-within 8 slot 54 minecraft:emerald 1
+await 8 expect inventory ok slot 54 emerald 1
+bot inventory-click 54 left
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot inventory-close
+await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:emerald"}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:2L}] unless data block 1 151 0 refinedstorage_autocrafting.tasks[0] if data block 1 151 0 refinedstorage_autocrafting{lm:2,locked:1b} if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"blue"},amount:625L}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"}}]
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

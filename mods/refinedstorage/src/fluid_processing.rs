@@ -8,6 +8,7 @@ use crate::{
 };
 use moddedmc_api::{
     Pos,
+    abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS,
     content::{EntitySnapshot, UNLOADED_STATE, World},
     fluid_world,
     multi_entity_cas::Participant,
@@ -209,6 +210,15 @@ enum Staged {
     Storage(Cell),
     NativeBatch(native_batch::Proposal),
     Interface(Cell),
+    LiveMachineFluid {
+        machine: (Pos, EntitySnapshot),
+        endpoint: crate::transfer::Endpoint,
+        provider: EntitySnapshot,
+        provider_cells: usize,
+        fluid: item_fluid::Fluid,
+        amount: u32,
+        empty_lock: bool,
+    },
     Inventory {
         target: crate::transfer::Endpoint,
         state: u32,
@@ -383,6 +393,7 @@ impl Machines<'_, '_> {
     fn predict(
         &self,
         root: Pos,
+        machine: &EntitySnapshot,
         inputs: &[(Resource, u64)],
         lock: autocrafting::LockMode,
     ) -> Option<Staged> {
@@ -464,18 +475,48 @@ impl Machines<'_, '_> {
             return None;
         };
         let qty = u32::try_from(*amount).ok().filter(|amount| *amount > 0)?;
-        let fluid = item_fluid::Fluid {
-            id: resource.id.clone(),
-            components: if resource.components.is_empty() {
-                Vec::new()
-            } else {
-                fastnbt::to_bytes(&resource.components).ok()?
-            },
-        };
-        if let Some(before) = world.entity_snapshot(pos) {
-            // Only the handler exposed by this actual face can receive the
-            // batch. The owner's pure planner also serves other block types.
+        let fluid = crate::fluid_storage::as_provider_fluid(resource)?;
+        if let Some(before) = world
+            .entity_snapshot(pos)
+            .filter(|before| before.state == state[0])
+        {
             let target = crate::transfer::Endpoint { pos, face: side };
+            let empty_lock = lock == autocrafting::LockMode::UntilConnectedMachineIsEmpty;
+            // A live quote describes accepted amount, not retained amount.
+            // Preserve the existing reversible probe for plain fluid in Empty
+            // mode, where a Void upgrade may accept without filling the sink.
+            // The opted-in Tank never voids component-bearing variants.
+            if (!empty_lock || !fluid.components.is_empty())
+                && let Ok(transfer) = fluid_world::require_live_provider_transfer()
+            {
+                use fluid_world::LiveFluidQuote;
+                match transfer.quote(world, (pos, side, &before), &fluid, qty, true) {
+                    LiveFluidQuote::Unsupported => {}
+                    LiveFluidQuote::Amount {
+                        amount,
+                        provider_cells,
+                    } if amount == qty => {
+                        if empty_lock && crate::machine_empty(api, world, root) != Some(true) {
+                            return None;
+                        }
+                        return Some(Staged::LiveMachineFluid {
+                            machine: (root, machine.clone()),
+                            endpoint: target,
+                            provider: before,
+                            provider_cells,
+                            fluid,
+                            amount,
+                            empty_lock,
+                        });
+                    }
+                    // Processing requests a complete iteration. A foreign
+                    // grouped store may accept a prefix for ordinary IO, but
+                    // that must not pay any part of this pattern or its lock.
+                    _ => return None,
+                }
+            }
+            // The released single-cell route still serves providers with no
+            // live planner and older hosts.
             let tanks = crate::fluid_storage::external_tanks(world, target)?;
             if tanks.is_empty() {
                 return None;
@@ -549,7 +590,7 @@ impl Machines<'_, '_> {
         if crafter.locked {
             return SinkResult::Locked;
         }
-        let Some(prepared) = self.predict(root, resources, crafter.lock_mode) else {
+        let Some(prepared) = self.predict(root, &before, resources, crafter.lock_mode) else {
             return SinkResult::Rejected;
         };
         if !simulate {
@@ -818,6 +859,45 @@ fn settle(
                 interface::menu::queue(world, cell.pos);
             }
             paid
+        }
+        Some(Staged::LiveMachineFluid {
+            machine: (site, machine),
+            endpoint,
+            provider,
+            provider_cells,
+            fluid,
+            amount,
+            empty_lock,
+        }) => {
+            if let Some(edit) = edits.iter().find(|edit| edit.position == *site) {
+                if edit.expected.state != machine.state
+                    || edit.expected.incarnation != machine.incarnation
+                    || edit.expected.nbt != machine.nbt
+                {
+                    return false;
+                }
+            } else {
+                edits.push(Participant {
+                    position: *site,
+                    expected: machine,
+                    replacement: &machine.nbt,
+                });
+            }
+            if edits.len() + provider_cells > MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+                || (*empty_lock && crate::machine_empty(api, world, *site) != Some(true))
+            {
+                return false;
+            }
+            fluid_world::require_live_provider_transfer().is_ok_and(|transfer| {
+                transfer.compare(
+                    world,
+                    (endpoint.pos, endpoint.face, provider),
+                    fluid,
+                    *amount,
+                    true,
+                    &edits,
+                ) == fluid_world::LiveFluidOutcome::Applied
+            })
         }
         Some(Staged::Inventory {
             target,
