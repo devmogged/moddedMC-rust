@@ -130,6 +130,18 @@ bot expect inventory-within 8 cursor minecraft:air 0
 await 8 expect inventory ok cursor air 0
 bot inventory-close
 await-cmd 15 ^Test passed$ && execute unless data entity tester Inventory[{id:"minecraft:emerald"}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:1L}] if data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"railways:paint",components:{Color:"red"}},amount:3750L}] if data block 1 151 0 refinedstorage_autocrafting{lm:2,locked:1b}
+# Pause output with the actual High Signal control while the player empties
+# the gauge, so a replacement display cannot interrupt the final cursor receipt.
+cmd tp tester 1.5 150 2.5 180 18
+await 8 teleported to .*1\.5.*2\.5
+bot hotbar 8
+bot use 1 151 0 south
+bot expect inventory-within 8 slot 53 minecraft:lever 1
+await 8 expect inventory ok slot 53 lever 1
+bot inventory-click 53 left
+await-cmd 8 ^Test passed$ && execute if data block 1 151 0 refinedstorage_autocrafting{lm:2,needsSignal:1b,locked:1b}
+bot inventory-close
+cmd setblock 1 152 0 minecraft:lever[face=floor,facing=south,powered=false]
 # The Tank gauge pays at most a bucket per empty Pitcher. Four real marked
 # returns remove the first batch; only then does Empty release the second.
 cmd tp tester 2.5 150 2.5 180 20
@@ -177,6 +189,11 @@ bot inventory-click 49 left
 bot expect inventory-within 8 slot 49 railways:red_paint_pitcher 1
 await 8 expect inventory ok slot 49 .*red_paint_pitcher 1
 bot inventory-close
+await-cmd 10 ^Test passed$ && execute unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount if data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[{amount:3750L}]
+cmd tp tester 1.5 150 2.5 180 20
+await 8 teleported to .*1\.5.*2\.5
+bot use 1 152 0 south
+await-cmd 8 ^Test passed$ && execute if block 1 152 0 minecraft:lever[powered=true]
 await-cmd 15 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,GroupOrder:774}}}] if data entity tester Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,GroupOrder:775}}}] if data entity tester Inventory[{Slot:3b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,GroupOrder:776}}}] if data entity tester Inventory[{Slot:4b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:6,GroupOrder:777}}}] if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} unless data block 2 152 0 tankFluid.amount unless data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 151 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:0L} if data block 1 151 0 refinedstorage_autocrafting{lm:2,locked:1b}
 cmd tp tester 2.5 150 -3.5 0 25
 await 8 teleported to .*2\.5.*-3\.5

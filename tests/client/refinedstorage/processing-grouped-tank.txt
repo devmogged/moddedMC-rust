@@ -131,6 +131,14 @@ client close_screen
 tick 35
 cmd execute unless data entity TestClient Inventory[{id:"minecraft:emerald"}] if data block 0 150 -1 refinedstorage_storage_block.items[{item:{id:"minecraft:emerald"},amount:1L}] if data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{fluid:"railways:paint",components:{Color:"red"}},amount:3750L}] if data block 1 151 0 refinedstorage_autocrafting{lm:2,locked:1b}
 expect ^Test passed$
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":18}
+client look_at {"pos":[1.5,151.5,0.99]}
+client-step 16 use {"ticks":1}
+client-step 12 slot_click {"slot":53,"button":0,"mode":"pickup"}
+cmd execute if data block 1 151 0 refinedstorage_autocrafting{lm:2,needsSignal:1b,locked:1b}
+expect ^Test passed$
+client close_screen
+cmd setblock 1 152 0 minecraft:lever[face=floor,facing=south,powered=false]
 cmd item replace entity TestClient hotbar.3 with railways:empty_paint_pitcher[minecraft:custom_data={GroupOrder:776}]
 cmd item replace entity TestClient hotbar.4 with railways:empty_paint_pitcher[minecraft:custom_data={GroupOrder:777}]
 client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":20}
@@ -166,6 +174,14 @@ client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"railways:red_paint_pitcher"}
 client-step 14 slot_click {"slot":49,"button":0,"mode":"pickup"}
 client close_screen
+cmd execute unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount if data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[{amount:3750L}]
+expect ^Test passed$
+client camera {"pos":[1.5,150,2.5],"yaw":180,"pitch":15}
+client look_at {"pos":[1.5,152.14,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,152,0]}
+client-step 16 use {"ticks":1}
+cmd execute if block 1 152 0 minecraft:lever[powered=true]
+expect ^Test passed$
 tick 35
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,GroupOrder:774}}}] if data entity TestClient Inventory[{Slot:2b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,GroupOrder:775}}}] if data entity TestClient Inventory[{Slot:3b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,GroupOrder:776}}}] if data entity TestClient Inventory[{Slot:4b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:6,GroupOrder:777}}}] if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} unless data block 2 152 0 tankFluid.amount unless data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[0] if data block 1 151 0 refinedstorage_autocrafting.tasks[0].patterns[0].progress{toSend:0L}
 expect ^Test passed$
