@@ -2810,6 +2810,20 @@ for its own librarian trade-pool contribution. The catalogue treats absent
 weapon definitions as optional rather than invalidating the tag. See
 [Forge's 1.20.1 Book eligibility patch](https://github.com/MinecraftForge/MinecraftForge/blob/1.20.1/patches/minecraft/net/minecraft/world/item/enchantment/EnchantmentHelper.java.patch).
 
+Released loot tables use the same native decoder as vanilla. The existing JAR
+pass upgrades a legacy `enchant_randomly.enchantments` list to an explicit
+`options` selection without adding the modern compatibility filter to a
+nonempty authored list. An empty legacy list stays implicit rather than
+becoming an empty candidate set; modern direct/tag choices and other loot
+modifiers remain intact.
+Native `enchant_randomly` uses the effective registry, filters plain Book
+eligibility before making one random choice, and leaves the original stack
+untouched if no candidate is eligible. Native `set_damage` operates on the
+remaining durability fraction before later modifiers, preserving the roll and
+the same stack's other components. A registered tool with a maximum durability
+and an omitted zero-damage default starts unworn; an explicit removed damage
+component or Unbreakable still refuses the wear modifier.
+
 Run `python scripts/port_factories.py GAMEPLAY.jar --port mods/PORT --repair` to compare the released repair selectors, or add `--write` to regenerate `src/release_repair.rs`. The same selector represents a literal item (`namespace:item`) or a live tag (`#namespace:tag`); these are not interchangeable. The pass recognizes a registered item’s complete direct repair predicate, an armor-material constructor’s actual ingredient supplier, and paired handheld and inventory item tests in a reviewed Fabric method. Unknown parents, reordered operands, ambiguous callbacks, and different selection/debit predicates remain manual. Small Ships owns its physical two-slot payment and repair math; the extractor does not synthesize either. For Fabric 1.20.1 names the field mappings are from Yarn’s [Items](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/item/Items.html) and [ItemTags](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/registry/tag/ItemTags.html).
 
 ### Released placement directions

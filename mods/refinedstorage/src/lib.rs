@@ -7064,6 +7064,14 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     }
                     continue;
                 }
+                Err(network::Error::MissingController) if definition.role == Role::Destructor => {
+                    if let Some(config) = &breaker {
+                        destructor::work_receiver(api, world, site, face, config);
+                        networks.clear();
+                        outbound.clear();
+                    }
+                    continue;
+                }
                 Err(network::Error::MissingController) if definition.role == Role::Constructor => {
                     if let Some(config) = constructor {
                         constructor::work_linked(api, world, site, face, config, now);

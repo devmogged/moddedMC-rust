@@ -1,0 +1,49 @@
+# Real Java Survival vanishes neither a pearl nor a natural Altar through a
+# stopped restart. The ruin is from the exact local 2.0.2 templates and seed.
+seed 12345
+area 3524 -44 2564 3534 -18 2573
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 3504 2544 3551 2591
+tick 45
+cmd execute if loaded 3528 -22 2568 if biome 3528 -38 2568 alexscaves:abyssal_chasm if block 3528 -38 2568 alexscaves:muck if block 3525 -37 2565 alexscaves:abyssmarine_pillar if block 3531 -42 2571 alexscaves:abyssmarine_bricks if block 3528 -22 2568 alexscaves:abyssal_altar[active=false,waterlogged=false] unless data block 3528 -22 2568 AbyssalOffering
+expect ^Test passed$
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd effect give TestClient minecraft:water_breathing 160 0 true
+cmd effect give TestClient minecraft:night_vision 160 0 true
+cmd item replace entity TestClient armor.head with alexscaves:diving_helmet
+cmd tp TestClient 3528.5 -22 2570.8 180 25
+client wait_position {"pos":[3528.5,-22,2570.8],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[3528.5,-21.48,2568.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[3528,-22,2568]}
+cmd item replace entity TestClient hotbar.0 with alexscaves:pearl[minecraft:custom_data={RuinWitness:7}] 2
+client hotbar_select {"slot":0}
+client-step 10 use {"phase":"tap"}
+cmd execute if data block 3528 -22 2568 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{RuinWitness:7}}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{RuinWitness:7}}}]
+expect ^Test passed$
+client screenshot {"name":"an-offering-on-the-natural-deep-one-altar"}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute if block 3528 -22 2568 alexscaves:abyssal_altar if data block 3528 -22 2568 {AbyssalOffering:{id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{RuinWitness:7}}}} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:pearl",count:1,components:{"minecraft:custom_data":{RuinWitness:7}}}]
+expect ^Test passed$
+cmd tp TestClient 3528.5 -22 2570.8 180 25
+client wait_position {"pos":[3528.5,-22,2570.8],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[3528.5,-21.48,2568.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[3528,-22,2568]}
+cmd item replace entity TestClient hotbar.1 with minecraft:stick[minecraft:custom_data={RuinWitness:8}] 2
+client hotbar_select {"slot":1}
+client-step 12 use {"phase":"tap"}
+cmd execute unless data block 3528 -22 2568 AbyssalOffering unless data block 3528 -22 2568 AbyssalPendingReturn if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:pearl",count:2,components:{"minecraft:custom_data":{RuinWitness:7}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:stick",count:2,components:{"minecraft:custom_data":{RuinWitness:8}}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop
