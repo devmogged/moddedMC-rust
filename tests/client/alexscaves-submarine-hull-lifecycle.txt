@@ -17,37 +17,43 @@ client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd summon alexscaves:submarine 1030.5 200 1027.5 {DamageLevel:3,Oxidization:0,OxidizeTime:7}
 cmd tag @e[type=alexscaves:submarine,x=1030.5,y=200,z=1027.5,distance=..1,limit=1] add stock_hull
-cmd tp TestClient 1030.5 200 1030.3 180 5
-client wait_position {"pos":[1030.5,200,1030.3],"tolerance":0.3}
+cmd setblock 1030 200 1030 minecraft:smooth_stone
+cmd tp TestClient 1030.5 201 1030.25 180 26
+client wait_position {"pos":[1030.5,201,1030.25],"tolerance":0.3}
 client wait_chunks
 tick 20
 cmd execute at @e[tag=stock_hull,limit=1] if entity @e[type=minecraft:item_display,distance=..3,nbt={item:{id:"alexscaves:submarine_display_exposed"}}]
 expect ^Test passed\. Count: 1$
-client look_at {"pos":[1030.5,201.6,1027.5]}
+client look_at {"yaw":180,"pitch":26}
 client assert_result {"pointer":"/target/type","equals":"entity"}
 cmd fill 1033 201 1033 1037 201 1036 minecraft:smooth_stone
 cmd tp TestClient 1035.5 202 1034.5
 client wait_position {"pos":[1035.5,202,1034.5],"tolerance":0.3}
 client look_at {"pos":[1030.5,201.9,1027.5]}
 client screenshot {"name":"submarine-patina-after-legitimate-loaded-aging"}
-cmd tp TestClient 1030.5 200 1030.3 180 5
-client wait_position {"pos":[1030.5,200,1030.3],"tolerance":0.3}
+cmd tp TestClient 1030.5 201 1030.25 180 26
+client wait_position {"pos":[1030.5,201,1030.25],"tolerance":0.3}
 cmd item replace entity TestClient hotbar.0 with minecraft:honeycomb 2
 client hotbar_select {"slot":0}
 client-step 5 wait_ticks {"ticks":4}
-client look_at {"pos":[1030.5,201.6,1027.5]}
+client look_at {"yaw":180,"pitch":26}
 client assert_result {"pointer":"/target/type","equals":"entity"}
-client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":2}
+client-step 6 wait_ticks {"ticks":8}
+client assert_sound {"id":"minecraft:item.honeycomb.wax_on","since_tick":0}
+cmd execute unless data entity @e[tag=stock_hull,limit=1] Passengers
+expect ^Test passed$
 cmd execute if entity @a[name=TestClient,nbt={Inventory:[{Slot:0b,id:"minecraft:honeycomb",count:1}]}]
 expect ^Test passed\. Count: 1$
-client assert_sound {"id":"minecraft:item.honeycomb.wax_on","since_tick":0}
 cmd item replace entity TestClient hotbar.1 with minecraft:iron_axe
 client hotbar_select {"slot":1}
 client-step 5 wait_ticks {"ticks":4}
-client look_at {"pos":[1030.5,201.6,1027.5]}
-client-step 8 use {"ticks":1}
+client look_at {"yaw":180,"pitch":26}
+client-step 8 use {"ticks":2}
+client-step 6 wait_ticks {"ticks":8}
 client assert_sound {"id":"minecraft:item.axe.wax_off","since_tick":0}
-client-step 8 use {"ticks":1}
+client-step 8 use {"ticks":2}
+client-step 6 wait_ticks {"ticks":8}
 client assert_sound {"id":"minecraft:item.axe.scrape","since_tick":0}
 cmd execute at @e[tag=stock_hull,limit=1] if entity @e[type=minecraft:item_display,distance=..3,nbt={item:{id:"alexscaves:submarine_display_new"}}]
 expect ^Test passed\. Count: 1$
@@ -62,8 +68,9 @@ expect ^Test passed\. Count: 1$
 cmd item replace entity TestClient hotbar.2 with minecraft:copper_ingot 2
 client hotbar_select {"slot":2}
 client-step 5 wait_ticks {"ticks":4}
-client look_at {"pos":[1030.5,201.6,1027.5]}
-client-step 8 use {"ticks":1}
+client look_at {"yaw":180,"pitch":26}
+client-step 8 use {"ticks":2}
+client-step 6 wait_ticks {"ticks":8}
 client assert_sound {"id":"alexscaves:submarine_repair","since_tick":0}
 cmd execute if entity @a[name=TestClient,nbt={Inventory:[{Slot:2b,id:"minecraft:copper_ingot",count:1}]}]
 expect ^Test passed\. Count: 1$

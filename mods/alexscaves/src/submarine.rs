@@ -77,9 +77,43 @@ struct Maintenance {
     slot: u32,
     expected_stack: Vec<u8>,
     next_stack: Vec<u8>,
-    expected_hull: Vec<u8>,
-    next_hull: Vec<u8>,
-    sound: &'static str,
+    care: Care,
+}
+
+#[derive(Clone, Copy)]
+enum Care {
+    Wax,
+    StripWax,
+    Scrape,
+    Repair,
+}
+
+impl Care {
+    fn apply(self, hull: &mut Hull, actor: Entity<'_>) -> Option<&'static str> {
+        let cue = match self {
+            Self::StripWax if hull.waxed => {
+                hull.oxidize_time = Some(hull::oxidation_interval(actor)?);
+                hull.waxed = false;
+                "minecraft:item.axe.wax_off"
+            }
+            Self::Scrape if !hull.waxed && hull.oxidation > 0 => {
+                hull.oxidize_time = Some(hull::oxidation_interval(actor)?);
+                hull.oxidation -= 1;
+                "minecraft:item.axe.scrape"
+            }
+            Self::Wax if !hull.waxed => {
+                hull.waxed = true;
+                "minecraft:item.honeycomb.wax_on"
+            }
+            Self::Repair if hull.damage > 0 => {
+                hull.damage -= 1;
+                hull.damage_sustained = 0.;
+                "alexscaves:submarine_repair"
+            }
+            _ => return None,
+        };
+        Some(cue)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -88,6 +122,7 @@ struct Drive {
     up: u8,
     down: u8,
     floodlight_cooldown: u8,
+    floodlight_input: Option<i32>,
     motion: [f64; 3],
 }
 
@@ -391,10 +426,7 @@ fn maintain(ctx: &mut UseMob<'_>) -> UseResult {
     let (Some(api), Some(player), Some(actor)) = (API.get(), ctx.player, ctx.mob) else {
         return UseResult::Pass;
     };
-    let Some(expected_hull) = api.actors.data(actor) else {
-        return UseResult::Pass;
-    };
-    let Some(mut hull) = Hull::read(&expected_hull) else {
+    let Some(hull) = api.actors.data(actor).as_deref().and_then(Hull::read) else {
         return UseResult::Pass;
     };
     let slot = if ctx.main_hand {
@@ -409,33 +441,21 @@ fn maintain(ctx: &mut UseMob<'_>) -> UseResult {
         return UseResult::Pass;
     };
     let scraping = api.tags.contains("item", "minecraft:axes", &item);
-    let sound = if scraping && hull.waxed {
-        hull.waxed = false;
-        "minecraft:item.axe.wax_off"
+    let care = if scraping && hull.waxed {
+        Care::StripWax
     } else if scraping && hull.oxidation > 0 {
-        hull.oxidation -= 1;
-        "minecraft:item.axe.scrape"
+        Care::Scrape
     } else if item == "minecraft:honeycomb" && !hull.waxed {
-        hull.waxed = true;
-        "minecraft:item.honeycomb.wax_on"
+        Care::Wax
     } else if item == "minecraft:copper_ingot" && hull.damage > 0 {
-        hull.damage -= 1;
-        hull.damage_sustained = 0.;
-        "alexscaves:submarine_repair"
+        Care::Repair
     } else {
         return UseResult::Pass;
     };
-    if scraping {
-        let Some(delay) = hull::oxidation_interval(actor) else {
-            return UseResult::Fail;
-        };
-        hull.oxidize_time = Some(delay);
-    }
-    let (Some(player), Some(actor), Some(expected_stack), Ok(next_hull)) = (
+    let (Some(player), Some(actor), Some(expected_stack)) = (
         api.mobs.uuid(player),
         api.mobs.uuid(actor),
         ctx.stack.read(),
-        serde_json::to_vec(&hull),
     ) else {
         return UseResult::Fail;
     };
@@ -461,9 +481,7 @@ fn maintain(ctx: &mut UseMob<'_>) -> UseResult {
             slot,
             expected_stack,
             next_stack,
-            expected_hull,
-            next_hull,
-            sound,
+            care,
         },
     );
     UseResult::Consume
@@ -477,6 +495,21 @@ fn settle_maintenance(api: &Api, world: World<'_>, actor: Actor<'_>) {
         return;
     };
     let Some(view) = actor.entity.view() else {
+        return;
+    };
+    // A native actor tick may age the hull after the packet staged its hand.
+    // Apply the admitted operation to the current actor image in the serialized
+    // Tick callback, then compare those exact bytes together with the paid slot.
+    let Some(expected_hull) = actor.data() else {
+        return;
+    };
+    let Some(mut hull) = Hull::read(&expected_hull) else {
+        return;
+    };
+    let (Some(cue), Ok(next_hull)) = (
+        edit.care.apply(&mut hull, actor.entity),
+        serde_json::to_vec(&hull),
+    ) else {
         return;
     };
     let _ = api.entities.with_entity(world, id, |player| {
@@ -498,12 +531,12 @@ fn settle_maintenance(api: &Api, world: World<'_>, actor: Actor<'_>) {
                     replacement: &edit.next_stack,
                 }],
                 PayloadEdit {
-                    expected: &edit.expected_hull,
-                    replacement: &edit.next_hull,
+                    expected: &expected_hull,
+                    replacement: &next_hull,
                 },
             )
         {
-            sound(api, world, view.position, edit.sound);
+            sound(api, world, view.position, cue);
         }
     });
 }
@@ -605,10 +638,27 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             .unwrap_or(false),
         Phase::Used => true,
         Phase::Tick => {
-            if hull.age(actor.entity)
+            let light = DRIVING
+                .lock()
+                .unwrap()
+                .get_mut(&actor.uuid)
+                .and_then(|drive| drive.floodlight_input.take())
+                .is_some_and(|rider| actor.entity.seat_occupant(HELM) == Some(rider));
+            if light {
+                hull.lights = !hull.lights;
+            }
+            if (hull.age(actor.entity) || light)
                 && !serde_json::to_vec(&hull).is_ok_and(|data| actor.set_data(&data))
             {
                 return false;
+            }
+            if light && let Some(view) = actor.entity.view() {
+                let cue = if hull.lights {
+                    "alexscaves:submarine_light_on"
+                } else {
+                    "alexscaves:submarine_light_off"
+                };
+                sound(api, event.world, view.position, cue);
             }
             tick(api, event.world, actor, &hull);
             if let Some(view) = actor.entity.view() {
@@ -645,9 +695,6 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
         if api.actors.passenger_seat(actor, player.id()) != Some(HELM) {
             return;
         }
-        let Some(mut hull) = api.actors.data(actor).as_deref().and_then(Hull::read) else {
-            return;
-        };
         let Some(uuid) = api.mobs.uuid(actor) else {
             return;
         };
@@ -658,23 +705,7 @@ fn action(world: World<'_>, player: Entity<'_>, id: &str, phase: u8) {
             (DIVE, ACTION_PRESSED | ACTION_HELD) => drive.down = VERTICAL_INPUT_TICKS,
             (LIGHTS, ACTION_PRESSED) if drive.floodlight_cooldown == 0 => {
                 drive.floodlight_cooldown = LIGHT_TOGGLE_TICKS;
-                drop(driving);
-                hull.lights = !hull.lights;
-                if let Ok(data) = serde_json::to_vec(&hull)
-                    && api.actors.set_data(actor, &data)
-                    && let Some(view) = actor.view()
-                {
-                    sound(
-                        api,
-                        world,
-                        view.position,
-                        if hull.lights {
-                            "alexscaves:submarine_light_on"
-                        } else {
-                            "alexscaves:submarine_light_off"
-                        },
-                    );
-                }
+                drive.floodlight_input = Some(player.id());
             }
             _ => {}
         }
