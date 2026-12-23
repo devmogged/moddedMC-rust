@@ -391,6 +391,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] An Oven-born Gingerbread Man with an intact collecting arm can carry an ordinary loose item and deposit it without triggering the natural resident's nine-sweet armor recipe.
 - [ ] Licowitch Tower's released advancement branch: enter the original structure, get Radiant Essence and the Conversion Crucible, then earn its separate ordinary and Nether biome conversion criteria from the real successful ritual.
 - [ ] Candy Cavity's released equipment progression: obtain the Frostmint Spear after the explosion branch, earn Caramel, require all five colored Gummy Rings, obtain Rainbounce Boots, and earn the Caramel Apple/Sundae and genuine Candicorn-taming criteria.
+  [Stock Java](../tests/client/alexscaves-candy-equipment-progression.txt) checks the original inventory predicates with staged equipment: four colors and a duplicate fail, all five pass. A genuine first tame pays the marked Caramel Apple and retains the logical advancement and owner after restarting. Unstaged acquisition across the entire explosion-to-equipment chain remains open.
+- [ ] Candicorn taming advancement icon: preserve the released Citadel custom icon rather than the current paid Caramel Apple item fallback.
 - [x] Candy Cavity's encounter advancement branch: earn the logical kills of Caniac, Gumbeeper and Gum Worm; obtain Candy Cane Hook, Shot Gum, Gobthumper and Sack of Sating in the released tree; and earn the separate literal Gum Worm riding criterion.
 - [ ] Candy Cavity advancement presentation: use the released Citadel icon stack data for Sugar Rush and Ride Gum Worm; their plain vanilla item fallback icons are not the Forge presentation.
 - [ ] Magnetic Caves creatures and their AI
