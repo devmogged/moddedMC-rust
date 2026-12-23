@@ -97,7 +97,16 @@ client-step 12 use {"ticks":1}
 tick 100
 cmd execute if data block 0 150 1 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data"{DiskMark:109,refinedstorage_disk:{fluids:[{id:"railways:paint",components:{Color:"red"},amount:625L}]}} unless data block -2 150 0 tankFluid if data block 2 150 0 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} unless data entity TestClient Inventory[{Slot:0b}]
 expect ^Test passed$
+client hotbar_select {"slot":8}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":3,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMark:109,refinedstorage_disk:{fluids:[{id:"railways:paint",components:{Color:"red"},amount:625L}]}}}}]
+expect ^Test passed$
 cmd data merge block 0 150 1 {refinedstorage_disk_interface:{extract:0b}}
+client hotbar_select {"slot":0}
+client-step 12 use {"ticks":1}
 tick 100
 cmd execute if data block -2 150 0 {tankFluid:{id:"railways:paint",amount:625,components:{Color:"red"}}} if data block 2 150 0 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} unless data block 0 150 1 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0]
 expect ^Test passed$

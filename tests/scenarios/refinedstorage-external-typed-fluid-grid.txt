@@ -94,7 +94,18 @@ bot hotbar 0
 bot use 1025 100 1026 north
 await 8 Disk Interface item installed
 await-cmd 18 ^Test passed$ && execute if data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data"{DiskMark:109,refinedstorage_disk:{fluids:[{id:"railways:paint",components:{Color:"red"},amount:625L}]}} unless data block 1023 100 1025 tankFluid if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} unless data entity tester Inventory[{Slot:0b}]
+# Take the paid result from the output lane and reinsert it in the input lane.
+bot hotbar 8
+bot use 1025 100 1026 north
+wait 0.5
+bot inventory-click 3 left
+wait 0.5
+bot inventory-close
+await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMark:109,refinedstorage_disk:{fluids:[{id:"railways:paint",components:{Color:"red"},amount:625L}]}}}}]
 cmd data merge block 1025 100 1026 {refinedstorage_disk_interface:{extract:0b}}
+bot hotbar 0
+bot use 1025 100 1026 north
+await 8 Disk Interface item installed
 await-cmd 18 ^Test passed$ && execute if data block 1023 100 1025 {tankFluid:{id:"railways:paint",amount:625,components:{Color:"red"}}} if data block 1027 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} unless data block 1025 100 1026 refinedstorage_disk_interface.disks[3].components."minecraft:custom_data".refinedstorage_disk.fluids[0]
 bot quit
 stop
