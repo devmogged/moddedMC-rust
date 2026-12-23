@@ -1339,6 +1339,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 
 ## Simple Storage Network
 - [x] Content and linked storage
+- [x] Link priorities use the smallest signed number first for exact deposits and withdrawals, including links behind a paid Receiver; a plain Link is zero.
+  [Stock Survival](../tests/client/storagenetwork-signed-link-priority.txt) demotes a local Filter Link to +1, then promotes it to -1 and verifies both directions after restart. [Native play](../tests/scenarios/storagenetwork-signed-link-priority.txt) also routes the actual Import Cable to the promoted bank without touching the equal-position decoy or the Lapis-only route.
 - [x] [JEI crafting transfers](../tests/client/storagenetwork-jei.txt) from player inventory and network storage into standard and expanded crafting tables and remotes
 - [x] Server-resolved recipe selection can reserve and return registered Link stock through the bound Root, including when a Crafting Remote is used in another dimension.
   [Stock Survival](../tests/client/storagenetwork-registered-recipe-transfer.txt) pays real registered ingredients into normal and Expanded Tables, refuses a replacement recipe when the Nether viewer's only Overworld Cable is cut, then returns the old log and charges a plank to craft one real button after repair. The button, remaining Barrel stock, and both component and dimension decoys survive restart.
@@ -1368,6 +1370,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Durable requester withdrawals and deposits from the cursor and player inventory, including [full-inventory overflow across restarts](../tests/fixtures/storagenetwork-overflow.toml)
 - [x] Network Crafting Table and Crafting Remote with a private 3×3 grid, single or full-stack crafting, refill and clear
 - [x] Exchange hopper input, output and comparator updates
+- [ ] A physical Hopper can insert or extract exact items through an Exchange whose Storage Link attaches to a registered sided inventory in another dimension.
 - [x] Processing cable input and output samples, machine filter import, queue controls and furnace restart recovery
 - [x] A local Processing Cable waits for the full count of each input and output sample before moving it through its actual machine and linked storage.
   [Stock Survival](../tests/client/storagenetwork-processing-whole-quantities.txt) and [native play](../tests/scenarios/storagenetwork-processing-whole-quantities.txt) split two paid ore across native and registered Barrels. One ore, a blocked input and one completed ingot all wait. After restart both ingots stay in the Furnace while the return filters refuse them, then move exactly once when the player allows that stock. This does not extend the whole-count rule through a Receiver.
