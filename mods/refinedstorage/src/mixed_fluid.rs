@@ -202,29 +202,17 @@ impl<'w> Sided<'w> {
         notify: Option<&Network>,
     ) -> bool {
         let Endpoint { pos, face } = self.endpoint;
-        let quote = |amount| self.quote(resource, amount, into_digital);
-        let prepare = |amount| {
-            let receipts = notify.map(|net| {
-                crate::fluid_processing::ResourceReceipts::plan(
-                    self.world,
-                    net,
-                    crate::autocrafting::Resource::Fluid(resource.clone()),
-                    amount,
-                )
-            });
-            let unclaimed = receipts.as_ref().map_or(amount, |plan| plan.unclaimed());
-            let (edits, moved, stored) = self.prepare(
-                self.world,
-                digital,
-                resource,
-                unclaimed,
-                into_digital,
-                usize::from(self.provider.is_some()),
-            );
-            ((edits, stored, receipts), moved + (amount - unclaimed))
+        let banks = BankPlan {
+            world: self.world,
+            digital,
+            notify,
+            reserved: usize::from(self.provider.is_some()),
         };
-        let Some((moved, (mut edits, stored, receipts))) = with_sided_amount(limit, quote, prepare)
-        else {
+        let Some((moved, edits)) = with_sided_amount(
+            limit,
+            |amount| self.quote(resource, amount, into_digital),
+            |amount| self.distribute(&banks, resource, amount, into_digital),
+        ) else {
             return false;
         };
         let components = if resource.components.is_empty() {
@@ -234,15 +222,6 @@ impl<'w> Sided<'w> {
         } else {
             return false;
         };
-        if let Some(receipts) = receipts {
-            let room = MAX_MULTI_ENTITY_CAS_PARTICIPANTS
-                - usize::from(self.provider.is_some())
-                - edits.len();
-            let Some(task_edits) = receipts.finish(stored, room) else {
-                return false;
-            };
-            edits.extend(task_edits);
-        }
         let participants = participants(&edits);
         self.api.mixed_fluid.compare(
             self.world,
@@ -392,19 +371,17 @@ impl<'w> Sided<'w> {
         let Ok(transfer) = fluid_world::require_linked_fluid_transfer() else {
             return false;
         };
-        let quote = |amount| self.quote(resource, amount, into_digital);
-        let prepare = |amount| {
-            let (cells, moved, _) = self.prepare(
-                banks.world,
-                banks.digital,
-                resource,
-                amount,
-                into_digital,
-                1 + banks.local.len() + banks.remote.len(),
-            );
-            (cells, moved)
+        let plan = BankPlan {
+            world: banks.world,
+            digital: banks.digital,
+            notify: into_digital.then_some(banks.network),
+            reserved: 1 + banks.local.len() + banks.remote.len(),
         };
-        let Some((moved, mut edits)) = with_sided_amount(limit, quote, prepare) else {
+        let Some((moved, mut edits)) = with_sided_amount(
+            limit,
+            |amount| self.quote(resource, amount, into_digital),
+            |amount| self.distribute(&plan, resource, amount, into_digital),
+        ) else {
             return false;
         };
         let Some(local) = unchanged(self.world, &banks.local) else {
@@ -435,10 +412,57 @@ impl<'w> Sided<'w> {
             &participants(&edits),
         )
     }
+
+    /// Plan every consequence of one sized offer before touching the physical
+    /// source. A dispatched child may keep its measured return before storage;
+    /// a root credits only the quantity actually retained after admission.
+    fn distribute(
+        &self,
+        banks: &BankPlan<'_, '_>,
+        resource: &Resource,
+        amount: u32,
+        into_digital: bool,
+    ) -> (Vec<BucketCell>, u32) {
+        let receipts = banks.notify.map(|net| {
+            crate::fluid_processing::ResourceReceipts::plan(
+                banks.world,
+                net,
+                crate::autocrafting::Resource::Fluid(resource.clone()),
+                amount,
+            )
+        });
+        let unclaimed = receipts.as_ref().map_or(amount, |plan| plan.unclaimed());
+        let (mut edits, moved, stored) = self.prepare(
+            banks.world,
+            banks.digital,
+            resource,
+            unclaimed,
+            into_digital,
+            banks.reserved,
+        );
+        if let Some(receipts) = receipts {
+            let room = MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+                .saturating_sub(banks.reserved)
+                .saturating_sub(edits.len());
+            let Some(task_edits) = receipts.finish(stored, room) else {
+                return (Vec::new(), 0);
+            };
+            edits.extend(task_edits);
+        }
+        (edits, moved + (amount - unclaimed))
+    }
+}
+
+struct BankPlan<'a, 'w> {
+    world: World<'w>,
+    digital: &'a [Target],
+    notify: Option<&'a Network>,
+    reserved: usize,
 }
 
 pub(crate) struct LinkedBanks<'a, 'w> {
     pub world: World<'w>,
+    pub network: &'a Network,
     pub digital: &'a [Target],
     pub local: [Pos; 2],
     pub remote: [Pos; 2],
