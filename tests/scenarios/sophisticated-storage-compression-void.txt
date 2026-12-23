@@ -87,6 +87,24 @@ cmd setblock 1029 100 1028 minecraft:chest[facing=north]
 cmd item replace block 1029 100 1028 container.0 with minecraft:honeycomb 6
 await-cmd 22 \bLINKED_INSTALLED_VOID$ && execute unless data block 1029 100 1028 Items[0] if data block 1028 100 1028 "sophisticatedstorage:shared_bank" unless data block 1028 100 1028 Items[0] run say LINKED_INSTALLED_VOID
 
+# The two Controller ingress paths see the same owned physical member and bank.
+# The paid marked stack distinguishes a working Controller route from no route.
+cmd item replace entity Hauler hotbar.0 with sophisticatedstorage:controller[minecraft:custom_data={PaidRoutedController:971}]
+cmd tp Hauler 1027.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1027\.5.*1025\.5
+bot hotbar 0
+bot place 1027 99 1028 up
+await-cmd 15 \bROUTED_BANK_ATTACHED$ && execute if block 1027 100 1028 sophisticatedstorage:controller if data block 1028 100 1028 "sophisticatedstorage:adjacent_controller" unless data entity Hauler Inventory[{Slot:0b}] run say ROUTED_BANK_ATTACHED
+cmd setblock 1027 101 1028 minecraft:hopper[facing=down]
+cmd item replace block 1027 101 1028 container.0 with minecraft:honeycomb[minecraft:custom_name="Routed reserve",minecraft:custom_data={PaidRoutedController:972}] 2
+await-cmd 15 \bROUTED_MARKED_STORED$ && execute unless data block 1027 101 1028 Items[0] unless data block 1028 100 1028 Items[0] run say ROUTED_MARKED_STORED
+cmd item replace block 1027 101 1028 container.0 with minecraft:honeycomb 6
+cmd item replace entity Hauler hotbar.4 with minecraft:honeycomb 7
+await-cmd 12 \bROUTED_HAND_READY$ && execute if data entity Hauler Inventory[{Slot:4b,id:"minecraft:honeycomb",count:7}] run say ROUTED_HAND_READY
+bot hotbar 4
+bot use 1027 100 1028 north
+await-cmd 22 \bROUTED_VOID_PAID$ && execute unless data entity Hauler Inventory[{Slot:4b}] unless data block 1027 101 1028 Items[0] if data block 1028 100 1028 "sophisticatedstorage:shared_bank" unless data block 1028 100 1028 Items[0] run say ROUTED_VOID_PAID
+
 # Reverse paid installation order. On a standalone Gold Barrel, the advanced
 # Hopper's actual Chest debits must respect projected capacity, not pile size.
 cmd setblock 1037 100 1028 sophisticatedstorage:gold_barrel[facing=north]
@@ -193,12 +211,23 @@ await 12 expect inventory ok cursor honeycomb 1
 bot inventory-click 88 left
 bot expect inventory-within 10 slot 88 minecraft:honeycomb 1
 await 12 expect inventory ok slot 88 honeycomb 1
+# The inactive paid shell recovers the exact two matching-ID marked items only.
+bot expect inventory-within 10 slot 5 minecraft:honeycomb 2
+await 12 expect inventory ok slot 5 honeycomb 2
+bot inventory-click 5 left
+bot expect inventory-within 10 cursor minecraft:honeycomb 2
+await 12 expect inventory ok cursor honeycomb 2
+bot inventory-click 85 left
+bot expect inventory-within 10 slot 85 minecraft:honeycomb 2
+await 12 expect inventory ok slot 85 honeycomb 2
+
 bot inventory-close
 await 10 did: inventory-close
 await-cmd 10 \bCOMBO_COLD_COARSE$ && execute if data entity Hauler Inventory[{id:"minecraft:honeycomb_block",count:3}] run say COMBO_COLD_COARSE
 await-cmd 10 \bCOMBO_COLD_MARKED$ && execute if data entity Hauler Inventory[{id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{PaidCombo:953}}}] run say COMBO_COLD_MARKED
 await-cmd 12 \bCOMBO_COLD_MARKED_HOPPER$ && execute if data entity Hauler Inventory[{Slot:7b,id:"minecraft:honeycomb",count:1,components:{"minecraft:custom_data":{PaidCombo:964}}}] run say COMBO_COLD_MARKED_HOPPER
-await-cmd 12 ^Found 1 matching item && clear Hauler minecraft:honeycomb 0
+await-cmd 12 \bROUTED_COLD_MARKED$ && execute if data entity Hauler Inventory[{Slot:4b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{PaidRoutedController:972}}}] unless data block 1027 101 1028 Items[0] run say ROUTED_COLD_MARKED
+await-cmd 12 ^Found 3 matching item && clear Hauler minecraft:honeycomb 0
 await-cmd 10 \bCOMBO_COLD_NO_COPY$ && execute unless data block 1032 100 1028 Items[0] run say COMBO_COLD_NO_COPY
 reject-log (?i)panicked|failed to commit|\[bot\] error:
 bot quit
