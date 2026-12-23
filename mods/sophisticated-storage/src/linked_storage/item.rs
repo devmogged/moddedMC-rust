@@ -401,20 +401,32 @@ fn stash_linked(
     raw: &[u8],
     cargo: &[u8],
 ) -> ArchiveDecision {
-    let Some((storage, shell, count)) = marked_shulker(raw) else {
+    let Some((storage, shell, shell_count)) = marked_shulker(raw) else {
         // Standalone ordinary Shulkers still use the native two-stack path.
         return ArchiveDecision::Pass;
     };
     let settle = || {
-        let mark = stashing_member(storage, &shell, count)?;
+        let mark = stashing_member(storage, &shell, shell_count)?;
         let mut archive = Archive::<&Storage>::decode(press.archive?)?;
         let bank = archive.banks.get_mut(&mark.group)?;
         // A known carried member is not a second copy of an active placed cell.
         if !compatible(bank.profile, storage) || !bank.endpoints.get(&mark.member)?.carried {
             return None;
         }
+        let singleton = decode_stack(cargo).as_ref().and_then(count) == Some(1);
+        if singleton && !crate::shulkers::accepts(bank.profile, cargo) {
+            // The release defers a rejected singleton offer to the vanilla
+            // gesture. Leave both physical items exact and publish no bank edit.
+            return Some(ArchiveDecision::Pass);
+        }
         let mut inventory = bank.inventory()?;
-        let rest = crate::shulkers::stash_offer(world, bank.profile, &mut inventory, cargo)?;
+        let rest = match crate::shulkers::stash_offer(world, bank.profile, &mut inventory, cargo)? {
+            crate::shulkers::StashQuote::NoRoom if singleton => {
+                return Some(ArchiveDecision::Pass);
+            }
+            crate::shulkers::StashQuote::NoRoom => return None,
+            crate::shulkers::StashQuote::Admitted(rest) => rest,
+        };
         bank.data = inventory.encode_bank(bank.profile)?;
         archive.allocate()?;
         let (cursor, slot) = if press.registered_on_cursor {

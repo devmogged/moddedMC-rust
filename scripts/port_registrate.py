@@ -139,16 +139,67 @@ def declarations(methods, initializers):
                 yield registers[holder], op[1], factory, properties
 
 
+def proven_item_tag(methods, owner, field):
+    """The exact released enum member, not a name guessed from an asset path."""
+    tag_init = methods.get((owner, "<clinit>", "()V"), [])
+    field_type = f"L{owner};"
+    if not any(op == ("PUTSTATIC", owner, field, field_type)
+               and tag_init[i - 3] == ("STRING", field)
+               for i, op in enumerate(tag_init) if i >= 3):
+        return None
+    return [("INT", "1"), ("ARRAY", "net/minecraft/tags/TagKey"),
+            ("DUP",), ("INT", "0"), ("GETSTATIC", owner, field, field_type),
+            ("GETFIELD", owner, "tag", TAG), ("AASTORE",), TAGS]
+
+
+def tagged_block_item_factory(methods, entry, tag_owner, tag_field, owner, resolve_factory):
+    """An explicitly tagged block-item builder completed on its parent block registration."""
+    expected_tag = proven_item_tag(methods, tag_owner, tag_field)
+    if expected_tag is None:
+        return False
+    code = methods.get(entry, [])
+    block_item = ("INVOKEVIRTUAL", BLOCK_BUILDER, "item",
+                  f"(L{API}/util/nullness/NonNullBiFunction;)L{BUILDER};")
+    model = ("INVOKEVIRTUAL", BUILDER, "model",
+             f"(L{API}/util/nullness/NonNullBiConsumer;)L{BUILDER};")
+    complete = [("INVOKEVIRTUAL", BUILDER, "build", "()Ljava/lang/Object;"),
+                ("CHECKCAST", BLOCK_BUILDER), BLOCK_REGISTER, ("ARETURN",)]
+    for i, op in enumerate(code[1:], 1):
+        if op != block_item or BLOCK_FACTORY not in code[:i]:
+            continue
+        factory = code[i - 1]
+        if factory[:2] != ("LAMBDA", "apply") or factory[3] not in {"STATIC", "CONSTRUCTOR"}:
+            continue
+        if resolve_factory(methods, factory[4:]) != owner:
+            continue
+        j = i + 1
+        if code[j:j + 1] and code[j][0] == "LOAD" and code[j + 2:j + 3] == [model]:
+            if code[j + 1][:2] != ("LAMBDA", "accept"):
+                continue
+            j += 3
+        if code[j:] != expected_tag + complete:
+            continue
+        # A selected family callback must really be wired into an initialized
+        # collection, not merely look like a block function in the class file.
+        supplier = ("LAMBDA", "apply", "()Ljava/util/function/Function;", "STATIC", *entry)
+        for body in (body for (_, name, _), body in methods.items() if name == "<clinit>"):
+            for k, token in enumerate(body):
+                if token != supplier or k < 2 or k + 2 >= len(body):
+                    continue
+                alloc, dup = body[k - 2:k]
+                if alloc[0] != "NEW" or dup != ("DUP",):
+                    continue
+                typ = alloc[1]
+                if (body[k + 1] == ("INVOKESPECIAL", typ, "<init>", "(Ljava/util/function/Function;)V")
+                        and body[k + 2][0] == "PUTSTATIC" and body[k + 2][3] == f"L{typ};"):
+                    return True
+    return False
+
 def tagged_item_factory(methods, entry, tag_owner, tag_field, owner, resolve_factory):
     """Recognize the declared ItemBuilder -> tag -> register path for a generated family."""
     code = methods.get(entry, [])
-    expected_tag = [("INT", "1"), ("ARRAY", "net/minecraft/tags/TagKey"),
-                    ("DUP",), ("INT", "0"), ("GETSTATIC", tag_owner, tag_field, f"L{tag_owner};"),
-                    ("GETFIELD", tag_owner, "tag", TAG), ("AASTORE",), TAGS]
-    tag_init = methods.get((tag_owner, "<clinit>", "()V"), [])
-    if not any(op == ("PUTSTATIC", tag_owner, tag_field, f"L{tag_owner};")
-               and tag_init[i - 3] == ("STRING", tag_field)
-               for i, op in enumerate(tag_init) if i >= 3):
+    expected_tag = proven_item_tag(methods, tag_owner, tag_field)
+    if expected_tag is None:
         return False
     expected = ("INVOKESTATIC", CREATE, "registrate", f"()L{REGISTRATE};")
     candidate = False
