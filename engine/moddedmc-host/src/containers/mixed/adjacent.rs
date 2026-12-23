@@ -11,10 +11,10 @@ use pumpkin_nbt::{compound::NbtCompound, tag::NbtTag};
 use pumpkin_util::{math::boundingbox::BoundingBox, random::get_seed};
 
 use super::{
-    EntityContentStorage, NativeDelta, commit_item_edits, items, records, transfer_stacks,
+    EntityContentStorage, NativeDelta, commit_native_edits, items, records, transfer_stacks,
 };
 use crate::{
-    block_output::owned_guarded_archive,
+    block_output::{owned_guarded_archive, owned_guarded_archive_witness},
     containers::{Handler, content_handler, handler, put_at},
     content::{block_pos, in_world_tick, world},
     menu_checkpoint::transfer::{
@@ -26,10 +26,20 @@ use crate::{
 
 pub static TRANSFER: abi::MixedItemTransferV4 = table(size_of::<abi::MixedItemTransferV4>());
 
-pub static ARCHIVE_TRANSFER: abi::MixedItemTransferV5 = abi::MixedItemTransferV5 {
-    base: table(size_of::<abi::MixedItemTransferV5>()),
-    compare_adjacent_archive,
+pub static ARCHIVE_TRANSFER: abi::MixedItemTransferV5 =
+    archive_table(size_of::<abi::MixedItemTransferV5>());
+
+pub static ARCHIVE_DEBIT: abi::MixedItemTransferV6 = abi::MixedItemTransferV6 {
+    base: archive_table(size_of::<abi::MixedItemTransferV6>()),
+    compare_adjacent_archive_debit,
 };
+
+const fn archive_table(size: usize) -> abi::MixedItemTransferV5 {
+    abi::MixedItemTransferV5 {
+        base: table(size),
+        compare_adjacent_archive,
+    }
+}
 
 const fn table(size: usize) -> abi::MixedItemTransferV4 {
     abi::MixedItemTransferV4 {
@@ -206,7 +216,7 @@ unsafe extern "C" fn compare_adjacent(
             insert,
             participants,
             count,
-            None,
+            AdjacentArchive::None,
         )
     }
 }
@@ -242,7 +252,48 @@ unsafe extern "C" fn compare_adjacent_archive(
             insert,
             participants,
             count,
-            Some(archive),
+            AdjacentArchive::Edit(archive),
+        )
+    }
+}
+
+enum AdjacentArchive<'a> {
+    None,
+    Edit(&'a abi::OutputArchiveEdit),
+    Witness(&'a abi::GuardedArchiveWitness),
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn compare_adjacent_archive_debit(
+    raw: WorldRef,
+    position: Pos,
+    face: u8,
+    selected: *const abi::AdjacentItemInventory,
+    slot: u32,
+    expected: Str,
+    moved: Str,
+    participants: *const abi::ContentEntityEdit,
+    count: usize,
+    archive: *const abi::GuardedArchiveWitness,
+) -> bool {
+    // SAFETY: the caller lends the witness and stack descriptors through the call.
+    let Some(witness) = (unsafe { archive.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: preserve the observed vehicle and exact borrowed slot/cell preimages.
+    unsafe {
+        compare_adjacent_inner(
+            raw,
+            position,
+            face,
+            selected,
+            slot,
+            expected,
+            moved,
+            false,
+            participants,
+            count,
+            AdjacentArchive::Witness(witness),
         )
     }
 }
@@ -259,7 +310,7 @@ unsafe fn compare_adjacent_inner(
     insert: bool,
     participants: *const abi::ContentEntityEdit,
     count: usize,
-    archive: Option<&abi::OutputArchiveEdit>,
+    archive: AdjacentArchive<'_>,
 ) -> bool {
     // SAFETY: the world, selection and stack bytes are borrowed for this call.
     let (Some(world), Some(selection), Some((expected, moved)), Some(face_offset)) = (
@@ -300,13 +351,21 @@ unsafe fn compare_adjacent_inner(
     let Some((entity, port)) = vehicle_at(world, position, selection) else {
         return false;
     };
-    let (archive, destination) = if let Some(raw_archive) = archive {
-        let Some(edit) = owned_guarded_archive(raw, &cells, raw_archive) else {
-            return false;
-        };
-        (Some(edit), MixedDestination::GuardedEntities(&cells))
-    } else {
-        (None, MixedDestination::Entities(&cells))
+    let guards = MixedDestination::GuardedEntities(&cells);
+    let (archive, witness, destination) = match archive {
+        AdjacentArchive::None => (None, None, MixedDestination::Entities(&cells)),
+        AdjacentArchive::Edit(archive) => {
+            let Some(edit) = owned_guarded_archive(raw, &cells, archive) else {
+                return false;
+            };
+            (Some(edit), None, guards)
+        }
+        AdjacentArchive::Witness(archive) => {
+            let Some(witness) = owned_guarded_archive_witness(raw, &cells, archive) else {
+                return false;
+            };
+            (None, Some(witness), guards)
+        }
     };
     let actor = entity.get_entity();
     let bounds = BoundingBox::from_block(&target);
@@ -350,7 +409,12 @@ unsafe fn compare_adjacent_inner(
                     return false;
                 };
                 edits.push(edit);
-                commit_item_edits(world, std::mem::take(&mut edits), &mut storage)
+                commit_native_edits(
+                    world,
+                    std::mem::take(&mut edits),
+                    &mut storage,
+                    witness.as_ref(),
+                )
             })
         },
     );

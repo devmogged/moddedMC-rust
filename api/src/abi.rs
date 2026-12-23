@@ -7345,6 +7345,25 @@ pub struct MixedItemTransferV5 {
     ) -> bool,
 }
 
+/// Debit a selected native vehicle while only reading the owning placed archive.
+#[repr(C)]
+pub struct MixedItemTransferV6 {
+    pub base: MixedItemTransferV5,
+    /// Debit exactly one sided vehicle slot under unchanged owned cells and an archive witness.
+    pub compare_adjacent_archive_debit: unsafe extern "C" fn(
+        WorldRef,
+        Pos,
+        u8,
+        *const AdjacentItemInventory,
+        u32,
+        Str,
+        Str,
+        *const ContentEntityEdit,
+        usize,
+        *const GuardedArchiveWitness,
+    ) -> bool,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(MixedItemTransferV4, base) == 0);
     assert!(
@@ -7357,6 +7376,14 @@ const _: () = {
     );
     assert!(
         size_of::<MixedItemTransferV5>() == size_of::<MixedItemTransferV4>() + size_of::<usize>()
+    );
+    assert!(std::mem::offset_of!(MixedItemTransferV6, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedItemTransferV6, compare_adjacent_archive_debit)
+            == size_of::<MixedItemTransferV5>()
+    );
+    assert!(
+        size_of::<MixedItemTransferV6>() == size_of::<MixedItemTransferV5>() + size_of::<usize>()
     );
 };
 /// Credit several real slots of a single passive inventory from its contacting face.

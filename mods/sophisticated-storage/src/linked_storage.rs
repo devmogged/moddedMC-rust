@@ -1048,6 +1048,33 @@ impl SharedBank {
             )
     }
 
+    /// The paid adjacent vehicle can discard a full matching offer without
+    /// manufacturing a different bank image or relaxing the owner's guards.
+    pub(crate) fn commit_adjacent_debit(
+        &self,
+        container: &Container,
+        vehicle: &containers::AdjacentInventory<'_>,
+        movement: NativeMove<'_>,
+    ) -> bool {
+        let (Some(&key), Ok(debit)) = (KEY.get(), containers::require_adjacent_archive_debit())
+        else {
+            return false;
+        };
+        self.is_primary()
+            && !movement.insert
+            && debit.compare(
+                vehicle,
+                movement.slot,
+                movement.expected,
+                movement.moved,
+                &container.unchanged_participants(),
+                containers::ArchiveWitness {
+                    key,
+                    expected: &self.before,
+                },
+            )
+    }
+
     /// The chosen adjacent vehicle slot and canonical bank pay together. The
     /// actual primary cells are only guards, including the far half of a pair.
     pub(crate) fn commit_adjacent_inventory(
