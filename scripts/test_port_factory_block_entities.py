@@ -224,6 +224,47 @@ class RegistrateCapabilitySites(JavaFixture):
         methods = {method: helper, private: []}
         self.assertEqual(entities.propagated_capability_sites(body, owner, methods),
                          [(field, "energy", provider[4:]), (second, "energy", provider[4:])])
+        self.assertFalse(entities.propagated_capability_sites(body, owner, {method: helper}))
         self.assertFalse(entities.propagated_capability_sites(body[:3] + [("IFNULL", "9")] + body[4:], owner, methods))
         self.assertFalse(entities.propagated_capability_sites(body[:-1] + [("IFNULL", "20"), call, ("RETURN",)], owner, methods))
         self.assertFalse(entities.propagated_capability_sites(body, owner, {method: helper[:3] + [("LOAD", "1")] + helper[4:], private: []}))
+
+
+    def test_typed_hook_must_be_unconditional_and_on_the_injected_bus(self):
+        owner = "trial/Main"
+        entry = ("trial/Listener", "attach", entities.CAP_EVENT_DESC)
+        call = ("INVOKEINTERFACE", "net/neoforged/bus/api/IEventBus", "addListener",
+                "(Ljava/lang/Class;Ljava/util/function/Consumer;)V")
+        event = f"L{entities.CAP_EVENT};"
+        dynamic = ("LAMBDA", "accept", "()Ljava/util/function/Consumer;", "STATIC", *entry)
+        sites = [("INSTANCE",), ("LOAD", "0"), ("INVOKESPECIAL", "java/lang/Object", "<init>", "()V"),
+                 ("LOAD", "1"), ("CLASS", event), dynamic, call, ("RETURN",)]
+        self.assertEqual(entities.listener_registration(owner, sites, entry), call)
+        for swapped in [("LOAD", "2"), ("STORE", "1"), ("IFNULL", "9"), ("GOTO", "9")]:
+            stale = sites[:3] + [swapped] + sites[4:] if swapped == ("LOAD", "2") else sites[:3] + [swapped] + sites[3:]
+            self.assertIsNone(entities.listener_registration(owner, stale, entry))
+        self.assertIsNone(entities.listener_registration(owner, sites[:-1] + sites[3:], entry))
+        bound = (owner, "run", entities.CAP_EVENT_DESC)
+        bound_call = (*call[:3], "(Ljava/util/function/Consumer;)V")
+        body = sites[:4] + [("LOAD", "0"),
+                           ("LAMBDA", "accept", f"(L{owner};)Ljava/util/function/Consumer;", "VIRTUAL", *bound),
+                           bound_call, ("RETURN",)]
+        self.assertEqual(entities.listener_registration(owner, body, bound), bound_call)
+        self.assertIsNone(entities.listener_registration("trial/Other", body, bound))
+
+    def test_only_one_direct_event_forward_to_same_static_method(self):
+        site = ("trial/Machine", "attach", entities.CAP_EVENT_DESC)
+        call = ("INVOKESTATIC", *site)
+        code = [("STATIC",), ("LOAD", "0"), call, ("RETURN",)]
+        self.assertTrue(entities.forwards_capability_event(code, site))
+        self.assertTrue(entities.forwards_capability_event(code[:-1] + [("IFNULL", "6"), ("RETURN",)], site))
+        self.assertFalse(entities.forwards_capability_event(code[:1] + [("ACONST_NULL",)] + code[2:], site))
+        self.assertFalse(entities.forwards_capability_event(code[:-1] + code[1:], site))
+        self.assertFalse(entities.forwards_capability_event(code[:1] + [("GOTO", "9")] + code[1:], site))
+
+    def test_client_only_mod_entry_and_subscription_are_not_server_owners(self):
+        mod, sub = entities.NEO_MOD, entities.NEO_SUBSCRIBER
+        self.assertTrue(entities.server_event("trial/Common", [{"@": mod, "value": "trial"}]))
+        self.assertFalse(entities.server_event("trial/Client", [{"@": mod, "value": "trial", "dist": ["CLIENT"]}]))
+        self.assertFalse(entities.server_event("trial/Client", [{"@": sub, "value": ["CLIENT"]}]))
+        self.assertFalse(entities.server_event("net/minecraft/client/ClientMain", []))

@@ -69,9 +69,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "5dee90cd8b6abc7e6d3610f19896517e8557909fd4fd14b01c8d61563a257b8a"
+        "machine_owners-rules.json": "de8ac3eee9b34b1fc8a78037de9d10e4f43f8d1c6778b91d4f97aacb63d423b5"
       },
-      "sha256": "84e3ea14444742ca01901f74e035363a4e5517e73a1f2b5eaa4b628b8d435c89"
+      "sha256": "92be72b274f8824002c5a261961287083d2d38a5139d21458b83ae95d9d7aee4"
     },
     "maps": {
       "path": "src/release_item_maps.rs",

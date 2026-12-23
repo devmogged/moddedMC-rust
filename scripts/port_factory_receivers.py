@@ -106,24 +106,30 @@ class ClassIndex:
         self.readers = readers
         self.tables = {mode: {} for mode in readers}
 
+    def read_class(self, owner):
+        if not OWNER.fullmatch(owner) or owner in self.versioned:
+            return
+        entry = owner + ".class"
+        digest = self.hashes.get(("class", entry))
+        if not digest:
+            return
+        member = self.archive.getinfo(entry)
+        if member.file_size > MAX_RECEIVER_CLASS:
+            return
+        body = self.archive.read(member)
+        if hashlib.sha256(body).hexdigest() != digest:
+            raise ValueError("release changed during receiver analysis")
+        return body
+
     def add(self, names):
         todo = sorted(set(names) - self.loaded)
         if len(todo) + len(self.loaded) > MAX_CLASSES:
             return
         selected = {}
         for owner in todo:
-            if not OWNER.fullmatch(owner) or owner in self.versioned:
+            if (body := self.read_class(owner)) is None:
                 continue
             entry = owner + ".class"
-            digest = self.hashes.get(("class", entry))
-            if not digest:
-                continue
-            member = self.archive.getinfo(entry)
-            if member.file_size > MAX_RECEIVER_CLASS:
-                continue
-            body = self.archive.read(member)
-            if hashlib.sha256(body).hexdigest() != digest:
-                raise ValueError("release changed during receiver analysis")
             reader = Registrations()
             reader.markers = (b"",)
             reader("class", entry, body)

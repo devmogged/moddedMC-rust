@@ -1,5 +1,6 @@
 //! Create 6.0.10 registers its combined Basin inventories on every physical face.
-use super::{BASIN_SLOTS, Basin, BasinStack, ID, max_stack};
+use super::{BASIN_SLOTS, Basin, BasinStack, max_stack};
+use crate::release_machine_owners::BASIN_ITEM_PORTS;
 use fastnbt::Value;
 use moddedmc_api::{
     RegistrationError, Registry, containers,
@@ -17,10 +18,10 @@ pub(crate) fn register(reg: &mut Registry<'_>, hopper: bool) -> Result<(), Regis
         return Ok(());
     }
     if let Ok(insert) = containers::require_journaled_insert() {
-        insert.register(reg, &[ID], plan_insert)?;
+        insert.register(reg, &BASIN_ITEM_PORTS, plan_insert)?;
     }
     if let Ok(extract) = containers::require_journaled_extract() {
-        extract.register(reg, &[ID], plan_extract)?;
+        extract.register(reg, &BASIN_ITEM_PORTS, plan_extract)?;
     }
     Ok(())
 }
