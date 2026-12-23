@@ -20,18 +20,19 @@ wait 2.4
 await-cmd 4 unprovoked-player-unhurt$ && execute if data entity tester {Health:20f} run say unprovoked-player-unhurt
 # A second stationary witness is only staged for a physical ordinary hit.
 cmd kill @e[tag=unprovoked_worm]
-cmd summon alexscaves:gum_worm 112.5 150 112.5 {PersistenceRequired:1b,NoAI:1b,Tags:["paid_worm"]}
+cmd summon alexscaves:gum_worm 120.5 150 112.5 {PersistenceRequired:1b,NoAI:1b,Tags:["paid_worm"]}
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[tag=paid_worm,nbt={Health:150f}]
-cmd tp tester 109.8 150 112.5 -90 0
-await 12 \[bot\] teleported to .*109\.8.*112\.5
+cmd tp tester 117.8 150 112.5 -90 0
+await 12 \[bot\] teleported to .*117\.8.*112\.5
 cmd item replace entity tester hotbar.0 with minecraft:iron_sword
 bot hotbar 0
-bot look-at 112.5 151.0 112.5
-bot attack minecraft:ravager 112.5 150 112.5
-await-cmd 8 true-paid-hit$ && execute if data entity tester Inventory[{id:"minecraft:iron_sword",components:{"minecraft:damage":1}}] unless entity @e[tag=paid_worm,nbt={Health:150f}] run say true-paid-hit
+bot look-at 120.5 151.0 112.5
 cmd data merge entity @e[tag=paid_worm,limit=1] {NoAI:0b}
-await 17 \[bot\] sound: alexscaves:gum_worm_attack$
-await-cmd 7 paid-attacker-mauled$ && execute if data entity tester {Health:11f} run say paid-attacker-mauled
+bot attack minecraft:ravager 120.5 150 112.5
+await-cmd 8 true-paid-hit$ && execute if data entity tester Inventory[{id:"minecraft:iron_sword",components:{"minecraft:damage":1}}] unless entity @e[tag=paid_worm,nbt={Health:150f}] run say true-paid-hit
+await-cmd 7 following entity data: 11f$ && data get entity tester Health
+# The positively heard original attack event originates from the true paid defense.
+await 8 \[bot\] sound: alexscaves:gum_worm_attack$
 reject-log (?i)panicked|failed to register|\[bot\] error
 bot quit
 stop
