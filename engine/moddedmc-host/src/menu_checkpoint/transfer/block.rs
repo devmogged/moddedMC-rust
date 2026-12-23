@@ -306,6 +306,7 @@ impl<S: Storage> Storage for LiveCellStorage<'_, '_, S> {
 }
 
 /// Exact preimage and replacement of a loaded registered content block entity.
+#[derive(Clone)]
 pub struct ContentEntitySettlement {
     pub position: BlockPos,
     pub expected: BlockCellSnapshot,

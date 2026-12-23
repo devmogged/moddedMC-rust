@@ -4,7 +4,7 @@ use std::ffi::c_void;
 
 use moddedmc_api::{
     abi,
-    services::fluid_handlers::{LivePlanTable, PLAN_VERSION},
+    services::fluid_handlers::{LinkedPlanTable, LiveFluidCallback, LivePlanTable, PLAN_VERSION},
 };
 use pumpkin_core::world::{BlockCellSnapshot, World};
 
@@ -37,14 +37,29 @@ const UNSUPPORTED: abi::LiveFluidQuote = abi::LiveFluidQuote {
     ..REFUSED
 };
 
-struct Offer<'a> {
-    world: &'a World,
-    request: &'a abi::FluidProviderEdit,
+struct Offer<'w, 'f> {
+    world: &'w World,
+    request: &'w abi::FluidProviderEdit,
     before: BlockCellSnapshot,
     owner: &'static str,
-    consumer: Option<Vec<ContentEntitySettlement>>,
+    purpose: Purpose<'f>,
     used: bool,
     result: abi::LiveFluidQuote,
+}
+
+enum Purpose<'a> {
+    Quote,
+    Machine(Vec<ContentEntitySettlement>),
+    Linked {
+        owner_cells: usize,
+        settle: &'a mut dyn FnMut(ProviderGroup) -> bool,
+    },
+}
+
+pub struct ProviderGroup {
+    pub owner: &'static str,
+    pub cells: Vec<ContentEntitySettlement>,
+    pub archive: Option<Edit>,
 }
 
 fn valid_request(edit: &abi::FluidProviderEdit) -> bool {
@@ -78,6 +93,88 @@ fn table(owner: &str) -> Option<&'static LivePlanTable> {
     unsafe { raw.cast::<LivePlanTable>().as_ref() }
 }
 
+fn linked_callback(owner: &str) -> Option<LiveFluidCallback> {
+    let raw = crate::services::lookup(&format!("{owner}:fluid_transfer_plan"), PLAN_VERSION);
+    // SAFETY: a registered owner table has a readable process-lifetime size header.
+    if raw.is_null() || unsafe { raw.cast::<usize>().read() } < size_of::<LinkedPlanTable>() {
+        return None;
+    }
+    // SAFETY: the explicit linked suffix exists and has the registered fluid-plan layout.
+    Some(unsafe { (*raw.cast::<LinkedPlanTable>()).linked })
+}
+
+pub unsafe extern "C" fn supports(raw: abi::WorldRef, at: abi::Pos, face: u8) -> bool {
+    // SAFETY: The caller borrows this world for read-only capability discovery.
+    let Some(world) = (unsafe { content::world(raw) }) else {
+        return false;
+    };
+    face < 6
+        && !world.level.cancel_token.is_cancelled()
+        && world
+            .get_block_state_id_if_loaded(&content::block_pos(at))
+            .and_then(|state| content::block_owner(state.to_block()))
+            .and_then(linked_callback)
+            .is_some()
+}
+
+pub unsafe extern "C" fn quote_linked(
+    raw: abi::WorldRef,
+    edit: *const abi::FluidProviderEdit,
+) -> abi::LiveFluidQuote {
+    // SAFETY: both descriptors are borrowed until return.
+    let (Some(world), Some(edit)) = (unsafe { content::world(raw) }, unsafe { edit.as_ref() })
+    else {
+        return REFUSED;
+    };
+    linked_proposal(raw, world, edit, Purpose::Quote)
+}
+
+pub fn settle_linked(
+    raw: abi::WorldRef,
+    world: &World,
+    edit: &abi::FluidProviderEdit,
+    owner_cells: usize,
+    settle: impl FnOnce(ProviderGroup) -> bool,
+) -> bool {
+    let mut settle = Some(settle);
+    linked_proposal(
+        raw,
+        world,
+        edit,
+        Purpose::Linked {
+            owner_cells,
+            settle: &mut |group| settle.take().is_some_and(|settle| settle(group)),
+        },
+    )
+    .status
+        == abi::LIVE_FLUID_ADMITTED
+}
+
+fn linked_proposal(
+    raw: abi::WorldRef,
+    world: &World,
+    edit: &abi::FluidProviderEdit,
+    purpose: Purpose<'_>,
+) -> abi::LiveFluidQuote {
+    if !valid_request(edit) || world.level.cancel_token.is_cancelled() {
+        return REFUSED;
+    }
+    let Some(state) = world.get_block_state_id_if_loaded(&content::block_pos(edit.position)) else {
+        return REFUSED;
+    };
+    if state.as_u32() != edit.state {
+        return REFUSED;
+    }
+    let Some(owner) = content::block_owner(state.to_block()) else {
+        return UNSUPPORTED;
+    };
+    let Some(callback) = linked_callback(owner) else {
+        return UNSUPPORTED;
+    };
+    // The explicitly opted-in callback gets no tick identity or authority.
+    invoke(raw, world, edit, owner, callback, purpose)
+}
+
 fn propose(
     raw: abi::WorldRef,
     world: &World,
@@ -107,15 +204,7 @@ fn propose(
     if !content::cross_mod_automation(raw, block.id) {
         return REFUSED;
     }
-    let Some((observed, identity, nbt)) = world.content_entity_snapshot(&pos) else {
-        return REFUSED;
-    };
-    // SAFETY: valid_request already checked the caller's immutable expected span.
-    let expected = block_output::optional_entity(edit.expected).flatten();
-    if observed != state || identity != edit.incarnation || expected.as_ref() != Some(&nbt) {
-        return REFUSED;
-    }
-    let cells = if let Some(consumer) = consumer {
+    let purpose = if let Some(consumer) = consumer {
         let Some(cells) = consumer
             .iter()
             .map(decode_participant)
@@ -130,10 +219,35 @@ fn propose(
         {
             return REFUSED;
         }
-        Some(cells)
+        Purpose::Machine(cells)
     } else {
-        None
+        Purpose::Quote
     };
+    invoke(raw, world, edit, owner, table.live, purpose)
+}
+
+fn invoke(
+    raw: abi::WorldRef,
+    world: &World,
+    edit: &abi::FluidProviderEdit,
+    owner: &'static str,
+    callback: LiveFluidCallback,
+    purpose: Purpose<'_>,
+) -> abi::LiveFluidQuote {
+    let Some((state, identity, nbt)) =
+        world.content_entity_snapshot(&content::block_pos(edit.position))
+    else {
+        return REFUSED;
+    };
+    // SAFETY: both admission paths validated the immutable expected span.
+    let expected = block_output::optional_entity(edit.expected).flatten();
+    if state.as_u32() != edit.state
+        || identity != edit.incarnation
+        || expected.as_ref() != Some(&nbt)
+    {
+        return REFUSED;
+    }
+    let simulate = matches!(purpose, Purpose::Quote);
     let mut offer = Offer {
         world,
         request: edit,
@@ -143,20 +257,12 @@ fn propose(
             entity: Some(nbt),
         },
         owner,
-        consumer: cells,
+        purpose,
         used: false,
         result: REFUSED,
     };
     // SAFETY: the registered provider borrows the request and one-shot offer only during this call.
-    unsafe {
-        (table.live)(
-            raw,
-            edit,
-            consumer.is_none(),
-            submit,
-            (&raw mut offer).cast(),
-        );
-    };
+    unsafe { callback(raw, edit, simulate, submit, (&raw mut offer).cast()) };
     offer.result
 }
 
@@ -219,7 +325,7 @@ unsafe extern "C" fn submit(
     archive: *const abi::OutputArchiveEdit,
 ) -> bool {
     // SAFETY: propose supplies this unique, live Offer for this synchronous decision.
-    let Some(offer) = (unsafe { context.cast::<Offer<'_>>().as_mut() }) else {
+    let Some(offer) = (unsafe { context.cast::<Offer<'_, '_>>().as_mut() }) else {
         return false;
     };
     if std::mem::replace(&mut offer.used, true)
@@ -227,10 +333,17 @@ unsafe extern "C" fn submit(
         || accepted == 0
         || accepted > offer.request.amount
         || !(1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count)
-        || offer.consumer.as_ref().is_some_and(|payer| {
-            payer.len() + count > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
-                || accepted != offer.request.amount
-        })
+        || match &offer.purpose {
+            Purpose::Quote => false,
+            Purpose::Machine(payer) => {
+                payer.len() + count > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+                    || accepted != offer.request.amount
+            }
+            Purpose::Linked { owner_cells, .. } => {
+                owner_cells + count > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+                    || accepted != offer.request.amount
+            }
+        }
     {
         return false;
     }
@@ -267,10 +380,22 @@ unsafe extern "C" fn submit(
         None if group.iter().any(changed) => None,
         None => return false,
     };
-    if let Some(payer) = offer.consumer.take() {
-        group.extend(payer);
-        if settle_content_entities_with_archive(offer.world, &group, archive).is_err() {
-            return false;
+    match &mut offer.purpose {
+        Purpose::Quote => {}
+        Purpose::Machine(payer) => {
+            group.append(payer);
+            if settle_content_entities_with_archive(offer.world, &group, archive).is_err() {
+                return false;
+            }
+        }
+        Purpose::Linked { settle, .. } => {
+            if !settle(ProviderGroup {
+                owner: offer.owner,
+                cells: group,
+                archive,
+            }) {
+                return false;
+            }
         }
     }
     offer.result = abi::LiveFluidQuote {

@@ -19,8 +19,10 @@ use crate::{
 use fastnbt::Value;
 use moddedmc_api::{
     Player, Pos,
+    containers::{LinkedCatalogueFluidProvider, LinkedFluidProvider},
     content::{EntitySnapshot, World},
     entities::Entity,
+    fluid_world::LiveFluidQuote,
     interaction::UseBlock,
     inventory_menu::{Action, GhostClick, GhostClickKind},
     multi_entity_cas::Participant,
@@ -396,7 +398,159 @@ pub(crate) struct BucketTargets {
     external: Vec<(Endpoint, External)>,
 }
 
+struct LinkedBankQuote {
+    cells: Vec<BucketCell>,
+    tank: Option<LinkedTank>,
+}
+
+struct LinkedTank {
+    endpoint: Endpoint,
+    before: EntitySnapshot,
+    amount: u32,
+    station: BucketCell,
+}
+
 impl BucketTargets {
+    fn linked_catalogue(
+        api: Runtime,
+        world: World<'_>,
+        net: &Network,
+        insert: bool,
+        live: Option<LinkedCatalogueFluidProvider>,
+    ) -> Option<Self> {
+        let mut targets = Self::digital(storage_policy::targets(api, world, net, insert)?);
+        if let Some(live) = live {
+            let external = transfer::external_connections(world, net);
+            let mut compatible = external.into_iter().filter(|(endpoint, _)| {
+                live.supports(world, endpoint.pos, endpoint.face)
+                    && linked_tanks(world, *endpoint).is_some()
+            });
+            // Different physical aliases can describe the same archive or grouped Tank.
+            // Until independent providers can supply their canonical IDs, keep one exact side.
+            if let Some(one) = compatible.next()
+                && compatible.next().is_none()
+            {
+                targets.external.push(one);
+            }
+        }
+        Some(targets)
+    }
+
+    fn prepare_linked(
+        &self,
+        world: World<'_>,
+        live: Option<LinkedCatalogueFluidProvider>,
+        movement: &ContainerMove,
+        amount: u32,
+        actor: &str,
+    ) -> Option<(u32, LinkedBankQuote)> {
+        let insert = movement.into_grid;
+        let mut remaining = amount;
+        let mut cells: Vec<BucketCell> = Vec::new();
+        let mut tank = None;
+        let mut provider_cells = 0;
+        for provider in transfer::providers(&self.external, &self.digital, insert) {
+            match provider {
+                transfer::Provider::Digital(target) => {
+                    if target.is_interface() || cells.iter().any(|cell| cell.site == target.site) {
+                        continue;
+                    }
+                    let Some((before, replacement, (accepted, kept))) = target
+                        .prepare_fluid_move_as(
+                            world,
+                            &movement.resource,
+                            u64::from(remaining),
+                            insert,
+                            Some(actor),
+                        )
+                    else {
+                        continue;
+                    };
+                    if insert && accepted != kept {
+                        // Never translate a Void sink into a paid remote return.
+                        return None;
+                    }
+                    remaining = remaining.checked_sub(u32::try_from(accepted).ok()?)?;
+                    cells.push(BucketCell {
+                        site: target.site,
+                        before,
+                        replacement,
+                    });
+                }
+                transfer::Provider::Physical(endpoint, policy) => {
+                    if movement.resource.components.is_empty()
+                        && movement.resource.id.starts_with("minecraft:")
+                        || !policy.allows_fluid(&movement.resource)
+                        || !(if insert {
+                            policy.can_insert
+                        } else {
+                            policy.can_extract
+                        })
+                        || !linked_tanks(world, endpoint)?.iter().any(|tank| {
+                            let same = tank.fluid.as_ref().is_some_and(|known| {
+                                known.id == movement.resource.id
+                                    && if known.components.is_empty() {
+                                        movement.resource.components.is_empty()
+                                    } else {
+                                        fastnbt::from_bytes::<Compound>(&known.components)
+                                            .as_ref()
+                                            .is_ok_and(|components| {
+                                                components == &movement.resource.components
+                                            })
+                                    }
+                            });
+                            if insert {
+                                (same || tank.fluid.is_none()) && tank.capacity > tank.amount
+                            } else {
+                                same && tank.amount > 0
+                            }
+                        })
+                    {
+                        continue;
+                    }
+                    let at = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+                    let station = world.entity_snapshot(at)?;
+                    let before = world.entity_snapshot(endpoint.pos)?;
+                    let LiveFluidQuote::Amount {
+                        amount,
+                        provider_cells: count,
+                    } = live?.quote(
+                        world,
+                        LinkedFluidProvider {
+                            target: (endpoint.pos, endpoint.face, &before),
+                            fluid: &movement.fluid,
+                            amount: remaining,
+                            insert,
+                        },
+                    )
+                    else {
+                        // An advertised and currently eligible side refused, not an absent side.
+                        return None;
+                    };
+                    provider_cells = count;
+                    remaining = remaining.checked_sub(amount)?;
+                    tank = Some(LinkedTank {
+                        endpoint,
+                        before,
+                        amount,
+                        station: BucketCell {
+                            site: at,
+                            replacement: station.nbt.clone(),
+                            before: station,
+                        },
+                    });
+                }
+            }
+            if remaining == 0 {
+                break;
+            }
+        }
+        // Two exact live route guards and optionally the External Storage station.
+        let total = cells.len() + provider_cells + 2 + usize::from(tank.is_some());
+        (remaining < amount && total <= moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS)
+            .then_some((amount - remaining, LinkedBankQuote { cells, tank }))
+    }
+
     pub(crate) fn digital(digital: Vec<storage_policy::Target>) -> Self {
         Self {
             digital,
@@ -1086,7 +1240,31 @@ fn aggregate_network(
     aggregate_targets(world, BucketTargets::network(api, world, net, false)?)
 }
 
+fn linked_tanks(world: World<'_>, at: Endpoint) -> Option<Vec<item_fluid::Tank>> {
+    fluid_handlers::require()
+        .ok()?
+        .resources(world, at.pos, at.face)
+}
+
 fn aggregate_targets(world: World<'_>, targets: BucketTargets) -> Option<Vec<Record>> {
+    aggregate_sided_targets(world, targets, false)
+}
+
+fn aggregate_linked_catalogue(
+    api: Runtime,
+    world: World<'_>,
+    net: &Network,
+) -> Option<Vec<Record>> {
+    let live = moddedmc_api::containers::require_linked_catalogue_fluid_provider().ok();
+    let targets = BucketTargets::linked_catalogue(api, world, net, false, live)?;
+    aggregate_sided_targets(world, targets, true)
+}
+
+fn aggregate_sided_targets(
+    world: World<'_>,
+    targets: BucketTargets,
+    linked: bool,
+) -> Option<Vec<Record>> {
     let mut records: Vec<Record> = Vec::new();
     let mut add = |record: Record| {
         if let Some(existing) = records
@@ -1107,10 +1285,18 @@ fn aggregate_targets(world: World<'_>, targets: BucketTargets) -> Option<Vec<Rec
         if !policy.can_extract || world.entity_snapshot(endpoint.pos).is_none() {
             continue;
         }
-        for tank in external_tanks(world, endpoint).unwrap_or_default() {
+        let tanks = if linked {
+            linked_tanks(world, endpoint)
+        } else {
+            external_tanks(world, endpoint)
+        };
+        for tank in tanks.unwrap_or_default() {
             let Some(fluid) = tank.fluid else {
                 continue;
             };
+            if linked && fluid.components.is_empty() && fluid.id.starts_with("minecraft:") {
+                continue;
+            }
             let components = if fluid.components.is_empty() {
                 Compound::new()
             } else {
@@ -1471,9 +1657,7 @@ impl Grid {
                     }
                 }
                 if self.wired.is_some() {
-                    let targets =
-                        BucketTargets::digital(storage_policy::targets(api, source, net, false)?);
-                    let records = aggregate_targets(source, targets)?;
+                    let records = aggregate_linked_catalogue(api, source, net)?;
                     Some((records, history, pattern_fluids(api, source, net)))
                 } else {
                     crate::fluid_processing::warm(api, source, net);
@@ -1893,9 +2077,7 @@ impl Grid {
             |source, owner| {
                 let net = crate::graph(api, source, owner).ok()?;
                 let current = if self.wired.is_some() {
-                    let targets =
-                        BucketTargets::digital(storage_policy::targets(api, source, &net, false)?);
-                    aggregate_targets(source, targets)?
+                    aggregate_linked_catalogue(api, source, &net)?
                 } else {
                     aggregate_network(api, source, &net)?
                 };
@@ -2538,6 +2720,7 @@ impl Grid {
             _ => return None,
         };
         let transfer = containers::require_linked_catalogue_fluid_container().ok()?;
+        let live = containers::require_linked_catalogue_fluid_provider().ok();
         let permission = if movement.into_grid {
             Permission::Insert
         } else {
@@ -2566,35 +2749,28 @@ impl Grid {
                 }
                 if (gesture == FluidClick::Right || gesture.deposit_only())
                     && let Some(shown) = shown
-                {
-                    let current =
-                        BucketTargets::digital(storage_policy::targets(api, remote, net, false)?);
-                    if !aggregate_targets(remote, current)?
+                    && !aggregate_linked_catalogue(api, remote, net)?
                         .iter()
                         .any(|current| current == shown)
-                    {
-                        return None;
-                    }
+                {
+                    return None;
                 }
-                let targets = BucketTargets::digital(
-                    storage_policy::targets(api, remote, net, movement.into_grid)?
-                        .into_iter()
-                        .filter(|target| !target.is_interface())
-                        .collect(),
-                );
-                let (amount, _, cells) = movement.prepare(|offered| {
-                    let quote = targets.prepare_amount(
-                        remote,
-                        &movement.resource,
-                        offered,
-                        movement.into_grid,
-                        Some(ctx.player.name()),
-                    )?;
-                    // This linked gesture only commits actual retained
-                    // storage, not a Void sink or a Processing receipt.
-                    (!movement.into_grid || quote.accepted == quote.retained)
-                        .then_some((quote.accepted, quote.cells))
+                let targets =
+                    BucketTargets::linked_catalogue(api, remote, net, movement.into_grid, live)?;
+                let (
+                    amount,
+                    _,
+                    LinkedBankQuote {
+                        mut cells,
+                        tank: grouped,
+                    },
+                ) = movement.prepare(|offered| {
+                    targets.prepare_linked(remote, live, &movement, offered, ctx.player.name())
                 })?;
+                let group = grouped.map(|group| {
+                    cells.push(group.station);
+                    (group.endpoint, group.before, group.amount)
+                });
                 let cells = fence_linked_cells(remote, link, cells)?;
                 let participants = cells
                     .iter()
@@ -2604,21 +2780,37 @@ impl Grid {
                         replacement: &cell.replacement,
                     })
                     .collect::<Vec<_>>();
-                transfer
-                    .exchange(
+                let view = CatalogueView {
+                    player: &ctx.player,
+                    menu: (api.matrix_kind, ctx.inventory),
+                    cursor: source.cursor,
+                };
+                let settled = if let Some((endpoint, before, paid)) = &group {
+                    live?.exchange(
                         remote,
-                        CatalogueView {
-                            player: &ctx.player,
-                            menu: (api.matrix_kind, ctx.inventory),
-                            cursor: source.cursor,
+                        view,
+                        &participants,
+                        LinkedFluidProvider {
+                            target: (endpoint.pos, endpoint.face, before),
+                            fluid: &movement.fluid,
+                            amount: *paid,
+                            insert: movement.into_grid,
                         },
+                        amount,
+                        payer,
+                    )
+                } else {
+                    transfer.exchange(
+                        remote,
+                        view,
                         &participants,
                         &movement.fluid,
                         amount,
                         !movement.into_grid,
                         payer,
                     )
-                    .then_some(amount)
+                };
+                settled.then_some(amount)
             },
         )?;
         ctx.player.action_bar(&if movement.into_grid {

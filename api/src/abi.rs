@@ -6836,6 +6836,39 @@ const _: () = {
     );
 };
 
+/// Exchange one authenticated registered container with a linked sided provider.
+/// The provider stages its own grouped/archived preimages; cells belong to the menu owner.
+#[repr(C)]
+pub struct NativeInventoryTransferV10 {
+    pub base: NativeInventoryTransferV9,
+    pub supports_linked_fluid_provider: unsafe extern "C" fn(WorldRef, Pos, u8) -> bool,
+    pub quote_linked_fluid_provider:
+        unsafe extern "C" fn(WorldRef, *const FluidProviderEdit) -> LiveFluidQuote,
+    pub exchange_linked_provider_container: unsafe extern "C" fn(
+        remote: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cursor: Str,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        payment: *const LinkedFluidContainerEdit,
+        provider: *const FluidProviderEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV10, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV10, supports_linked_fluid_provider)
+            == size_of::<NativeInventoryTransferV9>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV10>()
+            == size_of::<NativeInventoryTransferV9>() + 3 * size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.

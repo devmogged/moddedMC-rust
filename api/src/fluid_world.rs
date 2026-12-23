@@ -347,7 +347,7 @@ pub enum LiveFluidOutcome {
 
 type ProviderCell<'a> = (Pos, u8, &'a crate::content::EntitySnapshot);
 
-fn provider_edit(
+pub(crate) fn provider_edit(
     (position, face, before): ProviderCell<'_>,
     fluid: &crate::services::item_fluid::Fluid,
     amount: u32,

@@ -274,6 +274,10 @@ pub enum MenuTarget<'a> {
     Native(&'a NativeMenuTransfer),
     Cell(ContentEntitySettlement),
     Cells(&'a [ContentEntitySettlement]),
+    LinkedProvider {
+        owned: &'a [ContentEntitySettlement],
+        group: crate::fluid_world::live_provider::ProviderGroup,
+    },
     Bucket(&'a NativeMenuTransfer, &'a [ContentEntitySettlement]),
 }
 
@@ -602,10 +606,22 @@ pub static NATIVE_INVENTORY_TRANSFER_V8: abi::NativeInventoryTransferV8 =
     native_inventory_transfer_v8(size_of::<abi::NativeInventoryTransferV8>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V9: abi::NativeInventoryTransferV9 =
-    abi::NativeInventoryTransferV9 {
-        base: native_inventory_transfer_v8(size_of::<abi::NativeInventoryTransferV9>()),
-        fill_linked_network_catalogue_bucket,
+    native_inventory_transfer_v9(size_of::<abi::NativeInventoryTransferV9>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V10: abi::NativeInventoryTransferV10 =
+    abi::NativeInventoryTransferV10 {
+        base: native_inventory_transfer_v9(size_of::<abi::NativeInventoryTransferV10>()),
+        supports_linked_fluid_provider: crate::fluid_world::live_provider::supports,
+        quote_linked_fluid_provider: crate::fluid_world::live_provider::quote_linked,
+        exchange_linked_provider_container,
     };
+
+const fn native_inventory_transfer_v9(size: usize) -> abi::NativeInventoryTransferV9 {
+    abi::NativeInventoryTransferV9 {
+        base: native_inventory_transfer_v8(size),
+        fill_linked_network_catalogue_bucket,
+    }
+}
 
 const fn native_inventory_transfer_v8(size: usize) -> abi::NativeInventoryTransferV8 {
     abi::NativeInventoryTransferV8 {
@@ -1192,6 +1208,65 @@ unsafe extern "C" fn exchange_linked_catalogue_fluid_container(
     count: usize,
     payment: *const abi::LinkedFluidContainerEdit,
 ) -> bool {
+    // SAFETY: inherited V8 synchronous borrowed descriptor contract.
+    unsafe {
+        transfer_linked_catalogue_fluid(
+            raw,
+            actor,
+            (kind, inventory),
+            cursor,
+            cells,
+            count,
+            payment,
+            None,
+        )
+    }
+}
+
+unsafe extern "C" fn exchange_linked_provider_container(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    payment: *const abi::LinkedFluidContainerEdit,
+    provider: *const abi::FluidProviderEdit,
+) -> bool {
+    // SAFETY: the distinct V10 target is a borrowed, non-optional descriptor.
+    let Some(provider) = (unsafe { provider.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: V10 uses the same synchronous borrowed descriptor contract as V8.
+    unsafe {
+        transfer_linked_catalogue_fluid(
+            raw,
+            actor,
+            (kind, inventory),
+            cursor,
+            cells,
+            count,
+            payment,
+            Some(provider),
+        )
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared borrowed ABI arguments for two catalogue suffixes"
+)]
+unsafe fn transfer_linked_catalogue_fluid(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    menu: (u64, u64),
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    payment: *const abi::LinkedFluidContainerEdit,
+    provider: Option<&abi::FluidProviderEdit>,
+) -> bool {
     if cells.is_null() || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&count) {
         return false;
     }
@@ -1209,13 +1284,12 @@ unsafe extern "C" fn exchange_linked_catalogue_fluid_container(
     }) else {
         return false;
     };
-    if std::ptr::eq(remote, player.world().as_ref())
-        || !cells
-            .iter()
-            .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement))
-    {
+    if std::ptr::eq(remote, player.world().as_ref()) {
         return false;
     }
+    let changed_owned = cells
+        .iter()
+        .any(|cell| cell.expected.entity.as_ref() != Some(&cell.replacement));
     let Some(observed_cursor) = stack_or_empty(cursor) else {
         return false;
     };
@@ -1236,19 +1310,61 @@ unsafe extern "C" fn exchange_linked_catalogue_fluid_container(
     let Some(replacement) = registered_fluid_container_after(&source, expected, payment) else {
         return false;
     };
-    crate::player_transactions::transfer_menu::<true>(
-        remote,
-        player,
-        Some(((kind, inventory), &observed_cursor)),
-        &source,
-        &PlayerEnd::LinkedFluidContainer {
-            slot,
-            fill: payment.fill_container,
-            replacement,
-        },
-        MenuTarget::Cells(&cells),
-        None,
-    )
+    let payer = PlayerEnd::LinkedFluidContainer {
+        slot,
+        fill: payment.fill_container,
+        replacement,
+    };
+    let settle = |target| {
+        crate::player_transactions::transfer_menu::<true>(
+            remote,
+            player,
+            Some((menu, &observed_cursor)),
+            &source,
+            &payer,
+            target,
+            None,
+        )
+    };
+    if let Some(provider) = provider {
+        return matching_linked_fluid(payment, provider, changed_owned)
+            && crate::fluid_world::live_provider::settle_linked(
+                raw,
+                remote,
+                provider,
+                cells.len(),
+                |group| {
+                    settle(MenuTarget::LinkedProvider {
+                        owned: &cells,
+                        group,
+                    })
+                },
+            );
+    }
+    changed_owned && settle(MenuTarget::Cells(&cells))
+}
+
+fn matching_linked_fluid(
+    payment: &abi::LinkedFluidContainerEdit,
+    provider: &abi::FluidProviderEdit,
+    changed_owned: bool,
+) -> bool {
+    if provider.insert == payment.fill_container
+        || !(1..=payment.amount).contains(&provider.amount)
+        || changed_owned != (provider.amount < payment.amount)
+        || provider.fluid.len != payment.fluid.len
+        || provider.fluid.ptr.is_null()
+        || provider.components.len != payment.components.len
+        || (provider.components.len != 0 && provider.components.ptr.is_null())
+    {
+        return false;
+    }
+    // SAFETY: registered_fluid_container_after already checked the payment spans;
+    // the synchronous provider descriptor lends equally bounded inputs.
+    unsafe {
+        provider.fluid.bytes() == payment.fluid.bytes()
+            && provider.components.bytes() == payment.components.bytes()
+    }
 }
 
 unsafe extern "C" fn transfer_menu(
@@ -1612,6 +1728,34 @@ pub fn settle_menu_transfer(
                 cells,
                 |_, _, _, _, edits, storage| commit(edits, storage),
             );
+        }
+        MenuTarget::LinkedProvider { owned, mut group } => {
+            use crate::menu_checkpoint::transfer::block::{
+                MixedDestination, with_fenced_destination,
+            };
+            group.cells.extend_from_slice(owned);
+            let archive = group.archive;
+            // A linked archive changes its one canonical save image but must hold
+            // all touched physical members and route guards, even when unchanged.
+            let destination = if archive.is_some() {
+                MixedDestination::GuardedEntities(&group.cells)
+            } else {
+                MixedDestination::Entities(&group.cells)
+            };
+            return with_fenced_destination(
+                world,
+                gate,
+                &[],
+                destination,
+                |_, _, _, _, mut edits, storage| {
+                    edits.extend(archive);
+                    commit(edits, storage)
+                },
+            )
+            .is_some_and(|(applied, changes)| {
+                debug_assert!(changes.is_empty());
+                applied
+            });
         }
         MenuTarget::Native(change) => change,
         MenuTarget::Cell(cell) => {
