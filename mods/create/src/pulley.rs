@@ -24,6 +24,7 @@ const ID: &str = "create:rope_pulley";
 const ROPE: &str = "create:rope";
 const MAGNET: &str = "create:pulley_magnet";
 const MAX_ROPE_LENGTH: i32 = 384;
+const MAXED_ROPE_DEPTH: f32 = 200.0;
 const DOWN: u8 = 0;
 const UP: u8 = 1;
 
@@ -947,6 +948,9 @@ impl RopePulley {
                 self.grid_offset(self.grid_offset(self.data.offset) as f32 - speed) as f32;
         } else {
             self.data.offset = next;
+        }
+        if before < MAXED_ROPE_DEPTH && self.data.offset >= MAXED_ROPE_DEPTH {
+            crate::advancements::award_kinetic_placer(kinetics, world, pos, "create:pulley_maxed");
         }
         collider::collide_entities(
             world,
