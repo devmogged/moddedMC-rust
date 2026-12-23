@@ -54,7 +54,8 @@ client hotbar_select {"slot":1}
 client camera {"pos":[0.05,151,3.55],"yaw":180,"pitch":43}
 client look_at {"pos":[0.08,151.24,1.94]}
 client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
-client-step 24 attack {"ticks":22}
+client-step 40 attack {"ticks":35}
+tick 12
 cmd execute if block 0 151 1 minecraft:air if data entity @e[tag=seat_wolf,nbt={Sitting:0b,Owner:[I;1,2,3,4]},limit=1] Sitting unless entity @e[type=minecraft:item_display,x=0.5,y=151.0625,z=1.5,distance=..0.24,nbt={data:{"create:seat":{}}}]
 expect ^Test passed$
 client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
