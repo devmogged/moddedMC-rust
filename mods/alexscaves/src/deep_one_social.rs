@@ -27,7 +27,7 @@ pub(crate) fn register(reg: &mut Registry<'_>, kind: &str) -> Result<(), Registr
                 kind,
                 key: 0x646f_2d73_6f63_6961,
                 priority: 2,
-                controls: goal_control::MOVE | goal_control::LOOK,
+                controls: goal_control::MOVE | goal_control::LOOK | goal_control::REDUCED_TICK,
             },
         )
 }

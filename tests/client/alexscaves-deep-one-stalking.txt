@@ -12,6 +12,12 @@ cmd forceload add 1024 1024 1055 1055
 tick 45
 cmd fill 1027 199 1025 1035 199 1047 minecraft:stone
 cmd fill 1027 200 1025 1035 204 1047 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd tp TestClient 1031.5 200 1027.5 180 0
+client wait_position {"pos":[1031.5,200,1027.5],"tolerance":0.35}
+client wait_chunks
+client look_at {"pos":[1031.5,201.6,1025]}
 cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
 cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one
 cmd setblock 1031 202 1041 minecraft:redstone_block
@@ -19,16 +25,15 @@ tick 8
 cmd setblock 1031 202 1041 minecraft:air
 cmd setblock 1031 201 1041 minecraft:air
 cmd attribute @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}},limit=1] minecraft:movement_speed base set 0
-client join
-client wait_resource_pack {"required":true,"timeout_ms":60000}
-cmd tp TestClient 1031.5 200 1027.5 180 0
-client wait_position {"pos":[1031.5,200,1027.5],"tolerance":0.35}
-client wait_chunks
-client look_at {"pos":[1031.5,201.6,1025]}
 tick 70
-cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}]
+cmd execute if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}] if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=false,alexscaves:alexscaves/trade_with_deep_one=false}]
 expect ^Test passed(?:\. Count: 1)?$
+cmd fill 1030 200 1033 1032 203 1033 minecraft:stone
 client look_at {"pos":[1031.5,201.6,1041.5]}
+tick 30
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=false}]
+expect ^Test passed(?:\. Count: 1)?$
+cmd fill 1030 200 1033 1032 203 1033 minecraft:air
 tick 30
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}]
 expect ^Test passed(?:\. Count: 1)?$
@@ -38,7 +43,7 @@ cmd effect give TestClient minecraft:conduit_power 60 0 true
 cmd tp TestClient 1031.5 200 1036.5 0 0
 client wait_position {"pos":[1031.5,200,1036.5],"tolerance":0.35}
 client look_at {"pos":[1031.5,201.6,1041.5]}
-tick 135
+tick 180
 client assert_sound {"id":"minecraft:entity.witch.throw","since_tick":0}
 cmd execute if data entity TestClient active_effects[{id:"minecraft:blindness"}] unless data entity TestClient active_effects[{id:"minecraft:night_vision"}] unless data entity TestClient active_effects[{id:"minecraft:conduit_power"}]
 expect ^Test passed$
@@ -52,5 +57,21 @@ client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/stalked_by_deep_one=true,alexscaves:alexscaves/trade_with_deep_one=false}] unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one"}}}]
 expect ^Test passed(?:\. Count: 1)?$
+cmd effect clear TestClient minecraft:blindness
+cmd tp TestClient 1031.5 200 1036.5 0 0
+client wait_position {"pos":[1031.5,200,1036.5],"tolerance":0.35}
+client look_at {"pos":[1031.5,201.6,1041.5]}
+cmd setblock 1031 201 1041 minecraft:dispenser[facing=down]
+cmd item replace block 1031 201 1041 container.0 with alexscaves:spawn_egg_deep_one_mage
+cmd setblock 1031 202 1041 minecraft:redstone_block
+tick 8
+cmd setblock 1031 202 1041 minecraft:air
+cmd setblock 1031 201 1041 minecraft:air
+cmd attribute @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}},limit=1] minecraft:movement_speed base set 0
+cmd execute if entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}}] unless data entity TestClient active_effects[{id:"minecraft:blindness"}]
+expect ^Test passed$
+tick 220
+cmd execute unless entity @e[type=minecraft:drowned,nbt={data:{moddedmc:{mob:"alexscaves:deep_one_mage"}}}] unless data entity TestClient active_effects[{id:"minecraft:blindness"}]
+expect ^Test passed$
 client assert_no_render_errors
 stop

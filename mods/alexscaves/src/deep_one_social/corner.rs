@@ -34,7 +34,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
 pub(super) struct Cornered {
     bomb_delay: i16,
     blinded_ticks: i16,
-    animation: i16,
+    animation_started: Option<i64>,
 }
 
 impl Default for Cornered {
@@ -42,7 +42,7 @@ impl Default for Cornered {
         Self {
             bomb_delay: 10,
             blinded_ticks: 20,
-            animation: 0,
+            animation_started: None,
         }
     }
 }
@@ -60,9 +60,6 @@ impl Cornered {
             ai.look_at(mob, [x, y + eyes, z]);
         }
         self.bomb_delay = self.bomb_delay.saturating_sub(1);
-        if self.animation > 0 {
-            self.animation += 1;
-        }
         if effects::require().is_ok_and(|fx| fx.effect_instance(player, BLINDNESS).is_some()) {
             if self.blinded_ticks < 0 {
                 mob.discard();
@@ -74,18 +71,19 @@ impl Cornered {
         if self.bomb_delay >= 0 {
             return;
         }
-        if self.animation == 0 {
-            self.animation = 1;
-        }
+        let Some(now) = world.game_time() else { return };
+        // The Goal evaluates on reduced ticks, but the entity animation
+        // itself advances on each ordinary world tick.
+        let animation = now.saturating_sub(*self.animation_started.get_or_insert(now));
         if mob_catalog::logical_entity_id(mob) == deep_one_mage::ID {
             ai.stop(mob);
-            if self.animation > 50 {
+            if animation > 50 {
                 mob.discard();
             }
-        } else if self.animation > 10 && throw_ink(world, mob, player) {
+        } else if animation > 10 && throw_ink(world, mob, player) {
             self.bomb_delay = 10;
             self.blinded_ticks = 0;
-            self.animation = 0;
+            self.animation_started = None;
         }
     }
 }
@@ -145,8 +143,7 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
     }
     // Resolve an actual contact and remove the marked carrier once; never
     // let the native Snowball path add unrelated damage or a second impact.
-    event.projectile.discard();
-    if event.world_border {
+    if !event.projectile.discard() || event.world_border {
         return true;
     }
     if let Some(target) = event.target
@@ -164,6 +161,19 @@ pub(crate) fn ink_impact(event: &ProjectileImpact<'_>) -> bool {
         }
     }
     if let Ok(fx) = effects::require() {
+        if let Ok(shards) =
+            fastnbt::to_bytes(&fastnbt::nbt!({ "id": "alexscaves:ink_bomb", "count": 1_i32 }))
+        {
+            fx.item_stack_particles(
+                event.world,
+                &shards,
+                event.position,
+                [0.04; 3],
+                0.08,
+                8,
+                None,
+            );
+        }
         let [x, y, z] = event.position;
         fx.spawn_registered_cloud(
             event.world,
