@@ -1,0 +1,95 @@
+# Released Storage .2257 permits automatic cooking beside Compression, but still refuses Compacting.
+mods target/mods/sophisticated-storage.mmc
+config-file ../fixtures/sophisticated-storage-compression-width/additional-reverses.json sophisticated-storage/compression.json
+config-file ../fixtures/sophisticated-storage-compression-width/workshop-cooking.json sophisticated-storage/cooking.json
+start
+await 30 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 1028 100 1028 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:raw_iron",count:1}}}
+botstart Smith
+await 25 \[bot\] joined as Smith
+cmd gamemode survival Smith
+cmd tp Smith 1028.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1028\.5
+cmd item replace entity Smith hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Workshop:801}]
+cmd item replace entity Smith hotbar.1 with sophisticatedstorage:auto_smelting_upgrade[minecraft:custom_data={Workshop:802,"sophisticatedstorage:filter_settings":{cooking_input:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:raw_iron",count:1}}}}}]
+bot hotbar 0
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Workshop:801}}}] unless data entity Smith Inventory[{Slot:0b}]
+bot hotbar 1
+bot use 1028 100 1028 north
+await-cmd 12 \bWORKSHOP_PAID$ && execute if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:auto_smelting_upgrade",components:{"minecraft:custom_data":{Workshop:802}}}] unless data entity Smith Inventory[{Slot:1b}] run say WORKSHOP_PAID
+cmd item replace entity Smith hotbar.2 with sophisticatedstorage:compacting_upgrade[minecraft:custom_data={Workshop:803}]
+bot hotbar 2
+bot use 1028 100 1028 north
+await 10 \[bot\] did: use 1028 100 1028 north
+await-cmd 10 ^Test passed$ && execute if data entity Smith Inventory[{Slot:2b,id:"sophisticatedstorage:compacting_upgrade",components:{"minecraft:custom_data":{Workshop:803}}}] unless data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade"}]
+
+# Pay the actual automatic job from a reversible raw iron block, not an inflated display quote.
+cmd setblock 1028 101 1028 minecraft:hopper[facing=down]
+cmd item replace block 1028 101 1028 container.0 with minecraft:raw_iron_block
+await-cmd 25 \bPACKED_INPUT_PAID$ && execute unless data block 1028 101 1028 Items[0] unless data block 1028 100 1028 Items[{id:"minecraft:raw_iron_block"}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:auto_smelting_upgrade"}].components."minecraft:custom_data"."sophisticatedstorage:cooking".Items[{Slot:0b,id:"minecraft:raw_iron",count:9}] run say PACKED_INPUT_PAID
+cmd item replace block 1028 101 1028 container.0 with minecraft:raw_gold[minecraft:custom_data={Workshop:804}] 3
+await-cmd 15 ^Test passed$ && execute unless data block 1028 101 1028 Items[0] if data block 1028 100 1028 Items[{Slot:3b,id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{Workshop:804}}}]
+cmd setblock 1033 100 1028 sophisticatedstorage:gold_barrel[facing=north]
+cmd item replace entity Smith hotbar.2 with sophisticatedcore:ender_linker[minecraft:custom_data={Workshop:805}]
+bot hotbar 2
+bot use 1028 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1028 100 1028 "sophisticatedstorage:shared_bank" if data entity Smith Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" unless data block 1028 100 1028 Items[0]
+cmd tp Smith 1033.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1033\.5
+bot use 1033 100 1028 north
+await-cmd 12 ^Test passed$ && execute if data block 1033 100 1028 "sophisticatedstorage:shared_bank" unless data entity Smith Inventory[{Slot:2b}]
+cmd item replace block 1028 101 1028 container.0 with minecraft:lava_bucket
+await-cmd 20 ^Test passed$ && execute unless data block 1028 101 1028 Items[0]
+
+# In the reverse install order, cook ordinary raw stock into a dedicated compressed result range.
+cmd setblock 1038 100 1034 sophisticatedstorage:gold_barrel[facing=north]
+cmd data merge block 1038 100 1034 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:iron_ingot",count:1}}}
+cmd tp Smith 1038.5 100 1031.5 0 25
+await 12 \[bot\] teleported to .*1038\.5
+cmd item replace entity Smith hotbar.3 with sophisticatedstorage:auto_blasting_upgrade[minecraft:custom_data={Workshop:806,"sophisticatedstorage:filter_settings":{cooking_input:{is_allow_list:1b,filter_items:{"0":{id:"minecraft:raw_iron",count:1}}}}}]
+cmd item replace entity Smith hotbar.4 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={Workshop:807}]
+bot hotbar 3
+bot use 1038 100 1034 north
+await-cmd 12 ^Test passed$ && execute if data block 1038 100 1034 UpgradeItems[{id:"sophisticatedstorage:auto_blasting_upgrade",components:{"minecraft:custom_data":{Workshop:806}}}] unless data entity Smith Inventory[{Slot:3b}]
+bot hotbar 4
+bot use 1038 100 1034 north
+await-cmd 12 ^Test passed$ && execute if data block 1038 100 1034 UpgradeItems[{id:"sophisticatedstorage:compression_upgrade",components:{"minecraft:custom_data":{Workshop:807}}}] unless data entity Smith Inventory[{Slot:4b}]
+cmd setblock 1038 101 1034 minecraft:hopper[facing=down]
+cmd item replace block 1038 101 1034 container.0 with minecraft:raw_iron 3
+cmd item replace block 1038 101 1034 container.1 with minecraft:coal
+await-cmd 20 ^Test passed$ && execute unless data block 1038 101 1034 Items[0] unless data block 1038 101 1034 Items[1]
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded sophisticated-storage
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1038 100 1034
+await-cmd 35 \bPROJECTED_OUTPUT_PAID$ && execute if data block 1038 100 1034 Items[{Slot:1b,id:"minecraft:iron_ingot",count:3}] unless data block 1038 100 1034 Items[{id:"minecraft:raw_iron"}] unless data block 1038 100 1034 Items[{id:"minecraft:coal"}] run say PROJECTED_OUTPUT_PAID
+botstart Smith
+await 25 \[bot\] joined as Smith
+cmd tp Smith 1033.5 100 1025.5 0 25
+await 12 \[bot\] teleported to .*1033\.5
+bot hotbar 8
+bot use 1033 100 1028 north
+# Wait until the one queued block finishes as nine ordinary ingots; the physical shell stays empty.
+await-cmd 25 ^Test passed$ && execute unless data block 1028 100 1028 Items[0] unless data block 1033 100 1028 Items[0]
+bot expect inventory-within 28 slot 4 minecraft:bucket 1
+await 30 expect inventory ok slot 4 bucket 1
+bot expect inventory-within 28 slot 5 minecraft:iron_ingot 9
+await 30 expect inventory ok slot 5 iron_ingot 9
+bot inventory-click 3 shift-left
+bot inventory-click 4 shift-left
+bot inventory-click 5 shift-left
+await-cmd 12 \bCOLD_WORKSHOP_PAID$ && execute if data entity Smith Inventory[{id:"minecraft:raw_gold",count:3,components:{"minecraft:custom_data":{Workshop:804}}}] if data entity Smith Inventory[{id:"minecraft:iron_ingot",count:9}] if data entity Smith Inventory[{id:"minecraft:bucket",count:1}] unless data entity Smith Inventory[{id:"minecraft:raw_iron"}] unless data entity Smith Inventory[{id:"minecraft:raw_iron_block"}] run say COLD_WORKSHOP_PAID
+bot quit
+reject-log (?i)panicked|\[bot\] error:
+stop
+

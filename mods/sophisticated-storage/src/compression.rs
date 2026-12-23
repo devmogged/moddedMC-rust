@@ -277,12 +277,17 @@ fn void_upgrade(stack: &Compound) -> bool {
         .is_some()
 }
 
+fn cooking_upgrade(stack: &Compound) -> bool {
+    crate::filters::item_id(stack).is_some_and(|id| crate::cooking::kind(id).is_some())
+}
+
 pub(crate) fn accepts_beside_partition(stack: &Compound) -> bool {
     stack_upgrades::factor(stack).is_some()
         || io_filter(stack)
         || ground_upgrade(stack)
         || crate::hopper_upgrades::is_upgrade(stack)
         || void_upgrade(stack)
+        || cooking_upgrade(stack)
 }
 
 fn compatible_upgrade(stack: &Compound) -> bool {
@@ -500,8 +505,9 @@ pub(crate) fn install(
     let mut upgrade = decode_stack(&hand)?;
     let ground = ground_upgrade(&upgrade);
     let hopper = crate::hopper_upgrades::is_upgrade(&upgrade);
+    let cooking = cooking_upgrade(&upgrade);
     if !(is_upgrade(&upgrade)
-        || (io_filter(&upgrade) || ground || hopper || void_upgrade(&upgrade))
+        || (io_filter(&upgrade) || ground || hopper || void_upgrade(&upgrade) || cooking)
             && blocks_fallback(&snapshot.nbt))
     {
         return None;
@@ -542,6 +548,9 @@ pub(crate) fn install(
         if hopper {
             crate::hopper_upgrades::changed(event.world, event.position);
         }
+        if cooking {
+            crate::cooking::changed(event.world, event.position);
+        }
         BlockUseResult::Consume
     } else {
         BlockUseResult::Fail
@@ -554,6 +563,7 @@ pub(crate) struct MenuChange {
     pub(crate) view: bool,
     pub(crate) ground: bool,
     pub(crate) hopper: bool,
+    pub(crate) cooking: bool,
     pub(crate) voided: bool,
 }
 
@@ -618,6 +628,7 @@ pub(crate) fn change(
         view: false,
         ground: changed(ground_upgrade),
         hopper: changed(crate::hopper_upgrades::is_upgrade),
+        cooking: changed(cooking_upgrade),
         voided: false,
     };
     if after != saved {
