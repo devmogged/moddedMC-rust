@@ -468,7 +468,7 @@ fn pulse(world: World<'_>, mob: Entity<'_>, view: EntityView, target: Pos) -> u3
             if other.hurt_by(mob.id(), "alexscaves:tremorzilla_beam", 20.) != Some(true) {
                 return;
             }
-            if other.is_enemy() == Some(true)
+            if crate::mob_catalog::released_enemy(other, kind)
                 && api.health(other).is_some_and(|(health, _)| health <= 0.)
             {
                 enemy_kills += 1;

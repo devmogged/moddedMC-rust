@@ -11,6 +11,38 @@ pub(crate) fn logical_entity_id(entity: Entity<'_>) -> &'static str {
         .unwrap_or_else(|| entity.registry_id())
 }
 
+/// Original Caves 2.0.2 `Enemy` inheritance, not attack goals or the carrier.
+/// For example Magnetron is a Monster despite its Iron Golem body; a hostile
+/// Deep One and a Ravager-shaped Relicheirus are not released Enemy instances.
+pub(crate) fn released_enemy(entity: Entity<'_>, kind: &str) -> bool {
+    let Some(kind) = kind.strip_prefix("alexscaves:") else {
+        return entity.is_enemy() == Some(true);
+    };
+    matches!(
+        kind,
+        "boundroid"
+            | "boundroid_winch"
+            | "brainiac"
+            | "caniac"
+            | "caramel_cube"
+            | "corrodent"
+            | "ferrouslime"
+            | "forsaken"
+            | "gingerbread_man"
+            | "gum_worm"
+            | "gumbeeper"
+            | "licowitch"
+            | "luxtructosaurus"
+            | "magnetron"
+            | "mine_guardian"
+            | "nucleeper"
+            | "teletor"
+            | "underzealot"
+            | "vesper"
+            | "watcher"
+    )
+}
+
 // This SDK slot is module-wide, even though each kind registers it separately.
 pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amount: f32) -> bool {
     match logical_entity_id(mob) {

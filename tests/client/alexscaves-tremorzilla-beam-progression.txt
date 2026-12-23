@@ -51,7 +51,7 @@ cmd summon minecraft:zombie 15.45 157.5 34.0 {NoAI:1b,NoGravity:1b,PersistenceRe
 cmd summon minecraft:zombie 17.65 157.5 34.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
 cmd summon minecraft:zombie 13.25 157.5 38.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
 cmd summon minecraft:zombie 15.45 157.5 38.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
-cmd summon minecraft:zombie 17.65 157.5 38.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
+cmd summon alexscaves:magnetron 16.0 157.5 40.0 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:1.0f,Tags:["stock_beam_enemies"]}
 cmd execute if entity @e[tag=stock_beam_enemies]
 expect ^Test passed\. Count: 21$
 tick 1000
