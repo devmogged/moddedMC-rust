@@ -2,6 +2,7 @@
 //! Every digital debit and physical destination slot settle in one host journal.
 use crate::{
     Runtime, Stack,
+    export_status::{Changes, Status},
     item_exchange::ExternalSlots,
     regulator,
     storage_policy::{Access, Target},
@@ -274,8 +275,9 @@ pub fn export(
     target: Endpoint,
     port: &mut Port,
     seed: u64,
-    mut export_fluid: impl FnMut(&Port, Option<&crate::fluid_storage::Resource>) -> bool,
-    mut missing: impl FnMut(&Stack, u64),
+    mut export_fluid: impl FnMut(&Port, Option<&crate::fluid_storage::Resource>) -> Option<Status>,
+    mut missing: impl FnMut(&Stack, u64) -> Status,
+    changes: &mut Changes,
 ) -> bool {
     let accepts_items = io.size(target).is_some_and(|size| size > 0 && size <= 256);
     if !accepts_items && port.allowlist && port.fluid_filters.iter().all(Option::is_none) {
@@ -290,7 +292,7 @@ pub fn export(
     let quota = port.rate();
     if !port.allowlist {
         return accepts_items && route.transfer(port, None, quota).moved > 0
-            || export_fluid(port, None);
+            || export_fluid(port, None).is_some_and(Status::exported);
     }
     let tasks: Vec<_> = port
         .filters
@@ -306,7 +308,8 @@ pub fn export(
     let success = port.scheduling.execute(&mut index, tasks.len(), seed, |i| {
         let (item, fluid) = tasks[i];
         if let Some(fluid) = fluid {
-            return export_fluid(port, Some(fluid));
+            changes[i] = export_fluid(port, Some(fluid));
+            return changes[i].is_some_and(Status::exported);
         }
         let Some(filter) = item.as_ref().filter(|_| accepts_items) else {
             return false;
@@ -322,12 +325,24 @@ pub fn export(
         };
         let limit = quota.min(u32::try_from(needed).unwrap_or(u32::MAX));
         if limit == 0 {
+            changes[i] = Some(Status::Neutral);
             return false;
         }
         let result = route.transfer(port, Some(filter), limit);
-        if autocraft && result.complete && result.selected.is_none() {
-            missing(filter, needed);
-        }
+        changes[i] = if result.moved > 0 {
+            Some(Status::Exported)
+        } else if let Some(item) = result.selected {
+            (transfer::accepts_item(route.io, route.target, &item) == Some(false))
+                .then_some(Status::Refused)
+        } else if result.complete {
+            Some(if autocraft {
+                missing(filter, needed)
+            } else {
+                Status::Missing
+            })
+        } else {
+            None
+        };
         result.moved > 0
     });
     port.index = index;

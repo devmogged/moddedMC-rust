@@ -913,14 +913,36 @@ pub fn route_configured(
     0
 }
 
+/// A failed settlement is not necessarily a destination refusal. Observe a
+/// complete, simulated sided insertion before assigning the refusal icon.
+pub(crate) fn accepts_item(io: &Live<'_>, target: Endpoint, item: &Stack) -> Option<bool> {
+    let container = io.containers.at(io.world, target.pos, target.face)?;
+    let slots = container.slots().filter(|size| *size <= 256)?;
+    let offered = crate::mixed_export::native_stack(item, 1)?;
+    let mut complete = true;
+    for slot in 0..slots {
+        match container.insert(slot, &offered, true) {
+            Some(rest) if rest.is_empty() => return Some(true),
+            Some(rest) => {
+                complete &=
+                    Stack::parse(&rest).is_some_and(|left| left.count == 1 && left.same_item(item));
+            }
+            None => complete = false,
+        }
+    }
+    complete.then_some(false)
+}
+
 pub fn export_with_missing(
-    io: &mut impl Slots,
+    io: &mut Live<'_>,
     sources: &[(Endpoint, External)],
     target: Endpoint,
     port: &mut Port,
     seed: u64,
-    mut missing: impl FnMut(&Stack, u64),
+    mut missing: impl FnMut(&Stack, u64) -> crate::export_status::Status,
+    changes: &mut crate::export_status::Changes,
 ) -> bool {
+    use crate::export_status::Status;
     if !port.allowlist {
         // Existing native saves support an explicit deny list. Preserve that
         // legacy extension without treating it as a released filter task.
@@ -957,6 +979,7 @@ pub fn export_with_missing(
             };
             let quota = base_quota.min(u32::try_from(needed).unwrap_or(u32::MAX));
             if quota == 0 {
+                changes[index] = Some(Status::Neutral);
                 return false;
             }
             let mut selected: Option<Stack> = None;
@@ -999,13 +1022,24 @@ pub fn export_with_missing(
                         (quota - moved).min(item.count),
                     );
                     if moved == quota {
+                        changes[index] = Some(Status::Exported);
                         return true;
                     }
                 }
             }
-            if autocraft && complete && selected.is_none() {
-                missing(filter, needed);
-            }
+            changes[index] = if moved > 0 {
+                Some(Status::Exported)
+            } else if let Some(item) = selected {
+                (accepts_item(io, target, &item) == Some(false)).then_some(Status::Refused)
+            } else if complete {
+                Some(if autocraft {
+                    missing(filter, needed)
+                } else {
+                    Status::Missing
+                })
+            } else {
+                None
+            };
             moved > 0
         })
 }
