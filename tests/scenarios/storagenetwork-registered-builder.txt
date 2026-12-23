@@ -6,7 +6,7 @@ start
 await 30 moddedmc: loaded storagenetwork
 cmd difficulty peaceful
 cmd forceload add 1024 1024
-await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+await-cmd 30 \bSSN_BUILDER_01$ && execute if loaded 1026 150 1027 run say SSN_BUILDER_01
 cmd fill 1024 149 1024 1032 149 1032 minecraft:stone
 cmd fill 1024 150 1024 1032 153 1032 minecraft:air
 cmd setblock 1026 150 1027 storagenetwork:master
@@ -40,21 +40,21 @@ bot use 1026 150 1027 north
 await 8 Storage remote bound to network root
 bot dig start 1025 150 1027 north
 bot dig abort
-await-cmd 10 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}]
+await-cmd 10 \bSSN_BUILDER_02$ && execute if data entity tester Inventory[{Slot:0b,components:{"minecraft:custom_data":{blockstate:{Name:"minecraft:oak_log",Properties:{axis:"x"}}}}}] run say SSN_BUILDER_02
 cmd tp tester 1026.5 150 1031.5 180 17
 await 12 Teleported tester
 wait 0.6
 bot use 1025 150 1028 south
 wait 0.4
-await-cmd 8 ^Test passed$ && execute if block 1025 150 1029 minecraft:torch if data block 1028 150 1027 Items[{Slot:7b,count:5}]
+await-cmd 8 \bSSN_BUILDER_03$ && execute if block 1025 150 1029 minecraft:torch if data block 1028 150 1027 Items[{Slot:7b,count:5}] run say SSN_BUILDER_03
 bot use 1026 150 1028 south
-await-cmd 8 ^Test passed$ && execute if block 1026 150 1029 minecraft:oak_log[axis=x] if data block 1028 150 1027 Items[{Slot:7b,count:4,components:{"minecraft:custom_data":{BuilderMark:51}}}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{BuilderDecoy:52}}}]
+await-cmd 8 \bSSN_BUILDER_04$ && execute if block 1026 150 1029 minecraft:oak_log[axis=x] if data block 1028 150 1027 Items[{Slot:7b,count:4,components:{"minecraft:custom_data":{BuilderMark:51}}}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{BuilderDecoy:52}}}] run say SSN_BUILDER_04
 # Repeated use on occupied space and then a severed Link cannot pay another.
 bot use 1026 150 1028 south
 cmd setblock 1027 150 1027 minecraft:air
 bot use 1027 150 1028 south
 wait 0.4
-await-cmd 8 ^Test passed$ && execute if block 1027 150 1029 minecraft:air if data block 1028 150 1027 Items[{Slot:7b,count:4}]
+await-cmd 8 \bSSN_BUILDER_05$ && execute if block 1027 150 1029 minecraft:air if data block 1028 150 1027 Items[{Slot:7b,count:4}] run say SSN_BUILDER_05
 cmd setblock 1027 150 1027 storagenetwork:storage_kabel[east=inventory]
 bot quit
 stop
@@ -62,7 +62,7 @@ stop
 start
 await 30 moddedmc: loaded storagenetwork
 cmd forceload add 1024 1024
-await-cmd 30 ^Test passed$ && execute if loaded 1026 150 1027
+await-cmd 30 \bSSN_BUILDER_06$ && execute if loaded 1026 150 1027 run say SSN_BUILDER_06
 botstart tester
 await 30 \[bot\] joined as tester
 cmd tp tester 1026.5 150 1031.5 180 17
@@ -70,7 +70,7 @@ await 12 Teleported tester
 wait 0.6
 bot hotbar 0
 bot use 1027 150 1028 south
-await-cmd 8 ^Test passed$ && execute if block 1026 150 1029 minecraft:oak_log[axis=x] if block 1027 150 1029 minecraft:oak_log[axis=x] if block 1025 150 1029 minecraft:torch if data block 1028 150 1027 Items[{Slot:7b,count:3,components:{"minecraft:custom_data":{BuilderMark:51}}}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{BuilderDecoy:52}}}] if data entity tester Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1}] unless data entity tester Inventory[{id:"minecraft:oak_log"}]
+await-cmd 8 \bSSN_BUILDER_07$ && execute if block 1026 150 1029 minecraft:oak_log[axis=x] if block 1027 150 1029 minecraft:oak_log[axis=x] if block 1025 150 1029 minecraft:torch if data block 1028 150 1027 Items[{Slot:7b,count:3,components:{"minecraft:custom_data":{BuilderMark:51}}}] if data block 1028 150 1027 Items[{Slot:8b,count:9,components:{"minecraft:custom_data":{BuilderDecoy:52}}}] if data entity tester Inventory[{Slot:0b,id:"storagenetwork:builder_remote",count:1}] unless data entity tester Inventory[{id:"minecraft:oak_log"}] run say SSN_BUILDER_07
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
