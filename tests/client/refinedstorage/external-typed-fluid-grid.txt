@@ -100,7 +100,8 @@ expect ^Test passed$
 client hotbar_select {"slot":8}
 client-step 12 use {"ticks":1}
 client-step 12 slot_click {"slot":3,"button":0,"mode":"pickup"}
-client-step 12 slot_click {"slot":81,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
 client close_screen
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"refinedstorage:64b_fluid_storage_disk",count:1,components:{"minecraft:custom_data":{DiskMark:109,refinedstorage_disk:{fluids:[{id:"railways:paint",components:{Color:"red"},amount:625L}]}}}}]
 expect ^Test passed$
