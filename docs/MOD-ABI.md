@@ -220,7 +220,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:guarded_archive_transfer](#guarded-native-archive-transfers-moddedmcguarded_archive_transfer-v1--v2) | v1, v2 | `compare_pair` |
 | [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1, v2 | `compare_archive` |
 | [moddedmc:held_face_pattern](#held-face-patterns-moddedmcheld_face_pattern-v1) | v1 | `replace` |
-| `moddedmc:held_map_waypoint` | v1 | `toggle` |
+| [moddedmc:held_map_waypoint](#held-native-map-waypoints-moddedmcheld_map_waypoint-v1) | v1 | `toggle` |
 | [moddedmc:hotbar_placement](#hotbar-placement-moddedmchotbar_placement) | v1 | `is_block_item`, `place` |
 | `moddedmc:interaction` | v1 | `on_use_on_block`, `stack_count`, `stack_shrink`, `stack_data`, `set_stack_data`, `cooldown`, `on_use_block`, `stack_read`, `stack_write`, `give`, `on_player_will_destroy`, `on_redstone`, `on_vanilla_use_on_block`, `place_held_block`, `on_item_use`, `item_use_animation`, `action_bar`, `on_use_mob`, `on_melee_damage`, `on_use_item`, `on_player_placed`, `add_exhaustion`, `player_sneaking`, `stack_set_lodestone`, `on_brewed_potion`, `on_pre_use_on_block`, `on_player_destroyed`, `on_use_actor`, `on_player_block_permission`, `on_bonemeal`, `on_pre_mine`, `on_pre_attack`, `compare_hand_block`, `stack_write_journaled`, `compare_hand_entity`, `on_use_living`, `on_block_item_placed`, `on_item_use_stages`, `on_block_attack_start`, `on_pre_use_living`, `on_pre_use_ray`, `on_global_block_permission`, `on_explosion_blocks`, `on_item_use_control`, `compare_hand_block_state`, `on_recipe_taken`, `on_explosion_resistance`, `on_recipe_permission`, `on_recipe_dropped`, `start_held_block_use`, `held_block_use_ticks`, `on_entity_block_placement`, `on_player_mined_loot`, `capture_mob`, `exchange_at_use_ray`, `capture_target_mob`, `restore_held_mob`, `block_use_hand_side`, `block_use_allowed`, `entity_use_hit`, `on_player_melee_action`, `settle_growth_at_use_ray` |
 | [moddedmc:inventory_menu](#inventory-menus-moddedmcinventory_menu-v1) | v1 | `register`, `open`, `restore_matching` |
@@ -3084,6 +3084,19 @@ native equipment, not from a saved flag. Negotiate both methods with
 durability roll (1–1024 points) on the same head, chest, leg or foot stack. A
 changed slot, Creative/Spectator player, unbreakable item, cancelled damage or
 Unbreaking can return false: do not reroll or substitute a raw damage write.
+
+## Held native map waypoints (`moddedmc:held_map_waypoint` v1)
+
+Use `interaction::require_held_map_waypoint()` inside the actual clicked content block's
+item-use callback. `toggle` verifies that the current hand offers a native Filled Map
+with an existing saved map ID. The source key is the actual clicked block and the local
+sprite name is qualified by the block owner's namespace. The icon can be drawn at a
+different supplied anchor, such as the corresponding rail beside a Station.
+
+A successful toggle changes the shared native map rather than the held stack. Previously
+marked sources toggle off, uncharted sources and over-cap additions refuse, and other
+maps and the player's inventory remain unchanged. A Java client without an overlay
+sprite receives the ordinary native red-X waypoint and its caption.
 
 ## Held face patterns (`moddedmc:held_face_pattern` v1)
 
