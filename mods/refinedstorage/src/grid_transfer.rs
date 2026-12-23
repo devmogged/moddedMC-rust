@@ -355,14 +355,7 @@ impl Transfer<'_, '_, '_> {
                 // The host takes nonblocking checkpoints. A busy checkpoint
                 // just after payout can leave a refill unpaid. Retry once
                 // with both original preimages, never a replacement source.
-                let live = self.world.entity_snapshot(self.site)?;
-                if live.state != grid.before.state
-                    || live.incarnation != grid.before.incarnation
-                    || fastnbt::from_bytes::<Compound>(&live.nbt).ok()?
-                        != fastnbt::from_bytes::<Compound>(&grid.before.nbt).ok()?
-                {
-                    return None;
-                }
+                same_image(self.world, self.site, &grid.before).then_some(())?;
                 settle().then_some(())?;
             }
             grid.before.nbt = replacement;
@@ -439,39 +432,59 @@ impl Transfer<'_, '_, '_> {
                         Some(Stack::parse(&item.with_count(paid.accepted)?)?)
                     };
                     let replacement = matrix::with_pattern(&grid.before, &matrix, &grid.pattern)?;
-                    let local = Participant {
-                        position: self.site,
-                        expected: &grid.before,
-                        replacement: &replacement,
-                    };
-                    let disk = Participant {
-                        position: target.site,
-                        expected: &before,
-                        replacement: &after,
-                    };
                     let moved = item.with_count(paid.accepted)?;
-                    let ok = if !remote {
-                        self.api
-                            .multi_entity_cas
-                            .compare(self.world, &[local, disk])
-                    } else if insert {
-                        transfer.compare(
-                            self.world,
-                            LinkedItemEnd::Content(local),
-                            owner,
-                            LinkedItemEnd::Content(disk),
-                            &moved,
-                        )
-                    } else {
-                        transfer.compare(
-                            owner,
-                            LinkedItemEnd::Content(disk),
-                            self.world,
-                            LinkedItemEnd::Content(local),
-                            &moved,
-                        )
+                    let settle = || {
+                        let local = Participant {
+                            position: self.site,
+                            expected: &grid.before,
+                            replacement: &replacement,
+                        };
+                        let disk = Participant {
+                            position: target.site,
+                            expected: &before,
+                            replacement: &after,
+                        };
+                        if !remote {
+                            self.api
+                                .multi_entity_cas
+                                .compare(self.world, &[local, disk])
+                        } else if insert {
+                            transfer.compare(
+                                self.world,
+                                LinkedItemEnd::Content(local),
+                                owner,
+                                LinkedItemEnd::Content(disk),
+                                &moved,
+                            )
+                        } else {
+                            transfer.compare(
+                                owner,
+                                LinkedItemEnd::Content(disk),
+                                self.world,
+                                LinkedItemEnd::Content(local),
+                                &moved,
+                            )
+                        }
                     };
-                    ok.then_some(())?;
+                    if !settle() {
+                        // A recently paid result can momentarily contend for
+                        // either entity fence. Retry only these same live
+                        // images and only while the original link still works.
+                        if !same_image(self.world, self.site, &grid.before)
+                            || !same_image(owner, target.site, &before)
+                            || crate::bridge::with_wired_grid(
+                                self.api,
+                                self.world,
+                                self.site,
+                                Some(wired),
+                                |_, _, _| Some(()),
+                            )
+                            .is_none()
+                            || !settle()
+                        {
+                            return None;
+                        }
+                    }
                     grid.before.nbt = replacement;
                     grid.matrix = matrix;
                     remaining = left;
@@ -483,6 +496,17 @@ impl Transfer<'_, '_, '_> {
             },
         )
     }
+}
+
+fn same_image(world: World<'_>, site: Pos, before: &EntitySnapshot) -> bool {
+    world.entity_snapshot(site).is_some_and(|live| {
+        live.state == before.state
+            && live.incarnation == before.incarnation
+            && fastnbt::from_bytes::<Compound>(&live.nbt)
+                .ok()
+                .zip(fastnbt::from_bytes::<Compound>(&before.nbt).ok())
+                .is_some_and(|(actual, wanted)| actual == wanted)
+    })
 }
 
 struct Grid {
