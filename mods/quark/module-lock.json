@@ -4,6 +4,13 @@
     "quark"
   ],
   "modules": {
+    "admission": {
+      "path": "src/release_admission.rs",
+      "rules": {
+        "admission-rules.json": "2ef1e6f766541b9d450ea5075c57691bd3a8dea38a328dc5c25d47fcd27f509a"
+      },
+      "sha256": "b35251e2eb70ee680df51228bae3c947815a35e282559c5466c710dab3d847bd"
+    },
     "catalog": {
       "path": "src/release_item_catalog.rs",
       "rules": {

@@ -32,9 +32,9 @@
     "layouts": {
       "path": "src/release_layouts.rs",
       "rules": {
-        "layouts-rules.json": "2893f907da6fdff60770fac95815fb8765d66db3c259d27cd462ca680b2cc410"
+        "layouts-rules.json": "4502ceb8e667c1e5026725399f5cf068a851af8ab489f957a25097fda3044dd8"
       },
-      "sha256": "410b9e905e528ce0a4b63b80958053fdf86583ac82f820c8f741b5940a610af2"
+      "sha256": "166fa4361c6102ef3ad40235770c0957c95eb489f704ed8aed8bc74233696514"
     },
     "machine": {
       "path": "src/release_machine_recipes.rs",
@@ -89,7 +89,7 @@
     "parts": {
       "path": "src/release_display_parts.rs",
       "resources": {
-        "resources/assets/create/moddedmc/display_parts.json": "d3c6d542cdd29d112ce16a43e20eac5d167c94b27df3d63ff69d813e8ee06ceb"
+        "resources/assets/create/moddedmc/display_parts.json": "c6d11222de7c10af891a4e0c32ccb266817c14fa2d391fa6df0df1fc38383465"
       },
       "rules": {
         "parts-rules.json": "1a34e19aa4fa4eaef2601ece5281249d10e0d316a647585286b63f732b9606d8"

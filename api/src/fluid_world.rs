@@ -132,6 +132,78 @@ impl ArchiveBucket {
     }
 }
 
+/// Exact plain liquid transfer with an adjacent native cauldron. Its selected
+/// face points from the cauldron back toward the registered machine.
+pub struct LinkedNativeFluidCell<'a> {
+    pub position: Pos,
+    pub face: u8,
+    pub expected_state: u32,
+    pub fluid: &'a str,
+    pub amount: u32,
+    /// True if the cauldron receives the liquid.
+    pub insert: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedFluidTransfer(&'static abi::LinkedFluidTransferV1);
+
+pub fn require_linked_fluid_transfer() -> Result<LinkedFluidTransfer, InterfaceUnavailable> {
+    // SAFETY: v1 validates the complete exact linked cauldron capability.
+    unsafe { require_interface(abi::LINKED_FLUID_TRANSFER, 1) }.map(LinkedFluidTransfer)
+}
+
+impl LinkedFluidTransfer {
+    /// Commit the selected native cauldron and owned digital delta together.
+    /// The caller must be the adjacent machine's actual local world tick. It
+    /// supplies unchanged local machine/receiver witnesses and accounts for
+    /// the same amount in its exact remote stock edit and route witnesses.
+    /// Absent, stale, full or busy participants spend nothing. No chunks load.
+    pub fn compare_native_cell(
+        self,
+        local: World<'_>,
+        tank: LinkedNativeFluidCell<'_>,
+        local_guards: &[crate::multi_entity_cas::Participant<'_>],
+        remote: World<'_>,
+        remote_cells: &[crate::multi_entity_cas::Participant<'_>],
+    ) -> bool {
+        if local_guards.is_empty()
+            || remote_cells.is_empty()
+            || local_guards.len().saturating_add(remote_cells.len())
+                >= abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+        {
+            return false;
+        }
+        let tank = abi::LinkedNativeFluidEdit {
+            position: tank.position,
+            face: tank.face,
+            expected_state: tank.expected_state,
+            fluid: abi::Str::from(tank.fluid),
+            amount: tank.amount,
+            insert: tank.insert,
+        };
+        let local_guards = local_guards
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect::<Vec<_>>();
+        let remote_cells = remote_cells
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect::<Vec<_>>();
+        // SAFETY: the worlds, bounded participant arrays and tank are borrowed.
+        unsafe {
+            (self.0.compare_native_cell)(
+                local.raw(),
+                &tank,
+                local_guards.as_ptr(),
+                local_guards.len(),
+                remote.raw(),
+                remote_cells.as_ptr(),
+                remote_cells.len(),
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct MixedFluidTransfer(&'static abi::MixedFluidTransferV1);
 

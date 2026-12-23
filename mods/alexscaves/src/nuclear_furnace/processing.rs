@@ -81,33 +81,23 @@ struct Furnace {
 impl Furnace {
     fn load(bytes: &[u8]) -> Option<Self> {
         let mut nbt: Stack = fastnbt::from_bytes(bytes).ok()?;
-        let mut slots = Slots::default();
-        if let Some(Value::List(items)) = nbt.remove("Items") {
-            for item in items {
-                let Value::Compound(mut item) = item else {
-                    continue;
-                };
-                let Some(Value::Byte(slot)) = item.remove("Slot") else {
-                    continue;
-                };
-                if let Ok(slot) = usize::try_from(slot)
-                    && let Some(dst) = slots.get_mut(slot)
-                {
-                    *dst = Some(normalize_stack(item.into_iter().collect()));
-                }
-            }
-        }
+        let bank = crate::release_layouts::FURNACE_SAVED_ITEMS;
+        let slots = match nbt.remove(bank.key()) {
+            Some(Value::List(items)) => bank.read_rows(items, |fields| {
+                Some(normalize_stack(fields.into_iter().collect()))
+            }),
+            _ => Slots::default(),
+        };
         Some(Self { nbt, slots })
     }
 
     fn bytes(&self) -> Option<Vec<u8>> {
         let mut nbt = self.nbt.clone();
-        let items = self.slots.iter().zip(0i8..).filter_map(|(item, slot)| {
-            let mut item = item.as_ref()?.clone();
-            item.insert("Slot".into(), Value::Byte(slot));
-            Some(Value::Compound(item.into_iter().collect()))
-        });
-        nbt.insert("Items".into(), Value::List(items.collect()));
+        let bank = crate::release_layouts::FURNACE_SAVED_ITEMS;
+        let items = bank.encode(&self.slots, |fields| {
+            Some(fields.clone().into_iter().collect())
+        })?;
+        nbt.insert(bank.key().into(), items);
         fastnbt::to_bytes(&nbt).ok()
     }
 

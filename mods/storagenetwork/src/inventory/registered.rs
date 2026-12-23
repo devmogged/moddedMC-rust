@@ -4,7 +4,7 @@ use super::{Endpoint, Entry, Live, Stack};
 use moddedmc_api::{Pos, containers, content::EntitySnapshot, multi_entity_cas::Participant};
 type Compound = std::collections::HashMap<String, fastnbt::Value>;
 
-pub(super) struct Edit {
+pub(crate) struct Edit {
     position: Pos,
     before: EntitySnapshot,
     replacement: Vec<u8>,
@@ -21,7 +21,7 @@ impl Edit {
         })
     }
 
-    pub(super) fn at(&self) -> Participant<'_> {
+    pub(crate) fn at(&self) -> Participant<'_> {
         Participant {
             position: self.position,
             expected: &self.before,
@@ -46,7 +46,7 @@ pub(super) fn take(
     )
 }
 
-pub(super) fn take_slot(
+pub(crate) fn take_slot(
     store: &Live<'_>,
     endpoint: Endpoint,
     slot: u32,
@@ -61,17 +61,36 @@ pub(super) fn take_slot(
     if probe.count != 1 || !probe.same_item(item) {
         return None;
     }
-    let plan = containers::require_item_plans()
-        .ok()?
-        .extract(&target, &before, slot, amount)?;
-    let paid = Stack::parse(&plan.stack)?;
-    if !paid.same_item(item) || paid.count > u32::from(amount) {
-        return None;
+    let plans = containers::require_item_plans().ok()?;
+    let mut staged = before.clone();
+    let mut paid = 0u8;
+    let mut observed = None;
+    // Legacy registered output callbacks can offer just one item per plan,
+    // even when one physical stack owns several. Quote subsequent pieces on
+    // the already staged NBT; none of these pure plans mutates the provider.
+    while paid < amount {
+        let Some(step) = plans.extract(&target, &staged, slot, amount - paid) else {
+            break;
+        };
+        let piece = Stack::parse(&step.stack)?;
+        let count = u8::try_from(piece.count).ok()?;
+        if count == 0 || count > amount - paid || !piece.same_item(item) {
+            return None;
+        }
+        let old: Compound = fastnbt::from_bytes(&staged.nbt).ok()?;
+        let next: Compound = fastnbt::from_bytes(&step.entity).ok()?;
+        if next == old {
+            return None;
+        }
+        staged.nbt = step.entity;
+        paid += count;
+        observed.get_or_insert(piece);
     }
-    Some((Edit::new(endpoint.target, before, plan.entity)?, paid))
+    let stack = Stack::parse(&observed?.with_count(u32::from(paid))?)?;
+    Some((Edit::new(endpoint.target, before, staged.nbt)?, stack))
 }
 
-pub(super) fn put(
+pub(crate) fn put(
     target: &containers::Container<'_>,
     position: Pos,
     before: EntitySnapshot,
@@ -90,26 +109,10 @@ pub(super) fn put(
     {
         return None;
     }
-    let quote = |count| plans.insert(target, &before, &item.with_count(count)?);
-    let count = count.min(99);
-    let (replacement, accepted) = if let Some(full) = quote(count) {
-        (full, count)
-    } else {
-        // Whole offers may be refused at capacity. Choose the largest exact
-        // funded prefix without mutating the provider during the search.
-        let (mut low, mut high) = (1, count);
-        let mut replacement = quote(low)?;
-        while high - low > 1 {
-            let mid = low + (high - low) / 2;
-            if let Some(next) = quote(mid) {
-                replacement = next;
-                low = mid;
-            } else {
-                high = mid;
-            }
-        }
-        (replacement, low)
-    };
+    let (accepted, replacement) = crate::release_admission::LINK_DELIVERY
+        .plan(count.min(99), |count| {
+            plans.insert(target, &before, &item.with_count(count)?)
+        })?;
     // No public retained stock for an unchanged/fully voided result in this
     // path. Leave the player's matched source untouched instead.
     Some((Edit::new(position, before, replacement)?, accepted))

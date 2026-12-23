@@ -239,6 +239,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:juvenile_retention](#juvenile-retention-moddedmcjuvenile_retention-v1) | v1 | `enable`, `retain` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |
 | `moddedmc:lightning` | v1 | `dimension_flags`, `rods`, `spawn`, `on_first_strike` |
+| [moddedmc:linked_fluid_transfer](#linked-native-cauldron-transfer-moddedmclinked_fluid_transfer-v1) | v1 | `compare_native_cell` |
 | [moddedmc:linked_inventory_transfer](#linked-inventory-transfers-moddedmclinked_inventory_transfer-v1) | v1 |  |
 | [moddedmc:linked_item_actions](#linked-item-actions-moddedmclinked_item_actions-v1) | v1 | `place`, `collect` |
 | [moddedmc:linked_item_transfer](#linked-item-transfers-moddedmclinked_item_transfer-v1) | v1 | `compare` |
@@ -10069,6 +10070,22 @@ path: its callback must only verify the backing snapshot. With an open view
 the host compares over-limit slots against the current logical contents;
 without one it validates the saved descriptors. Regular player/cursor stacks
 remain native-size.
+
+### Linked native cauldron transfer (`moddedmc:linked_fluid_transfer` v1)
+
+`fluid_world::require_linked_fluid_transfer()` gives an adjacent registered
+machine one exact native cauldron exchange with owned digital cells in a
+different, already loaded dimension of the same save. The caller must be
+dispatching in the machine's own local world with exact unchanged witnesses,
+including the machine at the selected cauldron face. Remote participants
+include exact owned changed stock and any unchanged route witnesses.
+
+The selected cauldron must represent the entire plain water/lava move.
+The caller computes the exact opposite digital credit or debit. Both world
+fences are nonblocking and the cauldron and digital edits use one durable
+commit. Missing, stale, full or busy participants do not move any fluid.
+No player payment, generic placed source, remote provider callback, chunk
+load, or cross-save transfer is admitted.
 
 ### Exact fluid provider plans (`moddedmc:mixed_fluid_transfer` v2)
 

@@ -4,6 +4,8 @@ use fastnbt::Value as Nbt;
 use serde_json::Value as Json;
 use std::collections::HashMap;
 
+pub mod banks;
+
 pub type ItemTemplate = HashMap<String, Nbt>;
 
 /// A native stack has a positive explicit count; recipe ranges and registry limits
@@ -509,6 +511,42 @@ mod tests {
                     Some(())
                 }),
             Some(probe)
+        );
+    }
+
+    #[test]
+    fn saved_machine_banks_retain_order_indices_and_exact_components() {
+        use crate::banks::SavedItemBank;
+        let marked = fastnbt::nbt!({"id":"minecraft:clay_ball","count":8i32,
+            "components":{"minecraft:custom_data":{"lot":4i32}}});
+        let items = [Some(marked.clone()), None, Some(marked.clone())];
+        let identity = |fields| Some(Nbt::Compound(fields));
+        let mut values = ItemTemplate::new();
+        for profile in [
+            SavedItemBank::handler("OutputInventory"),
+            SavedItemBank::vanilla_slots("Items"),
+            SavedItemBank::ordered("contents"),
+        ] {
+            assert!(profile.store(&mut values, &items));
+            assert_eq!(profile.read::<_, 3>(&values, identity), Some(items.clone()));
+        }
+        let Nbt::List(rows) = values.get("Items").unwrap() else {
+            panic!()
+        };
+        assert!(matches!(&rows[1], Nbt::Compound(row) if row.get("Slot") == Some(&Nbt::Byte(2))));
+        let Nbt::Compound(data) = values.get("OutputInventory").unwrap() else {
+            panic!()
+        };
+        assert!(matches!(data.get("Size"), Some(Nbt::Int(3))));
+        let Nbt::List(rows) = values.get("contents").unwrap() else {
+            panic!()
+        };
+        assert!(matches!(&rows[1], Nbt::Compound(row) if row.is_empty()));
+        values.insert("contents".into(), Nbt::List(vec![Nbt::Byte(1)]));
+        assert!(
+            SavedItemBank::ordered("contents")
+                .read::<_, 3>(&values, identity)
+                .is_none()
         );
     }
 

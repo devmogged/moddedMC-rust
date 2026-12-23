@@ -1,5 +1,5 @@
 //! Cable transfers always plan against the inventory's own dimension.
-use super::{Endpoint, Live, SlotCheckpoint, Stack, cradle, registered};
+use super::{CheckpointSlot, Endpoint, Live, SlotCheckpoint, Stack, cradle, registered};
 use moddedmc_api::{
     containers::LinkedItemEnd::{self, Content, Native},
     content::{UNLOADED_STATE, World},
@@ -220,7 +220,6 @@ impl Live<'_> {
             replacement_filter,
             endpoint,
             slot,
-            expected,
             moved,
             insert,
         } = checkpoint;
@@ -246,6 +245,16 @@ impl Live<'_> {
                     .commit(cable, self.world, storage, moved)
             } else {
                 self.commit(storage, cable_world, cable, moved)
+            }
+        };
+        let (slot, expected) = match slot {
+            CheckpointSlot::Exact { index, expected } => (index, expected),
+            CheckpointSlot::Registered(edit) => {
+                // The provider plan was authorized during this world's serial tick.
+                // Never reuse that admission for a Receiver in another dimension.
+                return edit.position == endpoint.target
+                    && cable_world.dimension_id() == self.world.dimension_id()
+                    && commit(Content(edit));
             }
         };
         if endpoint.is_cradle() {
