@@ -377,10 +377,21 @@ pub static MULTI_ENTITY_CAS_V7: abi::MultiEntityCasV7 =
 pub static MULTI_ENTITY_CAS_V8: abi::MultiEntityCasV8 =
     multi_entity_cas_v8(size_of::<abi::MultiEntityCasV8>());
 
-pub static MULTI_ENTITY_CAS_V9: abi::MultiEntityCasV9 = abi::MultiEntityCasV9 {
-    base: multi_entity_cas_v8(size_of::<abi::MultiEntityCasV9>()),
-    compare_catalogue_overflow: crate::player_transactions::menu_cells::compare_catalogue_overflow,
+pub static MULTI_ENTITY_CAS_V9: abi::MultiEntityCasV9 =
+    multi_entity_cas_v9(size_of::<abi::MultiEntityCasV9>());
+
+pub static MULTI_ENTITY_CAS_V10: abi::MultiEntityCasV10 = abi::MultiEntityCasV10 {
+    base: multi_entity_cas_v9(size_of::<abi::MultiEntityCasV10>()),
+    compare_guarded_archive_pair,
 };
+
+const fn multi_entity_cas_v9(size: usize) -> abi::MultiEntityCasV9 {
+    abi::MultiEntityCasV9 {
+        base: multi_entity_cas_v8(size),
+        compare_catalogue_overflow:
+            crate::player_transactions::menu_cells::compare_catalogue_overflow,
+    }
+}
 
 const fn multi_entity_cas_v8(size: usize) -> abi::MultiEntityCasV8 {
     abi::MultiEntityCasV8 {
@@ -612,6 +623,103 @@ unsafe extern "C" fn compare_entities_archive(
         return false;
     };
     settle_content_entities_with_archive(world, &cells, Some(archive)).is_ok()
+}
+
+struct ArchivedPort {
+    state: BlockStateId,
+    guards: Vec<ContentEntitySettlement>,
+    archive: Edit,
+}
+
+fn decode_archived_port(raw: &abi::GuardedArchivePort) -> Option<ArchivedPort> {
+    if raw.guards.is_null()
+        || !(1..abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&raw.guard_count)
+    {
+        return None;
+    }
+    // SAFETY: the owner lends the bounded initialized guards and archive for the call.
+    let (guards, archive) = unsafe {
+        (
+            std::slice::from_raw_parts(raw.guards, raw.guard_count),
+            raw.archive.as_ref()?,
+        )
+    };
+    if !archive.expected_present || archive.expected.len == 0 || archive.replacement.len == 0 {
+        return None;
+    }
+    let guards = guards
+        .iter()
+        .map(decode_participant)
+        .collect::<Option<Vec<_>>>()?;
+    let port = crate::content::block_pos(raw.port);
+    let state = guards
+        .iter()
+        .find(|guard| guard.position == port)?
+        .expected
+        .state;
+    let owner = crate::content::block_owner(state.to_block())?;
+    if guards.iter().any(|guard| {
+        guard.expected.entity.as_ref() != Some(&guard.replacement)
+            || crate::content::block_owner(guard.expected.state.to_block()) != Some(owner)
+    }) {
+        return None;
+    }
+    let archive = crate::block_output::archive_edit(archive)?;
+    let Target::Archive(name) = &archive.target else {
+        return None;
+    };
+    (name
+        .split_once(':')
+        .is_some_and(|(namespace, _)| namespace == owner))
+    .then_some(ArchivedPort {
+        state,
+        guards,
+        archive,
+    })
+}
+
+unsafe extern "C" fn compare_guarded_archive_pair(
+    raw: abi::WorldRef,
+    source: *const abi::GuardedArchivePort,
+    target: *const abi::GuardedArchivePort,
+) -> bool {
+    // SAFETY: the descriptors and world are borrowed only for this synchronous settlement.
+    let (Some(world), Some(source), Some(target)) = (
+        unsafe { crate::content::world(raw) },
+        unsafe { source.as_ref() },
+        unsafe { target.as_ref() },
+    ) else {
+        return false;
+    };
+    if !crate::content::in_world_tick(raw)
+        || source.port == target.port
+        || source.guard_count.saturating_add(target.guard_count)
+            > abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+    {
+        return false;
+    }
+    let (Some(mut source), Some(target)) =
+        (decode_archived_port(source), decode_archived_port(target))
+    else {
+        return false;
+    };
+    if source.archive.target == target.archive.target
+        || ![source.state, target.state]
+            .into_iter()
+            .any(|state| crate::content::owns_block_in_tick(raw, state))
+    {
+        return false;
+    }
+    source.guards.extend(target.guards);
+    settle_content_entities_with(
+        world,
+        &source.guards,
+        [source.archive, target.archive],
+        None,
+        Settlement::Normal,
+        || {},
+    )
+    .is_ok()
 }
 
 fn settlement_edits(
