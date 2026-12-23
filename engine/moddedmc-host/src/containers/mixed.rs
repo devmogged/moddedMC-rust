@@ -692,10 +692,20 @@ pub static NATIVE_INVENTORY_TRANSFER_V19: abi::NativeInventoryTransferV19 =
     native_inventory_transfer_v19(size_of::<abi::NativeInventoryTransferV19>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V20: abi::NativeInventoryTransferV20 =
-    abi::NativeInventoryTransferV20 {
-        base: native_inventory_transfer_v19(size_of::<abi::NativeInventoryTransferV20>()),
-        transfer_relayed_catalogue: catalogue_relay::transfer,
+    native_inventory_transfer_v20(size_of::<abi::NativeInventoryTransferV20>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V21: abi::NativeInventoryTransferV21 =
+    abi::NativeInventoryTransferV21 {
+        base: native_inventory_transfer_v20(size_of::<abi::NativeInventoryTransferV21>()),
+        fill_player_registered_bucket_provider: player_bucket_provider::fill_registered,
     };
+
+const fn native_inventory_transfer_v20(size: usize) -> abi::NativeInventoryTransferV20 {
+    abi::NativeInventoryTransferV20 {
+        base: native_inventory_transfer_v19(size),
+        transfer_relayed_catalogue: catalogue_relay::transfer,
+    }
+}
 
 const fn native_inventory_transfer_v19(size: usize) -> abi::NativeInventoryTransferV19 {
     abi::NativeInventoryTransferV19 {

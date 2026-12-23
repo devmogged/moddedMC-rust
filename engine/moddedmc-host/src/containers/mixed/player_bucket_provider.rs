@@ -4,7 +4,10 @@ use pumpkin_core::entity::EntityBase;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_util::GameMode;
 
-use super::{ContentEntitySettlement, MenuTarget, PlayerEnd, decode_participant};
+use super::{
+    ContentEntitySettlement, MenuTarget, PlayerEnd, decode_participant,
+    registered_bucket::RegisteredPayer,
+};
 use crate::{content, fluid_world::live_provider, player_transactions};
 
 pub(super) unsafe extern "C" fn fill(
@@ -77,6 +80,100 @@ pub(super) unsafe extern "C" fn fill(
                     group,
                 },
             )
+    })
+}
+
+/// A real front strike that draws its blank from a separate opted-in item face.
+pub(super) unsafe extern "C" fn fill_registered(
+    raw: WorldRef,
+    actor: EntityRef,
+    request: *const abi::PlayerRegisteredBucketProviderEdit,
+) -> bool {
+    // SAFETY: the caller lends its world, actor and complete descriptor synchronously.
+    let (Some(world), Some(player), Some(request)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(actor).and_then(EntityBase::get_player),
+            request.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let provider = &request.provider;
+    let max_owned = abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - request.guards.len() - 2;
+    if !content::in_world_tick(raw)
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !matches!(
+            player.gamemode.load(),
+            GameMode::Survival | GameMode::Adventure
+        )
+        || request.cells.is_null()
+        || !(1..=max_owned).contains(&request.cell_count)
+        || request.slot >= abi::MAX_CONTAINER_PAGE_SLOTS
+        || provider.insert
+        || provider.components.len != 0
+        || request.owned_amount == 0
+        || provider.amount == 0
+        || provider.amount.checked_add(request.owned_amount) != Some(1_000)
+        || provider.fluid.ptr.is_null()
+        || !(1..=1024).contains(&provider.fluid.len)
+    {
+        return false;
+    }
+    // SAFETY: the occupied-cell span and fluid identifier are non-null, bounded and lent.
+    let (Some(filled), Some(owned)) = (unsafe {
+        (
+            content::filled_source_bucket(provider.fluid.str()),
+            participants(
+                raw,
+                &request.guards,
+                std::slice::from_raw_parts(request.cells, request.cell_count),
+            ),
+        )
+    }) else {
+        return false;
+    };
+    let contact = super::linked::provider_contact;
+    let item_position = content::block_pos(request.payer.position);
+    if contact(provider.position, provider.face) != Some(owned[2].position)
+        || contact(request.payer.position, request.payer.face) != Some(owned[3].position)
+        || !player.can_interact_with_block_at(&owned[0].position, 1.0)
+        || owned.iter().any(|cell| cell.position == item_position)
+    {
+        return false;
+    }
+    let Some(payer) = RegisteredPayer::prepare(&request.payer, request.slot) else {
+        return false;
+    };
+    let consumer = content::block_owner(owned[0].expected.state.to_block());
+    if consumer == Some(payer.owner) {
+        return false;
+    }
+    live_provider::settle_linked(raw, world, provider, owned.len() + 1, |mut group| {
+        let [tank] = group.cells.as_slice() else {
+            return false;
+        };
+        if consumer == Some(group.owner)
+            || group.archive.is_some()
+            || tank.position == item_position
+            || owned.iter().any(|cell| cell.position == tank.position)
+        {
+            return false;
+        }
+        let Some(debit) = payer.plan() else {
+            return false;
+        };
+        group.cells.push(debit);
+        player_transactions::transfer_player_bucket(
+            world,
+            player,
+            &ItemStack::new(1, filled),
+            &PlayerEnd::PlayerBucket { carried: false },
+            MenuTarget::LinkedProvider {
+                owned: &owned,
+                group,
+            },
+        )
     })
 }
 

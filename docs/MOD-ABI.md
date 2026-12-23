@@ -301,7 +301,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_container_deposit](#native-container-deposit-moddedmcnative_container_deposit-v1) | v1 | `deposit` |
 | [moddedmc:native_container_withdraw](#native-container-withdrawal-moddedmcnative_container_withdraw-v1) | v1, v2, v3, v4 | `withdraw_to_remote_inventory`, `place_from_container` |
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
-| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20 | `transfer_relayed_catalogue` |
+| [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16, v17, v18, v19, v20, v21 | `fill_player_registered_bucket_provider` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_mob_lifecycle](#native-mob-lifecycle-moddedmcnative_mob_lifecycle-v1) | v1 | `on_tick`, `hatch`, `variant`, `opposite_hand`, `consume_opposite_hand` |
@@ -4224,6 +4224,18 @@ pair with an adjacent bank, and the two unchanged adjacent relay entities in
 the other loaded world of the same save. The active owner and gesture are
 revalidated before settlement. The relay receives no edits, and no archive,
 device charge, foreign provider or third world is admitted.
+
+### Monitor bucket with a registered network payer
+
+`containers::require_player_registered_bucket_provider()` re-plans one plain
+bucket from an opted-in item face and one positive measured share from a
+distinct unarchived fluid face. The remaining measure comes from exact owned
+cells; the four unchanged route images pin the actual front interaction and
+both direct provider contacts. The existing player journal rejects the network
+payer if any carried empty bucket still qualifies and publishes one filled
+bucket in the player's inventory or as its normal overflow drop. A short,
+stale, overlapping or unsupported provider supplies nothing. No cross-world
+route, archive, marked stored bucket or alternate provider is inferred.
 
 ## Native container withdrawal (`moddedmc:native_container_withdraw` v1)
 

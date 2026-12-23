@@ -80,6 +80,25 @@ fn exact_linked_bucket(cell: ItemSnapshotCell<'_>, plain: &Stack) -> Option<Opti
     (!present).then_some(None)
 }
 
+/// The real Storage Monitor replay is already in the serial owner tick.
+pub(crate) fn monitor_bucket_quote(
+    world: World<'_>,
+    endpoint: transfer::Endpoint,
+    before: EntitySnapshot,
+    plain: &Stack,
+) -> Option<LinkedBucketQuote> {
+    let cell = ItemSnapshotCell {
+        world,
+        position: endpoint.pos,
+        face: endpoint.face,
+        before: &before,
+    };
+    Some(match exact_linked_bucket(cell, plain)? {
+        Some(slot) => LinkedBucketQuote::Slot { before, slot },
+        None => LinkedBucketQuote::Empty,
+    })
+}
+
 fn same_source(a: &EntitySnapshot, b: &EntitySnapshot) -> bool {
     a.incarnation == b.incarnation && a.state == b.state && a.nbt == b.nbt
 }
