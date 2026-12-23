@@ -847,7 +847,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Tamable mobs seated by Create take the native sitting pose without changing their owner's command.
 - [x] Placed Create Seats use the release's different collision shapes for players and other entities.
   The [stock Java client with Companion](../tests/client/create-seat-contextual-collision.txt) settles a crouching player at 3/16 of a block and a loose item at 6/16. A ray above both movement shapes still selects the Seat inside its separate 8/16 outline.
-- [ ] Mob pathfinding classifies a placed Create Seat as a rail.
+- [x] Mob pathfinding classifies a placed Create Seat as a rail.
+  The [native Survival corridor](../tests/scenarios/create-seat-ground-path.txt) uses a real rail as a control and proves the same chaser will not cross a paid Seat before or after a cold boot, even with hostile boarding disabled. Digging the paid Seat lets it reach the player without treating the Seat as a cart track.
 - [ ] A stationary Seat removes its empty carrier on the next tick, or removes it if the supporting Seat is no longer present.
 - [ ] Create uses released rider heights for seated Cats, Parrots, Wolves, Skeletons, Frogs, Spiders and Packages, on placed and mounted seats.
 - [x] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
