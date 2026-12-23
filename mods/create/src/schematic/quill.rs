@@ -529,15 +529,8 @@ fn print(
         .ok()?;
     let host = moddedmc_api::structure_cells::require().ok()?;
     let data = host.capture(world, first, second)?;
-    let template = Template::read(&data)?;
     let (min, max) = bounds(first, second);
-    if template
-        .cells
-        .iter()
-        .any(|cell| world.block_entity(crate::offset(min, cell.at)).is_some())
-    {
-        return None;
-    }
+    let (template, data) = Template::from_world(data, world, min)?;
     let entities = crate::ENTITIES.get()?;
     entities
         .require_extension(EntitiesExtension::Carriers)
