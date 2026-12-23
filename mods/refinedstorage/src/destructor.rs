@@ -4,6 +4,8 @@
 
 use super::{Runtime, waiting_tasks};
 use crate::{
+    Role,
+    bridge::{self, WiredGrid},
     fluid_storage::{self, BUCKET, Record, Resource},
     item_exchange::ExternalSlots,
     network::{self, Network},
@@ -390,6 +392,119 @@ pub fn work(
     }
 }
 
+/// Charge the real Receiver link, harvest in the device's own world, then
+/// deliver only what the exact owned storage still accepts. A late refusal
+/// leaves the genuine unpaid loot where the block was broken.
+pub fn work_receiver(api: Runtime, world: World<'_>, site: Pos, face: u8, config: &Destructor) {
+    let Some(target) = network::neighbor(site, face) else {
+        return;
+    };
+    if let Some((state, drops)) = harvest_drops(api, world, target, config)
+        && world.entity_snapshot(target).is_none()
+        && world.block_entity(target).is_none()
+        && let Some(link) = with_linked(api, world, site, None, |destinations, link| {
+            destinations.accepts(&drops).then_some(link)
+        })
+    {
+        let mut observed = [UNLOADED_STATE];
+        if world.read(&[target], &mut observed)
+            && observed[0] == state
+            && world.destroy(target, false)
+        {
+            for item in &drops {
+                let paid = linked_credit(api, world, site, link, item, item.count);
+                spill(api, world, target, item, item.count - paid);
+            }
+            return;
+        }
+    }
+    if config.pickup {
+        pickup_receiver(api, world, site, target, config);
+    }
+}
+
+fn with_linked<R>(
+    api: Runtime,
+    local: World<'_>,
+    device: Pos,
+    expected: Option<WiredGrid>,
+    visit: impl FnOnce(&DropDestinations<'_>, WiredGrid) -> Option<R>,
+) -> Option<R> {
+    bridge::with_receiver_device(
+        api,
+        local,
+        device,
+        Role::Destructor,
+        expected,
+        |source, root, link| {
+            // Do not bypass an unqualified physical inventory on the other side.
+            if !root.external.is_empty() {
+                return None;
+            }
+            let destinations = DropDestinations {
+                api,
+                world: source,
+                net: root,
+                digital: storage_policy::targets(api, source, root, true)?,
+                external: Vec::new(),
+            };
+            (!destinations.digital.is_empty()).then(|| visit(&destinations, link))?
+        },
+    )
+}
+
+fn linked_credit(
+    api: Runtime,
+    world: World<'_>,
+    site: Pos,
+    link: WiredGrid,
+    item: &Stack,
+    count: u32,
+) -> u32 {
+    with_linked(api, world, site, Some(link), |destinations, _| {
+        Some(destinations.offer(item, count, false).0)
+    })
+    .unwrap_or(0)
+}
+
+fn pickup_receiver(api: Runtime, world: World<'_>, site: Pos, target: Pos, config: &Destructor) {
+    let Ok(ground) = moddedmc_api::stacks::require_ground_entities() else {
+        return;
+    };
+    let min = [
+        f64::from(target.x),
+        f64::from(target.y),
+        f64::from(target.z),
+    ];
+    for id in ground.query(world, min, min.map(|v| v + 1.0), false) {
+        let Some(Some(raw)) = api
+            .entities
+            .with_entity(world, id, |entity| api.stacks.entity_stack(entity))
+        else {
+            continue;
+        };
+        let Some(item) = Stack::parse(&raw).filter(|item| config.allows(item)) else {
+            continue;
+        };
+        let Some((count, link)) = with_linked(api, world, site, None, |destinations, link| {
+            let count = destinations.offer(&item, item.count, true).0;
+            (count != 0).then_some((count, link))
+        }) else {
+            continue;
+        };
+        // Claim the exact native entity preimage first. Another player or
+        // collector can invalidate it without receiving a duplicate credit.
+        if api.entities.with_entity(world, id, |entity| {
+            ground.take_items(entity, &raw, count, true)
+        }) != Some(true)
+        {
+            continue;
+        }
+        let paid = linked_credit(api, world, site, link, &item, count);
+        spill(api, world, target, &item, count - paid);
+    }
+}
+
 /// A source is indivisible: stage the full bucket across digital cells, then
 /// commit the world drain and their exact replacements in one journal entry.
 fn drain_source(
@@ -627,33 +742,7 @@ fn break_block(
     net: &Network,
     destructor: &Destructor,
 ) -> bool {
-    let mut state = [moddedmc_api::content::UNLOADED_STATE];
-    if !world.read(&[target], &mut state) || state[0] == moddedmc_api::content::UNLOADED_STATE {
-        return false;
-    }
-    // `getBlockAsItemStack` is empty for air and liquids, the source's fast exit.
-    let Some(block) = api
-        .content
-        .block_item(state[0])
-        .filter(|id| id != "minecraft:air")
-        .and_then(|id| Stack::of(&id))
-    else {
-        return false;
-    };
-    if world.destroy_speed(target).is_none_or(|speed| speed < 0.0) || !destructor.allows(&block) {
-        return false;
-    }
-    let Some(tool) = destructor.tool() else {
-        return false;
-    };
-    let Some(drops) = world.block_drops_with_player_actor(target, &tool) else {
-        return false;
-    };
-    let Some(drops) = drops
-        .iter()
-        .map(|raw| Stack::parse(raw))
-        .collect::<Option<Vec<_>>>()
-    else {
+    let Some((_, drops)) = harvest_drops(api, world, target, destructor) else {
         return false;
     };
     let Some(destinations) = DropDestinations::new(api, world, net) else {
@@ -665,17 +754,50 @@ fn break_block(
     for drop in &drops {
         let stored = destinations.insert(drop);
         // The broken block may have been the network's own storage.
-        if stored < drop.count
-            && let Some(rest) = drop.with_count(drop.count - stored)
-            && api
-                .stacks
-                .spawn(world, center(target), [0.0; 3], &rest)
-                .is_none()
-        {
-            moddedmc_api::error("refinedstorage: Destructor drop could not be spawned");
-        }
+        spill(api, world, target, drop, drop.count - stored);
     }
     true
+}
+
+fn harvest_drops(
+    api: Runtime,
+    world: World<'_>,
+    target: Pos,
+    destructor: &Destructor,
+) -> Option<(u32, Vec<Stack>)> {
+    let mut state = [UNLOADED_STATE];
+    if !world.read(&[target], &mut state) || state[0] == UNLOADED_STATE {
+        return None;
+    }
+    // The release skips air and liquids before touching its actual block loot.
+    let block = api
+        .content
+        .block_item(state[0])
+        .filter(|id| id != "minecraft:air")
+        .and_then(|id| Stack::of(&id))?;
+    if world.destroy_speed(target).is_none_or(|speed| speed < 0.0) || !destructor.allows(&block) {
+        return None;
+    }
+    let tool = destructor.tool()?;
+    let drops = world.block_drops_with_player_actor(target, &tool)?;
+    Some((
+        state[0],
+        drops
+            .iter()
+            .map(|raw| Stack::parse(raw))
+            .collect::<Option<Vec<_>>>()?,
+    ))
+}
+
+fn spill(api: Runtime, world: World<'_>, target: Pos, item: &Stack, count: u32) {
+    if let Some(rest) = item.with_count(count)
+        && api
+            .stacks
+            .spawn(world, center(target), [0.0; 3], &rest)
+            .is_none()
+    {
+        moddedmc_api::error("refinedstorage: Destructor drop could not be spawned");
+    }
 }
 
 /// `ItemPickupDestructorStrategy.apply`: the item entities touching the target block.
