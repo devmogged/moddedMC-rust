@@ -117,8 +117,10 @@ fn observed(
     if current != state || incarnation != query.incarnation || nbt != expected {
         return None;
     }
-    // SAFETY: the owner explicitly registered this offset and borrows only this world and request.
-    let result = unsafe { ((*table.cast::<StockTable>()).read)(raw, query) };
+    let result = content::without_tick_owner(|| {
+        // SAFETY: this owner registered the checked offset and borrows its exact read request.
+        unsafe { ((*table.cast::<StockTable>()).read)(raw, query) }
+    });
     match result.status {
         abi::FLUID_STOCK_UNSUPPORTED => return Some(UNSUPPORTED),
         abi::FLUID_STOCK_LOADED => {}
