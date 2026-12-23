@@ -55,9 +55,15 @@ expect ^Test passed\. Count: [1-9][0-9]*$
 # individual. This cannot manufacture an animal or change its birth rule.
 cmd tag @e[type=alexscaves:sea_pig,x=3392,y=-61,z=2368,dx=63,dy=27,dz=63,limit=1] add wild_witness
 cmd setblock 3424 -35 2444 minecraft:water
-cmd data merge entity @e[tag=wild_witness,limit=1] {NoAI:1b,NoGravity:1b,CustomName:{text:"Wild Chasm Sea Pig"},Pos:[3424.5d,-34.95d,2444.5d],Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=wild_witness,limit=1] {NoAI:1b,NoGravity:1b,CustomName:{text:"Wild Chasm Sea Pig"},Motion:[0d,0d,0d]}
+# Use the real entity teleport so the observer's entity/chunk tracker is updated.
+cmd tp @e[tag=wild_witness,limit=1] 3424.5 -34.95 2444.5
+cmd execute positioned 3424.5 -34.95 2444.5 if entity @e[tag=wild_witness,distance=..0.1]
+expect ^Test passed\. Count: 1$
 cmd tp TestClient 3424.5 -35 2442.75
+tick 16
 client wait_chunks
+client entity_bounds {"entity":{"pos":[3424,-35,2444],"type":"minecraft:cod"},"expected":{"pickable":true}}
 cmd item replace entity TestClient hotbar.0 with minecraft:water_bucket
 client hotbar_select {"slot":0}
 client look_at {"pos":[3424.5,-34.68,2444.5]}
