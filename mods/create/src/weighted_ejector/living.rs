@@ -13,7 +13,7 @@ use moddedmc_api::{
     },
     block_physics,
     content::World,
-    entities::{Entity, EntityView},
+    entities::{self, EntitiesExtension, Entity, EntityView},
     mobs,
 };
 
@@ -23,7 +23,8 @@ type Landings = HashMap<Pos, u64>;
 static LANDINGS: LazyLock<Mutex<HashMap<usize, Landings>>> = LazyLock::new(Mutex::default);
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    block_physics::require()?.require_land()
+    block_physics::require()?.require_land()?;
+    entities::require()?.require_extension(EntitiesExtension::Carriers)
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -131,6 +132,8 @@ pub(super) fn launch(world: World<'_>, pos: Pos, target: Target, occupants: Vec<
         vertical,
         f64::from(*z) * horizontal,
     ];
+    // The released check uses configured Euclidean range, not the
+    // larger rounded number in the advancement's tooltip.
     let maxed = target.horizontal.pow(2) + target.vertical.pow(2) >= 625;
     for id in occupants {
         entities.with_entity(world, id, |entity| {
