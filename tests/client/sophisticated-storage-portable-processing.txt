@@ -63,17 +63,17 @@ cmd execute if data block 0 149 0 {"sophisticatedstorage:compression_bank_size":
 expect ^Test passed$
 client hotbar_select {"slot":1}
 client-step 24 use {"ticks":1}
-cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 0 149 0 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_name":"Paid travel key"}}].components."minecraft:custom_data"."moddedmc:data" if data block 0 149 0 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}
 expect ^Test passed$
 client-step 16 key_press {"mapping":"key.inventory","ticks":1}
 client-step 16 slot_click {"slot":37,"button":0}
-client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Paid travel key"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
 client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 20 slot_click {"slot":38,"button":1}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}
-cmd execute if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank"
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity TestClient Inventory[{id:"sophisticatedcore:ender_linker"}]
 expect ^Test passed$
 
 # The first offer is on the cursor. The second reverses the two participants.
