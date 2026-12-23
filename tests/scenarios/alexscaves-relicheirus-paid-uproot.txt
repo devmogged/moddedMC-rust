@@ -1,0 +1,42 @@
+# Pure Survival player intake into the released Relicheirus tree-push goal.
+# No actor flag, progress receipt, or fallen block is created by the fixture.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd gamerule minecraft:mob_griefing true
+cmd forceload add 3296 3280 3343 3327
+await-cmd 30 ^Test passed$ && execute if loaded 3320 201 3300
+cmd fill 3310 200 3288 3331 200 3319 minecraft:stone
+cmd fill 3310 201 3288 3331 212 3319 minecraft:air
+cmd fill 3324 201 3303 3324 206 3303 alexscaves:pewen_log[axis=y]
+cmd fill 3323 206 3302 3325 206 3304 minecraft:oak_leaves[persistent=true] replace minecraft:air
+cmd setblock 3324 207 3303 minecraft:oak_leaves[persistent=true]
+cmd setblock 3328 203 3303 minecraft:bedrock
+botstart ranger
+await 22 \[bot\] joined as ranger
+bot physics manual
+cmd gamemode spectator ranger
+cmd tp ranger 3317.4 201 3300.5 -90 0
+await 14 \[bot\] teleported to .*3317\.4.*3300\.5
+cmd summon alexscaves:relicheirus 3320.5 201 3300.5 {Tags:["paid_tree_relicheirus"],PersistenceRequired:1b,Health:90f}
+cmd gamemode survival ranger
+cmd item replace entity ranger hotbar.0 with alexscaves:primordial_soup[minecraft:custom_data={TreeMeal:1}]
+bot hotbar 0
+bot expect entity-within 8 minecraft:ravager near 3320.5 201 3300.5 within 2 count 1
+await 12 \[bot\] did: expect entity-within 8 minecraft:ravager
+cmd tick freeze
+bot use-entity minecraft:ravager 3320.5 201 3300.5 main
+await 10 \[bot\] did: use-entity minecraft:ravager
+await-cmd 8 soup-paid-to-the-mob$ && execute unless data entity ranger Inventory[{id:"alexscaves:primordial_soup",components:{"minecraft:custom_data":{TreeMeal:1}}}] if data entity ranger Inventory[{id:"minecraft:bowl"}] run say soup-paid-to-the-mob
+await-cmd 8 following entity data: 96(?:\.0)?f$ && data get entity @e[tag=paid_tree_relicheirus,limit=1] Health
+cmd item replace entity ranger hotbar.0 with alexscaves:primordial_soup[minecraft:custom_data={RepeatedSoup:1}]
+bot use-entity minecraft:ravager 3320.5 201 3300.5 main
+await 10 \[bot\] did: use-entity minecraft:ravager
+wait 0.4
+await-cmd 8 repeat-refused-while-pushing$ && execute if data entity ranger Inventory[{Slot:0b,id:"alexscaves:primordial_soup",components:{"minecraft:custom_data":{RepeatedSoup:1}}}] if data entity @e[tag=paid_tree_relicheirus,limit=1] {Health:96f} run say repeat-refused-while-pushing
+cmd tick unfreeze
+bot quit
+reject-log (?i)panicked|\[bot\] error
+stop

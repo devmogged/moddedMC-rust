@@ -1,4 +1,6 @@
 //! Relicheirus feeding pose, native defence, and regeneration from release 2.0.2.
+mod forest_push;
+
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
     abi::{self, native_target_predicate},
@@ -27,7 +29,7 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     mob_ai::require_goal_control()?;
     mob_ai::require_stateful_goals()?;
     mobs::require_lifecycle()?;
-    Ok(())
+    forest_push::require()
 }
 
 pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -178,7 +180,10 @@ impl StatefulGoal for AcquirePrey {
     }
 }
 
-pub(crate) fn tick(mob: Entity<'_>) {
+pub(crate) use forest_push::meal;
+
+pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
+    forest_push::tick(world, mob);
     if mob.age().is_some_and(|age| age > 0 && age % 100 == 0)
         && let Ok(mobs) = mobs::require()
         && mobs
