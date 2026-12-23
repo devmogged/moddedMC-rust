@@ -858,6 +858,15 @@ The frozen Veggies Delight 1.9.3 recipes for stuffed zucchini boat, vegetable wr
 
 An optional choice counts as absent only when the independent tag probe confirms its absence on the same server. A wrong result for an installed choice still fails. The summary separates `optional_variants_absent` from whole recipes waiting on missing integrations (`missing_integrations`). For the latter, the earlier attempt's `unavailable` map lists the recipe and empty ingredient groups. Look up those groups in `tags` for candidate items. Rerun with the changed pack to check the integration. Excluded recipes stay out of verified packages. Offline tag edits and standalone ingredient checks remain strict.
 
+A runtime that distinguishes ordered ingredient alternatives must not use the
+sorted tag-membership list as sequence evidence. The shared processing ingredient
+adapter can expand the active, generation-matched item tag files in pack order,
+including nested references, replacement and removals. The result still has to
+agree with native item membership. Create uses that evidence to separate Press
+compression from Mixer crafting; ordinary matching and source-recipe ownership
+stay native. A compiled vanilla multi-item tag without source order, an ambiguous
+layout, and an unresolved selector do not produce an ordered proof.
+
 A separate gameplay run loads the generated package and its dependencies without probes. It checks supported inventory stacks and foods, places blocks, checks drops and reloads, runs supported machine and campfire cases and samples other workstation recipes. The tool can exclude a specific rejected recipe, disputed tag or missing randomized machine output and try a fresh project up to twice. Earlier attempts retain the failure. A failed setup or player check blocks the artifact. Review all exclusions, custom behavior, asset rights and client presentation before adopting generated code.
 
 If a food uses effects from a native dependency, pass the matching Java release with `--dependency-jar` to either suite. This also supplies its local assets. For example, use `--dependency target/mods/farmersdelight.mmc --dependency-jar cache/FarmersDelight.jar`. Only a declared Java ID matching the trusted package can supply an effect. `--asset-jar` and `--asset-library` remain asset sources only.
