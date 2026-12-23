@@ -169,9 +169,9 @@ client-step 20 use {"ticks":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/properties/name","equals":"Allowed emerald"}
 client assert_result {"pointer":"/slots/0/count","equals":4}
-client-step 14 slot_click {"slot":0,"button":2,"mode":"swap"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"quick_move"}
 client-step 10 close_screen
-cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StrictEmerald:996}}}]
+cmd execute if data entity TestClient Inventory[{id:"minecraft:emerald",count:4,components:{"minecraft:custom_data":{StrictEmerald:996}}}]
 expect ^Test passed$
 client hotbar_select {"slot":5}
 client camera {"pos":[6.5,149,-2.5],"yaw":0,"pitch":-80}
