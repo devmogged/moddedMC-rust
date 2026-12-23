@@ -1593,6 +1593,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] The Inventory Interaction key deploys a paid carried Backpack with its installed Sleeping Bag on eligible vanilla terrain and rolls it again after restart without picking up the Backpack.
   The [native camp](../tests/scenarios/sophisticated-backpacks-guarded-interaction.txt) also exercises dirt and checks the deposit and physical backpack through a cold restart. The ordinary upgrade-button deployment, blocked layout refusal and paid pickup still work.
 - [ ] Modded plain-block terrain eligible for the original Sleeping Bag can start the carried deployment without an explicit native terrain tag.
+- [x] A placed Backpack's Pickup response runs on physical item contact for an ordinary bag or an Ender-linked primary, but not for its linked secondary.
+  The [native camp](../tests/scenarios/sophisticated-backpacks-placed-contact-pickup.txt) and [stock Survival case](../tests/client/sophisticated-backpacks-placed-contact-pickup.txt) buy Advanced Pickup, keep an Emerald and a nearby noncontact diamond on the ground, and accept protected diamonds actually touching the block. The secondary pays both marked stacks from the same bank after restart.
+- [x] A placed linked primary Backpack can let its exact-component Void upgrade discard a fully matching contact offer without altering the saved cargo.
+  The same camp configures a marked diamond sample without consuming it, discards only six matching items, and still pays the two unequal component stacks once after restart. The secondary never collects its own marked drop. In the native follow-on, the installed Magnet also discards eight finite-delay matches while leaving nine protected matches beyond contact untouched.
 
 ## Sophisticated Storage
 - [ ] The shared item-enabled setting controls the availability of cross-mod storage/backpack upgrade recipes independently of whether the other package is installed.
