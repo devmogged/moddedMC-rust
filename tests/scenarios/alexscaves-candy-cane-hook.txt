@@ -23,19 +23,54 @@ await-cmd 12 wall-hooked$ && execute if entity @e[type=alexscaves:candy_cane_hoo
 bot use-item main
 await 12 \[bot\] sound: alexscaves:candy_cane_hook_reel
 await-cmd 12 one-paid-reel$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity grappler Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:73}}}] run say one-paid-reel
+cmd tp grappler 48.5 66 50.5 0 0
+await 20 \[bot\] teleported to .*48\.5.*50\.5
+cmd summon minecraft:cow 48.5 66 55.3 {Tags:["hook_bait"]}
+cmd attribute @e[tag=hook_bait,limit=1] minecraft:movement_speed base set 0
+cmd item replace entity grappler hotbar.1 with alexscaves:candy_cane_hook[minecraft:custom_data={SurvivalHook:75}]
+bot hotbar 1
+bot look-at 48.95 66.85 55.3
+bot use-item main
+wait 1
+await-cmd 12 live-animal-hook$ && execute at @e[tag=hook_bait,limit=1] if entity @e[type=alexscaves:candy_cane_hook,distance=..0.75] run say live-animal-hook
+bot use-item main
+await-cmd 12 ^Test passed$ && execute if data entity grappler Inventory[{Slot:1b,components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:75}}}]
+await-cmd 12 animal-pulled$ && execute if entity @e[tag=hook_bait,x=48,y=65,z=49,dx=1,dy=4,dz=4.1] run say animal-pulled
+await-cmd 12 ^Test passed$ && execute unless entity @e[type=alexscaves:candy_cane_hook]
+bot hotbar 0
 # The stationary adult still creates its actual 15–19 native parts. No direct
 # mount request: the player's launched tool must select and reach the live seat.
+cmd forceload add 80 80 127 127
+await-cmd 35 ^Test passed$ && execute if loaded 100 66 111
 cmd fill 88 65 82 116 65 118 minecraft:stone
 cmd fill 88 66 82 116 72 118 minecraft:air
 cmd summon alexscaves:gum_worm 100.5 66 111.5 {NoAI:1b,Rotation:[0f,0f],Tags:["ride_head"]}
 await-cmd 12 ^Test passed\. Count: 1[5-9]$ && execute if entity @e[type=alexscaves:gum_worm_segment]
 cmd tp grappler 100.5 66 95.5 0 0
 await 20 \[bot\] teleported to .*100\.5.*95\.5
-bot physics auto
+bot physics on
 bot look-at 100.5 67.1 108.5
 bot use-item main
-await-cmd 15 exact-worm-seat$ && execute if data entity grappler RootVehicle.Entity{id:"alexscaves:gum_worm_segment"} if entity @e[type=alexscaves:candy_cane_hook] if data entity grappler Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:73}}}] run say exact-worm-seat
+await-cmd 15 exact-worm-seat$ && execute as grappler on vehicle if entity @s[type=alexscaves:gum_worm_segment] run say exact-worm-seat
+await-cmd 12 ^Test passed$ && execute if entity @e[type=alexscaves:candy_cane_hook] if data entity grappler Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:73}}}]
 cmd ride grappler dismount
-await-cmd 12 released-paid-hook$ && execute unless data entity grappler RootVehicle unless entity @e[type=alexscaves:candy_cane_hook] if data entity grappler Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:73}}}] run say released-paid-hook
+await 10 stopped riding
+await-cmd 12 released-paid-hook$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity grappler Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:73}}}] run say released-paid-hook
+# A spare offhand cannot launch on its own. With the paid main hook active,
+# both independently anchored mates start reeling from a single use.
+bot physics manual
+cmd tp grappler 48.5 66 51.5 0 0
+await 20 \[bot\] teleported to .*48\.5.*51\.5
+cmd item replace entity grappler weapon.offhand with alexscaves:candy_cane_hook[minecraft:custom_data={SurvivalHook:74}]
+bot look-at 48.5 67.6 57.2
+bot use-item off
+await 5 \[bot\] did: use-item off
+await-cmd 8 ^Test passed$ && execute unless entity @e[type=alexscaves:candy_cane_hook]
+bot use-item main
+await-cmd 12 ^Test passed\. Count: 1$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+bot use-item off
+await-cmd 12 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:candy_cane_hook,x=48.5,y=67,z=57,distance=..1.2]
+bot use-item main
+await-cmd 12 two-reels-paid$ && execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity grappler Inventory[{Slot:0b,id:"alexscaves:candy_cane_hook",components:{"minecraft:damage":2,"minecraft:custom_data":{SurvivalHook:73}}}] if data entity grappler Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:damage":1,"minecraft:custom_data":{SurvivalHook:74}}}] run say two-reels-paid
 bot quit
 stop
