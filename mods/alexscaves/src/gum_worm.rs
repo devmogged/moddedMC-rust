@@ -103,6 +103,7 @@ impl ProjectileFactory for SegmentFactory {
 pub(crate) fn require(content: moddedmc_api::content::Content) -> Result<(), InterfaceUnavailable> {
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
+    entities.require_extension(EntitiesExtension::CombatRandom)?;
     native_entity::require()?.require_damage_details()?;
     projectile_world::require_named()?;
     let native = mobs::require()?;
@@ -155,6 +156,18 @@ fn natural_birth(world: World<'_>, head: Entity<'_>, reason: u8, _: u64, _: bool
     // pose, before the body depends on the carrier receiving an AI tick.
     let _ = create_body(world, head);
     false
+}
+
+fn play_chew(world: World<'_>, head: Entity<'_>, position: [f64; 3]) {
+    // 2.0.2 attemptPlayAttackNoise uses the Worm's 3x mob voice volume and
+    // normal voice pitch. The fourth segment can be beyond a 1x cue's radius.
+    if let Ok(fx) = effects::require() {
+        let pitch = 1.
+            + (head.combat_random_float().unwrap_or(0.5)
+                - head.combat_random_float().unwrap_or(0.5))
+                * 0.2;
+        fx.play_sound(world, position, CHEW, SOUND_HOSTILE, 3., pitch);
+    }
 }
 
 pub(crate) fn vulnerable(source: &str) -> bool {
@@ -409,9 +422,7 @@ fn approach(
         }
     }
     if leap.is_some() && range < 20. && crate::gobthumper::consume(world, at, state) {
-        if let Ok(effects) = effects::require() {
-            effects.play_sound(world, view.position, CHEW, SOUND_HOSTILE, 1., 1.);
-        }
+        play_chew(world, head, view.position);
         crate::gobthumper::clear_lure(head);
         let (sin, cos) = f64::from(view.body_yaw).to_radians().sin_cos();
         motion[0] -= sin;
