@@ -75,7 +75,7 @@ pub(crate) fn on_landed(world: World<'_>, pos: Pos, state: u32, entity: Entity<'
             ..EntityChange::default()
         });
         if let Some(midpoint) = midpoint(pos, view.position) {
-            entity.set_position(midpoint);
+            snap_position(world, entity, midpoint);
             // Pumpkin's first fall callback resets fall distance. The next
             // downward movement may be blocked without another fall callback,
             // so revisit the still-live contact on the machine tick instead.
@@ -95,6 +95,18 @@ fn midpoint(pos: Pos, from: [f64; 3]) -> Option<[f64; 3]> {
     let dist = centre.into_iter().zip(from).map(|(a, b)| (a - b).powi(2));
     (dist.sum::<f64>() > 0.25_f64.powi(2))
         .then(|| std::array::from_fn(|i| (centre[i] + from[i]) * 0.5))
+}
+
+fn snap_position(world: World<'_>, entity: Entity<'_>, position: [f64; 3]) {
+    // A server-only set_pos does not move a Java player's own simulation.
+    // The existing same-world player correction places them before the
+    // Ejector applies native motion; it retains their current look.
+    if let (Some(player), Some(dimension)) = (entity.as_player(), world.dimension_id())
+        && player.teleport(dimension, position[0], position[1], position[2], None)
+    {
+        return;
+    }
+    entity.set_position(position);
 }
 
 fn queue_landing(world: World<'_>, pos: Pos, incarnation: u64, centering: Option<(i32, u8)>) {
@@ -156,7 +168,7 @@ impl Landing {
                     && let Some(midpoint) = midpoint(pos, view.position)
                 {
                     if attempts != 0 {
-                        entity.set_position(midpoint);
+                        snap_position(world, entity, midpoint);
                         queue_landing(world, pos, incarnation, Some((id, attempts - 1)));
                     }
                     return false;
@@ -209,11 +221,19 @@ pub(super) fn launch(world: World<'_>, pos: Pos, target: Target, occupants: Vec<
             let Some(view) = actor_view(entity) else {
                 return;
             };
-            entity.set_position([
+            let center = [
                 f64::from(pos.x) + 0.5,
                 f64::from(pos.y) + 1.0,
                 f64::from(pos.z) + 0.5,
-            ]);
+            ];
+            if target.horizontal == 0
+                || view.position[0] != center[0]
+                || view.position[2] != center[2]
+            {
+                snap_position(world, entity, center);
+            } else {
+                entity.set_position(center);
+            }
             let motion = if view.kind & ENTITY_PLAYER != 0 {
                 glide_from_ejector(entity, target.facing, motion)
             } else {
