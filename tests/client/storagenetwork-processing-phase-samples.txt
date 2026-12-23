@@ -19,7 +19,7 @@ cmd data merge block -3 150 0 {Items:[{Slot:4b,id:"minecraft:iron_ore",count:1}]
 cmd setblock -1 150 -1 storagenetwork:storage_kabel[north=inventory,south=cable]
 cmd setblock -1 150 -2 minecraft:barrel
 cmd setblock 0 150 0 storagenetwork:process_kabel[west=cable,south=inventory]
-cmd data merge block 0 150 0 {storagenetwork_filter:{needsRedstone:1b}}
+cmd data merge block 0 150 0 {storagenetwork_filter:{allowlist:0b,nbt:0b,needsRedstone:1b,patterns:[]}}
 cmd setblock 0 150 1 minecraft:furnace[facing=east]
 client join {"timeout_ms":120000}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
