@@ -84,7 +84,7 @@ pub const BLOCKS: &[Definition] = &[
         model: "storagenetwork:block/inventory",
     },
     Definition {
-        id: "storagenetwork:collector",
+        id: crate::release_machine_owners::COLLECTOR[0],
         label: "Network Collection Interface",
         role: Role::Collector,
         model: "storagenetwork:block/collector",

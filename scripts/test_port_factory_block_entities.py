@@ -202,6 +202,59 @@ class RegistrateCapabilitySites(JavaFixture):
         self.assertFalse(entities.direct_capability_sites(code[:6] + [(*callback[:2], "(Ltrial/Other;)" + callback[2][2:], *callback[3:])] + code[7:]))
         self.assertFalse(entities.direct_capability_sites(code[:4] + [("IFNULL", "6")] + code[5:]))
 
+    def test_modern_resource_and_instance_provider_belong_to_the_typed_holder(self):
+        cap = entities.CAP_PACKAGE
+        holder = ("trial/Types", "ACTUAL", entities.SUPPLIER)
+        take = ("INVOKEINTERFACE", "java/util/function/Supplier", "get", "()Ljava/lang/Object;")
+        callback = ("LAMBDA", "getCapability", "()" + entities.CAP_PROVIDER, "VIRTUAL",
+                    "trial/Device", "fluids", "(Lnet/minecraft/core/Direction;)Lnet/neoforged/neoforge/transfer/ResourceHandler;")
+        group = [("LOAD", "0"), ("GETSTATIC", cap + "/Capabilities$Fluid", "BLOCK", entities.CAP_TYPE),
+                 ("GETSTATIC", *holder), take, ("CHECKCAST", entities.TYPE), callback, entities.CAP_PUT]
+        private = [*group]
+        private[1] = ("GETSTATIC", "trial/Caps", "INTERNAL", entities.CAP_TYPE)
+        self.assertEqual(entities.direct_capability_sites([("STATIC",), *private, *group, ("RETURN",)]),
+                         [(holder, "fluid", callback[4:])])
+        bad_retrieval = [*group]
+        bad_retrieval[3] = ("INVOKEVIRTUAL", *take[1:])
+        self.assertFalse(entities.direct_capability_sites([("STATIC",), *bad_retrieval, ("RETURN",)]))
+        self.assertFalse(entities.direct_capability_sites([("STATIC",), *group, *group, ("RETURN",)]))
+
+    def test_modern_static_add_listener_without_class_literal_matches_bus_parameter(self):
+        entry = ("trial/Events", "add", entities.CAP_EVENT_DESC)
+        bus = ("INVOKEINTERFACE", "net/neoforged/bus/api/IEventBus", "addListener",
+               "(Ljava/util/function/Consumer;)V")
+        load = ("LOAD", "0")
+        body = [("STATIC",), load, ("LAMBDA", "accept", "()Ljava/util/function/Consumer;", "STATIC", *entry),
+                bus, ("RETURN",)]
+        self.assertEqual(entities.listener_registration("trial/Bootstrap", body, entry), bus)
+        other = body[:1] + [("LOAD", "1")] + body[2:]
+        self.assertIsNone(entities.listener_registration("trial/Bootstrap", other, entry))
+        self.assertIsNone(entities.listener_registration("trial/Bootstrap", body[:1] + [("STORE", "0")] + body[1:], entry))
+
+    def test_mod_bus_helper_keeps_injected_bus_and_exact_allocated_receiver(self):
+        caller = ("trial/Owner", "<init>", entities.BUS_ARG)
+        forwarder = ("trial/Wiring", "setup", entities.BUS_ARG)
+        field = ("trial/Owner", "wiring", "Ltrial/Wiring;")
+        body = [("INSTANCE",), ("LOAD", "0"), ("NEW", "trial/Wiring"), ("DUP",),
+                ("INVOKESPECIAL", "trial/Wiring", "<init>", "()V"), ("PUTFIELD", *field),
+                ("LOAD", "0"), ("GETFIELD", *field), ("LOAD", "1"),
+                ("INVOKEVIRTUAL", *forwarder), ("RETURN",)]
+        tables = {forwarder: [("INSTANCE",), ("RETURN",)],
+                  ("trial/Owner", "<fields>", "-"): [("INSTANCE", *field[1:])]}
+        self.assertTrue(entities.bus_forwarder(body, caller, forwarder, tables))
+        self.assertFalse(entities.bus_forwarder(body[:2] + [("NEW", "trial/Proxy")] + body[3:], caller, forwarder, tables))
+        self.assertFalse(entities.bus_forwarder(body[:8] + [("LOAD", "2")] + body[9:], caller, forwarder, tables))
+        self.assertFalse(entities.bus_forwarder(body[:6] + [("IFNE", "10")] + body[6:], caller, forwarder, tables))
+
+    def test_grouped_policy_expands_shared_ports_but_refuses_duplicate_claims(self):
+        site = ["trial/Events", "attach"]
+        group = {"groups": ["A", "B"], "site": site, "kinds": ["item"]}
+        saw = entities.capability_policy([group], ["A", "B"])
+        self.assertEqual(list(saw), ["A", "B"])
+        self.assertEqual(saw["A"], {"site": site, "entry": site, "kinds": ["item"]})
+        with self.assertRaises(ValueError):
+            entities.capability_policy([group, {**group, "groups": ["A"]}], ["A", "B"])
+
     def test_archive_local_helper_preserves_the_event_and_owner_reference(self):
         cap = entities.CAP_PACKAGE
         owner = "trial/Register"

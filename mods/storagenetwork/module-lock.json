@@ -21,9 +21,9 @@
     "machine_owners": {
       "path": "src/release_machine_owners.rs",
       "rules": {
-        "machine_owners-rules.json": "425e7a6062bc7fa7d620f989b5149fd515915f348e41a579cc02af3dadd420df"
+        "machine_owners-rules.json": "735e606af060134d0074c9225e91e055ebf66e355607960803048b76e5737a09"
       },
-      "sha256": "6c9b7f3f81f5dc2d441f1eb71b8fafbe910a5f12d15dbd6d6dbf273dd0576872"
+      "sha256": "6f9736cf15f5195a6e98c296c63b0ef23f989e8829e6f449aa5772e23d806257"
     },
     "settings": {
       "path": "src/release_settings.rs",
