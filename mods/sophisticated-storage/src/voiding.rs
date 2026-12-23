@@ -150,7 +150,7 @@ fn matches_where(
 }
 
 fn slot_overflow_match(inventory: &Inventory, storage: &Storage, stack: &Compound) -> bool {
-    slot_overflow_match_with(inventory, storage, stack, |_, _| false)
+    slot_overflow_match_with(inventory, storage, stack, false, |_, _| false)
 }
 
 pub(crate) fn installed(inventory: &Inventory) -> bool {
@@ -166,6 +166,7 @@ pub(crate) fn slot_overflow_match_with(
     inventory: &Inventory,
     storage: &Storage,
     stack: &Compound,
+    gui: bool,
     additional: impl Fn(&Compound, &str) -> bool,
 ) -> bool {
     let Some(id) = filters::item_id(stack) else {
@@ -176,7 +177,7 @@ pub(crate) fn slot_overflow_match_with(
         storage,
         stack,
         VoidMode::SlotOverflow,
-        false,
+        gui,
         |settings| {
             // The original checks both full and partial stacks of the same item,
             // independently of the filter's primary match (item, mod or tags).
