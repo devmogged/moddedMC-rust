@@ -3982,6 +3982,67 @@ unsafe extern "C" fn spawn_with_reason(
     if world.spawn_entity(mob) { id } else { -1 }
 }
 
+pub unsafe extern "C" fn spawn_registered_slime_child(
+    source: EntityRef,
+    position: Vec3,
+    context: *mut std::ffi::c_void,
+    initialize: abi::SlimeChildInit,
+) -> i32 {
+    // SAFETY: the source is borrowed while its registered death callback is active.
+    let Some(parent) = (unsafe { entity(source) }) else {
+        return -1;
+    };
+    let (Some(kind), Some(parent_mob), Some(parent_living)) = (
+        registered_kind(parent),
+        parent.get_mob(),
+        parent.get_living_entity(),
+    ) else {
+        return -1;
+    };
+    if parent_living.health.load() > 0.
+        || !position
+            .0
+            .into_iter()
+            .all(|x| x.is_finite() && x.abs() <= 30_000_000.)
+    {
+        return -1;
+    }
+    let [x, y, z] = position.0;
+    let world = parent.get_entity().world.load_full();
+    let Some(child) = create(kind, &world, Vector3::new(x, y, z)) else {
+        return -1;
+    };
+    let Some(child_mob) = child
+        .get_mob()
+        .map(pumpkin_core::entity::mob::Mob::get_mob_entity)
+    else {
+        return -1;
+    };
+    child_mob.finalize_spawn_base();
+    pumpkin_core::entity::mob::spawn::mark_spawn(child.as_ref(), EntitySpawnReason::MobSummoned);
+    if parent_mob
+        .get_mob_entity()
+        .persistence_required
+        .load(Ordering::Relaxed)
+    {
+        child_mob.set_persistence_required();
+    }
+    child_mob.set_no_ai(parent_mob.get_mob_entity().is_no_ai());
+    let (parent, body) = (parent.get_entity(), child.get_entity());
+    if let Some(name) = &**parent.custom_name.load() {
+        body.set_custom_name(name.clone());
+    }
+    body.set_invulnerable(parent.invulnerable.load(Ordering::Relaxed));
+    let child_ref: &dyn EntityBase = child.as_ref();
+    // SAFETY: no child is published yet. The entity handle and caller context
+    // are live for this synchronous initializer and are not retained.
+    if !unsafe { initialize(context, ptr::from_ref(&child_ref).cast()) } {
+        return -1;
+    }
+    let id = body.entity_id;
+    if world.spawn_entity(child) { id } else { -1 }
+}
+
 unsafe extern "C" fn spawn_conversion(raw: WorldRef, kind: Str, position: Vec3) -> i32 {
     // SAFETY: the world and identifier are borrowed for this call.
     let (Some(world), kind) = (unsafe { world(raw) }.and_then(shared), unsafe {

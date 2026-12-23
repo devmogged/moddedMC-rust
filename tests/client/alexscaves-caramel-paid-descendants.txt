@@ -1,0 +1,86 @@
+# Stock Java spends an ordinary Poison splash and real sword durability against released Caramel Cubes.
+seed 12345
+area 1025 148 1025 1045 156 1045
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1055 1055
+tick 45
+cmd execute if loaded 1032 150 1032
+expect ^Test passed$
+cmd fill 1026 149 1026 1044 149 1044 minecraft:smooth_stone
+cmd fill 1026 150 1026 1044 156 1044 minecraft:air
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+cmd tp TestClient 1033.5 150 1035.1 180 0
+client wait_position {"pos":[1033.5,150,1035.1],"tolerance":0.2}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd summon alexscaves:caramel_cube 1033.5 150 1032.5 {NoAI:1b,PersistenceRequired:1b,Tags:["stock_caramel_parent"],CustomName:{text:"Burnt sugar",color:"gold"}}
+cmd data modify entity @e[tag=stock_caramel_parent,limit=1] data.moddedmc.state set value [B;1b,2b]
+tick 5
+cmd attribute @e[tag=stock_caramel_parent,limit=1] minecraft:max_health get
+expect 16(?:\.0+)?$
+cmd summon minecraft:pig 1034.9 150 1032.8 {NoAI:1b,Tags:["stock_poison_control"]}
+cmd item replace entity TestClient hotbar.1 with minecraft:splash_potion[minecraft:potion_contents={potion:"minecraft:poison"},minecraft:custom_data={CaramelPaid:1}]
+client hotbar_select {"slot":1}
+client look_at {"pos":[1034.3,150.15,1032.7]}
+client-step 6 use {"phase":"tap"}
+tick 45
+cmd execute if data entity @e[tag=stock_poison_control,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity @e[tag=stock_caramel_parent,limit=1] active_effects[{id:"minecraft:poison"}] unless data entity TestClient Inventory[{id:"minecraft:splash_potion",components:{"minecraft:custom_data":{CaramelPaid:1}}}]
+expect ^Test passed$
+cmd data merge entity @e[tag=stock_caramel_parent,limit=1] {Health:1f}
+cmd item replace entity TestClient hotbar.0 with minecraft:netherite_sword[minecraft:custom_data={CaramelWitness:1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[1033.5,151.25,1032.5]}
+client-step 5 attack {"ticks":1}
+tick 40
+cmd execute if entity @e[type=alexscaves:caramel_cube,tag=!stock_caramel_parent,name="Burnt sugar",nbt={NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{state:[B;1b,1b]}}}]
+expect ^Test passed\. Count: 2$
+cmd data get entity @e[type=alexscaves:caramel_cube,name="Burnt sugar",limit=1] CustomName.color
+expect "gold"$
+cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:caramel"}}] if data entity TestClient Inventory[{components:{"minecraft:damage":1,"minecraft:custom_data":{CaramelWitness:1}}}]
+expect ^Test passed$
+cmd tp TestClient 1033.5 150 1032.5
+client wait_position {"pos":[1033.5,150,1032.5],"tolerance":0.2}
+tick 35
+cmd experience query TestClient points
+expect has 2 experience points
+cmd summon alexscaves:caramel_cube 1040.5 150 1032.5 {NoAI:1b,DeathLootTableSeed:73L,Tags:["stock_caramel_small"]}
+cmd data modify entity @e[tag=stock_caramel_small,limit=1] data.moddedmc.state set value [B;1b,0b]
+tick 5
+cmd attribute @e[tag=stock_caramel_small,limit=1] minecraft:max_health get
+expect 4(?:\.0+)?$
+cmd data merge entity @e[tag=stock_caramel_small,limit=1] {Health:1f}
+cmd tp TestClient 1040.5 150 1034.7 180 0
+client wait_position {"pos":[1040.5,150,1034.7],"tolerance":0.2}
+client wait_chunks
+client look_at {"pos":[1040.5,150.45,1032.5]}
+client-step 5 attack {"ticks":1}
+tick 40
+cmd execute if entity @e[type=minecraft:item,x=1040.5,y=150,z=1032.5,distance=..3,nbt={Item:{id:"alexscaves:caramel"}}]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 1040.5 150 1032.5
+client wait_position {"pos":[1040.5,150,1032.5],"tolerance":0.2}
+tick 35
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:caramel"}]
+expect ^Test passed$
+cmd experience query TestClient points
+expect has 4 experience points
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if entity @e[type=alexscaves:caramel_cube,name="Burnt sugar",nbt={NoAI:1b,PersistenceRequired:1b,data:{moddedmc:{state:[B;1b,1b]}}}]
+expect ^Test passed\. Count: 2$
+cmd data get entity @e[type=alexscaves:caramel_cube,name="Burnt sugar",limit=1] CustomName.color
+expect "gold"$
+cmd execute if data entity TestClient Inventory[{id:"alexscaves:caramel"}]
+expect ^Test passed$
+client assert_no_render_errors
+client disconnect
+stop

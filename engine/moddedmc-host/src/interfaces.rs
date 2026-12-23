@@ -652,6 +652,7 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::EQUINE_SWIMMING, 1) => ptr::from_ref(&crate::mob_ai::EQUINE_SWIMMING).cast(),
         (abi::MOB_DEATH_RULES, 1) => ptr::from_ref(&crate::mob_ai::MOB_DEATH_RULES).cast(),
         (abi::SLIME_SPLITS, 1) => ptr::from_ref(&crate::mob_ai::SLIME_SPLITS).cast(),
+        (abi::SLIME_SPLITS, 2) => ptr::from_ref(&crate::mob_ai::REGISTERED_SLIME_SPLITS).cast(),
         (abi::LIVING_FALLS, 1) => ptr::from_ref(&crate::mob_ai::LIVING_FALLS).cast(),
         (abi::DRAGON_FIGHT_DROPS, 1) => ptr::from_ref(&crate::dragon_fight_drops::TABLE).cast(),
         (abi::MOB_LOOT, 1) => ptr::from_ref(&crate::mobs::MOB_LOOT).cast(),

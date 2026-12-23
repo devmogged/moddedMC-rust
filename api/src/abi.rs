@@ -10549,6 +10549,25 @@ const _: () = {
     assert!(size_of::<SlimeSplitsV1>() == 2 * word);
 };
 
+/// Initialize one prepared child synchronously, before it is visible in the world.
+pub type SlimeChildInit = unsafe extern "C" fn(*mut c_void, EntityRef) -> bool;
+
+#[repr(C)]
+pub struct SlimeSplitsV2 {
+    pub size: usize,
+    pub magma_on: unsafe extern "C" fn(Reg, Str) -> i32,
+    /// Spawn a registered dying parent's own species with original native split metadata.
+    pub registered_child: unsafe extern "C" fn(EntityRef, Vec3, *mut c_void, SlimeChildInit) -> i32,
+}
+
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(std::mem::offset_of!(SlimeSplitsV2, size) == 0);
+    assert!(std::mem::offset_of!(SlimeSplitsV2, magma_on) == word);
+    assert!(std::mem::offset_of!(SlimeSplitsV2, registered_child) == 2 * word);
+    assert!(size_of::<SlimeSplitsV2>() == 3 * word);
+};
+
 pub const LIVING_FALLS: &str = "moddedmc:living_falls";
 
 /// Living fall distance and vertical speed before damage.

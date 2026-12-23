@@ -856,6 +856,54 @@ impl SlimeSplits {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct RegisteredSlimeSplits(&'static abi::SlimeSplitsV2);
+
+pub fn require_registered_slime_splits() -> Result<RegisteredSlimeSplits, InterfaceUnavailable> {
+    // SAFETY: this requests the complete, versioned child-preparation table.
+    unsafe { crate::require_interface(abi::SLIME_SPLITS, 2) }.map(RegisteredSlimeSplits)
+}
+
+impl RegisteredSlimeSplits {
+    /// Prepare a young member of the dying parent's registered species. The
+    /// child keeps the original persistence, rich name, NoAI and invulnerability.
+    /// No child is published if initialization refuses it.
+    pub fn spawn_child<F>(
+        self,
+        parent: Entity<'_>,
+        position: [f64; 3],
+        initialize: F,
+    ) -> Option<i32>
+    where
+        F: for<'child> FnOnce(Entity<'child>) -> bool,
+    {
+        unsafe extern "C" fn call<F>(context: *mut std::ffi::c_void, raw: abi::EntityRef) -> bool
+        where
+            F: for<'child> FnOnce(Entity<'child>) -> bool,
+        {
+            guard("registered slime offspring", false, || {
+                // SAFETY: the host borrows the context and unspawned child for this call.
+                let context = unsafe { &mut *context.cast::<Option<F>>() };
+                let (Some(callback), Some(entity)) = (context.take(), Entity::borrowed(raw)) else {
+                    return false;
+                };
+                callback(entity)
+            })
+        }
+        let mut context = Some(initialize);
+        // SAFETY: the parent, callback and stack context live through this synchronous call.
+        let child = unsafe {
+            (self.0.registered_child)(
+                parent.raw(),
+                abi::Vec3(position),
+                std::ptr::from_mut(&mut context).cast(),
+                call::<F>,
+            )
+        };
+        (child >= 0).then_some(child)
+    }
+}
+
 pub use abi::LivingFall;
 pub type FallAdjustment = fn(&str, LivingFall) -> LivingFall;
 static FALL_ADJUSTMENT: OnceLock<FallAdjustment> = OnceLock::new();

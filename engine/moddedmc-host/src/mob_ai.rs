@@ -552,6 +552,12 @@ pub static SLIME_SPLITS: abi::SlimeSplitsV1 = abi::SlimeSplitsV1 {
     magma_on: stage_magma_split,
 };
 
+pub static REGISTERED_SLIME_SPLITS: abi::SlimeSplitsV2 = abi::SlimeSplitsV2 {
+    size: size_of::<abi::SlimeSplitsV2>(),
+    magma_on: stage_magma_split,
+    registered_child: mobs::spawn_registered_slime_child,
+};
+
 static MAGMA_SPLITS: native::HookList<DamageType> = native::HookList::new();
 
 unsafe extern "C" fn stage_magma_split(reg: Reg, damage: Str) -> i32 {
