@@ -234,6 +234,7 @@ static HANDLERS: fluid_handlers::ResourceTable = fluid_handlers::ResourceTable {
     },
     query_resources,
 };
+static STOCK: fluid_handlers::StockTable = fluid_handlers::StockTable::exact::<TankFluidPlan>();
 static PLAN: fluid_handlers::LinkedPlanTable =
     fluid_handlers::LinkedPlanTable::exact::<TankFluidPlan, TankFluidPlan>();
 
@@ -338,6 +339,12 @@ pub(crate) fn register(content: Content, reg: &mut Registry<'_>) -> Result<(), R
             "sophisticated-storage:fluid_transfer_plan",
             fluid_handlers::PLAN_VERSION,
             (&raw const PLAN).cast(),
+        )?;
+        host.publish(
+            reg,
+            "sophisticated-storage:fluid_stock_view",
+            fluid_handlers::STOCK_VERSION,
+            (&raw const STOCK).cast(),
         )
     }
 }
@@ -1940,6 +1947,42 @@ fn exchange_creative(
     } else {
         event.world.compare_entity(event.position, old, data)
     })
+}
+
+impl fluid_handlers::ExactFluidStock for TankFluidPlan {
+    fn read(
+        world: World<'_>,
+        request: fluid_handlers::StockRequest<'_>,
+    ) -> fluid_handlers::StockObservation {
+        use fluid_handlers::StockObservation;
+        if !is_state(request.state) || crate::linked_storage::is_fluid_endpoint(request.saved) {
+            return StockObservation::Unsupported;
+        }
+        let observed = (|| {
+            let column = columns::Column::load(world, request.position)?;
+            if !column.is_stock_snapshot(&request) {
+                return None;
+            }
+            let components: Compound = if request.components.is_empty() {
+                Compound::new()
+            } else {
+                fastnbt::from_bytes(request.components).ok()?
+            };
+            let (fluid, amount, capacity) = column.total()?;
+            if amount > capacity {
+                return None;
+            }
+            let matches = fluid == request.fluid
+                && column
+                    .components()
+                    .is_some_and(|exact| *exact == components);
+            Some(StockObservation::Loaded {
+                bank: column.root().0,
+                amount: if matches { amount } else { 0 },
+            })
+        })();
+        observed.unwrap_or(StockObservation::Refused)
+    }
 }
 
 fn visit_provider_tanks(

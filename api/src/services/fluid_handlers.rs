@@ -32,6 +32,105 @@ const _: () = {
     assert!(std::mem::offset_of!(ResourceTable, query_resources) == size_of::<Table>());
 };
 
+pub const STOCK_VERSION: u32 = 1;
+
+/// Publish as "<package ID>:fluid_stock_view" only for read-only owned reservoirs.
+#[repr(C)]
+pub struct StockTable {
+    pub size: usize,
+    pub read:
+        unsafe extern "C" fn(abi::WorldRef, *const abi::FluidStockRequest) -> abi::FluidStockAmount,
+}
+
+pub struct StockRequest<'a> {
+    pub position: Pos,
+    pub face: u8,
+    pub state: u32,
+    pub incarnation: u64,
+    pub saved: &'a [u8],
+    pub fluid: &'a str,
+    pub components: &'a [u8],
+}
+
+pub enum StockObservation {
+    Unsupported,
+    Refused,
+    Loaded { bank: Pos, amount: u32 },
+}
+
+pub trait ExactFluidStock {
+    /// Return one canonical loaded physical bank and its exact measured amount.
+    /// This is a pure read of only the same owner's cells in this world; no
+    /// notifications, archives, mutations or callbacks into other providers.
+    fn read(world: World<'_>, request: StockRequest<'_>) -> StockObservation;
+}
+
+impl StockTable {
+    pub const fn exact<P: ExactFluidStock>() -> Self {
+        Self {
+            size: size_of::<Self>(),
+            read: invoke_stock::<P>,
+        }
+    }
+}
+
+unsafe extern "C" fn invoke_stock<P: ExactFluidStock>(
+    raw: abi::WorldRef,
+    request: *const abi::FluidStockRequest,
+) -> abi::FluidStockAmount {
+    let refused = abi::FluidStockAmount {
+        status: abi::FLUID_STOCK_REFUSED,
+        bank: Pos::default(),
+        amount: 0,
+    };
+    // SAFETY: the host holds the request and immutable checked spans during this call.
+    let Some(request) = (unsafe { request.as_ref() }) else {
+        return refused;
+    };
+    if request.face >= 6
+        || request.incarnation == 0
+        || request.expected.ptr.is_null()
+        || !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&request.expected.len)
+        || request.fluid.ptr.is_null()
+        || !(1..=1024).contains(&request.fluid.len)
+        || request.components.len > abi::MAX_STACK_BYTES
+        || (request.components.len != 0 && request.components.ptr.is_null())
+    {
+        return refused;
+    }
+    let observed = std::panic::catch_unwind(|| {
+        // SAFETY: all descriptors are validated above and the world is borrowed synchronously.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                P::read(
+                    world,
+                    StockRequest {
+                        position: request.position,
+                        face: request.face,
+                        state: request.state,
+                        incarnation: request.incarnation,
+                        saved: request.expected.bytes(),
+                        fluid: request.fluid.str(),
+                        components: request.components.bytes(),
+                    },
+                )
+            })
+        }
+    });
+    match observed {
+        Ok(Some(StockObservation::Loaded { bank, amount })) => abi::FluidStockAmount {
+            status: abi::FLUID_STOCK_LOADED,
+            bank,
+            amount,
+        },
+        Ok(Some(StockObservation::Unsupported)) => abi::FluidStockAmount {
+            status: abi::FLUID_STOCK_UNSUPPORTED,
+            ..refused
+        },
+        _ => refused,
+    }
+}
+
 /// Pure saved-image planner for durable fluid exchange. Publish as
 /// `<package ID>:fluid_transfer_plan` v1. Return true and emit exactly
 /// one complete replacement entity NBT at key zero only if the requested

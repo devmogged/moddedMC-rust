@@ -599,6 +599,54 @@ impl PlayerFluidTransfer {
 }
 
 #[derive(Clone, Copy)]
+pub struct FluidStockView(&'static abi::FluidStockViewV1);
+
+pub fn require_stock_view() -> Result<FluidStockView, InterfaceUnavailable> {
+    // SAFETY: this interface is the exact versioned read-only table.
+    unsafe { require_interface(abi::FLUID_STOCK_VIEW, 1) }.map(FluidStockView)
+}
+
+pub enum KnownFluidStock {
+    Unsupported,
+    Refused,
+    Loaded { bank: Pos, amount: u32 },
+}
+
+impl FluidStockView {
+    /// Read one exact resource in an opted-in reservoir in the caller's
+    /// loaded save. The caller is in its real world tick; the provider is not
+    /// granted that tick even when it lends current stock in a different world.
+    pub fn read(
+        &self,
+        caller: World<'_>,
+        provider: World<'_>,
+        (position, face, state): (Pos, u8, u32),
+        expected: Option<&crate::content::EntitySnapshot>,
+        resource: &crate::services::item_fluid::Fluid,
+    ) -> KnownFluidStock {
+        let request = abi::FluidStockRequest {
+            position,
+            face,
+            state,
+            incarnation: expected.map_or(0, |cell| cell.incarnation),
+            expected: abi::Str::new(expected.map_or(&[], |cell| cell.nbt.as_slice())),
+            fluid: abi::Str::from(resource.id.as_str()),
+            components: abi::Str::new(&resource.components),
+        };
+        // SAFETY: the descriptors and loaded world handles are lent synchronously.
+        let result = unsafe { (self.0.read)(caller.raw(), provider.raw(), &request) };
+        match result.status {
+            abi::FLUID_STOCK_UNSUPPORTED => KnownFluidStock::Unsupported,
+            abi::FLUID_STOCK_LOADED => KnownFluidStock::Loaded {
+                bank: result.bank,
+                amount: result.amount,
+            },
+            _ => KnownFluidStock::Refused,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct LiveProviderTransfer(&'static abi::MixedFluidTransferV6);
 
 /// Require the optional same-world typed physical provider settlement.

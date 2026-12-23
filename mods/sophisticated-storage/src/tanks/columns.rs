@@ -200,6 +200,23 @@ impl Column {
         })
     }
 
+    pub(super) fn is_stock_snapshot(
+        &self,
+        request: &moddedmc_api::services::fluid_handlers::StockRequest<'_>,
+    ) -> bool {
+        self.fully_loaded()
+            && self
+                .0
+                .iter()
+                .all(|(_, saved, _)| !crate::linked_storage::is_fluid_endpoint(&saved.nbt))
+            && self.0.iter().any(|(site, saved, _)| {
+                *site == request.position
+                    && saved.state == request.state
+                    && saved.incarnation == request.incarnation
+                    && saved.nbt == request.saved
+            })
+    }
+
     pub(super) fn components(&self) -> Option<&Compound> {
         self.0
             .iter()
