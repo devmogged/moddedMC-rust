@@ -114,13 +114,15 @@ fn affected<T: ReleasedRecipeGates>(included: impl Fn(&str) -> bool) -> Vec<Stri
     result.into_iter().collect()
 }
 
-
 /// Record original default-enabled operands once the native recipe catalog is live.
 fn record_startup_defaults<T: ReleasedRecipeGates>() {
     let Some(dir) = moddedmc_api::data_dir().parent() else {
         return;
     };
-    let Some(catalogue) = crafting::require().ok().and_then(|api| api.recipe_catalog()) else {
+    let Some(catalogue) = crafting::require()
+        .ok()
+        .and_then(|api| api.recipe_catalog())
+    else {
         return;
     };
     let available: BTreeSet<_> = catalogue.into_iter().map(|recipe| recipe.id).collect();
@@ -136,8 +138,9 @@ fn record_startup_defaults<T: ReleasedRecipeGates>() {
         })
         .collect::<BTreeSet<_>>();
     if !queried.is_empty() {
-        let _ = save_startup_defaults(&dir.join(CONFIG), queried)
-            .inspect_err(|error| moddedmc_api::warn(&format!("Could not record Core defaults: {error}")));
+        let _ = save_startup_defaults(&dir.join(CONFIG), queried).inspect_err(|error| {
+            moddedmc_api::warn(&format!("Could not record Core defaults: {error}"))
+        });
     }
 }
 
@@ -186,10 +189,11 @@ fn startup_defaults(
         let Some(tail) = text.get(at..close) else {
             return Ok(None);
         };
-        if !tail
-            .lines()
-            .any(|line| line.split('#').next().is_some_and(|code| code.contains(',')))
-        {
+        if !tail.lines().any(|line| {
+            line.split('#')
+                .next()
+                .is_some_and(|code| code.contains(','))
+        }) {
             return Ok(Some(format!(
                 "{},{}\n{rows}\n{}",
                 &text[..at],
@@ -198,7 +202,11 @@ fn startup_defaults(
             )));
         }
     }
-    Ok(Some(format!("{}\n{rows}\n{}", &text[..close], &text[close..])))
+    Ok(Some(format!(
+        "{}\n{rows}\n{}",
+        &text[..close],
+        &text[close..]
+    )))
 }
 
 fn save_startup_defaults(path: &Path, queried: BTreeSet<&str>) -> io::Result<()> {
@@ -223,7 +231,10 @@ fn save_startup_defaults(path: &Path, queried: BTreeSet<&str>) -> io::Result<()>
         .unwrap_or_default()
         .as_nanos();
     let temp = path.with_file_name(format!(".{CONFIG}-{}-{nonce}.tmp", std::process::id()));
-    let mut file = OpenOptions::new().create_new(true).write(true).open(&temp)?;
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temp)?;
     let saved = file
         .write_all(updated.as_bytes())
         .and_then(|()| file.sync_all());
@@ -322,7 +333,8 @@ mod tests {
             text.starts_with("# author comment\n")
                 && text.contains("\"test:off|false\", # retain")
                 && text.ends_with("[other]\nchoice = 7\n")
-                && disabled(text).is_ok_and(|blocked| blocked == BTreeSet::from(["test:off".into()]))
+                && disabled(text)
+                    .is_ok_and(|blocked| blocked == BTreeSet::from(["test:off".into()]))
                 && startup_defaults(text, BTreeSet::from(["test:off", "test:available"]))
                     .is_ok_and(|update| update.is_none())
         }));
@@ -334,7 +346,9 @@ mod tests {
         let after = startup_defaults("[table]\nvalue = true\n", queried.clone())
             .ok()
             .flatten();
-        assert!(after.is_some_and(|text| text.starts_with("enabledItems = [\n  \"test:only|true\"")));
+        assert!(
+            after.is_some_and(|text| text.starts_with("enabledItems = [\n  \"test:only|true\""))
+        );
         assert!(startup_defaults("enabledItems = 42", queried).is_err());
     }
 
