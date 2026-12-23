@@ -33,10 +33,11 @@ tick 300
 tick 300
 tick 300
 tick 300
-cmd execute if entity @e[type=alexscaves:magnetron,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95]
+cmd execute as @e[type=alexscaves:magnetron,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add stock_natural_candidate
+cmd execute if entity @e[tag=stock_natural_candidate]
 expect ^Test passed\. Count: [1-9][0-9]*$
 cmd gamerule minecraft:spawn_mobs false
-cmd tag @e[type=alexscaves:magnetron,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95,limit=1] add stock_natural_magnetron
+cmd tag @e[tag=stock_natural_candidate,sort=nearest,x=7036.5,y=-32,z=-2287.5,limit=1] add stock_natural_magnetron
 cmd data merge entity @e[tag=stock_natural_magnetron,limit=1] {PersistenceRequired:1b}
 cmd attribute @e[tag=stock_natural_magnetron,limit=1] minecraft:max_health base get
 expect 30(?:\.0)?$

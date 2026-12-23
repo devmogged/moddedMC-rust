@@ -26,9 +26,9 @@ cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:stone
 cmd tick sprint 1200t
 await 60 commands.tick.sprint.report
 await-cmd 25 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:teletor,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95]
-await-cmd 25 naturally-discovered-magnetron$ && execute if entity @e[type=alexscaves:magnetron,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95] run say naturally-discovered-magnetron
+await-cmd 25 Added tag.*natural_candidate && execute as @e[type=alexscaves:magnetron,x=7036.5,y=-32,z=-2287.5,distance=..128] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add natural_candidate
 cmd gamerule minecraft:spawn_mobs false
-cmd tag @e[type=alexscaves:magnetron,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95,limit=1] add natural_prospect
+cmd tag @e[tag=natural_candidate,sort=nearest,x=7036.5,y=-32,z=-2287.5,limit=1] add natural_prospect
 cmd data merge entity @e[tag=natural_prospect,limit=1] {PersistenceRequired:1b}
 await-cmd 8 30(?:\.0)?$ && attribute @e[tag=natural_prospect,limit=1] minecraft:max_health base get
 # Move that same real spawn to the sheltered fight floor, not a summoned
