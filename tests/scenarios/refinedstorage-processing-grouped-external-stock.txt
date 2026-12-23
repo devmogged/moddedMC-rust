@@ -72,8 +72,38 @@ await 8 expect inventory ok slot 0 emerald 1
 bot inventory-click 0 left
 await 8 (Updating external inventory|Missing resources for this craft)
 await-cmd 8 ^Test passed$ && execute unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] if data block 2 150 0 tankFluid{amount:3000} if data block 2 151 0 tankFluid{amount:750}
+# Both exact contacts address one canonical owner, not two different stores.
+# The real quantity preview must refuse two orders against a single 3,750 mB batch.
 cmd data modify block 1 151 0 refinedstorage_external.extract set value 1b
-# Queue the real serial read on the newly enabled contact if not already warm.
+cmd data modify block 1 150 0 refinedstorage_external.fluid_filters[0].components.Color set value "red"
+bot inventory-close
+cmd tp tester -0.5 150 3.5 180 20
+await 8 teleported to .*-0\.5.*3\.5
+bot hotbar 8
+bot use -1 150 1 south
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+await 8 expect inventory ok slot 0 emerald 1
+wait 0.6
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 4 minecraft:emerald 1
+await 8 expect inventory ok slot 4 emerald 1
+bot expect inventory-within 8 slot 49 minecraft:lime_dye 1
+await 8 expect inventory ok slot 49 lime_dye 1
+bot inventory-click 6 left
+bot expect inventory-within 8 slot 4 minecraft:emerald 2
+await 8 expect inventory ok slot 4 emerald 2
+bot expect inventory-within 8 slot 49 minecraft:barrier 1
+await 8 expect inventory ok slot 49 barrier 1
+bot inventory-click 49 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] if data block 2 150 0 tankFluid{amount:3000} if data block 2 151 0 tankFluid{amount:750}
+cmd data modify block 1 150 0 refinedstorage_external.fluid_filters[0].components.Color set value "blue"
+cmd tp tester 0.5 150 -4.5 0 18
+await 8 teleported to .*0\.5.*-4\.5
+bot use 0 150 -2 north
+bot expect inventory-within 8 slot 0 minecraft:emerald 1
+await 8 expect inventory ok slot 0 emerald 1
+# Queue a real serial read and make one fully funded request.
 bot inventory-click 0 left
 wait 0.65
 bot inventory-click 0 left
