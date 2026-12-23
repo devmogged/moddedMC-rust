@@ -2,27 +2,39 @@
 //! only owner of battery balances, including batteries inside Inception.
 use super::*;
 use moddedmc_api::{
-    Pos, abi,
+    Pos, abi, multi_entity_cas,
     player_transactions::InventorySnapshot,
     services::{
         self, carried_energy, energy_world,
         item_energy::{self, Energy},
-        stationary_energy::{self, BOTH, Sink, StoreQuote},
+        stationary_energy::{self, BOTH, Sink, StoreQuote, settlement},
     },
 };
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     // Create provides the optional stationary capability registry.
     if let Ok(service) = stationary_energy::require() {
-        for (name, _, _, _) in TIERS {
-            let id = format!("{NS}{name}_block");
-            if !service.declare_identified(&id, access, transfer, quote)
-                || !service.declare_extractor(&id, extract_to)
+        let ids: Vec<_> = TIERS
+            .iter()
+            .map(|(name, _, _, _)| format!("{NS}{name}_block"))
+            .collect();
+        let guarded_pairs = settlement::guarded_archive_pair_available();
+        for id in &ids {
+            if !service.declare_identified(id, access, transfer, quote)
+                || !service.declare_extractor(id, extract_to)
+                || (guarded_pairs && !settlement::declare::<PlacedBattery>(id))
             {
                 return Err(RegistrationError::InvalidDefinition);
             }
         }
+        if guarded_pairs {
+            let blocks: Vec<_> = ids.iter().map(String::as_str).collect();
+            if !settlement::group::declare::<PlacedBattery>(&blocks) {
+                return Err(RegistrationError::InvalidDefinition);
+            }
+        }
     }
+
     let services = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
     // SAFETY: this immutable process-lifetime table implements carried energy v1.
     unsafe {
@@ -521,6 +533,18 @@ fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuo
     let store = read_shared(world)?;
     let (root, _) = endpoint(world, &store, pos)?;
     let batteries = batteries(&store, root);
+    let pos = canonical_port(world, &store, root)?;
+    (!batteries.is_empty()).then(|| StoreQuote {
+        pos,
+        slot: 0,
+        available: batteries
+            .iter()
+            .map(|(_, _, b)| i64::from(b.available(receive)))
+            .sum(),
+    })
+}
+
+fn canonical_port(world: World<'_>, store: &Store, root: u64) -> Option<Pos> {
     let dimension = world.dimension_id()?;
     let [x, y, z] = store
         .placed
@@ -528,14 +552,109 @@ fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuo
         .find(|(id, p)| store.canonical(**id) == root && p.dimension == dimension)?
         .1
         .position;
-    (!batteries.is_empty()).then(|| StoreQuote {
-        pos: Pos { x, y, z },
-        slot: 0,
-        available: batteries
-            .iter()
-            .map(|(_, _, b)| i64::from(b.available(receive)))
-            .sum(),
-    })
+    Some(Pos { x, y, z })
+}
+
+/// Lend the placed Battery's exact archive and physical port, not an
+/// independent debit. Create's wire owns a separate archive that the same
+/// existing stationary-energy decision settles at the same time.
+struct PlacedBattery;
+
+struct OfferSite {
+    root: u64,
+    observed: content::EntitySnapshot,
+}
+
+impl OfferSite {
+    fn load(world: World<'_>, store: &Store, request: settlement::Request) -> Option<Self> {
+        if !automation::connects(world, request.port, request.face) || request.store.slot != 0 {
+            return None;
+        }
+        let (root, physical) = endpoint(world, store, request.port)?;
+        if canonical_port(world, store, root)? != request.store.pos {
+            return None;
+        }
+        let observed = world.entity_snapshot(request.port)?;
+        (observed.state == physical.state && observed.incarnation == physical.incarnation)
+            .then_some(Self { root, observed })
+    }
+
+    fn exchange(&self, store: &mut Store, request: settlement::Request) -> Option<()> {
+        let edits = plan(store, self.root, request.amount, request.receive)?;
+        (total(&edits) == request.amount && apply(store, &edits)).then_some(())
+    }
+
+    fn guard(&self, request: settlement::Request) -> multi_entity_cas::Participant<'_> {
+        multi_entity_cas::Participant {
+            position: request.port,
+            expected: &self.observed,
+            replacement: &self.observed.nbt,
+        }
+    }
+}
+
+fn settle_placed_battery(
+    world: World<'_>,
+    commit: impl FnOnce(&mut Store, Key, &[u8]) -> Option<()>,
+) -> Option<()> {
+    let _lock = STORE_LOCK.try_lock().ok()?;
+    let key = *KEY.get()?;
+    let before = HOST.get()?.transfers.read(world, key)??;
+    let mut store = Store::decode(&before)?;
+    commit(&mut store, key, &before)
+}
+
+impl settlement::Provider for PlacedBattery {
+    fn plan(world: World<'_>, request: settlement::Request, decision: settlement::Decision<'_>) {
+        let _ = settle_placed_battery(world, |store, key, before| {
+            let port = OfferSite::load(world, store, request)?;
+            port.exchange(store, request)?;
+            let after = store.encode()?;
+            decision
+                .commit(
+                    &[port.guard(request)],
+                    Some(moddedmc_api::block_output::ArchiveEdit {
+                        key,
+                        expected: Some(before),
+                        replacement: &after,
+                    }),
+                )
+                .then_some(())
+        });
+    }
+}
+
+impl settlement::group::Provider for PlacedBattery {
+    fn plan(
+        world: World<'_>,
+        from: settlement::Request,
+        to: settlement::Request,
+        decision: settlement::group::Decision<'_>,
+    ) {
+        // A composite conductor may reach a second Backpack directly. Both
+        // roots use this same archive; staging a separate replacement for
+        // each side would discard one of the two paid changes.
+        let _ = settle_placed_battery(world, |store, key, before| {
+            let debit = OfferSite::load(world, store, from)?;
+            let credit = OfferSite::load(world, store, to)?;
+            if debit.root == credit.root {
+                return None;
+            }
+            debit.exchange(store, from)?;
+            credit.exchange(store, to)?;
+            let after = store.encode()?;
+            decision
+                .commit(
+                    &[debit.guard(from), credit.guard(to)],
+                    Some(moddedmc_api::block_output::ArchiveEdit {
+                        key,
+                        expected: Some(before),
+                        replacement: &after,
+                    }),
+                )
+                .then_some(())
+        });
+    }
 }
 
 fn transfer(
