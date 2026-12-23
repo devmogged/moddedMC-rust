@@ -97,6 +97,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ] {
         types.require_extension(ext)?;
     }
+    types.require_extension(mobs::MobsExtension::NaturalSpawns)?;
+    content.require_extension(WorldExtension::MonsterSpawnDark)?;
     mobs::require_health()?.require_attributes()?;
     tags::require()?;
     effects::require()?.require_entity_sound()
@@ -183,6 +185,30 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         None,
     )?;
     types.on_death(reg, ID, die)
+}
+
+/// 2.0.2 Magnetron: Monster.checkMonsterSpawnRules on ground. The biome's
+/// named native cost owns density; tuning the weight cannot reproduce it.
+pub(crate) fn register_natural(
+    reg: &mut Registry<'_>,
+    callback: mobs::SpawnRule,
+) -> Result<(), RegistrationError> {
+    mobs::require()
+        .map_err(|_| RegistrationError::InvalidDefinition)?
+        .add_spawn(
+            reg,
+            &mobs::Spawn {
+                kind: ID,
+                biomes: "alexscaves:magnetic_caves",
+                category: mobs::SpawnCategory::Monster,
+                weight: 80,
+                min_count: 1,
+                max_count: 1,
+                location: mobs::SpawnLocation::OnGroundDefaultMob,
+                carrier_rules: false,
+            },
+            callback,
+        )
 }
 
 fn zig(n: i32) -> impl Iterator<Item = i32> {

@@ -194,6 +194,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     crate::gammaroach::register(registry, natural_spawn)?;
     crate::gumbeeper::register(registry)?;
     crate::candy_spawns::register(registry, natural_spawn)?;
+    crate::magnetron::register_natural(registry, natural_spawn)?;
     crate::licowitch::register(registry)?;
     crate::luxtructosaurus::register(registry)?;
     crate::underzealot::register(registry)?;
@@ -211,6 +212,8 @@ fn natural_spawn(world: World<'_>, check: &mobs::SpawnCheck<'_>) -> bool {
         crate::worldgen::abyssal_ruins::guardian_spawn(world, check.position)
     } else if check.kind == crate::licowitch::ID {
         crate::worldgen::licowitch_tower::licowitch_spawn(world, check.position)
+    } else if check.kind == crate::magnetron::ID {
+        world.monster_spawn_dark(check.position) == Some(true)
     } else if crate::candy_spawns::owns(check.kind) {
         crate::candy_spawns::allows(world, check)
     } else if check.kind == crate::gammaroach::ID {

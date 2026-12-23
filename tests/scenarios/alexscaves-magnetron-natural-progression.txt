@@ -1,0 +1,67 @@
+# Seed 12345: a natural released Magnetron, not a test egg or summon.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd difficulty hard
+cmd forceload add 6992 -2336 7087 -2241
+await-cmd 90 ^Test passed$ && execute if biome 7036 -32 -2288 alexscaves:magnetic_caves if loaded 6992 -32 -2336 if loaded 7087 -32 -2241
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:glowstone
+cmd fill 6992 -32 -2336 7039 -28 -2241 minecraft:air
+cmd fill 7040 -32 -2336 7087 -28 -2241 minecraft:air
+cmd fill 6992 -27 -2336 7087 -27 -2241 minecraft:stone
+botstart prospector
+await 30 \[bot\] joined as prospector
+bot physics manual
+cmd gamemode survival prospector
+cmd item replace entity prospector hotbar.2 with alexscaves:cave_map
+cmd tp prospector 7036.5 -32 -2287.5
+await 25 \[bot\] teleported to .*7036\.5.*-2287\.5
+await-cmd 10 entered-magnetic-caves$ && execute if entity @a[name=prospector,advancements={alexscaves:alexscaves/discover_magnetic_caves=true}] run say entered-magnetic-caves
+cmd gamemode creative prospector
+cmd gamerule minecraft:spawn_mobs true
+cmd tick sprint 120t
+await 25 commands.tick.sprint.report
+await-cmd 5 ^Test passed$ && execute unless entity @e[type=alexscaves:magnetron,x=7000,y=-32,z=-2328,dx=79,dy=4,dz=79]
+cmd fill 6992 -33 -2336 7087 -33 -2241 minecraft:stone
+cmd tick sprint 1200t
+await 60 commands.tick.sprint.report
+await-cmd 25 ^Test passed\. Count: [1-9][0-9]*$ && execute if entity @e[type=alexscaves:teletor,x=6992,y=-32,z=-2336,dx=95,dy=4,dz=95]
+await-cmd 25 Added tag.*natural_candidate && execute as @e[type=alexscaves:magnetron,x=7036.5,y=-32,z=-2287.5,distance=..128,nbt={attributes:[{id:"minecraft:max_health",base:30d}]}] at @s if biome ~ ~ ~ alexscaves:magnetic_caves run tag @s add natural_candidate
+cmd gamerule minecraft:spawn_mobs false
+cmd tag @e[tag=natural_candidate,sort=nearest,x=7036.5,y=-32,z=-2287.5,limit=1] add natural_prospect
+cmd data merge entity @e[tag=natural_prospect,limit=1] {PersistenceRequired:1b}
+await-cmd 8 30(?:\.0)?$ && attribute @e[tag=natural_prospect,limit=1] minecraft:max_health base get
+# Move that same real spawn to the sheltered fight floor, not a summoned
+# replacement. The marked ordinary arrow is a real Survival payment.
+cmd fill 7030 -25 -2297 7052 -25 -2277 minecraft:stone
+cmd fill 7030 -24 -2297 7052 -18 -2277 minecraft:air
+cmd setblock 7040 -24 -2281 minecraft:anvil[facing=east]
+cmd setblock 7041 -23 -2281 minecraft:stonecutter[facing=west]
+cmd fill 7037 -22 -2280 7044 -22 -2280 alexscaves:scrap_metal
+cmd tp @e[tag=natural_prospect,limit=1] 7040.5 -24 -2282.5 180 0
+cmd attribute @e[tag=natural_prospect,limit=1] minecraft:movement_speed base set 0
+cmd tp prospector 7040.5 -24 -2291.5 0 0
+await 12 \[bot\] teleported to .*7040\.5.*-2291\.5
+cmd gamemode survival prospector
+cmd effect give prospector minecraft:resistance 30 4 true
+cmd item replace entity prospector hotbar.0 with minecraft:bow
+cmd item replace entity prospector hotbar.1 with minecraft:arrow[minecraft:custom_data={WildProspect:80}]
+bot hotbar 0
+bot look 0 1
+bot use-item main
+await 8 \[bot\] did: use-item main
+cmd tick sprint 24t
+await 25 commands.tick.sprint.report
+bot release-item
+await-cmd 12 paid-wild-formation$ && execute if entity @e[tag=natural_prospect] if block 7040 -24 -2281 minecraft:air if block 7041 -23 -2281 minecraft:air unless data entity prospector Inventory[{id:"minecraft:arrow",components:{"minecraft:custom_data":{WildProspect:80}}}] run say paid-wild-formation
+await-cmd 8 80(?:\.0)?$ && attribute @e[tag=natural_prospect,limit=1] minecraft:max_health base get
+cmd attribute @e[tag=natural_prospect,limit=1] minecraft:movement_speed base set 0.2
+cmd gamemode spectator prospector
+bot quit
+stop
+start
+cmd forceload add 7024 -2304 7055 -2273
+await-cmd 55 80(?:\.0)?$ && attribute @e[tag=natural_prospect,limit=1] minecraft:max_health base get
+await-cmd 10 ^Test passed$ && execute if block 7040 -24 -2281 minecraft:air if block 7041 -23 -2281 minecraft:air
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop
