@@ -1,0 +1,167 @@
+//! Alex's Caves 2.0.2 GumWormAttackGoal and its safe-dig move controller.
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex, PoisonError},
+};
+
+use moddedmc_api::{
+    Pos,
+    abi::{ENTITY_ALIVE, EntityView},
+    content::World,
+    entities::{self, Entity},
+    mob_ai, mobs,
+};
+
+use super::{delta, diggable, squared};
+
+#[derive(Default)]
+struct Defense {
+    target: i32,
+    last_tick: i64,
+    wait_until: i64,
+    leap_after: i64,
+    biting: bool,
+    jump: Option<Jump>,
+    leap_height: f32,
+}
+
+struct Jump {
+    ticks: u8,
+    duration: u8,
+}
+
+static DEFENSES: LazyLock<Mutex<HashMap<[u8; 16], Defense>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn target(world: World<'_>, worm: Entity<'_>) -> Option<(i32, [f64; 3], f64)> {
+    let id = mob_ai::require().ok()?.target(worm)?;
+    entities::require()
+        .ok()?
+        .with_entity(world, id, |entity| {
+            if entity.flags() & ENTITY_ALIVE == 0 {
+                return None;
+            }
+            let body = entity.body()?;
+            Some((id, entity.view()?.position, body.max[0] - body.min[0]))
+        })?
+}
+
+fn underground(world: World<'_>, view: EntityView) -> bool {
+    world.block_solid(Pos::from_coords(view.position)) == Some(true)
+}
+
+fn safe_dig(world: World<'_>, pos: Pos) -> bool {
+    diggable(world, pos) && diggable(world, pos.offset(0, -1, 0))
+}
+
+pub(super) fn move_toward(
+    world: World<'_>,
+    view: EntityView,
+    wanted: [f64; 3],
+    speed: f64,
+) -> [f64; 3] {
+    if !safe_dig(world, Pos::from_coords(wanted)) {
+        let [x, y, z] = view.motion;
+        return [x, y + 0.1, z].map(|v| v * f64::from(0.7_f32));
+    }
+    let diff = delta(view.position, wanted);
+    let length = squared(diff).sqrt();
+    if length <= f64::EPSILON {
+        return view.motion;
+    }
+    std::array::from_fn(|i| {
+        (view.motion[i] + diff[i] * (speed * 0.25 / length)) * f64::from(0.9_f32)
+    })
+}
+
+pub(super) fn defend(
+    world: World<'_>,
+    worm: Entity<'_>,
+    view: EntityView,
+) -> Option<[f64; 3]> {
+    let uuid = mobs::require().ok()?.uuid(worm)?;
+    let now = world.game_time()?;
+    let (id, destination, width) = target(world, worm)?;
+    let toward = delta(view.position, destination);
+    let distance = squared(toward).sqrt();
+    let mut defenses = DEFENSES.lock().unwrap_or_else(PoisonError::into_inner);
+    if defenses.len() > 64 {
+        defenses.retain(|_, state| now.saturating_sub(state.last_tick) < 700);
+    }
+    let state = defenses.entry(uuid).or_default();
+    state.last_tick = now;
+    if state.target != id {
+        state.target = id;
+        state.biting = false;
+        state.leap_height = 0.2 + worm.combat_random_float()? * 0.2;
+        state.jump = None;
+    }
+    if now < state.wait_until {
+        return None;
+    }
+    if distance > 13.
+        && state.jump.is_none()
+        && (underground(world, view) || view.on_ground)
+        && now >= state.leap_after
+    {
+        state.jump = Some(Jump {
+            ticks: 0,
+            duration: 15 + u8::try_from(worm.combat_random_int(8)?).ok()?,
+        });
+        state.leap_after = now + 330;
+    }
+    let leaping = state.jump.is_some();
+    let motion = if let Some(jump) = &mut state.jump {
+        jump.ticks += 1;
+        let height = (1. - f32::from(jump.ticks) / f32::from(jump.duration))
+            * 8. * state.leap_height;
+        if jump.ticks > jump.duration {
+            state.jump = None;
+            state.leap_after = now + 300;
+        }
+        let mut motion = std::array::from_fn(|i| {
+            (toward[i] + view.motion[i]) * f64::from(0.1_f32)
+        });
+        motion[1] += f64::from(height);
+        motion
+    } else {
+        move_toward(world, view, destination, 1.)
+    };
+    let was_biting = state.biting;
+    state.biting = distance < 15. + width;
+    drop(defenses);
+    if was_biting && super::damage_mouth(world, worm, view, None, Some(id), leaping) {
+        if let Some(current) = DEFENSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_mut(&uuid)
+        {
+            current.wait_until = now + if leaping { 100 } else { 20 };
+            current.leap_after = now + 300;
+            current.jump = None;
+            current.biting = false;
+        }
+        super::play_chew(world, worm, view.position);
+    }
+    Some(motion)
+}
+
+pub(super) fn jumping(worm: Entity<'_>) -> bool {
+    let Some(uuid) = mobs::require().ok().and_then(|api| api.uuid(worm)) else {
+        return false;
+    };
+    DEFENSES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&uuid)
+        .is_some_and(|state| state.jump.is_some())
+}
+
+pub(super) fn forget(worm: Entity<'_>) {
+    if let Some(uuid) = mobs::require().ok().and_then(|api| api.uuid(worm)) {
+        DEFENSES
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&uuid);
+    }
+}

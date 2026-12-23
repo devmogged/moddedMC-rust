@@ -25,6 +25,7 @@ pub(crate) fn register_replacements(registry: &mut Registry<'_>) -> Result<(), R
         "alexscaves:atlatitan",
         "alexscaves:candicorn",
         "alexscaves:grottoceratops",
+        "alexscaves:gum_worm",
         "alexscaves:gummy_bear",
         "alexscaves:raycat",
         "alexscaves:relicheirus",
@@ -75,6 +76,9 @@ pub(crate) fn register(registry: &mut Registry<'_>, kind: &str) -> Result<(), Re
             timed.add_stroll(registry, kind, 6, 1.0, 45)?;
             goals.add(registry, kind, 7, NativeGoal::LookAt { target: "minecraft:player", range: 8.0 })?;
             goals.add(registry, kind, 7, NativeGoal::LookAround)?;
+        }
+        "alexscaves:gum_worm" => {
+            goals.add(registry, kind, 1, NativeGoal::Revenge { alert_others: false })?;
         }
         "alexscaves:gummy_bear" => {
             goals.add(registry, kind, 0, NativeGoal::Swim)?;
