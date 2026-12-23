@@ -15,7 +15,7 @@ use moddedmc_api::{
     interaction::{self, ItemUse, ItemUseControl, ItemUseStagePhase},
     mobs,
     player_transactions::{self, SlotEdit},
-    projectile_world::{self, ArrowAmmunition, NativeArrowPickup, NativeArrowShot},
+    projectile_world::{self, ArrowAmmunition, NativeArrowPickup, NativeArrowShot, NativeArrows},
     stacks,
 };
 
@@ -231,12 +231,10 @@ struct Ammo {
 }
 
 impl Ammo {
-    fn read(player: Entity<'_>, slot: u32) -> Option<Self> {
+    fn read(player: Entity<'_>, slot: u32, arrows: NativeArrows) -> Option<Self> {
         let before = player.player_inventory_stack(slot)?;
+        let kind = arrows.ammunition_kind(&before)?;
         let stack: Compound = fastnbt::from_bytes(&before).ok()?;
-        let kind = projectile_world::require_native_arrows()
-            .ok()?
-            .ammunition_kind(&before)?;
         Some(Self {
             kind,
             slot,
@@ -247,10 +245,11 @@ impl Ammo {
 
     fn select(player: Entity<'_>) -> Option<Self> {
         let selected = player.player_selected_slot()?;
+        let arrows = projectile_world::require_native_arrows().ok()?;
         [40, selected]
             .into_iter()
             .chain((0..36).filter(|&slot| slot != selected))
-            .find_map(|slot| Self::read(player, slot))
+            .find_map(|slot| Self::read(player, slot, arrows))
     }
 
     fn display_entity(&self) -> &'static str {

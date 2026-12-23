@@ -700,18 +700,9 @@ pub unsafe extern "C" fn spawn_ownerless_controlled(
 }
 
 fn read_native_arrow(raw: Str) -> Option<pumpkin_data::item_stack::ItemStack> {
-    use pumpkin_core::entity::projectile::arrow::custom_arrow_ammo;
-    use pumpkin_data::item::Item;
+    use pumpkin_core::item::items::projectile_weapon::ProjectileWeaponItem;
     let stack = crate::stacks::read_exact_stack(raw)?;
-    (!stack.is_empty()
-        && ([
-            Item::ARROW.id,
-            Item::TIPPED_ARROW.id,
-            Item::SPECTRAL_ARROW.id,
-        ]
-        .contains(&stack.item.id)
-            || custom_arrow_ammo(stack.item).is_some()))
-    .then_some(stack)
+    (!stack.is_empty() && ProjectileWeaponItem::is_arrow(stack.item)).then_some(stack)
 }
 
 pub unsafe extern "C" fn native_arrow_ammo_kind(raw: Str) -> i32 {
