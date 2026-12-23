@@ -138,7 +138,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-INDEPENDENT_FAMILIES = {"admission", "drink_timing", "entity_traits", "ground", "machine_owners", "startup_id_lists", "support"}
+INDEPENDENT_FAMILIES = {"admission", "drink_timing", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
 
 
 def pinned_gameplay_adoption(port, current, old, inputs, adopt):

@@ -10,5 +10,10 @@
         "top": "PORTABLE_ENERGY_INTERFACE_TOP"
       }
     }
+  },
+  "collar": {
+    "controller": "com/mrh0/createaddition/blocks/portable_energy_interface/PortableEnergyInterfaceBlockEntity",
+    "renderer": "com/mrh0/createaddition/blocks/portable_energy_interface/PortableEnergyInterfaceRenderer",
+    "movement": "com/mrh0/createaddition/blocks/portable_energy_interface/PortableEnergyInterfaceMovement"
   }
 }

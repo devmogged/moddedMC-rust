@@ -203,10 +203,15 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                     products["models_source"] = chosen
             elif name == "parts":
                 policy, _ = decode(rules.read_bytes(), rules)
-                chosen, resources = port_state_models.partial_products(entry["jar"], policy, port, expected=entry["sha256"])
+                jar, digest = entry["jar"], entry["sha256"]
+                if source := policy.get("archive"):
+                    jar, digest = port_hooks.reviewed_gameplay_archive(jar, source)
+                chosen, resources = port_state_models.partial_products(jar, policy, port, expected=digest)
                 expected = port_state_models.partial_models_module(chosen)
                 scopes = {path: set(port_state_models.partial_aliases(chosen)) for path in resources}
                 row.update(groups=len(chosen), partials=sum(len(binding["parts"]) for binding in chosen.values()))
+                if motion := {key: value["motion"] for key, value in chosen.items() if "motion" in value}:
+                    row["animated_collars"] = motion
             elif name == "ground":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_hooks.ground_routes(entry["jar"], policy, expected=entry["sha256"])

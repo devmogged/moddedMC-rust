@@ -191,10 +191,12 @@ pub(crate) fn register(
             map_color: None,
         },
     )?;
-    if !MOUNTED
-        .get()
-        .ok_or(RegistrationError::InvalidDefinition)?
-        .declare_interface(ID)
+    let mounted = MOUNTED.get().ok_or(RegistrationError::InvalidDefinition)?;
+    if !mounted.declare_interface(ID)
+        || !mounted.declare_collar_profile(
+            ID,
+            crate::release_display_parts::portable_energy_interface::MOTION,
+        )
     {
         return Err(RegistrationError::InvalidDefinition);
     }
