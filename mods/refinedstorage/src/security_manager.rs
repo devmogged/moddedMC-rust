@@ -240,6 +240,14 @@ fn decide(managers: &[Manager], uuid: Option<&str>, permission: Permission) -> b
     .unwrap_or(false)
 }
 
+pub(crate) fn allows_connected_policy(
+    manager: &Manager,
+    uuid: &str,
+    permission: Permission,
+) -> bool {
+    decide(std::slice::from_ref(manager), Some(uuid), permission)
+}
+
 pub fn player_uuid(player: &Player<'_>) -> Option<String> {
     player
         .with_entity_context(|_, entity| security_card::actor(entity))
@@ -258,9 +266,17 @@ pub fn allowed_uuid(
 ) -> bool {
     let net = match raw_graph(api, world, site) {
         Ok(net) => net,
-        // The native graph has no active network without a Controller.
+        // A connected Receiver may lend the actual sole Security Manager to
+        // its powered root, even though its own physical branch has none.
         Err(network::Error::MissingController | network::Error::MultipleControllers) => {
-            return true;
+            return !crate::bridge::secured_wireless_available()
+                || match crate::bridge::receiver_security(api, world, site) {
+                    crate::bridge::ReceiverSecurity::Unmanaged => true,
+                    crate::bridge::ReceiverSecurity::Refused => false,
+                    crate::bridge::ReceiverSecurity::Connected(policy) => {
+                        decide(std::slice::from_ref(&policy), uuid, permission)
+                    }
+                };
         }
         Err(_) => return false,
     };
@@ -270,14 +286,23 @@ pub fn allowed_uuid(
         .filter(|(_, node)| node.role == Role::SecurityManager)
         .map(|(&pos, _)| pos)
         .collect();
-    if managers.is_empty() {
+    // A real forward Card may have the only active permission provider.
+    // A reachable malformed or ambiguous protected branch is not an empty
+    // policy, and does not turn an ordinary root view into an alternate entry.
+    let Some(mut policies) = (if crate::bridge::secured_wireless_available() {
+        crate::bridge::forwarded_security(api, world, &net)
+    } else {
+        Some(Vec::new())
+    }) else {
+        return false;
+    };
+    if managers.is_empty() && policies.is_empty() {
         return true;
     }
     let controller = net.controller;
     let Ok(active) = energy::usable(api, world, net, controller) else {
         return false;
     };
-    let mut policies = Vec::new();
     for site in managers {
         let Some(manager) = settings::load::<Manager>(world, site) else {
             return false;

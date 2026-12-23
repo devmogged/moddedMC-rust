@@ -14,7 +14,7 @@ use moddedmc_api::{
 use super::{
     Backend, Charge, Direction, Gesture, GhostClick, Session, native_stack, player_storage,
 };
-use crate::{bridge, transfer};
+use crate::{bridge, security_manager::Permission, transfer};
 
 struct Bank {
     position: Pos,
@@ -94,7 +94,41 @@ pub(super) fn pay(
         cursor: ctx.cursor.unwrap_or_default(),
     };
     let device = player_storage::device(charge);
-    let accepted = if plan.local.is_empty() {
+    let accepted = if link.secured() {
+        if !plan.local.is_empty() || plan.remote.len() != 1 {
+            return None;
+        }
+        let permission = if insert {
+            Permission::Insert
+        } else {
+            Permission::Extract
+        };
+        let (position, policy) = link.security_witness(
+            backend.api,
+            ctx.world,
+            &ctx.player,
+            &[Permission::Open, permission],
+        )?;
+        let [antenna, receiver] = bridge::route_participants(&local);
+        let policy = Participant {
+            position,
+            expected: &policy,
+            replacement: &policy.nbt,
+        };
+        containers::require_linked_secured_catalogue_device()
+            .ok()?
+            .transfer(
+                backend.world,
+                view,
+                LinkedCatalogueCharge {
+                    local_guards: &[antenna, receiver, policy],
+                    remote_cells: &remote,
+                    moved: &stack,
+                    player: end,
+                    device,
+                },
+            )
+    } else if plan.local.is_empty() {
         transfer.transfer(
             backend.world,
             view,

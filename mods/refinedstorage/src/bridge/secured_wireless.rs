@@ -58,7 +58,7 @@ pub(super) fn leaf(api: Runtime, world: World<'_>, receiver: Pos) -> Option<Leaf
     })
 }
 
-fn decode_policy(api: Runtime, snapshot: &EntitySnapshot) -> Option<Manager> {
+pub(super) fn decode_policy(api: Runtime, snapshot: &EntitySnapshot) -> Option<Manager> {
     if blocks::node(api.content, snapshot.state)?.role != Role::SecurityManager {
         return None;
     }
@@ -156,4 +156,36 @@ pub(super) fn forwarded_policies(
         }
     }
     Some(managers)
+}
+
+/// First admitted source is one finite ordinary bank, the real sender and
+/// the finite Controller. Its permission still applies to root-side views.
+pub(super) fn source_root(
+    api: Runtime,
+    world: World<'_>,
+    net: &network::Network,
+    sender: Pos,
+) -> bool {
+    let [bank] = net.storage_blocks.as_slice() else {
+        return false;
+    };
+    let Some(tier) = crate::storage_block_tier(api, world, *bank) else {
+        return false;
+    };
+    let Some(controller) = world.entity_snapshot(net.controller) else {
+        return false;
+    };
+    let Some((definition, _)) = blocks::kind(api.content, controller.state) else {
+        return false;
+    };
+    definition.base() == "refinedstorage:controller"
+        && !tier.fluid()
+        && !tier.unlimited()
+        && net.nodes.len() == 3
+        && net
+            .nodes
+            .get(&sender)
+            .is_some_and(|node| node.role == Role::NetworkTransmitter)
+        && (0..6).any(|face| network::neighbor(net.controller, face) == Some(sender))
+        && (0..6).any(|face| network::neighbor(net.controller, face) == Some(*bank))
 }
