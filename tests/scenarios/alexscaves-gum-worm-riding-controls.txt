@@ -27,11 +27,11 @@ bot look-at 100.5 157.1 108.5
 bot use-item main
 await-cmd 15 actual-controlled-seat$ && execute as rider on vehicle if entity @s[type=alexscaves:gum_worm_segment] run say actual-controlled-seat
 cmd item replace entity rider weapon.offhand with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:2}]
-bot look 180 82
+bot look 180 60
 bot use-item off
-await-cmd 15 ^Test passed\. Count: 2$ && execute if entity @e[type=alexscaves:candy_cane_hook]
+await-cmd 15 ^Test passed\. Count: 2$ && execute as rider on vehicle at @s positioned ~ ~2.25 ~ if entity @e[type=alexscaves:candy_cane_hook,distance=..0.9]
 wait 0.4
-cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~ ~ ~2.0 {NoAI:1b,Tags:["bite_target"]}
+cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~0.25 ~0.2 ~0.1 {NoAI:1b,Tags:["bite_target"]}
 bot action alexscaves:gum_worm_bite pressed
 await 8 \[bot\] sound: alexscaves:gum_worm_attack$
 await-cmd 10 paid-mounted-bite$ && execute if entity @e[tag=bite_target] unless entity @e[tag=bite_target,nbt={Health:20f}] if data entity rider {Health:20f} run say paid-mounted-bite
