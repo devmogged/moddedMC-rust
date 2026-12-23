@@ -1364,10 +1364,21 @@ enum Destination {
     StoneTake(processing::OutputTarget),
     StoneRefill,
 }
-fn rename_from_screen(world: World<'_>, context: &[u8], name: &str) {
+/// The native text transport registers one callback per mod. Route using the
+/// authenticated menu context so visiting either workshop first cannot disable
+/// the other, and no submitted name can be reinterpreted as another action.
+fn workshop_text_from_screen(world: World<'_>, context: &[u8], input: &str) {
     let Ok(ctx) = serde_json::from_slice::<Context>(context) else {
         return;
     };
+    if ctx.page == templates::PAGE {
+        templates::save_named_from_screen(world, ctx, input);
+    } else if processing::anvil_index(ctx.page).is_some() {
+        rename_from_screen(world, ctx, input);
+    }
+}
+
+fn rename_from_screen(world: World<'_>, ctx: Context, name: &str) {
     let (Some(host), Some(index), Some(&key)) =
         (HOST.get(), processing::anvil_index(ctx.page), KEY.get())
     else {
@@ -5566,7 +5577,7 @@ fn open(
                 &player,
                 screen,
                 anvil.name.as_deref().unwrap_or_default(),
-                rename_from_screen,
+                workshop_text_from_screen,
             );
         }
         if let Some(view) = screen
@@ -5574,12 +5585,7 @@ fn open(
                 .as_ref()
                 .is_some_and(templates::Screen::allows_name)
         {
-            moddedmc_api::native_screen::text_input(
-                &player,
-                view,
-                "",
-                templates::save_named_from_screen,
-            );
+            moddedmc_api::native_screen::text_input(&player, view, "", workshop_text_from_screen);
         }
         if let Ok(mut active) = ACTIVE.lock()
             && let Some(view) = active.get_mut(&root_id).filter(|view| view.context == ctx)

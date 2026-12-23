@@ -682,10 +682,7 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
     }
 }
 
-pub(super) fn save_named_from_screen(world: super::World<'_>, context: &[u8], name: &str) {
-    let Ok(ctx) = serde_json::from_slice::<super::Context>(context) else {
-        return;
-    };
+pub(super) fn save_named_from_screen(world: super::World<'_>, ctx: super::Context, name: &str) {
     let Some(screen) = active_screen(ctx) else {
         return;
     };
