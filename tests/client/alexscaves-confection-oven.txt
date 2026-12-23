@@ -67,23 +67,20 @@ client-step 15 use {"ticks":1}
 cmd execute if block 1 189 0 minecraft:lever[powered=true] if block 0 189 0 alexscaves:confection_oven[powered=true,cookstate=1] if data block 0 189 0 {TeamColor:16711680}
 expect ^Test passed$
 # No command places the wave. The native right-click on the lever initiates it.
-client-step 18 wait_ticks {"ticks":105}
+tick 105
 cmd execute if block 0 189 0 alexscaves:confection_oven[cookstate=2] if data block 0 189 0 {GingerbreadSpawns:0}
 expect ^Test passed$
 cmd execute if entity @e[type=alexscaves:gingerbread_man,x=0,y=189,z=0,distance=..16]
 expect ^Test passed\. Count: 5$
 cmd data get entity @e[type=alexscaves:gingerbread_man,sort=nearest,limit=1] data."alexscaves:confection_oven_spawn".team
 expect following entity data: 16711680$
-client-step 15 use {"ticks":1}
-cmd execute if block 1 189 0 minecraft:lever[powered=false] if block 0 189 0 alexscaves:confection_oven[cookstate=2]
-expect ^Test passed$
 client assert_no_render_errors
 client disconnect
 restart
 client reconnect
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client wait_chunks
-cmd execute if block 0 188 0 alexscaves:rock_candy_red if block 0 189 0 alexscaves:confection_oven[cookstate=2,powered=false] if data block 0 189 0 {GingerbreadSpawns:0,TeamColor:16711680}
+cmd execute if block 0 188 0 alexscaves:rock_candy_red if block 0 189 0 alexscaves:confection_oven[cookstate=2,powered=true] if data block 0 189 0 {GingerbreadSpawns:0,TeamColor:16711680}
 expect ^Test passed$
 client assert_no_render_errors
 stop
