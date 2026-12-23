@@ -3001,17 +3001,177 @@ pub unsafe extern "C" fn spawn_journaled(
         .is_some()
 }
 
-fn prepare_journaled_actor(
-    settings: &abi::NativeEntitySpawn,
-) -> Option<(
+/// Take off one live mod-owned actor with the exact native terrain cells as
+/// its only material source. No vanilla or content block entity is eligible.
+pub unsafe extern "C" fn capture_terrain(
+    raw_source: EntityRef,
+    settings: *const abi::NativeEntitySpawn,
+    cells: *const abi::NativeTerrainCell,
+    count: usize,
+    require_mob_griefing: bool,
+) -> bool {
+    use pumpkin_core::plugin::api::events::entity::entity_change_block::EntityChangeBlockEvent;
+
+    if cells.is_null() || !(1..=abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS).contains(&count) {
+        return false;
+    }
+    // SAFETY: the host call borrows three validated descriptors for its duration.
+    let (Some(source), Some(settings), cells) = (unsafe {
+        (
+            crate::content::entity(raw_source),
+            settings.as_ref(),
+            std::slice::from_raw_parts(cells, count),
+        )
+    }) else {
+        return false;
+    };
+    if !crate::content::in_world_tick(settings.world) {
+        return false;
+    }
+    let Some(source_kind) = crate::mobs::registered_kind(source) else {
+        return false;
+    };
+    if source_kind.split_once(':').map(|(namespace, _)| namespace)
+        != crate::native_entity::kind_owner(settings.kind).map(|kind| {
+            kind.split_once(':')
+                .map_or(kind, |(namespace, _)| namespace)
+        })
+    {
+        return false;
+    }
+
+    let Some((world, server, publication)) = prepare_journaled_actor_with_capture(settings, true)
+    else {
+        return false;
+    };
+    let actor = source.get_entity();
+    if !actor.is_alive()
+        || !Arc::ptr_eq(&world, &actor.world.load())
+        || (require_mob_griefing && !world.level_info.load().game_rules.mob_griefing)
+    {
+        return false;
+    }
+
+    let origin = actor.block_pos.load();
+    let mut plan = Vec::with_capacity(cells.len());
+    for cell in cells {
+        let position = crate::content::block_pos(cell.position);
+        let Some(expected) = BlockStateId::from_runtime_id(cell.state) else {
+            return false;
+        };
+        if !world.is_in_build_limit(position)
+            || position.0.x.abs_diff(origin.0.x) > 32
+            || position.0.z.abs_diff(origin.0.z) > 32
+            || world.get_block_state_id_if_loaded(&position) != Some(expected)
+            || !crate::lock(&world.worldborder).contains_block(position.0.x, position.0.z)
+        {
+            return false;
+        }
+        let Some(cell) = menu_checkpoint::transfer::block::terrain_capture_cell(position, expected)
+        else {
+            return false;
+        };
+        let event = server.plugin_manager.fire_blocking(
+            &server,
+            EntityChangeBlockEvent::new(actor.entity_id, position, "minecraft:air".to_owned()),
+        );
+        if event.cancelled {
+            return false;
+        }
+        plan.push(cell);
+    }
+    let Some(gate) = world.try_entity_checkpoint() else {
+        return false;
+    };
+    // Cell snapshots are checked again under the same fences used by
+    // settlement. A protection callback must not invalidate the donor actor.
+    if !actor.is_alive()
+        || !Arc::ptr_eq(&world, &actor.world.load())
+        || (require_mob_griefing && !world.level_info.load().game_rules.mob_griefing)
+    {
+        return false;
+    }
+    let Ok(changes) =
+        menu_checkpoint::transfer::block::settle_terrain_capture(&world, &gate, &plan, publication)
+    else {
+        return false;
+    };
+    drop(gate);
+    for change in changes {
+        change.publish(&world);
+    }
+    true
+}
+
+/// Finish one already-paid terrain actor using actual vanilla item loot
+/// tables for the stored states, resolved against the native landing world.
+pub unsafe extern "C" fn settle_terrain_loot(
+    raw: WorldRef,
+    raw_actor: EntityRef,
+    uuid: *const [u8; 16],
+    expected: Str,
+    cells: *const abi::NativeTerrainCell,
+    count: usize,
+) -> bool {
+    if !crate::content::in_world_tick(raw)
+        || expected.len == 0
+        || expected.len > abi::MAX_ENTITY_DATA_BYTES
+        || expected.ptr.is_null()
+        || count > abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS
+        || (count != 0 && cells.is_null())
+    {
+        return false;
+    }
+    // SAFETY: native_actor_source checks the borrowed live actor, source UUID and world.
+    let Some((world, actor)) = (unsafe { actor_item_source(raw, raw_actor, uuid) }) else {
+        return false;
+    };
+    let cells = if count == 0 {
+        &[]
+    } else {
+        // SAFETY: the bounded cell descriptors are borrowed for this call.
+        unsafe { std::slice::from_raw_parts(cells, count) }
+    };
+    let origin = actor.block_pos.load();
+    let plan = cells
+        .iter()
+        .map(|entry| {
+            let position = crate::content::block_pos(entry.position);
+            let state = BlockStateId::from_runtime_id(entry.state)?;
+            menu_checkpoint::transfer::block::terrain_capture_cell(position, state)?;
+            (position.0.x.abs_diff(origin.0.x) <= 32
+                && position.0.z.abs_diff(origin.0.z) <= 32
+                && world.get_block_state_id_if_loaded(&position).is_some()
+                && crate::lock(&world.worldborder).contains_block(position.0.x, position.0.z))
+            .then_some((position, state))
+        })
+        .collect::<Option<Vec<_>>>();
+    // SAFETY: the validated exact payload remains borrowed for the call.
+    let expected = unsafe { expected.bytes() };
+    plan.is_some_and(|plan| crate::entities::journal_terrain_loot(world, actor, expected, &plan))
+}
+
+type PreparedActorPublication = (
     std::sync::Arc<World>,
     std::sync::Arc<pumpkin_core::server::Server>,
     TransferEdit,
-)> {
+);
+
+fn prepare_journaled_actor(settings: &abi::NativeEntitySpawn) -> Option<PreparedActorPublication> {
+    prepare_journaled_actor_with_capture(settings, false)
+}
+
+fn prepare_journaled_actor_with_capture(
+    settings: &abi::NativeEntitySpawn,
+    capture: bool,
+) -> Option<PreparedActorPublication> {
     if settings.data.len == 0 || saved_data::external_checkpoint().is_some() {
         return None;
     }
     let (world, carrier) = crate::native_entity::prepare_spawn(settings)?;
+    if capture {
+        crate::native_entity::mark_terrain_capture(&carrier.entity);
+    }
     let server = world.server.upgrade()?;
     if server
         .plugin_manager

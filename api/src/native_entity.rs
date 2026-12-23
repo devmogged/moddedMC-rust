@@ -659,6 +659,68 @@ impl Actor<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct TerrainCapture(&'static abi::NativeEntitiesV1TerrainCapture);
+
+impl TerrainCapture {
+    /// Settle exact loaded plain block states and the matching durable actor as
+    /// one decision. The source must be a live owned mob. Call from the serial
+    /// world tick rather than its borrowed entity or interaction callback.
+    /// Success owns every captured cell; do not remove or spawn it again.
+    pub fn capture(
+        self,
+        world: World<'_>,
+        source: Entity<'_>,
+        kind: ActorKind,
+        settings: &Spawn<'_>,
+        cells: &[abi::NativeTerrainCell],
+        require_mob_griefing: bool,
+    ) -> bool {
+        if !(1..=abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS).contains(&cells.len()) {
+            return false;
+        }
+        let spawn = settings.raw(world, kind);
+        // SAFETY: the source, request and slice are all borrowed for this call.
+        unsafe {
+            (self.0.capture_terrain)(
+                source.raw(),
+                &raw const spawn,
+                cells.as_ptr(),
+                cells.len(),
+                require_mob_griefing,
+            )
+        }
+    }
+
+    /// Retire the saved captured actor and publish its already-owned block
+    /// states' native loot at these loaded landing positions. Pass only the
+    /// captured states that pay at landing; fewer than the intake count is
+    /// valid, for example a broken root that yields no item.
+    pub fn settle_loot(
+        self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        uuid: [u8; 16],
+        expected: &[u8],
+        landings: &[abi::NativeTerrainCell],
+    ) -> bool {
+        if landings.len() > abi::MAX_NATIVE_TERRAIN_CAPTURE_CELLS {
+            return false;
+        }
+        // SAFETY: the handles and bounded descriptors are borrowed only for the call.
+        unsafe {
+            (self.0.settle_terrain_loot)(
+                world.raw(),
+                actor.raw(),
+                &raw const uuid,
+                abi::Str::new(expected),
+                landings.as_ptr(),
+                landings.len(),
+            )
+        }
+    }
+}
+
 pub struct Event<'a> {
     pub actor: Actor<'a>,
     pub world: World<'a>,
@@ -1027,6 +1089,12 @@ impl Actors {
         RegistrationError::from_code(unsafe {
             (table.on_item_spawn)(registry.reg, width, height, physics, dispatch_item_spawn)
         })
+    }
+
+    /// Require reversible admission of loaded plain terrain into a native actor.
+    pub fn require_terrain_capture(self) -> Result<TerrainCapture, InterfaceUnavailable> {
+        // SAFETY: require_interface validates the appended prefix before returning it.
+        unsafe { require_interface(abi::NATIVE_ENTITIES, 1) }.map(TerrainCapture)
     }
 
     /// Require durable source-to-actor inventory transfer at startup.

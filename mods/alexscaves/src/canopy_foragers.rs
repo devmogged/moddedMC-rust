@@ -307,20 +307,36 @@ fn locate(world: World<'_>, at: Pos, diet: Diet) -> Option<Pos> {
     None
 }
 
-fn alternating(start: i32, limit: i32) -> impl Iterator<Item = i32> {
+pub(crate) fn alternating(start: i32, limit: i32) -> impl Iterator<Item = i32> {
     std::iter::successors(Some(start), move |&n| {
         let next = if n > 0 { -n } else { 1 - n };
         (next <= limit).then_some(next)
     })
 }
 
-fn perimeter(ring: i32) -> impl Iterator<Item = (i32, i32)> {
+pub(crate) fn perimeter(ring: i32) -> impl Iterator<Item = (i32, i32)> {
     // MoveToBlock visits the middle of each +Z edge before its mirrored -Z
     // edge; for corner columns it walks Z from zero in the same alternation.
     alternating(0, ring).flat_map(move |x| {
         let start = if x.abs() < ring { ring } else { 0 };
         alternating(start, ring).map(move |z| (x, z))
     })
+}
+
+pub(crate) fn relicheirus_stance(
+    world: World<'_>,
+    tree: Pos,
+    actor: [f64; 3],
+) -> Option<([f64; 3], [f64; 3], f32)> {
+    stance(
+        world,
+        tree,
+        actor,
+        Diet {
+            tall: false,
+            baby: false,
+        },
+    )
 }
 
 fn stance(
