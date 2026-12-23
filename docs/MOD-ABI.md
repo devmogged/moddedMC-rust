@@ -1873,6 +1873,17 @@ synchronously for each phase. Only the can-start and continuation results
 are used. Dropping the selector entry returns its allocation once, even if
 it never started. Creation and destruction must work without world access.
 
+### Registered cloud groups
+
+The appended Effects v1 `spawn_registered_cloud_group` field is
+availability-checked with `Effects::require_registered_cloud_group`. It
+combines one to eight distinct named non-instantaneous effects with one
+physical shrinking radius, application schedule and native actor. The
+stock appearance is either the selected effect color, Squid Ink, or Glow
+Squid Ink, never arbitrary packet data. The native save reopens the
+effect group and elapsed radius together; existing single-effect saves
+and calls remain valid. A missing destination chunk is never loaded.
+
 ### Native directional mob queries
 
 Require the `MobAiExtension::DirectionalSensing` v1 suffix before using its
@@ -8381,6 +8392,12 @@ must be saveable. The host refuses the decision if a spawn plugin could veto
 the result. The appearance of the projectile is asynchronous, after the
 source checkpoint is durable.
 
+Version 3 retains the earlier prefixes and adds
+`consume_hand_with_display`. Require it with
+`projectile_world::require_journaled_item_launch()`. It admits the native
+Snowball carrier only and uses a one-count copy of the same exact compared
+hand image as the stock flight display. The Item field survives native
+save and does not add a pickup, a second item payment, or any hit authority.
 
 ### `moddedmc:managed_mob_transactions`
 
