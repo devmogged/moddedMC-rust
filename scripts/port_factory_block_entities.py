@@ -355,7 +355,12 @@ def machine_owners(jar, policy, *, expected):
     style = policy.get("registration", "registrate")
     uses_fabric = style in {"fabric_direct", "fabric_callback"}
     if ("fabric" in policy) != uses_fabric or uses_fabric and caps:
-        raise ValueError("expected a Fabric physical registration policy without NeoForge capabilities")
+        raise ValueError("expected a Fabric registration policy separate from NeoForge capabilities")
+    fabric_policy = policy.get("fabric")
+    if isinstance(fabric_policy, dict) and "item_ports" in fabric_policy:
+        ports = fabric_policy["item_ports"]
+        if not isinstance(ports, list) or any(port not in policy["groups"] for port in ports):
+            raise ValueError("Fabric item port fields must name selected physical machines")
     if "archive" in policy:
         from port_hooks import reviewed_gameplay_archive
         jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
@@ -373,11 +378,12 @@ def machine_owners(jar, policy, *, expected):
         fabric = (fabric_direct if style == "fabric_direct" else fabric_callback)(
             index, namespace, owner, policy["fabric"]) if uses_fabric else None
         for field in policy["groups"]:
+            bindings = {}
             if fabric is not None:
                 result = fabric(field)
                 if not result:
                     raise ValueError(f"{owner}.{field}: review changed Fabric machine factory")
-                target, ids = result
+                target, ids, bindings = result
             elif style == "deferred":
                 result = deferred_machine(index, namespace, owner, field)
                 if result is None:
@@ -398,6 +404,8 @@ def machine_owners(jar, policy, *, expected):
                 results[field]["native_blocks"] = [f"{namespace}:{block}{suffix}" for block in ids]
             if field in caps:
                 results[field]["capabilities"] = registered_capabilities(index, active, caps[field], owner, field, target)
+            elif bindings:
+                results[field]["capabilities"] = bindings
     return results
 
 
@@ -670,7 +678,7 @@ def fabric_direct(index, namespace, owner, rule):
         if ((target, "<init>", INIT_ARGS + "V") not in methods
                 or not any(ancestry(index, target, base) for base in MINECRAFT_CONTAINER_BASES)):
             return
-        return target, [fabric_getter(index, entry, key, blocks) for key in getters]
+        return target, [fabric_getter(index, entry, key, blocks) for key in getters], {}
     return bind
 
 
@@ -789,9 +797,96 @@ def callback_block_getter(index, ops, block_rows, namespace):
         return field_identifier(index, namespace, key)
 
 
+FABRIC_LOOKUP = "net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup"
+FABRIC_ITEM_STORAGE = "net/fabricmc/fabric/api/transfer/v1/item/ItemStorage"
+FABRIC_CONTAINER_STORAGE = "net/fabricmc/fabric/api/transfer/v1/item/ContainerStorage"
+FABRIC_STORAGE = "Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;"
+FABRIC_PREDICATE = "Ljava/util/function/Predicate;"
+FABRIC_FUNCTION_ARGS = FABRIC_PREDICATE + FUNCTION * 2
+FABRIC_ITEM_ADAPTER_DESC = f"({FABRIC_FUNCTION_ARGS}L{TYPE};)V"
+FABRIC_LOOKUP_PROVIDER = f"L{FABRIC_LOOKUP}$BlockEntityApiProvider;"
+CONTAINER = "Lnet/minecraft/world/Container;"
+
+
+def fabric_item_storage_adapter(methods, adapter):
+    """Check the actual sided wrapper, not a method name that suggests item storage."""
+    if adapter[2] != FABRIC_ITEM_ADAPTER_DESC:
+        return False
+    body = methods.get(adapter, [])
+    if len(body) != 14:
+        return False
+    forward = body[5]
+    if (len(forward) != 7
+            or forward[:5] != ("LAMBDA", "find", f"({FABRIC_FUNCTION_ARGS}){FABRIC_LOOKUP_PROVIDER}",
+                               "STATIC", adapter[0])
+            or forward[6] != f"({FABRIC_FUNCTION_ARGS}L{ENTITY};{DIRECTION}){FABRIC_STORAGE}"):
+        return False
+    if body != [
+        ("INSTANCE",), ("GETSTATIC", FABRIC_ITEM_STORAGE, "SIDED", f"L{FABRIC_LOOKUP};"),
+        ("LOAD", "1"), ("LOAD", "2"), ("LOAD", "3"), forward,
+        ("INT", "1"), ("ARRAY", TYPE), ("DUP",), ("INT", "0"), ("LOAD", "4"), ("AASTORE",),
+        ("INVOKEINTERFACE", FABRIC_LOOKUP, "registerForBlockEntities", f"({FABRIC_LOOKUP_PROVIDER}[L{TYPE};)V"),
+        ("RETURN",),
+    ]:
+        return False
+    apply = ("INVOKEINTERFACE", FUNCTION[1:-1], "apply", "(Ljava/lang/Object;)Ljava/lang/Object;")
+    return methods.get(forward[4:]) == [
+        ("STATIC",), ("LOAD", "0"), ("LOAD", "3"),
+        ("INVOKEINTERFACE", FABRIC_PREDICATE[1:-1], "test", "(Ljava/lang/Object;)Z"), ("IFEQ", "16"),
+        ("LOAD", "1"), ("LOAD", "3"), apply, ("CHECKCAST", ENTITY), ("STORE", "5"),
+        ("LOAD", "2"), ("LOAD", "5"), apply, ("CHECKCAST", CONTAINER[1:-1]), ("LOAD", "4"),
+        ("INVOKESTATIC", FABRIC_CONTAINER_STORAGE, "of", f"({CONTAINER}{DIRECTION})L{FABRIC_CONTAINER_STORAGE};"),
+        ("ARETURN",), ("ACONST_NULL",), ("ARETURN",),
+    ]
+
+
+def fabric_item_provider(index, loader, entry, body, holder, target):
+    """Bind a reached callback to the same supplier registered as this physical machine."""
+    methods = index.tables["--tables"]
+    owner = holder[0]
+    index.add([owner])
+    marker = ("CLASS", f"L{target};")
+    prefix = [marker, ("DUP",), NON_NULL, ("POP",)]
+    type_check = ("LAMBDA", "test", f"(Ljava/lang/Class;){FABRIC_PREDICATE}", "VIRTUAL",
+                  "java/lang/Class", "isInstance", "(Ljava/lang/Object;)Z")
+    cast = ("LAMBDA", "apply", f"(Ljava/lang/Class;){FUNCTION}", "VIRTUAL",
+            "java/lang/Class", "cast", "(Ljava/lang/Object;)Ljava/lang/Object;")
+    bound = [("LOAD", "0"), *prefix, type_check, *prefix, cast]
+    matches = []
+    for pos in range(14, len(body)):
+        call = body[pos]
+        if (len(call) != 4 or call[:2] != ("INVOKEVIRTUAL", loader)
+                or call[3] != FABRIC_ITEM_ADAPTER_DESC or body[pos-14:pos-3] != bound):
+            continue
+        provider, receiver, getter = body[pos - 3:pos]
+        if (len(getter) != 4 or getter[:2] != ("INVOKEVIRTUAL", owner)
+                or getter[3] != f"()L{TYPE};" or receiver != ("GETSTATIC", owner, "INSTANCE", f"L{owner};")
+                or methods.get(getter[1:]) != [
+                    ("INSTANCE",), ("LOAD", "0"), ("GETFIELD", *holder), NON_NULL,
+                    ("CHECKCAST", SUPPLIER[1:-1]), GET_SUPPLIER, ("CHECKCAST", TYPE), ("ARETURN",),
+                ]):
+            continue
+        if (len(provider) != 7
+                or provider[:5] != ("LAMBDA", "apply", "()" + FUNCTION, "VIRTUAL", target)
+                or provider[6] != "()" + CONTAINER or provider[4:] not in methods
+                or not before_route(body, pos - 14, "0", converges=True)
+                or not fabric_item_storage_adapter(methods, call[1:])):
+            return
+        matches.append({"entry": entry, "site": call[1:], "provider": provider[4:]})
+    if len(matches) == 1:
+        return matches[0]
+
+
 def fabric_callback(index, namespace, common, rule):
-    if (not isinstance(rule, dict) or rule.keys() != {"load", "blocks", "entities"}
-            or any(not isinstance(v, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]{0,127}", v) for v in rule.values())
+    required = {"load", "blocks", "entities"}
+    extra = {"capabilities", "item_ports"}
+    if (not isinstance(rule, dict) or rule.keys() not in (required, required | extra)
+            or any(not isinstance(rule[k], str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]{0,127}", rule[k])
+                   for k in rule.keys() - {"item_ports"})
+            or ("item_ports" in rule and (not isinstance(rule["item_ports"], list)
+                                         or not 1 <= len(rule["item_ports"]) <= 16
+                                         or not all(isinstance(group, str) for group in rule["item_ports"])
+                                         or len(set(rule["item_ports"])) != len(rule["item_ports"])))
             or not (main := fabric_entry(index, namespace))):
         raise ValueError("expected a Fabric callback registration route")
     loader, boot = main
@@ -801,6 +896,14 @@ def fabric_callback(index, namespace, common, rule):
         raise ValueError("unverified Fabric register-content entrypoint")
     methods = index.tables["--tables"]
     route = methods.get(invoke[1:], [])
+    capabilities = None
+    if "item_ports" in rule:
+        link = ("INVOKEVIRTUAL", loader, rule["capabilities"], "()V")
+        if (boot.count(link) != 1 or boot.index(link) <= boot.index(invoke)
+                or boot[boot.index(link)-1] != ("LOAD", "0")
+                or not before_route(boot, boot.index(link)-1, "0", converges=True)
+                or not (capabilities := methods.get(link[1:]))):
+            raise ValueError("unverified Fabric sided capability entrypoint")
     found = {}
     for marker, root, n_ops in (("blocks", BLOCK_ROOT, 6), ("entities", ROOT, 10)):
         sites = [(n, call) for n, call in enumerate(route)
@@ -834,10 +937,10 @@ def fabric_callback(index, namespace, common, rule):
                 raise ValueError("Fabric factory did not forward the original provider and block array")
 
     def bind(field):
-        selected = [(k, f) for k, _, f in found["entities"] if k[1] == field]
+        selected = [(key, holder, factory) for key, holder, factory in found["entities"] if key[1] == field]
         if len(selected) != 1:
             return
-        key, make = selected[0]
+        key, holder, make = selected[0]
         if not field_identifier(index, namespace, key):
             return
         body = methods.get(make[4:], [])
@@ -851,7 +954,13 @@ def fabric_callback(index, namespace, common, rule):
         index.add([target])
         if ((target, "<init>", INIT_ARGS + "V") in methods
                 and any(ancestry(index, target, base) for base in MINECRAFT_CONTAINER_BASES)):
-            return target, rows
+            bindings = {}
+            if field in rule.get("item_ports", ()):
+                evidence = fabric_item_provider(index, loader, link[1:], capabilities, holder, target)
+                if evidence is None:
+                    raise ValueError(f"{common}.{field}: unproved sided Fabric item provider")
+                bindings["item"] = evidence
+            return target, rows, bindings
     return bind
 
 

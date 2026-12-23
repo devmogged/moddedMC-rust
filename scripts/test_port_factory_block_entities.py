@@ -1,10 +1,55 @@
 """Real Java factory topology and negative controls; no classes are loaded at runtime."""
 
 import zipfile
+from unittest import TestCase
 
 import port_factories
 import port_factory_block_entities as entities
 from port_test_fixture import JavaFixture
+
+
+class FabricSidedItemAdapter(TestCase):
+    def test_adapter_keeps_exact_factory_type_and_queried_direction(self):
+        lookup = "net/fabricmc/fabric/api/lookup/v1/block/BlockApiLookup"
+        storage = "net/fabricmc/fabric/api/transfer/v1/item/ContainerStorage"
+        block_type = entities.TYPE
+        direction = "Lnet/minecraft/core/Direction;"
+        predicate = "Ljava/util/function/Predicate;"
+        function = "Ljava/util/function/Function;"
+        args = predicate + function * 2
+        adapter = ("trial/Fabric", "bind", f"({args}L{block_type};)V")
+        forward = (adapter[0], "find", f"({args}L{entities.ENTITY};{direction})"
+                   "Lnet/fabricmc/fabric/api/transfer/v1/storage/Storage;")
+        item_lookup = [
+            ("INSTANCE",),
+            ("GETSTATIC", "net/fabricmc/fabric/api/transfer/v1/item/ItemStorage", "SIDED", f"L{lookup};"),
+            ("LOAD", "1"), ("LOAD", "2"), ("LOAD", "3"),
+            ("LAMBDA", "find", f"({args})L{lookup}$BlockEntityApiProvider;", "STATIC", *forward),
+            ("INT", "1"), ("ARRAY", block_type), ("DUP",), ("INT", "0"), ("LOAD", "4"), ("AASTORE",),
+            ("INVOKEINTERFACE", lookup, "registerForBlockEntities",
+             f"(L{lookup}$BlockEntityApiProvider;[L{block_type};)V"),
+            ("RETURN",),
+        ]
+        call = ("INVOKEINTERFACE", function[1:-1], "apply", "(Ljava/lang/Object;)Ljava/lang/Object;")
+        guarded = [
+            ("STATIC",), ("LOAD", "0"), ("LOAD", "3"),
+            ("INVOKEINTERFACE", predicate[1:-1], "test", "(Ljava/lang/Object;)Z"), ("IFEQ", "16"),
+            ("LOAD", "1"), ("LOAD", "3"), call, ("CHECKCAST", entities.ENTITY), ("STORE", "5"),
+            ("LOAD", "2"), ("LOAD", "5"), call, ("CHECKCAST", "net/minecraft/world/Container"),
+            ("LOAD", "4"), ("INVOKESTATIC", storage, "of",
+                            f"(Lnet/minecraft/world/Container;{direction})L{storage};"),
+            ("ARETURN",), ("ACONST_NULL",), ("ARETURN",),
+        ]
+        self.assertTrue(entities.fabric_item_storage_adapter({adapter: item_lookup, forward: guarded}, adapter))
+        wrong_face = guarded.copy()
+        wrong_face[14] = ("ACONST_NULL",)
+        self.assertFalse(entities.fabric_item_storage_adapter({adapter: item_lookup, forward: wrong_face}, adapter))
+        wrong_holder = item_lookup.copy()
+        wrong_holder[10] = ("ACONST_NULL",)
+        self.assertFalse(entities.fabric_item_storage_adapter({adapter: wrong_holder, forward: guarded}, adapter))
+        unguarded = guarded.copy()
+        unguarded[4] = ("IFEQ", "11")
+        self.assertFalse(entities.fabric_item_storage_adapter({adapter: item_lookup, forward: unguarded}, adapter))
 
 
 class LocalServiceFactories(JavaFixture):
