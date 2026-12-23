@@ -111,6 +111,79 @@ def reviewed(methods, hashes):
     return result
 
 
+DRINK_TIMING_MODULE = "src/release_drink_timing.rs"
+DRINK_TIMING_RULES = "drink_timing-rules.json"
+DRINK_ANIMATIONS = {ANIMATION, ("m_6164_", ANIMATION[1])}
+DRINK_DURATIONS = {DURATION, ("getUseDuration", f"({STACK})I"), ("m_8105_", f"({STACK})I")}
+
+
+def release_drink_timing(methods, item_class, getter_class):
+    """Read the effective literal use clock, not an inferred admission or finish rule."""
+    signatures = DRINK_ANIMATIONS | DRINK_DURATIONS
+    names = {name for name, _ in signatures}
+    if item_class != getter_class and (
+        methods.get((item_class, "<type>", getter_class)) != []
+        or any(owner == item_class and name in names for owner, name, _ in methods)
+    ):
+        raise ValueError("drink timeline has an unreviewed effective override or parent")
+    if not any(owner == getter_class and name == "<type>" for owner, name, _ in methods):
+        raise ValueError("missing released drink clock owner")
+    owned = {(name, desc): body for (owner, name, desc), body in methods.items()
+             if owner == getter_class and name in names}
+    animations = owned.keys() & DRINK_ANIMATIONS
+    durations = owned.keys() & DRINK_DURATIONS
+    if len(owned) != 2 or len(animations) != 1 or len(durations) != 1:
+        raise ValueError("review ambiguous or incomplete drink timing signatures")
+    if owned[next(iter(animations))] != [
+        ("INSTANCE",), ("GETSTATIC", USE_ANIM, "DRINK", f"L{USE_ANIM};"), ("ARETURN",),
+    ]:
+        raise ValueError("expected released vanilla drink animation")
+    duration = owned[next(iter(durations))]
+    if (len(duration) != 3 or duration[0] != ("INSTANCE",) or duration[2] != ("IRETURN",)
+            or len(duration[1]) != 2 or duration[1][0] != "INT"
+            or not duration[1][1].isdigit() or not 1 <= int(duration[1][1]) <= 600):
+        raise ValueError("expected a bounded literal drink duration")
+    return int(duration[1][1])
+
+
+def released_drink_module(jar, policy, expected=None):
+    """Emit use metadata for real native registrants. Finish handlers remain Rust-owned."""
+    import re
+    import zipfile
+
+    from port_factory_receivers import ClassIndex, OWNER
+    from port_hooks import reviewed_gameplay_archive
+    from port_jar import Release
+
+    if (not isinstance(policy, dict) or policy.keys() - {"archive", "profiles"}
+            or not isinstance(policy.get("profiles"), dict) or not 1 <= len(policy["profiles"]) <= 16):
+        raise ValueError("expected named, reviewed drink timeline profiles")
+    if "archive" in policy:
+        jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
+    if not expected:
+        raise ValueError("drink timeline requires an exact release pin")
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected:
+        raise ValueError("source release does not match the drink timeline pin")
+
+    profiles, owners = policy["profiles"], set()
+    for name, row in profiles.items():
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name)
+                or not isinstance(row, dict) or row.keys() != {"item_class", "getter_class"}
+                or any(not isinstance(owner, str) or not OWNER.fullmatch(owner) for owner in row.values())):
+            raise ValueError("invalid drink timeline class binding")
+        owners.update(row.values())
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+        index.add(owners)
+        methods = index.tables["--tables"]
+    lines = ["//! Generated from pinned literal drink getters; admission and finish are separate.", ""]
+    for name, row in sorted(profiles.items()):
+        ticks = release_drink_timing(methods, row["item_class"], row["getter_class"])
+        lines.append(f'pub(crate) const {name}: (u16, &str) = ({ticks}, "drink");')
+    return ("\n".join(lines) + "\n").encode()
+
+
 def component_properties(code, current):
     """Read a straight-line Item.Properties chain; a default is not an overwrite."""
     rarity = "net/minecraft/world/item/Rarity"

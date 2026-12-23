@@ -94,6 +94,37 @@ class DrinkProfileTest(unittest.TestCase):
         self.assertEqual(values[field][0]["minecraft:consumable"]["animation"], "eat")
 
 
+class ReleasedDrinkTimelineTest(unittest.TestCase):
+    def test_declared_legacy_and_named_profiles_are_literal_and_not_a_finish_contract(self):
+        base = "example/ItemDrinkBase"
+        item = "example/DrinkSubclass"
+        anim = [("INSTANCE",), ("GETSTATIC", profile.USE_ANIM, "DRINK", f"L{profile.USE_ANIM};"),
+                ("ARETURN",)]
+        duration = [("INSTANCE",), ("INT", "40"), ("IRETURN",)]
+        for duration_key, animation_key in [(profile.DURATION, profile.ANIMATION), (
+            ("m_8105_", f"({profile.STACK})I"),
+            ("m_6164_", profile.ANIMATION[1]),
+        )]:
+            methods = {
+                (base, "<type>", profile.ITEM): [],
+                (item, "<type>", base): [],
+                (base, *duration_key): duration,
+                (base, *animation_key): anim,
+                # An independently ported finish or use need not be literal.
+                (item, "finishUsingItem", "()V"): [("INSTANCE",), ("RETURN",)],
+            }
+            with self.subTest(duration=duration_key):
+                self.assertEqual(profile.release_drink_timing(methods, item, base), 40)
+                self.assertEqual(profile.release_drink_timing(methods, base, base), 40)
+                for masked in [
+                    {**methods, (item, *duration_key): duration},
+                    {**methods, (base, *duration_key): [("INSTANCE",), ("INT", "0"), ("IRETURN",)]},
+                    {**methods, (base, *animation_key): [("INSTANCE",), ("ARETURN",)]},
+                ]:
+                    with self.assertRaises(ValueError):
+                        profile.release_drink_timing(masked, item, base)
+
+
 class RegisteredFireProperties(unittest.TestCase):
     def test_deferred_callback_must_reach_the_same_properties_object(self):
         props = "L" + profile.PROPS + ";"

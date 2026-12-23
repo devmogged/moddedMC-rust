@@ -1275,7 +1275,7 @@ impl Crafting {
         Ok(())
     }
 
-    /// Negotiate the native ordinary shaped paid recipe extension.
+    /// Negotiate paid overrides for ordinary native player crafting matches.
     pub fn require_matched_paid_recipe(self) -> Result<(), InterfaceUnavailable> {
         self.matched_paid_recipe_table().map(|_| ())
     }
@@ -1289,7 +1289,7 @@ impl Crafting {
             })
     }
 
-    /// Opt into a paid result after an exact packaged shaped recipe matches.
+    /// Opt into a paid result after an exact ordinary packaged recipe matches.
     ///
     /// Neither the provisional result nor an automated grid can publish the
     /// archive. Ordinary unlinked inputs can keep the existing native finisher.

@@ -1,0 +1,30 @@
+{
+  "display": {
+    "icon": {
+      "id": "alexscaves:gingerbread_block"
+    },
+    "title": {
+      "translate": "advancements.alexscaves.gingerbread_town.title",
+      "fallback": "Oh Little Town of Gingerbread"
+    },
+    "description": {
+      "translate": "advancements.alexscaves.gingerbread_town.desc",
+      "fallback": "Discover a Gingerbread Town"
+    }
+  },
+  "parent": "alexscaves:alexscaves/walk_on_rock_candy",
+  "criteria": {
+    "gingerbread_town": {
+      "trigger": "minecraft:location",
+      "conditions": {
+        "player": {
+          "predicate": {
+            "minecraft:location": {
+              "structures": "alexscaves:gingerbread_town"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -14,6 +14,7 @@ import port_goal_bindings
 import port_goals
 import port_hooks
 import port_item_maps
+import port_item_profiles
 import port_layouts
 import port_native
 import port_probe
@@ -33,6 +34,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, startup_id_lists=port_settings.LISTS_OUTPUT,
             layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE, trigger=port_triggers.OUTPUT,
+            drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
             factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
             trade=port_trades.OUTPUT,
             models=port_state_models.OUTPUT, parts=port_state_models.PARTS_MODULE,
@@ -136,7 +138,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-INDEPENDENT_FAMILIES = {"admission", "entity_traits", "ground", "machine_owners", "startup_id_lists", "support"}
+INDEPENDENT_FAMILIES = {"admission", "drink_timing", "entity_traits", "ground", "machine_owners", "startup_id_lists", "support"}
 
 
 def pinned_gameplay_adoption(port, current, old, inputs, adopt):
