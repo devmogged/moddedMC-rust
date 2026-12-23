@@ -78,13 +78,14 @@ client assert_result {"pointer":"/title","equals":"Barrel"}
 client-step 4 slot_click {"slot":55,"button":0}
 client-step 4 slot_click {"slot":4,"button":0}
 client-step 8 close_screen
-client-step 22 wait_ticks {"ticks":90}
+client-step 30 wait_ticks {"ticks":120}
 cmd execute if block 11 151 9 create:cart_assembler[rail_type=detector_rail,shape=east_west,backwards=true,powered=false,waterlogged=false] if block 14 151 9 minecraft:stone_bricks if data block 15 151 12 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{CartPrintStock:1}}}] if data block 15 151 12 Items[{Slot:2b,id:"create:cart_assembler",count:1,components:{"minecraft:custom_data":{CartPrintStock:2}}}] if data block 15 151 12 Items[{Slot:3b,id:"minecraft:powered_rail",count:2,components:{"minecraft:custom_data":{CartPrintStock:3}}}] if data block 15 151 12 Items[{Slot:4b,id:"minecraft:detector_rail",count:1,components:{"minecraft:custom_data":{CartPrintStock:4}}}] if data block 14 151 12 Schematicannon{Finished:1b,EmptySchematics:1}
 expect ^Test passed$
 cmd data get block 11 151 9 ScrollValue
 expect ^11, 151, 9 has the following block data: 2$
-client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client camera {"pos":[13.5,151,10.3],"yaw":0,"pitch":20}
 client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
 client-step 8 use {"ticks":1}
 client-step 8 screen_click {"label":"Take Empty Schematic"}
 client-step 8 close_screen
