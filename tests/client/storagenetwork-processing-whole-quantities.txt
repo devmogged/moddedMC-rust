@@ -47,6 +47,7 @@ client close_screen
 tick 150
 cmd execute if data block -3 150 0 Items[{id:"minecraft:iron_ore",count:1}] unless data block 0 150 1 Items[{Slot:0b}] if data block 0 150 0 storagenetwork_filter.process{phase:"exporting",index:0,progress:0,pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
 expect ^Test passed$
+cmd item replace block 0 150 1 container.0 with minecraft:cobblestone
 client camera {"pos":[-0.5,150,-4.5],"yaw":0,"pitch":24}
 client look_at {"pos":[-0.5,150.5,-1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-2]}
@@ -56,6 +57,10 @@ client read_screen
 client assert_result {"pointer":"/slots/56/item","equals":"minecraft:iron_ore"}
 client-step 12 slot_click {"slot":56,"button":0,"mode":"quick_move"}
 client close_screen
+tick 100
+cmd execute if data block -3 150 0 Items[{id:"minecraft:iron_ore",count:1}] if data block -1 150 -2 Items[{id:"minecraft:iron_ore",count:1}] if data block 0 150 1 Items[{Slot:0b,id:"minecraft:cobblestone"}] unless data block 0 150 0 storagenetwork_filter.process.escrow
+expect ^Test passed$
+cmd item replace block 0 150 1 container.0 with minecraft:air
 tick 180
 cmd execute unless data entity TestClient Inventory[{Slot:2b,id:"minecraft:iron_ore"}] unless data block -3 150 0 Items[0] unless data block -1 150 -2 Items[0] if data block 0 150 1 Items[{Slot:0b,id:"minecraft:iron_ore",count:2}] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1}
 expect ^Test passed$
@@ -63,10 +68,16 @@ cmd item replace block 0 150 1 container.1 with minecraft:coal
 tick 255
 cmd execute if data block 0 150 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:1}] unless data block -3 150 0 Items[0] unless data block -1 150 -2 Items[0] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
 expect ^Test passed$
+cmd data merge block -2 150 0 {storagenetwork_filter:{allowlist:1b,patterns:[{id:"minecraft:iron_ore",count:1}]}}
+cmd data merge block -1 150 -1 {storagenetwork_filter:{allowlist:1b,patterns:[{id:"minecraft:iron_ore",count:1}]}}
 client disconnect
 restart
 cmd forceload add -7 -7 7 7
 tick 250
+cmd execute if data block 0 150 1 Items[{Slot:2b,id:"minecraft:iron_ingot",count:2}] unless data block -3 150 0 Items[0] unless data block -1 150 -2 Items[0] if data block 0 150 0 storagenetwork_filter.process{phase:"importing",index:0,progress:0,pending:1} unless data block 0 150 0 storagenetwork_filter.process.escrow
+expect ^Test passed$
+cmd data merge block -2 150 0 {storagenetwork_filter:{allowlist:1b,patterns:[{id:"minecraft:iron_ingot",count:1}]}}
+tick 100
 cmd execute if data block -3 150 0 Items[{id:"minecraft:iron_ingot",count:2}] unless data block 0 150 1 Items[{Slot:0b}] unless data block 0 150 1 Items[{Slot:2b}] unless data block -1 150 -2 Items[0] if data block 0 150 0 storagenetwork_filter.process{pending:0}
 expect ^Test passed$
 client reconnect {"timeout_ms":60000}
