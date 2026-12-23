@@ -3485,6 +3485,7 @@ pub struct NativeMinecartsV1 {
     ) -> bool,
 }
 
+/// Two distinct borrowed native carts and their expected loaded rail cells.
 #[repr(C)]
 pub struct NativeCartPair {
     pub anchor_cart: EntityRef,
