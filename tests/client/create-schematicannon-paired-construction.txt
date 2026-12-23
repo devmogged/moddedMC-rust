@@ -20,7 +20,7 @@ cmd setblock 14 151 12 create:schematicannon
 cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
 cmd item replace block 15 151 12 container.0 with minecraft:gunpowder 10
 cmd item replace block 15 151 12 container.1 with minecraft:stone_bricks[minecraft:custom_data={PairedStock:1}] 2
-cmd item replace block 15 151 12 container.2 with minecraft:oak_door[minecraft:custom_data={PairedStock:2}] 2
+cmd item replace block 15 151 12 container.2 with minecraft:sunflower[minecraft:custom_data={PairedStock:2}] 2
 client join
 client wait_resource_pack
 client wait_chunks
@@ -60,18 +60,18 @@ client-step 8 screen_click {"label":"Load Held Schematic"}
 client-step 8 screen_click {"label":"Play"}
 client-step 8 close_screen
 client-step 24 wait_ticks {"ticks":100}
-cmd execute if block 14 152 9 minecraft:stone_bricks if block 11 151 9 minecraft:oak_door[facing=north,half=lower,hinge=left,open=false] if block 11 152 9 minecraft:oak_door[facing=north,half=upper,hinge=left,open=false] if block 12 151 9 minecraft:air if block 12 152 9 minecraft:air if data block 14 151 12 Schematicannon{Finished:0b,EmptySchematics:0}
+cmd execute if block 14 152 9 minecraft:stone_bricks if block 12 151 9 minecraft:sunflower[half=lower] if block 12 152 9 minecraft:sunflower[half=upper] if block 11 151 9 minecraft:air if block 11 152 9 minecraft:air if data block 14 151 12 Schematicannon{Finished:0b,EmptySchematics:0}
 expect ^Test passed$
-cmd execute if data block 15 151 12 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{PairedStock:1}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:oak_door",count:1,components:{"minecraft:custom_data":{PairedStock:2}}}]
+cmd execute if data block 15 151 12 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{PairedStock:1}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:sunflower",count:1,components:{"minecraft:custom_data":{PairedStock:2}}}]
 expect ^Test passed$
 client disconnect
 restart
 client reconnect
 client wait_resource_pack
 client wait_chunks
-cmd execute if block 11 151 9 minecraft:oak_door[half=lower] if block 11 152 9 minecraft:oak_door[half=upper] if block 12 151 9 minecraft:air if data block 14 151 12 Schematicannon{Finished:0b,EmptySchematics:0}
+cmd execute if block 12 151 9 minecraft:sunflower[half=lower] if block 12 152 9 minecraft:sunflower[half=upper] if block 11 151 9 minecraft:air if block 11 152 9 minecraft:air if data block 14 151 12 Schematicannon{Finished:0b,EmptySchematics:0}
 expect ^Test passed$
-cmd item replace entity TestClient hotbar.1 with minecraft:sunflower[minecraft:custom_data={PairedStock:3}] 2
+cmd item replace entity TestClient hotbar.1 with minecraft:oak_door[minecraft:custom_data={PairedStock:3}] 2
 client hotbar_select {"slot":1}
 client camera {"pos":[15.5,151,9.5],"yaw":0,"pitch":20}
 client look_at {"pos":[15.5,151.50,12.02]}
@@ -83,7 +83,7 @@ client-step 4 slot_click {"slot":55,"button":0}
 client-step 4 slot_click {"slot":3,"button":0}
 client-step 8 close_screen
 client-step 18 wait_ticks {"ticks":70}
-cmd execute if block 12 151 9 minecraft:sunflower[half=lower] if block 12 152 9 minecraft:sunflower[half=upper] if data block 15 151 12 Items[{Slot:3b,id:"minecraft:sunflower",count:1,components:{"minecraft:custom_data":{PairedStock:3}}}] if data block 14 151 12 Schematicannon{Finished:1b,EmptySchematics:1}
+cmd execute if block 11 151 9 minecraft:oak_door[facing=north,half=lower,hinge=left,open=false] if block 11 152 9 minecraft:oak_door[facing=north,half=upper,hinge=left,open=false] if data block 15 151 12 Items[{Slot:3b,id:"minecraft:oak_door",count:1,components:{"minecraft:custom_data":{PairedStock:3}}}] if data block 14 151 12 Schematicannon{Finished:1b,EmptySchematics:1}
 expect ^Test passed$
 client camera {"pos":[11.5,151,7.3],"yaw":0,"pitch":18}
 client look_at {"pos":[11.5,151.45,9.02]}
