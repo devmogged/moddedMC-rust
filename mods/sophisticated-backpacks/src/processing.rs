@@ -2462,21 +2462,23 @@ pub(super) fn anvil_input(slot: usize, raw: &[u8]) -> bool {
     let Some(info) = host.stacks.info(&plain) else {
         return false;
     };
-    if info.block || tier(&id).is_some() || upgrade(&id) {
+    if tier(&id).is_some() || upgrade(&id) {
         return false;
     }
-    // Only ordinary stackable repair inputs or registered equipment can enter
-    // the modded addition slot, not a singleton archive carrier.
+    // Some released repair ingredients are registered ordinary blocks. The
+    // stack policy has already rejected carried inventories and private donor
+    // state; the native quote, not the item/block distinction, owns matching.
+    // Likewise, a genuine durable mod tool may have no vanilla tool, weapon
+    // or equippable component. Check the immutable prototype rather than
+    // guessing from its carrier or accepting damage added to a plain item.
     (slot == 1 && info.max_count > 1)
-        || (info.max_count == 1
+        || (!info.block
+            && info.max_count == 1
             && amount(raw) == Some(1)
             && host
                 .stacks
                 .component(&plain, "minecraft:max_damage")
-                .is_some()
-            && ["minecraft:equippable", "minecraft:tool", "minecraft:weapon"]
-                .iter()
-                .any(|key| host.stacks.component(&plain, key).is_some()))
+                .is_some())
 }
 
 // The native Anvil owns damage, enchantments, prior work and an explicit rename.
