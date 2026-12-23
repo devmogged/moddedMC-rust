@@ -990,6 +990,130 @@ impl LinkedCarriedCatalogueDeposit {
     }
 }
 
+/// A genuine singleton on the typed catalogue cursor or physically clicked main slot.
+pub enum LinkedFluidContainer<'a> {
+    Cursor,
+    MainSlot(u8, &'a [u8]),
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueFluidContainer(&'static abi::NativeInventoryTransferV8);
+
+pub fn require_linked_catalogue_fluid_container()
+-> Result<LinkedCatalogueFluidContainer, InterfaceUnavailable> {
+    // SAFETY: the interface negotiation validates the complete V8 suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 8) }
+        .map(LinkedCatalogueFluidContainer)
+}
+
+impl LinkedCatalogueFluidContainer {
+    /// Settle the exact registered item's one-step, component-bearing fluid plan
+    /// against owned cells in another dimension of the same Survival save.
+    /// A cursor can fill or drain; a clicked main slot can drain only.
+    /// No overflow, held-item fallback, archive or detached slot edit is admitted.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "consume one scoped catalogue quote"
+    )]
+    pub fn exchange(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        fluid: &crate::services::item_fluid::Fluid,
+        amount: u32,
+        fill_container: bool,
+        payer: LinkedFluidContainer<'_>,
+    ) -> bool {
+        if amount == 0 || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len()) {
+            return false;
+        }
+        let (source_slot, expected_slot) = match payer {
+            LinkedFluidContainer::Cursor if !view.cursor.is_empty() => (-1, abi::Str::EMPTY),
+            LinkedFluidContainer::MainSlot(slot, source)
+                if !fill_container && slot < 36 && view.cursor.is_empty() && !source.is_empty() =>
+            {
+                (i32::from(slot), abi::Str::new(source))
+            }
+            _ => return false,
+        };
+        let cells = cells
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect::<Vec<_>>();
+        let payment = abi::LinkedFluidContainerEdit {
+            fluid: abi::Str::from(fluid.id.as_str()),
+            components: abi::Str::new(&fluid.components),
+            amount,
+            fill_container,
+            source_slot,
+            expected_slot,
+        };
+        // SAFETY: the view, exact cells and qualified payment stay borrowed for the call.
+        unsafe {
+            (self.0.exchange_linked_catalogue_fluid_container)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                cells.as_ptr(),
+                cells.len(),
+                &raw const payment,
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct LinkedNetworkCatalogueBucket(&'static abi::NativeInventoryTransferV9);
+
+pub fn require_linked_network_catalogue_bucket()
+-> Result<LinkedNetworkCatalogueBucket, InterfaceUnavailable> {
+    // SAFETY: the interface negotiation validates the complete V9 suffix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 9) }
+        .map(LinkedNetworkCatalogueBucket)
+}
+
+impl LinkedNetworkCatalogueBucket {
+    /// The current typed gesture pays a network-provided plain bucket and its
+    /// whole fluid measure in the same owned remote cells. The Survival player
+    /// must have an empty cursor and no eligible carried bucket. Quick move
+    /// requires a free main-inventory slot. No ground drop is admitted.
+    pub fn fill(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        cells: &[crate::multi_entity_cas::Participant<'_>],
+        fluid: &str,
+        quick: bool,
+    ) -> bool {
+        if !view.cursor.is_empty()
+            || !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+        {
+            return false;
+        }
+        let cells = cells
+            .iter()
+            .map(crate::multi_entity_cas::Participant::raw)
+            .collect::<Vec<_>>();
+        // SAFETY: the remote world, exact view and cell descriptors remain borrowed.
+        unsafe {
+            (self.0.fill_linked_network_catalogue_bucket)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::EMPTY,
+                cells.as_ptr(),
+                cells.len(),
+                abi::Str::from(fluid),
+                quick,
+            )
+        }
+    }
+}
+
 pub fn require_player_bucket() -> Result<PlayerBucketTransfer, InterfaceUnavailable> {
     // SAFETY: require the complete table with the non-menu bucket operation.
     unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 5) }.map(PlayerBucketTransfer)

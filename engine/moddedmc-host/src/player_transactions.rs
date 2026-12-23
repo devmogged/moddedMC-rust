@@ -4611,11 +4611,12 @@ fn prepare_transfer_slots<'a>(
 fn authorized_menu_transfer_view(
     player: &Player,
     menu: (u64, u64),
+    source: &ItemStack,
     player_end: &crate::containers::PlayerEnd,
     target: &crate::containers::MenuTarget<'_>,
 ) -> Option<crate::inventory_menu::ScreenView> {
     use crate::containers::{MenuTarget, PlayerEnd};
-    if let PlayerEnd::LinkedCarriedBucket { quick } = player_end {
+    if let PlayerEnd::LinkedBucketResult { quick, .. } = player_end {
         let MenuTarget::Cells(cells) = target else {
             return None;
         };
@@ -4634,6 +4635,23 @@ fn authorized_menu_transfer_view(
             menu,
             slot,
             filled,
+            |owner| {
+                cells.iter().all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+            },
+        );
+    }
+    if let PlayerEnd::LinkedFluidContainer { slot, fill, .. } = player_end {
+        let MenuTarget::Cells(cells) = target else {
+            return None;
+        };
+        return crate::inventory_menu::linked_fluid_container_view(
+            player,
+            menu,
+            *slot,
+            source.item,
+            *fill,
             |owner| {
                 cells.iter().all(|cell| {
                     crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
@@ -4681,8 +4699,9 @@ fn inventory_transfer_actor_current(
         && !player.get_entity().is_removed()
         && (!matches!(
             player_end,
-            crate::containers::PlayerEnd::LinkedCarriedBucket { .. }
+            crate::containers::PlayerEnd::LinkedBucketResult { .. }
                 | crate::containers::PlayerEnd::LinkedCarriedDeposit { .. }
+                | crate::containers::PlayerEnd::LinkedFluidContainer { .. }
         ) || (remote
             && player.gamemode.load() == pumpkin_util::GameMode::Survival
             && player.living_entity.is_alive()))
@@ -4709,7 +4728,8 @@ fn settle_inventory<const REMOTE: bool>(
         return false;
     };
     let view = menu.and_then(|(menu, cursor)| {
-        authorized_menu_transfer_view(player, menu, player_end, &target).map(|view| (view, cursor))
+        authorized_menu_transfer_view(player, menu, moved, player_end, &target)
+            .map(|view| (view, cursor))
     });
     if menu.is_some() && view.is_none() {
         return false;
@@ -4800,6 +4820,26 @@ fn settle_inventory<const REMOTE: bool>(
     sync_give(player, result)
 }
 
+fn replace_linked_paid_container(
+    image: &Image,
+    slot: Option<usize>,
+    expected: &ItemStack,
+    replacement: &ItemStack,
+) -> Option<(Vec<Edit>, Vec<TransferEdit>, ItemStack)> {
+    if let Some(slot) = slot {
+        if !image.cursor.is_empty() || !same(image.slots.get(slot)?, expected) {
+            return None;
+        }
+        Some((
+            vec![Edit::new(slot, expected.clone(), replacement.clone())],
+            Vec::new(),
+            image.cursor.clone(),
+        ))
+    } else {
+        same(&image.cursor, expected).then(|| (Vec::new(), Vec::new(), replacement.clone()))
+    }
+}
+
 fn plan_menu_transfer(
     world: &World,
     player: &Player,
@@ -4818,25 +4858,19 @@ fn plan_menu_transfer(
             let (slots, publications) = plan_player_bucket(world, player, image, moved, *carried)?;
             Some((slots, publications, image.cursor.clone()))
         }
-        PlayerEnd::LinkedCarriedBucket { quick } => {
-            let (slots, cursor) = plan_linked_carried_bucket(image, moved, *quick)?;
+        PlayerEnd::LinkedBucketResult { quick, carried } => {
+            let (slots, cursor) = plan_linked_bucket_result(image, moved, *quick, *carried)?;
             Some((slots, Vec::new(), cursor))
         }
-        PlayerEnd::LinkedCarriedDeposit { slot, .. } => {
-            let empty = ItemStack::new(1, &pumpkin_data::item::Item::BUCKET);
-            if let Some(slot) = slot {
-                if !image.cursor.is_empty() || !same(image.slots.get(*slot)?, moved) {
-                    return None;
-                }
-                Some((
-                    vec![Edit::new(*slot, moved.clone(), empty)],
-                    Vec::new(),
-                    image.cursor.clone(),
-                ))
-            } else {
-                same(&image.cursor, moved).then_some((Vec::new(), Vec::new(), empty))
-            }
-        }
+        PlayerEnd::LinkedCarriedDeposit { slot, .. } => replace_linked_paid_container(
+            image,
+            *slot,
+            moved,
+            &ItemStack::new(1, &pumpkin_data::item::Item::BUCKET),
+        ),
+        PlayerEnd::LinkedFluidContainer {
+            slot, replacement, ..
+        } => replace_linked_paid_container(image, *slot, moved, replacement),
         PlayerEnd::Cursor => Some((
             Vec::new(),
             Vec::new(),
@@ -4877,10 +4911,11 @@ fn plan_menu_transfer(
     }
 }
 
-fn plan_linked_carried_bucket(
+fn plan_linked_bucket_result(
     image: &Image,
     output: &ItemStack,
     quick: bool,
+    carried: bool,
 ) -> Option<(Vec<Edit>, ItemStack)> {
     if !image.cursor.is_empty() || output.item_count != 1 {
         return None;
@@ -4892,7 +4927,22 @@ fn plan_linked_carried_bucket(
             image.slots.get(slot).is_some_and(|stack| {
                 !stack.is_empty() && stack.are_items_and_components_equal(&plain)
             })
-        })?;
+        });
+    if payer.is_some() != carried {
+        return None;
+    }
+    let Some(payer) = payer else {
+        if !quick {
+            return Some((Vec::new(), output.clone()));
+        }
+        let target = image.slots[..PlayerInventory::MAIN_SIZE]
+            .iter()
+            .position(ItemStack::is_empty)?;
+        return Some((
+            vec![Edit::new(target, ItemStack::EMPTY.clone(), output.clone())],
+            image.cursor.clone(),
+        ));
+    };
     let expected = image.slots.get(payer)?;
     let remaining = expected.item_count.checked_sub(1)?;
     let remainder = if remaining == 0 {
@@ -8249,8 +8299,8 @@ mod contact_tests {
         image.slots[1] = plain(2);
         image.slots[offhand] = plain(1);
 
-        assert!(plan_linked_carried_bucket(&image, &filled, true).is_none());
-        let (edits, cursor) = plan_linked_carried_bucket(&image, &filled, false).unwrap();
+        assert!(plan_linked_bucket_result(&image, &filled, true, true).is_none());
+        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, false, true).unwrap();
         assert_eq!(edits.len(), 1);
         let paid = &edits[0];
         assert_eq!(paid.slot, 1);
@@ -8259,7 +8309,7 @@ mod contact_tests {
         assert!(same(&cursor, &filled));
 
         image.slots[1] = plain(1);
-        let (edits, cursor) = plan_linked_carried_bucket(&image, &filled, true).unwrap();
+        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, true, true).unwrap();
         assert_eq!(edits.len(), 1);
         let paid_and_replaced = &edits[0];
         assert_eq!(paid_and_replaced.slot, 1);
@@ -8268,7 +8318,7 @@ mod contact_tests {
 
         image.slots[1] = stack(1);
         image.slots[17] = ItemStack::EMPTY.clone();
-        let (edits, cursor) = plan_linked_carried_bucket(&image, &filled, true).unwrap();
+        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, true, true).unwrap();
         assert_eq!(
             edits.iter().map(|edit| edit.slot).collect::<Vec<_>>(),
             [offhand, 17]
@@ -8277,7 +8327,41 @@ mod contact_tests {
         assert!(same(&edits[1].replacement, &filled));
         assert!(cursor.is_empty());
         image.cursor = stack(1);
-        assert!(plan_linked_carried_bucket(&image, &filled, false).is_none());
+        assert!(plan_linked_bucket_result(&image, &filled, false, true).is_none());
+    }
+
+    #[test]
+    fn linked_network_bucket_never_displaces_carried_payment_or_spills() {
+        let filled = ItemStack::new(1, &Item::WATER_BUCKET);
+        let empty = ItemStack::new(1, &Item::BUCKET);
+        let offhand = PlayerInventory::OFF_HAND_SLOT;
+        let mut image = Image {
+            player: Uuid::new_v4(),
+            selected: 0,
+            revision: 0,
+            cursor: ItemStack::EMPTY.clone(),
+            slots: vec![stack(1); 41],
+        };
+        assert!(plan_linked_bucket_result(&image, &filled, true, false).is_none());
+        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, false, false).unwrap();
+        assert!(edits.is_empty());
+        assert!(same(&cursor, &filled));
+
+        image.slots[7] = ItemStack::EMPTY.clone();
+        let (edits, cursor) = plan_linked_bucket_result(&image, &filled, true, false).unwrap();
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].slot, 7);
+        assert!(edits[0].expected.is_empty());
+        assert!(same(&edits[0].replacement, &filled));
+        assert!(cursor.is_empty());
+
+        image.slots[offhand] = empty;
+        assert!(plan_linked_bucket_result(&image, &filled, true, false).is_none());
+        assert!(plan_linked_bucket_result(&image, &filled, false, false).is_none());
+        assert!(plan_linked_bucket_result(&image, &filled, false, true).is_some());
+        image.slots[offhand] = ItemStack::EMPTY.clone();
+        image.cursor = stack(1);
+        assert!(plan_linked_bucket_result(&image, &filled, false, false).is_none());
     }
 
     #[test]

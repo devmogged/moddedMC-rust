@@ -100,7 +100,7 @@ static INVENTORIES: LazyLock<Mutex<HashMap<InventoryId, Weak<OpenInventory>>>> =
 
 pub type ScreenView = Arc<Mutex<dyn ScreenHandler>>;
 
-type LinkedBucketDeposit = (Option<usize>, &'static pumpkin_data::item::Item);
+type CataloguePayment = (Option<usize>, &'static pumpkin_data::item::Item);
 
 #[derive(Clone, Copy)]
 struct CatalogueDispatch {
@@ -110,7 +110,8 @@ struct CatalogueDispatch {
     screen: *const Mutex<dyn ScreenHandler>,
     used: bool,
     bucket_quick: Option<bool>,
-    bucket_deposit: Option<LinkedBucketDeposit>,
+    bucket_deposit: Option<CataloguePayment>,
+    fluid_container: Option<CataloguePayment>,
 }
 
 thread_local! {
@@ -151,6 +152,7 @@ impl BucketResultGuard {
                     used: false,
                     bucket_quick: None,
                     bucket_deposit: None,
+                    fluid_container: None,
                 },
                 quick,
             )));
@@ -206,7 +208,8 @@ impl CatalogueDispatchGuard {
         player: &Player,
         screen: &ScreenView,
         bucket_quick: Option<bool>,
-        bucket_deposit: Option<LinkedBucketDeposit>,
+        bucket_deposit: Option<CataloguePayment>,
+        fluid_container: Option<CataloguePayment>,
     ) -> Option<Self> {
         if CATALOGUE_DISPATCH.get().is_some() {
             return None;
@@ -219,6 +222,7 @@ impl CatalogueDispatchGuard {
             used: false,
             bucket_quick,
             bucket_deposit,
+            fluid_container,
         }));
         Some(Self)
     }
@@ -1234,6 +1238,28 @@ pub fn linked_bucket_deposit_view(
     )
 }
 
+/// Capture only the real singleton cursor or physically Shift-clicked main slot.
+pub fn linked_fluid_container_view(
+    player: &Player,
+    menu: (u64, u64),
+    payer: Option<usize>,
+    item: &'static pumpkin_data::item::Item,
+    fill: bool,
+    owns: impl FnOnce(&'static str) -> bool,
+) -> Option<ScreenView> {
+    consume_catalogue_result(
+        player,
+        menu,
+        |scope| {
+            (!fill || payer.is_none() && scope.bucket_quick == Some(false))
+                && scope
+                    .fluid_container
+                    .is_some_and(|(slot, observed)| slot == payer && observed.id == item.id)
+        },
+        owns,
+    )
+}
+
 fn consume_catalogue_result(
     player: &Player,
     (kind, inventory): (u64, u64),
@@ -1326,12 +1352,11 @@ unsafe extern "C" fn accept_cursor(
     })
 }
 
-/// Capture only authoritative plain bucket payments. A modified insert click
-/// gets here through the existing checked panel binding, not a new packet path.
-fn linked_bucket_deposit_click(
+/// Capture only the native catalogue cursor or physically clicked singleton.
+/// A modified insert click uses the existing checked panel binding.
+fn linked_catalogue_payment(
     click: &pumpkin_inventory::native_menu::GhostClick,
-) -> Option<LinkedBucketDeposit> {
-    use pumpkin_data::item::Item;
+) -> Option<(Option<usize>, &ItemStack)> {
     let (slot, payment) = match (click.kind, click.slot, click.player_slot, click.button) {
         (
             GhostClickKind::Pickup,
@@ -1346,6 +1371,14 @@ fn linked_bucket_deposit_click(
         }
         _ => return None,
     };
+    (!payment.is_empty() && payment.item_count == 1).then_some((slot, payment))
+}
+
+fn linked_bucket_deposit_click(
+    payment: Option<(Option<usize>, &ItemStack)>,
+) -> Option<CataloguePayment> {
+    use pumpkin_data::item::Item;
+    let (slot, payment) = payment?;
     let item = payment.item;
     if item.id != Item::WATER_BUCKET.id && item.id != Item::LAVA_BUCKET.id {
         return None;
@@ -1415,13 +1448,15 @@ unsafe extern "C" fn allow_managed_catalogue(
                     _ => None,
                 })
                 .flatten();
+        let payment = linked_catalogue_payment(click);
         let Some(_scope) = CatalogueDispatchGuard::enter(
             id,
             registered_owner,
             player,
             &screen,
             bucket_quick,
-            linked_bucket_deposit_click(click),
+            linked_bucket_deposit_click(payment),
+            payment.map(|(slot, stack)| (slot, stack.item)),
         ) else {
             return;
         };

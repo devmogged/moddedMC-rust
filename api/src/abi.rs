@@ -6763,6 +6763,79 @@ const _: () = {
     );
 };
 
+/// One qualified fluid item moved by the current typed catalogue gesture.
+#[repr(C)]
+pub struct LinkedFluidContainerEdit {
+    pub fluid: Str,
+    pub components: Str,
+    pub amount: u32,
+    pub fill_container: bool,
+    /// -1 transforms the cursor; 0 through 35 transform the clicked main slot.
+    pub source_slot: i32,
+    pub expected_slot: Str,
+}
+
+/// Exchange a registered singleton fluid container with another dimension of the same save.
+#[repr(C)]
+pub struct NativeInventoryTransferV8 {
+    pub base: NativeInventoryTransferV7,
+    pub exchange_linked_catalogue_fluid_container: unsafe extern "C" fn(
+        remote: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cursor: Str,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        payment: *const LinkedFluidContainerEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV8, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV8,
+            exchange_linked_catalogue_fluid_container
+        ) == size_of::<NativeInventoryTransferV7>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV8>()
+            == size_of::<NativeInventoryTransferV7>() + size_of::<usize>()
+    );
+};
+
+/// Pay one actual native bucket using the linked network rather than a carried bucket.
+#[repr(C)]
+pub struct NativeInventoryTransferV9 {
+    pub base: NativeInventoryTransferV8,
+    pub fill_linked_network_catalogue_bucket: unsafe extern "C" fn(
+        remote: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cursor: Str,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        fluid: Str,
+        quick: bool,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV9, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV9,
+            fill_linked_network_catalogue_bucket
+        ) == size_of::<NativeInventoryTransferV8>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV9>()
+            == size_of::<NativeInventoryTransferV8>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
