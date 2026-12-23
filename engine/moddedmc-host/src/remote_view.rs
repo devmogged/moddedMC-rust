@@ -10,13 +10,17 @@ use std::{
 use moddedmc_api::abi::{self, EntityRef, RemoteViewInput};
 use pumpkin_core::{
     entity::{EntityBase, player::Player},
+    net::ClientPlatform,
     plugin::{
         BoxFuture, EventRwHandler,
         api::events::player::player_custom_payload::PlayerCustomPayloadEvent,
     },
     server::Server,
 };
-use pumpkin_protocol::java::client::play::CCustomPayload;
+use pumpkin_protocol::java::{
+    client::play::{CCustomPayload, CSetCamera},
+    server::play::SPlayerInput,
+};
 use uuid::Uuid;
 
 const CHANNEL: &str = "moddedmc:remote_view";
@@ -31,6 +35,7 @@ struct Lease {
     target_id: i32,
     target_uuid: Uuid,
     generation: u32,
+    borrowed: bool,
     received_at: Instant,
     input: Option<RemoteViewInput>,
 }
@@ -44,6 +49,7 @@ impl Lease {
         self.for_player(player)
             && now.duration_since(self.received_at) < INPUT_TIMEOUT
             && player.get_entity().is_alive()
+            && (!self.borrowed || player.get_camera_entity_id() == player.entity_id())
             && player
                 .world()
                 .get_entity_by_id(self.target_id)
@@ -63,11 +69,32 @@ pub static REMOTE_VIEW: abi::RemoteViewV1 = abi::RemoteViewV1 {
     end,
 };
 
+pub static BORROWED_CAMERA: abi::BorrowedCameraV1 = abi::BorrowedCameraV1 {
+    size: size_of::<abi::BorrowedCameraV1>(),
+    begin: begin_borrowed,
+    movement_keys: borrowed_movement,
+    end: end_borrowed,
+};
+
 fn send(player: &Player, generation: u32, target: i32) {
     let mut payload = [0; 8];
     payload[..4].copy_from_slice(&generation.to_be_bytes());
     payload[4..].copy_from_slice(&target.to_be_bytes());
     player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &payload));
+}
+
+fn send_lease(player: &Player, generation: u32, target_id: Option<i32>, borrowed: bool) {
+    if borrowed {
+        // Native spectator tracking moves the body every tick. A borrowed view
+        // changes only the stock client's camera and leaves that state alone.
+        if player.get_camera_entity_id() == player.entity_id() {
+            player.try_send_client_packet(&CSetCamera::new(
+                target_id.unwrap_or_else(|| player.entity_id()).into(),
+            ));
+        }
+    } else {
+        send(player, generation, target_id.unwrap_or(-1));
+    }
 }
 
 fn participants<'a>(
@@ -85,6 +112,16 @@ fn participants<'a>(
 }
 
 unsafe extern "C" fn begin(pilot: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both actors are borrowed for this call.
+    unsafe { begin_mode(pilot, target, false) }
+}
+
+unsafe extern "C" fn begin_borrowed(pilot: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both actors are borrowed for this call.
+    unsafe { begin_mode(pilot, target, true) }
+}
+
+unsafe fn begin_mode(pilot: EntityRef, target: EntityRef, borrowed: bool) -> bool {
     // SAFETY: both entity handles are borrowed for this call.
     let (Some(pilot), Some(target)) = (unsafe { crate::content::entity(pilot) }, unsafe {
         crate::content::entity(target)
@@ -94,6 +131,12 @@ unsafe extern "C" fn begin(pilot: EntityRef, target: EntityRef) -> bool {
     let Some((player, target)) = participants(pilot, target) else {
         return false;
     };
+    if borrowed
+        && (!matches!(player.client.as_ref(), ClientPlatform::Java(_))
+            || player.get_camera_entity_id() != player.entity_id())
+    {
+        return false;
+    }
     let uuid = player.gameprofile.id;
     let world = player.world();
     let Some(arc) = world
@@ -109,15 +152,22 @@ unsafe extern "C" fn begin(pilot: EntityRef, target: EntityRef) -> bool {
         target_id: target.entity_id,
         target_uuid: target.entity_uuid,
         generation,
+        borrowed,
         received_at: Instant::now(),
         input: None,
     };
     {
         let mut leases = crate::lock(&LEASES);
+        if leases
+            .get(&uuid)
+            .is_some_and(|lease| borrowed || lease.borrowed)
+        {
+            return false;
+        }
         leases.insert(uuid, lease);
         HAS_LEASES.store(true, Ordering::Release);
     };
-    send(player, generation, target.entity_id);
+    send_lease(player, generation, Some(target.entity_id), borrowed);
     true
 }
 
@@ -135,7 +185,8 @@ unsafe extern "C" fn input(pilot: EntityRef, target: EntityRef, out: *mut Remote
     };
     let leases = crate::lock(&LEASES);
     let Some(lease) = leases.get(&player.gameprofile.id).filter(|lease| {
-        lease.target_uuid == target.entity_uuid
+        !lease.borrowed
+            && lease.target_uuid == target.entity_uuid
             && lease.target_id == target.entity_id
             && lease.for_player(player)
             && lease.received_at.elapsed() < INPUT_TIMEOUT
@@ -148,7 +199,44 @@ unsafe extern "C" fn input(pilot: EntityRef, target: EntityRef, out: *mut Remote
     })
 }
 
+unsafe extern "C" fn borrowed_movement(pilot: EntityRef, target: EntityRef) -> i32 {
+    // SAFETY: both actors are borrowed for the duration of this callback.
+    let (Some(pilot), Some(target)) = (unsafe { crate::content::entity(pilot) }, unsafe {
+        crate::content::entity(target)
+    }) else {
+        return -1;
+    };
+    let Some((player, target)) = participants(pilot, target) else {
+        return -1;
+    };
+    let now = Instant::now();
+    let mut leases = crate::lock(&LEASES);
+    let Some(lease) = leases.get_mut(&player.gameprofile.id).filter(|lease| {
+        lease.borrowed
+            && lease.target_uuid == target.entity_uuid
+            && lease.target_id == target.entity_id
+            && lease.live_for(player, now)
+    }) else {
+        return -1;
+    };
+    lease.received_at = now;
+    const MOVEMENT: i8 = SPlayerInput::FORWARD
+        | SPlayerInput::BACKWARD
+        | SPlayerInput::LEFT
+        | SPlayerInput::RIGHT
+        | SPlayerInput::JUMP;
+    i32::from(player.last_input.load(Ordering::Relaxed) & MOVEMENT != 0)
+}
+
 unsafe extern "C" fn end(pilot: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both actors are borrowed for this call.
+    unsafe { end_mode(pilot, target, false) }
+}
+unsafe extern "C" fn end_borrowed(pilot: EntityRef, target: EntityRef) -> bool {
+    // SAFETY: both actors are borrowed for this call.
+    unsafe { end_mode(pilot, target, true) }
+}
+unsafe fn end_mode(pilot: EntityRef, target: EntityRef, borrowed: bool) -> bool {
     // SAFETY: both entity handles are borrowed, including targets that are being removed.
     let (Some(player), Some(target)) = (
         unsafe { crate::content::entity(pilot) }.and_then(EntityBase::get_player),
@@ -156,18 +244,19 @@ unsafe extern "C" fn end(pilot: EntityRef, target: EntityRef) -> bool {
     ) else {
         return false;
     };
-    let lease = {
+    {
         let mut leases = crate::lock(&LEASES);
         let key = player.gameprofile.id;
         if !leases.get(&key).is_some_and(|lease| {
-            lease.target_uuid == target.get_entity().entity_uuid && lease.for_player(player)
+            lease.borrowed == borrowed
+                && lease.target_uuid == target.get_entity().entity_uuid
+                && lease.for_player(player)
         }) {
             return false;
         }
-        leases.remove(&key)
-    };
-    if let Some(lease) = lease {
-        send(player, lease.generation, -1);
+        if let Some(lease) = leases.remove(&key) {
+            send_lease(player, lease.generation, None, lease.borrowed);
+        }
     }
     true
 }
@@ -182,7 +271,6 @@ pub fn tick() {
         return;
     }
     let now = Instant::now();
-    let mut expired = Vec::new();
     leases.retain(|_, lease| {
         let Some(player) = lease.player.upgrade() else {
             return false;
@@ -190,16 +278,12 @@ pub fn tick() {
         if lease.live_for(&player, now) {
             true
         } else {
-            expired.push((player, lease.generation));
+            send_lease(&player, lease.generation, None, lease.borrowed);
             false
         }
     });
     if leases.is_empty() {
         HAS_LEASES.store(false, Ordering::Release);
-    }
-    drop(leases);
-    for (player, generation) in expired {
-        send(&player, generation, -1);
     }
 }
 
@@ -223,7 +307,9 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for InputHandler {
             let mut leases = crate::lock(&LEASES);
             let uuid = event.player.gameprofile.id;
             let Some(lease) = leases.get_mut(&uuid).filter(|lease| {
-                lease.generation == generation && lease.live_for(&event.player, Instant::now())
+                !lease.borrowed
+                    && lease.generation == generation
+                    && lease.live_for(&event.player, Instant::now())
             }) else {
                 return;
             };

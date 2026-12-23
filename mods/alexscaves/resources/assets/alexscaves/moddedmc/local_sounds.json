@@ -196,6 +196,7 @@
   "watcher_death",
   "watcher_hurt",
   "watcher_idle",
+  "watcher_scare",
   "watcher_spawn",
   "acid_corrosion",
   "acid_submerge",
