@@ -249,31 +249,33 @@ fn memory(data: &Compound) -> Option<Memory> {
     })
 }
 
+const DYE_NAMES: [&str; 16] = [
+    "white",
+    "orange",
+    "magenta",
+    "light_blue",
+    "yellow",
+    "lime",
+    "pink",
+    "gray",
+    "light_gray",
+    "cyan",
+    "purple",
+    "blue",
+    "brown",
+    "green",
+    "red",
+    "black",
+];
+
 fn dye(value: &Value) -> Option<u8> {
     let Value::String(name) = value else {
         return None;
     };
-    [
-        "white",
-        "orange",
-        "magenta",
-        "light_blue",
-        "yellow",
-        "lime",
-        "pink",
-        "gray",
-        "light_gray",
-        "cyan",
-        "purple",
-        "blue",
-        "brown",
-        "green",
-        "red",
-        "black",
-    ]
-    .iter()
-    .position(|&color| color == name)
-    .and_then(|color| u8::try_from(color).ok())
+    DYE_NAMES
+        .iter()
+        .position(|&color| color == name)
+        .and_then(|color| u8::try_from(color).ok())
 }
 
 fn integers(value: &Value) -> Option<Vec<i32>> {
@@ -374,9 +376,277 @@ fn decode(bytes: &[u8]) -> Option<Template> {
     (template.has_slot_settings() || template.item_display.is_some()).then_some(template)
 }
 
+/// Main setting scopes accepted by released Core SettingsData.
+#[derive(Clone, Copy)]
+pub enum MainSettingsContext {
+    Player,
+    Container,
+}
+
+impl MainSettingsContext {
+    const fn wire(self) -> &'static str {
+        match self {
+            Self::Player => "player",
+            Self::Container => "container",
+        }
+    }
+}
+
+/// Build the released NBT SettingsData compound. The host (which owns the
+/// actual save) is responsible for writing its SNBT representation and
+/// publishing the new template. No storage inventory or wrapper is exported.
+pub fn encode_settings_export(
+    template: &Template,
+    no_sort_color: u8,
+    context: MainSettingsContext,
+    search_phrase: &str,
+) -> Option<Vec<u8>> {
+    let mut categories = Compound::new();
+    if let Some(memory) = &template.memory {
+        categories.insert("memory".into(), Value::Compound(export_memory(memory)?));
+    }
+    if let Some(selected) = &template.no_sort {
+        let mut sorted = selected.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let selected = sorted
+            .into_iter()
+            .map(export_slot)
+            .collect::<Option<Vec<_>>>()?;
+        categories.insert(
+            "no_sort".into(),
+            Value::Compound(Compound::from([
+                ("color".into(), export_dye(no_sort_color)?),
+                ("selectedSlots".into(), Value::List(selected)),
+            ])),
+        );
+    }
+    if let Some(display) = &template.item_display {
+        categories.insert(
+            "item_display".into(),
+            Value::Compound(export_display(display)?),
+        );
+    }
+    if categories.is_empty()
+        || search_phrase.len() > 256
+        || search_phrase.chars().any(char::is_control)
+    {
+        return None;
+    }
+    let raw = fastnbt::to_bytes(&Compound::from([
+        ("categories".into(), Value::Compound(categories)),
+        (
+            "mainSettingsContext".into(),
+            Value::String(context.wire().into()),
+        ),
+        ("searchPhrase".into(), Value::String(search_phrase.into())),
+    ]))
+    .ok()?;
+    (raw.len() <= 256 * 1024).then_some(raw)
+}
+
+fn export_slot(index: usize) -> Option<Value> {
+    (index < MAX_SLOTS).then_some(Value::Int(index as i32))
+}
+
+fn export_dye(color: u8) -> Option<Value> {
+    Some(Value::String(
+        DYE_NAMES.get(usize::from(color))?.to_string(),
+    ))
+}
+
+fn export_memory(memory: &Memory) -> Option<Compound> {
+    let mut items = Compound::new();
+    let mut stacks = Compound::new();
+    for (&index, sample) in &memory.samples {
+        export_slot(index)?;
+        if !valid_id(&sample.id) {
+            return None;
+        }
+        if memory.ignore_components {
+            items.insert(index.to_string(), Value::String(sample.id.clone()));
+            continue;
+        }
+        let mut stack: Compound = fastnbt::from_bytes(&sample.raw).ok()?;
+        if id(&stack) != Some(sample.id.as_str()) {
+            return None;
+        }
+        if let Some(components) = stack.get("components") {
+            let components = compound(components)?;
+            if components.keys().any(|key| {
+                matches!(
+                    key.as_str(),
+                    "minecraft:container"
+                        | "minecraft:bundle_contents"
+                        | "minecraft:block_entity_data"
+                        | "minecraft:entity_data"
+                )
+            }) || components.get("minecraft:custom_data").is_some_and(|data| {
+                compound(data).is_none_or(|custom| {
+                    custom.contains_key("moddedmc:data")
+                        || custom.contains_key("pumpkin:portable_block_entity")
+                })
+            }) {
+                return None;
+            }
+        }
+        stack.retain(|key, _| matches!(key.as_str(), "id" | "components"));
+        stack.insert("count".into(), Value::Int(1));
+        stacks.insert(index.to_string(), Value::Compound(stack));
+    }
+    Some(Compound::from([
+        (
+            "ignoreNbt".into(),
+            Value::Byte(i8::from(memory.ignore_components)),
+        ),
+        ("slotFilterItems".into(), Value::Compound(items)),
+        ("slotFilterStacks".into(), Value::Compound(stacks)),
+    ]))
+}
+
+fn export_display(display: &ItemDisplay) -> Option<Compound> {
+    let mut indices = Vec::new();
+    let mut rotations = Compound::new();
+    let mut depths = Compound::new();
+    for &DisplaySlot {
+        index,
+        rotation,
+        depth,
+    } in &display.slots
+    {
+        let name = index.to_string();
+        if rotation >= 360
+            || !(-16..=16).contains(&depth)
+            || rotations
+                .insert(name.clone(), Value::Int(i32::from(rotation)))
+                .is_some()
+        {
+            return None;
+        }
+        indices.push(export_slot(index)?);
+        depths.insert(name, Value::Int(i32::from(depth)));
+    }
+    let side = match display.side {
+        DisplaySide::Front => "front",
+        DisplaySide::Left => "left",
+        DisplaySide::Right => "right",
+    };
+    Some(Compound::from([
+        ("color".into(), export_dye(display.color)?),
+        ("slotIndexes".into(), Value::List(indices)),
+        ("slotRotations".into(), Value::Compound(rotations)),
+        ("slotZOffsets".into(), Value::Compound(depths)),
+        ("displaySide".into(), Value::String(side.into())),
+    ]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exports_only_settings_and_round_trips_component_memory_and_display() {
+        let exact = Compound::from([
+            ("id".into(), Value::String("minecraft:paper".into())),
+            ("count".into(), Value::Int(1)),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_name".into(),
+                    Value::String("Mine note".into()),
+                )])),
+            ),
+        ]);
+        let template = Template {
+            memory: Some(Memory {
+                ignore_components: false,
+                samples: BTreeMap::from([(
+                    2,
+                    Sample {
+                        id: "minecraft:paper".into(),
+                        raw: fastnbt::to_bytes(&exact).unwrap(),
+                    },
+                )]),
+            }),
+            no_sort: Some(vec![3, 7]),
+            item_display: Some(ItemDisplay {
+                color: 14,
+                slots: vec![DisplaySlot {
+                    index: 7,
+                    rotation: 315,
+                    depth: -4,
+                }],
+                side: DisplaySide::Right,
+            }),
+        };
+        let raw =
+            encode_settings_export(&template, 5, MainSettingsContext::Container, "quarry").unwrap();
+        let data: Compound = fastnbt::from_bytes(&raw).unwrap();
+        assert_eq!(data.len(), 3);
+        assert_eq!(
+            data["mainSettingsContext"],
+            Value::String("container".into())
+        );
+        assert_eq!(data["searchPhrase"], Value::String("quarry".into()));
+        let fields = compound(&data["categories"]).unwrap();
+        assert_eq!(
+            compound(&fields["no_sort"]).unwrap()["color"],
+            Value::String("lime".into())
+        );
+        let decoded = decode(&raw).unwrap();
+        assert_eq!(decoded.no_sort, template.no_sort);
+        assert_eq!(decoded.item_display, template.item_display);
+        let decoded = decoded.memory.unwrap();
+        assert!(!decoded.ignore_components);
+        assert_eq!(decoded.samples.len(), 1);
+        assert_eq!(
+            fastnbt::from_bytes::<Compound>(&decoded.samples[&2].raw).unwrap(),
+            exact
+        );
+    }
+
+    #[test]
+    fn component_memory_wont_export_a_live_portable_binding() {
+        let raw = fastnbt::to_bytes(&Compound::from([
+            (
+                "id".into(),
+                Value::String("sophisticatedbackpacks:backpack".into()),
+            ),
+            (
+                "components".into(),
+                Value::Compound(Compound::from([(
+                    "minecraft:custom_data".into(),
+                    Value::Compound(Compound::from([(
+                        "moddedmc:data".into(),
+                        Value::ByteArray(fastnbt::ByteArray::new(vec![1])),
+                    )])),
+                )])),
+            ),
+        ]))
+        .unwrap();
+        let mut template = Template {
+            memory: Some(Memory {
+                ignore_components: false,
+                samples: BTreeMap::from([(
+                    0,
+                    Sample {
+                        id: "sophisticatedbackpacks:backpack".into(),
+                        raw,
+                    },
+                )]),
+            }),
+            no_sort: None,
+            item_display: None,
+        };
+        assert!(encode_settings_export(&template, 5, MainSettingsContext::Player, "").is_none());
+
+        // Item-only memory carries only its registry identifier.
+        template.memory.as_mut().unwrap().ignore_components = true;
+        let raw = encode_settings_export(&template, 5, MainSettingsContext::Player, "").unwrap();
+        let decoded = decode(&raw).unwrap().memory.unwrap();
+        let sample: Compound = fastnbt::from_bytes(&decoded.samples[&0].raw).unwrap();
+        assert!(!sample.contains_key("components"));
+    }
 
     #[test]
     fn display_only_is_a_template_and_keeps_release_order_depth_and_color() {
