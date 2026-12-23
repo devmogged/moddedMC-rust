@@ -260,9 +260,8 @@ pub(super) fn placement(
     clicked: u32,
 ) -> Option<(Pos, u32, [i32; 3])> {
     const TARGET_PLACEMENT_RANGE: i64 = 16;
-    const DEFAULT_MAX_TRACK_PLACEMENT_LENGTH: i64 = 32;
     let range = if selection.curve.is_some() {
-        TARGET_PLACEMENT_RANGE + DEFAULT_MAX_TRACK_PLACEMENT_LENGTH
+        TARGET_PLACEMENT_RANGE + i64::from(super::build_limits::LIMITS.track)
     } else {
         TARGET_PLACEMENT_RANGE
     };

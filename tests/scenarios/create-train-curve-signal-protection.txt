@@ -122,6 +122,22 @@ await-cmd 15 ^Train Signal targets 2444 100 2440 Entry Red Powered=true$ && trai
 await-cmd 15 \bturn_held_after_cold_boot$ && execute if entity @e[type=minecraft:item_display,x=2438.65,y=99.5,z=2440.5,dx=3,dy=1.25,dz=2.45,nbt={item:{components:{"minecraft:item_model":"create:moddedmc/parts/bogey/small"}}}] run say turn_held_after_cold_boot
 cmd setblock 2441 100 2446 minecraft:air
 await-cmd 26 Docked Carriages=1 WheelPoints=2 Schedule complete$ && station 2438 100 2452
+# Power is gone, but this live carriage still owns the downstream section.
+await-cmd 8 ^Train Signal targets 2444 100 2440 Entry Red Powered=false$ && trainsignal 2441 100 2445
+cmd item replace entity tester weapon.mainhand with create:wrench
+cmd tp tester 2438.5 101 2454.5 180 30
+await 8 \[bot\] teleported to .*2438\.5.*2454\.5
+wait 0.4
+bot use 2438 100 2452 south
+await 8 dialog button: Disassemble train
+# The release drops the authored Schedule when the driver's hand holds a tool.
+cmd tick freeze
+await 8 The game is frozen
+bot click-label Disassemble train
+await-cmd 8 Connected .* Assembling$ && station 2438 100 2452
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:item,x=2438.5,y=100.5,z=2452.5,distance=..0.1,nbt={Item:{id:"create:schedule",count:1}}]
+await-cmd 8 ^Test passed$ && execute if data entity @e[type=minecraft:item,limit=1,nbt={Item:{id:"create:schedule"}}] Item.components."minecraft:custom_data"."moddedmc:data"
+cmd tick unfreeze
 await-cmd 8 ^Train Signal targets 2444 100 2440 Entry Green Powered=false$ && trainsignal 2441 100 2445
 await-cmd 8 ^Train Signal targets 2444 100 2440 Cross Green Powered=false$ && trainsignal 2442 100 2445
 reject-log (?i)panicked|trapped|could not save|\[bot\] error
