@@ -2,8 +2,10 @@ package dev.moddedmc.companion;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -19,9 +21,11 @@ import net.minecraft.resources.Identifier;
 public final class MapWaypoints {
     private static final String PREFIX = "moddedmc:map_overlay/";
     private static final Identifier STOCK_WAYPOINT = Identifier.withDefaultNamespace("red_x");
-    private static final Map<MapRenderState, List<Waypoint>> EXTRACTED = new WeakHashMap<>();
+    private static final Map<MapRenderState, Snapshot> EXTRACTED =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private record Waypoint(byte x, byte z, Component caption, TextureAtlasSprite sprite) {}
+    private record Snapshot(Identifier texture, List<Waypoint> waypoints) {}
 
     private MapWaypoints() {}
 
@@ -43,12 +47,14 @@ public final class MapWaypoints {
             overlays.add(new Waypoint(decoration.x, decoration.y, decoration.name, sprite));
             decorations.remove();
         }
-        if (overlays != null) EXTRACTED.put(state, overlays);
+        if (overlays != null) EXTRACTED.put(state, new Snapshot(state.texture, List.copyOf(overlays)));
     }
 
     public static void submit(MapRenderState state, PoseStack pose, SubmitNodeCollector collector, int light) {
-        var overlays = EXTRACTED.get(state);
-        if (overlays == null) return;
+        var snapshot = EXTRACTED.get(state);
+        // Cartography and custom map canvases can reuse this state with a different texture.
+        if (snapshot == null || !Objects.equals(snapshot.texture(), state.texture)) return;
+        var overlays = snapshot.waypoints();
         Font font = Minecraft.getInstance().font;
         for (int i = 0; i < overlays.size(); i++) {
             var marker = overlays.get(i);
