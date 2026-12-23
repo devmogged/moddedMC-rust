@@ -89,7 +89,7 @@ fn registered_slots(
 
 mod registered;
 pub(crate) use registered::{
-    LinkedBucketQuote, bucket_quote, linked_bucket_quote, observe_requested,
+    LinkedBucketQuote, bucket_quote, linked_bucket_quote, monitor_bucket_quote, observe_requested,
     pending as pending_quote, warm,
 };
 

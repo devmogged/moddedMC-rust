@@ -20,8 +20,8 @@ mod native_batch;
 pub(crate) use native_batch::{guard_ordinary, guarded_orders};
 mod stock;
 pub(crate) use stock::{
-    LinkedBucketQuote, bucket_quote, linked_bucket_quote, observe_requested, pending_quote,
-    physical_contents, warm,
+    LinkedBucketQuote, bucket_quote, linked_bucket_quote, monitor_bucket_quote, observe_requested,
+    pending_quote, physical_contents, warm,
 };
 
 pub(crate) fn uses_fluid(task: &Task<Resource>) -> bool {
