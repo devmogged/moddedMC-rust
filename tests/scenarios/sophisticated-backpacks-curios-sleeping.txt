@@ -38,5 +38,82 @@ await-cmd 10 ^Test passed$ && execute unless data entity camper Inventory[{id:"s
 bot action sophisticatedbackpacks:inventory_interaction pressed
 await 10 did: action sophisticatedbackpacks:inventory_interaction pressed
 await-cmd 10 CAMP_WORN_PLACED && execute if block 3005 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3005 150 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3005 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] unless data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] run say CAMP_WORN_PLACED
+# The equipped slot is empty after the actual three-cell decision.
+bot action curios:open_curios pressed
+bot expect inventory-within 12 menu 45
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-close
+await 12 did: inventory-close
 bot quit
 stop
+start
+await-all 25 sophisticated_backpacks ready && moddedmc: loaded.*curios
+botstart camper
+await 25 \[bot\] joined as camper
+cmd tp camper 3005.5 150 3006.5 180 26
+await 12 \[bot\] teleported to .*3005\.5.*3006\.5
+await-cmd 15 CAMP_WORN_COLD && execute if block 3005 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3005 150 3004 sophisticatedbackpacks:sleeping_bag[part=head] if block 3005 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] run say CAMP_WORN_COLD
+bot hotbar 0
+bot input sneak
+await 10 did: input sneak
+wait 0.5
+bot use 3005 150 3005 south
+await 12 did: use 3005 150 3005 south
+await-cmd 12 CAMP_WORN_RESTORED && execute if block 3005 150 3005 minecraft:air if block 3005 150 3004 minecraft:air if block 3005 150 3003 minecraft:air unless data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] run say CAMP_WORN_RESTORED
+bot input none
+bot action curios:open_curios pressed
+bot expect inventory-within 12 menu 45
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+bot inventory-close
+await 12 did: inventory-close
+bot action sophisticatedbackpacks:open_backpack pressed
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+bot inventory-close
+await 12 did: inventory-close
+# Deploy again, roll the real bed, then deliberately occupy the return slot.
+cmd tp camper 3005.5 150 3007.5 180 40
+await 12 \[bot\] teleported to .*3005\.5.*3007\.5
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await-cmd 12 CAMP_WORN_SECOND && execute if block 3005 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3005 150 3003 sophisticatedbackpacks:sleeping_bag[part=foot] run say CAMP_WORN_SECOND
+cmd tp camper 3005.5 150 3002.25 0 58
+await 12 \[bot\] teleported to .*3005\.5.*3002\.25
+bot action sophisticatedbackpacks:inventory_interaction pressed
+await-cmd 12 CAMP_WORN_ROLLED && execute if block 3005 150 3005 sophisticatedbackpacks:netherite_backpack_block if block 3005 150 3004 minecraft:air if block 3005 150 3003 minecraft:air run say CAMP_WORN_ROLLED
+cmd item replace entity camper hotbar.0 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampDecoy:912}]
+bot action curios:open_curios pressed
+bot expect inventory-within 12 menu 45
+wait 0.5
+bot inventory-click 36 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+bot inventory-close
+await 12 did: inventory-close
+cmd tp camper 3005.5 150 3006.5 180 26
+await 12 \[bot\] teleported to .*3005\.5.*3006\.5
+bot hotbar 0
+bot input sneak
+await 10 did: input sneak
+wait 0.5
+bot use 3005 150 3005 south
+await 12 did: use 3005 150 3005 south
+await-cmd 12 CAMP_WORN_HAND_FALLBACK && execute if block 3005 150 3005 minecraft:air if data entity camper Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{CampWorn:902}}}] unless data entity camper Inventory[{id:"sophisticatedbackpacks:copper_backpack"}] run say CAMP_WORN_HAND_FALLBACK
+bot input none
+bot use-item main
+bot expect inventory-within 12 menu 90
+bot expect inventory-within 10 slot 0 minecraft:diamond 7
+bot inventory-click 49 left
+bot expect inventory-within 10 slot 10 minecraft:red_bed 1
+bot inventory-close
+await 12 did: inventory-close
+bot action curios:open_curios pressed
+bot expect inventory-within 12 menu 45
+bot inventory-click 0 shift-left
+bot expect inventory-within 10 slot 0 minecraft:air 0
+bot inventory-close
+await 12 did: inventory-close
+await-cmd 12 CAMP_WORN_DECOY_UNTOUCHED && execute if data entity camper Inventory[{id:"sophisticatedbackpacks:copper_backpack",components:{"minecraft:custom_data":{CampDecoy:912}}}] if data entity camper Inventory[{id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{CampWorn:902}}}] run say CAMP_WORN_DECOY_UNTOUCHED
+bot quit
+stop
+reject-log (?i)panicked|failed to register|\[bot\] error:|clicked invalid slot
