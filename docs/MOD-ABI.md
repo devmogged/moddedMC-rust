@@ -283,7 +283,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 | `supports_linked_fluid_provider`, `quote_linked_fluid_provider`, `exchange_linked_provider_container` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
@@ -4531,6 +4531,15 @@ its one cargo archive. The supplied callback refreshes the output projection
 only after a committed cart publication. A known off-rail outlet ejects the
 same item normally; an unavailable cell or changed preimage makes no writes.
 A Dropper remains ordinary item ejection and never enters the cart planner.
+
+`configure_portable_survival` optionally applies the mounted cart family's
+startup policy to native nested item inventories (Bundle and Shulker Box).
+It does not block the item from ordinary Chest or Barrel slots, affect
+unregistered item IDs, or remove previously saved contents. Its callback
+borrows the real player and the exact body bytes only after a successful
+portable pickup has committed. A refused Wrench gesture or restoration
+does not call it. The callback is suited to earned progression and
+feedback, not to funding or replacing the cart again.
 
 ## Native actor identity (`moddedmc:native_actor_identity` v1)
 

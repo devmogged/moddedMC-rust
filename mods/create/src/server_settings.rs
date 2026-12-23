@@ -76,6 +76,16 @@ fn table() -> &'static toml::Table {
     &CONFIG
 }
 
+/// CKinetics.minecartContraptionInContainers: a direct kinetics setting,
+/// independent of the nested contraption pickup controls.
+pub(crate) fn minecart_contraption_in_containers() -> bool {
+    table()
+        .get("kinetics")
+        .and_then(|kinetics| kinetics.get("minecartContraptionInContainers"))
+        .and_then(toml::Value::as_bool)
+        .unwrap_or(crate::release_settings::MINECART_CONTRAPTION_IN_CONTAINERS)
+}
+
 pub(crate) fn backtank_air() -> i32 {
     startup_config().backtank_air
 }

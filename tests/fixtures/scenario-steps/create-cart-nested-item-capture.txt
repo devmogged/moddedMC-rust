@@ -1,0 +1,11 @@
+# The preceding paid-Barrel setup is followed by the original real moving cart.
+cmd data merge entity @e[tag=cart_candidate,limit=1] {CustomName:"Nested Crane"}
+cmd tp tester 2575.4 101 2568.4
+await 8 \[bot\] teleported to .*2575\.4.*2568\.4
+cmd item replace entity tester hotbar.0 with create:wrench
+bot hotbar 0
+bot look-at 2575.24 101.32 2570.5
+wait 0.5
+bot use-entity minecraft:minecart 2575.5 101.0625 2570.5 main
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] unless entity @e[tag=cart_candidate]
+cmd item replace entity tester hotbar.2 with minecraft:bundle

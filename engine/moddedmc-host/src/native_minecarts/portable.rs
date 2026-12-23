@@ -44,6 +44,13 @@ pub(super) struct Registration {
     items: [Option<String>; 3],
     planner: abi::NativeCartPortableFn,
     dispense: Option<abi::NativePortablePlacedFn>,
+    survival: Option<Survival>,
+}
+
+#[derive(Clone, Copy)]
+struct Survival {
+    allow_nested: bool,
+    picked_up: abi::NativePortablePickupFn,
 }
 
 const CHASSIS: [MinecartType; 3] = [
@@ -126,6 +133,7 @@ fn stage_items(
         items: items.map(|item| item.map(str::to_owned)),
         planner,
         dispense: None,
+        survival: None,
     });
     code::OK
 }
@@ -147,6 +155,40 @@ pub(super) unsafe extern "C" fn stage_dispenser(
     }
     portable.dispense = Some(placed);
     code::OK
+}
+
+pub(super) unsafe extern "C" fn stage_survival(
+    reg: abi::Reg,
+    allow_nested: bool,
+    picked_up: abi::NativePortablePickupFn,
+) -> i32 {
+    // SAFETY: the caller lends its live registration record during startup.
+    let Some(portable) = (unsafe { native::staging(reg) })
+        .native_cart_cargo
+        .as_mut()
+        .and_then(|cargo| cargo.portable.as_mut())
+    else {
+        return code::INVALID_DEFINITION;
+    };
+    if portable.survival.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    portable.survival = Some(Survival {
+        allow_nested,
+        picked_up,
+    });
+    code::OK
+}
+
+pub(super) fn allows_nested(item: &Item) -> bool {
+    cargo::OWNERS.snapshot().is_none_or(|owners| {
+        !owners.iter().any(|owner| {
+            owner.portable.as_ref().is_some_and(|reg| {
+                reg.survival.is_some_and(|survival| !survival.allow_nested)
+                    && reg.chassis(item.registry_key).is_some()
+            })
+        })
+    })
 }
 
 fn facing(player: &Player) -> u8 {
@@ -286,38 +328,50 @@ pub(super) fn pickup(player: &Arc<Player>, cart: &AbstractMinecart, hand: Hand) 
     } else {
         PlayerInventory::OFF_HAND_SLOT
     };
-    let _ = player_transactions::portable_cart::capture(&world, player, cart, slot, &held, || {
-        let data = lock(actor.custom_data());
-        if !data
-            .get_compound(&owner.marker)
-            .is_some_and(|m| cargo::marker_valid(m, actor, &world))
-            || owners.iter().any(|o| {
-                o.marker != owner.marker && data.child_tags.contains_key(o.marker.as_str())
-            })
-        {
-            return None;
-        }
-        drop(data);
-        let (archive, payload) = plan(
-            owner,
-            &world,
-            (facing(player), player.is_creative()),
-            actor.entity_uuid,
-            actor.block_pos.load(),
-            None,
-        )?;
-        let mut item = ItemStack::new(1, Item::from_registry_key(item_id)?);
-        let mut custom = NbtCompound::new();
-        custom.put(
-            "moddedmc:data",
-            NbtTag::ByteArray(payload?.into_iter().map(u8::cast_signed).collect()),
-        );
-        item.set_data_component(CustomDataImpl::new(custom));
-        if let Some(name) = actor.custom_name.load().as_ref().as_ref() {
-            item.set_data_component(CustomNameImpl { name: name.clone() });
-        }
-        Some((archive, item))
-    });
+    let mut completed_body = None;
+    let committed =
+        player_transactions::portable_cart::capture(&world, player, cart, slot, &held, || {
+            let data = lock(actor.custom_data());
+            if !data
+                .get_compound(&owner.marker)
+                .is_some_and(|m| cargo::marker_valid(m, actor, &world))
+                || owners.iter().any(|o| {
+                    o.marker != owner.marker && data.child_tags.contains_key(o.marker.as_str())
+                })
+            {
+                return None;
+            }
+            drop(data);
+            let (archive, payload) = plan(
+                owner,
+                &world,
+                (facing(player), player.is_creative()),
+                actor.entity_uuid,
+                actor.block_pos.load(),
+                None,
+            )?;
+            let mut item = ItemStack::new(1, Item::from_registry_key(item_id)?);
+            let payload = payload?;
+            let mut custom = NbtCompound::new();
+            custom.put(
+                "moddedmc:data",
+                NbtTag::ByteArray(payload.iter().copied().map(u8::cast_signed).collect()),
+            );
+            if reg.survival.is_some() {
+                completed_body = Some(payload);
+            }
+            item.set_data_component(CustomDataImpl::new(custom));
+            if let Some(name) = actor.custom_name.load().as_ref().as_ref() {
+                item.set_data_component(CustomNameImpl { name: name.clone() });
+            }
+            Some((archive, item))
+        });
+    if committed && let (Some(survival), Some(body)) = (reg.survival, completed_body) {
+        let player_ref: &dyn EntityBase = player.as_ref();
+        // SAFETY: the real player and exact successfully paid body are borrowed
+        // for this call only, after the transaction's locks have been released.
+        unsafe { (survival.picked_up)((&raw const player_ref).cast(), Str::new(&body)) };
+    }
     true
 }
 

@@ -3514,10 +3514,15 @@ pub struct NativeMinecartsV1 {
         unsafe extern "C" fn(Reg, Str, Str, Str, Str, NativeCartPortableFn) -> i32,
     /// Enable ordinary Dispenser use and notify the owner only after a cart is published.
     pub enable_portable_dispenser: unsafe extern "C" fn(Reg, NativePortablePlacedFn) -> i32,
+    /// Apply the owner's nested storage rule and report a real committed Wrench pickup.
+    pub configure_portable_survival: unsafe extern "C" fn(Reg, bool, NativePortablePickupFn) -> i32,
 }
 
 /// Borrowed world of a successfully dispensed portable cart, not a loose fallback item.
 pub type NativePortablePlacedFn = unsafe extern "C" fn(WorldRef);
+
+/// Borrowed real player and the actual packed body after its funded pickup.
+pub type NativePortablePickupFn = unsafe extern "C" fn(EntityRef, Str);
 
 /// Two distinct borrowed native carts and their expected loaded rail cells.
 #[repr(C)]

@@ -1,0 +1,28 @@
+# The CKinetics default refuses a paid packed cart in a vanilla Shulker and
+# in a Bundle, but does not prevent a normal placed Chest from holding it.
+mods target/mods/create.mmc
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-restorable-ride
+steps create-cart-nested-item-capture
+steps create-cart-nested-shulker-menu
+bot inventory-click 55 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute unless data block 2579 101 2574 Items[0] if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1}]
+cmd setblock 2579 101 2574 minecraft:chest[facing=north,type=single,waterlogged=false]
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 55 left
+bot inventory-click 56 left
+bot inventory-click 55 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] unless data entity tester Inventory[{Slot:2b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[0]
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 55 left
+bot inventory-click 0 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data block 2579 101 2574 Items[{Slot:0b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] unless data entity tester Inventory[{id:"create:minecart_contraption"}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop
