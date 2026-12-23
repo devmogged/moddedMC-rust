@@ -80,7 +80,7 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
         .map_err(|_| RegistrationError::DuplicateId)
 }
 
-fn max_length() -> i32 {
+pub(crate) fn max_length() -> i32 {
     static LENGTH: OnceLock<i32> = OnceLock::new();
     *LENGTH.get_or_init(|| {
         toml::from_str::<toml::Value>(crate::server_settings::source())
@@ -145,6 +145,24 @@ fn link_position(world: World<'_>, id: CartId) -> Option<[f64; 3]> {
         })?
 }
 
+pub(crate) fn can_mount_pair(world: World<'_>, a: CartId, b: CartId, length: f64) -> bool {
+    let Some(reg) = REGISTERED.get() else {
+        return false;
+    };
+    let Some(dimension) = world.dimension_id() else {
+        return false;
+    };
+    let Some((_, mut graph)) = read(world, reg) else {
+        return false;
+    };
+    graph.observe_structures(world, dimension);
+    graph
+        .join(dimension, a, b, length as i32, max_length(), |id| {
+            link_position(world, id).is_some()
+        })
+        .is_ok()
+}
+
 fn buy_link(
     reg: &Registered,
     click: CartClick<'_>,
@@ -167,6 +185,7 @@ fn buy_link(
         return None;
     }
     let (before, mut graph) = read(click.world, reg)?;
+    graph.observe_structures(click.world, dimension);
     if let Err(reason) = graph.join(
         dimension,
         first,
@@ -178,6 +197,7 @@ fn buy_link(
         reason.notify(click.player);
         return None;
     }
+    graph.links.retain(|link| !link.structure);
     let after = fastnbt::to_bytes(&graph).ok()?;
     if click.creative {
         return (reg.save.commit(&click.world, reg.key, &after) == Some(true)).then_some(());
@@ -280,7 +300,9 @@ fn cart_click(click: CartClick<'_>) -> bool {
     let mut selection = SELECTIONS.lock().unwrap_or_else(PoisonError::into_inner);
     let selection = selection.get_or_insert_with(HashMap::new);
     if click.item == crate::WRENCH {
-        return wrench_links(reg, click, dimension, clicked);
+        let structure =
+            crate::cart_assembler_mounted::request_structural_release(click.world, clicked);
+        return wrench_links(reg, click, dimension, clicked) || structure;
     }
     if click.item != ITEM {
         return false;
@@ -293,9 +315,10 @@ fn cart_click(click: CartClick<'_>) -> bool {
         if buy_link(reg, click, dimension, first.cart, clicked).is_some() {
             REVISION.fetch_add(1, Ordering::Release);
         }
-    } else if read(click.world, reg)
-        .is_some_and(|(_, graph)| graph.neighbors(dimension, clicked).count() >= 2)
-    {
+    } else if read(click.world, reg).is_some_and(|(_, mut graph)| {
+        graph.observe_structures(click.world, dimension);
+        graph.neighbors(dimension, clicked).count() >= 2
+    }) {
         JoinError::Full.notify(click.player);
     } else {
         selection.insert(
@@ -342,12 +365,11 @@ fn frame(world: World<'_>, reg: &Registered, cart: Entity<'_>) -> Option<physics
     })
 }
 
-fn tick_pair(world: World<'_>, reg: &Registered, carts: [Entity<'_>; 2], link: &Link) {
+fn tick_pair(world: World<'_>, reg: &Registered, carts: [Entity<'_>; 2], length: f64) {
     let (Some(left), Some(right)) = (frame(world, reg, carts[0]), frame(world, reg, carts[1]))
     else {
         return;
     };
-    let length = f64::from(link.length);
     for (cart, motion) in carts.into_iter().zip(physics::soft([left, right], length)) {
         if cart.view().is_some_and(|old| old.motion != motion) {
             cart.change(&EntityChange {
@@ -386,6 +408,13 @@ fn tick_pair(world: World<'_>, reg: &Registered, carts: [Entity<'_>; 2], link: &
     }
 }
 
+/// A structural pair is projected from the mounted cargo's single save owner.
+pub(crate) fn tick_structure(world: World<'_>, carts: [Entity<'_>; 2], length: f64) {
+    if let Some(reg) = REGISTERED.get() {
+        tick_pair(world, reg, carts, length);
+    }
+}
+
 pub(crate) fn tick(world: World<'_>) {
     let Some(reg) = REGISTERED.get() else {
         return;
@@ -406,7 +435,7 @@ pub(crate) fn tick(world: World<'_>) {
             }
             entities.with_entity_uuid(first_world, link.second, |second_world, second| {
                 if second_world.id() == world.id() && live_cart(second) {
-                    tick_pair(second_world, reg, [first, second], link);
+                    tick_pair(second_world, reg, [first, second], f64::from(link.length));
                 }
             });
         });
@@ -471,6 +500,20 @@ impl JoinError {
 }
 
 impl Couplings {
+    fn observe_structures(&mut self, world: World<'_>, dimension: &str) {
+        self.links.extend(
+            crate::cart_assembler_mounted::structural_connections(world)
+                .into_iter()
+                .map(|(first, second, length)| Link {
+                    dimension: dimension.to_owned(),
+                    first,
+                    second,
+                    length,
+                    structure: true,
+                }),
+        );
+    }
+
     fn neighbors(&self, dimension: &str, id: CartId) -> impl Iterator<Item = CartId> {
         self.links
             .iter()
