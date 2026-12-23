@@ -789,6 +789,43 @@ impl TrainRuntime {
         Vec::new()
     }
 
+    /// A held map repaints continually. Read the same small station views
+    /// already loaded for the train tick, not the train archives each time.
+    pub(super) fn map_station_source(
+        &self,
+        world: World<'_>,
+        content: Content,
+        source: Pos,
+    ) -> moddedmc_api::interaction::MapWaypointSourceView {
+        use moddedmc_api::interaction::MapWaypointSourceView::{Missing, Present, Unavailable};
+
+        if self.trains.is_none() {
+            // The next tick refreshes the views after load, placement or rename.
+            return Unavailable;
+        }
+        let Some((selection, _)) = self.stations.iter().find(|(_, at)| **at == source) else {
+            return Missing;
+        };
+        let Some(state) = world.block_state(super::targeting::pos(selection.target)) else {
+            return Unavailable;
+        };
+        if super::runtime::track_state(content, state).is_none()
+            || self.network.as_ref().is_some_and(|(revision, data)| {
+                *revision == railway::revision()
+                    && super::targeting::directed_edge(data, world, content, selection).is_none()
+            })
+        {
+            return Missing;
+        }
+        let Some(caption) = self.station_names.get(selection) else {
+            return Unavailable;
+        };
+        Present {
+            anchor: station::map_anchor(world, selection),
+            caption: caption.clone(),
+        }
+    }
+
     pub(super) fn has_driver(&self, world: World<'_>, id: i32) -> bool {
         self.drivers
             .get(&id)

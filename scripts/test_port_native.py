@@ -13,6 +13,7 @@ import port_batch
 import port_curios
 import port_effects
 import port_native
+import port_registrate
 import port_trial
 import port_modules
 from port_classfile import read_classes
@@ -76,6 +77,44 @@ class NestingFactoryTest(unittest.TestCase):
         self.assertIs(nesting_contract({predicate: [("INSTANCE",), ("INT", "0"), ("IRETURN",)]}, klass), False)
         self.assertIsNone(nesting_contract({}, klass))
         self.assertIsNone(nesting_contract({predicate: [("INSTANCE",), ("INT", "1"), ("IRETURN",)]}, klass))
+
+    def test_block_item_family_requires_the_completed_and_wired_builder(self):
+        reg = port_registrate
+        items, owner, tag_enum, list_type = "demo/Blocks", "demo/Sealed", "demo/Tags", "demo/Batch"
+        entry = (items, "factory", "(Ldemo/Variant;)" + reg.BLOCK_ENTRY)
+        constructor = (owner, "<init>", f"(Lnet/minecraft/world/level/block/Block;L{PROPS};)V")
+        enum_init = (tag_enum, "<clinit>", "()V")
+        primary = (items, "<clinit>", "()V")
+        item_call = ("INVOKEVIRTUAL", reg.BLOCK_BUILDER, "item",
+                     f"(L{reg.API}/util/nullness/NonNullBiFunction;)L{reg.BUILDER};")
+        bound = ("LAMBDA", "apply", "()Ljava/util/function/Function;", "STATIC", *entry)
+        methods = {
+            constructor: [("INSTANCE",)],
+            enum_init: [("STRING", "SEALED"), ("INT", "0"), ("INVOKESPECIAL", tag_enum, "<init>", "()V"),
+                        ("PUTSTATIC", tag_enum, "SEALED", f"L{tag_enum};")],
+            primary: [("NEW", list_type), ("DUP",), bound,
+                      ("INVOKESPECIAL", list_type, "<init>", "(Ljava/util/function/Function;)V"),
+                      ("PUTSTATIC", items, "BATCH", f"L{list_type};")],
+        }
+        methods[entry] = [
+            ("STATIC",), reg.BLOCK_FACTORY,
+            ("LAMBDA", "apply", f"()L{reg.API}/util/nullness/NonNullBiFunction;", "CONSTRUCTOR", *constructor),
+            item_call, *reg.proven_item_tag(methods, tag_enum, "SEALED"),
+            ("INVOKEVIRTUAL", reg.BUILDER, "build", "()Ljava/lang/Object;"),
+            ("CHECKCAST", reg.BLOCK_BUILDER), reg.BLOCK_REGISTER, ("ARETURN",),
+        ]
+
+        def proven():
+            return reg.tagged_block_item_factory(methods, entry, tag_enum, "SEALED", owner, direct_factory_type)
+
+        self.assertTrue(proven())
+        original = methods[primary]
+        methods[primary] = [("RETURN",)]
+        self.assertFalse(proven())
+        methods[primary] = original
+        methods[entry].remove(reg.BLOCK_REGISTER)
+        self.assertFalse(proven())
+
 
 # Stand-ins only need to produce the registry and item descriptors. They are never executed.
 SOURCES = {

@@ -104,14 +104,17 @@ pub(crate) fn physical_contents(
     // Two different cables can see all 54 slots. Count a slot once only after
     // its cable actually admits this component-bearing resource.
     let mut quoted = std::collections::HashMap::<Pos, u64>::new();
+    let mut credited = Vec::new();
     for (endpoint, policy) in transfer::external_connections(world, net) {
         if !policy.can_extract {
             continue;
         }
+        let (registered, live) =
+            registered::quote(api, world, endpoint, &policy, list, &mut credited);
         if let Some(tank) = crate::mixed_fluid::Sided::open(api, world, endpoint) {
-            tank.task_contents(&policy, list);
+            tank.task_contents(&policy, list, &live);
         }
-        if registered::quote(api, world, endpoint, &policy, list) {
+        if registered {
             continue;
         }
         let Some((slots, shared)) = native_slots(api, world, endpoint) else {
@@ -179,6 +182,24 @@ fn physical(
                 return None;
             }
             let tank = crate::mixed_fluid::Sided::open(api, world, endpoint)?;
+            if !insert && let Some(quoted) = tank.task_live_extract(key, count) {
+                let quote = quoted?;
+                return Some((
+                    Staged::LiveFluid {
+                        attachment: (site, bridge.before),
+                        endpoint,
+                        provider: quote.provider.clone(),
+                        provider_cells: quote.footprint,
+                        fluid: quote.fluid,
+                        amount: quote.amount,
+                        insert: false,
+                        empty_lock: false,
+                    },
+                    u64::from(quote.amount),
+                ));
+            }
+            // Refunds retain the original reversible quote; accepted live
+            // capacity alone is not proof of a real credit (e.g. Void filters).
             let (provider, fluid, amount) = tank.task_move(key, count, insert)?;
             return Some((
                 Staged::ExternalFluid {

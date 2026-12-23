@@ -3140,10 +3140,21 @@ with an existing saved map ID. The source key is the actual clicked block and th
 sprite name is qualified by the block owner's namespace. The icon can be drawn at a
 different supplied anchor, such as the corresponding rail beside a Station.
 
-A successful toggle changes the shared native map rather than the held stack. Previously
-marked sources toggle off, uncharted sources and over-cap additions refuse, and other
-maps and the player's inventory remain unchanged. A Java client without an overlay
-sprite receives the ordinary native red-X waypoint and its caption.
+A successful toggle changes the shared native map rather than the held stack. An
+unchanged marker toggles off; a changed snapshot from the same source replaces it
+subject to the normal chart bounds and marker cap. Other maps and the player's
+inventory remain unchanged. A Java client without an overlay sprite receives the
+ordinary native red-X waypoint and its caption.
+
+The optional source-refresh suffix adds registration at offset 16 on 64-bit hosts.
+Use `interaction::register_map_waypoint_source` during mod registration for one
+owner-local sprite. The host asks its owner about an already marked, loaded source
+only when an unlocked map repaints the saved target's column. The source lookup
+can retain temporary unavailability, remove a missing source, or return its current
+anchor and caption. A new caption at the same anchor refreshes in place; a changed
+anchor removes the old marker without marking its new location. This needs no new
+saved-map schema, never changes pixels or other owners' decorations, and leaves
+older hosts' mark/unmark prefix compatible.
 
 ## Held face patterns (`moddedmc:held_face_pattern` v1)
 
