@@ -90,7 +90,7 @@ wait 0.5
 bot inventory-close
 wait 1
 # Calibrate real same-world network and payment with this exact bound device.
-cmd item replace entity tester hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":35L,ReceiverMonitor:4781}]
+cmd item replace entity tester hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":25L,ReceiverMonitor:4781}]
 bot hotbar 1
 bot use 1025 100 1025 north
 await 8 Wireless Autocrafting Monitor bound to this Controller
@@ -101,7 +101,7 @@ bot expect inventory-within 8 slot 1 minecraft:stone 1
 await 8 expect inventory ok slot 1 stone 1
 bot expect inventory-within 8 slot 2 minecraft:stone 1
 await 8 expect inventory ok slot 2 stone 1
-await-cmd 8 \bRF_MONITOR_CONTROL_PAID$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":30L,ReceiverMonitor:4781}}}] run say RF_MONITOR_CONTROL_PAID
+await-cmd 8 \bRF_MONITOR_CONTROL_PAID$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":20L,ReceiverMonitor:4781}}}] run say RF_MONITOR_CONTROL_PAID
 bot inventory-close
 cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
 await Teleported tester
@@ -118,7 +118,7 @@ bot expect inventory-within 8 slot 1 minecraft:stone 1
 await 8 expect inventory ok slot 1 stone 1
 bot expect inventory-within 8 slot 2 minecraft:stone 1
 await 8 expect inventory ok slot 2 stone 1
-await-cmd 8 \bRF_MONITOR_LEAF_PAID$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":25L,ReceiverMonitor:4781}}}] run say RF_MONITOR_LEAF_PAID
+await-cmd 8 \bRF_MONITOR_LEAF_PAID$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":15L,ReceiverMonitor:4781}}}] run say RF_MONITOR_LEAF_PAID
 # An independent real source actor creates one more running job while the existing remote menu stays open.
 botstart helper
 await 30 \[bot\] joined as helper
@@ -140,21 +140,21 @@ await 8 expect inventory ok slot 48 barrier 1
 await-cmd 8 \bRF_MONITOR_FOUR_RESERVED$ && execute in minecraft:overworld unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] run say RF_MONITOR_FOUR_RESERVED
 bot inventory-click 48 shift-left
 wait 0.6
-await-cmd 8 \bRF_MONITOR_SHIFT_REFUSES$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":25L,ReceiverMonitor:4781}}}] in minecraft:overworld unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] run say RF_MONITOR_SHIFT_REFUSES
+await-cmd 8 \bRF_MONITOR_SHIFT_REFUSES$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":15L,ReceiverMonitor:4781}}}] in minecraft:overworld unless data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] run say RF_MONITOR_SHIFT_REFUSES
 bot inventory-click 48 left
-await-cmd 18 \bRF_MONITOR_SINGLE_PAID$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":20L,ReceiverMonitor:4781}}}] in minecraft:overworld if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] run say RF_MONITOR_SINGLE_PAID
+await-cmd 18 \bRF_MONITOR_SINGLE_PAID$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,ReceiverMonitor:4781}}}] in minecraft:overworld if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] run say RF_MONITOR_SINGLE_PAID
 bot expect inventory-within 8 slot 1 minecraft:stone 1
 await 8 expect inventory ok slot 1 stone 1
 # Cut the actual local antenna while the player's old populated screen is still visible.
 cmd execute in minecraft:the_nether run setblock 1025 100 1026 minecraft:air
 bot inventory-click 50 left
 wait 1
-await-cmd 8 \bRF_MONITOR_CUT_UNPAID$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":20L,ReceiverMonitor:4781}}}] in minecraft:overworld if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] run say RF_MONITOR_CUT_UNPAID
+await-cmd 8 \bRF_MONITOR_CUT_UNPAID$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,ReceiverMonitor:4781}}}] in minecraft:overworld if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] run say RF_MONITOR_CUT_UNPAID
 cmd execute in minecraft:the_nether run setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
 bot inventory-close
 bot hotbar 1
 bot swap-hands
-await-cmd 8 \bRF_MONITOR_REAL_OFFHAND$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":20L,ReceiverMonitor:4781}}}] run say RF_MONITOR_REAL_OFFHAND
+await-cmd 8 \bRF_MONITOR_REAL_OFFHAND$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,ReceiverMonitor:4781}}}] run say RF_MONITOR_REAL_OFFHAND
 bot quit
 stop
 
@@ -178,11 +178,11 @@ bot expect inventory-within 8 slot 2 minecraft:stone 1
 await 8 expect inventory ok slot 2 stone 1
 bot expect inventory-within 8 slot 3 minecraft:air 0
 await 8 expect inventory ok slot 3 air 0
-await-cmd 8 \bRF_MONITOR_COLD_OPEN$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":15L,ReceiverMonitor:4781}}}] run say RF_MONITOR_COLD_OPEN
+await-cmd 8 \bRF_MONITOR_COLD_OPEN$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":5L,ReceiverMonitor:4781}}}] run say RF_MONITOR_COLD_OPEN
 bot expect inventory-within 8 slot 50 minecraft:tnt 1
 await 8 expect inventory ok slot 50 tnt 1
 bot inventory-click 50 left
-await-cmd 18 \bRF_MONITOR_ALL_PAID$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,ReceiverMonitor:4781}}}] in minecraft:overworld if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:4L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}] run say RF_MONITOR_ALL_PAID
+await-cmd 18 \bRF_MONITOR_ALL_PAID$ && execute if data entity tester Inventory[{Slot:-106b,id:"refinedstorage:wireless_autocrafting_monitor",components:{"minecraft:custom_data":{"refinedstorage:energy":0L,ReceiverMonitor:4781}}}] in minecraft:overworld if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:4L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}] run say RF_MONITOR_ALL_PAID
 bot expect inventory-within 8 slot 0 minecraft:air 0
 await 8 expect inventory ok slot 0 air 0
 bot expect inventory-within 8 slot 50 minecraft:air 0
