@@ -206,6 +206,7 @@ pub struct Action<'a> {
     pub tag: u64,
     pub quick_move: bool,
     hotbar: Option<HotbarPress<'a>>,
+    offhand: Option<HotbarPress<'a>>,
     hotbar_debit_ticket: Option<HotbarDebitTicket>,
     cursor_debit_ticket: Option<CursorDebitTicket>,
 }
@@ -240,6 +241,7 @@ impl<'a> Action<'a> {
             tag,
             quick_move,
             hotbar: None,
+            offhand: None,
             hotbar_debit_ticket: None,
             cursor_debit_ticket: None,
         }
@@ -258,6 +260,11 @@ impl<'a> Action<'a> {
     /// Exact physical hotbar offer at the opted-in native number-key action, not a client guess.
     pub const fn hotbar(&self) -> Option<HotbarPress<'_>> {
         self.hotbar
+    }
+
+    /// The real opted-in offhand SWAP, including an empty physical offhand.
+    pub const fn offhand(&self) -> Option<HotbarPress<'_>> {
+        self.offhand
     }
 }
 
@@ -2213,12 +2220,22 @@ fn dispatch_action_with(raw: *const abi::InventoryMenuAction, callback: Option<&
                     stack: unsafe { press.stack.bytes() },
                 })
             }),
+            // SAFETY: raw is the live host action for both optional physical offers.
+            offhand: unsafe { require_offhand_press(raw) },
             // SAFETY: the optional suffix borrows the live callback context.
             hotbar_debit_ticket: unsafe { crate::multi_entity_cas::hotbar_debit_ticket(raw) },
             // SAFETY: synthetic contexts never carry this optional raw receipt.
             cursor_debit_ticket: unsafe { crate::multi_entity_cas::cursor_debit_ticket(raw) },
         });
     });
+}
+
+unsafe fn require_offhand_press<'a>(
+    raw: *const abi::InventoryMenuAction,
+) -> Option<HotbarPress<'a>> {
+    let api = crate::multi_entity_cas::require_menu_offhand_debit().ok()?;
+    // SAFETY: invoked only from dispatch_action_with on a live Host callback.
+    unsafe { api.press(raw) }
 }
 
 unsafe extern "C" fn dispatch_validity(raw: *const abi::InventoryMenuValidity) -> bool {

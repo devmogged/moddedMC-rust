@@ -198,33 +198,93 @@ impl MenuHotbarDebit {
         player: crate::entities::Entity<'_>,
         request: MenuHotbarDebitRequest<'_>,
     ) -> bool {
-        if request.selected > 8
-            || request.payer.slot > 8
-            || !(1..=2).contains(&request.members.len())
-            || request.archive.expected.is_empty()
-        {
-            return false;
-        }
-        let Some(guards) = menu_debit_guards(request.members) else {
-            return false;
-        };
-        let raw = abi::MenuHotbarArchiveDebit {
-            kind: request.menu.0.0,
-            inventory: request.menu.1,
-            ticket: request.ticket.0.get(),
-            payer: request.payer.raw(),
-            selected: request.selected,
-            selected_stack: abi::Str::new(request.selected_stack),
-            guards: guards.as_ptr(),
-            guard_count: guards.len(),
-            archive: abi::GuardedArchiveWitness {
-                key: request.archive.key.0,
-                expected: abi::Str::new(request.archive.expected),
-            },
-        };
-        // SAFETY: all handles, immutable preimages and exact debit live through the call.
-        unsafe { (self.0.compare_menu_hotbar_debit)(world.raw(), player.raw(), &raw const raw) }
+        request.payer.slot <= 8
+            && compare_menu_swap_debit(self.0.compare_menu_hotbar_debit, world, player, request)
     }
+}
+
+/// Admit the real offhand SWAP on explicitly listed managed controls.
+#[derive(Clone, Copy)]
+pub struct MenuOffhandDebit(&'static abi::MultiEntityCasV13);
+
+pub fn require_menu_offhand_debit() -> Result<MenuOffhandDebit, InterfaceUnavailable> {
+    // SAFETY: v13 includes its complete independent offhand route.
+    unsafe { require_interface(abi::MULTI_ENTITY_CAS, 13) }.map(MenuOffhandDebit)
+}
+
+impl MenuOffhandDebit {
+    /// The same read-only control may independently opt in the physical offhand.
+    pub fn allow(
+        self,
+        player: &crate::Player<'_>,
+        kind: crate::inventory_menu::MenuKind,
+        inventory: u64,
+        slots: u64,
+    ) -> bool {
+        // SAFETY: the live player and current view are borrowed for this call.
+        unsafe { (self.0.allow_menu_offhand)(player.raw, kind.0, inventory, slots) }
+    }
+
+    pub(crate) unsafe fn press<'a>(
+        self,
+        raw: *const abi::InventoryMenuAction,
+    ) -> Option<crate::inventory_menu::HotbarPress<'a>> {
+        // SAFETY: a registered, active menu callback lends the exact offer.
+        let press = unsafe { (self.0.action_menu_offhand)(raw) };
+        (press.slot == abi::MENU_SWAP_OFFHAND).then(|| crate::inventory_menu::HotbarPress {
+            slot: press.slot,
+            // SAFETY: the immutable physical offer lives through that callback.
+            stack: unsafe { press.stack.bytes() },
+        })
+    }
+
+    /// Decrease exactly the live physical offhand (native slot 40) without paying a result.
+    pub fn compare(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        request: MenuHotbarDebitRequest<'_>,
+    ) -> bool {
+        request.payer.slot == u32::from(abi::MENU_SWAP_OFFHAND)
+            && compare_menu_swap_debit(self.0.compare_menu_offhand_debit, world, player, request)
+    }
+}
+
+fn compare_menu_swap_debit(
+    compare: unsafe extern "C" fn(
+        abi::WorldRef,
+        abi::EntityRef,
+        *const abi::MenuHotbarArchiveDebit,
+    ) -> bool,
+    world: World<'_>,
+    player: crate::entities::Entity<'_>,
+    request: MenuHotbarDebitRequest<'_>,
+) -> bool {
+    if request.selected > 8
+        || !(1..=2).contains(&request.members.len())
+        || request.archive.expected.is_empty()
+    {
+        return false;
+    }
+    let Some(guards) = menu_debit_guards(request.members) else {
+        return false;
+    };
+    let raw = abi::MenuHotbarArchiveDebit {
+        kind: request.menu.0.0,
+        inventory: request.menu.1,
+        ticket: request.ticket.0.get(),
+        payer: request.payer.raw(),
+        selected: request.selected,
+        selected_stack: abi::Str::new(request.selected_stack),
+        guards: guards.as_ptr(),
+        guard_count: guards.len(),
+        archive: abi::GuardedArchiveWitness {
+            key: request.archive.key.0,
+            expected: abi::Str::new(request.archive.expected),
+        },
+    };
+    // SAFETY: all handles, immutable preimages and exact debit live through the call.
+    unsafe { compare(world.raw(), player.raw(), &raw const raw) }
 }
 
 #[derive(Clone, Copy)]

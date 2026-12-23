@@ -293,6 +293,7 @@ struct PendingAction {
     tag: u64,
     menu: u64,
     quick: bool,
+    // V13 may deliver the actual offhand (40) through the same physical slot planner.
     hotbar: Option<(u8, Vec<u8>, Option<inventory_menu::HotbarDebitTicket>)>,
     cursor_debit: Option<inventory_menu::CursorDebitTicket>,
 }
@@ -406,7 +407,7 @@ pub(crate) fn action(action: Action<'_>) {
                 menu: action.inventory,
                 quick: action.quick_move,
                 cursor_debit: action.cursor_debit_ticket(),
-                hotbar: action.hotbar().map(|press| {
+                hotbar: action.hotbar().or_else(|| action.offhand()).map(|press| {
                     (
                         press.slot,
                         press.stack.to_vec(),

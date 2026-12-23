@@ -115,6 +115,7 @@ impl State {
             "double" => (0, SlotActionType::PickupAll),
             "drop" => (0, SlotActionType::Throw),
             "drop-stack" => (1, SlotActionType::Throw),
+            "swap-offhand" => (40, SlotActionType::Swap),
             swap if swap.starts_with("swap-") => {
                 (hotbar_slot(&swap[5..])? as i8, SlotActionType::Swap)
             }
