@@ -2173,6 +2173,40 @@ fn award_paid_registered_use(
         });
 }
 
+// A copied hand describes a first tame only after the same exact food
+// image was published to its original slot, not merely proposed by a callback.
+fn tame_payment_after(
+    before: &pumpkin_data::item_stack::ItemStack,
+    proposed: &pumpkin_data::item_stack::ItemStack,
+    creative: bool,
+    result: i32,
+) -> Option<pumpkin_data::item_stack::ItemStack> {
+    if before.is_empty() || !matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) {
+        return None;
+    }
+    let mut paid = before.clone();
+    if !creative {
+        paid.decrement(1);
+    }
+    paid.are_equal(proposed).then_some(paid)
+}
+
+fn award_first_paid_tame(event: &PlayerInteractEntityEvent) {
+    use pumpkin_core::entity::player::advancement::trigger::AdvancementTrigger;
+    let Some(kind) = mobs::registered_kind(event.target.as_ref()) else {
+        return;
+    };
+    if event.target.get_mob().is_some_and(|mob| {
+        mob.is_tamed() && mob.get_owner_uuid() == Some(event.player.gameprofile.id)
+    }) {
+        event
+            .player
+            .trigger_advancement(AdvancementTrigger::TameAnimal {
+                entity_type: kind.to_owned(),
+            });
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn dispatch_entity_use(
     event: &mut PlayerInteractEntityEvent,
@@ -2283,6 +2317,21 @@ fn dispatch_entity_use(
     let Some(callback) = target_callback else {
         return;
     };
+    // Serialize actor-owner item callbacks too. A first ownership transition
+    // is attributable to this used hand, not a second player's later click.
+    let _target_claim = if event.target.get_mob().is_some() {
+        let Some(claim) = LivingUseGuard::claim(event.target.get_entity().entity_id) else {
+            event.set_cancelled(true);
+            return;
+        };
+        Some(claim)
+    } else {
+        None
+    };
+    let was_unowned = event
+        .target
+        .get_mob()
+        .is_some_and(|mob| mob.get_owner_uuid().is_none());
     let (result, committed) = crate::native_entity::with_clicked_hit(
         event.target.as_ref(),
         event.target_position,
@@ -2297,11 +2346,21 @@ fn dispatch_entity_use(
             )
         },
     );
+    let expected_tame_payment = if was_unowned {
+        tame_payment_after(&before, &stack, context.creative, result)
+    } else {
+        None
+    };
     if !committed && !stack.are_equal(&before) {
         inventory.set_stack_in_hand(hand, stack);
     }
     if committed || result != abi::USE_PASS {
         award_paid_registered_use(event, &before, result, committed);
+        if let (Some(slot), Some(expected)) = (slot, expected_tame_payment)
+            && inventory.get_slot(slot).are_equal(&expected)
+        {
+            award_first_paid_tame(event);
+        }
         event.set_cancelled(true);
     }
 }

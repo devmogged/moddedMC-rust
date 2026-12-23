@@ -387,6 +387,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] An Oven-born Gingerbread Man with an intact collecting arm can carry an ordinary loose item and deposit it without triggering the natural resident's nine-sweet armor recipe.
 - [ ] Licowitch Tower's released advancement branch: enter the original structure, get Radiant Essence and the Conversion Crucible, then earn its separate ordinary and Nether biome conversion criteria from the real successful ritual.
 - [ ] Candy Cavity's released equipment progression: obtain the Frostmint Spear after the explosion branch, earn Caramel, require all five colored Gummy Rings, obtain Rainbounce Boots, and earn the Caramel Apple/Sundae and genuine Candicorn-taming criteria.
+- [ ] Candicorn taming advancement icon: preserve the released Citadel custom icon rather than the current paid Caramel Apple item fallback.
 - [ ] Candy Cavity's encounter advancement branch: earn the logical kills of Caniac, Gumbeeper and Gum Worm; obtain Candy Cane Hook, Shot Gum, Gobthumper and Sack of Sating in the released tree; and earn the separate literal Gum Worm riding criterion.
 - [ ] Magnetic Caves creatures and their AI
 - [ ] Grounded natural spawns in Magnetic and Toxic Caves
