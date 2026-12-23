@@ -43,7 +43,7 @@ expect ^Test passed$
 client hotbar_select {"slot":8}
 client-step 70 attack {"ticks":65}
 cmd execute if block 6 149 0 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedstorage:diamond_shulker_box"}}]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd tp @e[type=minecraft:item,limit=1,nbt={Item:{id:"sophisticatedstorage:diamond_shulker_box"}}] TestClient
 tick 40
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedstorage:diamond_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity".UpgradeItems[3]
