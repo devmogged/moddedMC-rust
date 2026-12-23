@@ -1019,6 +1019,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
         Target::Block { .. }
         | Target::Cell { .. }
         | Target::FluidCell { .. }
+        | Target::MountedCell { .. }
         | Target::BucketCell { .. } => transfer_available(values, target),
     }
 }
