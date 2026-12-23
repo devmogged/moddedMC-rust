@@ -2,9 +2,14 @@
 //! linker mutations in this module are confined to that single saved record.
 //! Physical stack/block transitions need the host durable-transfer journal.
 use super::*;
+use moddedmc_api::stack_interactions::{
+    ArchiveDecision, ArchiveInteraction, ArchivePress, ArchiveSplitBindingDecision,
+    SplitArchiveBinding,
+};
 use std::collections::BTreeSet;
 
 pub const LINKER: &str = "sophisticatedcore:ender_linker";
+pub(super) const KEY_DOMAIN: [u8; 4] = *b"BKB1";
 pub const LINK: u64 = 80;
 pub const UNLINK: u64 = 81;
 pub const CLEAR: u64 = 82;
@@ -90,22 +95,125 @@ pub(super) fn held_target(raw: &[u8]) -> Option<u64> {
     target(&single)
 }
 
-/// A funded Linker only shrinks: older V2 settlement can enroll this fresh secondary alone.
-pub(super) fn inventory_secondary(
-    press: &moddedmc_api::stack_interactions::ArchivePress<'_>,
-) -> moddedmc_api::stack_interactions::ArchiveDecision {
-    use moddedmc_api::stack_interactions::ArchiveDecision::Refuse;
-    let Some(group) = held_target(press.cursor) else {
-        return Refuse;
+fn participants<'a>(press: &ArchivePress<'a>) -> (&'a [u8], &'a [u8]) {
+    if press.registered_on_cursor {
+        (press.cursor, press.slot)
+    } else {
+        (press.slot, press.cursor)
+    }
+}
+
+fn opened_archive(raw: Option<&[u8]>) -> Option<Store> {
+    raw.map_or_else(|| Some(Store::default()), Store::decode)
+}
+
+fn paid_carrier(store: &mut Store, raw: &[u8]) -> Option<(u64, Vec<u8>)> {
+    if !mob_backpacks::plain_for_stash(raw) {
+        return None;
+    }
+    let (tier, identity) = carrier(raw)?;
+    match identity {
+        Identity::Fresh => store.bind_fresh(raw, tier),
+        Identity::Existing(id) => store
+            .root_lockout(id, tier)
+            .is_none()
+            .then_some((id, raw.to_vec())),
+    }
+}
+
+fn commit_pair(
+    press: &ArchivePress<'_>,
+    carrier: Vec<u8>,
+    peer: Vec<u8>,
+    archive: Vec<u8>,
+) -> ArchiveDecision {
+    let (cursor, slot) = if press.registered_on_cursor {
+        (carrier, peer)
+    } else {
+        (peer, carrier)
     };
-    let Some(store) = press
-        .archive
-        .and_then(Store::decode)
-        .filter(|s| s.groups.contains_key(&group))
-    else {
-        return Refuse;
+    ArchiveDecision::Commit {
+        cursor,
+        slot,
+        archive,
+    }
+}
+
+/// A charged key is the exact payment. It can enroll an existing empty
+/// carrier as well as an unused one, but cannot be debited twice.
+pub(super) fn inventory_secondary(press: &ArchivePress<'_>) -> ArchiveDecision {
+    let (carrier, paid) = participants(press);
+    let plan = || {
+        let mut store = Store::decode(press.archive?)?;
+        let group = held_target(paid)?;
+        if !store.groups.contains_key(&group) {
+            return None;
+        }
+        let (id, carrier) = paid_carrier(&mut store, carrier)?;
+        let HeldLink { hand, extra: None } = store.enroll_held(id, press.player, paid).ok()? else {
+            return None;
+        };
+        Some(commit_pair(press, carrier, hand, store.encode()?))
     };
-    bind_inventory_bag(press, store)
+    plan().unwrap_or(ArchiveDecision::Refuse)
+}
+
+struct BoundImages {
+    carrier: Vec<u8>,
+    peer: Vec<u8>,
+    archive: Vec<u8>,
+}
+
+fn prepare_blank(press: &ArchivePress<'_>, carrier: &[u8], peer: &[u8]) -> Option<BoundImages> {
+    let mut store = opened_archive(press.archive)?;
+    let (id, carrier) = paid_carrier(&mut store, carrier)?;
+    let key = store.enroll(id, press.player, peer, None).ok()??;
+    // Retargeting an existing group still pays a real blank peer, even though
+    // its membership is unchanged. Publish it with the same archive decision.
+    store.transfer_revision = store.transfer_revision.checked_add(1)?;
+    Some(BoundImages {
+        carrier,
+        peer: key,
+        archive: store.encode()?,
+    })
+}
+
+pub(super) struct BlankLink;
+
+impl ArchiveInteraction for BlankLink {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveDecision {
+        let (carrier, peer) = participants(&press);
+        if linker(peer) != Some(Linker::Blank) || !transfers::QuickStash::yields_to_linker(&press) {
+            return ArchiveDecision::Pass;
+        }
+        prepare_blank(&press, carrier, peer).map_or(ArchiveDecision::Refuse, |images| {
+            commit_pair(&press, images.carrier, images.peer, images.archive)
+        })
+    }
+}
+
+pub(super) struct SplitBlankLink;
+
+impl SplitArchiveBinding for SplitBlankLink {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveSplitBindingDecision {
+        let (carrier, peer) = participants(&press);
+        let Some((count, key)) = held_single(peer) else {
+            return ArchiveSplitBindingDecision::Pass;
+        };
+        if count == 1
+            || linker(&key) != Some(Linker::Blank)
+            || !transfers::QuickStash::yields_to_linker(&press)
+        {
+            return ArchiveSplitBindingDecision::Pass;
+        }
+        prepare_blank(&press, carrier, &key).map_or(ArchiveSplitBindingDecision::Refuse, |images| {
+            ArchiveSplitBindingDecision::Commit {
+                carrier: images.carrier,
+                peer: images.peer,
+                archive: images.archive,
+            }
+        })
+    }
 }
 
 /// A single blank cursor Linker and the fresh bag both gain their own native payload.
@@ -214,7 +322,12 @@ fn linker(raw: &[u8]) -> Option<Linker> {
                 {
                     Some(Linker::PlacedStorage)
                 } else {
-                    Some(Linker::Target(decode_id(&bytes)?))
+                    Some(Linker::Target(decode_id(
+                        bytes
+                            .strip_prefix(&KEY_DOMAIN)
+                            .filter(|id| id.len() == 8)
+                            .unwrap_or(&bytes),
+                    )?))
                 }
             }
             _ => None,
@@ -243,7 +356,11 @@ fn set_target(raw: &[u8], target: Option<u64>) -> Option<Vec<u8>> {
         data.insert(
             "moddedmc:data".into(),
             Value::ByteArray(fastnbt::ByteArray::new(
-                id.to_le_bytes().map(|v| v as i8).to_vec(),
+                KEY_DOMAIN
+                    .into_iter()
+                    .chain(id.to_le_bytes())
+                    .map(|v| v as i8)
+                    .collect(),
             )),
         );
     } else {

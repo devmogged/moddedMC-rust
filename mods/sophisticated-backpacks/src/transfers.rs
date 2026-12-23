@@ -83,19 +83,35 @@ impl ArchiveCommitObserver for QuickStash {
 
 impl QuickStash {
     fn offer(world: Option<World<'_>>, press: ArchivePress<'_>) -> ArchiveDecision {
+        let offered = if press.registered_on_cursor {
+            press.slot
+        } else {
+            press.cursor
+        };
+        let linker = item_id(offered).as_deref() == Some(linked::LINKER);
+        if linker && !press.registered_on_cursor {
+            return linked::inventory_secondary(&press);
+        }
+        match Self::stash(world, &press) {
+            ArchiveDecision::Pass if linker => linked::inventory_secondary(&press),
+            result => result,
+        }
+    }
+
+    pub(super) fn yields_to_linker(press: &ArchivePress<'_>) -> bool {
+        // The cursor Backpack tries its own stash before a Linker in the
+        // clicked slot. Admission is pure and identical with or without World;
+        // live compaction only runs after the insertion accepts something.
+        !press.registered_on_cursor || matches!(Self::stash(None, press), ArchiveDecision::Pass)
+    }
+
+    fn stash(world: Option<World<'_>>, press: &ArchivePress<'_>) -> ArchiveDecision {
         use ArchiveDecision::{Commit, Pass, Refuse};
         let (bag_raw, cargo) = if press.registered_on_cursor {
             (press.cursor, press.slot)
         } else {
             (press.slot, press.cursor)
         };
-        // The actual carried item gets the first secondary-click override in
-        // AbstractContainerMenu. A Linker on the cursor therefore handles a
-        // slot Backpack before that Backpack's ordinary quick stash can run.
-        // With the Backpack on the cursor its own released stash still goes first.
-        if !press.registered_on_cursor && item_id(cargo).as_deref() == Some(linked::LINKER) {
-            return linked::inventory_secondary(&press);
-        }
         let Some((tier, identity)) = carrier(bag_raw) else {
             return Pass;
         };
