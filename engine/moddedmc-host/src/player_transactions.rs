@@ -4948,6 +4948,61 @@ fn prepare_transfer_slots<'a>(
     .then_some(prepared)
 }
 
+fn authorized_linked_bucket_view(
+    player: &Player,
+    menu: (u64, u64),
+    player_end: &crate::containers::PlayerEnd,
+    target: &crate::containers::MenuTarget<'_>,
+) -> Option<crate::inventory_menu::ScreenView> {
+    use crate::containers::{MenuTarget, PlayerEnd};
+    if let PlayerEnd::LinkedBucketResult { quick, carried } = player_end {
+        let charged = matches!(target, MenuTarget::LinkedDeviceCohort { .. });
+        return crate::inventory_menu::linked_bucket_result_view(
+            player,
+            menu,
+            *quick,
+            charged,
+            |owner| {
+                let owned = |cell: &menu_checkpoint::transfer::block::ContentEntitySettlement| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                };
+                match target {
+                    MenuTarget::Cells(cells) => cells.iter().all(owned),
+                    MenuTarget::LinkedRegisteredBucket {
+                        local,
+                        remote,
+                        payer,
+                    } => payer.owner != owner && local.iter().chain(*remote).all(owned),
+                    MenuTarget::LinkedDeviceCohort { local, remote } if *carried => {
+                        local.iter().chain(*remote).all(owned)
+                    }
+                    _ => false,
+                }
+            },
+        );
+    }
+    if let PlayerEnd::LinkedCarriedDeposit { slot, filled } = *player_end {
+        let (local, remote, charged) = match target {
+            MenuTarget::Cells(cells) => ([].as_slice(), *cells, false),
+            MenuTarget::LinkedDeviceCohort { local, remote } => (*local, *remote, true),
+            _ => return None,
+        };
+        return crate::inventory_menu::linked_bucket_deposit_view(
+            player,
+            menu,
+            slot,
+            filled,
+            charged,
+            |owner| {
+                local.iter().chain(remote).all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+            },
+        );
+    }
+    None
+}
+
 fn authorized_menu_transfer_view(
     player: &Player,
     menu: (u64, u64),
@@ -4956,37 +5011,11 @@ fn authorized_menu_transfer_view(
     target: &crate::containers::MenuTarget<'_>,
 ) -> Option<crate::inventory_menu::ScreenView> {
     use crate::containers::{MenuTarget, PlayerEnd};
-    if let PlayerEnd::LinkedBucketResult { quick, .. } = player_end {
-        return crate::inventory_menu::linked_bucket_result_view(player, menu, *quick, |owner| {
-            let owned = |cell: &menu_checkpoint::transfer::block::ContentEntitySettlement| {
-                crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
-            };
-            match target {
-                MenuTarget::Cells(cells) => cells.iter().all(owned),
-                MenuTarget::LinkedRegisteredBucket {
-                    local,
-                    remote,
-                    payer,
-                } => payer.owner != owner && local.iter().chain(*remote).all(owned),
-                _ => false,
-            }
-        });
-    }
-    if let PlayerEnd::LinkedCarriedDeposit { slot, filled } = *player_end {
-        let MenuTarget::Cells(cells) = target else {
-            return None;
-        };
-        return crate::inventory_menu::linked_bucket_deposit_view(
-            player,
-            menu,
-            slot,
-            filled,
-            |owner| {
-                cells.iter().all(|cell| {
-                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
-                })
-            },
-        );
+    if matches!(
+        player_end,
+        PlayerEnd::LinkedBucketResult { .. } | PlayerEnd::LinkedCarriedDeposit { .. }
+    ) {
+        return authorized_linked_bucket_view(player, menu, player_end, target);
     }
     if let PlayerEnd::LinkedFluidContainer { slot, fill, .. } = player_end {
         let (cells, provider) = match target {

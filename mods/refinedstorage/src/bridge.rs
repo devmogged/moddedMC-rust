@@ -267,6 +267,15 @@ impl WiredGrid {
         receiver_leaf(api, local, self.receiver, self.receiver_storage())
     }
 
+    /// The first paid wireless fluid path selects far owned banks only.
+    pub(crate) fn receiver_has_storage(self, api: Runtime, world: World<'_>) -> Option<bool> {
+        Some(
+            self.receiver_nodes(api, world)?
+                .values()
+                .any(|node| matches!(node.role, Role::Drive | Role::Storage | Role::External)),
+        )
+    }
+
     /// Physical providers on the player's own side keep their exact local
     /// capabilities; the remote Controller never borrows their callbacks.
     pub(crate) fn receiver_external(

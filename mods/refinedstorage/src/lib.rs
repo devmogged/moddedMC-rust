@@ -2511,7 +2511,10 @@ fn show_view_scoped(
                 grid_search::StockScope::Local
             };
             if matches!(role, Role::Grid | Role::CraftingGrid)
-                || (role == Role::Controller && opened.wireless() && wireless_wired.is_none())
+                || (role == Role::Controller
+                    && opened.wireless()
+                    && (wireless_wired.is_none()
+                        || fluid_storage::charged_receiver_available(opened, wireless_wired)))
             {
                 // The crafting matrix uses slots 36..44 and its stack-craft
                 // control owns 48. Reserve the last catalogue cell instead.
@@ -4360,7 +4363,11 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
         && session.deposit.is_none()
         && session.request.is_none()
         && (matches!(session.role, Role::Grid | Role::CraftingGrid)
-            || (session.role == Role::Controller && session.opened.wireless()))
+            || (session.role == Role::Controller
+                && session.opened.wireless()
+                && session.wired_grid.is_none_or(|link| {
+                    fluid_storage::charged_receiver_available(session.opened, Some(link))
+                })))
     {
         let query = session.grid.as_ref().map_or("", |grid| grid.query.as_str());
         fluid_storage::show(
