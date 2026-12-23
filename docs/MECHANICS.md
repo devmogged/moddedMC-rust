@@ -1227,6 +1227,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] [JEI server recipe transfers](../tests/client/jei-server-recipes.txt) for crafting and furnace inputs, including identical crafting results (#2697)
 - [x] Exact recipe transfers in the [player grid](../tests/scenarios/polymorph-recipe-transfer.txt), crafting table, [Crafter, smithing table, furnace, blast furnace and smoker](../tests/scenarios/polymorph-station-transfer.txt), including stale menu rejection and saved machine choices
 - [ ] Verify remaining optional viewer integrations and compatibility with third-party menus when installed (#2697, #63)
+- [x] Stock Companion players can search the live ordinary Create Milling catalogue, including admitted Farmer’s Delight additions, and inspect the exact independently rolled outputs without moving items.
+  [Stock Survival](../tests/client/companion-machine-recipe-guide.txt) verifies recipe search, exact Farmer’s Delight rice and straw, wheat’s three independent rolls, live datapack removal, paid ordinary crafting and real Millstone collection. [Native Survival](../tests/scenarios/companion-machine-recipe-guide.txt) verifies the real paid add-on output through restart. Optional JEI integration is not covered.
 
 ## Quark
 - [x] Pickarang and Flamarang take the enchantability of the released diamond and netherite pickaxe donors respectively, and pay for compatible Piercing offers through the ordinary Survival enchanting table.
