@@ -42,7 +42,11 @@ expect ^Test passed$
 cmd setblock 10 153 1 create:controls[facing=east,open=false,waterlogged=false]
 cmd setblock 11 152 1 create:fluid_tank
 cmd setblock 11 153 1 create:steam_whistle[facing=east,powered=false,size=large,wall=false]
-cmd data merge block 11 153 1 {Pitch:4}
+cmd setblock 11 154 1 create:steam_whistle_extension[shape=double_connected,size=large]
+cmd setblock 11 155 1 create:steam_whistle_extension[shape=double,size=large]
+tick 5
+cmd data get block 11 153 1 Pitch
+expect following block data: 4$
 cmd item replace entity TestClient hotbar.0 with create:super_glue
 client camera {"pos":[10.5,151,3.5],"yaw":180,"pitch":10}
 client look_at {"pos":[10.5,152.5,1.95]}
