@@ -1,5 +1,5 @@
-//! Render-only Core Linker hints shared by the paid Backpack and Storage recipes.
-//! Neither hint is an account, group marker, or claim to a native recipe result.
+//! Core Linker text and paid inventory cues shared by the native storage owners.
+//! These effects never choose a bank or spend a participant.
 
 use std::collections::HashMap;
 
@@ -66,6 +66,96 @@ pub(crate) fn named_target(raw: Vec<u8>, canonical_carrier: &Compound) -> Vec<u8
     decorate(raw, |custom| {
         clear_target(custom);
         custom.insert(TARGET.into(), Value::String(name));
+    })
+}
+
+pub(crate) enum InventoryFeedback {
+    Paid,
+    AlreadyLinked,
+    Incompatible,
+    HasContents,
+}
+
+pub(crate) fn inventory(
+    event: &moddedmc_api::stack_interactions::ArchiveFeedback<'_>,
+    feedback: InventoryFeedback,
+) {
+    let Some(player) = event.player.as_player() else {
+        return;
+    };
+    let (sound, volume, pitch, refusal) = match feedback {
+        InventoryFeedback::Paid => ("minecraft:entity.enderman.teleport", 0.5, 1.15, None),
+        InventoryFeedback::AlreadyLinked => (
+            "minecraft:block.note_block.bass",
+            1.0,
+            0.7,
+            Some(("already_linked", "Storage is already linked")),
+        ),
+        InventoryFeedback::Incompatible => (
+            "minecraft:block.note_block.bass",
+            1.0,
+            0.7,
+            Some((
+                "incompatible_endpoint",
+                "Storage is incompatible with this linked storage group",
+            )),
+        ),
+        InventoryFeedback::HasContents => (
+            "minecraft:block.note_block.bass",
+            1.0,
+            0.7,
+            Some(("endpoint_has_contents", "Storage has contents")),
+        ),
+    };
+    if let Ok(effects) = moddedmc_api::effects::require() {
+        let p = player.position();
+        effects.play_sound(
+            event.world,
+            [p.x, p.y, p.z],
+            sound,
+            moddedmc_api::effects::SOUND_PLAYERS,
+            volume,
+            pitch,
+        );
+    }
+    if let Some((reason, fallback)) = refusal {
+        let text = serde_json::json!({
+            "translate": format!("gui.sophisticatedcore.status.ender_linker.{reason}"),
+            "fallback": fallback,
+        });
+        if !moddedmc_api::lifecycle::require()
+            .is_ok_and(|lifecycle| lifecycle.send_component(player, &text.to_string(), true))
+        {
+            player.action_bar(fallback);
+        }
+    }
+}
+
+/// A known foreign charged Linker, not an arbitrary or malformed mod payload.
+pub(crate) fn other_owner(stack: &Compound, local: &[u8; 4]) -> bool {
+    fn child<'a>(map: &'a Compound, key: &str) -> Option<&'a Compound> {
+        let Value::Compound(child) = map.get(key)? else {
+            return None;
+        };
+        Some(child)
+    }
+    let Some(custom) = child(stack, "components").and_then(|p| child(p, "minecraft:custom_data"))
+    else {
+        return false;
+    };
+    let Some(Value::ByteArray(data)) = custom.get("moddedmc:data") else {
+        return false;
+    };
+    let Some(bytes) = data.get(..12).filter(|_| data.len() == 12) else {
+        return false;
+    };
+    [*b"BKB1", *b"SSB1", *b"SST1"].into_iter().any(|domain| {
+        &domain != local
+            && bytes[..4]
+                .iter()
+                .zip(domain)
+                .all(|(&signed, unsigned)| signed.to_ne_bytes()[0] == unsigned)
+            && bytes[4..].iter().any(|&byte| byte != 0)
     })
 }
 
