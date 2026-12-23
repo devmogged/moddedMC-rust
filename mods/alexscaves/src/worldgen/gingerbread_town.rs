@@ -223,3 +223,40 @@ fn place_house(piece: &mut Piece<'_>, context: PieceContext<'_>, direction: Bear
         }
     }
 }
+
+// Original 2.0.2 `worldgen/structure/gingerbread_town.json` gives its
+// individual occupied pieces a monster override, not a Candy biome pool.
+pub(crate) const RESIDENT: &str = "alexscaves:gingerbread_man";
+
+pub(crate) fn register_population(
+    reg: &mut moddedmc_api::Registry<'_>,
+    rule: moddedmc_api::mobs::SpawnRule,
+) -> Result<(), moddedmc_api::RegistrationError> {
+    use moddedmc_api::mobs::{self, Spawn, SpawnCategory, SpawnLocation};
+
+    mobs::require_structure_mobs()
+        .map_err(|_| moddedmc_api::RegistrationError::InvalidDefinition)?
+        .add_spawn(
+            reg,
+            &Spawn {
+                kind: RESIDENT,
+                biomes: "",
+                category: SpawnCategory::Monster,
+                weight: 100,
+                min_count: 4,
+                max_count: 4,
+                location: SpawnLocation::OnGroundDefaultMob,
+                carrier_rules: false,
+            },
+            ID,
+            rule,
+        )
+}
+
+pub(crate) fn allows_resident(world: moddedmc_api::content::World<'_>) -> bool {
+    // The exact Java spawn placement delegates to checkAnyLightMonsterSpawnRules.
+    // Native OnGroundDefaultMob owns the vanilla localized ground/volume match.
+    world
+        .difficulty()
+        .is_some_and(|tier| tier != moddedmc_api::content::Difficulty::Peaceful)
+}

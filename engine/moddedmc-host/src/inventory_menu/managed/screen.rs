@@ -662,27 +662,32 @@ impl ManagedScreen {
             } else {
                 std::slice::from_ref(&stack)
             };
-            if !after.commit(&self.player_inventory, &before, |after| {
-                (self.persist)(
-                    player,
-                    &MenuTransfer {
-                        before_container: &state.stacks,
-                        after_container: &proposed,
-                        overflow: &[],
-                        before_player: &before,
-                        after_player: after,
-                        before_cursor: &cursor,
-                        after_cursor: &cursor,
-                        drops,
-                        player_save: save.as_ref(),
-                    },
-                    None,
-                    Operation::Return {
-                        slot: index,
-                        ground,
-                    },
-                )
-            }) {
+            if !after.commit_with_inventory_event(
+                &self.player_inventory,
+                &before,
+                player,
+                |after| {
+                    (self.persist)(
+                        player,
+                        &MenuTransfer {
+                            before_container: &state.stacks,
+                            after_container: &proposed,
+                            overflow: &[],
+                            before_player: &before,
+                            after_player: after,
+                            before_cursor: &cursor,
+                            after_cursor: &cursor,
+                            drops,
+                            player_save: save.as_ref(),
+                        },
+                        None,
+                        Operation::Return {
+                            slot: index,
+                            ground,
+                        },
+                    )
+                },
+            ) {
                 // The backing record still owns this and all later inputs.
                 return;
             }
@@ -1283,29 +1288,32 @@ impl ScreenHandler for ManagedScreen {
         let save = (changed || player_changed)
             .then(|| player.prepare_menu_save(&old_cursor))
             .flatten();
-        let committed = after.commit(&self.player_inventory, &before, |after| {
-            (!changed && !player_changed)
-                || (self.persist)(
-                    player,
-                    &MenuTransfer {
-                        before_container: &state.stacks,
-                        after_container: &proposed,
-                        overflow: &[],
-                        before_player: &before,
-                        after_player: after,
-                        before_cursor: &old_cursor,
-                        after_cursor: &new_cursor,
-                        drops: &drops,
-                        player_save: save.as_ref(),
-                    },
-                    state
-                        .wide
-                        .as_ref()
-                        .zip(wide.as_ref())
-                        .map(|(before, after)| (before.slots.as_slice(), after.slots.as_slice())),
-                    Operation::Edit { converted },
-                )
-        });
+        let committed =
+            after.commit_with_inventory_event(&self.player_inventory, &before, player, |after| {
+                (!changed && !player_changed)
+                    || (self.persist)(
+                        player,
+                        &MenuTransfer {
+                            before_container: &state.stacks,
+                            after_container: &proposed,
+                            overflow: &[],
+                            before_player: &before,
+                            after_player: after,
+                            before_cursor: &old_cursor,
+                            after_cursor: &new_cursor,
+                            drops: &drops,
+                            player_save: save.as_ref(),
+                        },
+                        state
+                            .wide
+                            .as_ref()
+                            .zip(wide.as_ref())
+                            .map(|(before, after)| {
+                                (before.slots.as_slice(), after.slots.as_slice())
+                            }),
+                        Operation::Edit { converted },
+                    )
+            });
         if committed {
             if changed {
                 state.stacks.clone_from_slice(&proposed);
