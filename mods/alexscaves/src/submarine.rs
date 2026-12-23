@@ -1,10 +1,13 @@
 //! Driver, hull and controls for the Alex's Caves 2.0.2 Submarine.
 
+mod hull;
+
 use std::{
     collections::BTreeMap,
     sync::{Mutex, OnceLock},
 };
 
+use hull::Hull;
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
     abi::{
@@ -13,7 +16,7 @@ use moddedmc_api::{
     },
     content::World,
     effects::{self, Effects},
-    entities::{self, Entities, EntitiesExtension, Entity},
+    entities::{self, ENTITY_SNEAKING, Entities, EntitiesExtension, Entity},
     fluid_world::{self, FluidContact, FluidGeometry},
     interaction::{self, InteractionExtension, UseItem, UseMob, UseResult},
     loaded_volume::{self, Contacts, LoadedVolume},
@@ -28,7 +31,6 @@ use moddedmc_api::{
     stacks::{self, ItemStacks},
     tags::{self, Tags},
 };
-use serde::{Deserialize, Serialize};
 
 pub(crate) const ID: &str = "alexscaves:submarine";
 const SURFACE: &str = "alexscaves:submarine_surface";
@@ -89,43 +91,6 @@ struct Drive {
     motion: [f64; 3],
 }
 
-/// Deliberately separate stable data from input leases and per-tick velocity.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Hull {
-    kind: String,
-    version: u8,
-    lights: bool,
-    damage: u8,
-    oxidation: u8,
-    waxed: bool,
-    initial_yaw: Option<f32>,
-}
-
-impl Hull {
-    fn new(yaw: Option<f32>) -> Self {
-        Self {
-            kind: ID.into(),
-            version: 1,
-            lights: false,
-            damage: 0,
-            oxidation: 0,
-            waxed: false,
-            initial_yaw: yaw,
-        }
-    }
-
-    fn read(bytes: &[u8]) -> Option<Self> {
-        let hull: Self = serde_json::from_slice(bytes).ok()?;
-        (hull.kind == ID
-            && hull.version == 1
-            && hull.damage <= 4
-            && hull.oxidation <= 3
-            && hull.initial_yaw.is_none_or(f32::is_finite))
-        .then_some(hull)
-    }
-}
-
 struct HullFactory;
 
 impl ProjectileFactory for HullFactory {
@@ -144,6 +109,18 @@ impl ProjectileFactory for HullFactory {
         hull.damage = bounded_release_field(summon, "DamageLevel", 4)?;
         hull.lights = bounded_release_field(summon, "LightsOn", 1)? != 0;
         hull.waxed = bounded_release_field(summon, "Waxed", 1)? != 0;
+        if let Some(ticks) = summon.number("OxidizeTime") {
+            if !ticks.is_finite() || ticks.fract() != 0. || !(0. ..=72_000.).contains(&ticks) {
+                return None;
+            }
+            hull.oxidize_time = Some(ticks as u32);
+        }
+        if let Some(debt) = summon.number("DamageSustained") {
+            if !debt.is_finite() || !(-1. ..10.).contains(&debt) {
+                return None;
+            }
+            hull.damage_sustained = debt.trunc();
+        }
         serde_json::to_vec(&hull).ok()
     }
 }
@@ -157,9 +134,12 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let actors = native_entity::require()?;
     actors.require_seats()?;
     actors.require_seat_policies()?;
+    actors.require_damage_details()?;
     let entities = entities::require()?;
     entities.require_extension(EntitiesExtension::Movement)?;
     entities.require_extension(EntitiesExtension::GlobalLookup)?;
+    entities.require_extension(EntitiesExtension::CombatRandom)?;
+    entities.require_extension(EntitiesExtension::Carriers)?;
     let interact = interaction::require()?;
     interact.require_extension(InteractionExtension::ImmediateItemUse)?;
     interact.require_extension(InteractionExtension::ActorUse)?;
@@ -194,6 +174,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
     api.named
         .register_physical::<HullFactory>(registry, ID, WIDTH, HEIGHT)?;
+    api.actors.on_damage(registry, hull::hurt)?;
     let interact = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     interact.on_use_actor(registry, |use_actor| {
         match crate::nuclear_bomb::defuse(use_actor) {
@@ -404,6 +385,9 @@ fn debit_one(bytes: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn maintain(ctx: &mut UseMob<'_>) -> UseResult {
+    if ctx.sneaking {
+        return UseResult::Pass;
+    }
     let (Some(api), Some(player), Some(actor)) = (API.get(), ctx.player, ctx.mob) else {
         return UseResult::Pass;
     };
@@ -436,10 +420,17 @@ fn maintain(ctx: &mut UseMob<'_>) -> UseResult {
         "minecraft:item.honeycomb.wax_on"
     } else if item == "minecraft:copper_ingot" && hull.damage > 0 {
         hull.damage -= 1;
+        hull.damage_sustained = 0.;
         "alexscaves:submarine_repair"
     } else {
         return UseResult::Pass;
     };
+    if scraping {
+        let Some(delay) = hull::oxidation_interval(actor) else {
+            return UseResult::Fail;
+        };
+        hull.oxidize_time = Some(delay);
+    }
     let (Some(player), Some(actor), Some(expected_stack), Ok(next_hull)) = (
         api.mobs.uuid(player),
         api.mobs.uuid(actor),
@@ -577,6 +568,11 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
         let _ = MAINTENANCE.lock().unwrap().remove(&actor.uuid);
         return DRIVING.lock().unwrap().remove(&actor.uuid).is_some();
     }
+    // Settle first, then load one current image. Reusing the state that
+    // preceded the paid hand operation could overwrite its wax/repair.
+    if event.phase == Phase::Tick {
+        settle_maintenance(api, event.world, actor);
+    }
     let Some(mut hull) = actor.data().as_deref().and_then(Hull::read) else {
         return false;
     };
@@ -591,18 +587,17 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
                     yaw,
                     ..Default::default()
                 });
-                if let Ok(data) = serde_json::to_vec(&hull) {
-                    let _ = actor.set_data(&data);
-                }
             }
-            true
+            hull.on_load(actor.entity);
+            serde_json::to_vec(&hull).is_ok_and(|data| actor.set_data(&data))
         }
         Phase::Used if hull.damage < 4 => event
             .player
             .as_ref()
             .and_then(|player| {
                 player.with_entity_context(|_, rider| {
-                    rider.vehicle().is_none()
+                    rider.flags() & ENTITY_SNEAKING == 0
+                        && rider.vehicle().is_none()
                         && actor.entity.seat_occupant(HELM).is_none()
                         && actor.mount_seat(rider, HELM, false)
                 })
@@ -610,7 +605,11 @@ pub(crate) fn actor_event(event: &Event<'_>) -> bool {
             .unwrap_or(false),
         Phase::Used => true,
         Phase::Tick => {
-            settle_maintenance(api, event.world, actor);
+            if hull.age(actor.entity)
+                && !serde_json::to_vec(&hull).is_ok_and(|data| actor.set_data(&data))
+            {
+                return false;
+            }
             tick(api, event.world, actor, &hull);
             if let Some(view) = actor.entity.view() {
                 crate::submarine_visual::draw(
