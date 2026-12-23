@@ -1,9 +1,10 @@
-//! Move sided fluids and digital storage together in one durable exchange.
+//! Settle sided fluids with their owning digital or linked physical bank.
 use moddedmc_api::{
     Pos,
     abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS,
+    containers::{LinkedFluidProvider, require_linked_catalogue_fluid_provider},
     content::{EntitySnapshot, UNLOADED_STATE, World},
-    fluid_world,
+    fluid_world::{self, LinkedNativeFluidCell, LiveFluidQuote},
     multi_entity_cas::Participant,
     services::{
         fluid_handlers::{self, FluidHandlers},
@@ -451,6 +452,9 @@ impl<'w> Sided<'w> {
         if !self.link_admits(resource) {
             return false;
         }
+        if let Some(paid) = self.exchange_linked_provider(banks, resource, limit, into_digital) {
+            return paid;
+        }
         let Ok(transfer) = fluid_world::require_linked_fluid_transfer() else {
             return false;
         };
@@ -494,6 +498,108 @@ impl<'w> Sided<'w> {
             banks.world,
             &participants(&edits),
         )
+    }
+
+    /// A linked provider may settle one whole native Cauldron exchange
+    /// only through its own pure opted-in plan. An admitted but stale quote
+    /// never falls through to a lower-priority digital payment.
+    fn exchange_linked_provider(
+        &self,
+        banks: &LinkedBanks<'_, '_>,
+        resource: &Resource,
+        limit: u32,
+        into_provider: bool,
+    ) -> Option<bool> {
+        let transfer = fluid_world::require_linked_cauldron_provider().ok()?;
+        let quote = require_linked_catalogue_fluid_provider().ok()?;
+        let amount = BUCKET as u32;
+        if !banks.nearby.is_empty()
+            || limit < amount
+            || self.quote(resource, amount, into_provider) != amount
+        {
+            return None;
+        }
+        let external = transfer::external_connections(banks.world, banks.network);
+        let mut matches = external.iter().filter(|(at, policy)| {
+            (if into_provider {
+                policy.can_insert
+            } else {
+                policy.can_extract
+            }) && policy.allows_fluid(resource)
+                && quote.supports(banks.world, at.pos, at.face)
+        });
+        let (endpoint, policy) = matches.next()?;
+        if matches.next().is_some() {
+            // This operation has just one canonical physical bank. Multiple
+            // advertised faces are not independent payments by assumption.
+            return None;
+        }
+        let wanted = transfer::Provider::Physical(*endpoint, policy).order(into_provider);
+        if banks.digital.iter().any(|bank| {
+            !bank.is_interface() && transfer::Provider::Digital(bank).order(into_provider) <= wanted
+        }) {
+            // A higher-priority owned bank still takes the proved original
+            // route; this path does not split the operation across providers.
+            return None;
+        }
+        if into_provider
+            && crate::fluid_processing::ResourceReceipts::plan(
+                banks.world,
+                banks.network,
+                autocrafting::Resource::Fluid(resource.clone()),
+                amount,
+            )
+            .unclaimed()
+                != amount
+        {
+            // A live processing receipt must be part of the existing digital
+            // path rather than being silently spent as ordinary Tank storage.
+            return None;
+        }
+        let paid = (|| {
+            let before = banks.world.entity_snapshot(endpoint.pos)?;
+            let station = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+            let local = unchanged(self.world, &banks.local)?;
+            let remote = unchanged(banks.world, &[banks.remote[0], banks.remote[1], station])?;
+            let fluid = crate::fluid_storage::as_provider_fluid(resource)?;
+            let provider = || LinkedFluidProvider {
+                target: (endpoint.pos, endpoint.face, &before),
+                fluid: &fluid,
+                amount,
+                insert: into_provider,
+            };
+            let LiveFluidQuote::Amount {
+                amount: accepted,
+                provider_cells,
+            } = quote.quote(banks.world, provider())
+            else {
+                return None;
+            };
+            if accepted != amount
+                || 1 + local.len() + remote.len() + provider_cells
+                    > MAX_MULTI_ENTITY_CAS_PARTICIPANTS
+            {
+                return None;
+            }
+            transfer
+                .compare(
+                    self.world,
+                    LinkedNativeFluidCell {
+                        position: self.endpoint.pos,
+                        face: self.endpoint.face,
+                        expected_state: self.state,
+                        fluid: &resource.id,
+                        amount,
+                        insert: !into_provider,
+                    },
+                    &participants(&local),
+                    banks.world,
+                    &participants(&remote),
+                    provider(),
+                )
+                .then_some(())
+        })();
+        Some(paid.is_some())
     }
 
     fn link_admits(&self, resource: &Resource) -> bool {

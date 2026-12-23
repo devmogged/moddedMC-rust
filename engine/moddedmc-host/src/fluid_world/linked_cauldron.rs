@@ -1,6 +1,8 @@
 //! Same-save owned fluid transfers through an adjacent native machine.
 
 use moddedmc_api::abi::{self, Pos, WorldRef};
+use pumpkin_core::world::{BlockCellChange, World};
+use pumpkin_data::BlockStateId;
 use pumpkin_util::math::position::BlockPos;
 
 use crate::{
@@ -17,6 +19,8 @@ use crate::{
 };
 
 use super::{LAVA, WATER, exact_world_transfer, linked_plain_machine_source};
+
+mod provider;
 
 const CAULDRON: u8 = 0;
 const PLACE_SOURCE: u8 = 1;
@@ -35,10 +39,20 @@ const fn linked_fluid_prefix(size: usize) -> abi::LinkedFluidTransferV2 {
 pub static LINKED_FLUID_TRANSFER: abi::LinkedFluidTransferV2 =
     linked_fluid_prefix(size_of::<abi::LinkedFluidTransferV2>());
 
-pub static LINKED_FLUID_TRANSFER_V3: abi::LinkedFluidTransferV3 = abi::LinkedFluidTransferV3 {
-    base: linked_fluid_prefix(size_of::<abi::LinkedFluidTransferV3>()),
-    compare_machine_drain: compare_linked_cell::<DRAIN_SOURCE>,
+pub static LINKED_FLUID_TRANSFER_V3: abi::LinkedFluidTransferV3 =
+    linked_fluid_v3(size_of::<abi::LinkedFluidTransferV3>());
+
+pub static LINKED_FLUID_TRANSFER_V4: abi::LinkedFluidTransferV4 = abi::LinkedFluidTransferV4 {
+    base: linked_fluid_v3(size_of::<abi::LinkedFluidTransferV4>()),
+    compare_cauldron_provider: provider::compare,
 };
+
+const fn linked_fluid_v3(size: usize) -> abi::LinkedFluidTransferV3 {
+    abi::LinkedFluidTransferV3 {
+        base: linked_fluid_prefix(size),
+        compare_machine_drain: compare_linked_cell::<DRAIN_SOURCE>,
+    }
+}
 
 /// The touched face is on the cauldron, pointing toward its paying machine.
 fn adjacent_machine(position: Pos, face: u8) -> Option<BlockPos> {
@@ -211,37 +225,13 @@ unsafe extern "C" fn compare_linked_cell<const KIND: u8>(
                 published = changes;
                 return true;
             }
-            let Some((true, changes)) = with_fenced_destination(
-                native_world,
-                &local_gate,
-                &[position],
-                MixedDestination::GuardedEntities(&local_guards),
-                |server, dimension, _, checkpoints, _, _| {
-                    let [checkpoint] = checkpoints else {
-                        return false;
-                    };
-                    let Some(expected) = checkpoint.snapshot() else {
-                        return false;
-                    };
-                    if expected.state != before || expected.entity.is_some() {
-                        return false;
-                    }
-                    let Some((mut storage, Some(edit))) = LiveCellStorage::prepare(
-                        server,
-                        checkpoint,
-                        dimension.to_owned(),
-                        [tank.position.x, tank.position.y, tank.position.z],
-                        expected,
-                        after,
-                        None,
-                        stock,
-                    ) else {
-                        return false;
-                    };
-                    edits.push(edit);
-                    commit(native_world, edits, &mut storage)
-                },
-            ) else {
+            let cell = CheckedFluidCell {
+                position,
+                before,
+                after,
+                guards: &local_guards,
+            };
+            let Some(changes) = cell.settle(native_world, &local_gate, edits, stock) else {
                 return false;
             };
             published = changes;
@@ -261,6 +251,57 @@ unsafe extern "C" fn compare_linked_cell<const KIND: u8>(
         }
     }
     committed
+}
+
+struct CheckedFluidCell<'a> {
+    position: BlockPos,
+    before: BlockStateId,
+    after: BlockStateId,
+    guards: &'a [ContentEntitySettlement],
+}
+
+impl CheckedFluidCell<'_> {
+    fn settle(
+        &self,
+        world: &World,
+        gate: &tokio::sync::MutexGuard<'_, ()>,
+        mut edits: Vec<Edit>,
+        stock: &mut dyn Storage,
+    ) -> Option<Vec<BlockCellChange>> {
+        let position = self.position;
+        let (applied, changes) = with_fenced_destination(
+            world,
+            gate,
+            &[position],
+            MixedDestination::GuardedEntities(self.guards),
+            |server, dimension, _, checkpoints, _, _| {
+                let [checkpoint] = checkpoints else {
+                    return false;
+                };
+                let Some(expected) = checkpoint.snapshot() else {
+                    return false;
+                };
+                if expected.state != self.before || expected.entity.is_some() {
+                    return false;
+                }
+                let Some((mut storage, Some(edit))) = LiveCellStorage::prepare(
+                    server,
+                    checkpoint,
+                    dimension.to_owned(),
+                    [position.0.x, position.0.y, position.0.z],
+                    expected,
+                    self.after,
+                    None,
+                    stock,
+                ) else {
+                    return false;
+                };
+                edits.push(edit);
+                commit(world, edits, &mut storage)
+            },
+        )?;
+        applied.then_some(changes)
+    }
 }
 
 fn commit(
