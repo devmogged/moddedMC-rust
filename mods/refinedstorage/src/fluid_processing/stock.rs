@@ -182,7 +182,13 @@ fn physical(
                 return None;
             }
             let tank = crate::mixed_fluid::Sided::open(api, world, endpoint)?;
-            if !insert && let Some(quoted) = tank.task_live_extract(key, count) {
+            let live = if insert {
+                tank.task_live_return(key, count)
+            } else {
+                tank.task_live_extract(key, count)
+                    .map(|seen| seen.map(|(_, quote)| quote))
+            };
+            if let Some(quoted) = live {
                 let quote = quoted?;
                 return Some((
                     Staged::LiveFluid {
@@ -192,14 +198,17 @@ fn physical(
                         provider_cells: quote.footprint,
                         fluid: quote.fluid,
                         amount: quote.amount,
-                        insert: false,
-                        empty_lock: false,
+                        operation: if insert {
+                            super::LiveFluidOp::Refund
+                        } else {
+                            super::LiveFluidOp::Reserve
+                        },
                     },
                     u64::from(quote.amount),
                 ));
             }
-            // Refunds retain the original reversible quote; accepted live
-            // capacity alone is not proof of a real credit (e.g. Void filters).
+            // Older providers keep the existing reversible path. An explicit
+            // retained-plan refusal above is never retried through that API.
             let (provider, fluid, amount) = tank.task_move(key, count, insert)?;
             return Some((
                 Staged::ExternalFluid {
