@@ -1,0 +1,30 @@
+# Released per-item nesting applies even to Create packages with little or no cargo.
+mods target/mods/sophisticated-storage.mmc target/mods/create.mmc
+config-file ../fixtures/sophisticated-release-container-admission/shulker.json sophisticated-storage/shulker.json
+start
+await 25 moddedmc: loaded sophisticated-storage
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024 1039 1039
+await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+botstart hauler
+await 25 \[bot\] joined as hauler
+cmd gamemode survival hauler
+cmd tp hauler 1028.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1025\.5
+cmd item replace entity hauler hotbar.0 with sophisticatedstorage:iron_shulker_box[minecraft:custom_data={StrictCase:980}]
+cmd item replace entity hauler hotbar.1 with create:cardboard_package_12x12[minecraft:custom_data={StrictParcel:981,"create:package":{package_address:"Workshop",package_contents:[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{StrictCargo:982}}}}]}}]
+bot expect inventory-within 10 slot 37 create:cardboard_package_12x12 1
+await 12 expect inventory ok slot 37 .*cardboard_package_12x12 1
+bot inventory-click 37 left
+bot expect inventory-within 10 cursor create:cardboard_package_12x12 1
+await 12 expect inventory ok cursor .*cardboard_package_12x12 1
+bot inventory-click 36 right
+bot expect inventory-within 10 cursor create:cardboard_package_12x12 1
+await 12 expect inventory ok cursor .*cardboard_package_12x12 1
+bot inventory-click 37 left
+await-cmd 12 ^Test passed$ && execute if data entity hauler Inventory[{Slot:1b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{StrictParcel:981}}}].components."minecraft:custom_data"."create:package".package_contents[0] unless data entity hauler Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
+bot quit
+stop
