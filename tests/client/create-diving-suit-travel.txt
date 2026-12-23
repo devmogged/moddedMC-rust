@@ -1,16 +1,16 @@
 # Real Survival control: unpotioned lava protection, worn heavy sinking, and floor jumps.
 seed 84777
-area -5 148 -5 25 159 12
+area -5 148 -11 25 159 12
 gamerules deterministic
 start
 cmd difficulty normal
 cmd gamerule minecraft:natural_health_regeneration false
-cmd fill -5 149 -5 24 149 10 minecraft:stone
-cmd fill -5 150 -5 24 157 10 minecraft:air
+cmd fill -5 149 -10 24 149 10 minecraft:stone
+cmd fill -5 150 -10 24 157 10 minecraft:air
 cmd fill -3 149 -3 3 156 3 minecraft:glass hollow
 cmd fill -2 150 -2 2 155 2 minecraft:water
-cmd fill 5 149 -3 11 156 3 minecraft:glass hollow
-cmd fill 6 150 -2 10 155 2 minecraft:lava
+cmd fill 5 149 -9 11 156 9 minecraft:glass hollow
+cmd fill 6 150 -8 10 155 8 minecraft:lava
 cmd fill 14 149 -3 20 156 3 minecraft:glass hollow
 cmd fill 15 150 -2 19 150 2 minecraft:lava
 client join
@@ -32,6 +32,17 @@ client assert_hud_text {"pattern":"^0+:13$","from_center":106,"from_bottom":39}
 client-step 8 jump {"ticks":5}
 cmd data get entity TestClient Pos[1]
 expect data: 15[1-3](?:\.\d+)?d$
+
+# The same actual lava floor supports ordinary and sprint input from the
+# same starting cell. The harness retains the real positions of both moves.
+client camera {"pos":[8.5,150,-5.5],"yaw":0,"pitch":0}
+tick 8
+client-step 40 move {"direction":"forward","ticks":32}
+client camera {"pos":[8.5,150,-5.5],"yaw":0,"pitch":0}
+tick 8
+client-step 6 key_press {"mapping":"key.sprint","phase":"hold","ticks":2}
+client-step 40 move {"direction":"forward","ticks":32}
+client-step 6 key_press {"mapping":"key.sprint","phase":"release","ticks":2}
 
 # A lava floor jump still works when the player's eyes are above the surface.
 client camera {"pos":[17.5,150,0.5],"yaw":0,"pitch":0}
