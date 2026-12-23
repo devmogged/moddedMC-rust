@@ -339,20 +339,23 @@ def machine_owners(jar, policy, *, expected):
     from port_jar import Release
     from port_probe import java_ids
     required = {"namespace", "owner", "groups"}
-    if (not isinstance(policy, dict) or not required <= policy.keys() <= required | {"archive", "capabilities", "registration", "native_block_suffix"}
+    if (not isinstance(policy, dict) or not required <= policy.keys() <= required | {"archive", "capabilities", "fabric", "registration", "native_block_suffix"}
             or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+", policy["namespace"])
             or not isinstance(policy["owner"], str) or not OWNER.fullmatch(policy["owner"])
             or not isinstance(policy["groups"], list) or not 1 <= len(policy["groups"]) <= 16
             or not all(isinstance(k, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,39}", k) for k in policy["groups"])
             or len(set(policy["groups"])) != len(policy["groups"])
-            or policy.get("registration", "registrate") not in ("registrate", "deferred")):
+            or policy.get("registration", "registrate") not in ("registrate", "deferred", "fabric_direct", "fabric_callback")):
         raise ValueError("expected a reviewed machine owner and distinct machine fields")
     namespace, owner = policy["namespace"], policy["owner"]
     suffix = policy.get("native_block_suffix", "")
     if not isinstance(suffix, str) or suffix and not re.fullmatch(r"_[a-z0-9_]{1,23}", suffix):
         raise ValueError("expected an explicit Rust native block ID suffix")
     caps = capability_policy(policy.get("capabilities", {}), policy["groups"])
-    deferred = policy.get("registration") == "deferred"
+    style = policy.get("registration", "registrate")
+    uses_fabric = style in {"fabric_direct", "fabric_callback"}
+    if ("fabric" in policy) != uses_fabric or uses_fabric and caps:
+        raise ValueError("expected a Fabric physical registration policy without NeoForge capabilities")
     if "archive" in policy:
         from port_hooks import reviewed_gameplay_archive
         jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
@@ -361,14 +364,21 @@ def machine_owners(jar, policy, *, expected):
         raise ValueError("machine owner release or namespace changed")
     results = {}
     with zipfile.ZipFile(jar) as archive:
-        mode = PRIVATE_TABLES if caps else "--tables"
+        mode = PRIVATE_TABLES if caps else "--typed-tables" if uses_fabric else "--tables"
         index = ClassIndex(archive, release.hashes, {mode: "<type>"})
         index.tables["--tables"] = index.tables[mode]
         index.add({owner, *(rule[key][0] for rule in caps.values() for key in ("entry", "site"))})
         active = active_capability_entries(index, namespace, caps.values())
         code = index.tables["--tables"].get((owner, "<clinit>", "()V"), [])
+        fabric = (fabric_direct if style == "fabric_direct" else fabric_callback)(
+            index, namespace, owner, policy["fabric"]) if uses_fabric else None
         for field in policy["groups"]:
-            if deferred:
+            if fabric is not None:
+                result = fabric(field)
+                if not result:
+                    raise ValueError(f"{owner}.{field}: review changed Fabric machine factory")
+                target, ids = result
+            elif style == "deferred":
                 result = deferred_machine(index, namespace, owner, field)
                 if result is None:
                     raise ValueError(f"{owner}.{field}: review changed deferred machine factory")
@@ -460,8 +470,32 @@ def deferred_kind_namespace(chain, desc, kind):
         return name[1]
 
 
+def literal_block_array(ops, member, limit=10):
+    """Read zero-based array stores; the caller proves each actual block operand."""
+    if len(ops) < 6 or ops[0][0] != "INT" or ops[1] != ("ARRAY", BLOCK):
+        return
+    rows, start = [], 2
+    for end in range(2, len(ops)):
+        if ops[end] != ("AASTORE",):
+            continue
+        if ops[start:start + 2] != [("DUP",), ("INT", str(len(rows)))]:
+            return
+        if (value := member(ops[start + 2:end])) is None or value in rows:
+            return
+        rows.append(value)
+        start = end + 1
+    if start == len(ops) and 1 <= len(rows) <= limit and ops[0] == ("INT", str(len(rows))):
+        return rows
+
+
+def builder_supplier(factory, sam, result):
+    if (len(factory) == 7 and factory[:4] == ("LAMBDA", sam, result, "CONSTRUCTOR")
+            and factory[-2:] == ("<init>", INIT_ARGS + "V")):
+        return factory[4]
+
+
 def deferred_machine_builder(code):
-    """Find the real block-entity constructor and its exact physical holder array."""
+    """Resolve one literal released Forge or NeoForge machine constructor."""
     args = f"(L{MAKE};[L{BLOCK};)"
     neo_end = [("INVOKESPECIAL", TYPE, "<init>", args + "V"), ("ARETURN",)]
     forge_end = [("INVOKESTATIC", BUILDER, "m_155273_", args + f"L{BUILDER};"), ("ACONST_NULL",),
@@ -470,32 +504,355 @@ def deferred_machine_builder(code):
     if not 10 <= len(code) <= 72 or code[:1] != [("STATIC",)]:
         return
     if code[1:3] == [("NEW", TYPE), ("DUP",)] and code[-2:] == neo_end:
-        span, member, holder_types = code[3:-2], "create", {NEO_BLOCK_HOLDER, NEO_HOLDER, SUPPLIER}
+        span, method, holder_types = code[3:-2], "create", {NEO_BLOCK_HOLDER, NEO_HOLDER, SUPPLIER}
     elif code[-4:] == forge_end:
-        span, member, holder_types = code[1:-4], "m_155267_", {FORGE_HOLDER}
+        span, method, holder_types = code[1:-4], "m_155267_", {FORGE_HOLDER}
     else:
         return
-    if len(span) < 9:
-        return
-    factory, count, array, *slots = span
-    size, leftover = divmod(len(slots), 6)
-    if (len(factory) != 7 or factory[:4] != ("LAMBDA", member, CREATOR_DESC, "CONSTRUCTOR")
-            or factory[-2:] != ("<init>", INIT_ARGS + "V")
-            or leftover or not 1 <= size <= 10
-            or count != ("INT", str(size)) or array != ("ARRAY", BLOCK)):
-        return
-    result = []
-    for i in range(size):
-        dup, offset, field, get, cast, store = slots[i * 6:i * 6 + 6]
-        if (dup != ("DUP",) or offset != ("INT", str(i)) or len(field) != 4
-                or field[0] != "GETSTATIC" or field[3] not in holder_types
-                or get != ("INVOKEINTERFACE" if field[3] == SUPPLIER else "INVOKEVIRTUAL",
-                           field[3][1:-1], "get", "()Ljava/lang/Object;")
-                or cast != ("CHECKCAST", BLOCK) or store != ("AASTORE",)):
+
+    def holder(ops):
+        if len(ops) != 3:
             return
-        result.append(field[1:])
-    if len(set(result)) == size:
-        return factory[4], result
+        field, get, cast = ops
+        if (len(field) == 4 and field[0] == "GETSTATIC" and field[3] in holder_types
+                and get == ("INVOKEINTERFACE" if field[3] == SUPPLIER else "INVOKEVIRTUAL",
+                            field[3][1:-1], "get", "()Ljava/lang/Object;")
+                and cast == ("CHECKCAST", BLOCK)):
+            return field[1:]
+
+    if span and (target := builder_supplier(span[0], method, CREATOR_DESC)) and (rows := literal_block_array(span[1:], holder)):
+        return target, rows
+
+
+FABRIC_BUILDER = "net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder"
+FABRIC_CTOR = f"L{FABRIC_BUILDER}$Factory;"
+FABRIC_TAIL = [
+    ("INVOKESTATIC", FABRIC_BUILDER, "create", f"({FABRIC_CTOR}[L{BLOCK};)L{FABRIC_BUILDER};"),
+    ("INVOKEVIRTUAL", FABRIC_BUILDER, "build", f"()L{TYPE};"),
+]
+
+
+def fabric_builder(fragment):
+    def member(ops):
+        if (len(ops) == 1 and len(ops[0]) == 4 and ops[0][0] == "INVOKESTATIC"
+                and ops[0][3] == f"()L{BLOCK};"):
+            return ops[0][1:]
+    if (9 <= len(fragment) <= 65 and fragment[-2:] == FABRIC_TAIL
+            and (target := builder_supplier(fragment[0], "create", "()" + FABRIC_CTOR))
+            and (rows := literal_block_array(fragment[1:-2], member))):
+        return target, rows
+
+
+IDENT = "Lnet/minecraft/resources/Identifier;"
+BLOCK_OUT = f"()L{BLOCK};"
+REGISTRY = "Lnet/minecraft/core/Registry;"
+BLOCK_ROOT = ("GETSTATIC", "net/minecraft/core/registries/BuiltInRegistries", "BLOCK", "Lnet/minecraft/core/DefaultedRegistry;")
+REGISTRY_PUT = ("INVOKESTATIC", REGISTRY[1:-1], "register",
+                f"({REGISTRY}{IDENT}Ljava/lang/Object;)Ljava/lang/Object;")
+MINECRAFT_CONTAINER_BASES = {
+    ENTITY, ENTITY.rsplit("/", 1)[0] + "/BaseContainerBlockEntity",
+    *(ENTITY.rsplit("/", 1)[0] + "/" + name + "BlockEntity" for name in
+      ("Chest", "Barrel", "ShulkerBox", "Brushable", "DecoratedPot", "RandomizableContainer")),
+}
+
+
+def fabric_entry(index, namespace):
+    from port_jar import decode
+    try:
+        info = index.archive.getinfo("fabric.mod.json")
+        if info.file_size > 65536:
+            return
+        spec, _ = decode(index.archive.read(info), info.filename)
+    except (KeyError, ValueError):
+        return
+    entrypoints = spec.get("entrypoints") if isinstance(spec, dict) else None
+    entries = entrypoints.get("main", []) if isinstance(entrypoints, dict) else []
+    if (not isinstance(entries, list) or len(entries) != 1 or not isinstance(entries[0], str)
+            or spec.get("id") != namespace or spec.get("environment") == "client"):
+        return
+    owner = entries[0].replace(".", "/")
+    if not OWNER.fullmatch(owner):
+        return
+    index.add([owner])
+    body = index.tables["--tables"].get((owner, "onInitialize", "()V"))
+    if body and body[:1] == [("INSTANCE",)]:
+        return owner, body
+
+
+def field_identifier(index, namespace, field):
+    tail = deferred_fragment(index, field)
+    call = ("INVOKESTATIC", IDENT[1:-1], "fromNamespaceAndPath", f"({STRING}{STRING}){IDENT}")
+    if len(tail) == 2 and len(tail[1]) == 4 and tail[1][0] == "INVOKESTATIC" and tail[1][3] == f"({STRING}){IDENT}":
+        helper = tail[1][1:]
+        index.add([helper[0]])
+        if index.tables["--tables"].get(helper) == [("STATIC",), ("STRING", namespace), ("LOAD", "0"), call, ("ARETURN",)]:
+            tail = [("STRING", namespace), tail[0], call]
+    if (len(tail) == 3 and tail[0] == ("STRING", namespace) and tail[2] == call
+            and len(tail[1]) == 2 and tail[1][0] == "STRING" and re.fullmatch(r"[a-z0-9_]+", tail[1][1])):
+        return tail[1][1]
+
+
+def fabric_direct_values(index, namespace, entry, root, register):
+    call = ("INVOKESTATIC", *register, "()V")
+    if entry.count(call) != 1 or not before_route(entry, entry.index(call), "0", converges=True):
+        raise ValueError("Fabric registration was not reached on the main entrypoint")
+    index.add([register[0]])
+    body = index.tables["--tables"].get(call[1:], [])
+    if body[:1] != [("STATIC",)] or body[-1:] != [("RETURN",)] or (len(body) - 2) % 5:
+        raise ValueError("expected a literal Fabric registry population")
+    rows = {}
+    for i in range(1, len(body) - 1, 5):
+        registry, key, source, put, end = body[i:i + 5]
+        if (registry != root or len(key) != 4 or key[0] != "GETSTATIC" or key[3] != IDENT
+                or len(source) != 4 or source[0] != "GETSTATIC" or put != REGISTRY_PUT or end != ("POP",)
+                or source[1:] in rows or not (ident := field_identifier(index, namespace, key[1:]))):
+            raise ValueError("unverified static Fabric registry value")
+        rows[source[1:]] = ident
+    if len(rows) != len(set(rows.values())):
+        raise ValueError("ambiguous Fabric registry")
+    return rows
+
+
+def main_allocated_receiver(index, entry, slot):
+    declared = ("PUTSTATIC", *slot)
+    count = entry.count(declared)
+    end = entry.index(declared) if count == 1 else 0
+    if end < 4 or not before_route(entry, end - 3, "0"):
+        return
+    make, dup, init = entry[end - 3:end]
+    if (len(make) != 2 or make[0] != "NEW" or dup != ("DUP",)
+            or init != ("INVOKESPECIAL", make[1], "<init>", "()V")):
+        return
+    index.add([make[1]])
+    tables = index.tables["--tables"]
+    if init[1:] in tables and any(("IMPLEMENTS", slot[2][1:-1]) in ops
+                                 for k, ops in tables.items() if k[:2] == (make[1], "<type>")):
+        return make[1]
+
+
+def fabric_getter(index, entry, key, values):
+    index.add([key[0]])
+    methods = index.tables["--tables"]
+    getter = methods.get(key, [])
+    if len(getter) != 4 or getter[:1] != [("STATIC",)] or getter[-1:] != [("ARETURN",)]:
+        return
+    root, call = getter[1:3]
+    if (len(root) != 4 or root[0] != "GETSTATIC" or call != ("INVOKEINTERFACE", root[3][1:-1], key[1], key[2])
+            or not (owner := main_allocated_receiver(index, entry, root[1:]))):
+        return
+    actual = methods.get((owner, *key[1:]), [])
+    if (len(actual) == 3 and actual[:1] == [("INSTANCE",)] and actual[1][0] == "GETSTATIC"
+            and actual[-1:] == [("ARETURN",)]):
+        return values.get(actual[1][1:])
+
+
+def fabric_direct(index, namespace, owner, rule):
+    if (not isinstance(rule, dict) or rule.keys() != {"entities", "blocks"} or not isinstance(rule["entities"], str)
+            or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]{0,127}", rule["entities"])
+            or not isinstance(rule["blocks"], list) or len(rule["blocks"]) != 2
+            or not all(isinstance(v, str) and OWNER.fullmatch(v) for v in rule["blocks"])):
+        raise ValueError("expected a Fabric main-entrypoint block and block-entity registrar")
+    if not (main := fabric_entry(index, namespace)):
+        raise ValueError("unknown Fabric main entrypoint")
+    _, entry = main
+    entities = fabric_direct_values(index, namespace, entry, ROOT, (owner, rule["entities"]))
+    blocks = fabric_direct_values(index, namespace, entry, BLOCK_ROOT, rule["blocks"])
+    if entry.index(("INVOKESTATIC", *rule["blocks"], "()V")) >= entry.index(("INVOKESTATIC", owner, rule["entities"], "()V")):
+        raise ValueError("Fabric physical blocks must be registered first")
+
+    def bind(field):
+        slot = (owner, field, f"L{TYPE};")
+        if slot not in entities or not (built := fabric_builder(deferred_fragment(index, slot))):
+            return
+        target, getters = built
+        index.add([target])
+        methods = index.tables["--tables"]
+        if ((target, "<init>", INIT_ARGS + "V") not in methods
+                or not any(ancestry(index, target, base) for base in MINECRAFT_CONTAINER_BASES)):
+            return
+        return target, [fabric_getter(index, entry, key, blocks) for key in getters]
+    return bind
+
+
+GET_SUPPLIER = ("INVOKEINTERFACE", SUPPLIER[1:-1], "get", "()Ljava/lang/Object;")
+NON_NULL = ("INVOKESTATIC", "java/util/Objects", "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;")
+REG_CALLBACK_DESC = f"({IDENT}{SUPPLIER}){SUPPLIER}"
+
+
+def interface_record_projection(index, target, interface):
+    index.add([target])
+    return any(("IMPLEMENTS", interface) in ops for k, ops in index.tables["--tables"].items()
+               if k[:2] == (target, "<type>"))
+
+
+def direct_callback(index, common, actual):
+    """The supplier registers under the original key and gives back that exact object."""
+    if not interface_record_projection(index, actual, common):
+        return False
+    methods = index.tables["--tables"]
+    body = methods.get((actual, "register", REG_CALLBACK_DESC), [])
+    if len(body) != 11:
+        return False
+    field, hold = body[2], body[9]
+    if (len(field) != 4 or field[:2] != ("GETFIELD", actual) or field[3] != REGISTRY
+            or len(hold) != 7 or hold[:5] != ("LAMBDA", "get", "(Ljava/lang/Object;)" + SUPPLIER, "STATIC", actual)
+            or hold[6] != "(Ljava/lang/Object;)Ljava/lang/Object;"):
+        return False
+    init = methods.get((actual, "<init>", f"({REGISTRY})V"), [])
+    return (body == [("INSTANCE",), ("LOAD", "0"), field, ("LOAD", "1"), ("LOAD", "2"), GET_SUPPLIER,
+                     REGISTRY_PUT, ("STORE", "3"), ("LOAD", "3"), hold, ("ARETURN",)]
+            and methods.get(hold[4:]) == [("STATIC",), ("LOAD", "0"), ("ARETURN",)]
+            and len(init) == 7 and init[:2] == [("INSTANCE",), ("LOAD", "0")]
+            and init[2] in {("INVOKESPECIAL", parent, "<init>", "()V") for parent in ("java/lang/Record", "java/lang/Object")}
+            and init[3:] == [("LOAD", "0"), ("LOAD", "1"), ("PUTFIELD", *field[1:]), ("RETURN",)])
+
+
+def registration_reached(body, site, local):
+    """Ignore complete earlier loops; none may branch past this registration or replace its bus."""
+    for n, op in enumerate(body[1:], 1):
+        if n < site and op in {("STORE", local), ("STORE", "0"), ("?",), ("ATHROW",), ("RETURN",)}:
+            return False
+        if op[0].startswith(CONTROL) and op[0] not in {"ATHROW", "RETURN"}:
+            if len(op) != 2 or not op[1].isdigit():
+                return False
+            dest = int(op[1]) + 1    # Absolute instruction index includes the method header.
+            if (n < site < dest) or (dest <= site < n):
+                return False
+    return True
+
+
+def supplier_rows(index, body, registrar):
+    consume = ("INVOKEINTERFACE", registrar, "register", REG_CALLBACK_DESC)
+    results = []
+    for n in range(5, len(body) - 1):
+        make, setter = body[n - 1], body[n + 1]
+        if body[n] != consume or len(make) != 7 or make[:2] != ("LAMBDA", "get") or len(setter) != 4:
+            continue
+        captured = make[2].partition(")")[0].count(";")
+        start = n - 4 - captured
+        if start < 1 or setter[0] != "INVOKEVIRTUAL" or setter[3] != f"({SUPPLIER})V":
+            continue
+        inst, bus, key, *args = body[start:n - 1]
+        if (inst != ("GETSTATIC", setter[1], "INSTANCE", f"L{setter[1]};") or bus != ("LOAD", "1")
+                or len(key) != 4 or key[0] != "GETSTATIC" or key[3] != IDENT
+                or args != [("LOAD", str(j)) for j in range(2, 2 + captured)]
+                or not registration_reached(body, start, "1")):
+            continue
+        index.add([setter[1]])
+        store = index.tables["--tables"].get(setter[1:], [])
+        if (len(store) != 5 or store[:3] != [("INSTANCE",), ("LOAD", "0"), ("LOAD", "1")]
+                or len(store[3]) != 4 or store[3][:2] != ("PUTFIELD", setter[1]) or store[3][3] != SUPPLIER
+                or store[-1] != ("RETURN",)):
+            continue
+        results.append((key[1:], store[3][1:], make))
+    return results
+
+
+def callback_factory(index, factory):
+    methods = index.tables["--tables"]
+    arg = f"[L{BLOCK};"
+    candidates = [(k, b) for k, b in methods.items() if k[:2] == (factory, "create") and k[2].endswith(f"{arg})L{TYPE};")]
+    if len(candidates) != 1:
+        return
+    key, body = candidates[0]
+    provider = key[2][1:-len(f"{arg})L{TYPE};")]
+    if not re.fullmatch(r"L[\w/$]+;", provider):
+        return
+    link = ("LAMBDA", "create", f"({provider}){FABRIC_CTOR}", "INTERFACE_VIRTUAL", provider[1:-1], "create",
+            INIT_ARGS + f"L{ENTITY};")
+    if body == [("INSTANCE",), ("LOAD", "1"), ("DUP",), NON_NULL, ("POP",), link, ("LOAD", "2"),
+                *FABRIC_TAIL, ("ARETURN",)]:
+        return provider
+
+
+def callback_block_getter(index, ops, block_rows, namespace):
+    if len(ops) != 2 or len(ops[1]) != 4:
+        return
+    root, call = ops
+    owner = call[1]
+    if (root != ("GETSTATIC", owner, "INSTANCE", f"L{owner};") or call[0] != "INVOKEVIRTUAL"
+            or not call[3].startswith("()L")):
+        return
+    index.add([owner])
+    terminal = call[3][3:-1]
+    body = index.tables["--tables"].get(call[1:], [])
+    if (len(body) != 8 or body[:2] != [("INSTANCE",), ("LOAD", "0")] or len(body[2]) != 4
+            or body[2][:2] != ("GETFIELD", owner) or body[2][3] != SUPPLIER
+            or body[3:] != [NON_NULL, ("CHECKCAST", SUPPLIER[1:-1]), GET_SUPPLIER,
+                            ("CHECKCAST", terminal), ("ARETURN",)]):
+        return
+    bindings = [(key, make) for key, slot, make in block_rows if slot == body[2][1:]]
+    if len(bindings) != 1:
+        return
+    key, make = bindings[0]
+    if make == ("LAMBDA", "get", "()" + SUPPLIER, "CONSTRUCTOR", terminal, "<init>", "()V"):
+        return field_identifier(index, namespace, key)
+
+
+def fabric_callback(index, namespace, common, rule):
+    if (not isinstance(rule, dict) or rule.keys() != {"load", "blocks", "entities"}
+            or any(not isinstance(v, str) or not re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]{0,127}", v) for v in rule.values())
+            or not (main := fabric_entry(index, namespace))):
+        raise ValueError("expected a Fabric callback registration route")
+    loader, boot = main
+    invoke = ("INVOKEVIRTUAL", loader, rule["load"], "()V")
+    if (boot.count(invoke) != 1 or boot[boot.index(invoke)-1] != ("LOAD", "0")
+            or not before_route(boot, boot.index(invoke)-1, "0", converges=True) or not ancestry(index, loader, common)):
+        raise ValueError("unverified Fabric register-content entrypoint")
+    methods = index.tables["--tables"]
+    route = methods.get(invoke[1:], [])
+    found = {}
+    for marker, root, n_ops in (("blocks", BLOCK_ROOT, 6), ("entities", ROOT, 10)):
+        sites = [(n, call) for n, call in enumerate(route)
+                 if len(call) == 4 and call[:3] == ("INVOKEVIRTUAL", loader, rule[marker])]
+        if len(sites) != 1:
+            raise ValueError("unverified Fabric callback registration method")
+        n, call = sites[0]
+        prefix = route[n - n_ops:n]
+        if (n < n_ops or prefix[:1] != [("LOAD", "0")] or prefix[1][0] != "NEW"
+                or not before_route(route, n - n_ops, "0", converges=True)):
+            raise ValueError("conditional or unknown Fabric registry routing")
+        callback = prefix[1][1]
+        if prefix[1:5] != [("NEW", callback), ("DUP",), root, ("INVOKESPECIAL", callback, "<init>", f"({REGISTRY})V")]:
+            raise ValueError("Fabric callback is attached to the wrong registry")
+        args = re.fullmatch(r"\((L[\w/$]+;)(L[\w/$]+;)?(L[\w/$]+;)\)V", call[3])
+        if not args or not direct_callback(index, args[1][1:-1], callback):
+            raise ValueError("registry callback did not preserve its requested registry and supplier")
+        registrars = args[1][1:-1]
+        found[marker] = supplier_rows(index, methods.get((common, *call[2:]), []), registrars)
+        if marker == "blocks":
+            if args[2]:
+                raise ValueError("invalid Fabric block callback arguments")
+        else:
+            if not args[2] or prefix[5][0] != "NEW":
+                raise ValueError("missing physical Fabric factory")
+            made = prefix[5][1]
+            dispatch = args[2][1:-1]
+            if (prefix[5:9] != [("NEW", made), ("DUP",), ("LOAD", "0"),
+                               ("INVOKESPECIAL", made, "<init>", f"(L{loader};)V")]
+                    or not interface_record_projection(index, made, dispatch) or not (provider := callback_factory(index, made))):
+                raise ValueError("Fabric factory did not forward the original provider and block array")
+
+    def bind(field):
+        selected = [(k, f) for k, _, f in found["entities"] if k[1] == field]
+        if len(selected) != 1:
+            return
+        key, make = selected[0]
+        if not field_identifier(index, namespace, key):
+            return
+        body = methods.get(make[4:], [])
+        finish = [("INVOKEINTERFACE", dispatch, "create", f"({provider}[L{BLOCK};)L{TYPE};"), ("ARETURN",)]
+        if len(body) < 11 or body[:2] != [("STATIC",), ("LOAD", "0")] or body[-2:] != finish:
+            return
+        target = builder_supplier(body[2], "create", "()" + provider)
+        read = lambda ops: callback_block_getter(index, ops, found["blocks"], namespace)
+        if not target or not (rows := literal_block_array(body[3:-2], read)):
+            return
+        index.add([target])
+        if ((target, "<init>", INIT_ARGS + "V") in methods
+                and any(ancestry(index, target, base) for base in MINECRAFT_CONTAINER_BASES)):
+            return target, rows
+    return bind
 
 
 def deferred_name(call, owner, name, desc, store):

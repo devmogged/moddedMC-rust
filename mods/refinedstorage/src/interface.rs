@@ -19,7 +19,7 @@ use moddedmc_api::{
     content::{NativeBlockDrop, World},
 };
 
-pub(crate) const ID: &str = "refinedstorage:interface";
+pub(crate) const ID: &str = crate::release_machine_owners::INTERFACE[0];
 const KEY: &str = "refinedstorage_interface";
 pub(crate) const FLUID_LIMIT: u64 = BUCKET * 16;
 

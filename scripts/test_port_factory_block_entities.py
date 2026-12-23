@@ -323,6 +323,32 @@ class RegistrateCapabilitySites(JavaFixture):
         self.assertFalse(entities.server_event("net/minecraft/client/ClientMain", []))
 
 
+class FabricMachineOwners(JavaFixture):
+    def test_builder_keeps_both_physical_block_getters_and_the_original_constructor(self):
+        make = "net/fabricmc/fabric/api/object/builder/v1/block/entity/FabricBlockEntityTypeBuilder"
+        creator = f"L{make}$Factory;"
+        factory = ("LAMBDA", "create", "()" + creator, "CONSTRUCTOR", "trial/Chest", "<init>",
+                   entities.INIT_ARGS + "V")
+        build = ("INVOKEVIRTUAL", make, "build", f"()L{entities.TYPE};")
+        into = ("INVOKESTATIC", make, "create", f"({creator}[L{entities.BLOCK};)L{make};")
+        left = ("trial/Registry", "leftChest", f"()L{entities.BLOCK};")
+        right = ("trial/Registry", "oxidizedChest", f"()L{entities.BLOCK};")
+        pattern = [factory, ("INT", "2"), ("ARRAY", entities.BLOCK),
+                   ("DUP",), ("INT", "0"), ("INVOKESTATIC", *left), ("AASTORE",),
+                   ("DUP",), ("INT", "1"), ("INVOKESTATIC", *right), ("AASTORE",), into, build]
+        self.assertEqual(entities.fabric_builder(pattern), ("trial/Chest", [left, right]))
+        self.assertIsNone(entities.fabric_builder(pattern[:8] + [("INT", "0")] + pattern[9:]))
+        self.assertIsNone(entities.fabric_builder(pattern[:9] + [("INVOKESTATIC", *left)] + pattern[10:]))
+        self.assertIsNone(entities.fabric_builder(pattern[:-1] + [(*build[:2], "create", build[3])]))
+
+    def test_resolved_registration_accepts_prior_closed_loop_but_not_a_bypass(self):
+        prefix = [("INSTANCE",), ("LOAD", "2"), ("IF_ICMPGE", "4"), ("GOTO", "0"), ("LOAD", "3")]
+        body = prefix + [("GETSTATIC", "trial/Types", "INSTANCE", "Ltrial/Types;"), ("RETURN",)]
+        self.assertTrue(entities.registration_reached(body, 5, "1"))
+        self.assertFalse(entities.registration_reached(body[:2] + [("IF_ICMPGE", "5")] + body[3:], 5, "1"))
+        self.assertFalse(entities.registration_reached(body[:4] + [("STORE", "1")] + body[5:], 5, "1"))
+
+
 class DeferredMachineOwners(JavaFixture):
     def test_reads_legacy_builder_and_modern_constructor_with_the_same_actual_array(self):
         entity = entities.TYPE
