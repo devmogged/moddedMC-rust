@@ -151,7 +151,7 @@ enum LeafStorage {
 impl LeafStorage {
     fn for_device(role: Role) -> Self {
         match role {
-            Role::Grid | Role::Detector => Self::ItemGrid,
+            Role::Grid | Role::CraftingGrid | Role::Detector => Self::ItemGrid,
             // Source placement initially draws from the linked root only.
             // Do not omit the physical balance of a possible local bank.
             Role::Constructor | Role::Destructor => Self::None,
@@ -269,7 +269,10 @@ impl WiredGrid {
         api: Runtime,
         local: World<'_>,
     ) -> Option<Vec<(crate::transfer::Endpoint, crate::transfer::External)>> {
-        if !matches!(self.device_role, Role::Grid | Role::Detector) {
+        if !matches!(
+            self.device_role,
+            Role::Grid | Role::CraftingGrid | Role::Detector
+        ) {
             return None;
         }
         let nodes = self.receiver_nodes(api, local)?;
@@ -337,7 +340,11 @@ pub(crate) fn with_wired_grid<R>(
     expected: Option<WiredGrid>,
     visit: impl FnOnce(World<'_>, &crate::network::Network, WiredGrid) -> Option<R>,
 ) -> Option<R> {
-    with_receiver_device(api, local, grid, Role::Grid, expected, visit)
+    let role = crate::loaded_node(api, local, grid).ok()??.role;
+    if !matches!(role, Role::Grid | Role::CraftingGrid) {
+        return None;
+    }
+    with_receiver_device(api, local, grid, role, expected, visit)
 }
 
 pub(crate) fn with_receiver_device<R>(
@@ -351,6 +358,7 @@ pub(crate) fn with_receiver_device<R>(
     if !matches!(
         role,
         Role::Grid
+            | Role::CraftingGrid
             | Role::Importer
             | Role::Exporter
             | Role::Constructor
