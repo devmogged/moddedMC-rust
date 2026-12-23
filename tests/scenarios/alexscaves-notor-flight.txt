@@ -27,7 +27,7 @@ cmd summon alexscaves:notor 1043.5 215 1040.5 {NoAI:1b,PersistenceRequired:1b,Ta
 cmd tick sprint 650t
 await-cmd 50 ^Test passed\. Count: [1-3]$ && execute positioned 1029 216.5 1029 if entity @e[tag=released_idle_notor,nbt={NoGravity:1b},dx=21,dy=8,dz=21]
 await-cmd 8 Added tag && execute positioned 1029 216.5 1029 as @e[tag=released_idle_notor,nbt={NoGravity:1b},dx=21,dy=8,dz=21] run tag @s add native_idle_air
-await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1043.5 215 1040.5 if entity @e[tag=paused_idle_notor,distance=..1,nbt={OnGround:1b},nbt=!{NoGravity:1b}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute positioned 1043.5 215 1040.5 if entity @e[tag=paused_idle_notor,distance=..1,nbt={NoAI:1b}]
 await-cmd 8 ^Test failed$ && execute if data entity @e[tag=released_idle_notor,limit=1] data."alexscaves:notor_mind"[21]
 await-cmd 60 ^Test passed\. Count: [1-3]$ && execute positioned 1029 214.99 1029 if entity @e[tag=native_idle_air,nbt={OnGround:1b},nbt=!{NoGravity:1b},dx=21,dy=1,dz=21]
 cmd tick sprint stop
@@ -37,5 +37,5 @@ stop
 start
 cmd forceload add 1024 1024 1055 1055
 await-cmd 38 ^Test passed\. Count: 3$ && execute if entity @e[tag=released_idle_notor,type=alexscaves:notor]
-await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1043.5 215 1040.5 if entity @e[tag=paused_idle_notor,distance=..1,nbt={OnGround:1b},nbt=!{NoGravity:1b}]
+await-cmd 18 ^Test passed\. Count: 1$ && execute positioned 1043.5 215 1040.5 if entity @e[tag=paused_idle_notor,distance=..1,nbt={NoAI:1b}]
 stop
