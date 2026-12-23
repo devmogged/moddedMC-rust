@@ -44,16 +44,43 @@ bot use-item off
 await-cmd 12 ^Test passed$ && execute if data entity thrower Inventory[{id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{HullInk:901}}}]
 await-cmd 10 ^Test passed$ && execute if data entity pilot active_effects[{id:"minecraft:blindness"}] if data entity pilot active_effects[{id:"minecraft:glowing"}] unless data entity pilot active_effects[{id:"minecraft:night_vision"}] unless data entity pilot active_effects[{id:"minecraft:conduit_power"}]
 await-cmd 10 ^Test passed$ && execute as pilot on vehicle if entity @s[type=alexscaves:submarine,tag=ink_hull] at @s unless entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_glow"}}]
+# Repeat on the same physically relit helm with ordinary Ink; it must not mark the pilot glowing.
+cmd effect clear pilot minecraft:blindness
+cmd effect clear pilot minecraft:glowing
+botselect pilot
+bot action alexscaves:submarine_floodlights pressed
+await 15 \[bot\] sound: alexscaves:submarine_light_on
+await-cmd 8 ^Test passed\. Count: 1$ && execute at @e[tag=ink_hull,limit=1] if entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_glow"}}]
+botselect thrower
+cmd execute at @e[tag=ink_hull,limit=1] run tp thrower ~-2.25 ~0.65 ~ -90 20
+await 15 \[bot\] teleported to
+cmd item replace entity thrower weapon.offhand with alexscaves:ink_bomb[minecraft:custom_data={HullInk:902}] 2
+bot look -90 20
+bot use-item off
+await-cmd 12 ^Test passed$ && execute if data entity thrower Inventory[{id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{HullInk:902}}}]
+await-cmd 10 ^Test passed$ && execute if data entity pilot active_effects[{id:"minecraft:blindness"}] unless data entity pilot active_effects[{id:"minecraft:glowing"}]
+await-cmd 10 ^Test passed$ && execute as pilot on vehicle if entity @s[type=alexscaves:submarine,tag=ink_hull] at @s unless entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_glow"}}]
 cmd ride pilot dismount
 bot quit
 botselect pilot
 bot quit
 stop
 start
-await-cmd 30 ^Test passed$ && execute at @e[tag=ink_hull,limit=1] if entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_new"}}] unless entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_glow"}}]
+await-cmd 30 ^Test passed$ && execute at @e[tag=ink_hull,limit=1] if entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_new"}}]
+botstart pilot
+await 25 \[bot\] joined as pilot
+bot physics manual
+cmd execute at @e[tag=ink_hull,limit=1] run tp pilot ~ ~0.3 ~2.3 180 0
+await 15 \[bot\] teleported to
+bot use-entity interaction 1030.5 206.62 1027.505 main
+await-cmd 10 ^Test passed$ && execute as pilot on vehicle if entity @s[type=alexscaves:submarine,tag=ink_hull] at @s unless entity @e[type=minecraft:item_display,distance=..6,nbt={item:{id:"alexscaves:submarine_display_glow"}}]
+bot action alexscaves:submarine_floodlights pressed
+await 15 \[bot\] sound: alexscaves:submarine_light_on
+cmd ride pilot dismount
+bot quit
 botstart thrower
 await 25 \[bot\] joined as thrower
-await-cmd 10 ^Test passed$ && execute if data entity thrower Inventory[{id:"alexscaves:glow_ink_bomb",count:1,components:{"minecraft:custom_data":{HullInk:901}}}]
+await-cmd 10 ^Test passed$ && execute if data entity thrower Inventory[{id:"alexscaves:ink_bomb",count:1,components:{"minecraft:custom_data":{HullInk:902}}}]
 bot quit
 reject-log (?i)panicked|failed to register|\[bot\] error
 stop
