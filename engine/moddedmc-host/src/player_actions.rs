@@ -888,11 +888,8 @@ fn scoped_mount_attack_allowed(rider: &dyn EntityBase, expected: &str) -> bool {
     let Some(vehicle) = rider.get_entity().get_vehicle() else {
         return false;
     };
-    let kind = if let Some(registered) = crate::mobs::registered_kind(vehicle.as_ref()) {
-        Some(registered)
-    } else {
-        vehicle.named_entity_type()
-    };
+    let kind = crate::mobs::registered_kind(vehicle.as_ref())
+        .map_or_else(|| vehicle.named_entity_type(), Some);
     kind == Some(expected)
         && !vehicle.get_entity().is_removed()
         && vehicle
