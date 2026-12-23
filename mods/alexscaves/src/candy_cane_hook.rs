@@ -228,11 +228,11 @@ pub(crate) fn use_item(ctx: &mut ItemUse<'_, ItemUseStagePhase>) -> ItemUseContr
             .other_hand
             .read()
             .and_then(|raw| fastnbt::from_bytes::<Nbt>(&raw).ok());
-        let other_hook = other
+        let other = other
             .as_ref()
-            .is_some_and(|data| data.get("id") == Some(&Value::String(ID.to_owned())));
+            .filter(|data| matches!(data.get("id"), Some(Value::String(id)) if id == ID));
+        let other_hook = other.is_some();
         let other_active = other
-            .as_ref()
             .and_then(stack_data)
             .and_then(|marks| field_uuid(marks, LAST))
             .and_then(|other_uuid| {
@@ -300,22 +300,26 @@ fn fly(
 ) -> Option<()> {
     let next = std::array::from_fn(|i| at[i] + hook.motion[i]);
     world.block_state(Pos::from_coords(next))?;
-    if let Some((_, Some(hit))) = world.raycast(at, next, Some(actor.id()))
-        && hit != owner.id()
-    {
-        let (target, pos) = entities::require()
-            .ok()?
-            .with_entity(world, hit, |victim| {
-                if victim.id() == actor.id()
-                    || victim.flags() & ENTITY_ALIVE == 0
-                    || mobs::require().ok()?.kind(victim) == Some(ID)
-                {
-                    return None;
-                }
-                let uuid = crate::gum_worm::hooked_head(world, victim)
-                    .or_else(|| mobs::require().ok()?.uuid(victim))?;
-                Some((uuid, victim.view()?.position))
-            })??;
+    let target = world
+        .raycast(at, next, Some(actor.id()))
+        .and_then(|(_, hit)| hit)
+        .filter(|hit| *hit != owner.id())
+        .and_then(|hit| {
+            entities::require()
+                .ok()?
+                .with_entity(world, hit, |victim| {
+                    if victim.id() == actor.id()
+                        || victim.flags() & ENTITY_ALIVE == 0
+                        || mobs::require().ok()?.kind(victim) == Some(ID)
+                    {
+                        return None;
+                    }
+                    let uuid = crate::gum_worm::hooked_head(world, victim)
+                        .or_else(|| mobs::require().ok()?.uuid(victim))?;
+                    Some((uuid, victim.view()?.position))
+                })?
+        });
+    if let Some((target, pos)) = target {
         hook.target = Some(crate::gum_worm::words(target));
         hook.anchor = Some(pos);
         actor.set_position(pos);
