@@ -34,6 +34,9 @@ use moddedmc_api::{
 };
 use std::{borrow::Cow, cmp::Reverse};
 
+mod charged_bucket;
+pub(crate) use charged_bucket::can_open as charged_receiver_available;
+
 pub const BUCKET: u64 = 1000;
 const MAX_TYPES: usize = 1024;
 
@@ -1734,7 +1737,12 @@ pub fn show(
     };
     if !blocks::node(api.content, snapshot.state).is_some_and(|node| {
         if opened.wireless() {
-            !opened.monitor() && node.role == Role::Controller
+            !opened.monitor()
+                && if wired.is_some_and(crate::bridge::WiredGrid::wireless) {
+                    node.role == Role::Wireless && charged_receiver_available(opened, wired)
+                } else {
+                    node.role == Role::Controller
+                }
         } else {
             matches!(node.role, Role::Grid | Role::CraftingGrid)
         }
@@ -1772,22 +1780,10 @@ impl Grid {
                 && blocks::same_view_state(api.content, self.state, snapshot.state)
         }) && security_manager::allowed(api, world, self.site, player, Permission::Open)
             && self.wired.is_none_or(|bound| {
-                crate::bridge::with_wired_grid(
-                    api,
-                    world,
-                    self.site,
-                    Some(bound),
-                    |source, net, _| {
-                        security_manager::allowed(
-                            api,
-                            source,
-                            net.controller,
-                            player,
-                            Permission::Open,
-                        )
+                crate::with_grid_network(api, world, self.site, Some(bound), |source, net| {
+                    security_manager::allowed(api, source, net.controller, player, Permission::Open)
                         .then_some(())
-                    },
-                )
+                })
                 .is_some()
             })
     }
@@ -1814,6 +1810,12 @@ impl Grid {
                     for target in storage_policy::targets(api, source, net, true)? {
                         history.extend(target.fluid_tracked(source)?);
                     }
+                }
+                if self.wired.is_some_and(crate::bridge::WiredGrid::wireless) {
+                    // The paid antenna boundary is only owned liquid stock.
+                    // Do not dispatch remote provider or crafting preview callbacks.
+                    let records = charged_bucket::records(api, source, net)?;
+                    return Some((records, history, Vec::new()));
                 }
                 if self.wired.is_none() || containers::require_linked_registered_bucket().is_ok() {
                     crate::fluid_processing::warm(api, source, net);
@@ -2340,13 +2342,14 @@ impl Grid {
         gesture: FluidClick,
     ) {
         if ctx.tag == BACK {
-            crate::show_view(
+            crate::show_view_scoped(
                 &ctx.player,
                 ctx.world,
                 self.site,
                 0,
                 self.opened,
                 crate::ViewMode::GridSearch(&page.query),
+                self.wired,
             );
             return;
         }
@@ -2373,6 +2376,10 @@ impl Grid {
             let Some(cursor) = api.cursor.get(&ctx.player, api.matrix_kind, ctx.inventory) else {
                 return;
             };
+            if link.wireless() {
+                charged_bucket::action(self, api, ctx, record, &cursor, gesture);
+                return;
+            }
             if cursor.is_empty() {
                 if let Some(record) = record {
                     let _ = self.withdraw_linked_bucket(api, ctx, link, record, gesture);
@@ -2915,7 +2922,11 @@ impl Grid {
         };
         let action = Action::click(ctx.player, ctx.world, ctx.inventory, 0, true);
         if let Some(link) = self.wired {
-            self.linked_carried(api, &action, link, source, None, FluidClick::Entire);
+            if link.wireless() {
+                charged_bucket::deposit(self, api, &action, source);
+            } else {
+                self.linked_carried(api, &action, link, source, None, FluidClick::Entire);
+            }
         } else {
             self.container_click(api, &action, None, source, FluidClick::Entire);
         }

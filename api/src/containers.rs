@@ -1286,6 +1286,78 @@ impl LinkedCatalogueFluidContainer {
     }
 }
 
+/// Charged, exact plain bucket gestures for a linked digital catalogue.
+#[derive(Clone, Copy)]
+pub struct LinkedCatalogueBucketDevice(&'static abi::NativeInventoryTransferV16);
+
+pub fn require_linked_catalogue_bucket_device()
+-> Result<LinkedCatalogueBucketDevice, InterfaceUnavailable> {
+    // SAFETY: version 16 extends the complete native inventory transfer prefix.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 16) }
+        .map(LinkedCatalogueBucketDevice)
+}
+
+pub struct LinkedCatalogueBucketCharge<'a> {
+    pub local_guards: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub remote_cells: &'a [crate::multi_entity_cas::Participant<'a>],
+    pub fluid: &'a str,
+    pub player: CatalogueEnd<'a>,
+    pub device: crate::player_transactions::SlotEdit<'a>,
+}
+
+impl LinkedCatalogueBucketDevice {
+    /// Pay one physical opening-device charge and one whole plain water/lava bucket.
+    /// The real fill consumes an eligible carried bucket; the real return uses
+    /// the exact filled cursor or Shift-clicked main slot. The two unchanged
+    /// local and two unchanged remote guards must fence the owned digital route.
+    pub fn transfer(
+        self,
+        remote: World<'_>,
+        view: CatalogueView<'_>,
+        charge: LinkedCatalogueBucketCharge<'_>,
+    ) -> bool {
+        if charge.local_guards.len() != 2
+            || !(3..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 2)
+                .contains(&charge.remote_cells.len())
+        {
+            return false;
+        }
+        let (Some(local), Some(cells)) = (
+            crate::multi_entity_cas::encode_participants(charge.local_guards),
+            crate::multi_entity_cas::encode_participants(charge.remote_cells),
+        ) else {
+            return false;
+        };
+        let (end, expected_slot) = match charge.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::LinkedCatalogueBucketDeviceEdit {
+            local_guards: local.as_ptr(),
+            local_count: local.len(),
+            remote_cells: cells.as_ptr(),
+            remote_count: cells.len(),
+            fluid: abi::Str::from(charge.fluid),
+            end,
+            expected_slot,
+            device: charge.device.raw(),
+        };
+        // SAFETY: this synchronous call borrows the view, route and exact stack images.
+        unsafe {
+            (self.0.transfer_linked_catalogue_bucket_device)(
+                remote.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &raw const offer,
+            )
+        }
+    }
+}
+
 /// Exact sided resource and amount consumed or supplied by the linked provider.
 pub struct LinkedFluidProvider<'a> {
     pub target: (Pos, u8, &'a crate::content::EntitySnapshot),

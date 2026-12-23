@@ -1273,12 +1273,20 @@ pub fn linked_bucket_result_view(
     player: &Player,
     menu: (u64, u64),
     quick: bool,
+    charged: bool,
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
+    let mode = if quick {
+        CatalogueDeviceGesture::QuickResult
+    } else {
+        CatalogueDeviceGesture::Cursor
+    };
     consume_catalogue_result(
         player,
         menu,
-        |scope| scope.bucket_quick == Some(quick),
+        |scope| {
+            scope.bucket_quick == Some(quick) && (!charged || scope.device_gesture == Some(mode))
+        },
         owns,
     )
 }
@@ -1289,8 +1297,10 @@ pub fn linked_bucket_deposit_view(
     menu: (u64, u64),
     payer: Option<usize>,
     filled: &'static pumpkin_data::item::Item,
+    charged: bool,
     owns: impl FnOnce(&'static str) -> bool,
 ) -> Option<ScreenView> {
+    use CatalogueDeviceGesture::{Cursor, CursorInsert, QuickPlayer};
     consume_catalogue_result(
         player,
         menu,
@@ -1298,6 +1308,11 @@ pub fn linked_bucket_deposit_view(
             scope
                 .bucket_deposit
                 .is_some_and(|(slot, item)| slot == payer && item.id == filled.id)
+                && (!charged
+                    || payer.map_or(
+                        matches!(scope.device_gesture, Some(Cursor | CursorInsert)),
+                        |slot| scope.device_gesture == Some(QuickPlayer(slot)),
+                    ))
         },
         owns,
     )
