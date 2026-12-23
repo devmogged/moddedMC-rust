@@ -18,8 +18,10 @@ cmd summon minecraft:cow 22.5 150 7.2 {NoAI:1b,PersistenceRequired:1b,Tags:["sto
 cmd summon minecraft:item 14.5 151 8.9 {Item:{id:"minecraft:diamond",count:2},PickupDelay:32767s}
 cmd attribute @e[tag=stock_mint_open,limit=1] minecraft:max_health base set 60
 cmd attribute @e[tag=stock_mint_screened,limit=1] minecraft:max_health base set 60
+cmd attribute @e[tag=stock_mint_far,limit=1] minecraft:max_health base set 60
 cmd data merge entity @e[tag=stock_mint_open,limit=1] {Health:60f}
 cmd data merge entity @e[tag=stock_mint_screened,limit=1] {Health:60f}
+cmd data merge entity @e[tag=stock_mint_far,limit=1] {Health:60f}
 client join
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 cmd tp TestClient 6.5 150 6.5 -90 0
@@ -35,8 +37,12 @@ client wait_ticks {"ticks":10}
 freeze
 cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:frostmint_spear",count:1,components:{"minecraft:custom_data":{StockFrostmint:83}}}] if entity @e[type=alexscaves:frostmint_spear,x=15,y=149,z=4,dx=1,dy=5,dz=5]
 expect ^Test passed\. Count: 1$
-cmd execute if block 16 151 6 minecraft:stone if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}}] if entity @e[tag=stock_mint_far,nbt={Health:10f}] if entity @e[tag=stock_mint_open,nbt={Health:60f}]
-expect ^Test passed(?:\. Count: 1)?$
+cmd execute if block 16 151 6 minecraft:stone run say frost-impact-wall-intact
+cmd execute if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",count:2}}] run say frost-loot-retained
+expect frost-impact-wall-intact
+expect frost-loot-retained
+cmd data get entity @e[tag=stock_mint_far,limit=1] Health
+expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_screened,limit=1] Health
 expect following entity data: 60f$
 cmd data get entity @e[tag=stock_mint_open,limit=1] Health
