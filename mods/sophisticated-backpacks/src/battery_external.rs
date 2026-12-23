@@ -2,7 +2,7 @@
 //! only owner of battery balances, including batteries inside Inception.
 use super::*;
 use moddedmc_api::{
-    Pos, abi,
+    Pos, abi, multi_entity_cas,
     player_transactions::InventorySnapshot,
     services::{
         self, carried_energy, energy_world,
