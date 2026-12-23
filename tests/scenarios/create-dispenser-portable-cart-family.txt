@@ -58,6 +58,13 @@ cmd setblock 2579 101 2577 minecraft:redstone_block
 await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,name="Depot Return Cart",x=2580,y=101,z=2576,dx=1,dy=1,dz=1]
 await-cmd 8 ^Test passed$ && execute unless data block 2579 101 2576 Items[0] unless entity @e[type=minecraft:item,nbt={Item:{id:"create:minecart_contraption"}}]
 await-cmd 8 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2580,y=102,z=2576,dx=1,dy=2,dz=1]
+bot quit
+stop
+start
+botstart tester
+await 25 \[bot\] joined as tester
+await-cmd 10 ^Test passed\. Count: 1$ && execute if entity @e[type=minecraft:minecart,name="Depot Return Cart",x=2580,y=101,z=2576,dx=1,dy=1,dz=1]
+await-cmd 10 ^Test passed\. Count: 2$ && execute if entity @e[type=minecraft:block_display,x=2580,y=102,z=2576,dx=1,dy=2,dz=1]
 cmd data merge entity @e[type=minecraft:minecart,name="Depot Return Cart",limit=1] {Motion:[0.4d,0d,0d]}
 await-cmd 12 ^Test passed$ && execute if data block 2584 103 2576 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}]
 reject-log (?i)panicked|trapped|could not save|\[bot\] error:
