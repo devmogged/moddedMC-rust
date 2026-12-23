@@ -1270,6 +1270,7 @@ pub type WorldInventoryArchiveClickFn = unsafe extern "C" fn(
     InventoryArchiveEmitFn,
 ) -> u8;
 
+/// Exact inline and archived stack proposals with the clicking player's borrowed world.
 #[repr(C)]
 pub struct StackInteractionsV7 {
     pub v6: StackInteractionsV6,
