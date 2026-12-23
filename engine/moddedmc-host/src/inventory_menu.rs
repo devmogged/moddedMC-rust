@@ -27,6 +27,7 @@ use crate::{lock, native, saved_data::Transaction, stacks};
 pub mod hotbar_debit;
 pub mod managed;
 pub mod openers;
+pub(crate) mod paid_control;
 pub mod presentation;
 pub mod recipe_book;
 pub use presentation::{
@@ -92,6 +93,7 @@ enum ControlPress<'a> {
         quick_move: bool,
         result: Option<&'a AtomicU64>,
         cursor_offer: Option<ItemStack>,
+        paid_view: Option<Arc<AtomicU64>>,
     },
     Hotbar(u8),
 }
@@ -953,6 +955,7 @@ fn open_menu(
                         quick_move: false,
                         result: None,
                         cursor_offer: None,
+                        paid_view: None,
                     },
                 );
             }),
@@ -1047,13 +1050,14 @@ fn menu_actions(
                 if world.uuid != id.0 {
                     return;
                 }
-                let (quick_move, hotbar, result, cursor_offer) = match press {
+                let (quick_move, hotbar, result, cursor_offer, paid_view) = match press {
                     ControlPress::Click {
                         quick_move,
                         result,
                         cursor_offer,
-                    } => (quick_move, u8::MAX, result, cursor_offer),
-                    ControlPress::Hotbar(slot) => (false, slot, None, None),
+                        paid_view,
+                    } => (quick_move, u8::MAX, result, cursor_offer, paid_view),
+                    ControlPress::Hotbar(slot) => (false, slot, None, None, None),
                 };
                 let cursor_debit_ticket = cursor_offer
                     .and_then(|offer| hotbar_debit::capture(player, id, index, None, offer, result))
@@ -1094,6 +1098,9 @@ fn menu_actions(
                 };
                 let _scope = (hotbar == u8::MAX).then(|| {
                     BucketResultGuard::enter(player, id, kind.mod_idx, index, quick_move, result)
+                });
+                let _paid = paid_view.as_deref().map(|marker| {
+                    paid_control::Guard::enter(player, id, kind.mod_idx, index, marker)
                 });
                 // SAFETY: player, world and action context live through this synchronous callback.
                 unsafe { callback(&raw const action.base.base) };
