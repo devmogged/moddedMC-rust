@@ -3960,6 +3960,20 @@ pub struct InteractionV1 {
     pub entity_use_hit: unsafe extern "C" fn(EntityRef, StackRef, *mut EntityUseHit) -> bool,
     /// Read-only admission for direct player attacks and native arm swings.
     pub on_player_melee_action: unsafe extern "C" fn(Reg, PlayerMeleeActionFn) -> i32,
+    /// Pay one item from the authenticated use ray for one cell and an optional
+    /// dropped stack at the native point of contact, then emit plant growth.
+    pub settle_growth_at_use_ray:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const UseRayGrowth) -> bool,
+}
+
+#[repr(C)]
+pub struct UseRayGrowth {
+    pub state: u32,
+    pub replacement_state: u32,
+    pub expected_hand: Str,
+    /// Empty when growth replaces the cell without dropping an item, or the
+    /// released duplication roll accepts the action without an output.
+    pub output: Str,
 }
 
 pub const HOTBAR_PLACEMENT: &str = "moddedmc:hotbar_placement";

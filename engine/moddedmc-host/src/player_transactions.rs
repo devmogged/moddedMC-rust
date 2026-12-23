@@ -3845,6 +3845,110 @@ fn player_drop(world: &World, player: &Player, stack: ItemStack) -> Option<Trans
     publication(&DropPlan { dimension, record })
 }
 
+/// Reuse the physical hand + exact cell decision for ordinary wet growth and
+/// native positioned drops. The caller cannot choose a second destination.
+pub fn settle_growth(
+    world: &World,
+    player: &Player,
+    slot: usize,
+    pos: BlockPos,
+    at: pumpkin_util::math::vector3::Vector3<f64>,
+    edit: &abi::UseRayGrowth,
+) -> bool {
+    if !matches!(
+        crate::interaction::transaction_hand(player),
+        Ok(crate::interaction::TransactionAccess::Live)
+    ) {
+        return false;
+    }
+    let Some(hand_stack) = rewarded_growth_stack(player, slot, edit.expected_hand) else {
+        return false;
+    };
+    let cell = abi::OutputCellEdit {
+        position: abi::Pos {
+            x: pos.0.x,
+            y: pos.0.y,
+            z: pos.0.z,
+        },
+        state: edit.state,
+        replacement_state: edit.replacement_state,
+        incarnation: 0,
+        expected: abi::Str::new(&[]),
+        replacement: abi::Str::new(&[]),
+    };
+    let Some(cell) = menu_checkpoint::transfer::block::decode_growth_cell(world, player, &cell)
+    else {
+        return false;
+    };
+    let drops = if edit.output.len == 0 {
+        Vec::new()
+    } else {
+        let Some(drop) =
+            parse_stack(edit.output).and_then(|stack| growth_drop(world, player, at, stack))
+        else {
+            return false;
+        };
+        vec![drop]
+    };
+    settle_player_cells_with_access(
+        world,
+        player,
+        vec![hand_stack],
+        PlayerCellPlan::Growth(cell, drops),
+        None,
+        &crate::interaction::TransactionAccess::PinnedRay(slot),
+    )
+}
+
+fn rewarded_growth_stack(player: &Player, slot: usize, raw: Str) -> Option<Edit> {
+    let expected = parse_stack(raw)?;
+    if expected.is_empty() || expected.item_count > expected.get_max_stack_size() {
+        return None;
+    }
+    let replacement = if player.is_creative() {
+        expected.clone()
+    } else {
+        expected.copy_with_count(expected.item_count - 1)
+    };
+    Some(Edit {
+        slot,
+        expected,
+        replacement,
+    })
+}
+
+fn growth_drop(
+    world: &World,
+    player: &Player,
+    at: pumpkin_util::math::vector3::Vector3<f64>,
+    stack: ItemStack,
+) -> Option<TransferEdit> {
+    use pumpkin_core::{
+        entity::item::ItemEntity,
+        plugin::api::events::entity::{entity_spawn::EntitySpawnEvent, item_spawn::ItemSpawnEvent},
+    };
+    let server = world.server.upgrade()?;
+    if stack.is_empty()
+        || stack.item_count > stack.get_max_stack_size()
+        || server.plugin_manager.has_handlers::<EntitySpawnEvent>()
+        || server.plugin_manager.has_handlers::<ItemSpawnEvent>()
+    {
+        return None;
+    }
+    let dimension = menu_checkpoint::dimension_key(world)?;
+    let entity = Entity::from_uuid(
+        Uuid::new_v4(),
+        player.world(),
+        at,
+        &pumpkin_data::entity::EntityType::ITEM,
+    );
+    let entity = ItemEntity::new(entity, stack);
+    let mut record = NbtCompound::new();
+    entity.write_nbt(&mut record);
+    record.put_bool(pumpkin_core::world::DURABLE_ENTITY_MARKER, true);
+    publication(&DropPlan { dimension, record })
+}
+
 #[test]
 fn ordinary_exchange_debits_before_insertion_and_preserves_exact_preimages()
 -> Result<(), &'static str> {
@@ -7530,6 +7634,10 @@ enum PlayerCellPlan {
         u8,
     ),
     Replacement(Vec<menu_checkpoint::transfer::block::CellSettlement>),
+    Growth(
+        menu_checkpoint::transfer::block::CellSettlement,
+        Vec<TransferEdit>,
+    ),
     Output(
         Vec<menu_checkpoint::transfer::block::CellSettlement>,
         Vec<TransferEdit>,
@@ -8199,8 +8307,8 @@ fn settle_player_cells_with_access(
     staged: &crate::interaction::TransactionAccess,
 ) -> bool {
     use menu_checkpoint::transfer::block::{
-        settle_content_entities_with_player, settle_placement_with_player,
-        settle_replacements_with_player,
+        settle_content_entities_with_player, settle_growth_with_player,
+        settle_placement_with_player, settle_replacements_with_player,
     };
 
     let archive = match archive {
@@ -8269,6 +8377,9 @@ fn settle_player_cells_with_access(
                     checkpoint,
                     publish,
                 ),
+                PlayerCellPlan::Growth(cell, drops) => {
+                    settle_growth_with_player(world, &cell, drops, player, checkpoint, publish)
+                }
                 PlayerCellPlan::Output(cells, drops) => settle_replacements_with_player(
                     world, &cells, drops, player, checkpoint, publish,
                 ),

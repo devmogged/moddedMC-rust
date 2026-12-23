@@ -1,0 +1,39 @@
+# Alex's Caves 2.0.2: normal random ticks, released mussel backing tag and spread.
+mods target/mods/alexscaves.mmc
+start
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1031
+cmd fill 1026 199 1026 1038 204 1038 minecraft:smooth_stone
+cmd fill 1027 200 1027 1037 203 1037 minecraft:air
+cmd setblock 1031 200 1031 minecraft:oak_planks
+cmd setblock 1031 201 1031 alexscaves:mussel[facing=up,mussels=3,waterlogged=true]
+cmd setblock 1035 201 1035 alexscaves:mussel[facing=up,mussels=3,waterlogged=true]
+cmd setblock 1035 200 1035 minecraft:smooth_stone
+botstart swimmer
+await 30 \[bot\] joined as swimmer
+bot physics manual
+cmd tp swimmer 1034.5 202 1033.5
+await 15 \[bot\] teleported to .*1034\.5.*1033\.5
+await-cmd 8 ^Test passed$ && execute if block 1031 201 1031 alexscaves:mussel[facing=up,mussels=3,waterlogged=true] if block 1035 201 1035 alexscaves:mussel[facing=up,mussels=3,waterlogged=true]
+cmd gamerule minecraft:random_tick_speed 768
+await-cmd 30 ^Test passed$ && execute if block 1031 201 1031 alexscaves:mussel[facing=up,mussels=5,waterlogged=true] if block 1035 201 1035 alexscaves:mussel[facing=up,mussels=3,waterlogged=true]
+cmd gamerule minecraft:random_tick_speed 0
+# Keep the starter on its tagged backing, then check one empty, supported water site.
+# A compact plate has many independent mature donors, but only one untouched site.
+cmd fill 1028 200 1028 1034 200 1034 minecraft:oak_planks
+cmd fill 1028 201 1028 1034 201 1034 alexscaves:mussel[facing=up,mussels=5,waterlogged=true]
+cmd setblock 1031 201 1031 minecraft:water[level=0]
+await-cmd 8 ^Test passed$ && execute if block 1031 201 1031 minecraft:water[level=0]
+cmd gamerule minecraft:random_tick_speed 2048
+await-cmd 60 ^Test passed$ && execute if block 1031 201 1031 alexscaves:mussel[facing=up,waterlogged=true] if block 1035 201 1035 alexscaves:mussel[facing=up,mussels=3,waterlogged=true]
+cmd gamerule minecraft:random_tick_speed 0
+cmd save-all flush
+await 20 Saved the game
+bot quit
+stop
+start
+await-cmd 30 ^Test passed$ && execute if loaded 1031 201 1031 if block 1031 201 1031 alexscaves:mussel[facing=up,waterlogged=true] if block 1035 201 1035 alexscaves:mussel[facing=up,mussels=3,waterlogged=true]
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error
+stop

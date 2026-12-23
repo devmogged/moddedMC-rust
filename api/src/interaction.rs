@@ -1048,7 +1048,54 @@ impl SecondaryBlockUse {
     }
 }
 
+/// Require authenticated growth and positioned drops before adopting this callback.
+pub fn require_use_ray_growth() -> Result<(), InterfaceUnavailable> {
+    if require()?
+        .0
+        .upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            settle_growth_at_use_ray
+        ))
+        .is_none()
+    {
+        return Err(InterfaceUnavailable {
+            name: abi::INTERACTION,
+            version: 1,
+        });
+    }
+    Ok(())
+}
+
 impl PreUseRay<'_> {
+    /// Grow or duplicate the outline's exact cell. Survival pays one physical
+    /// item, Creative retains it, and an optional output lands at the native
+    /// contact point. The growth cue follows only a successful settlement.
+    pub fn settle_growth(&self, state: u32, replacement_state: u32, output: Option<&[u8]>) -> bool {
+        let Ok(interaction) = require() else {
+            return false;
+        };
+        let Some(api) = interaction.0.upto(std::mem::offset_of!(
+            abi::InteractionV1,
+            settle_growth_at_use_ray
+        )) else {
+            return false;
+        };
+        let edit = abi::UseRayGrowth {
+            state,
+            replacement_state,
+            expected_hand: abi::Str::new(self.stack_nbt),
+            output: abi::Str::new(output.unwrap_or_default()),
+        };
+        // SAFETY: the native use callback lends both handles and exact expected bytes.
+        unsafe {
+            ((&raw const (*api).settle_growth_at_use_ray).read())(
+                self.world.raw(),
+                self.player.raw(),
+                &raw const edit,
+            )
+        }
+    }
+
     /// Exchange a single noncreative item for the result. Creative keeps the
     /// input. The target's state and access are checked before inventory edits.
     /// Overflow from a survival exchange is journaled with the hand debit.
