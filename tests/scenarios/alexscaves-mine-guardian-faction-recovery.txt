@@ -95,7 +95,7 @@ await-cmd 8 ^Test passed$ && execute unless data block 1031 200 1026 AbyssalOffe
 # Exchange 4 has a real four-Pearl inventory budget.
 bot use 1031 200 1026 south main 0.5 0.85 1.0
 await-cmd 20 ^Test passed$ && execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
-await-cmd 8 ^Test passed$ && execute unless data entity diver Inventory[{Slot:0b}]
+await-cmd 8 ^Test passed$ && execute unless data entity diver Inventory[{id:"alexscaves:pearl",components:{"minecraft:custom_data":{RescuedOffer:202}}}]
 bot use 1031 200 1026 south main 0.5 0.85 1.0
 await-cmd 8 ^Test passed$ && execute unless data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 AbyssalPendingReturn
 await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=diver,advancements={alexscaves:alexscaves/deep_ones_become_neutral=true}]

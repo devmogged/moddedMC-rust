@@ -126,7 +126,7 @@ client-step 8 use {"phase":"tap"}
 tick 165
 cmd execute if data block 1031 200 1026 AbyssalOffering unless data block 1031 200 1026 {AbyssalOffering:{id:"alexscaves:pearl"}}
 expect ^Test passed$
-cmd execute unless data entity TestClient Inventory[{Slot:0b}]
+cmd execute unless data entity TestClient Inventory[{id:"alexscaves:pearl",components:{"minecraft:custom_data":{RescuedOffer:202}}}]
 expect ^Test passed$
 cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/deep_ones_become_neutral=true}]
 expect ^Test passed\. Count: 1$
