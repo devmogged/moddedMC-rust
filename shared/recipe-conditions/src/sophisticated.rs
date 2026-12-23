@@ -57,6 +57,19 @@ fn read(path: &Path) -> io::Result<BTreeSet<String>> {
     disabled(&source).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.message()))
 }
 
+/// One actual packed recipe namespace. The condition operand may still use
+/// the release item namespace when the native recipe keeps an older alias.
+pub struct GateSet<'a> {
+    namespace: &'a str,
+    entries: &'a [(&'a str, &'a [&'a str])],
+}
+
+impl<'a> GateSet<'a> {
+    pub const fn new(namespace: &'a str, entries: &'a [(&'a str, &'a [&'a str])]) -> Self {
+        Self { namespace, entries }
+    }
+}
+
 /// Exclude only recipes whose original condition names a disabled item. A
 /// different recipe may still use that item as an ingredient, and previously
 /// paid items, loot, tags, and registries are left alone.
@@ -64,6 +77,13 @@ pub fn register(
     registry: &mut Registry<'_>,
     namespace: &str,
     gates: &[(&str, &[&str])],
+) -> Result<(), RegistrationError> {
+    register_sets(registry, &[GateSet::new(namespace, gates)])
+}
+
+pub fn register_sets(
+    registry: &mut Registry<'_>,
+    sets: &[GateSet<'_>],
 ) -> Result<(), RegistrationError> {
     let dir = moddedmc_api::data_dir()
         .parent()
@@ -79,11 +99,15 @@ pub fn register(
         return Ok(());
     }
     let resources = resources::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    for &(item, names) in gates {
-        if disabled.contains(item) {
-            for &name in names {
-                resources
-                    .disable_pack_resource(registry, &format!("{namespace}:recipe/{name}.json"))?;
+    for set in sets {
+        for &(item, names) in set.entries {
+            if disabled.contains(item) {
+                for &name in names {
+                    resources.disable_pack_resource(
+                        registry,
+                        &format!("{}:recipe/{name}.json", set.namespace),
+                    )?;
+                }
             }
         }
     }
