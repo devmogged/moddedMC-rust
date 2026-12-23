@@ -7629,6 +7629,39 @@ const _: () = {
     assert!(std::mem::size_of::<GuardedItemDebitV1>() == 2 * word);
 };
 
+/// An opted-in exact read, never a transfer or a loan of foreign tick authority.
+pub const FLUID_STOCK_VIEW: &str = "moddedmc:fluid_stock_view";
+pub const FLUID_STOCK_UNSUPPORTED: u8 = 0;
+pub const FLUID_STOCK_REFUSED: u8 = 1;
+pub const FLUID_STOCK_LOADED: u8 = 2;
+
+#[repr(C)]
+pub struct FluidStockRequest {
+    pub position: Pos,
+    pub face: u8,
+    pub state: u32,
+    /// Zero only when reading a native fluid cell with no block entity.
+    pub incarnation: u64,
+    pub expected: Str,
+    pub fluid: Str,
+    pub components: Str,
+}
+
+#[repr(C)]
+pub struct FluidStockAmount {
+    pub status: u8,
+    /// The physical owner of the reservoir, not necessarily the exposed side.
+    pub bank: Pos,
+    pub amount: u32,
+}
+
+#[repr(C)]
+pub struct FluidStockViewV1 {
+    pub size: usize,
+    pub read:
+        unsafe extern "C" fn(WorldRef, WorldRef, *const FluidStockRequest) -> FluidStockAmount,
+}
+
 pub const MIXED_FLUID_TRANSFER: &str = "moddedmc:mixed_fluid_transfer";
 
 /// A loaded vanilla bucket transition and an exact, already-funded mod archive.

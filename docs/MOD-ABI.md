@@ -209,6 +209,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:equipped_archive_transaction` | v1 | `compare`, `compare_item_use` |
 | [moddedmc:fish_buckets](#fish-buckets-moddedmcfish_buckets-v1) | v1, v2 | `bind_native`, `air_supply` |
 | [moddedmc:fluid_reactions](#resident-fluid-reactions-moddedmcfluid_reactions-v1) | v1, v2 | `register_by_state` |
+| [moddedmc:fluid_stock_view](#exact-loaded-fluid-stock-moddedmcfluid_stock_view-v1) | v1 | `read` |
 | `moddedmc:fluid_world` | v1 | `inspect`, `schedule_tick`, `would_regenerate_source`, `water_evaporates` |
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
@@ -10451,6 +10452,20 @@ physical cohort for the touched face; both worlds' preimages are fenced and
 the changes share the existing journal decision. No new tick ownership,
 legacy provider callback, archive, partial proposal, receipt or chunk load
 is granted. A refusal spends neither side.
+
+### Exact loaded fluid stock (`moddedmc:fluid_stock_view` v1)
+
+`fluid_world::require_stock_view()` reads the amount in one exact typed resource
+from an already-loaded native cauldron or explicitly opted-in physical provider.
+The world supplying the real serial content callback and the observed world
+must belong to the same active save; a busy foreign checkpoint refuses
+instead of blocking or borrowing its owner tick. Providers publish an immutable
+`<package ID>:fluid_stock_view` v1 table for their own loaded state, incarnation
+and NBT, returning the canonical physical bank position so two exposed faces
+or two cells of one Tank column do not count the same measure twice.
+There is no transfer, archive access, notice or legacy-provider fallback in
+this interface. Exact loaded zero, unsupported owners and refused/stale views
+are distinct. The caller still owns provider selection and filter policy.
 
 ### Exact fluid provider plans (`moddedmc:mixed_fluid_transfer` v2)
 
