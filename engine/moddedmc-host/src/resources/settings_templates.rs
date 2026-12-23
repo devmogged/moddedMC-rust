@@ -380,9 +380,10 @@ mod tests {
     #[test]
     fn named_exports_remain_separate_and_reload_the_replacement() -> io::Result<()> {
         let world = tempfile::tempdir()?;
-        let alice = player_namespace("Alice").unwrap();
-        let bob = player_namespace("Bob").unwrap();
-        let name = canonical_name("Mining Route").unwrap();
+        let alice = player_namespace("Alice").ok_or_else(|| io::Error::other("Alice namespace"))?;
+        let bob = player_namespace("Bob").ok_or_else(|| io::Error::other("Bob namespace"))?;
+        let name =
+            canonical_name("Mining Route").ok_or_else(|| io::Error::other("name normalization"))?;
         assert_eq!(alice, "alice_soph_templates");
         assert_eq!(name, "mining_route");
         publish_file(world.path(), &alice, &name, INITIAL)?;
@@ -407,7 +408,7 @@ mod tests {
         let items = super::super::parse_compound_snbt(
             br#"{categories:{inventory:{}},mainSettingsContext:"container",searchPhrase:""}"#,
         )
-        .unwrap();
+        .ok_or_else(|| io::Error::other("settings validation fixture"))?;
         assert!(!supported_settings(&items));
         Ok(())
     }
