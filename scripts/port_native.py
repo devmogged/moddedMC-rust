@@ -251,24 +251,14 @@ def nesting_tag(jar, path):
     if contract != ((config, False) if config else False):
         raise ValueError("container admission override changed or is not an exact supported contract")
     if "family" in policy:
-        family = policy["family"]
-        if (not isinstance(family, dict) or set(family) != {"method", "tag_enum", "tag"}
-                or not isinstance(family["method"], list) or len(family["method"]) != 3
-                or not all(isinstance(part, str) for part in family["method"])
-                or family["method"][0] not in classes
-                or family["tag_enum"] not in classes or not isinstance(family["tag"], str)
-                or not re.fullmatch(r"[a-z][a-z0-9_]*", family["tag"])):
-            raise ValueError("expected a reviewed returning builder and exact emitted item family tag")
-        tag = family["tag"]
-        if not port_registrate.tagged_item_factory(
-                methods, tuple(family["method"]), family["tag_enum"], tag.upper(), owner,
-                port_items.direct_factory_type):
-            raise ValueError("cannot prove released class, builder tag and registration belong to the same factory")
-        member = f"{ns}/tags/item/{tag}.json"
-        data, _ = release.data.get(member, (None, None))
-        if member in release.issues or not isinstance(data, dict) or data.keys() != {"values"}:
-            raise ValueError("expected the simple tag emitted by the released item builder")
-        values = data["values"]
+        families = policy["family"]
+        if isinstance(families, dict):
+            families = [families]
+        if not isinstance(families, list) or not 1 <= len(families) <= 8 or config is not None:
+            raise ValueError("expected unconditional released builder families")
+        values = []
+        for family in families:
+            values.extend(nesting_family(release, methods, classes, ns, owner, family))
     else:
         values = [f"{mod}:{item}" for mod, item, factory, _ in
                   port_items.declarations(port_items.compact_registrations(methods))
@@ -279,6 +269,36 @@ def nesting_tag(jar, path):
             or len(set(values)) != len(values)):
         raise ValueError("expected unique exact registered item IDs owned by the port")
     return (json.dumps({"values": sorted(values)}, indent=2) + "\n").encode()
+
+
+def nesting_family(release, methods, classes, ns, owner, family):
+    required = {"method", "tag_enum", "tag"}
+    if (not isinstance(family, dict) or required - family.keys() or family.keys() - required - {"owner", "kind"}
+            or not isinstance(family["method"], list) or len(family["method"]) != 3
+            or not all(isinstance(part, str) for part in family["method"])
+            or family["method"][0] not in classes or family["tag_enum"] not in classes
+            or not isinstance(family["tag"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", family["tag"])):
+        raise ValueError("expected a reviewed builder and exact emitted item family tag")
+    native_owner = family.get("owner", owner)
+    if native_owner not in classes or port_items.nesting_contract(methods, native_owner) is not False:
+        raise ValueError("a tagged family must have its own proven literal refusal")
+    kind = family.get("kind", "item")
+    if kind == "item":
+        factory = port_registrate.tagged_item_factory
+    elif kind == "block_item":
+        factory = port_registrate.tagged_block_item_factory
+    else:
+        raise ValueError("unknown tagged item builder")
+    tag = family["tag"]
+    if not factory(methods, tuple(family["method"]), family["tag_enum"], tag.upper(),
+                   native_owner, port_items.direct_factory_type):
+        raise ValueError("cannot prove released class, builder tag and registration belong to the same factory")
+    member = f"{ns}/tags/item/{tag}.json"
+    data, _ = release.data.get(member, (None, None))
+    if (member in release.issues or not isinstance(data, dict) or data.keys() != {"values"}
+            or not isinstance(data["values"], list)):
+        raise ValueError("expected the simple tag emitted by the released item builder")
+    return data["values"]
 
 def reviewed_item_catalog(jar, policy, *, expected):
     """Migrate explicit native registrations; resource names alone do not admit new items."""
