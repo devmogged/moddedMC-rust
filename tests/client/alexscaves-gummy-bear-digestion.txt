@@ -60,6 +60,8 @@ expect No items were found
 cmd clear TestClient minecraft:glass_bottle 0
 expect Found 1 matching item
 client assert_sound {"id":"alexscaves:gummy_bear_eat","since_tick":0}
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/feed_gummy_bear=true,alexscaves:alexscaves/jelly_bean=false}]
+expect ^Test passed\. Count: 1$
 cmd data merge entity @e[tag=digesting_bear,limit=1] {NoAI:0b}
 cmd execute unless entity @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}]
 expect ^Test passed$

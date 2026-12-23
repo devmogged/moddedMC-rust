@@ -26,11 +26,13 @@ bot hotbar 0
 bot use-entity minecraft:polar_bear 1032.5 101 1032.5 main
 await-cmd 8 Found 1 matching item && clear baker minecraft:potion 0
 await-cmd 8 No items were found && clear baker minecraft:glass_bottle 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=baker,advancements={alexscaves:alexscaves/feed_gummy_bear=false,alexscaves:alexscaves/jelly_bean=false}]
 cmd tick freeze
 cmd item replace entity baker hotbar.0 with minecraft:potion[minecraft:potion_contents={potion:"minecraft:swiftness"}]
 bot use-entity minecraft:polar_bear 1032.5 101 1032.5 main
 await-cmd 10 Found 1 matching item && clear baker minecraft:glass_bottle 0
 await-cmd 8 No items were found && clear baker minecraft:potion 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=baker,advancements={alexscaves:alexscaves/feed_gummy_bear=true,alexscaves:alexscaves/jelly_bean=false}]
 await-cmd 8 following entity data: 1b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[0]
 # Exactly the two release sleep budgets (48,000/72,000) at admission, before active time advances.
 await-cmd 8 following entity data: (?:-128|64)b$ && data get entity @e[tag=digesting_bear,limit=1] data.moddedmc.state[1]
@@ -85,6 +87,7 @@ cmd tp @e[type=minecraft:item,nbt={Item:{id:"alexscaves:jelly_bean"}}] 1038.5 10
 cmd tp baker 1038.5 101 1032.5
 await 15 \[bot\] teleported to .*1038\.5.*1032\.5
 await-cmd 12 Found (?:3|4) matching item && clear baker alexscaves:jelly_bean 0
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=baker,advancements={alexscaves:alexscaves/feed_gummy_bear=true,alexscaves:alexscaves/jelly_bean=true}]
 await-cmd 8 following entity data: 20$ && data get entity baker foodLevel
 bot hotbar 0
 bot use-item main

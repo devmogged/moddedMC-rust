@@ -2134,6 +2134,39 @@ impl EventRwHandler<PlayerInteractEntityEvent> for UseMobHandler {
     }
 }
 
+// Host-dispatched registered mob uses cancel the vanilla carrier gesture.
+// Only a successful committed payment can replace its native criterion event.
+fn award_paid_registered_use(
+    event: &PlayerInteractEntityEvent,
+    before: &pumpkin_data::item_stack::ItemStack,
+    result: i32,
+    committed: bool,
+) {
+    use pumpkin_core::entity::{
+        mob::piglin_ai::PiglinAi, player::advancement::trigger::AdvancementTrigger,
+    };
+    if !committed || !matches!(result, abi::USE_SUCCESS | abi::USE_CONSUME) || before.is_empty() {
+        return;
+    }
+    let Some(kind) = mobs::registered_kind(event.target.as_ref()) else {
+        return;
+    };
+    let is_baby = event
+        .target
+        .get_entity()
+        .age
+        .load(std::sync::atomic::Ordering::Relaxed)
+        < 0;
+    event
+        .player
+        .trigger_advancement(AdvancementTrigger::PlayerInteractedWithEntity {
+            entity_type: kind.to_owned(),
+            item_id: before.item.registry_key.to_string(),
+            is_baby,
+            player_wearing_safe_armor: PiglinAi::is_wearing_safe_armor(&event.player.living_entity),
+        });
+}
+
 #[allow(clippy::too_many_lines)]
 fn dispatch_entity_use(
     event: &mut PlayerInteractEntityEvent,
@@ -2224,6 +2257,7 @@ fn dispatch_entity_use(
                     inventory.set_slot(slot, stack.clone());
                     player.sync_hand_slot(slot, stack);
                 }
+                award_paid_registered_use(event, &before, result, committed);
                 event.set_cancelled(true);
                 return;
             }
@@ -2261,6 +2295,7 @@ fn dispatch_entity_use(
         inventory.set_stack_in_hand(hand, stack);
     }
     if committed || result != abi::USE_PASS {
+        award_paid_registered_use(event, &before, result, committed);
         event.set_cancelled(true);
     }
 }
