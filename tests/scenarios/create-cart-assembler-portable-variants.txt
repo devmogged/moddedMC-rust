@@ -19,6 +19,11 @@ cmd tick unfreeze
 await-cmd 14 ^Test passed$ && execute if block 2571 103 2570 minecraft:air if block 2571 103 2576 minecraft:air
 await-cmd 10 ^Test passed\. Count: 1$ && execute if data entity @e[tag=portable_chest,limit=1] Items[{Slot:3b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{ChassisCargo:43}}}] if entity @e[tag=portable_furnace,x=2574,y=101,z=2576,dx=3,dy=1,dz=1]
 await-cmd 8 following entity data: [1-9]\d{2,3}s$ && data get entity @e[tag=portable_furnace,limit=1] Fuel
+# Park both real assembled chassis precisely beneath the tester's next ray.
+cmd tp @e[tag=portable_chest,limit=1] 2575.5 101.0625 2570.5
+cmd tp @e[tag=portable_furnace,limit=1] 2575.5 101.0625 2576.5
+cmd data merge entity @e[tag=portable_chest,limit=1] {Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=portable_furnace,limit=1] {Motion:[0d,0d,0d],PushX:0d,PushZ:0d}
 cmd tp tester 2575.4 101 2568.45
 await 8 \[bot\] teleported to .*2575\.4.*2568\.45
 cmd item replace entity tester hotbar.0 with create:wrench
@@ -44,8 +49,20 @@ botstart tester
 await 25 \[bot\] joined as tester
 await-cmd 8 Found 1 matching item && clear tester create:chest_minecart_contraption 0
 await-cmd 8 Found 1 matching item && clear tester create:furnace_minecart_contraption 0
-cmd setblock 2584 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false,backwards=true]
-cmd setblock 2584 101 2576 create:cart_assembler[rail_type=regular,shape=east_west,powered=false,backwards=true]
+cmd item replace entity tester hotbar.8 with create:cart_assembler 2
+bot hotbar 8
+cmd tp tester 2584.5 101 2568.5
+await 8 \[bot\] teleported to .*2584\.5.*2568\.5
+bot look-at 2584.5 101.07 2570.5
+wait 0.4
+bot use 2584 101 2570 up main 0.5 0.13 0.5
+cmd tp tester 2584.5 101 2574.5
+await 8 \[bot\] teleported to .*2584\.5.*2574\.5
+bot look-at 2584.5 101.07 2576.5
+wait 0.4
+bot use 2584 101 2576 up main 0.5 0.13 0.5
+await-cmd 8 No items were found && clear tester create:cart_assembler 0
+await-cmd 8 ^Test passed$ && execute if block 2584 101 2570 create:cart_assembler[rail_type=regular,shape=east_west,powered=false] if block 2584 101 2576 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
 cmd tp tester 2580.5 101 2568.5
 await 8 \[bot\] teleported to .*2580\.5.*2568\.5
 bot hotbar 1

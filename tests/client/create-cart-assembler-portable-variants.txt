@@ -11,14 +11,8 @@ cmd fill -8 151 -6 23 158 12 minecraft:air
 cmd fill -8 150 -6 23 150 12 minecraft:smooth_stone
 cmd fill -6 151 1 22 151 1 minecraft:rail[shape=east_west]
 cmd fill -6 151 7 22 151 7 minecraft:rail[shape=east_west]
-cmd setblock 0 150 1 minecraft:redstone_block
-cmd setblock 0 150 7 minecraft:redstone_block
-cmd setblock 0 151 1 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]
-cmd setblock 0 151 7 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=true]
 cmd setblock 4 151 1 minecraft:powered_rail[shape=east_west,powered=false]
 cmd setblock 4 151 7 minecraft:powered_rail[shape=east_west,powered=false]
-cmd setblock 12 151 1 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=false]
-cmd setblock 12 151 7 create:cart_assembler[rail_type=regular,shape=east_west,backwards=true,powered=false]
 cmd setblock 0 152 1 minecraft:slime_block
 cmd setblock 0 152 7 minecraft:slime_block
 cmd setblock 0 153 1 minecraft:barrel[facing=up,open=false]
@@ -29,6 +23,31 @@ tick 10
 client join
 client wait_resource_pack
 client wait_chunks
+cmd item replace entity TestClient hotbar.8 with create:cart_assembler 4
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[0.5,151,5.5],"yaw":0,"pitch":35}
+client look_at {"pos":[0.5,151.05,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,7]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[12.5,151,-0.5],"yaw":0,"pitch":35}
+client look_at {"pos":[12.5,151.05,1.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,151,1]}
+client-step 8 use {"ticks":1}
+client camera {"pos":[12.5,151,5.5],"yaw":0,"pitch":35}
+client look_at {"pos":[12.5,151.05,7.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,151,7]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:cart_assembler 0
+expect No items were found
+cmd setblock 0 151 2 minecraft:redstone_block
+cmd setblock 0 151 8 minecraft:redstone_block
+tick 8
+cmd execute if block 0 151 1 create:cart_assembler[rail_type=regular,shape=east_west,powered=true] if block 0 151 7 create:cart_assembler[rail_type=regular,shape=east_west,powered=true] if block 12 151 1 create:cart_assembler[rail_type=regular,shape=east_west,powered=false] if block 12 151 7 create:cart_assembler[rail_type=regular,shape=east_west,powered=false]
+expect ^Test passed$
 cmd summon minecraft:chest_minecart -1.5 151.0625 1.5 {Tags:["stock_portable_chest"],Motion:[0.4d,0d,0d]}
 cmd data merge entity @e[tag=stock_portable_chest,limit=1] {Items:[{Slot:3b,id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableChassis:53}}}]}
 cmd summon minecraft:furnace_minecart -1.5 151.0625 7.5 {Tags:["stock_portable_furnace"],Fuel:1800s,Motion:[0.4d,0d,0d]}
@@ -41,7 +60,7 @@ expect following entity data: [1-9]\d{2,3}s$
 cmd tp @e[tag=stock_portable_chest,limit=1] 4.5 151.0625 1.5
 cmd tp @e[tag=stock_portable_furnace,limit=1] 4.5 151.0625 7.5
 cmd data merge entity @e[tag=stock_portable_chest,limit=1] {Motion:[0d,0d,0d]}
-cmd data merge entity @e[tag=stock_portable_furnace,limit=1] {Motion:[0d,0d,0d]}
+cmd data merge entity @e[tag=stock_portable_furnace,limit=1] {Motion:[0d,0d,0d],PushX:0d,PushZ:0d}
 cmd item replace entity TestClient hotbar.0 with create:wrench
 client hotbar_select {"slot":0}
 client camera {"pos":[4.5,151,-0.5],"yaw":0,"pitch":32}
@@ -67,6 +86,11 @@ client wait_resource_pack
 client wait_chunks
 client camera {"pos":[8.5,151,-0.5],"yaw":0,"pitch":34}
 client hotbar_select {"slot":1}
+client look_at {"pos":[8.5,150.98,0.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,150,0]}
+client-step 8 use {"ticks":1}
+cmd clear TestClient create:chest_minecart_contraption 0
+expect Found 1 matching item
 client look_at {"pos":[8.5,151.05,1.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[8,151,1]}
 client-step 8 use {"ticks":1}
@@ -101,5 +125,10 @@ client read_screen
 client assert_result {"pointer":"/title","equals":"Barrel"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:iron_ingot"}
 client assert_result {"pointer":"/slots/0/count","equals":5}
+client close_screen
+cmd execute at @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableChassis:53}}}},limit=1] run tp TestClient ~ ~ ~
+tick 30
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:4,components:{"minecraft:custom_data":{PortableChassis:53}}}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{PortableChassis:53}}}}]
+expect ^Test passed$
 client assert_no_render_errors
 stop
