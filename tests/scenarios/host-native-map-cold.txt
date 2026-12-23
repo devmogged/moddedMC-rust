@@ -1,0 +1,43 @@
+# The real clientbound map update must survive re-opening the same paid map.
+# Run with MODDEDMC_BOT_BENCH=1 and no compression. Packet 52 is map_item_data in 26.3.
+# Five-digit packet bytes require the full raster; cursor-only updates do not count.
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 370.5 101 371.5 0 20
+await 8 \[bot\] teleported to .*370\.5.*371\.5
+cmd fill 367 99 369 374 99 375 minecraft:stone
+cmd fill 367 100 369 374 104 375 minecraft:air
+cmd tp tester 370.5 100 371.5 0 20
+await 8 \[bot\] teleported to .*370\.5.*371\.5
+cmd item replace entity tester hotbar.0 with minecraft:map
+bot hotbar 0
+wait 0.4
+bot use-item main
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
+wait 3
+bot bytes
+await 8 \[bot\] traffic .*"52":\[[1-9][0-9]*,[1-9][0-9]{4,}\]
+bot quit
+stop
+
+start
+botstart tester
+await 18 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
+bot hotbar 0
+wait 3
+bot bytes
+await 8 \[bot\] traffic .*"52":\[[1-9][0-9]*,[1-9][0-9]{4,}\]
+# Minting a different paid map after restart must not reuse the recovered ID.
+cmd item replace entity tester hotbar.1 with minecraft:map
+bot hotbar 1
+wait 0.4
+bot use-item main
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":1}}] if data entity tester Inventory[{Slot:0b,id:"minecraft:filled_map",count:1,components:{"minecraft:map_id":0}}]
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
