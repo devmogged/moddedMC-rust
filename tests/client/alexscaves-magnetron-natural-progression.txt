@@ -74,8 +74,7 @@ client hotbar_select {"slot":0}
 client look_at {"pos":[7040.5,-22.75,-2282.5]}
 client-step 24 use {"phase":"hold","ticks":22}
 client-step 6 use {"phase":"release"}
-cmd attribute @e[tag=stock_natural_magnetron,limit=1] minecraft:movement_speed base set 0
-cmd data merge entity @e[tag=stock_natural_magnetron,limit=1] {NoAI:0b}.2
+cmd attribute @e[tag=stock_natural_magnetron,limit=1] minecraft:movement_speed base set 0.2
 tick 65
 cmd execute if block 7040 -24 -2281 minecraft:air if block 7041 -23 -2281 minecraft:air unless data entity TestClient Inventory[{id:"minecraft:arrow",components:{"minecraft:custom_data":{WildStock:80}}}]
 expect ^Test passed$
