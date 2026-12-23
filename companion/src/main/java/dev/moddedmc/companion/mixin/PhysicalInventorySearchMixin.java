@@ -23,7 +23,7 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
     @Shadow @Final protected AbstractContainerMenu menu;
     @Shadow protected int leftPos;
     @Shadow protected int topPos;
-    @Shadow protected int imageWidth;
+    @Shadow @Final protected int imageWidth;
     @Unique private PhysicalInventorySearch moddedmc$physicalSearch;
 
     protected PhysicalInventorySearchMixin(Component title) {
@@ -53,6 +53,11 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
         if (moddedmc$physicalSearch != null) moddedmc$physicalSearch.tick();
     }
 
+    @Inject(method = "onClose", at = @At("HEAD"))
+    private void moddedmc$flushSearchBeforeClose(CallbackInfo ci) {
+        if (moddedmc$physicalSearch != null) moddedmc$physicalSearch.current().submit();
+    }
+
     @Inject(method = "removed", at = @At("HEAD"))
     private void moddedmc$removeSearch(CallbackInfo ci) {
         if (moddedmc$physicalSearch != null) {
@@ -72,7 +77,10 @@ abstract class PhysicalInventorySearchMixin extends Screen implements PhysicalIn
         if (moddedmc$physicalSearch == null) return;
         var search = moddedmc$physicalSearch.current();
         if (!search.isMouseOver(event.x(), event.y())) {
-            if (search.isFocused()) setFocused(null);
+            if (search.isFocused()) {
+                search.submit();
+                setFocused(null);
+            }
         } else if (event.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
             setFocused(search);
             search.clearSearch();

@@ -62,7 +62,7 @@ public final class CatalogueSearch extends EditBox {
         linked = enabled;
     }
 
-    void submit() {
+    public void submit() {
         delay = 0;
         if (sent.equals(getValue())) return;
         sent = getValue();
