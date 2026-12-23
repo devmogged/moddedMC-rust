@@ -2251,7 +2251,7 @@ impl ContainerMove {
     }
 }
 
-fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
+pub(crate) fn as_provider_fluid(resource: &Resource) -> Option<item_fluid::Fluid> {
     let sorted: std::collections::BTreeMap<_, _> = resource.components.iter().collect();
     Some(item_fluid::Fluid {
         id: resource.id.clone(),
