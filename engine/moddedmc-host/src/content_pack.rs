@@ -2994,6 +2994,25 @@ fn record_fixed_tripwire(
     }
 }
 
+// Tripwire breaks on the initial attack. A wool template needs the normal finish packet.
+fn wool_mining_template(physical: &Block, hardness: f32, tool_required: bool) -> bool {
+    use pumpkin_data::tag::Taggable;
+
+    hardness.to_bits() == Block::WHITE_WOOL.hardness.to_bits()
+        && tool_required == Block::WHITE_WOOL.default_state.tool_required()
+        && physical.has_tag(&pumpkin_data::tag::Block::MINECRAFT_WOOL)
+}
+
+#[test]
+fn wool_mining_requires_the_original_material_and_tool_rules() {
+    let wool = &Block::RED_WOOL;
+    let tool = wool.default_state.tool_required();
+    assert!(wool_mining_template(wool, wool.hardness, tool));
+    assert!(!wool_mining_template(wool, 0.0, tool));
+    assert!(!wool_mining_template(wool, wool.hardness, !tool));
+    assert!(!wool_mining_template(&Block::STONE, wool.hardness, tool));
+}
+
 fn registered_mining_material(block: &Block) -> HashSet<u16> {
     pumpkin_data::content::mining_materials()
         .filter_map(|(id, donor)| (donor == block.id.as_u16()).then_some(id))
@@ -5705,6 +5724,7 @@ impl Pack {
         let mut shapes = CarrierShapeCatalog::default();
         let mut logical_states = BTreeMap::new();
         let mut chest_mining = ChestMining::new();
+        let mut wool_mining = Vec::new();
         let wood_materials = registered_mining_material(&Block::STRIPPED_SPRUCE_WOOD);
         let mut wood_mining = BTreeMap::new();
         let mut hidden_carriers = BTreeMap::new();
@@ -5777,6 +5797,16 @@ impl Pack {
                 if let Some(index) = index {
                     record_fixed_tripwire(&mut fixed_tripwire_states, fixed_wire, &entry);
                     chest_mining.record(&entry);
+                    if entry.carrier.to_block() == &Block::TRIPWIRE
+                        && entry.carrier.vanilla_view() != entry.carrier
+                        && wool_mining_template(
+                            entry.physical_state.to_block(),
+                            block.hardness,
+                            state.tool_required(),
+                        )
+                    {
+                        wool_mining.push(state.id.as_u32());
+                    }
                     if dual_tool_wood && dual_tool_wood_wire(&entry) {
                         wood_mining.insert(state.id.as_u32(), entry.carrier.as_u16());
                     }
@@ -5796,6 +5826,7 @@ impl Pack {
                     "hidden_carriers": hidden_carriers,
                     "fixed_tripwire": fixed_tripwire_states,
                     "chest_mining": chest_mining.logical_states,
+                    "wool_mining": wool_mining,
                     "dual_tool_wood_mining": wood_mining,
                 }),
             )?;

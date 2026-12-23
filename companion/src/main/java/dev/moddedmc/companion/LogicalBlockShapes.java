@@ -309,6 +309,7 @@ public final class LogicalBlockShapes {
                         restitution(definition.get("player_restitution")));
             }
             var mining = miningIds(catalog, "chest_mining", entries.size());
+            var woolMining = miningIds(catalog, "wool_mining", entries.size());
             var woodMining = new HashMap<Integer, Integer>();
             if (catalog.has("dual_tool_wood_mining")) {
                 var issued = catalog.getAsJsonObject("dual_tool_wood_mining");
@@ -336,15 +337,20 @@ public final class LogicalBlockShapes {
                 var shape = pairs[shapeIndex];
                 boolean minesAsChest = mining.remove(id);
                 if (minesAsChest && !chestCarrier(carrier)) throw new IOException("Invalid mining carrier");
+                boolean minesAsWool = woolMining.remove(id);
+                if (minesAsWool && (minesAsChest || !carrier.is(Blocks.TRIPWIRE)))
+                    throw new IOException("Invalid wool mining carrier");
                 Integer woodWire = woodMining.remove(id);
-                if (woodWire != null && (minesAsChest || woodWire != carrierId))
+                if (woodWire != null && (minesAsChest || minesAsWool || woodWire != carrierId))
                     throw new IOException("Mismatched logical mining reservation");
-                Block material = minesAsChest ? Blocks.CHEST : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD : null;
+                Block material = minesAsChest ? Blocks.CHEST : minesAsWool ? Blocks.WHITE_WOOL
+                        : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD : null;
                 if (material != null) miningCarriers.add(carrier);
                 result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision,
                         material, shape.playerRestitution));
             }
-            if (!mining.isEmpty() || !woodMining.isEmpty()) throw new IOException("Unknown logical mining state");
+            if (!mining.isEmpty() || !woolMining.isEmpty() || !woodMining.isEmpty())
+                throw new IOException("Unknown logical mining state");
             var hidden = new HashMap<Integer, BlockState>();
             if (catalog.has("hidden_carriers")) {
                 var entriesToHide = catalog.getAsJsonObject("hidden_carriers");
