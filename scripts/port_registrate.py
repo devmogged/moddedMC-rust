@@ -139,7 +139,6 @@ def declarations(methods, initializers):
                 yield registers[holder], op[1], factory, properties
 
 
-
 def proven_item_tag(methods, owner, field):
     """The exact released enum member, not a name guessed from an asset path."""
     tag_init = methods.get((owner, "<clinit>", "()V"), [])

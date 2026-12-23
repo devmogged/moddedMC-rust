@@ -280,7 +280,8 @@ def nesting_family(release, methods, classes, ns, owner, family):
             or not isinstance(family["tag"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", family["tag"])):
         raise ValueError("expected a reviewed builder and exact emitted item family tag")
     native_owner = family.get("owner", owner)
-    if native_owner not in classes or port_items.nesting_contract(methods, native_owner) is not False:
+    if (not isinstance(native_owner, str) or native_owner not in classes
+            or port_items.nesting_contract(methods, native_owner) is not False):
         raise ValueError("a tagged family must have its own proven literal refusal")
     kind = family.get("kind", "item")
     if kind == "item":
