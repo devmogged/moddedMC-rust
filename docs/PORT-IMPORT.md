@@ -520,7 +520,14 @@ python scripts/port_settings.py $jar --port tests/fixtures/port-import/quark-sca
 python scripts/port_batch.py $jar --port-dir mods/quark --hooks --select "mechanic:Quark/Scaffolding replacement and returned item"
 ```
 
-The generated fixture is not a mod package. The reviewed hook has no linked native scenario.
+Quark's live `release_scaffold_settings.rs` reuses this same generated
+constructor value, reproduced byte-for-byte from the pack's pinned
+`Quark-4.1-489.jar`. This narrowly owned binding does not relock the
+port's separate overall `module-lock.json` against a different release.
+
+The extraction fixture is not itself a mod package. Live behavior is covered by the
+[paid native exchange](../tests/scenarios/quark-scaffolding-exchange.txt) and
+[zero-bounce](../tests/scenarios/quark-scaffolding-no-bounce.txt) scenarios.
 
 ## Review block landing overrides
 

@@ -4065,7 +4065,36 @@ pub struct BlockReplacementSelectionV1 {
         unsafe extern "C" fn(EntityRef, StackRef, Pos, u8, Vec3, *mut u32, Sink, Sink) -> bool,
 }
 
+/// A guarded native plain-block selector for a loaded explicit destination.
+#[repr(C)]
+pub struct BlockReplacementSelectionV1Destination {
+    pub base: BlockReplacementSelectionV1,
+    /// Use the active hand and clicked face with an exact destination preimage.
+    /// Verify the destination and survival; never change blocks or payment.
+    pub select_plain_at: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        *const PlainBlockReplacement,
+        *mut u32,
+        Sink,
+    ) -> bool,
+}
+
+/// Exact snapshots from the active server-clipped use ray.
+#[repr(C)]
+pub struct PlainBlockReplacement {
+    pub position: Pos,
+    pub clicked_state: u32,
+    pub expected: u32,
+    pub absolute_hit: Vec3,
+    pub held_stack: Str,
+}
+
 const _: () = {
+    assert!(
+        std::mem::offset_of!(BlockReplacementSelectionV1Destination, select_plain_at)
+            == size_of::<BlockReplacementSelectionV1>()
+    );
     assert!(std::mem::offset_of!(BlockReplacementSelectionV1, select) == size_of::<usize>());
     assert!(size_of::<BlockReplacementSelectionV1>() == 2 * size_of::<usize>());
 };

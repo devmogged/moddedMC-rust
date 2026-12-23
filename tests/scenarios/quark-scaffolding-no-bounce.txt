@@ -1,0 +1,23 @@
+# maxBounces=0 selects the first straight endpoint, not a farther branch.
+mods target/mods/quark.mmc
+config-file ../fixtures/quark-scaffold-no-bounce.json quark/replace-scaffolding.json
+start
+cmd forceload add 1024 1024 1055 1055
+await-cmd 30 ^Test passed$ && execute if loaded 1036 200 1027
+cmd fill 1029 199 1024 1055 199 1041 minecraft:stone
+cmd fill 1029 200 1024 1055 205 1041 minecraft:air
+cmd fill 1036 200 1027 1036 200 1031 minecraft:scaffolding
+cmd fill 1037 200 1031 1039 200 1031 minecraft:scaffolding
+botstart scaffold_builder
+await 20 \[bot\] joined as scaffold_builder
+bot physics manual
+cmd gamemode survival scaffold_builder
+cmd tp scaffold_builder 1036.14 200 1025.3 0 22
+await 18 \[bot\] teleported to .*1036\.14.*1025\.3
+cmd item replace entity scaffold_builder hotbar.0 with minecraft:oak_planks[minecraft:custom_data={ScaffoldPay:4}] 2
+bot hotbar 0
+bot use 1036 200 1027 north main 0.14 0.93 0
+await-cmd 10 ^Test passed$ && execute if block 1036 200 1027 minecraft:scaffolding if block 1036 200 1031 minecraft:oak_planks if block 1039 200 1031 minecraft:scaffolding if data entity scaffold_builder Inventory[{Slot:0b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{ScaffoldPay:4}}}] if data entity scaffold_builder Inventory[{id:"minecraft:scaffolding",count:1}]
+bot quit
+reject-log (?i)panicked|failed to register|failed to commit|\[bot\] error
+stop
