@@ -39,6 +39,7 @@ cmd setblock 2 150 0 minecraft:red_candle[candles=3,lit=true,waterlogged=false]
 tick 45
 cmd execute if block 2 150 0 minecraft:red_candle[candles=3,lit=false,waterlogged=true] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:1400L}]
 expect ^Test passed$
+client assert_sound {"id":"minecraft:block.candle.extinguish","since_tick":0}
 cmd setblock 0 150 0 minecraft:stone
 cmd setblock 2 149 0 minecraft:hay_block
 cmd setblock 2 150 0 minecraft:campfire[facing=south,lit=true,signal_fire=true,waterlogged=false]
@@ -55,6 +56,7 @@ client-step 55 wait_ticks {"ticks":45}
 cmd execute if block 2 150 0 minecraft:campfire[facing=south,lit=false,signal_fire=true,waterlogged=true] if data block 2 150 0 Items[{id:"minecraft:beef",count:1}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:water",amount:400L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{id:"minecraft:lava",amount:1000L}] unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:beef"}}]
 expect ^Test passed$
 client assert_sound {"id":"minecraft:item.bucket.empty","since_tick":0}
+client assert_sound {"id":"minecraft:entity.generic.extinguish_fire","since_tick":0}
 client disconnect
 restart
 client reconnect {"timeout_ms":60000}

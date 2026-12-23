@@ -8,6 +8,7 @@ use moddedmc_api::abi::{self, Pos, Sink, Str, WorldRef};
 use moddedmc_api::services::fluid_handlers::{
     PLAN_VERSION, PlanTable, ResourceTable, Table, TankVisit,
 };
+use pumpkin_core::block::entities::campfire::CampfireBlockEntity;
 use pumpkin_core::item::items::bucket::{
     BucketWaterlogging, bucket_can_replace, bucket_waterlogging,
 };
@@ -85,8 +86,11 @@ const fn source_placement(size: usize) -> abi::MixedFluidTransferV4 {
 }
 
 fn machine_waterlogging(before: BlockStateId) -> Option<BucketWaterlogging> {
-    // A block with its own live entity cannot be rewritten as a plain cell.
-    if before.to_state().has_block_entity() || pumpkin_core::world::is_protected_cell(before) {
+    // Campfires use a native checkpoint which preserves their live cooking
+    // state. Other block entities are not valid destinations for this plan.
+    if (before.to_state().has_block_entity() && !CampfireBlockEntity::is_campfire(before))
+        || pumpkin_core::world::is_protected_cell(before)
+    {
         return None;
     }
     bucket_waterlogging(before).filter(|fill| {
