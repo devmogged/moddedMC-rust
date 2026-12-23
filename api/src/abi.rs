@@ -3966,6 +3966,7 @@ pub struct InteractionV1 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const UseRayGrowth) -> bool,
 }
 
+/// A paid physical-hand growth attempt on the active native use ray.
 #[repr(C)]
 pub struct UseRayGrowth {
     pub state: u32,
@@ -4230,7 +4231,11 @@ fn player_melee_admission_extends_interaction_after_entity_hit() {
         std::mem::offset_of!(InteractionV1, on_player_melee_action),
         488
     );
-    assert_eq!(std::mem::size_of::<InteractionV1>(), 496);
+    assert_eq!(
+        std::mem::offset_of!(InteractionV1, settle_growth_at_use_ray),
+        496
+    );
+    assert_eq!(std::mem::size_of::<InteractionV1>(), 504);
 }
 
 /// Return false to veto the action. State is the intended placement or existing destruction
