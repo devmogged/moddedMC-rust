@@ -126,6 +126,7 @@
   "mine_guardian_explode",
   "mine_guardian_land_explode",
   "mine_guardian_scan",
+  "hologram_stop",
   "notor_death",
   "notor_hurt",
   "notor_idle",

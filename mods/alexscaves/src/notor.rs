@@ -6,6 +6,8 @@ use moddedmc_api::{
     mobs::{self, MobsExtension, Spawn, SpawnCategory, SpawnCheck, SpawnLocation},
 };
 
+mod behavior;
+
 pub(crate) const ID: &str = "alexscaves:notor";
 const BIOME: &str = "alexscaves:magnetic_caves";
 const LIGHT_ROLL: i32 = 4;
@@ -20,7 +22,8 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     ] {
         content.require_extension(capability)?;
     }
-    effects::require()?.require_effect_veto()
+    effects::require()?.require_effect_veto()?;
+    behavior::require(content)
 }
 
 pub(crate) fn register(
@@ -42,9 +45,24 @@ pub(crate) fn register(
         },
         rule,
     )?;
-    effects::require()
-        .map_err(missing)?
-        .on_effect(registry, ID, crate::mob_catalog::effect_allowed)
+    effects::require().map_err(missing)?.on_effect(
+        registry,
+        ID,
+        crate::mob_catalog::effect_allowed,
+    )?;
+    behavior::register(registry)
+}
+
+pub(crate) fn tick(mob: moddedmc_api::entities::Entity<'_>) {
+    behavior::tick(mob)
+}
+
+pub(crate) fn move_control(
+    world: World<'_>,
+    mob: moddedmc_api::entities::Entity<'_>,
+    wanted: Option<mobs::MobMoveTarget>,
+) -> bool {
+    behavior::move_control(world, mob, wanted)
 }
 
 pub(crate) fn allows(world: World<'_>, check: &SpawnCheck<'_>) -> bool {

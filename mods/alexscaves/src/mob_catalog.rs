@@ -47,6 +47,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
     }
     match kind {
         Some(crate::ferrouslime::ID) => crate::ferrouslime::tick(world, mob),
+        Some(crate::notor::ID) => crate::notor::tick(mob),
         Some(crate::gammaroach::ID) => crate::gammaroach::tick(world, mob),
         Some(crate::nucleeper::ID) => crate::nucleeper::tick(world, mob),
         Some(crate::gumbeeper::ID) => crate::gumbeeper::tick(world, mob),
@@ -81,6 +82,7 @@ pub(crate) fn move_control(
 ) -> bool {
     match logical_entity_id(mob) {
         crate::ferrouslime::ID => crate::ferrouslime::move_control(world, mob, wanted),
+        crate::notor::ID => crate::notor::move_control(world, mob, wanted),
         crate::watcher::ID => crate::watcher::move_control(mob, wanted),
         crate::magnetron::ID => crate::magnetron::move_control(world, mob, wanted),
         crate::aquatic_life::RADGILL => crate::aquatic_goals::acid_move(world, mob, wanted),
