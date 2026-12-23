@@ -71,10 +71,12 @@ client-step 18 screen_key {"key":"key.keyboard.2","slot":1}
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:honeycomb",count:2,components:{"minecraft:custom_data":{KeyVoid:504}}}] if data block 5 150 4 Items[{Slot:1b,id:"minecraft:honeycomb",count:64}]
 expect ^Test passed$
 client-step 18 screen_key {"key":"key.keyboard.3","slot":1}
-client assert_result {"pointer":"/cursor/count","equals":0}
-client assert_result {"pointer":"/slots/83/count","equals":64}
+tick 12
 cmd execute if data entity TestClient Inventory[{Slot:2b,id:"minecraft:honeycomb",count:64}] if data block 5 150 4 Items[{Slot:0b,id:"minecraft:honeycomb_block",count:64}] unless data block 5 150 4 Items[{Slot:1b}]
 expect ^Test passed$
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/83/count","equals":64}
 client close_screen
 client disconnect
 restart
