@@ -10594,6 +10594,7 @@ pub struct WornFluidFrame {
 
 pub type WornFluidMotionFn = unsafe extern "C" fn(Str, *mut WornFluidFrame) -> bool;
 
+/// Optional phase-specific movement correction for currently worn footwear.
 #[repr(C)]
 pub struct WornFluidMotionV1 {
     pub size: usize,
