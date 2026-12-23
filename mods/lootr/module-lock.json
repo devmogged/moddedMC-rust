@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "mods": [
+    "lootr"
+  ],
+  "modules": {
+    "machine_owners": {
+      "path": "src/release_machine_owners.rs",
+      "rules": {
+        "machine_owners-rules.json": "fe6bff330c474790f632fabea47564e2a850e724632e54dfbd79f2388a938591"
+      },
+      "sha256": "a991161cd461fc3683b404f0e5768fabc8d46db373f5b1ade47acbb42ae60e51"
+    }
+  },
+  "package": "lootr",
+  "sha256": "6669f8415aa4280eae0959d6e8cac0bb0dab02dbfd3efd6a153c1fad02e80a6b"
+}

@@ -42,6 +42,7 @@ mod release_block_components;
 mod release_catalog;
 mod release_finishers;
 mod release_layouts;
+mod release_machine_owners;
 mod release_models;
 mod release_placement;
 mod release_saved_fields;
@@ -6674,6 +6675,7 @@ fn work_receiver_port(
             world: source,
             network: net,
             digital: &targets,
+            nearby: &nearby,
             local: [site, link.receiver_guard()],
             remote: link.source_guards(),
         };
@@ -6707,6 +6709,7 @@ fn work_receiver_port(
         } else {
             // The adjacent inventory or vessel belongs to the receiver's
             // world; only the actual linked digital banks are remote.
+            let policy_fuzzy = policy.fuzzy;
             mixed_export::export(
                 api,
                 &mut io,
@@ -6715,7 +6718,16 @@ fn work_receiver_port(
                 policy,
                 transfer_seed(now, site),
                 |policy, filter| fluids.export(api, world, attached, policy, filter),
-                |_, _| {},
+                |filter, amount| {
+                    // The complete receiver-side transfer already checked its local
+                    // banks. Request on the paid Controller, never at a same-position
+                    // block here or via an unknown foreign provider.
+                    if !transfer::has_unplanned_external(source, net)
+                        && network_amount(api, source, net, filter, policy_fuzzy) == Some(0)
+                    {
+                        request::ensure(api, source, net.controller, net, filter, amount);
+                    }
+                },
             );
         }
         Some(())
@@ -7122,7 +7134,41 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     &mut policy,
                     seed,
                     |policy, filter| {
-                        mixed_fluid::export(api, world, attached, &digital, policy, filter)
+                        mixed_fluid::export(
+                            api,
+                            world,
+                            attached,
+                            &digital,
+                            policy,
+                            filter,
+                            |key, amount| {
+                                if distant.is_some()
+                                    && !transfer::has_unplanned_external(world, net)
+                                    && digital.iter().all(|cell| {
+                                        mixed_fluid::fluid_absent(world, cell, key, policy.fuzzy)
+                                    })
+                                    && linked.iter().all(|cell| {
+                                        cell.link.observe(|remote| {
+                                            mixed_fluid::fluid_absent(
+                                                remote,
+                                                &cell.target,
+                                                key,
+                                                policy.fuzzy,
+                                            )
+                                        }) == Some(true)
+                                    })
+                                {
+                                    request::ensure_resource(
+                                        api,
+                                        world,
+                                        site,
+                                        net,
+                                        &autocrafting::Resource::Fluid(key.clone()),
+                                        amount,
+                                    );
+                                }
+                            },
+                        )
                     },
                     missing,
                 );

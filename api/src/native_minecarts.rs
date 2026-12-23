@@ -13,6 +13,7 @@ const CART_CARGO_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mount
 const PORTABLE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, place_portable);
 const FURNACE_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, refill_furnace);
 const CART_CLICK_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, move_coupled_cart);
+const CART_PAIR_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mounted_pair);
 
 /// A real player clicked a native cart with one of the owner's tools.
 pub struct CartClick<'a> {
@@ -150,6 +151,46 @@ pub fn require() -> Result<Minecarts, InterfaceUnavailable> {
 }
 
 impl Minecarts {
+    /// Whether the host admits cargo transfers against two cart checkpoints.
+    pub fn supports_mounted_pairs(self) -> bool {
+        self.0.upto(CART_PAIR_OFFSET).is_some()
+    }
+
+    /// Commit precisely one mounted body while both real carts stay eligible.
+    pub fn settle_mounted_pair(
+        self,
+        world: World<'_>,
+        carts: [crate::entities::Entity<'_>; 2],
+        anchors: [Pos; 2],
+        action: u8,
+        cells: &[crate::block_output::CellEdit<'_>],
+        archive: crate::block_output::ArchiveEdit<'_>,
+    ) -> bool {
+        let Some(api) = self.0.upto(CART_PAIR_OFFSET) else {
+            return false;
+        };
+        let Some((cells, archive)) = cargo_edits(cells, archive) else {
+            return false;
+        };
+        let pair = abi::NativeCartPair {
+            anchor_cart: carts[0].raw(),
+            peer: carts[1].raw(),
+            anchor: anchors[0],
+            peer_cell: anchors[1],
+            action,
+        };
+        // SAFETY: the suffix, borrowed handles and cell buffers are live here.
+        unsafe {
+            ((&raw const (*api).settle_mounted_pair).read())(
+                world.raw(),
+                &raw const pair,
+                cells.as_ptr(),
+                cells.len(),
+                &raw const archive,
+            )
+        }
+    }
+
     /// Whether this host routes genuine native cart clicks to registered held tools.
     pub fn supports_cart_clicks(self) -> bool {
         self.0.upto(CART_CLICK_OFFSET).is_some()
@@ -438,23 +479,9 @@ impl Minecarts {
         let Some(api) = self.0.upto(CART_CARGO_OFFSET) else {
             return false;
         };
-        if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
-            || archive.expected.is_none()
-        {
+        let Some((cells, archive)) = cargo_edits(cells, archive) else {
             return false;
-        }
-        let cells: Vec<_> = cells
-            .iter()
-            .map(|cell| abi::OutputCellEdit {
-                position: cell.position,
-                state: cell.state,
-                incarnation: cell.incarnation,
-                expected: abi::Str::new(cell.expected.unwrap_or_default()),
-                replacement_state: cell.replacement_state,
-                replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
-            })
-            .collect();
-        let archive = crate::block_output::raw_archive(archive);
+        };
         // SAFETY: the full appended field and all descriptors remain live.
         unsafe {
             ((&raw const (*api).settle_mounted_cells).read())(
@@ -502,4 +529,27 @@ impl Minecarts {
             )
         }
     }
+}
+
+fn cargo_edits(
+    cells: &[crate::block_output::CellEdit<'_>],
+    archive: crate::block_output::ArchiveEdit<'_>,
+) -> Option<(Vec<abi::OutputCellEdit>, abi::OutputArchiveEdit)> {
+    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+        || archive.expected.is_none()
+    {
+        return None;
+    }
+    let cells = cells
+        .iter()
+        .map(|cell| abi::OutputCellEdit {
+            position: cell.position,
+            state: cell.state,
+            incarnation: cell.incarnation,
+            expected: abi::Str::new(cell.expected.unwrap_or_default()),
+            replacement_state: cell.replacement_state,
+            replacement: abi::Str::new(cell.replacement.unwrap_or_default()),
+        })
+        .collect();
+    Some((cells, crate::block_output::raw_archive(archive)))
 }

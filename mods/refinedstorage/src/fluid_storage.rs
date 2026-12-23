@@ -622,6 +622,18 @@ impl BucketTargets {
         insert: bool,
         actor: Option<&str>,
     ) -> Option<BucketQuote> {
+        self.prepare_accounted(world, resource, amount, insert, actor, false)
+    }
+
+    fn prepare_accounted(
+        &self,
+        world: World<'_>,
+        resource: &Resource,
+        amount: u32,
+        insert: bool,
+        actor: Option<&str>,
+        confirm_retained: bool,
+    ) -> Option<BucketQuote> {
         enum Target<'a> {
             Digital(&'a storage_policy::Target),
             External(Endpoint, &'a External),
@@ -667,8 +679,6 @@ impl BucketTargets {
                     {
                         continue;
                     }
-                    // A foreign pure plan reports accepted input, not retained
-                    // output. It can void, so do not award a root receipt for it.
                     prepare_external(
                         world,
                         endpoint,
@@ -676,7 +686,25 @@ impl BucketTargets {
                         u32::try_from(remaining).ok()?,
                         insert,
                     )
-                    .map(|(before, replacement, accepted)| (before, replacement, (accepted, 0)))
+                    .map(|(before, replacement, accepted)| {
+                        let kept = if confirm_retained
+                            && insert
+                            && u32::try_from(accepted).is_ok_and(|amount| {
+                                external_kept(
+                                    world,
+                                    endpoint,
+                                    &before,
+                                    &replacement,
+                                    resource,
+                                    amount,
+                                ) == Some(())
+                            }) {
+                            accepted
+                        } else {
+                            0
+                        };
+                        (before, replacement, (accepted, kept))
+                    })
                 }
             };
             let Some((before, replacement, (accepted, kept))) = edit else {
@@ -726,8 +754,15 @@ impl BucketTargets {
         let mut bank = if left == 0 {
             BucketQuote::default()
         } else {
-            self.prepare_amount(world, resource, left, true, Some(actor))
-                .unwrap_or_default()
+            self.prepare_accounted(
+                world,
+                resource,
+                left,
+                true,
+                Some(actor),
+                arrivals.observed(),
+            )
+            .unwrap_or_default()
         };
         let accepted = amount.checked_sub(left)?.checked_add(bank.accepted)?;
         if accepted == 0 {
@@ -828,6 +863,39 @@ pub(crate) fn prepare_external(
         return None;
     }
     Some((before, replacement, u64::from(accepted)))
+}
+
+/// An external fill may report an accepted offer it voided. Credit a paid
+/// receipt only if extracting the same exact measure from its proposed saved
+/// image restores the provider's original image. This is a pure plan; the
+/// actual fill and receipt still commit together with the player's container.
+fn external_kept(
+    world: World<'_>,
+    endpoint: Endpoint,
+    before: &EntitySnapshot,
+    replacement: &[u8],
+    resource: &Resource,
+    amount: u32,
+) -> Option<()> {
+    let original = fastnbt::from_bytes::<Compound>(&before.nbt).ok()?;
+    if fastnbt::from_bytes::<Compound>(replacement).ok()? == original {
+        return None;
+    }
+    let after = EntitySnapshot {
+        state: before.state,
+        incarnation: before.incarnation,
+        nbt: replacement.to_vec(),
+    };
+    let restored = moddedmc_api::fluid_world::require_provider_plans()
+        .ok()?
+        .plan(
+            world,
+            (endpoint.pos, endpoint.face, &after),
+            &as_provider_fluid(resource)?,
+            amount,
+            false,
+        )?;
+    (fastnbt::from_bytes::<Compound>(&restored).ok()? == original).then_some(())
 }
 
 /// Replace one plain bucket and every affected cell in one durable transaction.

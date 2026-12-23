@@ -230,8 +230,8 @@ impl Mod for StorageNetwork {
                 "storagenetwork:request_expanded",
                 "storagenetwork:inventory",
                 release_machine_owners::MASTER[0],
-                "storagenetwork:collector",
-                exchange::ID,
+                release_machine_owners::COLLECTOR_ITEM_PORTS[0],
+                release_machine_owners::EXCHANGE_ITEM_PORTS[0],
             ],
             receive_hopper,
         )?;
@@ -2741,8 +2741,14 @@ fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
                 }
                 continue;
             }
-            let moved = process::step(&store, net, port, &policy);
-            if moved > 0 {
+            if process::run_phase(
+                &store,
+                net,
+                port,
+                policy,
+                definition.id,
+                snapshot.incarnation,
+            ) {
                 comparator::mark_root(&net.root);
             }
             continue;

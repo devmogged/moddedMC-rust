@@ -120,12 +120,25 @@ impl BlockMovementChecks {
         kinetics: &Kinetics,
         ignored: &HashSet<Pos>,
     ) -> Option<Contraption> {
+        self.scan_excluding(world, bearing, facing, kinetics, |pos| {
+            ignored.contains(&pos)
+        })
+    }
+
+    pub(crate) fn scan_excluding(
+        &self,
+        world: World<'_>,
+        bearing: Pos,
+        facing: u8,
+        kinetics: &Kinetics,
+        mut fixed_anchor: impl FnMut(Pos) -> bool,
+    ) -> Option<Contraption> {
         let mut contraption = Contraption::search_moved_structure(
             bearing,
             facing,
             Some(world),
             |pos| {
-                if ignored.contains(&pos) {
+                if fixed_anchor(pos) {
                     Some(BlockMovement::Air)
                 } else {
                     self.classify(world, pos)

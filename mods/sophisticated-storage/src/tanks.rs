@@ -68,37 +68,37 @@ struct Tier {
 
 const TIERS: &[Tier] = &[
     Tier {
-        id: "sophisticatedstorage:tank",
+        id: crate::release_machine_owners::TANK_BLOCK_ENTITY_TYPE[0],
         name: "Tank",
         model: "sophisticatedstorage:block/tank",
         defaults: TierConfig::new(defaults::WOOD_TANK),
     },
     Tier {
-        id: "sophisticatedstorage:copper_tank",
+        id: crate::release_machine_owners::TANK_BLOCK_ENTITY_TYPE[1],
         name: "Copper Tank",
         model: "sophisticatedstorage:block/copper_tank",
         defaults: TierConfig::new(defaults::COPPER_TANK),
     },
     Tier {
-        id: "sophisticatedstorage:iron_tank",
+        id: crate::release_machine_owners::TANK_BLOCK_ENTITY_TYPE[2],
         name: "Iron Tank",
         model: "sophisticatedstorage:block/iron_tank",
         defaults: TierConfig::new(defaults::IRON_TANK),
     },
     Tier {
-        id: "sophisticatedstorage:gold_tank",
+        id: crate::release_machine_owners::TANK_BLOCK_ENTITY_TYPE[3],
         name: "Gold Tank",
         model: "sophisticatedstorage:block/gold_tank",
         defaults: TierConfig::new(defaults::GOLD_TANK),
     },
     Tier {
-        id: "sophisticatedstorage:diamond_tank",
+        id: crate::release_machine_owners::TANK_BLOCK_ENTITY_TYPE[4],
         name: "Diamond Tank",
         model: "sophisticatedstorage:block/diamond_tank",
         defaults: TierConfig::new(defaults::DIAMOND_TANK),
     },
     Tier {
-        id: "sophisticatedstorage:netherite_tank",
+        id: crate::release_machine_owners::TANK_BLOCK_ENTITY_TYPE[5],
         name: "Netherite Tank",
         model: "sophisticatedstorage:block/netherite_tank",
         defaults: TierConfig::new(defaults::NETHERITE_TANK),

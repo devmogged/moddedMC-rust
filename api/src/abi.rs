@@ -1292,6 +1292,25 @@ const _: () = {
     );
 };
 
+/// A split-capable fresh peer binding for a granted item and owned archive.
+#[repr(C)]
+pub struct StackInteractionsV8 {
+    pub v7: StackInteractionsV7,
+    /// The proposal emits the two transformed singleton images in cursor/slot
+    /// order and the archive. The host derives original stack remainders and
+    /// any paid deliveries; the callback cannot supply extra items.
+    pub register_archive_split_binding:
+        unsafe extern "C" fn(Reg, Str, Str, u64, InventoryArchiveClickFn) -> i32,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(StackInteractionsV8, v7) == 0);
+    assert!(
+        std::mem::offset_of!(StackInteractionsV8, register_archive_split_binding)
+            == size_of::<StackInteractionsV7>()
+    );
+};
+
 #[test]
 fn stack_interactions_v1_layout() {
     assert_eq!(std::mem::offset_of!(StackInteractionsV1, size), 0);
@@ -3475,6 +3494,24 @@ pub struct NativeMinecartsV1 {
         unsafe extern "C" fn(WorldRef, EntityRef, u64, *mut NativeCoupledCart) -> bool,
     /// Apply a small linked-cart correction through native collision handling.
     pub move_coupled_cart: unsafe extern "C" fn(WorldRef, EntityRef, u64, Vec3) -> bool,
+    /// Settle one structure only while both real marked carts are admitted.
+    pub settle_mounted_pair: unsafe extern "C" fn(
+        WorldRef,
+        *const NativeCartPair,
+        *const OutputCellEdit,
+        usize,
+        *const OutputArchiveEdit,
+    ) -> bool,
+}
+
+/// Two distinct borrowed native carts and their expected loaded rail cells.
+#[repr(C)]
+pub struct NativeCartPair {
+    pub anchor_cart: EntityRef,
+    pub peer: EntityRef,
+    pub anchor: Pos,
+    pub peer_cell: Pos,
+    pub action: u8,
 }
 
 /// Native rail tangent, movement budget, and furnace propulsion for a real cart.
@@ -3534,6 +3571,8 @@ pub type NativeCartPreDestroyFn = unsafe extern "C" fn(WorldRef, EntityRef) -> b
 pub const NATIVE_CART_CAPTURE: u8 = 0;
 /// Replace clear loaded cells as the native cart archive releases ownership.
 pub const NATIVE_CART_PLACE: u8 = 1;
+/// Release an existing mounted load in-place on its archive owner's tick.
+pub const NATIVE_CART_UNHOOK: u8 = 2;
 
 /// Read-only witness valid for queuing work on an ordinary later world tick.
 #[repr(C)]

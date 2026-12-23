@@ -12,12 +12,13 @@ use moddedmc_api::{
 };
 
 use crate::{
-    Runtime,
+    Runtime, autocrafting,
+    bridge::OutboundTarget,
     fluid_storage::{BUCKET, BucketCell, Resource},
     network::Network,
-    regulator,
+    regulator, request,
     storage_policy::Target,
-    transfer::{Endpoint, Port},
+    transfer::{self, Endpoint, Port, Upgrade},
 };
 
 const IMPORTER_ACTOR: &str =
@@ -380,10 +381,7 @@ impl<'w> Sided<'w> {
     ) -> bool {
         // A native world transition can be rechecked in the receiver tick.
         // Do not use this route to call a foreign registered fluid provider.
-        if self.provider.is_some()
-            || !resource.components.is_empty()
-            || !matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
-        {
+        if !self.link_admits(resource) {
             return false;
         }
         let Ok(transfer) = fluid_world::require_linked_fluid_transfer() else {
@@ -429,6 +427,12 @@ impl<'w> Sided<'w> {
             banks.world,
             &participants(&edits),
         )
+    }
+
+    fn link_admits(&self, resource: &Resource) -> bool {
+        self.provider.is_none()
+            && resource.components.is_empty()
+            && matches!(resource.id.as_str(), "minecraft:water" | "minecraft:lava")
     }
 
     /// Plan every consequence of one sized offer before touching the physical
@@ -482,6 +486,7 @@ pub(crate) struct LinkedBanks<'a, 'w> {
     pub world: World<'w>,
     pub network: &'a Network,
     pub digital: &'a [Target],
+    pub nearby: &'a [OutboundTarget],
     pub local: [Pos; 2],
     pub remote: [Pos; 2],
 }
@@ -520,6 +525,29 @@ impl LinkedBanks<'_, '_> {
             port,
             filter,
             |key, limit| target.exchange_linked(self, key, limit, false),
+            |key, needed| {
+                if target.link_admits(key)
+                    && fluid_world::require_linked_fluid_transfer().is_ok()
+                    && !transfer::has_unplanned_external(self.world, self.network)
+                    && self
+                        .digital
+                        .iter()
+                        .all(|cell| fluid_absent(self.world, cell, key, port.fuzzy))
+                    && self
+                        .nearby
+                        .iter()
+                        .all(|cell| fluid_absent(world, &cell.target, key, port.fuzzy))
+                {
+                    request::ensure_resource(
+                        api,
+                        self.world,
+                        self.network.controller,
+                        self.network,
+                        &autocrafting::Resource::Fluid(key.clone()),
+                        needed,
+                    );
+                }
+            },
         )
     }
 }
@@ -622,12 +650,34 @@ pub(crate) fn export(
     digital: &[Target],
     port: &Port,
     filter: Option<&Resource>,
+    missing: impl FnOnce(&Resource, u64),
 ) -> bool {
     let Some(target) = Sided::open(api, world, target) else {
         return false;
     };
-    export_to(&target, world, digital, port, filter, |key, limit| {
-        target.exchange(digital, key, limit, false, None)
+    export_to(
+        &target,
+        world,
+        digital,
+        port,
+        filter,
+        |key, limit| target.exchange(digital, key, limit, false, None),
+        missing,
+    )
+}
+
+/// Absence must be measured from the exact live cell; a failed move alone
+/// could mean the target refused existing stock, or a source is unreadable.
+pub(crate) fn fluid_absent(world: World<'_>, cell: &Target, key: &Resource, fuzzy: bool) -> bool {
+    cell.fluid_records(world).is_some_and(|records| {
+        !records.iter().any(|record| {
+            record.amount > 0
+                && if fuzzy {
+                    record.resource.id == key.id
+                } else {
+                    record.resource == *key
+                }
+        })
     })
 }
 
@@ -638,40 +688,54 @@ fn export_to(
     port: &Port,
     filter: Option<&Resource>,
     mut exchange: impl FnMut(&Resource, u32) -> bool,
+    missing: impl FnOnce(&Resource, u64),
 ) -> bool {
     let quota = BUCKET * u64::from(port.rate());
-    let mut send = |resource: &Resource| {
+    let needed = |resource: &Resource| {
         let desired = regulator::desired_fluid(&port.upgrades, resource);
-        let limit = if desired == 0 {
+        if desired == 0 {
             quota
         } else {
-            desired.saturating_sub(target.amount(resource)).min(quota)
-        };
-        exchange(resource, limit as u32)
+            desired.saturating_sub(target.amount(resource))
+        }
     };
-    if let Some(filter) = filter.filter(|_| !port.fuzzy) {
-        return send(filter);
+    let mut send = |resource: &Resource| exchange(resource, needed(resource).min(quota) as u32);
+    let sent = if let Some(filter) = filter.filter(|_| !port.fuzzy) {
+        send(filter)
+    } else {
+        let mut attempted = Vec::<Resource>::new();
+        let local = target.world.dimension_id() == bank_world.dimension_id();
+        digital
+            .iter()
+            .filter(|cell| local || !cell.is_interface())
+            .filter_map(|cell| cell.fluid_records(bank_world))
+            .flatten()
+            .any(|record| {
+                let resource = record.resource;
+                let permitted = filter.map_or_else(
+                    || port.allows_fluid(&resource),
+                    |filter| filter.id == resource.id,
+                );
+                if !permitted || attempted.contains(&resource) {
+                    return false;
+                }
+                let sent = send(&resource);
+                attempted.push(resource);
+                sent
+            })
+    };
+    if !sent
+        && let Some(filter) = filter.filter(|key| key.valid())
+        && port
+            .upgrades
+            .iter()
+            .any(|item| item.id == Upgrade::Autocrafting.id())
+        && let amount = needed(filter)
+        && amount > 0
+    {
+        missing(filter, amount);
     }
-    let mut attempted = Vec::<Resource>::new();
-    let local = target.world.dimension_id() == bank_world.dimension_id();
-    digital
-        .iter()
-        .filter(|cell| local || !cell.is_interface())
-        .filter_map(|cell| cell.fluid_records(bank_world))
-        .flatten()
-        .any(|record| {
-            let resource = record.resource;
-            let permitted = filter.map_or_else(
-                || port.allows_fluid(&resource),
-                |filter| filter.id == resource.id,
-            );
-            if !permitted || attempted.contains(&resource) {
-                return false;
-            }
-            let sent = send(&resource);
-            attempted.push(resource);
-            sent
-        })
+    sent
 }
 
 fn record_void(data: &[u8], amount: u64) -> Option<Vec<u8>> {

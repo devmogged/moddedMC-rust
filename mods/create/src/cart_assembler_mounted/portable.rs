@@ -91,7 +91,7 @@ fn convert(
         return None;
     }
     let payload = if ctx.placing {
-        if archive.loads.iter().any(|load| load.cart == ctx.cart)
+        if archive.loads.iter().any(|load| load.owns(ctx.cart))
             || ctx.payload.is_empty()
             || ctx.payload.len() > MAX_ASSEMBLY_DATA_BYTES
         {
@@ -127,6 +127,7 @@ fn convert(
             // not the original assembler's heading; retain both through cold load.
             placed_heading: Some((6 - ctx.facing) & 3),
             capture: None,
+            mate: None,
             blocks: body.blocks,
         });
         None
@@ -142,6 +143,7 @@ fn convert(
         let (index, load) = owned.next()?;
         if owned.next().is_some()
             || load.dimension != ctx.dimension
+            || load.mate.is_some()
             || !load.blocks.portable_native_cells()
         {
             return None;
@@ -212,6 +214,7 @@ mod tests {
                 mode: Mode::Locked,
                 placed_heading: None,
                 capture: Some(37),
+                mate: None,
                 blocks,
             }],
             ..MountedArchive::default()

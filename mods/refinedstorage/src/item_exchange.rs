@@ -169,8 +169,9 @@ impl<'w> ExternalSlots<'w> {
         Self::readable(api, world, endpoint)?;
         Self::open(api, world, endpoint)
     }
-    /// Pair the actual sided native slot with a validated remote cell. Never
-    /// withdraw first and try to compensate if the receiving world changed.
+    /// Pair the actual local sided inventory with a validated remote cell.
+    /// Registered neighbors quote in their own tick; the remote cell never
+    /// borrows a foreign provider callback to construct its half of the move.
     pub fn move_linked(
         &self,
         api: Runtime,
@@ -182,7 +183,14 @@ impl<'w> ExternalSlots<'w> {
     ) -> Option<u32> {
         let (link, target) = remote;
         if self.world.entity_snapshot(self.endpoint.pos).is_some() {
-            return None; // Registered neighbors require their own cross-world plan.
+            return self.move_linked_registered(
+                api,
+                remote,
+                slot,
+                (item, amount),
+                into_network,
+                actor,
+            );
         }
         let (_, capacity, slot_edit @ Change::Slot { .. }) = self.plan(
             slot,
@@ -215,6 +223,83 @@ impl<'w> ExternalSlots<'w> {
             };
             settled.then_some(change.accepted)
         })
+    }
+
+    fn move_linked_registered(
+        &self,
+        api: Runtime,
+        (link, target): (crate::bridge::MachineLink, &crate::storage_policy::Target),
+        slot: u32,
+        (item, amount): (&Stack, u32),
+        into_network: bool,
+        actor: &str,
+    ) -> Option<u32> {
+        enum LinkedResult {
+            Paid(u32),
+            NeedsExact(u32),
+        }
+
+        let prepare = |limit| {
+            let policy = External::default();
+            let (amount, before, replacement) = if into_network {
+                let (stack, before, after) = self.task_extract(slot, &policy, item, limit)?;
+                (stack.count, before, after)
+            } else {
+                self.task_return(&policy, item, limit)?
+            };
+            Some((
+                amount,
+                Change::Entity {
+                    site: self.endpoint.pos,
+                    before,
+                    replacement,
+                },
+            ))
+        };
+        let transfer = containers::require_linked_item_transfer().ok()?;
+        let settle = |amount, local: &Change<'_>| {
+            link.with_target(api, self.world, target.site, |world| {
+                let (before, replacement, change) =
+                    target.prepare_move_as(world, item, amount, into_network, Some(actor))?;
+                if change.accepted == 0
+                    || change.accepted > amount
+                    || (!into_network && change.stored != change.accepted)
+                {
+                    return None;
+                }
+                if change.accepted != amount {
+                    return Some(LinkedResult::NeedsExact(change.accepted));
+                }
+                let disk = containers::LinkedItemEnd::Content(Participant {
+                    position: target.site,
+                    expected: &before,
+                    replacement: &replacement,
+                });
+                let moved = native_stack(item, amount)?;
+                let paid = if into_network {
+                    transfer.compare(self.world, local.storage(), world, disk, &moved)
+                } else {
+                    transfer.compare(world, disk, self.world, local.storage(), &moved)
+                };
+                paid.then_some(LinkedResult::Paid(amount))
+            })
+        };
+
+        let (n, local) = prepare(amount)?;
+        let paid = match settle(n, &local)? {
+            LinkedResult::Paid(amount) => amount,
+            LinkedResult::NeedsExact(requested) => {
+                // Requote outside the borrowed world. The next compare
+                // independently rechecks the real link, disk and local preimage.
+                let (n, local) = prepare(requested)?;
+                let LinkedResult::Paid(amount) = settle(n, &local)? else {
+                    return None;
+                };
+                amount
+            }
+        };
+        self.world.update_comparator_output(self.endpoint.pos);
+        Some(paid)
     }
 
     pub fn sample(&self, slot: u32) -> Option<Option<Stack>> {
@@ -359,8 +444,8 @@ impl<'w> ExternalSlots<'w> {
     ) -> Option<Vec<u8>> {
         let plans = containers::require_item_plans().ok()?;
         let after = plans.insert(&self.container, before, &native_stack(item, amount)?)?;
-        let original: crate::settings::Compound = fastnbt::from_bytes(&before.nbt).ok()?;
-        if fastnbt::from_bytes::<crate::settings::Compound>(&after).ok()? == original {
+        let original = inventory_image(&before.nbt)?;
+        if inventory_image(&after)? == original {
             return None;
         }
         if !require_stored {
@@ -381,8 +466,7 @@ impl<'w> ExternalSlots<'w> {
                     .is_some_and(|back| {
                         Stack::parse(&back.stack)
                             .is_some_and(|got| got.count == amount && got.same_item(item))
-                            && fastnbt::from_bytes::<crate::settings::Compound>(&back.entity)
-                                .is_ok_and(|nbt| nbt == original)
+                            && inventory_image(&back.entity).is_some_and(|nbt| nbt == original)
                     })
             })
             .then_some(filled.nbt)
@@ -467,6 +551,17 @@ impl<'w> ExternalSlots<'w> {
         };
         Some((item, moved, edit))
     }
+}
+
+/// A newly placed inventory may omit its empty conventional item list until
+/// its first insertion. That serializer normalization is not a material
+/// change; all actual slots and every other owner field still compare exactly.
+fn inventory_image(raw: &[u8]) -> Option<crate::settings::Compound> {
+    let mut image: crate::settings::Compound = fastnbt::from_bytes(raw).ok()?;
+    if matches!(image.get("Items"), Some(fastnbt::Value::List(list)) if list.is_empty()) {
+        image.remove("Items");
+    }
+    Some(image)
 }
 
 /// Visit the same ordered providers for a catalogue gesture and a Grid refill.

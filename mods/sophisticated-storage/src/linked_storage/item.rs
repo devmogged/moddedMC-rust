@@ -2,7 +2,8 @@
 use super::*;
 use moddedmc_api::stack_interactions::{
     self, ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction,
-    ArchivePress, SplitArchiveDecision, SplitArchiveInteraction, WorldArchiveInteraction,
+    ArchivePress, ArchiveSplitBindingDecision, SplitArchiveBinding, SplitArchiveDecision,
+    SplitArchiveInteraction, WorldArchiveInteraction,
 };
 
 pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), RegistrationError> {
@@ -35,6 +36,13 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
     if stack_interactions::archive_binding_available() {
         for storage in STORAGE {
             stack_interactions::register_archive_binding::<BlankLink>(reg, storage.id, ITEM, key)?;
+        }
+    }
+    if stack_interactions::archive_split_binding_available() {
+        for storage in STORAGE {
+            stack_interactions::register_archive_split_binding::<SplitBlankLink>(
+                reg, storage.id, ITEM, key,
+            )?;
         }
     }
     if stack_interactions::archive_commit_available() {
@@ -103,6 +111,54 @@ impl ArchiveInteraction for BlankLink {
             return ArchiveDecision::Refuse;
         }
         settle_enrollment(&press, end, &paid, Linker::Blank)
+    }
+}
+
+/// The released blank-Linker route binds one unit of each participant. Host
+/// keeps both physical remainders and delivers separately split singleton items.
+struct SplitBlankLink;
+
+impl SplitArchiveBinding for SplitBlankLink {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveSplitBindingDecision {
+        let (carrier, peer) = if press.registered_on_cursor {
+            (press.cursor, press.slot)
+        } else {
+            (press.slot, press.cursor)
+        };
+        let Some(key) = decode_stack(peer).filter(|key| matches!(linker(key), Some(Linker::Blank)))
+        else {
+            return ArchiveSplitBindingDecision::Pass;
+        };
+        let bind = || {
+            let endpoint = decode_stack(carrier)?;
+            let endpoint_count = count(&endpoint)?;
+            let key_count = count(&key)?;
+            if endpoint_count == 1 && key_count == 1 {
+                return Some(ArchiveSplitBindingDecision::Pass);
+            }
+            if endpoint_count > 1 {
+                // Only an unbound, empty carrier can split. A tagged shell can
+                // keep cosmetic fields, but cannot multiply live bank contents.
+                let portable = filters::compound(&endpoint, "components")
+                    .and_then(|parts| filters::compound(parts, "minecraft:custom_data"))
+                    .and_then(|custom| custom.get(PORTABLE));
+                if portable.is_some_and(|shell| {
+                    !matches!(shell, Value::Compound(shell) if !is_marked(shell) && body_is_empty(shell))
+                }) {
+                    return None;
+                }
+            }
+            let mut key = key;
+            key.insert("count".into(), Value::Int(1));
+            let unit = counted(&endpoint, 1)?;
+            let (carrier, peer, archive) = enroll(&unit, &key, press.archive, Linker::Blank)?;
+            Some(ArchiveSplitBindingDecision::Commit {
+                carrier,
+                peer,
+                archive,
+            })
+        };
+        bind().unwrap_or(ArchiveSplitBindingDecision::Refuse)
     }
 }
 

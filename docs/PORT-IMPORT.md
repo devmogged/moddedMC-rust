@@ -396,6 +396,34 @@ device's runtime behavior.
 
 Optional `capabilities` entries select an exact event entry, registration method, capability kinds, and (for a constructor listener) the mod entrypoint class. The generator checks the live NeoForge server mod-bus declaration and the exact item, fluid or energy provider bound to that previously proved block-entity field. It follows an unconditional static event forward or a same-class private helper with the original event and holder. Emitted `*_PORTS` groups are consumed by native machine wiring, while sided access, transfer amounts, refusals and settlement stay in the port. Client-only, conditional, computed and unknown registrations are not emitted.
 
+Modern NeoForge `DeferredHolder`/`Supplier` capabilities use the same pass for
+`ResourceHandler` items/fluids and `EnergyHandler` energy. Group selectors can
+share one event and list explicit machine fields. A `listener` names the release's
+mod entrypoint, and an optional short `via` chain must actually forward its
+injected mod bus to the callback (or an annotated class registration).
+The seven Easy Villagers automated stations, SSN Exchange/Collector and six
+placed Backpack tiers consume those generated item bindings; private network
+capabilities and the manual Trader aren't automation owners. The Backpack
+port's explicit `native_block_suffix` maps validated release IDs to the
+existing native `_block` registry names. The option does not rename the
+release or infer any sided permission. When gameplay and the older settings
+use different exact archives, pin the gameplay JAR in the family rule.
+Adopt the new family from that archive without migrating existing
+`module-lock.json` families or changing the primary settings release.
+
+Fabric physical registration supports two source shapes: `fabric_direct`
+follows main-entrypoint registry calls and exact block getters through an
+allocated platform registry; `fabric_callback` follows the real block and
+block-entity registry callbacks, the platform's Fabric builder, and the
+stored block supplier. It does not guess a physical block from its type's
+registration name or emit a client-only dispatcher. Lootr's six machine
+factories enumerate eleven physical block variants. Refined Storage's
+Interface and Storage Monitor bind their owning blocks through the callback;
+computed color collections and provider-record redirects remain in review.
+Sophisticated Storage's six native Tank registrations use the same exact
+ordered array machinery with the older gameplay release pinned separately
+from the settings archive.
+
 The same pass accepts optional `shafts` for stationary blocks. It resolves the actual registered block allocation, its exact inherited vanilla orientation property, and both released `getRotationAxis` and `hasShaftTowards` methods. Front-only, back-only and two-ended shaft faces remain distinct. An optional `horizontal_axis` entry permits a Rust block to retain only an axis if both signs have identical results. For a Create add-on, pin the exact dependency and enumerate only the inherited property owners. Side effects, shadow properties, world-sensitive predicates and unrecognized factories stay manual. The pass does not generate speed, energy, stress or placement logic from a face mask.
 
 When the original class also supplies a recognized placement method, `placement` selects its registrations and `direction_order` names the pinned Jar-in-Jar direction-order provider. The emitter follows the actual registered constructor (including boolean variants before the block properties), property owner, placement override and parent method. It distinguishes horizontal clocks from six-direction motors and composes the New Age motor’s inverted preferred-side override with the inherited placement rule. The exact Catnip provider must derive its arrays from vanilla enum order and horizontal data values. A custom pipe fallback or a different, shadowed, or ambiguous placement class stays manual. [Survival placement](../tests/scenarios/released-shaft-placement.txt) and its [stock Java controls](../tests/client/released-shaft-placement.txt) use two adjacent add-on machines, one outward shaft, opposed shafts, mixed axes and actual payment.

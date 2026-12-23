@@ -30,6 +30,7 @@ mod release_factories;
 mod release_finishers;
 mod release_ground_routes;
 mod release_item_conditions;
+mod release_machine_owners;
 mod release_placement;
 mod release_settings;
 mod release_tool_properties;
@@ -7553,14 +7554,26 @@ fn use_item(event: &mut UseItem<'_>) -> UseResult {
         player.action_bar("Backpack carrier is malformed.");
         return UseResult::Fail;
     }
-    match identity {
-        Identity::Existing(id) => queue_root(event.world, owner, id, tier),
-        Identity::Fresh => {
-            // The native held-stack callback owns its slot lock. Defer the
-            // durable archive/player transaction until the staged use ends.
-            queue(event.world, owner, OpenRequest::Fresh { raw, tier });
-        }
+    let Ok(mut pending) = PENDING.lock() else {
+        return UseResult::Fail;
+    };
+    let key = (event.world.id(), owner.entity);
+    // Stock Java predicts PASS on the paper carrier and can send an air-use
+    // packet just after the block-use packet. Do not replace that exact hand's
+    // already admitted placement with a menu open from the same click.
+    if pending.get(&key).is_some_and(|(requested_by, request)| {
+        *requested_by == owner
+            && matches!(request, OpenRequest::Place { raw: placed, .. } if placed == &raw)
+    }) {
+        return UseResult::Success;
     }
+    let request = match identity {
+        Identity::Existing(id) => OpenRequest::Root { bag: id, tier },
+        // The native callback owns the slot lock. The normal deferred
+        // transaction still initializes a fresh carrier after that use ends.
+        Identity::Fresh => OpenRequest::Fresh { raw, tier },
+    };
+    pending.insert(key, (owner, request));
     UseResult::Success
 }
 fn with_new_identity(raw: &[u8], id: u64) -> Option<Vec<u8>> {

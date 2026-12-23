@@ -15,8 +15,7 @@ use super::*;
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let input = item_input::require().map_err(|_| RegistrationError::InvalidDefinition)?;
-    let names = TIERS.map(|(name, ..)| format!("{NS}{name}_block"));
-    let blocks = names.each_ref().map(String::as_str);
+    let blocks = release_machine_owners::BACKPACK_TILE_TYPE_ITEM_PORTS;
     input.register(registry, &blocks, |offer| receive(offer, None))?;
     input.register_hopper_transfer(registry, &blocks, |request| {
         request.dispatch(receive, extract)
