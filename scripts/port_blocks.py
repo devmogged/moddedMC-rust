@@ -436,6 +436,41 @@ def constructor(code, known, shared=None):
     return kind, material(chain, known, kind)
 
 
+def simple_terrain_tag(jar, digest):
+    """Emit optional block members from actual exact base-block factories, not models or IDs."""
+    from port_factories import straight
+
+    reader = BlockRegistrations()
+    release = Release(jar, reader, normalize=False)
+    if release.sha256 != digest:
+        raise ValueError("simple terrain release does not match its pinned SHA-256")
+    methods = reader.methods()
+    rows = list(block_declarations(methods))
+    tables, = method_groups([reader], "--tables")
+    rows.extend(forge.property_wrapper_declarations(
+        tables, registries(methods, "BLOCK"), registries(methods, "ITEM")))
+    ids = Counter(f"{namespace}:{path}" for namespace, path, *_ in rows)
+    shadowed = {name.split("/", 3)[3].removesuffix(".class") for kind, name in release.hashes
+                if kind == "class" and name.startswith("META-INF/versions/") and name.count("/") >= 3}
+    values = []
+    for namespace, path, factory, *_ in rows:
+        name = f"{namespace}:{path}"
+        body = methods.get(factory, [])
+        if (ids[name] != 1 or name not in reader.states or factory[0] in shadowed
+                or not all(identifier(part) for part in (namespace, *path.split("/")))
+                or len(body) < 5 or not straight(body)):
+            continue
+        for owner in (BLOCK, BASE + "GrassBlock"):
+            if (body[:2] == [("NEW", owner), ("DUP",)]
+                    and body[-2:] == [("INVOKESPECIAL", owner, "<init>", f"(L{SETTINGS};)V"), ("ARETURN",)]):
+                values.append(name)
+                break
+    if not values:
+        raise ValueError("no unique supported simple terrain constructors in this release")
+    rows = [{"id": name, "required": False} for name in sorted(values)]
+    return (json.dumps({"replace": False, "values": rows}, indent=2) + "\n").encode()
+
+
 def variant_keys(kind):
     if kind == "cube":
         return [""]
@@ -1748,24 +1783,30 @@ def placement_main():
     import argparse
     import sys
     from port_jar import safe_path
-    parser=argparse.ArgumentParser(description="Generate released placement directions or analogue outputs")
+    parser=argparse.ArgumentParser(description="Generate released placement, analogue outputs, or simple terrain tags")
     parser.add_argument("jar", type=Path)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--placement", type=Path)
     mode.add_argument("--comparator", type=Path)
+    mode.add_argument("--simple-terrain", metavar="SHA256", help="emit a tag from exact registered plain constructors")
     parser.add_argument("--check", type=Path, help="compare existing Rust instead of printing it")
     args=parser.parse_args()
     try:
-        path = args.placement or args.comparator
-        policy, _ = decode(safe_path(path).read_bytes(), path)
-        if args.comparator:
-            if not isinstance(policy, dict) or not re.fullmatch("[0-9a-f]{64}", str(policy.get("source_sha256"))):
-                raise ValueError("expected an exact comparator gameplay release pin")
-            body = comparator_module(args.jar, {k: v for k, v in policy.items() if k != "source_sha256"},
-                                     policy["source_sha256"])
+        if args.simple_terrain:
+            if not re.fullmatch("[0-9a-f]{64}", args.simple_terrain):
+                raise ValueError("expected an exact simple terrain release pin")
+            body = simple_terrain_tag(args.jar, args.simple_terrain)
         else:
-            if not isinstance(policy,dict) or set(policy)!={"source_sha256","bindings"}:raise ValueError("invalid placement policy")
-            body=placement_module(args.jar,policy["bindings"],policy["source_sha256"])
+            path = args.placement or args.comparator
+            policy, _ = decode(safe_path(path).read_bytes(), path)
+            if args.comparator:
+                if not isinstance(policy, dict) or not re.fullmatch("[0-9a-f]{64}", str(policy.get("source_sha256"))):
+                    raise ValueError("expected an exact comparator gameplay release pin")
+                body = comparator_module(args.jar, {k: v for k, v in policy.items() if k != "source_sha256"},
+                                         policy["source_sha256"])
+            else:
+                if not isinstance(policy,dict) or set(policy)!={"source_sha256","bindings"}:raise ValueError("invalid placement policy")
+                body=placement_module(args.jar,policy["bindings"],policy["source_sha256"])
         if args.check:
             if safe_path(args.check).read_text(encoding="utf8")!=body.decode():raise ValueError("native output differs from release")
         else:

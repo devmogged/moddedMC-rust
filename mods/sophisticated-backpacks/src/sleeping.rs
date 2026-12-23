@@ -944,19 +944,18 @@ pub(super) fn key_roll(world: World<'_>, actor: Entity<'_>) -> Option<()> {
     pack(world, &mut store, &before, id, Some(actor))
 }
 
-// Vanilla 26.3's base Block and GrassBlock registrations come from the
-// released Blocks constructors, not names or collision shape. Ports can
-// declare equivalent passive terrain in the same block tag. An inventory
-// handler on any face excludes an otherwise passive block.
+// Released base Block and GrassBlock registrations come from constructors,
+// not resource names or geometry. Keep the explicit terrain override,
+// while importing passive classes from the exact supported mod releases.
 fn simple_terrain(world: World<'_>, actor: Entity<'_>, pos: Pos) -> Option<()> {
     let id = storage_config::interaction_block(world.block_state(pos)?)?;
     let containers = containers::require().ok()?;
-    (accessible(world, actor, pos)
+    let tags = HOST.get()?.tags;
+    let passive = tags.contains("block", "sophisticatedbackpacks:sleeping_terrain", &id)
+        || tags.contains("block", "sophisticatedbackpacks:released_camp_terrain", &id);
+    (passive
+        && accessible(world, actor, pos)
         && world.entity_snapshot(pos).is_none()
-        && HOST
-            .get()?
-            .tags
-            .contains("block", "sophisticatedbackpacks:sleeping_terrain", &id)
         && !(0..=containers::NO_FACE).any(|face| containers.has_handler(world, pos, face)))
     .then_some(())
 }
