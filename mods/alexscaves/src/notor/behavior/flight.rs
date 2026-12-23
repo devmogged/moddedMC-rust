@@ -1,7 +1,7 @@
 //! 2.0.2 NotorFlightGoal: directional flight in the actual loaded passage.
 use moddedmc_api::{
     InterfaceUnavailable, RegistrationError, Registry,
-    abi::EntityView,
+    abi::{EntityView, MobMoveTarget},
     content::{Content, World, WorldExtension},
     entities::Entity,
     mob_ai::{self, Goal, StatefulGoal, StatefulGoals, goal_control},
@@ -11,6 +11,31 @@ use moddedmc_api::{
 use crate::flight_terrain::{over_fluid_or_void, support_below};
 
 use super::{ID, Point, center, containing, distance_sq, is_idle};
+
+// Scoped direct waypoint; the Host controller callback receives only the native
+// navigator's path waypoint, not the vanilla controller's setWantedPosition.
+const DIRECT: &str = "alexscaves:notor_direct_flight";
+
+pub(super) fn direct(mob: Entity<'_>) -> Option<MobMoveTarget> {
+    let bytes = mob.opaque_data(DIRECT)?;
+    let x: &[u8; 24] = bytes.as_slice().try_into().ok()?;
+    let position = [
+        f64::from_le_bytes(x[..8].try_into().ok()?),
+        f64::from_le_bytes(x[8..16].try_into().ok()?),
+        f64::from_le_bytes(x[16..].try_into().ok()?),
+    ];
+    position
+        .into_iter()
+        .all(f64::is_finite)
+        .then_some(MobMoveTarget {
+            position,
+            speed: 1.,
+        })
+}
+
+pub(super) fn clear(mob: Entity<'_>) {
+    mob.set_opaque_data(DIRECT, &[]);
+}
 
 pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     worldgen_lookup::require()?;
@@ -111,8 +136,9 @@ fn choose(world: World<'_>, mob: Entity<'_>, view: EntityView) -> Option<Point> 
 
 impl Flight {
     fn steer(&self, mob: Entity<'_>) {
-        if let (Some(to), Ok(ai)) = (self.wanted, mob_ai::require()) {
-            ai.move_control_target(mob, to, 1.);
+        if let Some(to) = self.wanted {
+            let encoded = to.map(f64::to_le_bytes);
+            mob.set_opaque_data(DIRECT, encoded.as_flattened());
         }
     }
 }
@@ -153,12 +179,13 @@ impl StatefulGoal for Flight {
             && let Some(next) = choose(world, mob, view)
         {
             self.wanted = Some(next);
+            self.steer(mob);
         }
-        self.steer(mob);
     }
 
     fn stop(&mut self, _: World<'_>, mob: Entity<'_>) {
         self.wanted = None;
+        clear(mob);
         if let Ok(ai) = mob_ai::require() {
             ai.stop(mob);
         }

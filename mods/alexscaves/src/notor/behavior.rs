@@ -159,6 +159,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
 
 fn spawn(_: World<'_>, mob: Entity<'_>, reason: u32, mut random: SpawnRandom<'_>) {
     mob.set_opaque_data(BEAM, &[]);
+    flight::clear(mob);
     if reason != vanilla_spawn_reason::LOAD
         && let Some(roll) = random.below(220)
     {
@@ -209,7 +210,9 @@ pub(super) fn move_control(
             ..EntityChange::default()
         });
     }
-    let moving = wanted.is_some_and(|point| !crate::mob_catalog::approach(mob, point, 0.05, 1.));
+    let moving = flight::direct(mob)
+        .or(wanted)
+        .is_some_and(|point| !crate::mob_catalog::approach(mob, point, 0.05, 1.));
     native.set_no_gravity(mob, beam_active || moving);
     true
 }
