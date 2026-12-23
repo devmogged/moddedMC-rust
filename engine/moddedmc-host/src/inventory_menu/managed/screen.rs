@@ -79,6 +79,16 @@ pub(super) struct State {
     pub drop_inputs: bool,
     pub wide: Option<WideState>,
 }
+fn read_only_slots(state: &State, slots: u64) -> bool {
+    let mask = state
+        .access
+        .iter()
+        .enumerate()
+        .filter(|(_, access)| !access.take && !access.insert)
+        .fold(0u64, |mask, (index, _)| mask | (1u64 << index));
+    slots & !mask == 0
+}
+
 pub(super) type View = Arc<Mutex<Option<State>>>;
 pub(super) type Rule = dyn Fn(u8, &ItemStack) -> bool + Send + Sync;
 pub(super) type Route = dyn Fn(&ItemStack) -> u64 + Send + Sync;
@@ -718,12 +728,15 @@ impl ManagedScreen {
         callback: Arc<GhostAction>,
     ) -> bool {
         if samples == 0
-            || self.presentation.is_some()
             || samples & self.result_actions != 0
             || !self.has_controls(samples)
-            || lock(&self.view)
-                .as_ref()
-                .is_none_or(|state| quick_move_inputs & !state.return_slots != 0)
+            || lock(&self.view).as_ref().is_none_or(|state| {
+                quick_move_inputs & !state.return_slots != 0
+                    || (self.presentation.is_some()
+                        && (quick_move_inputs != 0
+                            || player_quick_move
+                            || !read_only_slots(state, samples)))
+            })
         {
             return false;
         }
@@ -861,6 +874,24 @@ impl ManagedScreen {
                 .actions
                 .iter()
                 .all(|(index, _)| slots & (1u64 << index) == 0)
+    }
+
+    pub(in crate::inventory_menu) fn admits_slot_style(&self, samples: u64, gestures: u64) -> bool {
+        if samples == 0
+            || (samples | gestures).checked_shr(
+                u32::try_from(self.inner.behaviour.container_slots).unwrap_or(u32::MAX),
+            ) != Some(0)
+            || (gestures != 0
+                && self
+                    .catalogue
+                    .as_ref()
+                    .is_none_or(|route| gestures & !route.samples != 0))
+        {
+            return false;
+        }
+        lock(&self.view)
+            .as_ref()
+            .is_some_and(|state| read_only_slots(state, samples | gestures))
     }
 
     fn has_controls(&self, slots: u64) -> bool {

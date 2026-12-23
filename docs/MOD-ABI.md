@@ -286,6 +286,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
+| [moddedmc:native_screen_slot_style](#managed-slot-style-moddedmcnative_screen_slot_style-v1) | v1 | `attach` |
 | [moddedmc:native_screen_text](#managed-view-text-input-moddedmcnative_screen_text-v1) | v1, v2 | `preview_available`, `attach_preview` |
 | [moddedmc:non_player_break_split](#non-player-secondary-split-moddedmcnon_player_break_split-v1) | v1 | `split` |
 | [moddedmc:pig_litters](#pig-litters-moddedmcpig_litters-v1) | v1 | `set_litter` |
@@ -10406,6 +10407,28 @@ view's copied native context and borrowed current viewer, world and checked
 text; the callback may save preferences but must not interpret a search as a
 paid transfer. Server-side catalogue searches and their result controls use
 the earlier interface unchanged.
+
+### Managed slot style (`moddedmc:native_screen_slot_style` v1)
+
+`native_screen::projected_slot_style` gives the negotiated companion the
+sample slots of the viewer's still-authorized native view. Only read-only
+managed slots qualify. Supply all styleable samples, not just the ones
+currently decorated: the native projected stack data and its style are sent
+together when the editor changes, including for other viewers of that view.
+
+A projected sample may contain a `moddedmc:managed_slot_style` custom-data
+compound: vanilla dye index 0–15, `alpha` 1–255, optional `inset` 0–4 and
+`sample_only`. The companion draws that tint over the projected item, or
+renders only its swatch for an empty marker. These keys belong to temporary
+view stacks, never inventory or save data. Older clients retain the item or
+colored marker; no new client-to-server action is sent.
+
+The optional gesture mask must already be covered by the view's managed
+ghost route. A native layout carries that route only on read-only slots with
+no player or input quick-transfer authority. The companion preserves the
+ordinary native left/right packet and the existing Host guard supplies the
+current player, sample, cursor and view. The style API neither creates a
+callback nor accepts client-provided coordinates, contents or settings.
 
 ### Managed crafting transfers (`moddedmc:managed_recipe_transfer` v1)
 

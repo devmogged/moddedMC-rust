@@ -38,8 +38,11 @@ const CHANNEL: &str = "moddedmc:native_screen";
 const VERSION: u8 = 1;
 const PHYSICAL_SEARCH_HELLO: u8 = 25;
 const PHYSICAL_SEARCH_OPEN: u8 = 26;
+const SLOT_STYLE_HELLO: u8 = 27;
+const SLOT_STYLE_OPEN: u8 = 28;
 static CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
 static CLIENTS_PHYSICAL_SEARCH: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
+static CLIENTS_SLOT_STYLE: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(Mutex::default);
 static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
 pub static TABLE: abi::NativeScreenV1 = abi::NativeScreenV1 {
@@ -112,6 +115,11 @@ pub static PHYSICAL_SEARCH_TABLE: abi::NativeScreenSearchV5 = abi::NativeScreenS
         enable_catalogue_preview: panel::enable_preview,
     },
     attach_physical,
+};
+
+pub static SLOT_STYLE_TABLE: abi::NativeScreenSlotStyleV1 = abi::NativeScreenSlotStyleV1 {
+    size: size_of::<abi::NativeScreenSlotStyleV1>(),
+    attach: attach_slot_style,
 };
 
 pub static TEXT_TABLE: abi::NativeScreenTextV1 = abi::NativeScreenTextV1 {
@@ -608,6 +616,47 @@ unsafe extern "C" fn attach_search(
     })
 }
 
+unsafe extern "C" fn attach_slot_style(
+    player: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    samples: u64,
+    gestures: u64,
+) -> bool {
+    #[derive(Serialize)]
+    struct SlotStyle {
+        menu: u8,
+        samples: u64,
+        gestures: u64,
+    }
+    let Some(player) = open_player(player) else {
+        return false;
+    };
+    if !lock(&CLIENTS_SLOT_STYLE).contains(&player.entity_id()) {
+        return false;
+    }
+    with_view(player, kind, inventory, |menu| {
+        if !menu.admits_slot_style(samples, gestures) {
+            return false;
+        }
+        let mut bytes = vec![VERSION, SLOT_STYLE_OPEN];
+        if serde_json::to_writer(
+            &mut bytes,
+            &SlotStyle {
+                menu: menu.sync_id(),
+                samples,
+                gestures,
+            },
+        )
+        .is_err()
+        {
+            return false;
+        }
+        player.try_send_client_packet(&CCustomPayload::new(CHANNEL, &bytes));
+        true
+    })
+}
+
 unsafe extern "C" fn attach_physical(
     player: abi::PlayerRef,
     kind: u64,
@@ -926,6 +975,9 @@ fn accept_capability(player: &Player, bytes: &[u8]) -> bool {
         [VERSION, PHYSICAL_SEARCH_HELLO] => {
             lock(&CLIENTS_PHYSICAL_SEARCH).insert(player.entity_id());
         }
+        [VERSION, SLOT_STYLE_HELLO] => {
+            lock(&CLIENTS_SLOT_STYLE).insert(player.entity_id());
+        }
         [VERSION, live_text::HELLO] => live_text::join(player),
         [VERSION, graph::HELLO] => graph::join(player),
         [VERSION, panel::HELLO] => panel::join(player),
@@ -1045,6 +1097,7 @@ impl EventRwHandler<PlayerLeaveEvent> for Leave {
         Box::pin(async move {
             lock(&CLIENTS).remove(&event.player.entity_id());
             lock(&CLIENTS_PHYSICAL_SEARCH).remove(&event.player.entity_id());
+            lock(&CLIENTS_SLOT_STYLE).remove(&event.player.entity_id());
             live_text::leave(event.player.entity_id());
             graph::leave(event.player.entity_id());
             panel::leave(event.player.entity_id());
