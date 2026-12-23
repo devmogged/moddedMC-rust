@@ -4285,11 +4285,12 @@ pub struct UseMob {
     pub main_hand: bool,
 }
 
-/// The active InteractAt hit and target rotation, sampled from the native carrier.
+/// The active InteractAt hit and target facing, sampled from the native carrier.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EntityUseHit {
     pub relative: Vec3,
+    /// Native torso yaw when tracked separately from the head, otherwise the target look yaw.
     pub target_yaw: f32,
     pub target_pitch: f32,
 }

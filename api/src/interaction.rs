@@ -1561,7 +1561,7 @@ pub struct UseMob<'a> {
 }
 
 impl UseMob<'_> {
-    /// The exact entity-relative hit and native target facing for this click.
+    /// The exact entity-relative hit and native torso yaw (where available) for this click.
     pub fn hit(&self) -> Option<abi::EntityUseHit> {
         let api = self
             .api
