@@ -382,6 +382,25 @@ struct BucketQuote {
     accepted: u32,
     retained: u32,
     cells: Vec<BucketCell>,
+    physical: PhysicalMeasure,
+}
+
+#[derive(Clone, Copy, Default)]
+enum PhysicalMeasure {
+    #[default]
+    None,
+    One(Endpoint, u32),
+    Several,
+}
+
+impl PhysicalMeasure {
+    fn record(&mut self, endpoint: Endpoint, amount: u32) {
+        *self = if matches!(self, Self::None) {
+            Self::One(endpoint, amount)
+        } else {
+            Self::Several
+        };
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -844,10 +863,11 @@ impl BucketTargets {
         let mut remaining = u64::from(amount);
         let mut retained = 0u64;
         let mut cells: Vec<BucketCell> = Vec::new();
+        let mut physical = PhysicalMeasure::None;
         for (_, target) in targets {
-            let site = match &target {
-                Target::Digital(target) => target.site,
-                Target::External(endpoint, _) => endpoint.pos,
+            let (site, endpoint) = match &target {
+                Target::Digital(target) => (target.site, None),
+                Target::External(endpoint, _) => (endpoint.pos, Some(*endpoint)),
             };
             if cells.iter().any(|cell| cell.site == site) {
                 continue;
@@ -901,6 +921,12 @@ impl BucketTargets {
             }
             remaining = remaining.checked_sub(accepted)?;
             retained = retained.checked_add(kept)?;
+            if !insert
+                && accepted != 0
+                && let Some(endpoint) = endpoint
+            {
+                physical.record(endpoint, u32::try_from(accepted).ok()?);
+            }
             cells.push(BucketCell {
                 site,
                 before,
@@ -915,6 +941,7 @@ impl BucketTargets {
             accepted,
             retained: u32::try_from(retained).ok()?,
             cells,
+            physical,
         })
     }
 
@@ -1445,7 +1472,14 @@ pub(super) fn monitor_withdraw(
         return MonitorPayout::Refused;
     };
     let actor = player.name();
-    let Some(mut cells) = targets.prepare(world, resource, false, Some(actor)) else {
+    let Some(BucketQuote {
+        mut cells,
+        physical,
+        ..
+    }) = targets
+        .prepare_amount(world, resource, BUCKET as u32, false, Some(actor))
+        .filter(|quote| u64::from(quote.accepted) == BUCKET)
+    else {
         return MonitorPayout::Unavailable;
     };
     player
@@ -1533,8 +1567,30 @@ pub(super) fn monitor_withdraw(
                     MonitorPayout::Refused
                 });
             }
+            if native_payment.is_none()
+                && paid_from_inventory
+                && dest.is_none()
+                && cells.len() > 1
+                && let PhysicalMeasure::One(endpoint, amount) = physical
+            {
+                let paid = settle_monitor_provider(
+                    api,
+                    world,
+                    (site, net.controller),
+                    entity,
+                    (endpoint, amount),
+                    resource,
+                    &cells,
+                )
+                .unwrap_or(false);
+                return Some(if paid {
+                    MonitorPayout::Paid
+                } else {
+                    MonitorPayout::Refused
+                });
+            }
             if native_payment.is_some() || (dest.is_none() && cells.len() > 1) {
-                // Older hosts, foreign cells and custom bucket pairs lack this settlement.
+                // No speculative payment when a needed settlement or physical payer is absent.
                 return Some(MonitorPayout::Refused);
             }
             if let Some(i) = dest {
@@ -1602,6 +1658,67 @@ pub(super) fn monitor_withdraw(
         })
         .flatten()
         .unwrap_or(MonitorPayout::Refused)
+}
+
+fn settle_monitor_provider(
+    api: Runtime,
+    world: World<'_>,
+    (monitor, controller): (Pos, Pos),
+    player: Entity<'_>,
+    (endpoint, amount): (Endpoint, u32),
+    resource: &Resource,
+    cells: &[BucketCell],
+) -> Option<bool> {
+    let provider = cells.iter().find(|cell| cell.site == endpoint.pos)?;
+    let station = crate::network::neighbor(endpoint.pos, endpoint.face)?;
+    let external = world.entity_snapshot(station)?;
+    let node = blocks::node(api.content, external.state)?;
+    let policy = External::decode(&fastnbt::from_bytes(&external.nbt).ok()?)?;
+    if node.role != Role::External
+        || node.face != (endpoint.face ^ 1)
+        || !policy.can_extract
+        || policy.redstone != storage_policy::Redstone::Ignore
+        || !policy.allows_fluid(resource)
+    {
+        return None;
+    }
+    let guards = [
+        (monitor, world.entity_snapshot(monitor)?),
+        (controller, world.entity_snapshot(controller)?),
+        (station, external),
+    ];
+    let guards = guards.each_ref().map(|(position, expected)| Participant {
+        position: *position,
+        expected,
+        replacement: &expected.nbt,
+    });
+    let mut owned = Vec::new();
+    for cell in cells.iter().filter(|cell| cell.site != endpoint.pos) {
+        // The registered fluid owner re-plans its own exact edit in Host. A
+        // separate foreign item payer or second foreign reservoir is not lent.
+        blocks::kind(api.content, cell.before.state)?;
+        owned.push(Participant {
+            position: cell.site,
+            expected: &cell.before,
+            replacement: &cell.replacement,
+        });
+    }
+    let fluid = as_provider_fluid(resource)?;
+    Some(containers::require_player_bucket_provider().ok()?.fill(
+        world,
+        player,
+        containers::PlayerBucketProviderPayment {
+            provider: LinkedFluidProvider {
+                target: (endpoint.pos, endpoint.face, &provider.before),
+                fluid: &fluid,
+                amount,
+                insert: false,
+            },
+            local_guards: &guards,
+            cells: &owned,
+            owned_amount: (BUCKET as u32).checked_sub(amount)?,
+        },
+    ))
 }
 
 pub fn show(
