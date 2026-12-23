@@ -2788,6 +2788,17 @@ addition without widening the item to every enchantment in the donor's category.
 This does not generate enchantment effects or establish book eligibility,
 tradeability, or loot rules.
 
+For a release that keeps its weapon enchantments off ordinary books, contribute
+their IDs to `#moddedmc:enchanting/no_plain_book_acquisition`. The server checks
+that tag before choosing a table offer on a plain book, an enchanting-with-levels
+loot roll on a plain book, or a librarian's enchanted-book offer. It does not
+block a weapon roll, explicit enchantment, or anvil transfer of an existing
+enchanted book. In Alex's Caves 2.0.2 the startup setting
+`[vanilla-changes].enchantments_in_loot = true` swaps its own exclusion contribution
+for its own librarian trade-pool contribution. The catalogue treats absent
+weapon definitions as optional rather than invalidating the tag. See
+[Forge's 1.20.1 Book eligibility patch](https://github.com/MinecraftForge/MinecraftForge/blob/1.20.1/patches/minecraft/net/minecraft/world/item/enchantment/EnchantmentHelper.java.patch).
+
 Run `python scripts/port_factories.py GAMEPLAY.jar --port mods/PORT --repair` to compare the released repair selectors, or add `--write` to regenerate `src/release_repair.rs`. The same selector represents a literal item (`namespace:item`) or a live tag (`#namespace:tag`); these are not interchangeable. The pass recognizes a registered item’s complete direct repair predicate, an armor-material constructor’s actual ingredient supplier, and paired handheld and inventory item tests in a reviewed Fabric method. Unknown parents, reordered operands, ambiguous callbacks, and different selection/debit predicates remain manual. Small Ships owns its physical two-slot payment and repair math; the extractor does not synthesize either. For Fabric 1.20.1 names the field mappings are from Yarn’s [Items](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/item/Items.html) and [ItemTags](https://maven.fabricmc.net/docs/yarn-1.20.1+build.10/net/minecraft/registry/tag/ItemTags.html).
 
 ### Released placement directions
