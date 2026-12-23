@@ -1,10 +1,11 @@
 //! Sophisticated Core 26.3-1.5.40.2492's shared item-enabled recipe condition.
-use moddedmc_api::{RegistrationError, Registry, resources};
+use moddedmc_api::{RegistrationError, Registry, crafting, lifecycle, resources};
 use std::{
     collections::BTreeSet,
-    fs::File,
-    io::{self, Read},
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
     path::Path,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 const CONFIG: &str = "sophisticatedcore-local.toml";
@@ -113,10 +114,138 @@ fn affected<T: ReleasedRecipeGates>(included: impl Fn(&str) -> bool) -> Vec<Stri
     result.into_iter().collect()
 }
 
+
+/// Record original default-enabled operands once the native recipe catalog is live.
+fn record_startup_defaults<T: ReleasedRecipeGates>() {
+    let Some(dir) = moddedmc_api::data_dir().parent() else {
+        return;
+    };
+    let Some(catalogue) = crafting::require().ok().and_then(|api| api.recipe_catalog()) else {
+        return;
+    };
+    let available: BTreeSet<_> = catalogue.into_iter().map(|recipe| recipe.id).collect();
+    let queried = T::SETS
+        .iter()
+        .flat_map(|set| {
+            set.entries.iter().filter_map(|&(item, names)| {
+                names
+                    .iter()
+                    .any(|name| available.contains(&format!("{}:{name}", set.namespace)))
+                    .then_some(item)
+            })
+        })
+        .collect::<BTreeSet<_>>();
+    if !queried.is_empty() {
+        let _ = save_startup_defaults(&dir.join(CONFIG), queried)
+            .inspect_err(|error| moddedmc_api::warn(&format!("Could not record Core defaults: {error}")));
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct CoreDocument {
+    #[serde(rename = "enabledItems")]
+    enabled: Option<toml::Spanned<Vec<toml::Spanned<String>>>>,
+}
+
+fn startup_defaults(
+    text: &str,
+    queried: BTreeSet<&str>,
+) -> Result<Option<String>, toml::de::Error> {
+    let doc: CoreDocument = toml::from_str(text)?;
+    let explicit: BTreeSet<_> = doc
+        .enabled
+        .iter()
+        .flat_map(|list| list.get_ref())
+        .filter_map(|entry| entry.get_ref().split_once('|').map(|(id, _)| id))
+        .collect();
+    let new = queried
+        .difference(&explicit)
+        .filter(|id| id.contains(':') && super::tag_id(id))
+        .map(|id| format!("  \"{id}|true\","))
+        .collect::<Vec<_>>();
+    if new.is_empty() {
+        return Ok(None);
+    }
+    let rows = new.join("\n");
+    let Some(list) = doc.enabled else {
+        let (prefix, body) = text
+            .strip_prefix('\u{feff}')
+            .map_or(("", text), |body| ("\u{feff}", body));
+        return Ok(Some(format!("{prefix}enabledItems = [\n{rows}\n]\n{body}")));
+    };
+    let Some(close) = list
+        .span()
+        .end
+        .checked_sub(1)
+        .filter(|&offset| text.as_bytes().get(offset) == Some(&b']'))
+    else {
+        return Ok(None);
+    };
+    if let Some(last) = list.get_ref().last() {
+        let at = last.span().end;
+        let Some(tail) = text.get(at..close) else {
+            return Ok(None);
+        };
+        if !tail
+            .lines()
+            .any(|line| line.split('#').next().is_some_and(|code| code.contains(',')))
+        {
+            return Ok(Some(format!(
+                "{},{}\n{rows}\n{}",
+                &text[..at],
+                tail,
+                &text[close..]
+            )));
+        }
+    }
+    Ok(Some(format!("{}\n{rows}\n{}", &text[..close], &text[close..])))
+}
+
+fn save_startup_defaults(path: &Path, queried: BTreeSet<&str>) -> io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if !meta.file_type().is_file() => return Ok(()),
+        Ok(_) => (),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => (),
+        Err(error) => return Err(error),
+    }
+    let original = read_source(path)?;
+    let original_text = std::str::from_utf8(&original).map_err(io::Error::other)?;
+    let Some(updated) = startup_defaults(original_text, queried).map_err(io::Error::other)? else {
+        return Ok(());
+    };
+    if updated.len() as u64 > MAX_CONFIG_BYTES {
+        return Ok(());
+    }
+    // Two packages share this path. Host runs their started callbacks serially,
+    // and the same-generation recipe filter remains strictly read-only.
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temp = path.with_file_name(format!(".{CONFIG}-{}-{nonce}.tmp", std::process::id()));
+    let mut file = OpenOptions::new().create_new(true).write(true).open(&temp)?;
+    let saved = file
+        .write_all(updated.as_bytes())
+        .and_then(|()| file.sync_all());
+    drop(file);
+    let saved = saved.and_then(|()| {
+        // Do not replace a configuration which the owner edited after we read it.
+        if read_source(path)? == original {
+            fs::rename(&temp, path)?;
+        }
+        Ok(())
+    });
+    let _ = fs::remove_file(temp);
+    saved
+}
+
 /// Opt into same-generation refresh while keeping the shipped startup behavior on older hosts.
 pub fn register_reloadable<T: ReleasedRecipeGates>(
     registry: &mut Registry<'_>,
 ) -> Result<(), RegistrationError> {
+    if let Ok(started) = lifecycle::require().and_then(lifecycle::Lifecycle::require_started) {
+        started.on_started(registry, record_startup_defaults::<T>)?;
+    }
     let Ok(reload) = resources::require_pack_recipe_reload() else {
         return register_sets(registry, T::SETS);
     };
@@ -181,6 +310,32 @@ mod tests {
             ),
             GateSet::new("backpacks", &[("test:pack", &["pack"])]),
         ];
+    }
+
+    #[test]
+    fn startup_appends_only_unconfigured_queried_operands_without_rewriting_the_file() {
+        let before = "# author comment\nenabledItems = [\"test:off|false\" # retain\n]\n[other]\nchoice = 7\n";
+        let after = startup_defaults(before, BTreeSet::from(["test:off", "test:available"]))
+            .ok()
+            .flatten();
+        assert!(after.as_ref().is_some_and(|text| {
+            text.starts_with("# author comment\n")
+                && text.contains("\"test:off|false\", # retain")
+                && text.ends_with("[other]\nchoice = 7\n")
+                && disabled(text).is_ok_and(|blocked| blocked == BTreeSet::from(["test:off".into()]))
+                && startup_defaults(text, BTreeSet::from(["test:off", "test:available"]))
+                    .is_ok_and(|update| update.is_none())
+        }));
+    }
+
+    #[test]
+    fn startup_places_a_missing_list_at_top_level_and_does_not_repair_invalid_lists() {
+        let queried = BTreeSet::from(["test:only"]);
+        let after = startup_defaults("[table]\nvalue = true\n", queried.clone())
+            .ok()
+            .flatten();
+        assert!(after.is_some_and(|text| text.starts_with("enabledItems = [\n  \"test:only|true\"")));
+        assert!(startup_defaults("enabledItems = 42", queried).is_err());
     }
 
     #[test]
