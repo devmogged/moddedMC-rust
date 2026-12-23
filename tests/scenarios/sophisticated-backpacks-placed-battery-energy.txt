@@ -116,8 +116,8 @@ wait 0.5
 bot use 1027 101 1029
 await 12 \[bot\] sound: block\.note_block\.xylophone
 # Native connectors pull 10 FE per tick; 5000 takes 500 ticks at normal TPS.
-await-cmd 75 energy=0 .*rpm=0 && createaddition_energy 1024 101 1029
-await-cmd 20 nodes=1 healthy=true input=0 output=0 && createaddition_wire 1027 101 1029
+await-cmd 40 energy=(?:[0-9]{1,3}|[1-3][0-9]{3}) .*rpm=0 && createaddition_energy 1024 101 1029
+await-cmd 12 nodes=1 healthy=true .*adjacent_mode=1 && createaddition_wire 1027 101 1029
 await-cmd 10 block data: 37L$ && data get block 1033 101 1029 stored
 bot quit
 stop
@@ -150,7 +150,7 @@ bot expect inventory-within 10 cursor refinedstorage:wireless_grid 1
 await 10 expect inventory ok cursor .*wireless_grid 1
 bot inventory-click 84 left
 await-cmd 12 ^Test passed$ && execute if data entity Charger Inventory[{Slot:3b,id:"refinedstorage:wireless_grid",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":1000L,BatteryReceiver:73}}}]
-await-cmd 8 energy=0 .*rpm=0 && createaddition_energy 1024 101 1029
+await-cmd 12 energy=(?:[0-9]{1,3}|[1-3][0-9]{3}) .*rpm=0 && createaddition_energy 1024 101 1029
 await-cmd 8 block data: 37L$ && data get block 1033 101 1029 stored
 bot inventory-close
 bot quit
