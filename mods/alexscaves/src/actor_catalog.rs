@@ -73,6 +73,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         if crate::gumbeeper::actor_event(&event) {
             return false;
         }
+        if crate::gum_worm::actor_event(&event) {
+            return false;
+        }
         if crate::sugar_staff::actor_event(&event) {
             return false;
         }
@@ -182,6 +185,15 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         }
         if definition.id == crate::gumbeeper::BALL {
             crate::gumbeeper::register_actor(registry, definition.width, definition.height)?;
+            continue;
+        }
+        if definition.id == crate::gum_worm::SEGMENT {
+            physical.register_physical::<crate::gum_worm::SegmentFactory>(
+                registry,
+                &definition.id,
+                definition.width,
+                definition.height,
+            )?;
             continue;
         }
         if definition.id == crate::melted_caramel::ID {

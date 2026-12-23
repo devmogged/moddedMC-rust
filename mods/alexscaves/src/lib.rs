@@ -71,7 +71,9 @@ mod galena;
 mod galena_gauntlet;
 mod gammaroach;
 mod gloomoth_light;
+mod gobthumper;
 mod grottoceratops;
+mod gum_worm;
 mod gumbeeper;
 mod gummy_bear;
 mod heart;
@@ -208,6 +210,8 @@ impl Mod for AlexsCaves {
         cave_signs::require(content)?;
         cave_devices::require(content)?;
         confection_oven::require(content)?;
+        gobthumper::require(content)?;
+        gum_worm::require(content)?;
         barrels::require(content)?;
         cave_fluids::require()?;
         marine_snow::require(content)?;
@@ -421,6 +425,7 @@ impl Mod for AlexsCaves {
             &[
                 amber_monolith::ID,
                 confection_oven::ID,
+                gobthumper::ID,
                 worldgen::abyssal_ruins::PENDING_WRECK,
             ],
             tick_active_block_entity,
@@ -472,6 +477,8 @@ fn tick_active_block_entity(
         worldgen::abyssal_ruins::tick_wreck(world, now, pos, state, incarnation);
     } else if confection_oven::is_oven(state) {
         confection_oven::tick(world, pos, state, incarnation);
+    } else if gobthumper::is_thumper(state) {
+        gobthumper::tick(world, now, pos, state, incarnation);
     } else {
         amber_monolith::tick(world, now, pos, state, incarnation);
     }
