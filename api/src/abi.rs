@@ -3462,6 +3462,20 @@ pub struct NativeMinecartsV1 {
     pub register_portable: unsafe extern "C" fn(Reg, Str, Str, NativeCartPortableFn) -> i32,
     /// Use only from the portable item's genuine on-block interaction on a loaded rail.
     pub place_portable: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Observe a live, owned Furnace Minecart during its cargo owner's world tick.
+    pub furnace_state:
+        unsafe extern "C" fn(WorldRef, EntityRef, u64, *mut NativeFurnaceState) -> bool,
+    /// Fund the exact low-fuel reservoir with the owner's matching archive debit.
+    pub refill_furnace:
+        unsafe extern "C" fn(WorldRef, EntityRef, i16, *const OutputArchiveEdit) -> bool,
+}
+
+/// Current fuel ticks and rail contact of an admitted, marked furnace cart.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NativeFurnaceState {
+    pub fuel: i16,
+    pub on_rail: bool,
 }
 
 /// A byte-only proposal: the host owns the player, both entities, the item and the registered key.
