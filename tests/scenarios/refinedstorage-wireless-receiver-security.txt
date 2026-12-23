@@ -108,6 +108,8 @@ bot use-item main
 bot expect inventory-within 8 slot 0 minecraft:diamond 5
 await 8 expect inventory ok slot 0 diamond 5
 await-cmd 8 \bRF_SEC_WIRELESS_OWNER_OPEN$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":30L,AnchorMark:4673}}}] run say RF_SEC_WIRELESS_OWNER_OPEN
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 8 expect inventory ok slot 48 air 0
 bot inventory-click 0 right
 bot expect inventory-within 8 cursor minecraft:diamond 2
 await 8 expect inventory ok cursor diamond 2

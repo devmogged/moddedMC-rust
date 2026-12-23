@@ -119,6 +119,7 @@ client read_screen {"expected_class":"dev.moddedmc.companion.SearchScreen"}
 client assert_result {"pointer":"/slots/0/count","equals":5}
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,AnchorMark:4673}}}] run say RF_SEC_STOCK_OPEN_PAID
 expect RF_SEC_STOCK_OPEN_PAID$
+client assert_result {"pointer":"/slots/48/count","equals":0}
 client-step 14 slot_click {"slot":0,"button":1,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:diamond"}
