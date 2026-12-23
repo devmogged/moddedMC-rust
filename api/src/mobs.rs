@@ -2206,19 +2206,78 @@ impl SpawnCategory {
 }
 
 /// A biome spawn pool entry for a mob type this mod registered.
-pub struct Spawn<'a> {
+pub struct Spawn<'a, Category = SpawnCategory> {
     pub kind: &'a str,
     /// A biome id or `#tag`. Hosts supporting biome expressions also accept
     /// alternatives separated by `|`, intersections by `&`, and excluded terms
     /// prefixed by `!`.
     pub biomes: &'a str,
-    pub category: SpawnCategory,
+    pub category: Category,
     pub weight: i32,
     pub min_count: i32,
     pub max_count: i32,
     pub location: SpawnLocation,
     /// Also apply the carrier's vanilla spawn rules before the mod's check.
     pub carrier_rules: bool,
+}
+
+pub use abi::NamedSpawnPackLimits;
+
+/// An owned namespace's distinct native spawn population, with no carrier cap substitution.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct NamedSpawnCategory<'a> {
+    pub id: &'a str,
+    pub cap: i32,
+    pub despawn_distance: i32,
+    pub friendly: bool,
+    pub persistent: bool,
+}
+
+#[derive(Clone, Copy)]
+pub struct NamedNaturalSpawns(InterfacePrefix<abi::NamedNaturalSpawnsV1>);
+
+pub fn require_named_natural_spawns() -> Result<NamedNaturalSpawns, InterfaceUnavailable> {
+    // SAFETY: requires the complete first version including add.
+    unsafe {
+        InterfacePrefix::require(
+            abi::NAMED_NATURAL_SPAWNS,
+            1,
+            std::mem::size_of::<abi::NamedNaturalSpawnsV1>(),
+        )
+    }
+    .map(NamedNaturalSpawns)
+}
+
+impl NamedNaturalSpawns {
+    /// The same category id must specify identical policy on each entry. Each mob's
+    /// entries must use that one category so live and cold cap accounting agree.
+    pub fn add(
+        self,
+        reg: &mut Registry<'_>,
+        spawn: &Spawn<'_, NamedSpawnCategory<'_>>,
+        pack: NamedSpawnPackLimits,
+        rule: SpawnRule,
+    ) -> Result<(), RegistrationError> {
+        let _ = SPAWN_RULE.set(rule);
+        let category = spawn.category;
+        let def = spawn_definition_with_name(spawn, spawn.biomes, category.id);
+        let policy = abi::NamedSpawnCategoryPolicy {
+            cap: category.cap,
+            despawn_distance: category.despawn_distance,
+            friendly: category.friendly,
+            persistent: category.persistent,
+        };
+        // SAFETY: all fields are size checked and the registration and strings are borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*self.0.ptr).add).read())(
+                reg.reg,
+                &raw const def,
+                policy,
+                pack,
+                spawn_rule,
+            )
+        })
+    }
 }
 
 /// A position the spawner is trying.
@@ -2451,10 +2510,18 @@ pub fn require() -> Result<Mobs, InterfaceUnavailable> {
 }
 
 fn spawn_definition(spawn: &Spawn<'_>, scope: &str) -> abi::SpawnDefinition {
+    spawn_definition_with_name(spawn, scope, spawn.category.name())
+}
+
+fn spawn_definition_with_name<Category>(
+    spawn: &Spawn<'_, Category>,
+    scope: &str,
+    category: &str,
+) -> abi::SpawnDefinition {
     abi::SpawnDefinition {
         kind: s(spawn.kind),
         biomes: s(scope),
-        category: s(spawn.category.name()),
+        category: s(category),
         weight: spawn.weight,
         min_count: spawn.min_count,
         max_count: spawn.max_count,
