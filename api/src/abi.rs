@@ -4240,6 +4240,16 @@ pub struct WorldExplosionV1 {
     pub explode_keep: unsafe extern "C" fn(WorldRef, Vec3, f32) -> bool,
 }
 
+/// Additive world-blast suffix for attacks that supply their own entity effects.
+#[repr(C)]
+pub struct WorldExplosionV2 {
+    /// Unchanged v1 source-free explosion table.
+    pub base: WorldExplosionV1,
+    /// Affect dry terrain with decay while passing through intact fluid, using a
+    /// block stop tag. This applies no native entity damage or knockback.
+    pub fluid_transparent_terrain: unsafe extern "C" fn(WorldRef, Vec3, f32, Str) -> bool,
+}
+
 /// Four textured vertices in winding order: local x, y, z, u, v.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]

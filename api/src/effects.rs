@@ -498,6 +498,45 @@ impl WorldExplosion {
             )
         }
     }
+
+    /// Require the optional native terrain-only blast used with authored entity effects.
+    pub fn require_fluid_transparent_terrain(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::WorldExplosionV2, fluid_transparent_terrain))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:world_explosion.fluid_transparent_terrain",
+                version: 1,
+            })
+    }
+
+    /// Run fluid-transparent native terrain and loot effects without applying a
+    /// second health or velocity edit to the affected entities.
+    pub fn fluid_transparent_terrain(
+        self,
+        world: World<'_>,
+        position: [f64; 3],
+        power: f32,
+        stop_tag: &str,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::WorldExplosionV2, fluid_transparent_terrain))
+        else {
+            return false;
+        };
+        let api = api.cast::<abi::WorldExplosionV2>();
+        // SAFETY: this appended field was size-checked; the world and tag
+        // remain borrowed for the synchronous native blast.
+        unsafe {
+            ((&raw const (*api).fluid_transparent_terrain).read())(
+                world.raw(),
+                abi::Vec3(position),
+                power,
+                crate::s(stop_tag),
+            )
+        }
+    }
 }
 
 impl Effects {

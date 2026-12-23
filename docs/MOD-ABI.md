@@ -342,7 +342,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:wandering_trades` | v1 | `register` |
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
-| [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1 | `explode_keep` |
+| [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1, v2 | `fluid_transparent_terrain` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1, v2 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
