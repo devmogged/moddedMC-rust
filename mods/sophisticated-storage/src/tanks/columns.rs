@@ -71,6 +71,61 @@ fn next(world: World<'_>, pos: Pos, tank: &Tank, offset: i32, packed: bool) -> O
         .then_some((pos, saved, neighbor))
 }
 
+type Liquid<'a> = (&'a str, &'a Compound);
+
+fn liquid_total<'a>(tanks: impl Iterator<Item = &'a Tank>) -> Option<(Option<Liquid<'a>>, u32)> {
+    let mut resource = None;
+    let mut amount = 0u32;
+    for tank in tanks.filter(|tank| tank.amount != 0) {
+        let exact = (tank.fluid.as_str(), &tank.components);
+        if resource.is_some_and(|previous| previous != exact) {
+            return None;
+        }
+        resource = Some(exact);
+        amount = amount
+            .checked_add(tank.amount)
+            .filter(|&sum| sum <= MAX_AMOUNT)?;
+    }
+    Some((resource, amount))
+}
+
+pub(super) fn carried_link_contents(shells: &[Compound], secondary: bool) -> Option<Vec<u8>> {
+    let tanks = shells
+        .iter()
+        .map(|shell| Tank::read(&fastnbt::to_bytes(shell).ok()?))
+        .collect::<Option<Vec<_>>>()?;
+    link_contents(tanks, secondary)
+}
+
+fn link_contents(mut tanks: Vec<Tank>, secondary: bool) -> Option<Vec<u8>> {
+    let height = tanks.len();
+    if !(2..=super::MAX_COLUMN_HEIGHT).contains(&height) {
+        return None;
+    }
+    let (resource, amount) = liquid_total(tanks.iter())?;
+    if amount > tanks.first()?.capacity(height) || (secondary && amount != 0) {
+        return None;
+    }
+    let (fluid, components) = resource
+        .map(|(fluid, components)| (fluid.to_owned(), components.clone()))
+        .unwrap_or_default();
+    for (index, tank) in tanks.iter().enumerate() {
+        if !super::admits_link_contents(tank, index == 0 && !secondary)? {
+            return None;
+        }
+    }
+    let mut root = tanks.swap_remove(0);
+    forget(&mut root.data);
+    root.data.insert(
+        super::BANK_HEIGHT.into(),
+        Value::Byte(i8::try_from(height).ok()?),
+    );
+    root.fluid = fluid;
+    root.components = components;
+    root.amount = amount;
+    root.encode()
+}
+
 impl Column {
     pub(super) fn load(world: World<'_>, pos: Pos) -> Option<Self> {
         Self::load_with_packing(world, pos, false)
@@ -128,53 +183,26 @@ impl Column {
     /// Quote the complete ordinary column before any of its individual partitions
     /// become endpoint shells. Only the lowest cell owns upgrades and queues.
     pub(super) fn quote_link(self, world: World<'_>, secondary: bool) -> Option<super::LinkColumn> {
-        if self.len() < 2 || !self.fully_loaded() {
-            return None;
-        }
-        let height = self.len();
-        let (fluid, amount, capacity) = self.total()?;
-        if amount > capacity || (secondary && amount != 0) {
-            return None;
-        }
-        let fluid = fluid.to_owned();
-        let components = self.components().cloned().unwrap_or_default();
-        let mut canonical = None;
-        let mut cells = Vec::with_capacity(height);
-        for (index, (pos, saved, mut tank)) in self.0.into_iter().enumerate() {
-            let queue = super::queue::read(&tank.data)?;
-            let slots = stack_upgrades::movable_slots(
-                &tank.data,
-                usize::from(tank.tier.slots(&tank.data)),
-            )?;
-            if slots
-                .iter()
-                .flatten()
-                .any(|item| index != 0 || secondary || !super::linked_supported_now(item))
-                || ((index != 0 || secondary) && queue.iter().any(Option::is_some))
-                || crate::MENU.get().is_some_and(|menu| {
+        if self.len() < 2
+            || !self.fully_loaded()
+            || self.0.iter().any(|(pos, saved, tank)| {
+                crate::MENU.get().is_some_and(|menu| {
                     API.get().is_some_and(|api| {
                         api.menus
-                            .is_open(world, *menu, super::view(pos, &saved, &tank).menu_id())
+                            .is_open(world, *menu, super::view(*pos, saved, tank).menu_id())
                     })
                 })
-            {
-                return None;
-            }
-            if index == 0 {
-                forget(&mut tank.data);
-                tank.data.insert(
-                    super::BANK_HEIGHT.into(),
-                    Value::Byte(i8::try_from(height).ok()?),
-                );
-                tank.fluid.clone_from(&fluid);
-                tank.components.clone_from(&components);
-                tank.amount = amount;
-                canonical = Some(tank.encode()?);
-            }
-            cells.push((pos, saved));
+            })
+        {
+            return None;
         }
+        let (cells, tanks) = self
+            .0
+            .into_iter()
+            .map(|(pos, saved, tank)| ((pos, saved), tank))
+            .unzip();
         Some(super::LinkColumn {
-            data: canonical?,
+            data: link_contents(tanks, secondary)?,
             cells,
         })
     }
@@ -225,21 +253,7 @@ impl Column {
     }
 
     pub(super) fn total(&self) -> Option<(&str, u32, u32)> {
-        let mut resource: Option<(&str, &Compound)> = None;
-        let mut amount = 0u32;
-        for (_, _, tank) in &self.0 {
-            if tank.amount == 0 {
-                continue;
-            }
-            let exact = (tank.fluid.as_str(), &tank.components);
-            if resource.is_some_and(|previous| previous != exact) {
-                return None;
-            }
-            resource = Some(exact);
-            amount = amount
-                .checked_add(tank.amount)
-                .filter(|&sum| sum <= MAX_AMOUNT)?;
-        }
+        let (resource, amount) = liquid_total(self.0.iter().map(|(_, _, tank)| tank))?;
         Some((
             resource.map_or("", |(fluid, _)| fluid),
             amount,

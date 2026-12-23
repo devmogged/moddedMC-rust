@@ -1,12 +1,43 @@
-//! Paid single-Tank enrollment through the genuine Survival crafting result.
+//! Paid Tank enrollment through the genuine Survival crafting result.
 //! Preview cannot publish a marker or move the portable body's contents.
 use super::*;
 use moddedmc_api::crafting::{Finished, PaidCraftingResult};
 
 struct Carrier {
     profile: &'static str,
-    body: Compound,
+    body: Body,
     linked: Option<Mark>,
+}
+
+enum Body {
+    Single(Compound),
+    Column(Vec<Compound>),
+}
+
+impl Body {
+    fn height(&self) -> Option<u8> {
+        match self {
+            Self::Single(_) => Some(1),
+            Self::Column(shells) => u8::try_from(shells.len()).ok(),
+        }
+    }
+
+    fn linkable(&self, secondary: bool) -> Option<Vec<u8>> {
+        match self {
+            Self::Single(shell) => tanks::carried_linkable(shell, secondary),
+            Self::Column(shells) => tanks::carried_column_linkable(shells, secondary),
+        }
+    }
+
+    fn marker_only(&mut self) -> Option<()> {
+        // The carried-column decoder already refused any inline contents in
+        // an enrolled member; a portable singleton uses the native body.
+        if let Self::Single(shell) = self {
+            shell.remove(FLUID);
+            tanks::carried_linkable(shell, true)?;
+        }
+        Some(())
+    }
 }
 
 impl Carrier {
@@ -16,10 +47,25 @@ impl Carrier {
         (count(stack)? == 1).then_some(())?;
         let custom = filters::compound(stack, "components")
             .and_then(|components| filters::compound(components, "minecraft:custom_data"));
+        let native = custom.and_then(|data| data.get(PORTABLE));
         if custom.is_some_and(crate::group_packing::has_group) {
-            return None;
+            if native.is_some() {
+                return None;
+            }
+            let shells = crate::group_packing::tank_cells(stack)?;
+            let linked = shells.first().and_then(mark);
+            if shells.iter().any(|shell| mark(shell).is_some())
+                && !valid_column_shells(profile, &shells)
+            {
+                return None;
+            }
+            return Some(Self {
+                profile,
+                body: Body::Column(shells),
+                linked,
+            });
         }
-        let body = match custom.and_then(|data| data.get(PORTABLE)) {
+        let body = match native {
             None => Compound::from([("id".into(), Value::String(profile.into()))]),
             Some(Value::Compound(body)) if filters::item_id(body) == Some(profile) => body.clone(),
             _ => return None,
@@ -27,24 +73,43 @@ impl Carrier {
         let linked = mark(&body);
         Some(Self {
             profile,
-            body,
+            body: Body::Single(body),
             linked,
         })
     }
 
-    fn new_shell(mut self, item: &Compound, marker: Mark) -> Option<Vec<u8>> {
-        tanks::clear_admitted_contents(&mut self.body);
-        marker.write_key(&mut self.body, FLUID)?;
-        let mut unbound = item.clone();
-        if let Some(custom) = filters::make_compound(&mut unbound, "components")
-            .and_then(|components| filters::make_compound(components, "minecraft:custom_data"))
-        {
-            custom.remove(PORTABLE);
+    fn new_shell(self, item: &Compound, marker: Mark) -> Option<Vec<u8>> {
+        let mut output = item.clone();
+        let components = filters::make_compound(&mut output, "components")?;
+        match self.body {
+            Body::Single(mut shell) => {
+                strip_cargo(&mut shell, marker)?;
+                filters::make_compound(components, "minecraft:custom_data")?.remove(PORTABLE);
+                API.get()?
+                    .stacks
+                    .portable_block_entity(&counted(&output, 1)?, &fastnbt::to_bytes(&shell).ok()?)
+            }
+            Body::Column(mut shells) => {
+                // The packed render carrier represented inline cargo. Members
+                // now use the existing linked-column item with the same height.
+                if matches!(components.get("minecraft:item_model"), Some(Value::String(model))
+                    if model == crate::packing::PACKED_MODEL)
+                {
+                    components.remove("minecraft:item_model");
+                }
+                for shell in &mut shells {
+                    strip_cargo(shell, marker)?;
+                }
+                crate::group_packing::replace_cells(&mut output, shells)?;
+                counted(&output, 1)
+            }
         }
-        API.get()?
-            .stacks
-            .portable_block_entity(&counted(&unbound, 1)?, &fastnbt::to_bytes(&self.body).ok()?)
     }
+}
+
+fn strip_cargo(shell: &mut Compound, marker: Mark) -> Option<()> {
+    tanks::clear_admitted_contents(shell);
+    marker.write_key(shell, FLUID)
 }
 
 pub(in crate::linked_storage) fn preview(key: &Compound, item: &Compound) -> Option<Finished> {
@@ -53,7 +118,7 @@ pub(in crate::linked_storage) fn preview(key: &Compound, item: &Compound) -> Opt
     let result = match kind {
         Linker::Blank => counted(key, 1)?,
         Linker::Bank(_) if carrier.linked.is_none() => {
-            tanks::carried_linkable(&carrier.body, true)?;
+            carrier.body.linkable(true)?;
             counted(item, 1)?
         }
         _ => return None,
@@ -79,21 +144,21 @@ pub(in crate::linked_storage) fn take(
     let finished = match (kind, carrier.linked) {
         (Linker::Blank, Some(_)) => {
             let marker = authorized_carrier(&archive, item)?;
-            carrier.body.remove(FLUID);
-            tanks::carried_linkable(&carrier.body, true)?;
+            carrier.body.marker_only()?;
             // A fresh paid binding gives the existing marker back unchanged.
             // The sequence makes this payment an archive CAS, not a free preview.
             archive.allocate()?;
             blank_result(slot, key, counted(item, 1)?, marker)?
         }
         (Linker::Blank, None) => {
-            let canonical = tanks::carried_linkable(&carrier.body, false)?;
-            let marker = archive.add(carrier.profile, canonical, unplaced())?;
+            let canonical = carrier.body.linkable(false)?;
+            let marker =
+                archive.add(carrier.profile, canonical, unplaced(carrier.body.height()?))?;
             blank_result(slot, key, carrier.new_shell(item, marker)?, marker)?
         }
         (Linker::Bank(group), None) => {
-            tanks::carried_linkable(&carrier.body, true)?;
-            let address = unplaced();
+            carrier.body.linkable(true)?;
+            let address = unplaced(carrier.body.height()?);
             let bank = archive.banks.get(&group)?;
             if bank
                 .endpoints
@@ -128,7 +193,7 @@ fn blank_result(slot: usize, key: &Compound, shell: Vec<u8>, marker: Mark) -> Op
     })
 }
 
-fn unplaced() -> Endpoint {
+fn unplaced(height: u8) -> Endpoint {
     Endpoint {
         carried: true,
         // A recipe has no real world address. The first placement replaces
@@ -136,6 +201,6 @@ fn unplaced() -> Endpoint {
         dimension: "sophisticatedstorage:unplaced".into(),
         position: [0; 3],
         partner: None,
-        height: 1,
+        height,
     }
 }
