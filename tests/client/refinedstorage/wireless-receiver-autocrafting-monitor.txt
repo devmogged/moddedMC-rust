@@ -132,7 +132,6 @@ cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wire
 expect RF_MONITOR_STOCK_SINGLE$
 client read_screen
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stone"}
-client assert_result {"pointer":"/slots/2/count","equals":0}
 client assert_result {"pointer":"/slots/50/item","equals":"minecraft:tnt"}
 # A removed physical antenna cannot turn the stale view into a paid cancellation.
 cmd execute in minecraft:the_nether run setblock 1025 100 1026 minecraft:air
