@@ -1,0 +1,120 @@
+# Actual Java Curios pays, rolls and restores the same field camp across cold restart.
+seed 902
+area 0 148 0 14 156 14
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 149 0 14 149 14 minecraft:smooth_stone
+cmd fill 0 150 0 14 156 14 minecraft:air
+cmd setworldspawn 5 150 7
+cmd setblock 5 149 5 minecraft:dirt
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:netherite_backpack[minecraft:custom_data={CampWorn:902},minecraft:custom_name="Apprentice Camp"]
+cmd item replace entity TestClient hotbar.1 with sophisticatedbackpacks:sleeping_upgrade[minecraft:custom_data={WornSleep:904}]
+cmd item replace entity TestClient hotbar.2 with minecraft:diamond[minecraft:custom_data={WornCargo:907}] 7
+client-step 14 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client assert_result {"pointer":"/title","equals":"Curios"}
+client-step 10 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Apprentice Camp"}
+client-step 8 close_screen
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] run say STOCK_WORN_SAME_SLOT_ONLY
+expect STOCK_WORN_SAME_SLOT_ONLY
+client-step 14 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen {"expected_class":"dev.moddedmc.companion.NativeInventoryScreen"}
+client-step 10 slot_click {"slot":83,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 10 slot_click {"slot":49,"button":0}
+client-step 10 slot_click {"slot":82,"button":0,"mode":"quick_move"}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client-step 8 close_screen
+cmd execute unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:sleeping_upgrade"}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say STOCK_WORN_REAL_UPGRADE_AND_CARGO_PAID
+expect STOCK_WORN_REAL_UPGRADE_AND_CARGO_PAID
+client camera {"pos":[5.5,150,7.5],"yaw":180,"pitch":40}
+client look_at {"pos":[5.5,149.98,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block if block 5 150 4 sophisticatedbackpacks:sleeping_bag[part=head] if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] run say STOCK_WORN_CAMP_PLACED
+expect STOCK_WORN_CAMP_PLACED
+client-step 14 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client-step 8 close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd execute if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] run say STOCK_WORN_CAMP_COLD
+expect STOCK_WORN_CAMP_COLD
+client camera {"pos":[5.5,150,6.5],"yaw":180,"pitch":32}
+client look_at {"pos":[5.5,150.55,5.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1,"sneaking":true}
+cmd execute if block 5 150 5 minecraft:air if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:netherite_backpack"}] unless entity @e[type=minecraft:item,nbt={Item:{id:"sophisticatedbackpacks:netherite_backpack"}}] run say STOCK_WORN_CAMP_NO_HAND_OR_DROP
+expect STOCK_WORN_CAMP_NO_HAND_OR_DROP
+client-step 14 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Apprentice Camp"}
+client-step 8 close_screen
+client-step 14 key_press {"mapping":"key.sophisticatedbackpacks.open_backpack","ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 10 slot_click {"slot":49,"button":0}
+client read_screen
+client assert_result {"pointer":"/slots/10/item","equals":"minecraft:red_bed"}
+client-step 8 close_screen
+# An occupied original slot is not displaced if the player rolls then picks up again.
+client camera {"pos":[5.5,150,7.5],"yaw":180,"pitch":40}
+client look_at {"pos":[5.5,149.98,5.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,149,5]}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block if block 5 150 3 sophisticatedbackpacks:sleeping_bag[part=foot] run say STOCK_WORN_CAMP_AGAIN
+expect STOCK_WORN_CAMP_AGAIN
+client camera {"pos":[5.5,150,2.25],"yaw":0,"pitch":58}
+client look_at {"pos":[5.5,150.12,3.3]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,3]}
+client-step 16 key_press {"mapping":"key.sophisticatedbackpacks.inventory_interaction","ticks":1}
+cmd execute if block 5 150 5 sophisticatedbackpacks:netherite_backpack_block if block 5 150 4 minecraft:air if block 5 150 3 minecraft:air run say STOCK_WORN_ROLL_ONLY
+expect STOCK_WORN_ROLL_ONLY
+cmd item replace entity TestClient hotbar.0 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampDecoy:912},minecraft:custom_name="Other Pack"]
+client-step 14 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client-step 10 slot_click {"slot":36,"button":0,"mode":"quick_move"}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Other Pack"}
+client-step 8 close_screen
+client camera {"pos":[5.5,150,6.5],"yaw":180,"pitch":32}
+client look_at {"pos":[5.5,150.55,5.75]}
+client assert_result {"pointer":"/target/block_pos","equals":[5,150,5]}
+client hotbar_select {"slot":0}
+client-step 20 use {"ticks":1,"sneaking":true}
+cmd execute if block 5 150 5 minecraft:air if data entity TestClient Inventory[{Slot:0b,id:"sophisticatedbackpacks:netherite_backpack",components:{"minecraft:custom_data":{CampWorn:902}}}] unless data entity TestClient Inventory[{id:"sophisticatedbackpacks:copper_backpack"}] run say STOCK_WORN_OCCUPIED_FALLBACK
+expect STOCK_WORN_OCCUPIED_FALLBACK
+client look_at {"pos":[5.5,157,6.5]}
+client-step 14 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":7}
+client-step 10 slot_click {"slot":0,"button":0,"mode":"quick_move"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:diamond",count:7,components:{"minecraft:custom_data":{WornCargo:907}}}] run say STOCK_WORN_ORIGINAL_MARKED_CARGO
+expect STOCK_WORN_ORIGINAL_MARKED_CARGO
+client-step 14 key_press {"mapping":"key.curios.open.desc","ticks":2}
+client read_screen {"tooltip_slot":0}
+client assert_result {"pointer":"/slots/0/tooltip/0","equals":"Other Pack"}
+client-step 8 close_screen
+client assert_no_render_errors
+client disconnect
+stop

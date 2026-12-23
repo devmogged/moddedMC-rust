@@ -248,6 +248,7 @@ impl Mod for Curios {
         }
         services::curios::publish(registry, equipped, replace, slot_types)?;
         services::curios::storage::publish(registry, foreign_clear, exchange)?;
+        services::curios::storage::publish_cells(registry, exchange_cells)?;
         admin::register(registry)?;
         interfaces.content.on_tick(registry, attributes::tick)?;
         let _ = RUNTIME.set(Runtime {
@@ -600,6 +601,99 @@ fn foreign_clear(
             })
 }
 
+use services::curios::storage;
+
+type ArchivePair<'a> = (Key, &'a [u8], &'a [u8]);
+
+enum ExchangeMode<'a> {
+    Alone,
+    Archive(ArchivePair<'a>),
+    Cells {
+        actor: Entity<'a>,
+        targets: storage::CellTargets<'a>,
+        owner: ArchivePair<'a>,
+    },
+}
+
+impl ExchangeMode<'_> {
+    fn commit(self, world: World<'_>, runtime: Runtime, before: &[u8], after: &[u8]) -> bool {
+        let worn = ArchiveEdit {
+            key: runtime.key,
+            expected: Some(before),
+            replacement: after,
+        };
+        match self {
+            Self::Alone => runtime.checked.write(world, worn),
+            Self::Archive(owner) => {
+                runtime
+                    .saved
+                    .compare_transfer(&world, (runtime.key, before, after), owner)
+                    == Some(true)
+            }
+            Self::Cells {
+                actor,
+                targets,
+                owner: (key, before, after),
+            } => targets.compare(
+                world,
+                actor,
+                worn,
+                ArchiveEdit {
+                    key,
+                    expected: Some(before),
+                    replacement: after,
+                },
+            ),
+        }
+    }
+}
+
+fn exchange_cells<'a>(
+    world: World<'a>,
+    actor: Entity<'a>,
+    edit: storage::Exchange<'a>,
+    targets: storage::CellTargets<'a>,
+) -> bool {
+    let Some(runtime) = RUNTIME.get() else {
+        return false;
+    };
+    if runtime.mobs.uuid(actor).as_ref() != Some(edit.player)
+        || actor.as_player().is_none()
+        || if targets.placing() {
+            edit.expected.is_empty() || !edit.replacement.is_empty()
+        } else {
+            !edit.expected.is_empty() || edit.replacement.is_empty()
+        }
+    {
+        return false;
+    }
+    let payment = if targets.placing() {
+        edit.expected
+    } else {
+        edit.replacement
+    };
+    if !stacks::require()
+        .ok()
+        .and_then(|stacks| stacks.info(payment))
+        .is_some_and(|stack| stack.count == 1)
+    {
+        return false;
+    }
+    replace_checked(
+        world,
+        edit.player,
+        edit.slot,
+        edit.index,
+        edit.expected,
+        edit.replacement,
+        ExchangeMode::Cells {
+            actor,
+            targets,
+            owner: edit.archive,
+        },
+    )
+}
+
 fn exchange(world: World<'_>, edit: services::curios::storage::Exchange<'_>) -> bool {
     replace_checked(
         world,
@@ -608,7 +702,7 @@ fn exchange(world: World<'_>, edit: services::curios::storage::Exchange<'_>) -> 
         edit.index,
         edit.expected,
         edit.replacement,
-        Some(edit.archive),
+        ExchangeMode::Archive(edit.archive),
     )
 }
 
@@ -622,7 +716,15 @@ fn replace(
     expected: &[u8],
     replacement: &[u8],
 ) -> bool {
-    replace_checked(world, player, slot, index, expected, replacement, None)
+    replace_checked(
+        world,
+        player,
+        slot,
+        index,
+        expected,
+        replacement,
+        ExchangeMode::Alone,
+    )
 }
 
 fn replace_checked(
@@ -632,7 +734,7 @@ fn replace_checked(
     index: u32,
     expected: &[u8],
     replacement: &[u8],
-    other: Option<(Key, &[u8], &[u8])>,
+    mode: ExchangeMode<'_>,
 ) -> bool {
     let Some(runtime) = RUNTIME.get().copied() else {
         return false;
@@ -645,9 +747,10 @@ fn replace_checked(
     else {
         return false;
     };
+    let coupled = !matches!(mode, ExchangeMode::Alone);
     // Only a two-archive transaction may restore an item to a vacant slot.
     if expected.is_empty()
-        && (other.is_none()
+        && (!coupled
             || index >= moddedmc_api::abi::MAX_SAVED_DATA_BYTES / size_of::<i32>()
             || !stacks::require()
                 .ok()
@@ -656,7 +759,7 @@ fn replace_checked(
     {
         return false;
     }
-    if other.is_some()
+    if coupled
         && !replacement.is_empty()
         && !item_id(replacement).is_some_and(|id| slots::accepts(runtime.tags, definition, &id))
     {
@@ -687,22 +790,7 @@ fn replace_checked(
         (!replacement.is_empty()).then_some(replacement),
     );
     current.resize(player, &slots, &before);
-    fastnbt::to_bytes(&current).is_ok_and(|record| {
-        if let Some(other) = other {
-            return runtime
-                .saved
-                .compare_transfer(&world, (runtime.key, &image, &record), other)
-                == Some(true);
-        }
-        runtime.checked.write(
-            world,
-            ArchiveEdit {
-                key: runtime.key,
-                expected: Some(&image),
-                replacement: &record,
-            },
-        )
-    })
+    fastnbt::to_bytes(&current).is_ok_and(|record| mode.commit(world, runtime, &image, &record))
 }
 
 moddedmc_api::export_mod!(Curios);

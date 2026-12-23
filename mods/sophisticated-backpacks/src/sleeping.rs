@@ -369,17 +369,66 @@ struct Carried {
     id: u64,
     state: u32,
     origins: Vec<Pos>,
-    inventory: Vec<Vec<u8>>,
+    payment: CampDebit,
 }
 
-struct InventorySource {
-    slot: usize,
+enum CampDebit {
+    Inventory(Vec<Vec<u8>>),
+    Equipped(worn::ReturnSlot, Vec<u8>),
+}
+
+enum CampPayment<'a> {
+    Inventory(Vec<SlotEdit<'a>>),
+    Equipped(&'a worn::ReturnSlot, &'a [u8]),
+}
+
+impl CampPayment<'_> {
+    fn settle(
+        &self,
+        world: World<'_>,
+        actor: Entity<'_>,
+        cells: &[CellEdit<'_>],
+        archive: ArchiveEdit<'_>,
+        collision: u8,
+    ) -> bool {
+        match self {
+            Self::Equipped(origin, stack) => origin.exchange(
+                world,
+                actor,
+                (collision != 0, stack),
+                archive,
+                cells,
+                collision,
+            ),
+            Self::Inventory(slots) if collision != 0 => {
+                multi_entity_cas::require_admitted_placement().is_ok_and(|api| {
+                    api.place(world, actor, slots, cells, Some(archive), collision)
+                })
+            }
+            Self::Inventory(slots) => {
+                let reverse = slots
+                    .iter()
+                    .map(|edit| SlotEdit {
+                        slot: edit.slot,
+                        expected: edit.replacement,
+                        replacement: edit.expected,
+                    })
+                    .collect::<Vec<_>>();
+                multi_entity_cas::require_archived_pickup()
+                    .is_ok_and(|api| api.remove(world, actor, &reverse, cells, archive))
+            }
+        }
+    }
+}
+
+struct CarriedSource {
+    location: worn::Location,
     tier: u8,
     hit: Option<moddedmc_api::abi::OutlineHit>,
 }
 
 enum Site {
-    Carried(InventorySource),
+    Carried(CarriedSource),
     Placed(Pos),
 }
 
@@ -393,17 +442,29 @@ fn plan_carried(
     world: World<'_>,
     actor: Entity<'_>,
     camp: &Camp,
-    source: &InventorySource,
+    source: &CarriedSource,
     store: &mut Store,
     snapshot: &player_transactions::InventorySnapshot,
     facing: HorizontalFacing,
 ) -> Option<Carried> {
-    let creative = HOST.get()?.mobs.game_mode(actor)? == 1;
+    let game_mode = HOST.get()?.mobs.game_mode(actor)?;
+    let creative = game_mode == 1;
     let id = camp.id;
-    let InventorySource { slot, tier, hit } = *source;
-    if single_bag(snapshot.slots.get(slot)?)? != (id, tier)
-        || (creative && store.group_view(id, tier).is_some())
-    {
+    let CarriedSource {
+        location,
+        tier,
+        hit,
+    } = source;
+    let tier = *tier;
+    let (pickup_slot, stack) = match location {
+        worn::Location::Inventory(slot) => (None, snapshot.slots.get(*slot as usize)?.clone()),
+        worn::Location::Accessory(slot, index) if game_mode == 0 => {
+            let (origin, raw) = worn::ReturnSlot::read(world, actor, slot, *index)?;
+            (Some(origin), raw)
+        }
+        _ => return None,
+    };
+    if single_bag(&stack)? != (id, tier) || (creative && store.group_view(id, tier).is_some()) {
         return None;
     }
     let Some(hit) = hit.or_else(|| {
@@ -442,15 +503,30 @@ fn plan_carried(
         position: [pos.x, pos.y, pos.z],
         facing,
         waterlogged: false,
-        stack: snapshot.slots[slot].clone(),
+        stack,
+        pickup_slot,
     };
-    let (id, inventory) =
-        store.plan_placement_mode(placed, &snapshot.slots, slot, &snapshot.cursor, creative)?;
+    let (id, payment) = match location {
+        worn::Location::Inventory(slot) => {
+            let (id, inventory) = store.plan_placement_mode(
+                placed,
+                &snapshot.slots,
+                *slot as usize,
+                &snapshot.cursor,
+                creative,
+            )?;
+            (id, CampDebit::Inventory(inventory))
+        }
+        worn::Location::Accessory(..) => {
+            let payment = CampDebit::Equipped(placed.pickup_slot.clone()?, placed.stack.clone());
+            (store.plan_worn_camp(placed, &snapshot.cursor)?, payment)
+        }
+    };
     Some(Carried {
         id,
         state,
         origins,
-        inventory,
+        payment,
     })
 }
 
@@ -512,12 +588,14 @@ pub(super) fn toggle(world: World<'_>, actor: Entity<'_>, ctx: Context) -> Optio
         Site::Placed(cell.pos())
     } else {
         let tier = ctx.carrier_tier();
-        let slot = snapshot
+        let location = snapshot
             .slots
             .iter()
-            .position(|raw| single_bag(raw) == Some((ctx.bag, tier)))?;
-        Site::Carried(InventorySource {
-            slot,
+            .position(|raw| single_bag(raw) == Some((ctx.bag, tier)))
+            .map(|slot| worn::Location::Inventory(slot as u32))
+            .or_else(|| worn::ReturnSlot::for_bag(world, actor, ctx.bag, tier))?;
+        Site::Carried(CarriedSource {
+            location,
             tier,
             hit: None,
         })
@@ -560,15 +638,19 @@ fn deploy(
         Site::Placed(_) => None,
     };
     let id = carried.as_ref().map_or(camp.id, |plan| plan.id);
-    let slots = if let Some(plan) = &carried {
-        placed_transfer::inventory_edits(snapshot, &plan.inventory)
-    } else {
-        let held = snapshot.slots.get(usize::from(snapshot.selected))?;
-        vec![SlotEdit {
-            slot: u32::from(snapshot.selected),
-            expected: held,
-            replacement: held,
-        }]
+    let payment = match carried.as_ref().map(|plan| &plan.payment) {
+        Some(CampDebit::Equipped(slot, stack)) => CampPayment::Equipped(slot, stack),
+        Some(CampDebit::Inventory(after)) => {
+            CampPayment::Inventory(placed_transfer::inventory_edits(snapshot, after))
+        }
+        None => {
+            let held = snapshot.slots.get(usize::from(snapshot.selected))?;
+            CampPayment::Inventory(vec![SlotEdit {
+                slot: u32::from(snapshot.selected),
+                expected: held,
+                replacement: held,
+            }])
+        }
     };
     let preferred = opposite(facing);
     let air = content::require().ok()?.state("minecraft:air")?;
@@ -651,14 +733,7 @@ fn deploy(
             expected: Some(&before),
             replacement: &after,
         };
-        if !multi_entity_cas::require_admitted_placement().ok()?.place(
-            world,
-            actor,
-            &slots,
-            &cells,
-            Some(archive),
-            (1 << cells.len()) - 1,
-        ) {
+        if !payment.settle(world, actor, &cells, archive, (1 << cells.len()) - 1) {
             continue;
         }
         let place = SleepingPlace {
@@ -685,26 +760,18 @@ fn deploy(
                     placed.position,
                 )?;
                 parts.push((pos, carrier));
-                let reverse = slots
-                    .iter()
-                    .map(|edit| SlotEdit {
-                        slot: edit.slot,
-                        expected: edit.replacement,
-                        replacement: edit.expected,
-                    })
-                    .collect::<Vec<_>>();
                 if parts.len() == 3
                     && unoccupied(world, &store, id)?
-                    && multi_entity_cas::require_archived_pickup().ok()?.remove(
+                    && payment.settle(
                         world,
                         actor,
-                        &reverse,
                         &removals(&parts)?,
                         ArchiveEdit {
                             key,
                             expected: Some(&after),
                             replacement: &before,
                         },
+                        0,
                     )
                 {
                     continue;
@@ -1003,10 +1070,7 @@ pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
             Identity::Fresh => false,
         },
     )?;
-    let (worn::Location::Inventory(slot), Identity::Existing(id)) = (bag.location, bag.identity)
-    else {
-        // The placement decision pays one ordinary inventory slot. An
-        // accessory must not be replaced or ignored as if it were that slot.
+    let Identity::Existing(id) = bag.identity else {
         return None;
     };
     if !closed_root(host, world, actor, id)?
@@ -1026,8 +1090,8 @@ pub(super) fn key_deploy(world: World<'_>, actor: Entity<'_>) -> Option<()> {
         actor,
         Camp {
             id,
-            site: Site::Carried(InventorySource {
-                slot: slot as usize,
+            site: Site::Carried(CarriedSource {
+                location: bag.location,
                 tier: bag.tier,
                 hit: Some(hit),
             }),

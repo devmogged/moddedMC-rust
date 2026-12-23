@@ -256,6 +256,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MULTI_ENTITY_CAS, 6) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V6).cast()
         }
+        (abi::MULTI_ENTITY_CAS, 13) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V13).cast()
+        }
         (abi::MULTI_ENTITY_CAS, 12) => {
             ptr::from_ref(&crate::menu_checkpoint::transfer::block::MULTI_ENTITY_CAS_V12).cast()
         }
@@ -797,6 +800,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::LIVING_KNOCKBACK, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::living_knockback::TABLE).cast()
+        }
+        (abi::ACCESSORY_CELL_SETTLEMENT, 1) => {
+            ptr::from_ref(&crate::menu_checkpoint::transfer::block::ACCESSORY_CELL_SETTLEMENT)
+                .cast()
         }
         (abi::INVENTORY_MENU_EXPERIENCE, 1) => {
             ptr::from_ref(&crate::saved_data::MENU_EXPERIENCE).cast()

@@ -270,6 +270,25 @@ pub unsafe extern "C" fn compare_menu_hotbar_debit(
     actor: EntityRef,
     edit: *const abi::MenuHotbarArchiveDebit,
 ) -> bool {
+    // SAFETY: the same actual SWAP descriptor is lent for the synchronous comparison.
+    unsafe { compare_menu_swap_debit(raw, actor, edit, false) }
+}
+
+pub unsafe extern "C" fn compare_menu_offhand_debit(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuHotbarArchiveDebit,
+) -> bool {
+    // SAFETY: the offhand descriptor is lent for the synchronous comparison.
+    unsafe { compare_menu_swap_debit(raw, actor, edit, true) }
+}
+
+unsafe fn compare_menu_swap_debit(
+    raw: WorldRef,
+    actor: EntityRef,
+    edit: *const abi::MenuHotbarArchiveDebit,
+    offhand: bool,
+) -> bool {
     // SAFETY: the caller lends the live handles and complete bounded descriptor.
     let (Some(world), Some(player), Some(edit)) = (unsafe {
         (
@@ -283,7 +302,11 @@ pub unsafe extern "C" fn compare_menu_hotbar_debit(
     if !live_debit_actor(world, player)
         || edit.ticket == 0
         || edit.selected > 8
-        || edit.payer.slot > 8
+        || if offhand {
+            edit.payer.slot != u32::from(abi::MENU_SWAP_OFFHAND)
+        } else {
+            edit.payer.slot > 8
+        }
     {
         return false;
     }

@@ -392,12 +392,24 @@ pub static MULTI_ENTITY_CAS_V10: abi::MultiEntityCasV10 =
 
 pub static MULTI_ENTITY_CAS_V11: abi::MultiEntityCasV11 =
     multi_entity_cas_v11(size_of::<abi::MultiEntityCasV11>());
-pub static MULTI_ENTITY_CAS_V12: abi::MultiEntityCasV12 = abi::MultiEntityCasV12 {
-    base: multi_entity_cas_v11(size_of::<abi::MultiEntityCasV12>()),
-    allow_menu_cursor_debit: crate::inventory_menu::allow_menu_cursor_debit,
-    action_cursor_debit_ticket: crate::inventory_menu::action_cursor_debit_ticket,
-    compare_menu_cursor_debit: crate::player_transactions::menu_cells::compare_menu_cursor_debit,
+pub static MULTI_ENTITY_CAS_V12: abi::MultiEntityCasV12 =
+    multi_entity_cas_v12(size_of::<abi::MultiEntityCasV12>());
+pub static MULTI_ENTITY_CAS_V13: abi::MultiEntityCasV13 = abi::MultiEntityCasV13 {
+    base: multi_entity_cas_v12(size_of::<abi::MultiEntityCasV13>()),
+    allow_menu_offhand: crate::inventory_menu::allow_menu_offhand,
+    action_menu_offhand: crate::inventory_menu::action_menu_offhand,
+    compare_menu_offhand_debit: crate::player_transactions::menu_cells::compare_menu_offhand_debit,
 };
+
+const fn multi_entity_cas_v12(size: usize) -> abi::MultiEntityCasV12 {
+    abi::MultiEntityCasV12 {
+        base: multi_entity_cas_v11(size),
+        allow_menu_cursor_debit: crate::inventory_menu::allow_menu_cursor_debit,
+        action_cursor_debit_ticket: crate::inventory_menu::action_cursor_debit_ticket,
+        compare_menu_cursor_debit:
+            crate::player_transactions::menu_cells::compare_menu_cursor_debit,
+    }
+}
 
 const fn multi_entity_cas_v11(size: usize) -> abi::MultiEntityCasV11 {
     abi::MultiEntityCasV11 {
@@ -2376,6 +2388,143 @@ fn settle_placement_inner(
     )
 }
 
+pub static ACCESSORY_CELL_SETTLEMENT: abi::AccessoryCellSettlementV1 =
+    abi::AccessoryCellSettlementV1 {
+        size: size_of::<abi::AccessoryCellSettlementV1>(),
+        compare: compare_accessory_cells,
+    };
+
+unsafe extern "C" fn compare_accessory_cells(
+    raw: abi::WorldRef,
+    actor: abi::EntityRef,
+    edit: *const abi::AccessoryCellExchange,
+) -> bool {
+    // SAFETY: the caller lends both native handles and the descriptor.
+    let (Some(world), Some(player), Some(edit)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(actor).and_then(EntityBase::get_player),
+            edit.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if !(1..=3).contains(&edit.cell_count)
+        || edit.cells.is_null()
+        || u16::from(edit.collision_mask) >> edit.cell_count != 0
+        || !std::ptr::eq(world, player.world().as_ref())
+        || !player.may_build()
+        || !player.living_entity.is_alive()
+    {
+        return false;
+    }
+    // SAFETY: the bounded cell descriptors stay live for the only decision.
+    let cells = unsafe { std::slice::from_raw_parts(edit.cells, edit.cell_count) };
+    settle_accessory_cells(world, player, cells, edit).is_some()
+}
+
+fn settle_accessory_cells(
+    world: &World,
+    player: &Player,
+    raw_cells: &[abi::OutputCellEdit],
+    edit: &abi::AccessoryCellExchange,
+) -> Option<()> {
+    use crate::saved_data::output_archive_key;
+
+    let dimension = crate::menu_checkpoint::dimension_key(world)?;
+    let owner_key = output_archive_key(edit.owner_archive.key)?;
+    let (owner, _) = owner_key.split_once(':')?;
+    if owner == "curios"
+        || output_archive_key(edit.worn_archive.key).as_deref() != Some("curios:inventories")
+        || [&edit.worn_archive, &edit.owner_archive]
+            .iter()
+            .any(|archive| {
+                !archive.expected_present
+                    || archive.expected.len == 0
+                    || archive.replacement.len == 0
+            })
+    {
+        return None;
+    }
+    let mut edits = vec![
+        crate::block_output::archive_edit(&edit.worn_archive)?,
+        crate::block_output::archive_edit(&edit.owner_archive)?,
+    ];
+    let placing = edit.collision_mask != 0;
+    let mut cells = Vec::with_capacity(raw_cells.len());
+    let mut placement = Vec::new();
+    for raw in raw_cells {
+        let pos = crate::content::block_pos(raw.position);
+        let owned_state = BlockStateId::from_runtime_id(if placing {
+            raw.replacement_state
+        } else {
+            raw.state
+        })?;
+        if owned_state.is_vanilla()
+            || crate::content::block_owner(owned_state.to_block()) != Some(owner)
+            || !world.is_in_build_limit(pos)
+            || world.is_in_spawn_protection(player, &pos)
+            || !player.can_interact_with_block_at(&pos, 0.0)
+            || !pumpkin_core::block::registry::player_block_allowed(
+                world,
+                player,
+                pos,
+                owned_state,
+                placing,
+            )
+        {
+            return None;
+        }
+        if placing {
+            placement.push(accessory_placement(raw, pos, owned_state)?);
+        } else {
+            cells.push(decode_break_output_removal(raw)?);
+        }
+    }
+    if placing {
+        append_placement(&dimension, &mut cells, &mut edits, &placement).ok()?;
+    } else {
+        append_cell_edits(&dimension, &cells, &mut edits, false).ok()?;
+    }
+    let collision = placement
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| edit.collision_mask & (1 << index) != 0)
+        .map(|(_, cell)| (cell.position, cell.after))
+        .collect::<Vec<_>>();
+    let mode = Settlement::EquippedCells {
+        actor: player,
+        collision: &collision,
+    };
+    for change in settle_cells(world, &dimension, &cells, edits, false, None, mode, || {}).ok()? {
+        change.publish(world);
+    }
+    Some(())
+}
+
+fn accessory_placement(
+    raw: &abi::OutputCellEdit,
+    position: BlockPos,
+    after: BlockStateId,
+) -> Option<pumpkin_core::block::registry::JournaledPlacementCell> {
+    let before = BlockStateId::from_runtime_id(raw.state)?;
+    if raw.incarnation != 0
+        || raw.expected.len != 0
+        || !before.is_vanilla()
+        || !before.to_state().replaceable()
+        || before.to_state().has_block_entity()
+        || pumpkin_core::world::is_protected_cell(before)
+    {
+        return None;
+    }
+    Some(pumpkin_core::block::registry::JournaledPlacementCell {
+        position,
+        before,
+        after,
+        entity: crate::block_output::optional_entity(raw.replacement)?,
+    })
+}
+
 pub fn settle_placement_with_player(
     world: &World,
     plan: &[pumpkin_core::block::registry::JournaledPlacementCell],
@@ -2819,6 +2968,10 @@ enum Settlement<'a> {
         ticks: &'a BlockEntityTickCheckpoint<'a>,
     },
     Placement(&'a [(BlockPos, BlockStateId)]),
+    EquippedCells {
+        actor: &'a Player,
+        collision: &'a [(BlockPos, BlockStateId)],
+    },
     MountedCargo {
         gate: &'a tokio::sync::MutexGuard<'a, ()>,
         capture: bool,
@@ -2874,28 +3027,41 @@ fn with_settlement_checkpoints(
                     operation(checkpoints)
                 })
             };
-            let decision = if let Settlement::Placement(collision) = mode {
+            let collision = match mode {
+                Settlement::Placement(collision) | Settlement::EquippedCells { collision, .. } => {
+                    Some(collision)
+                }
+                _ => None,
+            };
+            let decision = if let Some(collision) = collision {
                 let player = live_player.ok_or(ReplayError::Unavailable)?;
                 if !player.may_build() || !player.living_entity.is_alive() {
                     return Err(ReplayError::Stale);
                 }
-                pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placements(
-                    world,
-                    &gate,
-                    collision,
-                    || {
-                        // The mask selects collision shapes only. Every cell
-                        // must stay inside the border until the decision.
-                        let border = world.worldborder.try_lock().ok()?;
-                        if positions
-                            .iter()
-                            .any(|pos| !border.contains_block(pos.0.x, pos.0.z))
-                        {
-                            return None;
-                        }
-                        commit()
-                    },
-                )
+                let mut commit_inside_border = || {
+                    // The mask selects collision shapes only. Every cell must
+                    // stay inside the border until the decision.
+                    let border = world.worldborder.try_lock().ok()?;
+                    if positions
+                        .iter()
+                        .any(|pos| !border.contains_block(pos.0.x, pos.0.z))
+                    {
+                        return None;
+                    }
+                    commit()
+                };
+                if collision.is_empty() {
+                    // An equipped return removes cells and cannot intersect an
+                    // entity. Do not require remote players to stop moving.
+                    commit_inside_border()
+                } else {
+                    pumpkin_core::block::registry::BlockRegistry::with_unobstructed_placements(
+                        world,
+                        &gate,
+                        collision,
+                        commit_inside_border,
+                    )
+                }
             } else if let Settlement::PlayerBreak(hand) = mode {
                 hand.with_current(world, positions, commit)?
             } else if let Settlement::ArchiveBucket { water_fill, .. } = mode {
@@ -2972,6 +3138,12 @@ fn settle_cells(
         _ => return Err(ReplayError::Unavailable),
     };
     let has_player = player.is_some();
+    // Equipment is paid by its real archive, not a synthetic vanilla slot or
+    // an unrelated player save. The real actor still owns placement authority.
+    let live_player = match mode {
+        Settlement::EquippedCells { actor, .. } => Some(actor),
+        _ => live_player,
+    };
     let mut positions = cells.iter().map(|cell| cell.position).collect::<Vec<_>>();
     if let Settlement::CampfireWaterlog { position, .. } = mode {
         positions.push(position);

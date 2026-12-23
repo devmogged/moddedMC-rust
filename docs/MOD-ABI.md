@@ -149,6 +149,7 @@ Calls are the functions in the newest version's table.
 
 | Interface | Versions | Calls |
 | --- | --- | --- |
+| [moddedmc:accessory_cell_settlement](#accessory-cell-settlement-moddedmcaccessory_cell_settlement-v1) | v1 | `compare` |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1-and-v2) | v1, v2 | `slots`, `stack`, `accepts` |
 | [moddedmc:actor_item_return](#actor-item-return-moddedmcactor_item_return-v1) | v1 | `settle`, `retire_to_ground` |
@@ -303,7 +304,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:mob_target_veto` | v1 | `register`, `register_active_filter` |
 | `moddedmc:mobs` | v1 | `add_mob`, `spawn`, `kind`, `state`, `set_state`, `on_death`, `uuid`, `by_uuid`, `health`, `heal`, `passengers`, `tame_effect`, `set_no_gravity`, `set_on_fire`, `reset_hurt_cooldown`, `player_input`, `game_mode`, `message`, `make_persistent`, `add_spawn`, `open_trades`, `award_advancement`, `kill_credit`, `player_sleeping`, `award_experience`, `award_stat`, `boolean_gamerule`, `last_hurt_mob`, `last_hurt_by_mob`, `on_merchant_close`, `pet_owner`, `team`, `allied`, `set_seat_offset`, `set_dismount_offsets`, `rig_bone_position`, `active_raid`, `raid_member`, `spawn_controlled_projectile`, `step_controlled_projectile`, `hurt_from`, `on_projectile_impact`, `step_effect_projectile`, `power_beam_wires`, `set_multipart_regions`, `on_spawned`, `replace_trade_offers`, `movement_collided`, `step_controlled_projectile_hit`, `age`, `set_age`, `love_ticks`, `set_love_ticks`, `is_breeding_food`, `villager_workstation`, `villager_ensure_offers`, `villager_advance_career`, `villager_cycle_offers`, `villager_saved_update`, `add_breeding_goal`, `feed_breeding`, `set_egg_lay_table`, `on_bred`, `step_controlled_projectile_contact`, `on_death_tick`, `take_riding_jump`, `set_ground_side_dismount`, `compare_state_archive`, `on_death_drops_journaled`, `start_bed_sleep`, `stop_bed_sleep`, `mob_sleeping`, `on_villager_work`, `register_criterion_trigger`, `fire_criterion_trigger`, `death_source`, `register_custom_stat`, `custom_stat`, `increment_custom_stat`, `on_advancement_completed`, `spawn_conversion`, `add_carrier_breeding_goal`, `configure_stable_seats`, `mount_stable_seat`, `stable_passenger_seat`, `mob_clicked_hit`, `step_effect_projectile_contact`, `projectile_knockback`, `try_random_teleport`, `try_cure_zombie_villager`, `apply_instant_effect`, `spawn_falling_block`, `ready_for_shearing`, `tame_status`, `on_spawn_context`, `spawn_with_reason`, `configure_raider_patrol`, `raid_wave_leader`, `close_to_village`, `villager_poi`, `set_villager_alarm`, `raid_environment_allows_start`, `configure_raider_patrol_state`, `step_controlled_projectile_with_margin`, `controlled_projectile_block_callback`, `controlled_projectile_may_interact`, `previous_projectile_hit`, `workstation_profession`, `cycle_current_villager_offers`, `spawn_pool_weight`, `native_angry`, `update_native_pet`, `remember_attacker`, `set_rider_offset`, `leash_holder`, `ordered_to_sit`, `controlling_passenger`, `can_spawn_falling_block`, `biome_spawn_entries`, `biome_spawner_position` |
 | [moddedmc:mounted_native_dispensing](#mounted-native-dispenser-outputs-moddedmcmounted_native_dispensing-v1) | v1, v2 | `is_spawn_egg`, `spawn_egg` |
-| `moddedmc:multi_entity_cas` | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12 | `allow_menu_cursor_debit`, `action_cursor_debit_ticket`, `compare_menu_cursor_debit` |
+| `moddedmc:multi_entity_cas` | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13 | `allow_menu_offhand`, `action_menu_offhand`, `compare_menu_offhand_debit` |
 | [moddedmc:named_natural_spawns](#named-natural-spawn-populations-moddedmcnamed_natural_spawns-v1) | v1 | `add` |
 | [moddedmc:named_projectiles](#named-projectiles-moddedmcnamed_projectiles-v1) | v1, v2, v3 | `register_physical`, `assign` |
 | [moddedmc:native_actor_identity](#native-actor-identity-moddedmcnative_actor_identity-v1) | v1 | `bind` |
@@ -4307,6 +4308,19 @@ checks and can initialize a default native block entity in the same decision
 as the debit. This path supports the engine's replayable barrel and shulker
 box records. The caller chooses the final state and handles placement effects
 such as sound.
+
+## Accessory cell settlement (`moddedmc:accessory_cell_settlement` v1)
+
+The optional Curios storage service v2 compares one actual equipped slot and
+lends its exact persisted equipment archive plus the requesting mod's existing
+owned archive. The Host admits at most three exact loaded cells of that
+requesting owner and applies the two edits in the existing cell decision.
+A nonzero mask selects real placement collisions; a zero mask denotes exact
+removal. Build permission, reach, border and native placement checks still
+apply. The API does not copy or debit vanilla inventory stacks and does not
+restore into a different accessory slot when the original is unavailable.
+The Curios storage v1 archive-only service, ordinary player placement and
+existing save replay retain their prior layouts.
 
 ## Inventory menus (`moddedmc:inventory_menu` v1)
 
@@ -10580,6 +10594,15 @@ server's exact physical hotbar stack at the click. This routes the gesture only;
 the mod must recheck the view, stack and backing state and settle the edit together.
 It is independent of ordinary pickup and shift-click actions, and is not a catalogue
 sample or a result payout. Other screens, offhand and unsupported hosts are unchanged.
+
+Managed content CAS v13 can independently opt a read-only control into the
+actual SWAP offhand slot (40). The existing 1–9 callback never receives that
+gesture, and virtual clicks cannot supply it. `Action::offhand` lends the exact
+physical offer, including an empty hand for a legal withdrawal. For a linked
+disposal with no changed stock, the v13 comparison requires the one-use
+offhand action, the unchanged cursor/selected stack, owned member snapshots and
+the unchanged persisted bank. It changes only the actual offhand stack count;
+ordinary exchanges still use their existing content and player settlement.
 
 ### Managed catalogue controls (`moddedmc:inventory_menu_managed_catalogue` v1)
 

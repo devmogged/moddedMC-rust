@@ -496,6 +496,7 @@ fn valid_bot_action(verb: &str, arguments: &str) -> bool {
                         | "double"
                         | "drop"
                         | "drop-stack"
+                        | "swap-offhand"
                 ) || button.strip_prefix("swap-").is_some_and(hotbar))
         }
         _ => false,
