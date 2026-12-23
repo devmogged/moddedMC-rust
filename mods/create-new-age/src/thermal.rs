@@ -913,15 +913,12 @@ fn take_fuel(take: Take<'_>) -> Option<Vec<u8>> {
         .filter(|s| matches!(s.kind, Kind::Fuel(_)) && s.snapshot.state == take.state)?;
     let mut slots = fuel_slots(&me.tag)?;
     let proposal = FUEL_OUTPUT.quote(take.slot, &slots, take.expected)?;
-    if let Some((index, rest)) = proposal.debit {
+    proposal.finish(|index, rest| {
         let mut tag = me.tag.clone();
         slots[index] = rest;
         put_fuel_slots(&mut tag, slots);
-        if !me.save(take.world, &tag) {
-            return None;
-        }
-    }
-    Some(proposal.item)
+        me.save(take.world, &tag).then_some(())
+    })
 }
 fn fuel_ticks(tag: &Tag) -> i32 {
     match tag.get("fuel") {

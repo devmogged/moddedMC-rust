@@ -69,6 +69,57 @@ pub fn roll_processing_count(count: i32, chance: f32, mut draw: impl FnMut() -> 
 /// Its owner still commits the selected bank and actual destination together.
 pub struct MachineOutput(pub std::ops::Range<usize>);
 
+/// Literal WorldlyContainer banks in registered horizontal facing order.
+/// Down is output-only; the other faces select one admitted physical input.
+pub struct WorldlyMachinePort {
+    bottom: &'static [usize],
+    clockwise: &'static [usize],
+    counterclockwise: &'static [usize],
+    ordinary: &'static [usize],
+    recipe_slot: usize,
+}
+
+impl WorldlyMachinePort {
+    pub const fn new(
+        bottom: &'static [usize],
+        clockwise: &'static [usize],
+        counterclockwise: &'static [usize],
+        ordinary: &'static [usize],
+        recipe_slot: usize,
+    ) -> Self {
+        Self {
+            bottom,
+            clockwise,
+            counterclockwise,
+            ordinary,
+            recipe_slot,
+        }
+    }
+
+    pub fn slots(&self, facing: usize, face: u8) -> &'static [usize] {
+        const HORIZONTAL: [u8; 4] = [2, 5, 3, 4];
+        match face {
+            _ if facing >= HORIZONTAL.len() => &[],
+            0 => self.bottom,
+            1..=5 if face == HORIZONTAL[(facing + 1) % 4] => self.clockwise,
+            1..=5 if face == HORIZONTAL[(facing + 3) % 4] => self.counterclockwise,
+            1..=5 => self.ordinary,
+            _ => &[],
+        }
+    }
+
+    pub fn input(&self, facing: usize, face: u8) -> Option<usize> {
+        let &[slot] = self.slots(facing, face) else {
+            return None;
+        };
+        (!self.bottom.contains(&slot)).then_some(slot)
+    }
+
+    pub fn requires_recipe(&self, slot: usize) -> bool {
+        slot == self.recipe_slot
+    }
+}
+
 pub trait MachineStack {
     fn fields(&self) -> Option<&ItemTemplate>;
     fn from_fields(fields: ItemTemplate) -> Self;
@@ -95,9 +146,20 @@ impl MachineStack for Nbt {
 }
 
 pub struct OutputProposal<T> {
-    pub item: Vec<u8>,
+    item: Vec<u8>,
     /// Probes never debit. A paid last item yields Some((index, None)).
-    pub debit: Option<(usize, Option<T>)>,
+    debit: Option<(usize, Option<T>)>,
+}
+
+impl<T> OutputProposal<T> {
+    /// Leave inspection side-effect free. Expose a paid unit only after the
+    /// owner accepts its exact bank replacement and any coupled destination.
+    pub fn finish(self, commit: impl FnOnce(usize, Option<T>) -> Option<()>) -> Option<Vec<u8>> {
+        if let Some((index, remainder)) = self.debit {
+            commit(index, remainder)?;
+        }
+        Some(self.item)
+    }
 }
 
 impl MachineOutput {
@@ -402,6 +464,52 @@ mod tests {
             Some((1, Some(fastnbt::from_bytes(&probe.item).unwrap())))
         );
         assert_eq!(src, [Some(held), Some(other)]);
+    }
+
+    #[test]
+    fn sided_port_routes_slots_and_only_returns_a_paid_stack_after_owner_commit() {
+        let port = WorldlyMachinePort::new(&[3, 4], &[2], &[1], &[0], 0);
+        let (north, south, east, west) = (2, 3, 5, 4);
+        assert_eq!(port.slots(0, east), &[2]);
+        assert_eq!(port.slots(0, west), &[1]);
+        assert_eq!(port.slots(1, north), &[1]);
+        assert_eq!(port.slots(2, east), &[1]);
+        assert_eq!(port.slots(3, south), &[1]);
+        assert_eq!(port.slots(0, 0), &[3, 4]);
+        assert!(port.slots(0, 6).is_empty());
+        assert!(port.slots(4, 0).is_empty());
+        assert_eq!(port.input(0, east), Some(2));
+        assert!(port.input(0, 0).is_none());
+        assert!(port.requires_recipe(0));
+
+        let stack = fastnbt::nbt!({"id":"minecraft:clay_ball","count":2i32,
+            "components":{"minecraft:custom_data":{"lot":4i32}}});
+        let mut bank = [None, None, None, Some(stack.clone()), None];
+        let output = MachineOutput(0..bank.len());
+        let probe = output
+            .quote(3, &bank, None)
+            .unwrap()
+            .finish(|_, _| panic!("probe paid"))
+            .unwrap();
+        assert!(
+            output
+                .quote(3, &bank, Some(&probe))
+                .unwrap()
+                .finish(|_, _| None)
+                .is_none()
+        );
+        assert_eq!(bank[3], Some(stack));
+        assert_eq!(
+            output
+                .quote(3, &bank, Some(&probe))
+                .unwrap()
+                .finish(|index, rest| {
+                    assert_eq!(index, 3);
+                    bank[index] = rest;
+                    Some(())
+                }),
+            Some(probe)
+        );
     }
 
     #[test]

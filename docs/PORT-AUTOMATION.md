@@ -110,6 +110,14 @@ shifting parts. Central Kitchen also binds both chef-hat sizes to the existing B
 service. Pose, connection, simulation and payment stay native.
 Regeneration does not copy release models or textures into the repository.
 
+The machine layout pass also follows a released Forge WorldlyContainer's guarded core facing,
+ordered literal slot arrays and stock insert/extract overrides. For Alex's Caves it generates the
+furnace's bottom output/waste order and side-specific recipe, rod and barrel routes. Unknown
+branches and out-of-bank indices are refused. Recipe matching and the physical payment still
+belong to each port. Across Create Millstone, Crafts & Additions Rolling Mill and New Age fuel
+acceptors, a shared output proposal now returns a unit only after the native owner accepts
+the exact debit; probing never runs the owner's commit.
+
 The same command owns `src/release_saved_fields.rs` through an explicit `persisted-rules.json`.
 The pinned block-entity class must load and write each selected primitive through a literal NBT key
 and the same instance field and CompoundTag argument. A reviewed positive guard must enclose the
