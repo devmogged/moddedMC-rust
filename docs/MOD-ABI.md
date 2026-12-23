@@ -283,7 +283,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:native_entities](#persistent-nonliving-actors-moddedmcnative_entities-v1) | v1 | `register`, `spawn`, `data`, `set_data` |
 | [moddedmc:native_inventory_transfer](#native-inventory-transfer-moddedmcnative_inventory_transfer-v1-v2-v3) | v1, v2, v3, v4, v5, v6, v7, v8, v9, v10 | `supports_linked_fluid_provider`, `quote_linked_fluid_provider`, `exchange_linked_provider_container` |
 | [moddedmc:native_item_use](#ordinary-native-item-use-moddedmcnative_item_use-v1) | v1 | `on_use`, `exchange` |
-| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser` |
+| [moddedmc:native_minecarts](#native-minecart-variants-moddedmcnative_minecarts-v1) | v1 | `register`, `place`, `enable_block_use`, `register_straight_rail`, `register_pre_destroy`, `settle_mounted_cells`, `register_portable`, `place_portable`, `furnace_state`, `refill_furnace`, `on_cart_click`, `coupled_cart`, `move_coupled_cart`, `settle_mounted_pair`, `register_portable_family`, `enable_portable_dispenser`, `configure_portable_survival` |
 | [moddedmc:native_screen](#textured-managed-screens-moddedmcnative_screen-v2) | v1, v2, v3 | `tree_available`, `tree` |
 | [moddedmc:native_screen_search](#managed-inventory-search-moddedmcnative_screen_search-v1) | v1, v2, v3, v4, v5 | `attach_physical` |
 | [moddedmc:native_screen_slot_style](#managed-slot-style-moddedmcnative_screen_slot_style-v1) | v1 | `attach` |
@@ -4456,13 +4456,16 @@ The marker compound contains the exact canonical UUID in `Cart` and the native
 dimension identifier in `Dimension`. Atomically bind it with a reservation using
 `Entity::compare_data_archive`; the reservation does not own the source cells.
 
-`settle_mounted_cells` accepts one to eight exact loaded cells in the marked cart's
-world and the registering module's one archive. Use the owner's ordinary serial
-world tick to capture the actual cells or install cargo in clear cells. During an
-admitted native cart pre-destroy callback only placement for that exact cart is
-available. A native block entity uses exact NBT and zero incarnation. The same
-existing transfer settlement makes the cell and archive effects durable before it
-returns success. It does not pick a shape, replace an obstruction or invent cargo.
+`settle_mounted_cells` accepts up to 2,048 distinct, loaded structure cells
+in the marked cart's world and the registering module's one existing archive.
+A cell is at most 16 blocks away on each axis and strictly above the rail.
+Use the owner's ordinary serial world tick to capture the actual cells or
+install cargo in clear cells. During an admitted native cart pre-destroy
+callback only placement for that exact cart is available. A native block
+entity uses exact NBT and zero incarnation. Larger structures share chunk
+writes under the same existing settlement; unrelated cell transactions keep
+their own lower limits. Older hosts refuse more than eight cells. This call
+does not pick a shape, replace an obstruction or invent cargo.
 
 The optional callback is only for marked native cart cargo receiving an
 already-admitted damage removal, with unmarked/other carts untouched.
@@ -4532,6 +4535,15 @@ its one cargo archive. The supplied callback refreshes the output projection
 only after a committed cart publication. A known off-rail outlet ejects the
 same item normally; an unavailable cell or changed preimage makes no writes.
 A Dropper remains ordinary item ejection and never enters the cart planner.
+
+`configure_portable_survival` optionally applies the mounted cart family's
+startup policy to native nested item inventories (Bundle and Shulker Box).
+It does not block the item from ordinary Chest or Barrel slots, affect
+unregistered item IDs, or remove previously saved contents. Its callback
+borrows the real player and the exact body bytes only after a successful
+portable pickup has committed. A refused Wrench gesture or restoration
+does not call it. The callback is suited to earned progression and
+feedback, not to funding or replacing the cart again.
 
 ## Native actor identity (`moddedmc:native_actor_identity` v1)
 

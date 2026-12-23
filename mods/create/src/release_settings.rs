@@ -77,6 +77,7 @@ pub(crate) const MECHANICAL_PUMP_RANGE: StartupScalar<i32> = StartupScalar {
     default: 16,
     bounds: Some((1, 2147483647)),
 };
+pub(crate) const MINECART_CONTRAPTION_IN_CONTAINERS: bool = false;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StartupSettings {

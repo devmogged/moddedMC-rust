@@ -1019,6 +1019,7 @@ fn target_available(values: &HashMap<String, Vec<u8>>, target: &Target) -> bool 
         Target::Block { .. }
         | Target::Cell { .. }
         | Target::FluidCell { .. }
+        | Target::MountedCell { .. }
         | Target::BucketCell { .. } => transfer_available(values, target),
     }
 }
@@ -1066,6 +1067,10 @@ impl<S: Storage> Storage for TransferStorage<'_, S> {
             return Err(ReplayError::Stale);
         }
         self.external.apply(edit)
+    }
+
+    fn finish(&mut self) -> Result<(), ReplayError> {
+        self.external.finish()
     }
 }
 

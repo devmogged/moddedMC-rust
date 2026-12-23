@@ -17,6 +17,8 @@ const CART_PAIR_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, settle_mounte
 const PORTABLE_FAMILY_OFFSET: usize = offset_of!(abi::NativeMinecartsV1, register_portable_family);
 const PORTABLE_DISPENSER_OFFSET: usize =
     offset_of!(abi::NativeMinecartsV1, enable_portable_dispenser);
+const PORTABLE_SURVIVAL_OFFSET: usize =
+    offset_of!(abi::NativeMinecartsV1, configure_portable_survival);
 
 /// A real player clicked a native cart with one of the owner's tools.
 pub struct CartClick<'a> {
@@ -88,6 +90,23 @@ unsafe extern "C" fn dispatch_portable_placed(raw: abi::WorldRef) {
     crate::guard("portable cart dispensed", (), || {
         if let Some((world, callback)) = World::borrowed(raw).zip(PORTABLE_PLACED.get()) {
             callback(world);
+        }
+    });
+}
+
+pub type PortablePickup = fn(crate::entities::Entity<'_>, &[u8]);
+static PORTABLE_PICKUP: OnceLock<PortablePickup> = OnceLock::new();
+
+unsafe extern "C" fn dispatch_portable_pickup(raw: abi::EntityRef, body: abi::Str) {
+    crate::guard("portable cart picked up", (), || {
+        if body.ptr.is_null() || body.len == 0 || body.len > abi::MAX_STACK_DATA {
+            return;
+        }
+        if let Some((player, callback)) =
+            crate::entities::Entity::borrowed(raw).zip(PORTABLE_PICKUP.get())
+        {
+            // SAFETY: the Host lends the bounded committed body during the callback.
+            callback(player, unsafe { body.bytes() });
         }
     });
 }
@@ -425,6 +444,34 @@ impl Minecarts {
         Ok(true)
     }
 
+    /// Apply the family's nested-item rule (Bundle and Shulker Box), leaving
+    /// ordinary block inventories untouched, and observe committed paid pickups.
+    pub fn configure_portable_survival(
+        self,
+        registry: &mut Registry<'_>,
+        allow_nested: bool,
+        picked_up: PortablePickup,
+    ) -> Result<bool, RegistrationError> {
+        let Some(api) = self.0.upto(PORTABLE_SURVIVAL_OFFSET) else {
+            return Ok(false);
+        };
+        if PORTABLE_PICKUP.get().is_some() {
+            return Err(RegistrationError::DuplicateId);
+        }
+        // SAFETY: the checked suffix is installed and the registrar is borrowed.
+        RegistrationError::from_code(unsafe {
+            ((&raw const (*api).configure_portable_survival).read())(
+                registry.reg,
+                allow_nested,
+                dispatch_portable_pickup,
+            )
+        })?;
+        PORTABLE_PICKUP
+            .set(picked_up)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        Ok(true)
+    }
+
     /// Request placement from the portable item's active ordinary on-block callback. The
     /// server resolves the exact hand and clicked rail; the mod supplies no position or stack.
     pub fn place_portable(self, player: crate::entities::Entity<'_>) -> bool {
@@ -536,7 +583,7 @@ impl Minecarts {
 
     /// Commit the marked cart's reserved source, or place live cargo in clear cells.
     ///
-    /// Use one owned archive and one to eight exact loaded cells near the cart.
+    /// Use one owned archive and a bounded structure of exact loaded cells near the cart.
     /// Native block entities use a full NBT preimage and incarnation zero;
     /// registered content block entities use their exact nonzero incarnation.
     /// Caller computes the actual released shape and opaque cargo accounting.
@@ -609,7 +656,7 @@ fn cargo_edits(
     cells: &[crate::block_output::CellEdit<'_>],
     archive: crate::block_output::ArchiveEdit<'_>,
 ) -> Option<(Vec<abi::OutputCellEdit>, abi::OutputArchiveEdit)> {
-    if !(1..=abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS).contains(&cells.len())
+    if !(1..=abi::MAX_NATIVE_CART_STRUCTURE_CELLS).contains(&cells.len())
         || archive.expected.is_none()
     {
         return None;

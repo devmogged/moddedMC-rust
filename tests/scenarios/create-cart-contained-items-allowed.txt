@@ -1,0 +1,49 @@
+# Opt in at startup, store/retrieve in a real Shulker, close the Bundle,
+# reconnect and recover the same marked cart and mounted Barrel.
+mods target/mods/create.mmc
+config-file ../fixtures/create-portable-cart-container-allow/server.toml create/server.toml
+start
+steps create-cart-assembler-paid-barrel
+steps create-cart-assembler-restorable-ride
+steps create-cart-nested-item-capture
+steps create-cart-nested-shulker-menu
+await-cmd 8 ^Test passed$ && execute if data block 2579 101 2574 Items[{Slot:0b,id:"create:minecart_contraption",count:1}]
+bot inventory-click 0 left
+bot inventory-click 55 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute unless data block 2579 101 2574 Items[0] if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1}]
+cmd setblock 2579 101 2574 minecraft:chest[facing=north,type=single,waterlogged=false]
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 55 left
+bot inventory-click 56 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute unless data entity tester Inventory[{Slot:1b}] if data entity tester Inventory[{Slot:2b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[{id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}]
+bot quit
+stop
+
+start
+botstart tester
+await 25 \[bot\] joined as tester
+cmd tp tester 2579.5 101 2572.5
+await 8 \[bot\] teleported to .*2579\.5.*2572\.5
+bot look-at 2579.5 101.4 2574.5
+wait 0.4
+bot use 2579 101 2574
+wait 0.4
+bot inventory-click 56 right
+bot inventory-click 55 left
+bot inventory-close
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:1b,id:"create:minecart_contraption",count:1,components:{"minecraft:custom_name":"Nested Crane"}}] unless data entity tester Inventory[{Slot:2b,id:"minecraft:bundle"}].components."minecraft:bundle_contents"[0]
+cmd tp tester 2576.5 101 2568.5
+await 8 \[bot\] teleported to .*2576\.5.*2568\.5
+bot hotbar 1
+bot look-at 2576.5 101.08 2570.5
+wait 0.4
+bot use 2576 101 2570 up main 0.5 0.13 0.5
+await-cmd 8 ^Test passed$ && execute if entity @e[type=minecraft:minecart,name="Nested Crane",x=2576,y=101,z=2570,dx=1,dy=1,dz=1] unless data entity tester Inventory[{id:"create:minecart_contraption"}]
+cmd data merge entity @e[type=minecraft:minecart,name="Nested Crane",limit=1] {Motion:[0.4d,0d,0d]}
+await-cmd 10 ^Test passed$ && execute if data block 2581 103 2570 Items[{Slot:0b,id:"minecraft:copper_ingot",count:3,components:{"minecraft:custom_data":{CartOriginal:81}}}]
+reject-log (?i)panicked|trapped|could not save|\[bot\] error:
+bot quit
+stop

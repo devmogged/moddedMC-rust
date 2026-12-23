@@ -64,11 +64,26 @@ pub(crate) fn register(
     {
         if rails.register_portable_family(reg, crate::WRENCH, RIDEABLE, CHEST, FURNACE, plan)? {
             rails.enable_portable_dispenser(reg, refresh)?;
+            rails.configure_portable_survival(
+                reg,
+                crate::server_settings::minecart_contraption_in_containers(),
+                award_large_pickup,
+            )?;
         } else {
             rails.register_portable(reg, crate::WRENCH, RIDEABLE, plan)?;
         }
     }
     Ok(())
+}
+
+fn award_large_pickup(player: moddedmc_api::entities::Entity<'_>, bytes: &[u8]) {
+    if !player.is_simulated_player()
+        && fastnbt::from_bytes::<Body>(bytes)
+            .is_ok_and(|body| body.kind == BODY_TYPE && body.blocks.block_list.len() > 200)
+        && let Ok(mobs) = moddedmc_api::mobs::require()
+    {
+        mobs.award_advancement(player, "create:cart_pickup", "0");
+    }
 }
 
 fn refresh(world: World<'_>) {
