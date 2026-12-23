@@ -1,0 +1,62 @@
+# Original Cocoa, Tea and Pitcher completion in the stock 26.3 client.
+seed 12345
+area 1023 171 1023 1032 178 1032
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 1024 1024
+cmd fill 1024 172 1024 1030 172 1030 minecraft:stone
+cmd fill 1024 173 1024 1030 177 1030 minecraft:air
+cmd setworldspawn 1027 173 1027
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd tp TestClient 1027.5 173 1027.5 0 -65
+client wait_position {"pos":[1027.5,173,1027.5],"tolerance":0.15}
+client look_at {"yaw":0,"pitch":-65}
+cmd item replace entity TestClient hotbar.0 with alexscaves:hot_chocolate_bottle 2
+cmd item replace entity TestClient hotbar.1 with create:builders_tea
+cmd item replace entity TestClient hotbar.2 with railways:blue_paint_pitcher[minecraft:custom_data={FillLevel:4,Marker:590}]
+client hotbar_select {"slot":0}
+client-step 45 use {"ticks":36}
+cmd execute if data entity TestClient {foodLevel:20} if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:hot_chocolate_bottle",count:2}] unless data entity TestClient Inventory[{id:"minecraft:glass_bottle"}]
+expect ^Test passed$
+client-step 53 use {"ticks":45}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:hot_chocolate_bottle",count:1}] if data entity TestClient Inventory[{id:"minecraft:glass_bottle",count:1}]
+expect ^Test passed$
+client-step 53 use {"ticks":45}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:glass_bottle",count:1}] unless data entity TestClient Inventory[{id:"alexscaves:hot_chocolate_bottle"}]
+expect ^Test passed$
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 2 matching item
+client hotbar_select {"slot":1}
+client-step 47 use {"ticks":38}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:builders_tea"}] unless data entity TestClient active_effects[{id:"minecraft:haste"}]
+expect ^Test passed$
+client-step 55 use {"ticks":47}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"minecraft:glass_bottle",count:1}] if data entity TestClient active_effects[{id:"minecraft:haste"}]
+expect ^Test passed$
+client hotbar_select {"slot":2}
+cmd item replace entity TestClient weapon.offhand with railways:paint_brush
+client-step 55 use {"ticks":47}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:4,Marker:590}}}] unless data entity TestClient active_effects[{id:"minecraft:poison"}]
+expect ^Test passed$
+cmd item replace entity TestClient weapon.offhand with minecraft:air
+client-step 55 use {"ticks":47}
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:590}}}] unless data entity TestClient Inventory[{Slot:2b}].components."minecraft:custom_data".FillLevel if data entity TestClient active_effects[{id:"minecraft:poison"}]
+expect ^Test passed$
+cmd effect clear TestClient minecraft:poison
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd clear TestClient minecraft:glass_bottle 0
+expect Found 3 matching item
+cmd execute if data entity TestClient Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{Marker:590}}}] unless data entity TestClient Inventory[{id:"railways:blue_paint_pitcher"}] unless data entity TestClient Inventory[{id:"alexscaves:hot_chocolate_bottle"}] unless data entity TestClient Inventory[{id:"create:builders_tea"}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

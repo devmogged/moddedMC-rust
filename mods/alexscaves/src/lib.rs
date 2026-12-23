@@ -113,6 +113,7 @@ mod raycat;
 mod raygun;
 mod release_book;
 mod release_diets;
+mod release_drink_timing;
 mod release_entities;
 mod release_entity_traits;
 mod release_fluids;
