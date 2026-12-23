@@ -584,19 +584,22 @@ fn candidate_ids(
         if canonical != id || store.bags[&canonical].tier != tier {
             continue;
         }
+        let available = |child| {
+            !active_roots.contains(&child)
+                && !accessories().any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == child))
+                && foreign_clear(child)
+        };
         let children = if matches!(mode, CandidateMode::Magnet) {
-            inception::held_passive_members(store, id, snapshot)
+            inception::held_passive_members(store, id, snapshot, available)
         } else {
             inception::held_members(store, id, snapshot)
+                .into_iter()
+                .filter(|&child| child == id || available(child))
+                .collect()
         };
-        for child_id in children.into_iter().skip(1) {
-            if !active_roots.contains(&child_id)
-                && !result.contains(&child_id)
-                && !accessories()
-                    .any(|raw| stack_bag(raw).is_some_and(|(other, _)| other == child_id))
-                && foreign_clear(child_id)
-            {
-                result.push(child_id);
+        for bank in children.into_iter().skip(1) {
+            if !active_roots.contains(&bank) && !result.contains(&bank) {
+                result.push(bank);
             }
         }
     }
@@ -1708,17 +1711,18 @@ fn placed_magnet_members(
     if !no_foreign_carrier(world, None, root) {
         return None;
     }
-    let mut members = inception::members(store, root);
+    let members = inception::placed_passive_members(store, root, tier, |child| {
+        no_foreign_carrier(world, None, child)
+    });
     let views = ACTIVE.lock().ok()?;
     if views.iter().any(|(&id, view)| {
         let ctx = view.context;
-        (store.canonical(id) == root || members.contains(&id))
+        members.contains(&store.canonical(id))
             && (id != root || ctx.placed.is_none() || !store.valid_context(ctx))
     }) {
         return None;
     }
     drop(views);
-    members.retain(|&id| id == root || no_foreign_carrier(world, None, id));
     let [x, y, z] = placement.position;
     Some((members, Pos { x, y, z }, cell))
 }
