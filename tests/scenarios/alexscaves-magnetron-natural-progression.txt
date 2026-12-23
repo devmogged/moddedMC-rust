@@ -12,9 +12,12 @@ cmd fill 6992 -27 -2336 7087 -27 -2241 minecraft:stone
 botstart prospector
 await 30 \[bot\] joined as prospector
 bot physics manual
-cmd gamemode creative prospector
+cmd gamemode survival prospector
+cmd item replace entity prospector hotbar.2 with alexscaves:cave_map
 cmd tp prospector 7036.5 -32 -2287.5
 await 25 \[bot\] teleported to .*7036\.5.*-2287\.5
+await-cmd 10 entered-magnetic-caves$ && execute if entity @a[name=prospector,advancements={alexscaves:alexscaves/discover_magnetic_caves=true}] run say entered-magnetic-caves
+cmd gamemode creative prospector
 cmd gamerule minecraft:spawn_mobs true
 cmd tick sprint 120t
 await 25 commands.tick.sprint.report
@@ -43,7 +46,6 @@ cmd gamemode survival prospector
 cmd effect give prospector minecraft:resistance 30 4 true
 cmd item replace entity prospector hotbar.0 with minecraft:bow
 cmd item replace entity prospector hotbar.1 with minecraft:arrow[minecraft:custom_data={WildProspect:80}]
-cmd item replace entity prospector hotbar.2 with alexscaves:cave_map
 bot hotbar 0
 bot look 0 1
 bot use-item main

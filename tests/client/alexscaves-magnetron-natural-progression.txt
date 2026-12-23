@@ -22,6 +22,11 @@ cmd tp TestClient 7036.5 -31 -2287.5 0 0
 client wait_position {"pos":[7036.5,-31,-2287.5],"tolerance":0.2}
 client wait_chunks
 cmd tp TestClient 7036.5 -32 -2287.5 0 0
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.2 with alexscaves:cave_map
+tick 32
+cmd execute if entity @a[name=TestClient,advancements={alexscaves:alexscaves/discover_magnetic_caves=true}]
+expect ^Test passed\. Count: 1$
 cmd gamemode creative TestClient
 cmd gamerule minecraft:spawn_mobs true
 tick 300
