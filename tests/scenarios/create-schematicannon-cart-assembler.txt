@@ -63,6 +63,13 @@ await-cmd 8 ^Test passed$ && execute if block 375 100 381 minecraft:air if block
 cmd item replace block 379 100 383 container.4 with minecraft:detector_rail[minecraft:custom_data={RailPrintStock:4}] 2
 await-cmd 24 \bcannon_paid_installed_rail$ && execute if block 375 100 381 create:cart_assembler[rail_type=detector_rail,shape=east_west,backwards=true,powered=false,waterlogged=false] if block 378 100 381 minecraft:stone_bricks if data block 379 100 383 Items[{Slot:2b,id:"create:cart_assembler",count:1,components:{"minecraft:custom_data":{RailPrintStock:2}}}] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:powered_rail",count:2,components:{"minecraft:custom_data":{RailPrintStock:3}}}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:detector_rail",count:1,components:{"minecraft:custom_data":{RailPrintStock:4}}}] if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} run say cannon_paid_installed_rail
 await-cmd 8 ^375, 100, 381 has the following block data: 2$ && data get block 375 100 381 ScrollValue
+bot quit
+stop
+
+start
+botstart tester
+await 18 \[bot\] joined as tester
+await-cmd 8 ^375, 100, 381 has the following block data: 2$ && execute if block 375 100 381 create:cart_assembler[rail_type=detector_rail,shape=east_west,backwards=true] if data block 379 100 383 Items[{Slot:2b,count:1}] if data block 379 100 383 Items[{Slot:3b,count:2}] if data block 379 100 383 Items[{Slot:4b,count:1}] if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} run data get block 375 100 381 ScrollValue
 reject-log (?i)panicked|trapped|failed to register|\[bot\] error
 bot quit
 stop
