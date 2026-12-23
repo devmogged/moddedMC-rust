@@ -6691,12 +6691,15 @@ fn refresh_detector(
         return;
     };
     let powered = detector::load(world, site).is_some_and(|config| {
+        let variants = (config.fluid.is_some() && config.fuzzy)
+            .then(|| moddedmc_api::fluid_world::require_stock_variants().ok())
+            .flatten();
         let amount = if config.fluid.is_some()
-            && !config.fuzzy
+            && (!config.fuzzy || variants.is_some())
             && let Ok(view) = moddedmc_api::fluid_world::require_stock_view()
         {
             if let Some((root, _)) = root {
-                config.rooted_fluid_amount(api, world, world, root, view)
+                config.rooted_fluid_amount(api, world, world, root, view, variants)
             } else {
                 bridge::with_receiver_device(
                     api,
@@ -6704,7 +6707,9 @@ fn refresh_detector(
                     site,
                     Role::Detector,
                     None,
-                    |source, root, _| config.rooted_fluid_amount(api, world, source, root, view),
+                    |source, root, _| {
+                        config.rooted_fluid_amount(api, world, source, root, view, variants)
+                    },
                 )
             }
         } else if let Some(root) = root {

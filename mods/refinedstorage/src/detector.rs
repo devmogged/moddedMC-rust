@@ -12,7 +12,7 @@ use fastnbt::Value;
 use moddedmc_api::{
     Pos,
     content::{UNLOADED_STATE, World},
-    fluid_world::{self, FluidStockView, KnownFluidStock, KnownFluidVariants},
+    fluid_world::{FluidStockVariants, FluidStockView, KnownFluidStock, KnownFluidVariants},
     services::item_fluid::Tank,
 };
 use std::collections::{HashMap, HashSet};
@@ -183,6 +183,7 @@ impl Detector {
         source: World<'_>,
         root: &crate::Network,
         view: FluidStockView,
+        variant_view: Option<FluidStockVariants>,
     ) -> Option<u64> {
         let wanted = self.fluid.as_ref()?;
         let typed = fluid_storage::as_provider_fluid(wanted)?;
@@ -198,10 +199,6 @@ impl Detector {
                     .observe(|world| self.stored_in(world, &target.target))??,
             );
         }
-        let variant_view = self
-            .fuzzy
-            .then(|| fluid_world::require_stock_variants().ok())
-            .flatten();
         let mut variant_banks: HashMap<_, Vec<(Resource, u64)>> = HashMap::new();
         let mut seen = HashSet::new();
         let mut external = |world: World<'_>,
