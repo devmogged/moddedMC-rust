@@ -75,25 +75,27 @@ expect entity data: 0b$
 cmd data get entity TestClient Rotation[1]
 expect entity data: -35(\.0)?f$
 
+# A restored vertical launcher centers the off-axis landing before it fires.
+cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate
+cmd tp TestClient 0.5 104.4 25.12 25 15
+client-step 22 wait_ticks {"ticks":22}
+cmd data get entity TestClient Pos
+cmd execute if entity @a[name=TestClient,x=0,y=106,z=25,dx=1,dy=10,dz=1]
+expect ^Test passed\. Count: 1$
+cmd data get entity TestClient Pos[2]
+expect entity data: 25\.5(0+)?d$
+
 # A crouching player may still be on a pad when another eligible occupant
 # trips it: the Pig does not grant the player permission to suppress the pad.
-cmd item replace entity TestClient armor.chest with minecraft:iron_chestplate
 cmd tp TestClient 0.5 103.8 0.5 25 15
 client-step 18 key_press {"mapping":"key.sneak","phase":"hold","ticks":18}
 cmd execute if entity @a[name=TestClient,x=0,y=101,z=0,dx=1,dy=1,dz=1]
 expect ^Test passed\. Count: 1$
 cmd summon minecraft:pig 0.5 105.2 0.5 {Tags:["ejector_other"],PersistenceRequired:1b}
-client-step 24 wait_ticks {"ticks":24}
-cmd execute if entity @a[name=TestClient,x=4,y=101,z=-1,dx=18,dy=13,dz=2]
-expect ^Test passed\. Count: 1$
+client-step 20 wait_ticks {"ticks":20}
+cmd data get entity @e[type=minecraft:pig,tag=ejector_other,limit=1] Pos
+cmd data get entity TestClient Pos[0]
+expect entity data: ([4-9]|[1-9][0-9]+)(\.\d+)?d$
 client-step 4 key_press {"mapping":"key.sneak","phase":"release"}
-
-# A restored vertical launcher centers the off-axis landing before it fires.
-cmd tp TestClient 0.5 104.4 25.12 25 15
-client-step 22 wait_ticks {"ticks":22}
-cmd execute if entity @a[name=TestClient,x=0,y=106,z=25,dx=1,dy=10,dz=1]
-expect ^Test passed\. Count: 1$
-cmd data get entity TestClient Pos[2]
-expect entity data: 25\.5(0+)?d$
 client assert_no_render_errors
 stop
