@@ -4,6 +4,7 @@ seed 4321
 area -6 145 -6 6 157 6
 properties gamemode=survival
 properties save-player-data=true
+config-file ../../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
 gamerules deterministic
 start
 cmd difficulty peaceful
@@ -23,6 +24,8 @@ cmd setworldspawn 1 150 -3
 live 120000
 client join {"timeout_ms":120000}
 freeze
+# Let the real client join before charging the finite Controller.
+cmd data merge block 0 150 0 {stored:90000L}
 client wait_resource_pack {"required":true,"timeout_ms":60000}
 client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":20}
 client wait_chunks
