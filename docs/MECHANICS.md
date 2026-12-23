@@ -178,7 +178,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   [Stock Survival](../tests/client/alexscaves-sea-staff-bubbled.txt) drinks the physical milk, returns exactly one empty bucket, removes Strength, and retains Bubbled. The native case checks expiration and both clients check explicit removal.
 - [ ] Bubbled has the released third-person enclosing bubble and first-person inside-bubble rendering.
 - [ ] Bubbled dampens an ordinary victim's horizontal movement without changing its vertical movement, unless that victim is protected from the effect.
-- [ ] The Alex's Caves `enchantments_in_loot` setting controls availability of its weapon enchantments in random vanilla loot and ordinary book rolls.
+- [x] The Alex's Caves `enchantments_in_loot` setting controls availability of its weapon enchantments in random vanilla loot and ordinary book rolls.
+  The [default](../tests/client/alexscaves-weapon-enchantment-default-admission.txt) leaves the ordinary random loot Book plain and [explicit opt-in](../tests/client/alexscaves-weapon-enchantment-opt-in.txt) yields the stored Taxing Bellow result; with-levels, table and librarian routes still obey the same policy. Uninstalled definitions remain separate.
 - [ ] Add the remaining released weapon enchantment definitions and effects: Arrow Inducting, Astral Transferring, Bonking, Bouncy Ball, Detonating Death, Explosive Flavor, Far Flung, Flinging, Heavy Slam, Rapid Possession, Sated Blade, Sea Swing, Second Wave, Sharp Cane, Sightless, Straight Hook, Targeted Ricochet, Triple Split and Tsunami.
 - [ ] Magnetic Ruins reward chests use their released loot, including the worn and randomly enchanted Iron Boots roll.
 - [ ] Forlorn Hollows generation and creatures. [Underweed and brown mushrooms](../tests/scenarios/alexscaves-biome-patches.txt) generate and survive restart.
@@ -1021,7 +1022,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Wild crops and their generation, plus [dispenser fertilization and saved harvest ages](../tests/scenarios/farmersdelight-dispenser-crops.txt)
 - [x] Pies, cakes and placed feasts
 - [x] Chest loot
-- [ ] The released Hoglin Stable bonus loot retains the worn and randomly enchanted Diamond Knife reward.
+- [x] The released Hoglin Stable bonus loot retains the worn and randomly enchanted Diamond Knife reward.
+  [Native](../tests/scenarios/ported-loot-random-enchantments.txt) and [Stock Java](../tests/client/ported-loot-random-enchantments.txt) open the vanilla chest route with a fixed base-pool control, preserve that control, and retain the exact seed-6 enchantment-bearing knife and its 977 damage after cold. Full natural chest distribution is separate.
 - [x] Standard crafting and cooking recipes, including the three configurable crop crates (#18, #3358, #3379)
 - [x] Java cookware, food effects and recipe book checks (#18, #2950). Steam timing remains tracked in #2788.
 
@@ -1080,7 +1082,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] Feed a tamed parrot its tagged food to start its configurable laying timer; after its loaded ticks elapse it lays an egg of its own or a randomly chosen color.
 - [ ] Show the optional special texture on gray parrots selected by their UUID.
 - [x] Spawner replacement, obsidian pressure plate and ambient discs
-- [ ] The released Monster Box reward table yields randomly enchanted books and retains the original wear roll on its Diamond Sword.
+- [x] The released Monster Box reward table yields randomly enchanted books and retains the original wear roll on its Diamond Sword.
+  [Native](../tests/scenarios/ported-loot-random-enchantments.txt) and [Stock Java](../tests/client/ported-loot-random-enchantments.txt) reveal the actual released Monster Box table with its default Ancient Tome weight and retain the stored book and 945-damage sword after cold. These seeds isolate loot, not encounter spawning odds.
 - [x] Building blocks: compressed, wood, stone palettes and variants
 - [x] Biome-scoped generation
 - [x] Utility item overrides and recipe unlocks
