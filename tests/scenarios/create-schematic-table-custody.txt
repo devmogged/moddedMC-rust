@@ -16,14 +16,19 @@ cmd gamemode survival tester
 cmd item replace entity tester hotbar.0 with create:empty_schematic[minecraft:custom_data={TablePayer:881}] 2
 cmd item replace entity tester hotbar.1 with minecraft:iron_ingot[minecraft:custom_data={ForeignItem:882}] 3
 await 8 Replaced a slot on tester with .*Iron Ingot
+bot look-at 2560.5 151.55 2560.16
 bot use 2560 151 2560 north
-bot expect slot 0 minecraft:air 0
+bot expect inventory-within 6 menu 45
+await 8 expect inventory ok menu 45
+bot expect inventory-within 5 slot 36 create:empty_schematic 2
+await 8 expect inventory ok slot 36 create:empty_schematic 2
+bot expect inventory-within 5 slot 0 minecraft:air 0
 await 8 expect inventory ok slot 0 air 0
 bot inventory-click 37 shift-left
 bot expect slot 37 minecraft:iron_ingot 3
 await 8 expect inventory ok slot 37 iron_ingot 3
 bot inventory-click 36 shift-left
-bot expect slot 0 create:empty_schematic 2
+bot expect inventory-within 5 slot 0 create:empty_schematic 2
 await 8 expect inventory ok slot 0 create:empty_schematic 2
 bot expect slot 1 minecraft:air 0
 await 8 expect inventory ok slot 1 air 0
@@ -34,8 +39,9 @@ stop
 start
 botstart tester
 await 15 \[bot\] joined as tester
+bot look-at 2560.5 151.55 2560.16
 bot use 2560 151 2560 north
-bot expect slot 0 create:empty_schematic 2
+bot expect inventory-within 5 slot 0 create:empty_schematic 2
 await 8 expect inventory ok slot 0 create:empty_schematic 2
 bot inventory-close
 cmd item replace entity tester hotbar.0 with minecraft:netherite_axe
@@ -43,7 +49,7 @@ await 8 Replaced a slot on tester with .*Netherite Axe
 bot dig start 2560 151 2560 north
 wait 2.5
 bot dig finish
-await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 2560.5 151 2560.5 if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"create:empty_schematic",count:2,components:{"minecraft:custom_data":{TablePayer:881}}}}] if block 2560 151 2560 minecraft:air
+await-cmd 12 ^Test passed\. Count: 1$ && execute positioned 2560.5 151 2560.5 if block 2560 151 2560 minecraft:air if entity @e[type=minecraft:item,distance=..2,nbt={Item:{id:"create:empty_schematic",count:2,components:{"minecraft:custom_data":{TablePayer:881}}}}]
 bot quit
 stop
 reject-log (?i)panicked|trapped|failed to save|\[bot\] error:

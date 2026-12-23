@@ -374,28 +374,36 @@ fn compressed(hex: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-fn install(world: World<'_>, ticket: &Ticket, filename: &str, hex: &str) -> Option<()> {
-    let (image, mut slots) = snapshot(world, ticket.pos)?;
+fn install(
+    world: World<'_>,
+    ticket: &Ticket,
+    filename: &str,
+    hex: &str,
+) -> Result<(), &'static str> {
+    const CHANGED: &str = "The table or its input changed. No blank was spent.";
+    const FORMAT: &str = "The selected file is not a readable compressed schematic.";
+    let (image, mut slots) = snapshot(world, ticket.pos).ok_or(CHANGED)?;
     if image.incarnation != ticket.incarnation
         || slots.blank.as_ref() != Some(&ticket.payer)
         || slots.blueprint.is_some()
     {
-        return None;
+        return Err(CHANGED);
     }
-    let source = compressed(hex)?;
+    let source = compressed(hex).ok_or(FORMAT)?;
     let mut data = Vec::new();
     flate2::read::GzDecoder::new(source.as_slice())
         .take(CELL_TEMPLATE_BYTES as u64 + 1)
         .read_to_end(&mut data)
-        .ok()?;
-    let (label, extension) = filename.rsplit_once('.')?;
-    if data.len() > CELL_TEMPLATE_BYTES
-        || label.trim().is_empty()
-        || !extension.eq_ignore_ascii_case("nbt")
-    {
-        return None;
+        .map_err(|_| FORMAT)?;
+    let (label, extension) = filename.rsplit_once('.').ok_or(FORMAT)?;
+    if label.trim().is_empty() || !extension.eq_ignore_ascii_case("nbt") {
+        return Err(FORMAT);
     }
-    let template = super::template::Template::read(&data)?;
+    if data.len() > CELL_TEMPLATE_BYTES {
+        return Err("The structure is too large for this table.");
+    }
+    let template = super::template::Template::read(&data)
+        .ok_or("The schematic contains unsupported structure data.")?;
     let payload = ByteArray::new(data.into_iter().map(u8::cast_signed).collect());
     slots.blueprint = Some(fastnbt::nbt!({
         "id": super::SCHEMATIC, "count": 1_i32,
@@ -403,13 +411,22 @@ fn install(world: World<'_>, ticket: &Ticket, filename: &str, hex: &str) -> Opti
             "Name": label, "Bounds": template.size, "Deployed": 0_i8, "Template": payload
         }}}
     }));
-    let remaining = crate::belt_inventory::count(&ticket.payer).checked_sub(1)?;
+    let remaining = crate::belt_inventory::count(&ticket.payer)
+        .checked_sub(1)
+        .ok_or(CHANGED)?;
     slots.blank =
         (remaining > 0).then(|| crate::belt_inventory::with_count(&ticket.payer, remaining));
-    let after = slots.replace(&image)?;
-    world
-        .compare_entity(ticket.pos, &image, &after)
+    let after = slots.replace(&image).ok_or(FORMAT)?;
+    let view = slots.load().ok_or(FORMAT)?;
+    let (menus, kind) = crate::logistics_port::managed_menu().ok_or(CHANGED)?;
+    // The file chooser temporarily covers the still-live native menu. Publish
+    // the paid cell and its managed view together, including other viewers.
+    menus
+        .mutate(world, kind, image.incarnation, &ACCESS, &view, || {
+            world.compare_entity(ticket.pos, &image, &after)
+        })
         .then_some(())
+        .ok_or(CHANGED)
 }
 
 pub(crate) fn click(player: &Player<'_>, action: &str) {
@@ -445,12 +462,11 @@ pub(crate) fn click(player: &Player<'_>, action: &str) {
                 && ticket.deadline > moddedmc_api::tick_count()
                 && reachable(world, player, ticket.pos)
         }) {
-            let imported = install(world, &ticket, filename, data).is_some();
-            player.action_bar(if imported {
-                "Upload Finished!"
-            } else {
-                "The table changed or this schematic cannot be printed."
-            });
+            let message = match install(world, &ticket, filename, data) {
+                Ok(()) => "Upload Finished!",
+                Err(reason) => reason,
+            };
+            player.action_bar(message);
             let _ = open(world, player, ticket.pos);
         }
     });
