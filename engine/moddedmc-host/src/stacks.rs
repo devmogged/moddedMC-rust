@@ -775,6 +775,34 @@ pub fn ground_archive_transfer_with_policy(
     custody: Option<Edit>,
     policy: PickupDelayPolicy,
 ) -> Option<(Transfer, ItemStack)> {
+    let (debit, remaining) =
+        ground_item_debit_record(dimension, id, record, expected, count, policy)?;
+    let mut edits = vec![
+        debit,
+        Edit {
+            target: Target::Archive(owner),
+            before: Some(archive.0.to_vec()),
+            after: Some(archive.1.to_vec()),
+        },
+    ];
+    edits.extend(custody);
+    Some((
+        Transfer {
+            id: uuid::Uuid::new_v4(),
+            edits,
+        },
+        remaining,
+    ))
+}
+
+fn ground_item_debit_record(
+    dimension: &str,
+    id: uuid::Uuid,
+    record: &NbtCompound,
+    expected: &[u8],
+    count: u32,
+    policy: PickupDelayPolicy,
+) -> Option<(Edit, ItemStack)> {
     let before = ItemStack::read_item_stack(record.get_compound("Item")?)?;
     let count = u8::try_from(count).ok()?;
     if count == 0 || count > before.item_count || stack_image(&before)?.as_slice() != expected {
@@ -790,23 +818,11 @@ pub fn ground_archive_transfer_with_policy(
         Some(record) => Some(records::encode(dimension, id, record)?),
         None => None,
     };
-    let mut edits = vec![
+    Some((
         Edit {
             target: Target::Entity(id),
             before: Some(records::encode(dimension, id, record)?),
             after: entity_after,
-        },
-        Edit {
-            target: Target::Archive(owner),
-            before: Some(archive.0.to_vec()),
-            after: Some(archive.1.to_vec()),
-        },
-    ];
-    edits.extend(custody);
-    Some((
-        Transfer {
-            id: uuid::Uuid::new_v4(),
-            edits,
         },
         remaining,
     ))
@@ -870,6 +886,7 @@ fn commit_live_ground(
     mut transfer: Transfer,
     storage: records::LiveEntityStorage<'_, '_>,
     placed: Option<PlacedGround<'_>>,
+    witness: Option<&saved_data::ArchiveWitness<'_>>,
 ) -> Option<()> {
     let world = storage.world;
     let path = saved_data::world_save_path(world);
@@ -894,7 +911,16 @@ fn commit_live_ground(
             },
             cells,
         };
-        match commit_ground_take(&path, &transfer, &mut participants) {
+        let outcome = match witness {
+            Some(witness) => saved_data::commit_archive_witness_transfer(
+                &path,
+                &transfer,
+                &mut participants,
+                witness,
+            ),
+            None => commit_ground_take(&path, &transfer, &mut participants),
+        };
+        match outcome {
             TransferOutcome::Rejected(_) => false,
             TransferOutcome::CommittedPending(_) => {
                 saved_data::fail_stop("ground collection requires recovery")
@@ -925,9 +951,14 @@ fn journal_take(
     plan: impl FnOnce(&str, uuid::Uuid, &NbtCompound, String) -> Option<(Transfer, ItemStack)>,
 ) -> Option<()> {
     let owner = saved_data::output_archive_key(key)?;
-    journal_item(raw, expected, custody, placed, |dimension, id, record| {
-        plan(dimension, id, record, owner)
-    })
+    journal_item(
+        raw,
+        expected,
+        custody,
+        placed,
+        None,
+        |dimension, id, record| plan(dimension, id, record, owner),
+    )
 }
 
 fn journal_item(
@@ -935,6 +966,7 @@ fn journal_item(
     expected: &[u8],
     custody: Option<&World>,
     placed: Option<PlacedGround<'_>>,
+    witness: Option<&saved_data::ArchiveWitness<'_>>,
     plan: impl FnOnce(&str, uuid::Uuid, &NbtCompound) -> Option<(Transfer, ItemStack)>,
 ) -> Option<()> {
     let item = item_entity(raw)?;
@@ -995,7 +1027,7 @@ fn journal_item(
         id,
         dimension,
     };
-    commit_live_ground(transfer, storage, placed)?;
+    commit_live_ground(transfer, storage, placed, witness)?;
     let empty = remaining.is_empty();
     *live = remaining;
     drop(live);
@@ -1061,6 +1093,7 @@ unsafe extern "C" fn replace_ground_with_outputs(
         raw,
         expected,
         Some(&world),
+        None,
         None,
         |dimension, id, record| {
             let transfer =
@@ -1322,7 +1355,7 @@ fn journal_experience(
         id,
         dimension,
     };
-    commit_live_ground(transfer, storage, placed)?;
+    commit_live_ground(transfer, storage, placed, None)?;
     if remainder.1 == 0 {
         drop(mutation);
         base.remove();
@@ -1539,13 +1572,111 @@ unsafe extern "C" fn compare_placed_item(
     }
 }
 
-pub static GROUND_ITEM_CELLS: abi::GroundItemCellsV2 = abi::GroundItemCellsV2 {
-    base: abi::GroundItemCellsV1 {
-        size: size_of::<abi::GroundItemCellsV2>(),
-        compare: compare_item_cells,
+pub static GROUND_ITEM_CELLS: abi::GroundItemCellsV3 = abi::GroundItemCellsV3 {
+    base: abi::GroundItemCellsV2 {
+        base: abi::GroundItemCellsV1 {
+            size: size_of::<abi::GroundItemCellsV3>(),
+            compare: compare_item_cells,
+        },
+        compare_contact: compare_contact_item_cells,
     },
-    compare_contact: compare_contact_item_cells,
+    debit_archive: debit_ground_archive::<false>,
+    debit_contact_archive: debit_ground_archive::<true>,
 };
+
+fn ground_member_contact(item: &ItemEntity, member: BlockPos) -> bool {
+    let min = Vector3::new(
+        f64::from(member.0.x),
+        f64::from(member.0.y),
+        f64::from(member.0.z),
+    );
+    // A native item resting on the upper face is contact, not a remote scan.
+    let max = min + Vector3::new(1.0, 1.000_1, 1.0);
+    BoundingBox::new(min, max).intersects(&item.get_entity().bounding_box.load())
+}
+
+unsafe extern "C" fn debit_ground_archive<const CONTACT: bool>(
+    raw: WorldRef,
+    item: EntityRef,
+    member: *const abi::ContentEntityEdit,
+    stack: Str,
+    count: u32,
+    archive: *const abi::GuardedArchiveWitness,
+) -> bool {
+    if stack.ptr.is_null()
+        || !(1..=abi::MAX_STACK_BYTES).contains(&stack.len)
+        || count == 0
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    // SAFETY: the SDK borrows all exact descriptors for this synchronous call.
+    let (Some(world), Some(member), Some(archive)) = (
+        unsafe { world(raw) },
+        unsafe { member.as_ref() }.and_then(decode_participant),
+        unsafe { archive.as_ref() },
+    ) else {
+        return false;
+    };
+    let Some(owner) = crate::content::owner(member.expected.state) else {
+        return false;
+    };
+    let (Some(key), Some(module)) = (
+        saved_data::output_archive_key(archive.key),
+        crate::module(owner),
+    ) else {
+        return false;
+    };
+    if member.expected.entity.as_ref() != Some(&member.replacement)
+        || !crate::content::in_owned_tick(raw, owner)
+        || key
+            .split_once(':')
+            .is_none_or(|(namespace, _)| namespace != module.id)
+        || archive.expected.ptr.is_null()
+        || !(1..=abi::MAX_SAVED_DATA_BYTES).contains(&archive.expected.len)
+    {
+        return false;
+    }
+    let witness = saved_data::ArchiveWitness {
+        key,
+        // SAFETY: exact bounded witness bytes remain borrowed through settlement.
+        expected: unsafe { archive.expected.bytes() },
+    };
+    let site = member.position;
+    let placed = PlacedGround {
+        world,
+        cells: vec![member],
+    };
+    // SAFETY: exact nonempty stack bytes were bounded above.
+    let stack = unsafe { stack.bytes() };
+    journal_item(
+        item,
+        stack,
+        Some(world),
+        Some(placed),
+        Some(&witness),
+        |dimension, id, record| {
+            let policy = if CONTACT {
+                if !ground_member_contact(item_entity(item)?, site) {
+                    return None;
+                }
+                PickupDelayPolicy::Contact
+            } else {
+                PickupDelayPolicy::Finite
+            };
+            let (debit, remaining) =
+                ground_item_debit_record(dimension, id, record, stack, count, policy)?;
+            Some((
+                Transfer {
+                    id: uuid::Uuid::new_v4(),
+                    edits: vec![debit],
+                },
+                remaining,
+            ))
+        },
+    )
+    .is_some()
+}
 
 unsafe extern "C" fn compare_item_cells(
     raw_world: WorldRef,

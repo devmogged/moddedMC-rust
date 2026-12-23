@@ -1148,6 +1148,37 @@ impl SharedBank {
             ))
         })
     }
+    /// An entirely discarded ground offer has no inventory change. Check
+    /// the exact still-owned physical primary and the existing canonical
+    /// image as witnesses, instead of creating a fake archive replacement.
+    pub(crate) fn commit_ground_void(
+        &self,
+        world: World<'_>,
+        container: &Container,
+        debit: moddedmc_api::stacks::GroundArchiveDebit,
+        offered: (Entity<'_>, &[u8], u32),
+    ) -> Option<bool> {
+        if !self.is_primary() {
+            return None;
+        }
+        let cells = container.unchanged_participants();
+        let [member] = cells.as_slice() else {
+            return None;
+        };
+        let (entity, bytes, count) = offered;
+        Some(debit.compare(
+            world,
+            entity,
+            member,
+            bytes,
+            count,
+            containers::ArchiveWitness {
+                key: *KEY.get()?,
+                expected: &self.before,
+            },
+        ))
+    }
+
     /// Controller deposits can name any real player slot. Pay it and edit
     /// the canonical bank under the same guarded physical member snapshot.
     pub(crate) fn commit_controller_deposit(

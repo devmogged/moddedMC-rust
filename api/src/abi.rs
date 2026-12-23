@@ -5116,6 +5116,26 @@ pub struct GroundItemCellsV2 {
     pub compare_contact: GroundItemCellsFn,
 }
 
+/// Pay one exact ground debit, pinning one real member and its unchanged canonical archive.
+pub type GroundArchiveDebitFn = unsafe extern "C" fn(
+    world: WorldRef,
+    entity: EntityRef,
+    member: *const ContentEntityEdit,
+    stack: Str,
+    count: u32,
+    archive: *const GuardedArchiveWitness,
+) -> bool;
+
+/// An already-admitted destructive offer borrows the canonical archive without writing it.
+#[repr(C)]
+pub struct GroundItemCellsV3 {
+    pub base: GroundItemCellsV2,
+    /// The actual owned ground scan cannot consume the never-pickup sentinel remotely.
+    pub debit_archive: GroundArchiveDebitFn,
+    /// Physical overlap with the bound member admits the contact pickup policy.
+    pub debit_contact_archive: GroundArchiveDebitFn,
+}
+
 const _: () = {
     let word = std::mem::size_of::<usize>();
     assert!(std::mem::offset_of!(GroundItemCellsV1, size) == 0);
@@ -5124,6 +5144,10 @@ const _: () = {
     assert!(std::mem::offset_of!(GroundItemCellsV2, base) == 0);
     assert!(std::mem::offset_of!(GroundItemCellsV2, compare_contact) == 2 * word);
     assert!(std::mem::size_of::<GroundItemCellsV2>() == 3 * word);
+    assert!(std::mem::offset_of!(GroundItemCellsV3, base) == 0);
+    assert!(std::mem::offset_of!(GroundItemCellsV3, debit_archive) == 3 * word);
+    assert!(std::mem::offset_of!(GroundItemCellsV3, debit_contact_archive) == 4 * word);
+    assert!(std::mem::size_of::<GroundItemCellsV3>() == 5 * word);
 };
 
 /// Longest saved stack the host accepts.

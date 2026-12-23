@@ -211,7 +211,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:ground_archive_spawn` | v1 | `spawn` |
 | `moddedmc:ground_container_insert` | v1 | `native`, `custom` |
 | `moddedmc:ground_entities` | v1 | `query`, `pickup_delay`, `take_items`, `on_void`, `on_tick_below`, `on_item_tick` |
-| [moddedmc:ground_item_cells](#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1, v2 | `compare_contact` |
+| [moddedmc:ground_item_cells](#ground-item-pickup-across-cells-moddedmcground_item_cells-v1) | v1, v2, v3 | `debit_archive`, `debit_contact_archive` |
 | `moddedmc:ground_item_outputs` | v1 | `replace` |
 | [moddedmc:guarded_archive_transfer](#guarded-native-archive-transfers-moddedmcguarded_archive_transfer-v1--v2) | v1, v2 | `compare_pair` |
 | [moddedmc:guarded_item_debit](#guarded-native-item-consumption-moddedmcguarded_item_debit-v1) | v1, v2 | `compare_archive` |
@@ -1687,6 +1687,8 @@ Call `compare(world, entity, cells, cell_count, key, stack, count, expected, rep
 Commit one exact ground item debit, an initialized archive change and 1 to 8 distinct loaded custom block entities in one journal decision. Use `stacks::require_ground_item_cells()` and `multi_entity_cas::Participant`. Each cell must match its state, incarnation and complete saved NBT in the source world. Unchanged cells remain pinned as guards even if all replacements are unchanged. Stale, duplicate or unavailable cells and nested external checkpoints reject before debit. Recovery replays changed cells, the archive and the ground entity together. The caller owns item accounting.
 
 Version 2 adds `compare_contact` with the same arguments. Use `stacks::require_ground_item_contact()` only after checking physical contact with the collecting block. This path admits the never-pickup delay and preserves it on any remainder. Remote collection still uses the v1 operation, which rejects that delay.
+
+V3 also accepts a fully discarded offer with one exact unchanged member and a read-only present canonical archive. Use `stacks::require_ground_archive_debit()` for the owned finite-delay scan and `stacks::require_ground_contact_archive_debit()` for actual intersection with the member. The caller still admits the resource and count. The host rechecks the physical owner tick, member incarnation and archive namespace, and compares the archive under the existing save fence without rewriting it. The contact path tests the live native item box while the entity is fenced; it does not grant a remote scan permission to consume the never-pickup sentinel. V1 and V2 are unchanged.
 
 ### Mixed processing inputs (`moddedmc:mixed_item_batch` v1)
 
