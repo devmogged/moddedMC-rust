@@ -95,6 +95,7 @@ mod melted_caramel;
 mod mine_guardian;
 mod mob_catalog;
 mod muck;
+mod multipart_motion;
 mod neodymium;
 mod notor;
 mod nuclear_bomb;

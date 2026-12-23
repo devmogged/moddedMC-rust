@@ -1574,6 +1574,73 @@ impl LinkedCatalogueBucketDeviceSplit {
     }
 }
 
+/// Exact plain item payment through one real two-card relay.
+#[derive(Clone, Copy)]
+pub struct RelayedCatalogue(&'static abi::NativeInventoryTransferV20);
+
+/// Negotiate the complete uncharged relay gesture, not an arbitrary route walker.
+pub fn require_relayed_catalogue() -> Result<RelayedCatalogue, InterfaceUnavailable> {
+    // SAFETY: version 20 includes the complete appended call after all previous prefixes.
+    unsafe { crate::require_interface(abi::NATIVE_INVENTORY_TRANSFER, 20) }.map(RelayedCatalogue)
+}
+
+pub struct RelayedCataloguePayment<'a> {
+    /// Grid, terminal Receiver, root Transmitter, Controller, changed ordinary bank.
+    pub local: &'a [crate::multi_entity_cas::Participant<'a>; 5],
+    /// Transit Receiver and Transmitter; both are immutable physical witnesses.
+    pub transit: &'a [crate::multi_entity_cas::Participant<'a>; 2],
+    pub moved: &'a [u8],
+    pub player: CatalogueEnd<'a>,
+}
+
+impl RelayedCatalogue {
+    /// Settle one actual ordinary cursor or Shift gesture with one exact digital payer.
+    ///
+    /// The payer and the player are in the same loaded world. The opt-in mod
+    /// resolves both installed cards and the one powered root. The host fences
+    /// the exact adjacent route, both worlds in the same save, and the current action before writing.
+    pub fn transfer(
+        self,
+        transit_world: World<'_>,
+        view: CatalogueView<'_>,
+        payment: RelayedCataloguePayment<'_>,
+    ) -> bool {
+        let (Some(local), Some(transit)) = (
+            crate::multi_entity_cas::encode_participants(payment.local),
+            crate::multi_entity_cas::encode_participants(payment.transit),
+        ) else {
+            return false;
+        };
+        let (Ok(local), Ok(transit)) = (local.try_into(), transit.try_into()) else {
+            return false;
+        };
+        let (end, expected_slot) = match payment.player {
+            CatalogueEnd::ToCursor => (abi::CATALOGUE_TO_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::ToInventory => (abi::CATALOGUE_TO_INVENTORY, abi::Str::EMPTY),
+            CatalogueEnd::FromCursor => (abi::CATALOGUE_FROM_CURSOR, abi::Str::EMPTY),
+            CatalogueEnd::FromSlot(slot, stack) => (i32::from(slot), abi::Str::new(stack)),
+        };
+        let offer = abi::RelayedCatalogueEdit {
+            local,
+            transit,
+            moved: abi::Str::new(payment.moved),
+            end,
+            expected_slot,
+        };
+        // SAFETY: both worlds, the menu and the marked exact participants stay live until return.
+        unsafe {
+            (self.0.transfer_relayed_catalogue)(
+                transit_world.raw(),
+                view.player.raw,
+                view.menu.0.0,
+                view.menu.1,
+                abi::Str::new(view.cursor),
+                &offer,
+            )
+        }
+    }
+}
+
 /// Exact sided resource and amount consumed or supplied by the linked provider.
 pub struct LinkedFluidProvider<'a> {
     pub target: (Pos, u8, &'a crate::content::EntitySnapshot),

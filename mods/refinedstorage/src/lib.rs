@@ -1314,6 +1314,22 @@ fn with_grid_network<R>(
     }
 }
 
+fn with_item_grid_network<R>(
+    api: Runtime,
+    local: World<'_>,
+    site: Pos,
+    wired: Option<bridge::WiredGrid>,
+    relayed: Option<bridge::relayed::Route>,
+    visit: impl FnOnce(World<'_>, &Network) -> Option<R>,
+) -> Option<R> {
+    if let Some(route) = relayed {
+        let (net, _) = bridge::relayed::resolve(api, local, site, Some(route))?;
+        visit(local, &net)
+    } else {
+        with_grid_network(api, local, site, wired, visit)
+    }
+}
+
 fn wireless_access(
     api: Runtime,
     world: World<'_>,
@@ -1593,17 +1609,33 @@ fn show_view_scoped(
     if expected_wired.is_some_and(|expected| wired_grid != Some(expected)) {
         return false;
     }
+    let relayed_grid = (wired_grid.is_none()
+        && role == Role::Grid
+        && opened == Opened::AtBlock
+        && matches!(
+            raw_graph(api, world, site),
+            Err(network::Error::MissingController)
+        ))
+    .then(|| bridge::relayed::resolve(api, world, site, None).map(|(_, route)| route))
+    .flatten();
     if !security_manager::can_open(api, world, site, definition.role, player)
-        || (wired_grid.is_some()
-            && !with_grid_network(api, world, site, wired_grid, |source, net| {
-                Some(security_manager::allowed(
-                    api,
-                    source,
-                    net.controller,
-                    player,
-                    security_manager::Permission::Open,
-                ))
-            })
+        || ((wired_grid.is_some() || relayed_grid.is_some())
+            && !with_item_grid_network(
+                api,
+                world,
+                site,
+                wired_grid,
+                relayed_grid,
+                |source, net| {
+                    Some(security_manager::allowed(
+                        api,
+                        source,
+                        net.controller,
+                        player,
+                        security_manager::Permission::Open,
+                    ))
+                },
+            )
             .unwrap_or(false))
     {
         player.action_bar("No permission to open this network device");
@@ -2505,16 +2537,19 @@ fn show_view_scoped(
                 grid_search::StockScope::PaidWireless(link)
             } else if let Some(link) = wired_grid {
                 grid_search::StockScope::Receiver(link)
+            } else if let Some(route) = relayed_grid {
+                grid_search::StockScope::Relayed(route)
             } else if role == Role::Grid && opened == Opened::AtBlock {
                 grid_search::StockScope::Source
             } else {
                 grid_search::StockScope::Local
             };
-            if matches!(role, Role::Grid | Role::CraftingGrid)
-                || (role == Role::Controller
-                    && opened.wireless()
-                    && (wireless_wired.is_none()
-                        || fluid_storage::charged_receiver_available(opened, wireless_wired)))
+            if relayed_grid.is_none()
+                && (matches!(role, Role::Grid | Role::CraftingGrid)
+                    || (role == Role::Controller
+                        && opened.wireless()
+                        && (wireless_wired.is_none()
+                            || fluid_storage::charged_receiver_available(opened, wireless_wired))))
             {
                 // The crafting matrix uses slots 36..44 and its stack-craft
                 // control owns 48. Reserve the last catalogue cell instead.
@@ -2526,11 +2561,14 @@ fn show_view_scoped(
                     tag: fluid_storage::OPEN,
                 });
             }
-            let Some((requests, serial)) =
-                with_grid_network(api, world, site, wired_grid, |source, net| {
-                    grid_search::resources(api, source, net, preferences, query, scope)
-                })
-            else {
+            let Some((requests, serial)) = with_item_grid_network(
+                api,
+                world,
+                site,
+                wired_grid,
+                relayed_grid,
+                |source, net| grid_search::resources(api, source, net, preferences, query, scope),
+            ) else {
                 return false;
             };
             grid_preferences::buttons(preferences, &mut slots, &mut controls, [50, 51, 52]);
@@ -3315,6 +3353,10 @@ fn used(ctx: &mut UseBlock<'_>) -> BlockUseResult {
                             |_, _, _| Some(()),
                         )
                         .is_some() => {}
+                Err(network::Error::MissingController)
+                    if role == Role::Grid
+                        && bridge::relayed::resolve(api, ctx.world, ctx.position, None)
+                            .is_some() => {}
                 Err(_) => {
                     ctx.action_bar("Grid unavailable: exactly one controller is required and the device must have power");
                     return BlockUseResult::Success;
@@ -4338,14 +4380,20 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
     if matches!(
         session.role,
         Role::Grid | Role::CraftingGrid | Role::PatternGrid | Role::Monitor
-    ) && with_grid_network(
+    ) && with_item_grid_network(
         api,
         ctx.world,
         session.site,
         session.wired_grid,
+        session.grid.as_ref().and_then(grid_search::Grid::relay),
         |source, net| {
             Some(
-                session.wired_grid.is_none()
+                (session.wired_grid.is_none()
+                    && session
+                        .grid
+                        .as_ref()
+                        .and_then(grid_search::Grid::relay)
+                        .is_none())
                     || security_manager::allowed(
                         api,
                         source,
@@ -7111,6 +7159,8 @@ fn tick_work(api: Runtime, world: World<'_>, dim: &str, now: u64, events: &[Cont
                     {
                         bridge::with_wired_grid(api, world, site, None, |_, _, _| Some(()))
                             .is_some()
+                            || (definition.role == Role::Grid
+                                && bridge::relayed::resolve(api, world, site, None).is_some())
                     }
                     Err(_) => false,
                 };

@@ -3458,6 +3458,8 @@ pub struct EntitiesV1 {
     pub set_player_look: unsafe extern "C" fn(EntityRef, f32, f32) -> bool,
     /// Ask native equipped-glider admission without installing a mod flight lease.
     pub try_start_player_glide: unsafe extern "C" fn(EntityRef) -> bool,
+    /// Native validated hit-region index for this exact hurt callback target, or -1.
+    pub incoming_hit_region: unsafe extern "C" fn(EntityRef) -> i32,
 }
 
 #[repr(C)]
@@ -7602,6 +7604,42 @@ const _: () = {
     );
 };
 
+/// One native item catalogue gesture after a direct two-leg same-save relay.
+#[repr(C)]
+pub struct RelayedCatalogueEdit {
+    pub local: [ContentEntityEdit; 5],
+    pub transit: [ContentEntityEdit; 2],
+    pub moved: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+}
+
+/// The ordinary opening device and payer share a world; the other world is read-only.
+#[repr(C)]
+pub struct NativeInventoryTransferV20 {
+    pub base: NativeInventoryTransferV19,
+    pub transfer_relayed_catalogue: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const RelayedCatalogueEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV20, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV20, transfer_relayed_catalogue)
+            == size_of::<NativeInventoryTransferV19>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV20>()
+            == size_of::<NativeInventoryTransferV19>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
@@ -10924,6 +10962,8 @@ pub struct MobLootV1 {
         Str,
         f32,
     ) -> bool,
+    /// Emit one randomly selected native deferred drop during this exact mob's death tick.
+    pub release_deferred_item: unsafe extern "C" fn(EntityRef, Vec3, Vec3) -> bool,
 }
 
 /// Arguments are world, killer and victim. True selects the empty native loot table.
@@ -10942,7 +10982,11 @@ pub mod death_drop_flags {
     pub const GLOWING: u8 = super::item_entity_flags::GLOWING;
     pub const UNLIMITED_LIFETIME: u8 = 4;
     pub const EXTENDED_LIFETIME: u8 = super::item_entity_flags::EXTENDED_LIFETIME;
-    pub const ALL: u8 = NO_GRAVITY | GLOWING | UNLIMITED_LIFETIME | EXTENDED_LIFETIME;
+    /// Keep the attributed native XP reward at death while holding item stacks.
+    /// Require the pulsed loot suffix before setting this bit on an older ABI.
+    pub const IMMEDIATE_EXPERIENCE: u8 = 16;
+    pub const ALL: u8 =
+        NO_GRAVITY | GLOWING | UNLIMITED_LIFETIME | EXTENDED_LIFETIME | IMMEDIATE_EXPERIENCE;
 }
 
 pub const STRUCTURE_MOBS: &str = "moddedmc:structure_mobs";

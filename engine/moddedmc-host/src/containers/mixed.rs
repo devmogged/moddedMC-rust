@@ -296,6 +296,10 @@ pub enum MenuTarget<'a> {
         local: &'a [ContentEntitySettlement],
         remote: &'a [ContentEntitySettlement],
     },
+    RelayedCatalogue {
+        local: &'a [ContentEntitySettlement],
+        transit: &'a [ContentEntitySettlement],
+    },
     Cells(&'a [ContentEntitySettlement]),
     LinkedRegisteredBucket {
         local: &'a [ContentEntitySettlement],
@@ -662,6 +666,7 @@ mod catalogue_bucket_cohort;
 mod catalogue_bucket_device;
 mod catalogue_cohort;
 mod catalogue_device_split;
+mod catalogue_relay;
 mod player_bucket_provider;
 mod registered_bucket;
 
@@ -684,10 +689,20 @@ pub static NATIVE_INVENTORY_TRANSFER_V18: abi::NativeInventoryTransferV18 =
     native_inventory_transfer_v18(size_of::<abi::NativeInventoryTransferV18>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V19: abi::NativeInventoryTransferV19 =
-    abi::NativeInventoryTransferV19 {
-        base: native_inventory_transfer_v18(size_of::<abi::NativeInventoryTransferV19>()),
-        transfer_linked_catalogue_bucket_device_split: catalogue_bucket_cohort::transfer_device,
+    native_inventory_transfer_v19(size_of::<abi::NativeInventoryTransferV19>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V20: abi::NativeInventoryTransferV20 =
+    abi::NativeInventoryTransferV20 {
+        base: native_inventory_transfer_v19(size_of::<abi::NativeInventoryTransferV20>()),
+        transfer_relayed_catalogue: catalogue_relay::transfer,
     };
+
+const fn native_inventory_transfer_v19(size: usize) -> abi::NativeInventoryTransferV19 {
+    abi::NativeInventoryTransferV19 {
+        base: native_inventory_transfer_v18(size),
+        transfer_linked_catalogue_bucket_device_split: catalogue_bucket_cohort::transfer_device,
+    }
+}
 
 const fn native_inventory_transfer_v18(size: usize) -> abi::NativeInventoryTransferV18 {
     abi::NativeInventoryTransferV18 {
@@ -1988,7 +2003,9 @@ pub fn settle_menu_transfer(
             );
         }
         // Coordinate both writable world fences and the player record in the same decision.
-        MenuTarget::LinkedBucketCohort { .. } | MenuTarget::LinkedDeviceSplit { .. } => {
+        MenuTarget::LinkedBucketCohort { .. }
+        | MenuTarget::LinkedDeviceSplit { .. }
+        | MenuTarget::RelayedCatalogue { .. } => {
             return false;
         }
         MenuTarget::LinkedRegisteredBucket { remote, payer, .. } => {

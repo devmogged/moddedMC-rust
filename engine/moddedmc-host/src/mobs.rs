@@ -1675,7 +1675,34 @@ pub static MOB_LOOT: abi::MobLootV1 = abi::MobLootV1 {
     set_immediate_death_drop_flags,
     finish_barter,
     drop_paid_stack: crate::player_transactions::drop_paid_mob_stack,
+    release_deferred_item,
 };
+
+unsafe extern "C" fn release_deferred_item(raw: EntityRef, position: Vec3, velocity: Vec3) -> bool {
+    // SAFETY: the mod borrows this entity during its synchronous death callback.
+    let Some(base) = (unsafe { entity(raw) }) else {
+        return false;
+    };
+    let actor = base.get_entity();
+    if !crate::mob_ai::in_death_tick(actor.entity_id) || registered_kind(base).is_none() {
+        return false;
+    }
+    let origin = actor.pos.load();
+    let [x, y, z] = position.0;
+    let at = Vector3::new(x, y, z);
+    let [x, y, z] = velocity.0;
+    let motion = Vector3::new(x, y, z);
+    [at.x - origin.x, at.y - origin.y, at.z - origin.z]
+        .into_iter()
+        .all(|axis| axis.is_finite() && axis.abs() <= 16.0)
+        && velocity
+            .0
+            .into_iter()
+            .all(|axis| axis.is_finite() && axis.abs() <= 4.0)
+        && base
+            .get_living_entity()
+            .is_some_and(|living| living.release_one_deferred_item(at, motion))
+}
 
 unsafe extern "C" fn finish_barter(raw: EntityRef, table: Str) -> bool {
     use pumpkin_core::world::loot::{LootContextParameters, generate_loot_from_handle};
@@ -1773,6 +1800,7 @@ unsafe extern "C" fn defer_death_drops(
                 extended_lifetime: flags & f::EXTENDED_LIFETIME != 0,
                 pickup_delay,
                 experience_override: (experience != u16::MAX).then_some(experience),
+                immediate_experience: flags & f::IMMEDIATE_EXPERIENCE != 0,
             })
         })
 }

@@ -1,0 +1,115 @@
+# A second paid Network Card joins a relay-only Nether landing to an isolated Overworld Grid.
+# First hop pays at the Nether Grid before installing that landing's second link.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+cmd forceload add 1056 1020 1068 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 ^Test passed && execute if loaded 1021 99 1021 if loaded 1061 99 1021 in minecraft:the_nether if loaded 1021 99 1021
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd fill 1057 99 1021 1067 99 1030 minecraft:stone
+cmd fill 1057 100 1021 1067 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1020 99 1020 1031 106 1031 minecraft:stone hollow
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:100000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{TwoCards:391}}},amount:5L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd setblock 1060 100 1025 refinedstorage:network_receiver
+cmd setblock 1061 100 1025 refinedstorage:grid[facing=north]
+cmd setblock 1060 100 1023 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{WrongRoot:391}}}]}
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025
+await 8 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1026 100 1025
+await 8 Network Card installed
+await-cmd 10 ^Test passed && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}]
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 \[bot\] expect inventory ok slot 0 diamond 5
+bot inventory-click 0 shift-left
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:5,components:{"minecraft:custom_data":{TwoCards:391}}}] unless data block 1024 100 1025 refinedstorage_storage_block.items[0]
+bot inventory-click 81 shift-left
+await-cmd 10 ^Test passed && execute unless data entity tester Inventory[{id:"minecraft:diamond"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{TwoCards:391}}},amount:5L}]
+bot inventory-close
+# The paid one-hop control is complete; the relay now consists of just two adjacent real devices.
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:overworld run tp tester 1060.5 100 1023.5
+await Teleported tester
+wait 1
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1060 100 1025
+await 8 Network Card bound to 1060, 100, 1025
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1026 100 1025
+await 8 Network Card installed
+await-cmd 10 ^Test passed && execute in minecraft:the_nether if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}]
+cmd execute in minecraft:overworld run tp tester 1061.5 100 1023.5
+await Teleported tester
+wait 1
+# A single real server tick charges both Receiver/Transmitter pairs and this Grid.
+cmd tick freeze
+cmd data merge block 1025 100 1025 {stored:95000L}
+cmd tick step 1
+await-cmd 9 following block data: 94908L$ && data get block 1025 100 1025 stored
+cmd tick unfreeze
+bot use 1061 100 1025 north
+bot expect inventory-within 12 slot 0 minecraft:diamond 5
+await 13 \[bot\] expect inventory ok slot 0 diamond 5
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor minecraft:diamond 2
+await 9 \[bot\] expect inventory ok cursor diamond 2
+bot inventory-click 81 left
+await-cmd 10 ^Test passed && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{TwoCards:391}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{TwoCards:391}}},amount:3L}] if data block 1060 100 1023 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{WrongRoot:391}}}]
+# Cut only the Nether relay Receiver. Both paid cards and the same terminal
+# remain, but a stale open catalogue must not take the three remaining items.
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 minecraft:air
+await-cmd 10 following block data: 3L$ && execute if block 1061 100 1025 refinedstorage:grid[active=false] if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{TwoCards:391}}}] run data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot inventory-click 0 shift-left
+wait 0.55
+await-cmd 10 following block data: 3L$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{TwoCards:391}}}] run data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot inventory-close
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd data merge block 1025 100 1025 {stored:90000L}
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+await-cmd 24 following block data: 3L$ && execute if block 1061 100 1025 refinedstorage:grid[active=true] if data block 1026 100 1025 refinedstorage_network_transmitter.card in minecraft:the_nether if data block 1026 100 1025 refinedstorage_network_transmitter.card in minecraft:overworld run data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+botstart tester
+await 25 \[bot\] joined as tester
+bot hotbar 8
+bot use 1061 100 1025 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 8 \[bot\] expect inventory ok slot 0 diamond 3
+bot inventory-click 81 shift-left
+wait 0.5
+await-cmd 12 following block data: 5L$ && execute unless data entity tester Inventory[{id:"minecraft:diamond"}] if data block 1060 100 1023 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{WrongRoot:391}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{TwoCards:391}}},amount:5L}] run data get block 1024 100 1025 refinedstorage_storage_block.items[0].amount
+bot inventory-close
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:
