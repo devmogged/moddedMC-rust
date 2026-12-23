@@ -153,7 +153,8 @@ $arguments = @('-classpath', $wrapperJar, 'org.gradle.wrapper.GradleWrapperMain'
 if ($Release -eq 'create') {
     $arguments += @("-PreferenceOracleJar=$releaseJar", "-PreferenceOracleLibs=$oracleLibs")
 }
-$arguments += $tasks + @('--console=plain')
+$arguments += $tasks
+$arguments += '--console=plain'
 if ($PrepareOnly) { exit ([ModdedMc.ClientOwnedJob]::Run($java, $arguments, $root)) }
 if (-not $BootstrapSmoke) {
     Remove-Item Env:MODDEDMC_TESTKIT_BOOTSTRAP_SMOKE -ErrorAction SilentlyContinue
