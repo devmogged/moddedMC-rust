@@ -157,8 +157,13 @@ bot inventory-click 16 left
 bot expect inventory-within 8 cursor railways:red_paint_pitcher 1
 bot inventory-click 46 left
 bot expect inventory-within 8 cursor minecraft:air 0
+bot inventory-close
+wait 0.7
 # The actual Tank gauge fills up to one bucket per click. Pay the last 125 mB into another real Pitcher.
 await-cmd 10 \bRFLT_COLD_FIRST$ && execute if data entity tester Inventory[{Slot:1b,id:"railways:red_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:8,ReceiverTank:417}}}] in minecraft:the_nether if data block 1027 100 1023 tankFluid{id:"railways:paint",amount:125,components:{Color:"red"}} run say RFLT_COLD_FIRST
+bot use 1027 100 1023 north
+bot expect inventory-within 8 slot 16 minecraft:glass_bottle 1
+await 8 expect inventory ok slot 16 glass_bottle 1
 bot inventory-click 45 left
 bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
 bot inventory-click 16 left
