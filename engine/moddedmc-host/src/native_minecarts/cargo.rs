@@ -3,18 +3,25 @@ use std::{cell::Cell, ptr};
 
 use moddedmc_api::abi::{self, Pos, Reg, Str, WorldRef, code};
 use pumpkin_core::{
+    block::blocks::redstone::rails::rails_tag_shape,
     entity::{
         Entity, EntityBase,
+        player::Player,
         vehicle::minecart::{AbstractMinecart, MinecartType, install_native_cart_pre_destroy},
     },
     world::{World, is_protected_cell},
 };
 use pumpkin_data::{
     Block, BlockStateId,
+    block_properties::RailShape,
     tag::{self, Taggable},
 };
+use pumpkin_inventory::player::player_inventory::PlayerInventory;
 use pumpkin_nbt::compound::NbtCompound;
-use pumpkin_util::math::position::BlockPos;
+use pumpkin_util::{
+    Hand,
+    math::{position::BlockPos, vector3::Vector3},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -31,7 +38,15 @@ pub struct Registration {
     pub(super) marker: String,
     pub(super) archive: u64,
     pub(super) portable: Option<super::portable::Registration>,
+    click: Option<Click>,
     release: abi::NativeCartPreDestroyFn,
+}
+
+#[derive(Clone)]
+struct Click {
+    tools: [String; 2],
+    archive: u64,
+    callback: abi::NativeCartClickFn,
 }
 
 pub(super) static OWNERS: native::HookList<Registration> = native::HookList::new();
@@ -71,11 +86,208 @@ pub unsafe extern "C" fn stage(
         owner: staging.mod_idx,
         name: module.id,
         portable: None,
+        click: None,
         marker: marker.to_owned(),
         archive,
         release,
     });
     code::OK
+}
+
+pub unsafe extern "C" fn stage_click(
+    raw: Reg,
+    item: Str,
+    wrench: Str,
+    archive: u64,
+    callback: abi::NativeCartClickFn,
+) -> i32 {
+    // SAFETY: startup borrows the live descriptor and both item keys.
+    let (staging, primary, wrench) = unsafe { (native::staging(raw), item.str(), wrench.str()) };
+    let Some(owner) = &mut staging.native_cart_cargo else {
+        return code::INVALID_DEFINITION;
+    };
+    if !staging.saved_keys.iter().any(|(key, _)| *key == archive)
+        || primary == wrench
+        || [primary, wrench].iter().any(|id| {
+            id.split_once(':').is_none_or(|(ns, _)| ns != owner.name)
+                || !staging.content_item_index.contains_key(*id)
+        })
+    {
+        return code::INVALID_DEFINITION;
+    }
+    if owner.click.is_some() {
+        return code::DUPLICATE_ID;
+    }
+    owner.click = Some(Click {
+        tools: [primary.to_owned(), wrench.to_owned()],
+        archive,
+        callback,
+    });
+    code::OK
+}
+
+pub(super) fn on_click(player: &Player, cart: &AbstractMinecart, hand: Hand) -> bool {
+    let Some(owners) = OWNERS.snapshot() else {
+        return false;
+    };
+    let inventory = player.inventory();
+    let held = inventory.get_stack_in_hand(hand);
+    let item = held.item.registry_key;
+    let Some(click) = owners
+        .iter()
+        .filter_map(|owner| owner.click.as_ref())
+        .find(|click| click.tools.iter().any(|key| key == item))
+    else {
+        return false;
+    };
+    let world = player.world();
+    if held.is_empty()
+        || player.is_spectator()
+        || !player.living_entity.is_alive()
+        || !cart.get_entity().is_alive()
+        || !ptr::eq(world.as_ref(), cart.get_entity().world.load().as_ref())
+        || !player.can_interact_with_entity(cart, 1.0)
+    {
+        return false;
+    }
+    let slot = if hand == Hand::Right {
+        u32::from(inventory.get_selected_slot())
+    } else {
+        PlayerInventory::OFF_HAND_SLOT as u32
+    };
+    let player_ref: &dyn EntityBase = player;
+    let cart_ref: &dyn EntityBase = cart;
+    let context = abi::NativeCartClick {
+        world: ptr::from_ref(world.as_ref()).cast(),
+        player: (&raw const player_ref).cast(),
+        cart: (&raw const cart_ref).cast(),
+        item: item.into(),
+        slot,
+        creative: player.is_creative(),
+    };
+    // SAFETY: the native event lends both actors, their world and the stack-local frame.
+    unsafe { (click.callback)(&raw const context) }
+}
+
+fn may_move_linked(raw: WorldRef, world: &World, cart: &AbstractMinecart, key: u64) -> Option<()> {
+    let owners = OWNERS.snapshot()?;
+    let actor = cart.get_entity();
+    (actor.is_alive()
+        && !actor.is_removed()
+        && !actor.has_vehicle()
+        && ptr::eq(world, actor.world.load().as_ref())
+        && ptr::eq(
+            world.get_entity_by_uuid(actor.entity_uuid)?.get_entity(),
+            actor,
+        )
+        && owners.iter().any(|owner| {
+            owner
+                .click
+                .as_ref()
+                .is_some_and(|click| click.archive == key)
+                && content::in_owned_tick(raw, owner.owner)
+        }))
+    .then_some(())
+}
+
+fn loaded_rail(world: &World, cart: &AbstractMinecart) -> Option<RailShape> {
+    let pos = cart.get_entity().block_pos.load();
+    [pos.down(), pos].into_iter().find_map(|pos| {
+        let state = world.get_block_state_id_if_loaded(&pos)?;
+        rails_tag_shape(state.to_block(), state)
+    })
+}
+
+fn rail_tangent(shape: RailShape) -> [f64; 3] {
+    use std::f64::consts::FRAC_1_SQRT_2;
+    match shape {
+        RailShape::EastWest | RailShape::AscendingEast | RailShape::AscendingWest => {
+            [1.0, 0.0, 0.0]
+        }
+        RailShape::NorthSouth | RailShape::AscendingNorth | RailShape::AscendingSouth => {
+            [0.0, 0.0, 1.0]
+        }
+        RailShape::SouthEast | RailShape::NorthWest => [FRAC_1_SQRT_2, 0.0, -FRAC_1_SQRT_2],
+        RailShape::SouthWest | RailShape::NorthEast => [FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2],
+    }
+}
+
+pub unsafe extern "C" fn coupled_cart(
+    raw: WorldRef,
+    cart: abi::EntityRef,
+    key: u64,
+    out: *mut abi::NativeCoupledCart,
+) -> bool {
+    // SAFETY: the synchronous call lends the world, actor and writable result.
+    let (Some(world), Some(cart), Some(out)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(cart)
+                .and_then(|base| base.cast_any().downcast_ref::<AbstractMinecart>()),
+            out.as_mut(),
+        )
+    }) else {
+        return false;
+    };
+    if may_move_linked(raw, world, cart, key).is_none() {
+        return false;
+    }
+    let wet = cart.get_entity().is_in_water();
+    let speed = if cart.uses_experimental_movement() {
+        (world.level_info.load().game_rules.max_minecart_speed as f64)
+            / if wet { 40.0 } else { 20.0 }
+    } else {
+        f64::from(if wet { 0.2f32 } else { 0.4f32 })
+    };
+    let has_furnace_push = if cart.minecart_type() == MinecartType::Furnace {
+        let mut data = NbtCompound::new();
+        cart.write_custom_nbt(&mut data);
+        ["PushX", "PushZ"]
+            .iter()
+            .any(|key| data.get_double(key).unwrap_or(0.0).abs() >= 1.0e-5)
+    } else {
+        false
+    };
+    *out = abi::NativeCoupledCart {
+        rail_axis: loaded_rail(world, cart).map_or([0.0; 3], rail_tangent),
+        speed,
+        has_furnace_push,
+    };
+    true
+}
+
+pub unsafe extern "C" fn move_coupled_cart(
+    raw: WorldRef,
+    cart: abi::EntityRef,
+    key: u64,
+    delta: abi::Vec3,
+) -> bool {
+    // SAFETY: the call lends a live cart and world for the collision step.
+    let (Some(world), Some(cart)) = (unsafe {
+        (
+            content::world(raw),
+            content::entity(cart)
+                .and_then(|base| base.cast_any().downcast_ref::<AbstractMinecart>()),
+        )
+    }) else {
+        return false;
+    };
+    let [x, y, z] = delta.0;
+    if ![x, y, z].iter().all(|value| value.is_finite())
+        || x * x + y * y + z * z > 1.75 * 1.75 + 1.0e-8
+        || may_move_linked(raw, world, cart, key).is_none()
+    {
+        return false;
+    }
+    let slope_y = match loaded_rail(world, cart) {
+        Some(RailShape::AscendingEast) => x,
+        Some(RailShape::AscendingWest) => -x,
+        Some(RailShape::AscendingNorth) => -z,
+        Some(RailShape::AscendingSouth) => z,
+        _ => 0.0,
+    };
+    cart.move_entity(cart, Vector3::new(x, y + slope_y, z));
+    true
 }
 
 pub fn commit(entry: Option<Registration>) {

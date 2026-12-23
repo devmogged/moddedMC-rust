@@ -18,10 +18,7 @@ static HANDLERS: handlers::ResourceTable = handlers::ResourceTable {
     },
     query_resources,
 };
-static PLAN: handlers::PlanTable = handlers::PlanTable {
-    size: size_of::<handlers::PlanTable>(),
-    plan,
-};
+static PLAN: handlers::PlanTable = handlers::PlanTable::exact::<BasinFluidPlan>();
 
 pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let host = services::require_host().map_err(|_| RegistrationError::InvalidDefinition)?;
@@ -165,40 +162,25 @@ fn exchange(
     tanks.store(&mut data);
     Some((n, fastnbt::to_bytes(&data).ok()?))
 }
-unsafe extern "C" fn plan(
-    state: u32,
-    face: u8,
-    saved: abi::Str,
-    id: abi::Str,
-    components: abi::Str,
-    n: u32,
-    insert: bool,
-    out: abi::Sink,
-) -> bool {
-    catch_unwind(|| {
-        if !(1..=1024).contains(&id.len)
-            || !(1..=abi::MAX_BLOCK_ENTITY_BYTES).contains(&saved.len)
-            || components.len > abi::MAX_STACK_BYTES
-        {
-            return false;
-        }
-        // SAFETY: the caller lends the bounded saved image, resource and sink.
-        unsafe {
-            let Some(fluid) = request(id.bytes(), components.bytes(), n) else {
-                return false;
-            };
-            let Some((moved, next)) = exchange(state, face, saved.bytes(), &fluid, insert) else {
-                return false;
-            };
-            if moved != n {
-                return false;
-            }
-            (out.put)(out.ctx, 0, abi::Str::new(&next));
-        }
-        true
-    })
-    .unwrap_or(false)
+struct BasinFluidPlan;
+
+impl handlers::ExactFluidPlan for BasinFluidPlan {
+    fn exchange(requested: handlers::PlanRequest<'_>) -> Option<(u32, Vec<u8>)> {
+        let fluid = request(
+            requested.fluid.as_bytes(),
+            requested.components,
+            requested.amount,
+        )?;
+        exchange(
+            requested.state,
+            requested.face,
+            requested.saved,
+            &fluid,
+            requested.insert,
+        )
+    }
 }
+
 unsafe extern "C" fn transfer(
     raw: abi::WorldRef,
     pos: Pos,

@@ -10,7 +10,7 @@ import zipfile
 from port_classfile import read_classes
 from port_factory_named_sources import registrations, sealed_initializer
 from port_factory_receivers import ClassIndex, MAX_DEPTH, OWNER
-from port_factory_variants import REFERENCE
+from port_factory_variants import REFERENCE, STRING, SUPPLIER
 
 BLOCK = "net/minecraft/world/level/block/Block"
 ENTITY = "net/minecraft/world/level/block/entity/BlockEntity"
@@ -339,15 +339,19 @@ def machine_owners(jar, policy, *, expected):
     from port_jar import Release
     from port_probe import java_ids
     required = {"namespace", "owner", "groups"}
-    if (not isinstance(policy, dict) or not required <= policy.keys() <= required | {"capabilities"}
+    if (not isinstance(policy, dict) or not required <= policy.keys() <= required | {"capabilities", "registration"}
             or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z0-9_]+", policy["namespace"])
             or not isinstance(policy["owner"], str) or not OWNER.fullmatch(policy["owner"])
             or not isinstance(policy["groups"], list) or not 1 <= len(policy["groups"]) <= 16
             or not all(isinstance(k, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,39}", k) for k in policy["groups"])
-            or len(set(policy["groups"])) != len(policy["groups"])):
+            or len(set(policy["groups"])) != len(policy["groups"])
+            or policy.get("registration", "registrate") not in ("registrate", "deferred")):
         raise ValueError("expected a reviewed machine owner and distinct machine fields")
     namespace, owner = policy["namespace"], policy["owner"]
     caps = capability_policy(policy.get("capabilities", {}), policy["groups"])
+    deferred = policy.get("registration") == "deferred"
+    if deferred and caps:
+        raise ValueError("deferred owners do not yet include capability adapters")
     release = Release(jar, normalize=False)
     if release.sha256 != expected or java_ids(jar) != {namespace}:
         raise ValueError("machine owner release or namespace changed")
@@ -360,12 +364,18 @@ def machine_owners(jar, policy, *, expected):
         active = active_capability_entries(index, namespace, caps.values())
         code = index.tables["--tables"].get((owner, "<clinit>", "()V"), [])
         for field in policy["groups"]:
-            chain = registrate_machine_chain(code, owner, field)
-            if (not chain or not inherited_registry(index, chain["registry"], "blockEntity", REG_MAKE)
-                    or machine_registry_namespace(index, chain["registry"]) != namespace
-                    or not (target := machine_target(index, chain["factory"]))):
-                raise ValueError(f"{owner}.{field}: review changed machine factory")
-            ids = [machine_block(index, holder, namespace) for holder in chain["blocks"]]
+            if deferred:
+                result = deferred_machine(index, namespace, owner, field)
+                if result is None:
+                    raise ValueError(f"{owner}.{field}: review changed deferred machine factory")
+                target, ids = result
+            else:
+                chain = registrate_machine_chain(code, owner, field)
+                if (not chain or not inherited_registry(index, chain["registry"], "blockEntity", REG_MAKE)
+                        or machine_registry_namespace(index, chain["registry"]) != namespace
+                        or not (target := machine_target(index, chain["factory"]))):
+                    raise ValueError(f"{owner}.{field}: review changed machine factory")
+                ids = [machine_block(index, holder, namespace) for holder in chain["blocks"]]
             if (not all(ids) or len(set(ids)) != len(ids) or any(
                     ("assets", f"assets/{namespace}/blockstates/{block}.json") not in release.hashes for block in ids)):
                 raise ValueError(f"{owner}.{field}: unproved valid block owner")
@@ -391,6 +401,200 @@ def machine_module(rows):
             alias = f"pub(crate) const {name}_{kind.upper()}_PORTS: [&str; {len(ids)}] ="
             lines.extend([f"{alias} {name};"] if len(alias) + len(name) + 2 <= 100 else [alias, f"    {name};"])
     return ("\n".join(lines) + "\n").encode()
+
+
+FORGE_DEFERRED = "net/minecraftforge/registries/DeferredRegister"
+NEO_DEFERRED = "net/neoforged/neoforge/registries/DeferredRegister"
+FORGE_HOLDER = "Lnet/minecraftforge/registries/RegistryObject;"
+NEO_HOLDER = "Lnet/neoforged/neoforge/registries/DeferredHolder;"
+NEO_BLOCK_HOLDER = "Lnet/neoforged/neoforge/registries/DeferredBlock;"
+FUNCTION = "Ljava/util/function/Function;"
+RESOURCE_KEY = "Lnet/minecraft/resources/ResourceKey;"
+FORGE_REGISTRY = "Lnet/minecraftforge/registries/IForgeRegistry;"
+CONTROL = ("IF", "GOTO", "LOOKUPSWITCH", "TABLESWITCH", "ATHROW", "RET", "JSR")
+
+
+def deferred_fragment(index, field):
+    """One final static holder, assigned once without branching before its declaration."""
+    owner, name, desc = field
+    index.add([owner])
+    methods = index.tables["--tables"]
+    if ("STATIC", name, desc) not in methods.get((owner, "<fields>", "-"), ()):
+        return []
+    code = methods.get((owner, "<clinit>", "()V"), [])
+    chain = initializer_field(code, *field)
+    if not chain or any(op[0].startswith(CONTROL) for op in code[1:code.index(("PUTSTATIC", *field))]):
+        return []
+    return chain
+
+
+def deferred_kind_namespace(chain, desc, kind):
+    """Verify the registered resource kind as well as the literal namespace."""
+    if kind == "block" and chain[-1:] == [
+        ("INVOKESTATIC", NEO_DEFERRED, "createBlocks", f"({STRING})L{NEO_DEFERRED}$Blocks;")
+    ] and len(chain) == 2 and desc == f"L{NEO_DEFERRED}$Blocks;":
+        name = chain[0]
+    elif len(chain) == 3:
+        source, name, call = chain
+        if desc == f"L{FORGE_DEFERRED};":
+            registry = "BLOCK_ENTITY_TYPES" if kind == "entity" else "BLOCKS"
+            roots = {("GETSTATIC", "net/minecraftforge/registries/ForgeRegistries", registry, FORGE_REGISTRY)}
+        elif desc == f"L{NEO_DEFERRED};":
+            registry = "BLOCK_ENTITY_TYPE" if kind == "entity" else "BLOCK"
+            roots = {("GETSTATIC", "net/minecraft/core/registries/BuiltInRegistries", registry, "Lnet/minecraft/core/Registry;"),
+                     ("GETSTATIC", "net/minecraft/core/registries/Registries", registry, RESOURCE_KEY)}
+        else:
+            return
+        if (source not in roots
+                or call != ("INVOKESTATIC", desc[1:-1], "create", f"({source[3]}{STRING}){desc}")):
+            return
+    else:
+        return
+    if len(name) == 2 and name[0] == "STRING" and re.fullmatch(r"[a-z0-9_]+", name[1]) and name[1] != "minecraft":
+        return name[1]
+
+
+def deferred_machine_builder(code):
+    """Find the real block-entity constructor and its exact physical holder array."""
+    args = f"(L{MAKE};[L{BLOCK};)"
+    neo_end = [("INVOKESPECIAL", TYPE, "<init>", args + "V"), ("ARETURN",)]
+    forge_end = [("INVOKESTATIC", BUILDER, "m_155273_", args + f"L{BUILDER};"), ("ACONST_NULL",),
+                 ("INVOKEVIRTUAL", BUILDER, "m_58966_", f"(Lcom/mojang/datafixers/types/Type;)L{TYPE};"),
+                 ("ARETURN",)]
+    if not 10 <= len(code) <= 72 or code[:1] != [("STATIC",)]:
+        return
+    if code[1:3] == [("NEW", TYPE), ("DUP",)] and code[-2:] == neo_end:
+        span, member, holder_types = code[3:-2], "create", {NEO_BLOCK_HOLDER, NEO_HOLDER, SUPPLIER}
+    elif code[-4:] == forge_end:
+        span, member, holder_types = code[1:-4], "m_155267_", {FORGE_HOLDER}
+    else:
+        return
+    if len(span) < 9:
+        return
+    factory, count, array, *slots = span
+    size, leftover = divmod(len(slots), 6)
+    if (len(factory) != 7 or factory[:4] != ("LAMBDA", member, CREATOR_DESC, "CONSTRUCTOR")
+            or factory[-2:] != ("<init>", INIT_ARGS + "V")
+            or leftover or not 1 <= size <= 10
+            or count != ("INT", str(size)) or array != ("ARRAY", BLOCK)):
+        return
+    result = []
+    for i in range(size):
+        dup, offset, field, get, cast, store = slots[i * 6:i * 6 + 6]
+        if (dup != ("DUP",) or offset != ("INT", str(i)) or len(field) != 4
+                or field[0] != "GETSTATIC" or field[3] not in holder_types
+                or get != ("INVOKEINTERFACE" if field[3] == SUPPLIER else "INVOKEVIRTUAL",
+                           field[3][1:-1], "get", "()Ljava/lang/Object;")
+                or cast != ("CHECKCAST", BLOCK) or store != ("AASTORE",)):
+            return
+        result.append(field[1:])
+    if len(set(result)) == size:
+        return factory[4], result
+
+
+def deferred_name(call, owner, name, desc, store):
+    return (len(call) == 4 and call[0] == "INVOKEVIRTUAL" and call[1:3] == (owner, name)
+            and call[3] == desc and store in {SUPPLIER, desc.rpartition(")")[2]})
+
+
+def forge_block_helper(index, key):
+    """A block-and-item helper must return the original typed block holder."""
+    methods = index.tables["--tables"]
+    code = methods.get(key, [])
+    signature = f"({STRING}{SUPPLIER}I){FORGE_HOLDER}"
+    saved = ("STORE", "3")
+    if (key[2] != signature or len(code) != 15 or code[:1] != [("STATIC",)]
+            or len(code[1]) != 4 or code[1][0] != "GETSTATIC"
+            or code[2:6] != [("LOAD", "0"), ("LOAD", "1"), ("INVOKEVIRTUAL", FORGE_DEFERRED, "register",
+                              f"({STRING}{SUPPLIER}){FORGE_HOLDER}"), saved]
+            or code[-2:] != [("LOAD", "3"), ("ARETURN",)]):
+        return
+    item_registry, load_name, load_flag, load_holder, make_item, append_item, discard = code[6:13]
+    register = ("INVOKEVIRTUAL", FORGE_DEFERRED, "register", f"({STRING}{SUPPLIER}){FORGE_HOLDER}")
+    if (len(item_registry) != 4 or item_registry[0] != "GETSTATIC" or item_registry[3] != f"L{FORGE_DEFERRED};"
+            or item_registry == code[1]
+            or (load_name, load_flag, load_holder, append_item, discard)
+                != (("LOAD", "0"), ("LOAD", "2"), ("LOAD", "3"), register, ("POP",))
+            or len(make_item) != 4 or make_item[:2] != ("INVOKESTATIC", key[0])
+            or make_item[3] != f"(I{FORGE_HOLDER}){SUPPLIER}"):
+        return
+    return code[1][1:]
+
+
+def deferred_block(index, namespace, holder):
+    chain = deferred_fragment(index, holder)
+    if len(chain) not in (4, 5):
+        return
+    registry, name, factory, *arguments, call = chain
+    if registry[:1] == ("STRING",):
+        name, factory, flag = registry, name, factory
+        if (arguments or holder[2] != FORGE_HOLDER or flag[:1] != ("INT",) or len(call) != 4
+                or call[:2] != ("INVOKESTATIC", holder[0])
+                or (source := forge_block_helper(index, call[1:])) is None):
+            return
+    else:
+        if len(registry) != 4 or registry[0] != "GETSTATIC":
+            return
+        source = registry[1:]
+        recv = source[2][1:-1]
+        forge = not arguments and recv == FORGE_DEFERRED and deferred_name(
+            call, recv, "register", f"({STRING}{SUPPLIER}){FORGE_HOLDER}", holder[2])
+        modern = False
+        if recv == NEO_DEFERRED + "$Blocks" and holder[2] in {NEO_BLOCK_HOLDER, NEO_HOLDER, SUPPLIER}:
+            if arguments:
+                properties, = arguments
+                props = "Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;"
+                modern = (factory[1:3] == ("apply", "()" + FUNCTION)
+                          and len(properties) == 7 and properties[:4] == ("LAMBDA", "get", "()" + SUPPLIER, "STATIC")
+                          and properties[6] == "()" + props
+                          and deferred_name(call, recv, "registerBlock",
+                                            f"({STRING}{FUNCTION}{SUPPLIER}){NEO_BLOCK_HOLDER}", NEO_BLOCK_HOLDER))
+            else:
+                modern = any(deferred_name(call, recv, method, f"({STRING}{FUNCTION}){NEO_BLOCK_HOLDER}",
+                                           NEO_BLOCK_HOLDER) for method in ("register", "registerBlock"))
+        if not (forge or modern):
+            return
+    if (len(name) != 2 or name[0] != "STRING" or not re.fullmatch(r"[a-z0-9_]+", name[1])
+            or len(factory) != 7 or factory[0] != "LAMBDA" or factory[3] not in {"STATIC", "CONSTRUCTOR"}
+            or factory[1:3] not in {("get", "()" + SUPPLIER), ("apply", "()" + FUNCTION)}
+            or deferred_kind_namespace(deferred_fragment(index, source), source[2], "block") != namespace):
+        return
+    return name[1]
+
+
+def deferred_machine(index, namespace, owner, field):
+    index.add([owner])
+    methods = index.tables["--tables"]
+    descriptors = [op[2] for op in methods.get((owner, "<fields>", "-"), ())
+                   if op[:2] == ("STATIC", field) and op[2] in {FORGE_HOLDER, NEO_HOLDER, SUPPLIER}]
+    if len(descriptors) != 1:
+        return
+    desc = descriptors[0]
+    chain = deferred_fragment(index, (owner, field, desc))
+    if len(chain) != 4:
+        return
+    registry, name, factory, call = chain
+    if len(registry) != 4 or registry[0] != "GETSTATIC":
+        return
+    root, recv = registry[1:], registry[3][1:-1]
+    if recv not in {FORGE_DEFERRED, NEO_DEFERRED}:
+        return
+    handle = FORGE_HOLDER if recv == FORGE_DEFERRED else NEO_HOLDER
+    surface = f"({STRING}{SUPPLIER}){handle}"
+    if (not deferred_name(call, recv, "register", surface, desc)
+            or len(name) != 2 or name[0] != "STRING" or not re.fullmatch(r"[a-z0-9_]+", name[1])
+            or len(factory) != 7 or factory[:4] != ("LAMBDA", "get", "()" + SUPPLIER, "STATIC")
+            or factory[4] != owner or factory[6] != FACTORY_DESC
+            or deferred_kind_namespace(deferred_fragment(index, root), root[2], "entity") != namespace
+            or (body := deferred_machine_builder(methods.get(factory[4:], []))) is None):
+        return
+    target, holders = body
+    index.add([target])
+    container_base = ENTITY.rsplit("/", 1)[0] + "/BaseContainerBlockEntity"
+    if ((target, "<init>", INIT_ARGS + "V") not in methods
+            or not any(ancestry(index, target, base) for base in (ENTITY, container_base))):
+        return
+    return target, [deferred_block(index, namespace, holder) for holder in holders]
 
 
 # A NeoForge capability belongs to the type held by this exact field, not to

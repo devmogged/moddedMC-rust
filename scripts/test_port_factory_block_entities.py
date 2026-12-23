@@ -268,3 +268,72 @@ class RegistrateCapabilitySites(JavaFixture):
         self.assertFalse(entities.server_event("trial/Client", [{"@": mod, "value": "trial", "dist": ["CLIENT"]}]))
         self.assertFalse(entities.server_event("trial/Client", [{"@": sub, "value": ["CLIENT"]}]))
         self.assertFalse(entities.server_event("net/minecraft/client/ClientMain", []))
+
+
+class DeferredMachineOwners(JavaFixture):
+    def test_reads_legacy_builder_and_modern_constructor_with_the_same_actual_array(self):
+        entity = entities.TYPE
+        block = entities.BLOCK
+        supplier = entities.MAKE
+        forge = 'Lnet/minecraftforge/registries/RegistryObject;'
+        neo = 'Lnet/neoforged/neoforge/registries/DeferredBlock;'
+
+        def slots(holder):
+            return [
+                ('INT', '1'), ('ARRAY', block), ('DUP',), ('INT', '0'),
+                ('GETSTATIC', 'trial/Blocks', 'ACTUAL', holder),
+                ('INVOKEVIRTUAL', holder[1:-1], 'get', '()Ljava/lang/Object;'),
+                ('CHECKCAST', block), ('AASTORE',),
+            ]
+
+        def supplier_ref(method):
+            return ('LAMBDA', method, f'()L{supplier};', 'CONSTRUCTOR',
+                    'trial/Machine', '<init>', entities.INIT_ARGS + 'V')
+
+        args = f'(L{supplier};[L{block};)'
+        modern = [('STATIC',), ('NEW', entity), ('DUP',), supplier_ref('create'), *slots(neo),
+                  ('INVOKESPECIAL', entity, '<init>', args + 'V'), ('ARETURN',)]
+        legacy = [('STATIC',), supplier_ref('m_155267_'), *slots(forge),
+                  ('INVOKESTATIC', entity + '$Builder', 'm_155273_', args + f'L{entity}$Builder;'),
+                  ('ACONST_NULL',),
+                  ('INVOKEVIRTUAL', entity + '$Builder', 'm_58966_', f'(Lcom/mojang/datafixers/types/Type;)L{entity};'),
+                  ('ARETURN',)]
+        for code, holder in [(modern, neo), (legacy, forge)]:
+            self.assertEqual(entities.deferred_machine_builder(code),
+                             ('trial/Machine', [('trial/Blocks', 'ACTUAL', holder)]))
+            cast = code.index(('CHECKCAST', block))
+            self.assertIsNone(entities.deferred_machine_builder(code[:cast] +
+                             [('CHECKCAST', 'trial/Other')] + code[cast + 1:]))
+        self.assertIsNone(entities.deferred_machine_builder(modern[:7] + [('INT', '1')] + modern[8:]))
+        self.assertIsNone(entities.deferred_machine_builder(modern[:1] + [('GOTO', '9')] + modern[1:]))
+
+    def test_registry_kind_and_literal_namespace_are_both_required(self):
+        forge = 'net/minecraftforge/registries/DeferredRegister'
+        old_type = 'Lnet/minecraftforge/registries/IForgeRegistry;'
+        legacy = [('GETSTATIC', 'net/minecraftforge/registries/ForgeRegistries', 'BLOCK_ENTITY_TYPES', old_type),
+                  ('STRING', 'trial'), ('INVOKESTATIC', forge, 'create', f'({old_type}Ljava/lang/String;)L{forge};')]
+        self.assertEqual(entities.deferred_kind_namespace(legacy, f'L{forge};', 'entity'), 'trial')
+        self.assertIsNone(entities.deferred_kind_namespace(legacy, f'L{forge};', 'block'))
+        self.assertIsNone(entities.deferred_kind_namespace(
+            legacy[:1] + [('LOAD', '0')] + legacy[2:], f'L{forge};', 'entity'))
+
+    def test_deferred_block_with_properties_supplier_checks_the_original_block(self):
+        from unittest.mock import patch
+
+        holder = ('trial/Blocks', 'ACTUAL', entities.NEO_HOLDER)
+        registry = ('trial/Blocks', 'BLOCKS', f'L{entities.NEO_DEFERRED}$Blocks;')
+        props = 'Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;'
+        block = [
+            ('GETSTATIC', *registry), ('STRING', 'actual'),
+            ('LAMBDA', 'apply', '()' + entities.FUNCTION, 'CONSTRUCTOR', 'trial/Block', '<init>', f'({props})V'),
+            ('LAMBDA', 'get', '()' + entities.SUPPLIER, 'STATIC', props[1:-1], 'of', '()' + props),
+            ('INVOKEVIRTUAL', registry[2][1:-1], 'registerBlock',
+             f'({entities.STRING}{entities.FUNCTION}{entities.SUPPLIER}){entities.NEO_BLOCK_HOLDER}'),
+        ]
+        root = [('STRING', 'trial'), ('INVOKESTATIC', entities.NEO_DEFERRED, 'createBlocks',
+                                     f'({entities.STRING}){registry[2]}')]
+        with patch.object(entities, 'deferred_fragment', side_effect=lambda _, field: block if field == holder else root):
+            self.assertEqual(entities.deferred_block(None, 'trial', holder), 'actual')
+            self.assertIsNone(entities.deferred_block(None, 'other', holder))
+            block[3] = ('LOAD', '2')
+            self.assertIsNone(entities.deferred_block(None, 'trial', holder))

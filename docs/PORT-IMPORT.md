@@ -12,6 +12,17 @@ simulates the whole container before checking fuel and requoting to fit; Refined
 Fluid Grid finds an extractable resource before applying its click quantity. Return the
 provider's full replacement through the port's existing player or machine settlement.
 
+For a placed endpoint that lends a pure whole-fluid plan, publish the existing v1
+`fluid_handlers::PlanTable::exact` with the port's `ExactFluidPlan` policy. Create's
+Basin, Refined Storage's Interface and Sophisticated Storage's Tank now pass a
+bounded state, face, saved image, resource ID, component patch and amount to their
+own Rust exchange. The shared table emits exactly one replacement only when the
+entire quantity was accepted. The caller still owns the live preimage and its
+transfer settlement. Do not emit marked fluid through the legacy ID-only visitor
+or treat a query result as permission to exchange; expose the real patch through
+the typed resource visitor. Single-cell exact plans cannot settle multiblock
+or linked owners.
+
 ## Loader conditions on machine recipes
 
 The existing machine codecs in `scripts/port_recipes.py` bind the released condition grammar
@@ -372,6 +383,16 @@ The `stress` module reads selected Registrate block builder chains from the exac
 Use `machine_owners-rules.json` to select the release namespace, registration class and exact block-entity fields. The importer follows each constructor or direct factory through `validBlocks` to the registered block holders. The generated `release_machine_owners.rs` keeps their physical IDs in release order, including all three Energiser tiers that share one Java constructor.
 
 Use the generated IDs for native registration and routing, then adopt with `--modules --adopt machine_owners` and the pinned archive. This selects an owner, not a tick, recipe or capability implementation. Computed holders and unresolved dependency registries stay in review.
+
+Set `"registration": "deferred"` for loader-owned Forge or NeoForge suppliers. The
+pass verifies the literal namespace on the correct block and block-entity
+registries, follows the actual constructor through either direct allocation or
+the released builder, and resolves the initializer's physical holders in order.
+A local block-and-item helper qualifies only when it returns the original block
+holder. Alex's Caves' Furnace and Crucible, Easy Villagers' eight utility and
+trade stations, and Simple Storage Network's Root, Receiver and cables consume
+these generated owners. This does not infer which sides are accessible or change the
+device's runtime behavior.
 
 Optional `capabilities` entries select an exact event entry, registration method, capability kinds, and (for a constructor listener) the mod entrypoint class. The generator checks the live NeoForge server mod-bus declaration and the exact item, fluid or energy provider bound to that previously proved block-entity field. It follows an unconditional static event forward or a same-class private helper with the original event and holder. Emitted `*_PORTS` groups are consumed by native machine wiring, while sided access, transfer amounts, refusals and settlement stay in the port. Client-only, conditional, computed and unknown registrations are not emitted.
 

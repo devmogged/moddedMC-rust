@@ -357,25 +357,16 @@ fn supported_stash_upgrade(entry: &Value, live_compacting: bool, live_compressio
     let Some(item) = crate::filters::item_id(upgrade) else {
         return false;
     };
-    // Stack and Void are part of the inventory operation below. The released
-    // I/O, Magnet and Pickup wrappers don't change a direct insertion: a carried
-    // Shulker targets the upgrade-processing inventory, not its block-side handler.
-    // Only admit the recipe responders once we can quote their actual world.
+    // Compression owns the layout and can only coexist with partition-aware
+    // upgrades. For an ordinary inventory, reuse the same installed families
+    // as the storage menu. Their block-side filters, tickers and workstations
+    // do not intercept manual insertion; Void and Compacting are handled below.
     if live_compression {
         return crate::compression::is_upgrade(upgrade)
             || crate::compression::accepts_beside_partition(upgrade);
     }
-    if crate::compacting::label(item).is_some() {
-        return live_compacting;
-    }
-    crate::stack_upgrades::factor(upgrade).is_some()
-        || crate::voiding::label(item).is_some()
-        || matches!(
-            item,
-            crate::filters::FILTER | crate::filters::ADVANCED_FILTER
-        )
-        || crate::magnets::label(item).is_some()
-        || crate::magnets::pickup_label(item).is_some()
+    crate::stack_upgrades::supports_ordinary(upgrade)
+        && (live_compacting || crate::compacting::label(item).is_none())
 }
 
 /// The released portable and canonical wrappers use their upgrade-processing
