@@ -73,6 +73,37 @@ bot inventory-close
 await 10 did: inventory-close
 await-cmd 12 \bPAINT_TYPED_COLD$ && execute if data entity alice Inventory[{Slot:2b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:4,TypedGauge:973}}}] if data entity alice Inventory[{Slot:0b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedGauge:971}}}] unless data block 1025 100 1025 tankContainerQueue unless data block 1025 100 1025 tankFluid run say PAINT_TYPED_COLD
 
+# Exercise the *other* queue lane: one red donor credits 250 and pays a
+# separate non-insertable empty result; the wrong blue donor cannot join it.
+cmd item replace entity alice hotbar.7 with railways:red_paint_pitcher[minecraft:custom_data={FillLevel:2,TypedGauge:974}]
+bot use 1025 101 1025 north
+bot expect inventory-within 10 slot 16 minecraft:bucket 1
+await 12 expect inventory ok slot 16 bucket 1
+bot inventory-click 52 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 12 left
+bot expect inventory-within 10 slot 14 railways:empty_paint_pitcher 1
+await 12 expect inventory ok slot 14 .*empty_paint_pitcher 1
+await-cmd 12 \bPAINT_DONOR_QUEUE_CREDIT$ && execute if data block 1025 100 1025 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"red"}}} if data block 1025 100 1025 tankContainerQueue[{slot:2b,item:{id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{TypedGauge:974}}}}] run say PAINT_DONOR_QUEUE_CREDIT
+bot inventory-click 46 left
+bot expect inventory-within 10 cursor railways:blue_paint_pitcher 1
+await 12 expect inventory ok cursor .*blue_paint_pitcher 1
+bot inventory-click 12 left
+bot expect inventory-within 10 cursor railways:blue_paint_pitcher 1
+await 12 expect inventory ok cursor .*blue_paint_pitcher 1
+bot inventory-click 46 left
+bot inventory-click 14 left
+bot expect inventory-within 10 cursor railways:empty_paint_pitcher 1
+await 12 expect inventory ok cursor .*empty_paint_pitcher 1
+bot inventory-click 16 left
+bot expect inventory-within 10 cursor railways:red_paint_pitcher 1
+await 12 expect inventory ok cursor .*red_paint_pitcher 1
+bot inventory-click 52 left
+bot inventory-close
+await 10 did: inventory-close
+await-cmd 12 \bPAINT_QUEUE_TURNAROUND$ && execute if data entity alice Inventory[{Slot:7b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:2,TypedGauge:974}}}] unless data block 1025 100 1025 tankContainerQueue unless data block 1025 100 1025 tankFluid run say PAINT_QUEUE_TURNAROUND
+
 # Link that paid column as primary, then deposit through its remote standalone
 # member. The primary processes the real cursor material through its queue.
 cmd item replace entity alice hotbar.4 with sophisticatedcore:ender_linker
