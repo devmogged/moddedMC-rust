@@ -1305,6 +1305,31 @@ pub(crate) fn memory_templates(
     Some(templates)
 }
 
+pub(crate) struct TemplateAdmission {
+    pub(crate) samples: std::collections::BTreeMap<usize, Compound>,
+    pub(crate) inaccessible: std::collections::BTreeSet<usize>,
+}
+
+/// A funded or already remembered family owns its live denominations even when
+/// a rung's current calculated count is zero. A padded inaccessible slot is
+/// not an empty ordinary inventory cell. An unformed bank can learn a family.
+pub(crate) fn template_admission(
+    world: World<'_>,
+    inventory: &Inventory,
+) -> Option<TemplateAdmission> {
+    let samples = memory_templates(world, inventory)?;
+    let mut inaccessible = std::collections::BTreeSet::new();
+    for part in live_layout(inventory)?.0 {
+        if samples.range(part.range()).next().is_some() {
+            inaccessible.extend(part.range().filter(|slot| !samples.contains_key(slot)));
+        }
+    }
+    Some(TemplateAdmission {
+        samples,
+        inaccessible,
+    })
+}
+
 /// Render bounded stacks from the same physical bank and the same current recipe
 /// chain as a transaction. Overlapping forms are quotations, never separate stock.
 pub(crate) fn projection(
