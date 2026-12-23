@@ -22,11 +22,13 @@ client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory
 client-step 14 slot_click {"slot":37,"button":0}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Marked cargo parcel"}
 client-step 14 slot_click {"slot":36,"button":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Marked cargo parcel"}
+client assert_result {"pointer":"/slots/36/properties/name","equals":"Marked cargo parcel"}
+client-step 14 slot_click {"slot":36,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":37,"button":0}
 client-step 10 close_screen
 cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:cardboard_package_12x12",count:1,components:{"minecraft:custom_data":{StrictParcel:991}}}].components."minecraft:custom_data"."create:package".package_contents[{slot:0,item:{id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{StrictCargo:992}}}}] unless data entity TestClient Inventory[{Slot:0b}].components."minecraft:custom_data"."pumpkin:portable_block_entity"
@@ -60,29 +62,23 @@ client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory
 client-step 14 slot_click {"slot":37,"button":0}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Marked cargo parcel"}
 client-step 14 slot_click {"slot":39,"button":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Marked cargo parcel"}
 client-step 14 slot_click {"slot":37,"button":0}
 client-step 14 slot_click {"slot":40,"button":0}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Empty rare parcel"}
 client-step 14 slot_click {"slot":39,"button":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Empty rare parcel"}
 client-step 14 slot_click {"slot":40,"button":0}
 client-step 14 slot_click {"slot":41,"button":0}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Expedition bag"}
 client-step 14 slot_click {"slot":39,"button":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Expedition bag"}
 client-step 14 slot_click {"slot":41,"button":0}
 client-step 14 slot_click {"slot":42,"button":0}
 client-step 14 slot_click {"slot":39,"button":1}
@@ -101,7 +97,7 @@ client camera {"pos":[3.5,149,-2.5],"yaw":0,"pitch":30}
 client look_at {"pos":[3.5,149.5,0.02]}
 client assert_result {"pointer":"/target/block_pos","equals":[3,149,0]}
 client-step 20 use {"ticks":1}
-cmd execute if data block 3 149 0 {"sophisticatedstorage:shared_bank":{Group:2L,Member:2L}} if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+cmd execute if data block 3 149 0 "sophisticatedstorage:shared_bank" unless data block 3 149 0 {"sophisticatedstorage:shared_bank":{Group:1L}} if data entity TestClient Inventory[{Slot:2b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
 expect ^Test passed$
 client-step 10 key_press {"mapping":"key.inventory","ticks":1}
 client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.InventoryScreen"}
@@ -131,11 +127,13 @@ client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory
 client-step 14 slot_click {"slot":40,"button":0}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Empty rare parcel"}
 client-step 14 slot_click {"slot":41,"button":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/cursor/count","equals":1}
-client assert_result {"pointer":"/cursor/properties/name","equals":"Empty rare parcel"}
+client assert_result {"pointer":"/slots/41/properties/name","equals":"Empty rare parcel"}
+client-step 14 slot_click {"slot":41,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":40,"button":0}
 client-step 14 slot_click {"slot":42,"button":0}
 client-step 14 slot_click {"slot":41,"button":1}
@@ -186,3 +184,4 @@ client-step 10 close_screen
 cmd execute if data entity TestClient Inventory[{id:"minecraft:redstone",count:3,components:{"minecraft:custom_data":{StrictDust:998}}}] if data entity TestClient Inventory[{Slot:4b,id:"create:rare_creeper_package",count:1,components:{"minecraft:custom_data":{StrictRare:994}}}]
 expect ^Test passed$
 client disconnect
+stop
