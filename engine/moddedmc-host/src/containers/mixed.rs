@@ -37,7 +37,7 @@ use std::sync::Arc;
 pub mod adjacent;
 pub mod batch;
 mod linked;
-pub(crate) use linked::shared_server as linked_world_server;
+pub use linked::shared_server as linked_world_server;
 pub use linked::{LINKED_ITEM_ACTIONS, LINKED_ITEM_TRANSFER};
 
 pub static MIXED_ITEM_TRANSFER: abi::MixedItemTransferV1 = abi::MixedItemTransferV1 {
