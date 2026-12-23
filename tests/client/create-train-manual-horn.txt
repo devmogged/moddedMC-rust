@@ -69,7 +69,7 @@ cmd execute if block 11 153 1 minecraft:air
 expect ^Test passed$
 tick 35
 client-step 15 key_press {"mapping":"key.sprint","ticks":8}
-cmd execute if entity TestClient[advancements={create:train_whistle=false}]
+cmd execute if entity @a[name=TestClient,advancements={create:train_whistle=false}]
 expect ^Test passed\. Count: 1$
 client-step 8 use {"ticks":1}
 cmd execute as TestClient on vehicle if entity @s[type=minecraft:item_display] run say cab_horn_driver
@@ -77,7 +77,7 @@ expect cab_horn_driver$
 tick 35
 client-step 40 key_press {"mapping":"key.sprint","phase":"hold","ticks":24}
 client assert_sound {"id":"create:whistle_train_manual_low"}
-cmd execute if entity TestClient[advancements={create:train_whistle=true}]
+cmd execute if entity @a[name=TestClient,advancements={create:train_whistle=true}]
 expect ^Test passed\. Count: 1$
 client-step 8 key_press {"mapping":"key.sprint","phase":"release"}
 client assert_sound {"id":"create:whistle_train_manual_low_end"}
@@ -86,7 +86,7 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack
-cmd execute if entity TestClient[advancements={create:train_whistle=true}]
+cmd execute if entity @a[name=TestClient,advancements={create:train_whistle=true}]
 expect ^Test passed\. Count: 1$
 client open_screen {"screen":"advancements","tab":"create:root"}
 client read_screen {"advancement":"create:train_whistle"}

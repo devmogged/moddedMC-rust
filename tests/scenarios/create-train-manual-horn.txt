@@ -22,7 +22,7 @@ await 8 \[bot\] teleported to .*2450\.5.*2451\.5
 bot input sprint
 wait 1.8
 reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity tester[advancements={create:train_whistle=false}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=false}]
 bot input none
 bot look-at 2450.5 102.5 2449.5
 bot use-item main
@@ -33,7 +33,7 @@ wait 1.8
 reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
 bot input sprint
 await 8 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"pitch":0\.7937[0-9]*.*"loop":true
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity tester[advancements={create:train_whistle=true}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=true}]
 bot input none
 await-all 8 \[bot\] entity audio:.*"key":"create:whistle_train_manual_low".*"stop":true && \[bot\] entity audio:.*"key":"create:whistle_train_manual_low_end".*"volume":1\.0,.*"pitch":0\.7937[0-9]*.*"loop":false
 wait 2.5
@@ -48,7 +48,7 @@ stop
 start
 botstart tester
 await 20 \[bot\] joined as tester
-await-cmd 8 ^Test passed\. Count: 1$ && execute if entity tester[advancements={create:train_whistle=true}]
+await-cmd 8 ^Test passed\. Count: 1$ && execute if entity @a[name=tester,advancements={create:train_whistle=true}]
 wait 1.8
 reject \[bot\] entity audio:.*"key":"create:whistle_train_manual
 reject-log (?i)panicked|trapped|failed to save|\[bot\] error:
