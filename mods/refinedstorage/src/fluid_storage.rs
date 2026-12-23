@@ -35,7 +35,7 @@ use moddedmc_api::{
 use std::{borrow::Cow, cmp::Reverse};
 
 mod charged_bucket;
-mod combined_banks;
+pub(crate) mod combined_banks;
 pub(crate) use charged_bucket::can_open as charged_receiver_available;
 
 pub const BUCKET: u64 = 1000;

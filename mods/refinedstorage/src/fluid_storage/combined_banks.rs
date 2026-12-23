@@ -5,7 +5,11 @@ use super::{
     aggregate_linked_catalogue, catalogue, containers, from_bucket, security_manager,
 };
 use crate::{bridge, storage_policy};
-use moddedmc_api::containers::{CatalogueEnd, LinkedCatalogueBucketCohortPayment};
+use moddedmc_api::{
+    Pos,
+    containers::{CatalogueEnd, LinkedCatalogueBucketCohortPayment},
+    fluid_world::{self, LinkedNativeFluidCell},
+};
 use std::cmp::Reverse;
 
 pub(super) fn supported() -> bool {
@@ -18,19 +22,19 @@ enum Side {
     Receiver,
 }
 
-pub(super) struct Banks<'receiver, 'controller> {
+pub(crate) struct Banks<'receiver, 'controller> {
     receiver: World<'receiver>,
     controller: World<'controller>,
     local: Vec<storage_policy::Target>,
     remote: Vec<storage_policy::Target>,
 }
 
-pub(super) struct Split {
-    pub(super) local: Vec<BucketCell>,
-    pub(super) remote: Vec<BucketCell>,
+pub(crate) struct Split {
+    pub(crate) local: Vec<BucketCell>,
+    pub(crate) remote: Vec<BucketCell>,
 }
 
-pub(super) enum Quote {
+pub(crate) enum Quote {
     /// No receiver-side bank needs to participate: leave the far-only path intact.
     FarOnly,
     Refused,
@@ -46,6 +50,18 @@ impl<'receiver, 'controller> Banks<'receiver, 'controller> {
         route: bridge::WiredGrid,
         insert: bool,
     ) -> Option<Self> {
+        let banks = Self::owned(api, receiver, controller, net, route, insert)?;
+        (!banks.local.is_empty() && !banks.remote.is_empty()).then_some(banks)
+    }
+
+    pub(crate) fn owned(
+        api: Runtime,
+        receiver: World<'receiver>,
+        controller: World<'controller>,
+        net: &Network,
+        route: bridge::WiredGrid,
+        insert: bool,
+    ) -> Option<Self> {
         if route.wireless() || !net.external.is_empty() {
             return None;
         }
@@ -54,7 +70,7 @@ impl<'receiver, 'controller> Banks<'receiver, 'controller> {
             controller,
             storage_policy::targets(api, controller, net, insert)?,
         )?;
-        (!local.is_empty() && !remote.is_empty()).then_some(Self {
+        Some(Self {
             receiver,
             controller,
             local,
@@ -78,6 +94,55 @@ impl<'receiver, 'controller> Banks<'receiver, 'controller> {
     }
 
     pub(super) fn quote(&self, fluid: &Resource, insert: bool, actor: &str) -> Quote {
+        self.prepare(fluid, insert, actor, 4, true)
+    }
+
+    pub(crate) fn pay_machine(
+        &self,
+        link: bridge::WiredGrid,
+        site: Pos,
+        fluid: &Resource,
+        edit: LinkedNativeFluidCell<'_>,
+        actor: &str,
+    ) -> MachinePayment {
+        let Ok(transfer) = fluid_world::require_linked_machine_source_cohort() else {
+            return MachinePayment::FarOnly;
+        };
+        // Two topology witnesses per world and one actual native source cell.
+        let plan = match self.prepare(fluid, !edit.insert, actor, 5, false) {
+            Quote::FarOnly => return MachinePayment::FarOnly,
+            Quote::Refused => return MachinePayment::Refused,
+            Quote::Both(plan) => plan,
+        };
+        let (Some(local_route), Some(remote_route)) = (
+            bridge::route_witnesses(self.receiver, [site, link.receiver_guard()]),
+            bridge::route_witnesses(self.controller, link.source_guards()),
+        ) else {
+            return MachinePayment::Refused;
+        };
+        let local = participants(&plan.local);
+        let remote = participants(&plan.remote);
+        if transfer.compare(
+            self.receiver,
+            edit,
+            &bridge::with_route(&local, &local_route),
+            self.controller,
+            &bridge::with_route(&remote, &remote_route),
+        ) {
+            MachinePayment::Paid
+        } else {
+            MachinePayment::Refused
+        }
+    }
+
+    fn prepare(
+        &self,
+        fluid: &Resource,
+        insert: bool,
+        actor: &str,
+        occupied: usize,
+        legacy_local_fallback: bool,
+    ) -> Quote {
         let mut offers = self
             .remote
             .iter()
@@ -124,20 +189,39 @@ impl<'receiver, 'controller> Banks<'receiver, 'controller> {
                 break;
             }
         }
-        if edits.local.is_empty() || (remaining == 0 && edits.remote.is_empty()) {
+        if edits.local.is_empty()
+            || (legacy_local_fallback && remaining == 0 && edits.remote.is_empty())
+        {
             // This suffix is only for a real split. Leave single-world
             // selection on the old path before borrowing any click token.
             return Quote::FarOnly;
         }
         if remaining != 0
             || edits.remote.is_empty()
-            || edits.local.len() + edits.remote.len() + 4
+            || edits.local.len() + edits.remote.len() + occupied
                 > moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS
         {
             return Quote::Refused;
         }
         Quote::Both(edits)
     }
+}
+
+pub(crate) enum MachinePayment {
+    FarOnly,
+    Refused,
+    Paid,
+}
+
+fn participants(cells: &[BucketCell]) -> Vec<Participant<'_>> {
+    cells
+        .iter()
+        .map(|cell| Participant {
+            position: cell.site,
+            expected: &cell.before,
+            replacement: &cell.replacement,
+        })
+        .collect()
 }
 
 fn fluid_owners(

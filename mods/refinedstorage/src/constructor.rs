@@ -4,7 +4,10 @@ use crate::{
     Runtime,
     autocrafting::Resource,
     bridge, decorated,
-    fluid_storage::{self, BucketTargets, Resource as Fluid},
+    fluid_storage::{
+        self, BucketTargets, Resource as Fluid,
+        combined_banks::{Banks, MachinePayment},
+    },
     indicator,
     network::{self, Network},
     player_storage,
@@ -882,13 +885,8 @@ fn place_funded_fluid(
     fluid: &Fluid,
     compare: impl FnOnce(&[Participant<'_>]) -> bool,
 ) -> DropResult {
-    if !fluid.components.is_empty() {
+    let Some(cue) = placement_cue(fluid) else {
         return DropResult::Skipped;
-    }
-    let cue = match fluid.id.as_str() {
-        "minecraft:water" => "minecraft:item.bucket.empty",
-        "minecraft:lava" => "minecraft:item.bucket.empty_lava",
-        _ => return DropResult::Skipped,
     };
     let Some(edits) = sources.prepare(source_world, fluid, false, Some(ACTOR)) else {
         return DropResult::Missing;
@@ -904,17 +902,26 @@ fn place_funded_fluid(
     if !compare(&participants) {
         return DropResult::Skipped;
     }
+    emit_fluid_placement(api, destination_world, target, cue)
+}
+
+fn placement_cue(fluid: &Fluid) -> Option<&'static str> {
+    if !fluid.components.is_empty() {
+        return None;
+    }
+    match fluid.id.as_str() {
+        "minecraft:water" => Some("minecraft:item.bucket.empty"),
+        "minecraft:lava" => Some("minecraft:item.bucket.empty_lava"),
+        _ => None,
+    }
+}
+
+fn emit_fluid_placement(api: Runtime, world: World<'_>, target: Pos, cue: &str) -> DropResult {
     let at = center(target);
-    api.effects.play_sound(
-        destination_world,
-        at,
-        cue,
-        moddedmc_api::abi::SOUND_BLOCKS,
-        1.0,
-        1.0,
-    );
     api.effects
-        .emit_game_event(destination_world, "minecraft:fluid_place", at, None);
+        .play_sound(world, at, cue, moddedmc_api::abi::SOUND_BLOCKS, 1.0, 1.0);
+    api.effects
+        .emit_game_event(world, "minecraft:fluid_place", at, None);
     DropResult::Success
 }
 
@@ -1004,7 +1011,7 @@ pub fn work(
 }
 
 /// The physical target and its actual work tick stay at the Receiver. Only
-/// the loaded sender's owned digital banks fund this native fluid placement.
+/// owned digital banks on the live route can fund this native fluid placement.
 pub fn work_linked(
     api: Runtime,
     local: World<'_>,
@@ -1022,12 +1029,13 @@ pub fn work_linked(
     let Some((target, expected_state)) = placement_target(local, site, face) else {
         return;
     };
-    bridge::with_receiver_device(
+    let cohort = fluid_world::require_linked_machine_source_cohort().is_ok();
+    bridge::with_receiver_fluid_machine(
         api,
         local,
         site,
         network::Role::Constructor,
-        None,
+        cohort,
         |remote, net, link| {
             let targets = storage_policy::targets(api, remote, net, false)?;
             if targets.iter().any(storage_policy::Target::is_interface)
@@ -1038,6 +1046,11 @@ pub fn work_linked(
                 // Do not skip a higher-priority source we cannot quote in this tick.
                 return None;
             }
+            let dual = if cohort && link.receiver_has_storage(api, local)? {
+                Some(Banks::owned(api, local, remote, net, link, false)?)
+            } else {
+                None
+            };
             let sources = BucketTargets::digital(targets);
             let local_route = bridge::route_witnesses(local, [site, link.receiver_guard()])?;
             let local_guards = bridge::route_participants(&local_route);
@@ -1046,23 +1059,35 @@ pub fn work_linked(
                 let Filter::Fluid(fluid) = filter else {
                     return (DropResult::Skipped, ResultIndicator::None);
                 };
-                let result =
-                    place_funded_fluid(api, local, (remote, &sources), target, fluid, |banks| {
-                        placement.compare(
-                            local,
-                            LinkedNativeFluidCell {
-                                position: target,
-                                face: face ^ 1,
-                                expected_state,
-                                fluid: &fluid.id,
-                                amount: fluid_storage::BUCKET as u32,
-                                insert: true,
-                            },
-                            &local_guards,
-                            remote,
-                            &bridge::with_route(banks, &remote_route),
-                        )
-                    });
+                let Some(cue) = placement_cue(fluid) else {
+                    return (DropResult::Skipped, ResultIndicator::None);
+                };
+                let target_edit = || LinkedNativeFluidCell {
+                    position: target,
+                    face: face ^ 1,
+                    expected_state,
+                    fluid: &fluid.id,
+                    amount: fluid_storage::BUCKET as u32,
+                    insert: true,
+                };
+                let paid = dual.as_ref().map_or(MachinePayment::FarOnly, |banks| {
+                    banks.pay_machine(link, site, fluid, target_edit(), ACTOR)
+                });
+                let result = match paid {
+                    MachinePayment::Paid => emit_fluid_placement(api, local, target, cue),
+                    MachinePayment::Refused => DropResult::Missing,
+                    MachinePayment::FarOnly => {
+                        place_funded_fluid(api, local, (remote, &sources), target, fluid, |banks| {
+                            placement.compare(
+                                local,
+                                target_edit(),
+                                &local_guards,
+                                remote,
+                                &bridge::with_route(banks, &remote_route),
+                            )
+                        })
+                    }
+                };
                 let indicator = if result == DropResult::Missing {
                     ResultIndicator::Missing
                 } else {
