@@ -852,9 +852,7 @@ impl Store {
         {
             return Some("Nested backpack carrier changed or is missing.");
         }
-        if self.group_view(id, tier).is_some()
-            && (!inception::active(root) || !self.linked_child_allowed(id, parent.bag))
-        {
+        if self.group_view(id, tier).is_some() && !self.linked_child_allowed(id, parent.bag) {
             return Some("This linked child no longer has an eligible Inception parent.");
         }
         if self.bags[&id].has_inception() {
@@ -4666,7 +4664,8 @@ fn open(
     } else if page == processing::PAGE || page == UPGRADES {
         control(45, 0, "minecraft:arrow");
         if page == UPGRADES {
-            if link.is_none() && parent.is_none() && bag.has_inception() {
+            if parent.is_none() && (link.is_none() || guest_holder.is_none()) && bag.has_inception()
+            {
                 control(
                     51,
                     inception::TOGGLE,
@@ -4691,8 +4690,8 @@ fn open(
                         },
                     );
                 }
-                if link.is_none()
-                    && parent.is_none()
+                if parent.is_none()
+                    && (link.is_none() || guest_holder.is_none())
                     && inception::inventories_enabled()
                     && inception::active(&bag)
                     && raw.as_deref().is_some_and(is_inception)
@@ -5974,7 +5973,7 @@ fn action(event: Action<'_>) {
     }
     if ctx.page == UPGRADES
         && ctx.parent.is_none()
-        && ctx.link.is_none()
+        && (ctx.link.is_none() || ctx.guest_holder.is_none())
         && matches!(event.tag, inception::ORDER | inception::TOGGLE)
     {
         inception::toggle(&event, ctx);

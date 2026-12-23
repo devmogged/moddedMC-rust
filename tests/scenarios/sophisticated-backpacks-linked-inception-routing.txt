@@ -1,0 +1,240 @@
+# A linked Inception parent passes Hopper items to its canonical physical children.
+mods target/mods/sophisticated-backpacks.mmc
+start
+await 25 sophisticated_backpacks ready
+cmd difficulty peaceful
+cmd forceload add 1024 1024 1039 1039
+await-cmd 30 ^Test passed$ && execute if loaded 1028 100 1026
+cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
+cmd fill 1024 100 1024 1039 104 1039 minecraft:air
+cmd setblock 1028 100 1028 minecraft:crafting_table
+botstart wearer
+await 20 \[bot\] joined as wearer
+cmd gamemode survival wearer
+cmd tp wearer 1028.5 100 1026.5 0 25
+await 10 \[bot\] teleported to .*1028\.5.*1026\.5
+cmd item replace entity wearer hotbar.0 with sophisticatedbackpacks:iron_backpack[minecraft:custom_data={CampShell:930}]
+cmd item replace entity wearer hotbar.1 with sophisticatedbackpacks:inception_upgrade[minecraft:custom_data={CampUpgrade:931}]
+cmd item replace entity wearer hotbar.2 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={CampChild:932}]
+cmd item replace entity wearer hotbar.3 with minecraft:gold_ingot[minecraft:custom_data={CampCargo:933}] 7
+cmd item replace entity wearer hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={CampKey:934}]
+# Direct native crafting pays a real key and returns the actual linked primary.
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 10 slot 42 sophisticatedcore:ender_linker 1
+await 11 expect inventory ok slot 42 .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 sophisticatedcore:ender_linker 1
+bot inventory-click 39 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 11 expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedcore:ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 2 left
+bot inventory-click 39 left
+await-cmd 12 ^Test passed$ && execute if data entity wearer Inventory[{Slot:2b,id:"sophisticatedbackpacks:copper_backpack",count:1,components:{"minecraft:custom_data":{CampChild:932}}}].components."minecraft:custom_data"."moddedmc:data" if data entity wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{CampKey:934}}}].components."minecraft:custom_data"."moddedmc:data"
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Use that paid key to create a distinct empty alias before nesting.
+cmd item replace entity wearer hotbar.4 with sophisticatedbackpacks:backpack[minecraft:custom_data={CampRemote:935}]
+bot use 1028 100 1028 north
+bot expect inventory-within 8 slot 42 sophisticatedcore:ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 sophisticatedcore:ender_linker 1
+bot inventory-click 41 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 0 sophisticatedbackpacks:backpack 1
+await 11 expect inventory ok slot 0 .*backpack 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:backpack 1
+bot inventory-click 41 left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:4b,id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{CampRemote:935}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity wearer Inventory[{Slot:5b}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Deposit a marked balance before the physical linked child enters the parent.
+bot hotbar 2
+bot use-item main
+bot expect inventory-within 8 slot 84 minecraft:gold_ingot 7
+bot inventory-click 84 shift-left
+bot expect inventory-within 10 slot 0 minecraft:gold_ingot 7
+await 11 expect inventory ok slot 0 gold_ingot 7
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# The distinct ordinary parent installs its one paid Inception wrapper.
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot inventory-click 82 shift-left
+bot expect inventory-within 10 slot 0 minecraft:paper 1
+await 11 expect inventory ok slot 0 paper 1
+bot inventory-click 45 left
+bot expect inventory-within 10 slot 47 minecraft:bundle 1
+await 12 expect inventory ok slot 47 bundle 1
+bot expect inventory-within 10 slot 83 sophisticatedbackpacks:copper_backpack 1
+await 12 expect inventory ok slot 83 .*copper_backpack 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:copper_backpack 1
+await 10 expect inventory ok slot 0 .*copper_backpack 1
+await-cmd 8 ^Test passed$ && execute unless data entity wearer Inventory[{Slot:2b}] unless data entity wearer Inventory[{Slot:1b}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Creating the parent's distinct group must preserve the installed child link.
+cmd item replace entity wearer hotbar.5 with sophisticatedcore:ender_linker[minecraft:custom_data={ParentKey:950}]
+bot hotbar 8
+bot use 1028 100 1028 north
+bot expect inventory-within 8 slot 42 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 42 .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 1 .*ender_linker 1
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 0 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedcore:ender_linker 1
+await 10 expect inventory ok cursor .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 2 left
+bot inventory-click 37 left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:5b,id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{ParentKey:950}}}].components."minecraft:custom_data"."moddedmc:data" if data entity wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampShell:930}}}].components."minecraft:custom_data"."moddedmc:data"
+# Pay a second physical alias for the parent without changing the separate child bank.
+cmd item replace entity wearer hotbar.6 with sophisticatedbackpacks:backpack[minecraft:custom_data={ParentAlias:951}]
+bot expect inventory-within 8 slot 42 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 42 .*ender_linker 1
+bot inventory-click 42 left
+bot inventory-click 1 left
+bot expect inventory-within 8 slot 1 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 1 .*ender_linker 1
+bot inventory-click 43 left
+bot inventory-click 2 left
+bot expect inventory-within 8 slot 0 sophisticatedbackpacks:backpack 1
+await 10 expect inventory ok slot 0 .*backpack 1
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor sophisticatedbackpacks:backpack 1
+await 10 expect inventory ok cursor .*backpack 1
+bot inventory-click 43 left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:6b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{ParentAlias:951}}}].components."minecraft:custom_data"."moddedmc:data" unless data entity wearer Inventory[{Slot:5b}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# Install a second, ordinary child with an independent marked balance.
+cmd item replace entity wearer hotbar.2 with sophisticatedbackpacks:copper_backpack[minecraft:custom_data={RoutingOrdinary:952}]
+cmd item replace entity wearer hotbar.3 with minecraft:diamond[minecraft:custom_data={RoutingCargo:953}] 2
+bot hotbar 2
+bot use-item main
+bot expect inventory-within 8 slot 84 minecraft:diamond 2
+await 10 expect inventory ok slot 84 diamond 2
+bot inventory-click 84 shift-left
+bot expect inventory-within 8 slot 0 minecraft:diamond 2
+await 10 expect inventory ok slot 0 diamond 2
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot hotbar 0
+bot use-item main
+bot expect inventory-within 8 slot 83 sophisticatedbackpacks:copper_backpack 1
+await 10 expect inventory ok slot 83 .*copper_backpack 1
+bot inventory-click 83 shift-left
+bot expect inventory-within 8 slot 1 sophisticatedbackpacks:copper_backpack 1
+await 10 expect inventory ok slot 1 .*copper_backpack 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+# The lower Hopper is armed only after the genuine linked parent alias is placed.
+cmd setblock 1033 99 1027 minecraft:chest
+cmd setblock 1032 99 1027 minecraft:hopper[facing=east]
+cmd setblock 1031 99 1027 minecraft:redstone_block
+cmd tp wearer 1031.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1031\.5
+await-cmd 10 ^Test passed$ && execute if block 1032 99 1027 minecraft:hopper if block 1031 99 1027 minecraft:redstone_block if data entity wearer Inventory[{Slot:6b,id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{ParentAlias:951}}}]
+bot hotbar 6
+await-cmd 10 ^Test passed$ && execute if data entity wearer {SelectedItemSlot:6}
+bot input sneak
+await 10 did: input sneak
+wait 0.6
+bot place 1032 99 1027 up
+await 10 did: place 1032 99 1027 up
+await-cmd 15 ^Test passed$ && execute if block 1032 100 1027 sophisticatedbackpacks:backpack_block unless data entity wearer Inventory[{Slot:6b}]
+bot input none
+await 10 did: input none
+cmd setblock 1031 99 1027 minecraft:smooth_stone
+await-cmd 18 ^Test passed$ && execute if data block 1033 99 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{CampCargo:933}}}] if data block 1033 99 1027 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RoutingCargo:953}}}] unless data block 1033 99 1027 Items[2]
+cmd setblock 1031 99 1027 minecraft:redstone_block
+cmd setblock 1032 101 1027 minecraft:hopper[facing=down]
+cmd item replace block 1032 101 1027 container.0 with minecraft:iron_ingot[minecraft:custom_data={MainFirst:954}] 2
+await-cmd 12 ^Test passed$ && execute unless data block 1032 101 1027 Items[0]
+# The default order goes to main; set child-first and pause without losing the child menu.
+bot hotbar 8
+bot use 1032 100 1027 north
+bot expect inventory-within 8 slot 2 minecraft:iron_ingot 2
+await 10 expect inventory ok slot 2 iron_ingot 2
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 10 minecraft:chest 1
+await 10 expect inventory ok slot 10 chest 1
+bot inventory-click 10 left
+bot expect inventory-within 8 slot 10 minecraft:bundle 1
+await 10 expect inventory ok slot 10 bundle 1
+bot inventory-click 51 left
+bot expect inventory-within 8 slot 51 minecraft:gray_dye 1
+await 10 expect inventory ok slot 51 gray_dye 1
+bot inventory-click 45 left
+bot expect inventory-within 8 slot 47 minecraft:bundle 1
+await 10 expect inventory ok slot 47 bundle 1
+bot inventory-click 47 left
+bot expect inventory-within 8 slot 45 minecraft:arrow 1
+await 10 expect inventory ok slot 45 arrow 1
+bot inventory-click 0 left
+bot expect inventory-within 8 slot 47 minecraft:arrow 1
+await 10 expect inventory ok slot 47 arrow 1
+bot expect inventory-within 8 slot 0 minecraft:air 0
+await 10 expect inventory ok slot 0 air 0
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd item replace block 1032 101 1027 container.0 with minecraft:emerald[minecraft:custom_data={Paused:955}] 3
+await-cmd 12 ^Test passed$ && execute unless data block 1032 101 1027 Items[0]
+bot quit
+stop
+
+# After cold the pause and prior order are intact; resuming pays the independent child bank.
+start
+await 25 sophisticated_backpacks ready
+botstart wearer
+await 20 \[bot\] joined as wearer
+cmd tp wearer 1031.5 100 1025.5 0 25
+await 10 \[bot\] teleported to .*1031\.5
+bot hotbar 8
+bot use 1032 100 1027 north
+bot expect inventory-within 8 slot 2 minecraft:iron_ingot 2
+await 10 expect inventory ok slot 2 iron_ingot 2
+bot expect inventory-within 8 slot 3 minecraft:emerald 3
+await 10 expect inventory ok slot 3 emerald 3
+bot inventory-click 49 left
+bot expect inventory-within 8 slot 51 minecraft:gray_dye 1
+await 10 expect inventory ok slot 51 gray_dye 1
+bot inventory-click 51 left
+bot expect inventory-within 8 slot 10 minecraft:bundle 1
+await 10 expect inventory ok slot 10 bundle 1
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+cmd item replace block 1032 101 1027 container.0 with minecraft:amethyst_shard[minecraft:custom_data={ChildFirst:956}] 3
+await-cmd 12 ^Test passed$ && execute unless data block 1032 101 1027 Items[0]
+bot hotbar 4
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:amethyst_shard 3
+await 10 expect inventory ok slot 0 amethyst_shard 3
+bot inventory-click 0 left
+bot expect inventory-within 8 cursor minecraft:amethyst_shard 3
+await 10 expect inventory ok cursor amethyst_shard 3
+bot inventory-click 84 left
+await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{Slot:3b,id:"minecraft:amethyst_shard",count:3,components:{"minecraft:custom_data":{ChildFirst:956}}}] if data block 1033 99 1027 Items[{Slot:0b,id:"minecraft:gold_ingot",count:7,components:{"minecraft:custom_data":{CampCargo:933}}}] if data block 1033 99 1027 Items[{Slot:1b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{RoutingCargo:953}}}]
+bot inventory-close
+await 10 \[bot\] did: inventory-close
+bot quit
+reject-log (?i)panicked|failed to register
+stop
