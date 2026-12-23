@@ -401,6 +401,20 @@ final class StandalonePackScreen extends Screen {
 
     private void sendRow(StandaloneLayout.Rows list, JsonElement row) {
         String action = string(row, list.actionField());
+        if (id.equals(SchematicFiles.TABLE_SCREEN) && action.equals("choose_local_file")) {
+            if (waiting) return;
+            String name = string(row, "file");
+            int max = number(state, "max_bytes", 0);
+            int part = number(state, "part_bytes", 0);
+            byte[] bytes = SchematicFiles.readSelected(minecraft, name, max);
+            if (bytes != null && PackScreens.upload(token, name, bytes, part)) {
+                waiting = true;
+                state.addProperty("status", "Uploading...");
+            } else {
+                state.addProperty("status", "This file could not be read.");
+            }
+            return;
+        }
         if (id.equals(SchematicFiles.QUILL_SCREEN) && "true".equals(string(row, "local_file"))) {
             if (waiting || action.isEmpty()) return;
             var region = state.get("local_bounds");

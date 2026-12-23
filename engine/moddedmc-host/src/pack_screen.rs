@@ -16,12 +16,16 @@ use std::{
         Arc, LazyLock, Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 const CHANNEL: &str = "moddedmc:pack_screen";
 pub const MARKER: &str = "moddedmc:pack_screen";
 const VERSION: u8 = 1;
 const MAX_OPEN: usize = 256 * 1024;
+const MAX_FILE: usize = 256 * 1024;
+const MAX_FILE_PART: usize = 32_000;
+const FILE_IDLE: Duration = Duration::from_secs(30);
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static CLIENTS: LazyLock<Mutex<HashSet<i32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 static OPEN: LazyLock<Mutex<HashMap<i32, Session>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -38,12 +42,28 @@ struct Definition {
     free_text_actions: HashSet<String>,
     #[serde(default)]
     close_action: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    upload: Option<UploadDefinition>,
+}
+#[derive(Deserialize, Serialize)]
+struct UploadDefinition {
+    action: String,
+    max_bytes: usize,
+    part_bytes: usize,
+}
+struct Upload {
+    file: String,
+    expected: usize,
+    bytes: Vec<u8>,
+    last: Instant,
 }
 struct Session {
     token: String,
     actions: HashMap<String, bool>,
     free_text_actions: HashSet<String>,
     close_action: Option<String>,
+    upload: Option<UploadDefinition>,
+    pending_upload: Option<Upload>,
 }
 #[derive(Deserialize)]
 struct Click {
@@ -74,6 +94,22 @@ fn valid_id(id: &str) -> bool {
                 })
         })
 }
+
+fn valid_file_label(file: &str) -> bool {
+    file.len() <= 100
+        && !file.starts_with('.')
+        && file.ends_with(".nbt")
+        && file
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"_.- ".contains(&b))
+}
+
+fn valid_upload(screen: &str, upload: &UploadDefinition) -> bool {
+    valid_id(&upload.action)
+        && screen.split(':').next() == upload.action.split(':').next()
+        && (1..=MAX_FILE).contains(&upload.max_bytes)
+        && (1..=MAX_FILE_PART).contains(&upload.part_bytes)
+}
 pub fn invalidate(player: &Player) {
     lock(&OPEN).remove(&player.entity_id());
 }
@@ -98,6 +134,9 @@ pub fn show(player: &Player, json: &str) -> bool {
             .free_text_actions
             .iter()
             .any(|action| definition.actions.get(action) != Some(&true))
+        || definition.upload.as_ref().is_some_and(|upload| {
+            !valid_upload(&definition.id, upload) || definition.actions.contains_key(&upload.action)
+        })
     {
         return false;
     }
@@ -117,7 +156,8 @@ pub fn show(player: &Player, json: &str) -> bool {
             .map(|(_, token)| token.clone())
     });
     let Ok(body) = serde_json::to_vec(&serde_json::json!({
-        "id": definition.id, "state": definition.state, "token": token, "replyTo": reply_to
+        "id": definition.id, "state": definition.state, "token": token, "replyTo": reply_to,
+        "upload": definition.upload.as_ref()
     })) else {
         return false;
     };
@@ -131,6 +171,8 @@ pub fn show(player: &Player, json: &str) -> bool {
             actions: definition.actions,
             free_text_actions: definition.free_text_actions,
             close_action: definition.close_action,
+            upload: definition.upload,
+            pending_upload: None,
         },
     );
     let mut packet = vec![VERSION, 1];
@@ -184,6 +226,74 @@ fn close_session(sessions: &mut HashMap<i32, Session>, id: i32, token: &str) -> 
     }
     sessions.remove(&id)?.close_action
 }
+
+fn begin_upload(session: &mut Session, packet: &[u8], now: Instant) -> Option<()> {
+    let spec = session.upload.as_ref()?;
+    let expected = u32::from_be_bytes(packet.get(..4)?.try_into().ok()?) as usize;
+    let label = str::from_utf8(packet.get(4..)?).ok()?;
+    if !(1..=spec.max_bytes).contains(&expected) || !valid_file_label(label) {
+        return None;
+    }
+    session.pending_upload = Some(Upload {
+        file: label.to_owned(),
+        expected,
+        bytes: Vec::new(),
+        last: now,
+    });
+    Some(())
+}
+
+fn upload_part(session: &mut Session, part: &[u8], now: Instant) -> Option<(String, String)> {
+    let spec = session.upload.as_ref()?;
+    let upload = session.pending_upload.as_mut()?;
+    if part.is_empty()
+        || part.len() > spec.part_bytes
+        || now.duration_since(upload.last) > FILE_IDLE
+        || upload.bytes.len().saturating_add(part.len()) > upload.expected
+    {
+        session.pending_upload = None;
+        return None;
+    }
+    upload.bytes.extend_from_slice(part);
+    upload.last = now;
+    if upload.bytes.len() != upload.expected {
+        return None;
+    }
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut action = format!("{}/{}/", spec.action, upload.file);
+    action.reserve(upload.bytes.len() * 2);
+    for &byte in &upload.bytes {
+        action.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        action.push(char::from(DIGITS[usize::from(byte & 15)]));
+    }
+    Some((spec.action.split_once(':')?.0.to_owned(), action))
+}
+
+fn transfer(id: i32, bytes: &[u8]) -> Option<(String, String)> {
+    let [version, op, ..] = bytes else {
+        return None;
+    };
+    if *version != VERSION || !matches!(*op, 4 | 5) {
+        return None;
+    }
+    let token = u64::from_be_bytes(bytes.get(2..10)?.try_into().ok()?).to_string();
+    let packet = bytes.get(10..)?;
+    let mut sessions = lock(&OPEN);
+    let session = sessions
+        .get_mut(&id)
+        .filter(|session| session.token == token)?;
+    let now = Instant::now();
+    if *op == 4 {
+        if packet.len() <= 104 {
+            begin_upload(session, packet, now);
+        }
+        return None;
+    }
+    let complete = upload_part(session, packet, now)?;
+    sessions.remove(&id);
+    Some(complete)
+}
+
 pub fn attach(server: &Server) {
     server
         .plugin_manager
@@ -216,6 +326,18 @@ impl EventRwHandler<PlayerCustomPayloadEvent> for Payload {
                 return;
             }
             let bytes = event.data.as_ref();
+            if matches!(bytes, [VERSION, 4 | 5, ..]) {
+                if let Some((namespace, action)) = transfer(id, bytes) {
+                    let module = lock(&HOST.mods)
+                        .iter()
+                        .find(|m| m.active && m.module.id == namespace)
+                        .map(|m| m.module);
+                    if let Some(module) = module {
+                        module.menu_click(&event.player, &action);
+                    }
+                }
+                return;
+            }
             if bytes.len() <= 1024 && bytes.starts_with(&[VERSION, 3]) {
                 let Ok(close) = serde_json::from_slice::<Close>(&bytes[2..]) else {
                     return;

@@ -1,6 +1,7 @@
 package dev.moddedmc.companion;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
@@ -23,9 +24,11 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 /** A Quill file is created only by a local button press, in this game instance's schematics directory. */
 final class SchematicFiles {
     static final Identifier QUILL_SCREEN = Identifier.parse("create:schematic_quill");
+    static final Identifier TABLE_SCREEN = Identifier.parse("create:schematic_table_files");
     private static final Identifier QUILL = Identifier.parse("create:schematic_and_quill");
     private static final int MAX_CELLS = 65_536;
     private static final int MAX_SIDE = 151;
+    static final int MAX_FILE = 256 * 1024;
 
     static String saveQuill(Minecraft client, JsonArray bounds, String name) {
         var level = client.level;
@@ -74,6 +77,44 @@ final class SchematicFiles {
         int value = values.get(offset).getAsBigDecimal().intValueExact();
         if (Math.abs((long) value) > 30_000_000) throw new IllegalArgumentException("Invalid schematic coordinate");
         return value;
+    }
+
+    private static boolean fileName(String name) {
+        return !name.startsWith(".") && name.length() <= 100 && name.matches("[A-Za-z0-9_. -]+\\.nbt");
+    }
+
+    static JsonArray localFiles(Minecraft client, int max) {
+        var result = new JsonArray();
+        var dir = client.gameDirectory.toPath().resolve("schematics");
+        if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS) || max < 1 || max > MAX_FILE) return result;
+        try (var entries = Files.list(dir)) {
+            var found = entries.filter(path -> fileName(path.getFileName().toString())
+                            && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+                    .limit(1024).map(Path::getFileName).map(Path::toString).sorted().toList();
+            for (String name : found) {
+                if (Files.size(dir.resolve(name)) > max) continue;
+                var row = new JsonObject();
+                row.addProperty("label", name);
+                row.addProperty("action", "choose_local_file");
+                row.addProperty("file", name);
+                result.add(row);
+            }
+        } catch (IOException ignored) {}
+        return result;
+    }
+
+    static byte[] readSelected(Minecraft client, String name, int max) {
+        if (!fileName(name) || max < 1 || max > MAX_FILE) return null;
+        var dir = client.gameDirectory.toPath().resolve("schematics");
+        if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) return null;
+        var path = dir.resolve(name);
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null;
+        try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] bytes = input.readNBytes(max + 1);
+            return bytes.length == 0 || bytes.length > max ? null : bytes;
+        } catch (IOException ignored) {
+            return null;
+        }
     }
 
     private static String writeNewFile(Path directory, String name, byte[] bytes) throws IOException {
