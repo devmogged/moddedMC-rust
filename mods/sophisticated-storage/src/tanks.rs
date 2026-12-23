@@ -226,15 +226,15 @@ fn partitions(mut amount: u32, capacity: u32, previous: &[u32]) -> Option<Vec<u3
     (amount == 0).then_some(result)
 }
 
-static HANDLERS: fluid_handlers::Table = fluid_handlers::Table {
-    size: size_of::<fluid_handlers::Table>(),
-    query,
-    transfer,
+static HANDLERS: fluid_handlers::ResourceTable = fluid_handlers::ResourceTable {
+    base: fluid_handlers::Table {
+        size: size_of::<fluid_handlers::ResourceTable>(),
+        query,
+        transfer,
+    },
+    query_resources,
 };
-static PLAN: fluid_handlers::PlanTable = fluid_handlers::PlanTable {
-    size: size_of::<fluid_handlers::PlanTable>(),
-    plan,
-};
+static PLAN: fluid_handlers::PlanTable = fluid_handlers::PlanTable::exact::<TankFluidPlan>();
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     services::require_host()?;
@@ -407,6 +407,7 @@ struct Tank {
     bank_height: Option<usize>,
     data: Compound,
     fluid: String,
+    components: Compound,
     amount: u32,
     tier: &'static Tier,
 }
@@ -435,13 +436,18 @@ impl Tank {
             return None;
         };
         let tier = tier(id)?;
-        let (fluid, amount) = match data.get(FLUID) {
-            None => (String::new(), 0),
+        let (fluid, components, amount) = match data.get(FLUID) {
+            None => (String::new(), Compound::new(), 0),
             Some(Value::Compound(stack)) => match (stack.get("id"), stack.get("amount")) {
                 (Some(Value::String(id)), Some(Value::Int(amount)))
                     if valid_fluid(id) && *amount > 0 =>
                 {
-                    (id.clone(), amount.cast_unsigned())
+                    let components = match stack.get("components") {
+                        None => Compound::new(),
+                        Some(Value::Compound(components)) => components.clone(),
+                        _ => return None,
+                    };
+                    (id.clone(), components, amount.cast_unsigned())
                 }
                 _ => return None,
             },
@@ -451,6 +457,7 @@ impl Tank {
             bank_height,
             data,
             fluid,
+            components,
             amount,
             tier,
         })
@@ -485,21 +492,38 @@ impl Tank {
         insert: bool,
         capacity: u32,
     ) -> u32 {
-        if request == 0 || self.amount != 0 && self.fluid != fluid {
+        self.exchange_resource(fluid, &Compound::new(), request, insert, capacity)
+    }
+
+    fn exchange_resource(
+        &mut self,
+        fluid: &str,
+        components: &Compound,
+        request: u32,
+        insert: bool,
+        capacity: u32,
+    ) -> u32 {
+        if request == 0
+            || self.amount != 0 && (self.fluid != fluid || &self.components != components)
+        {
             return 0;
         }
         if insert && self.amount == 0 && crate::locking::is_locked(&self.data) {
             return 0;
         }
         if insert {
-            if voids(&self.data, fluid, filters::VoidMode::Always) {
+            // The legacy filter stores IDs, not arbitrary fluid component patches.
+            let plain = components.is_empty();
+            if plain && voids(&self.data, fluid, filters::VoidMode::Always) {
                 self.record_void(request);
                 return request;
             }
             self.fluid = fluid.to_owned();
+            self.components.clone_from(components);
             let amount = request.min(capacity.saturating_sub(self.amount));
             self.amount += amount;
             if amount < request
+                && plain
                 && (voids(&self.data, fluid, filters::VoidMode::StorageOverflow)
                     || voids(&self.data, fluid, filters::VoidMode::SlotOverflow))
             {
@@ -534,16 +558,17 @@ impl Tank {
         if self.amount == 0 {
             self.data.remove(FLUID);
         } else {
-            self.data.insert(
-                FLUID.into(),
-                Value::Compound(Compound::from([
-                    ("id".into(), Value::String(self.fluid)),
-                    (
-                        "amount".into(),
-                        Value::Int(i32::try_from(self.amount).ok()?),
-                    ),
-                ])),
-            );
+            let mut resource = Compound::from([
+                ("id".into(), Value::String(self.fluid)),
+                (
+                    "amount".into(),
+                    Value::Int(i32::try_from(self.amount).ok()?),
+                ),
+            ]);
+            if !self.components.is_empty() {
+                resource.insert("components".into(), Value::Compound(self.components));
+            }
+            self.data.insert(FLUID.into(), Value::Compound(resource));
         }
         fastnbt::to_bytes(&self.data).ok()
     }
@@ -889,13 +914,12 @@ pub(crate) fn validate_group_data(id: &str, data: &[Compound]) -> bool {
                 return false;
             };
             total = next;
-            if fluid
-                .as_ref()
-                .is_some_and(|previous| previous != &tank.fluid)
-            {
+            if fluid.as_ref().is_some_and(|(fluid, components)| {
+                fluid != &tank.fluid || components != &tank.components
+            }) {
                 return false;
             }
-            fluid = Some(tank.fluid);
+            fluid = Some((tank.fluid, tank.components));
         }
     }
     true
@@ -925,10 +949,18 @@ pub(crate) fn retier_group(data: &[Compound], target: &str) -> Option<Vec<Compou
             .checked_add(tank.amount)
             .filter(|&sum| sum <= MAX_AMOUNT)
     })?;
-    let fluid = tanks
+    let (fluid, components) = tanks
         .iter()
         .find(|tank| tank.amount != 0)
-        .map_or_else(String::new, |tank| tank.fluid.clone());
+        .map_or_else(Default::default, |tank| {
+            (tank.fluid.clone(), tank.components.clone())
+        });
+    if tanks
+        .iter()
+        .any(|tank| tank.amount != 0 && (tank.fluid != fluid || tank.components != components))
+    {
+        return None;
+    }
     let per_cell = effective_capacity(tier, 1, &tanks.first()?.data);
     let rises = !fluid.is_empty() && columns::rises(&fluid);
     if rises {
@@ -942,6 +974,7 @@ pub(crate) fn retier_group(data: &[Compound], target: &str) -> Option<Vec<Compou
         .map(|(mut tank, portion)| {
             tank.retier(tier)?;
             tank.fluid.clone_from(&fluid);
+            tank.components.clone_from(&components);
             tank.amount = portion;
             fastnbt::from_bytes(&tank.encode()?).ok()
         })
@@ -1310,9 +1343,11 @@ pub(crate) fn move_bank_column(
 }
 
 fn move_fluid(from: &mut Tank, to: &mut Tank, capacity: u32) -> Option<String> {
-    let fluid = from.fluid.clone();
-    let moved = to.exchange_with_capacity(&fluid, from.amount.min(BUCKET), true, capacity);
-    (moved != 0 && from.exchange(&fluid, moved, false) == moved).then_some(fluid)
+    let (fluid, components) = (from.fluid.clone(), from.components.clone());
+    let moved = to.exchange_resource(&fluid, &components, from.amount.min(BUCKET), true, capacity);
+    (moved != 0
+        && from.exchange_resource(&fluid, &components, moved, false, from.capacity(1)) == moved)
+        .then_some(fluid)
 }
 
 pub(crate) struct LinkedFluidTransfer {
@@ -1886,6 +1921,25 @@ fn exchange_creative(
     })
 }
 
+fn visit_provider_tanks(
+    world: World<'_>,
+    pos: Pos,
+    mut visit: impl FnMut(&str, Option<&Compound>, u32, u32) -> Option<()>,
+) -> Option<()> {
+    let tanks = targets(world, pos, world.entity_snapshot(pos)?);
+    for column in &tanks {
+        if let Some((fluid, amount, capacity)) = column.total() {
+            visit(
+                fluid,
+                column.components().filter(|patch| !patch.is_empty()),
+                amount,
+                capacity,
+            )?;
+        }
+    }
+    (!tanks.is_empty()).then_some(())
+}
+
 unsafe extern "C" fn query(
     raw: abi::WorldRef,
     pos: Pos,
@@ -1900,23 +1954,56 @@ unsafe extern "C" fn query(
         // SAFETY: the world and visitor are borrowed for this synchronous query.
         unsafe {
             services::with_borrowed_world(raw, |world| {
-                let Some(saved) = world.entity_snapshot(pos) else {
-                    return false;
-                };
-                let tanks = targets(world, pos, saved);
-                for column in &tanks {
-                    if let Some((fluid, amount, capacity)) = column.total() {
-                        visit(context, abi::Str::from(fluid), amount, capacity);
+                visit_provider_tanks(world, pos, |id, components, amount, capacity| {
+                    // Never advertise a component-bearing fluid through the ID-only API.
+                    if components.is_none() {
+                        visit(context, abi::Str::from(id), amount, capacity);
                     }
-                }
-                !tanks.is_empty()
+                    Some(())
+                })
             })
         }
-        .unwrap_or(false)
+        .flatten()
+        .is_some()
     })
     .unwrap_or(false)
 }
 
+unsafe extern "C" fn query_resources(
+    raw: abi::WorldRef,
+    pos: Pos,
+    face: u8,
+    context: *mut c_void,
+    visit: item_fluid::Visit,
+) -> bool {
+    std::panic::catch_unwind(|| {
+        if face >= 6 {
+            return false;
+        }
+        // SAFETY: the world, visitor and each encoded patch are borrowed only for this visit.
+        unsafe {
+            services::with_borrowed_world(raw, |world| {
+                visit_provider_tanks(world, pos, |id, components, amount, capacity| {
+                    let data = match components {
+                        Some(patch) => fastnbt::to_bytes(patch).ok()?,
+                        None => Vec::new(),
+                    };
+                    visit(
+                        context,
+                        abi::Str::from(id),
+                        abi::Str::new(&data),
+                        amount,
+                        capacity,
+                    );
+                    Some(())
+                })
+            })
+        }
+        .flatten()
+        .is_some()
+    })
+    .unwrap_or(false)
+}
 unsafe extern "C" fn transfer(
     raw: abi::WorldRef,
     pos: Pos,
@@ -2016,40 +2103,31 @@ fn plan_transfer_to_columns(
     (moved, changes)
 }
 
-unsafe extern "C" fn plan(
-    _: u32,
-    face: u8,
-    entity: abi::Str,
-    fluid: abi::Str,
-    components: abi::Str,
-    amount: u32,
-    insert: bool,
-    out: abi::Sink,
-) -> bool {
-    std::panic::catch_unwind(|| {
-        if face >= 6 || amount == 0 || components.len != 0 || fluid.len == 0 || fluid.len > 1024 {
-            return false;
+struct TankFluidPlan;
+
+impl fluid_handlers::ExactFluidPlan for TankFluidPlan {
+    fn exchange(request: fluid_handlers::PlanRequest<'_>) -> Option<(u32, Vec<u8>)> {
+        if !valid_fluid(request.fluid) || packing::is_packed_bytes(request.saved) {
+            return None;
         }
-        // SAFETY: the preimage, ID and sink are borrowed for this pure call.
-        unsafe {
-            let (entity, id) = (entity.bytes(), fluid.str());
-            if packing::is_packed_bytes(entity) || !valid_fluid(id) {
-                return false;
-            }
-            let Some(mut tank) = Tank::read(entity) else {
-                return false;
-            };
-            if columns::grouped(&tank.data) || tank.exchange(id, amount, insert) != amount {
-                return false;
-            }
-            let Some(next) = tank.encode() else {
-                return false;
-            };
-            (out.put)(out.ctx, 0, abi::Str::new(&next));
-            true
+        let mut tank = Tank::read(request.saved)?;
+        if columns::grouped(&tank.data) || tier_at(request.state)?.id != tank.tier.id {
+            return None;
         }
-    })
-    .unwrap_or(false)
+        let components = if request.components.is_empty() {
+            Compound::new()
+        } else {
+            fastnbt::from_bytes(request.components).ok()?
+        };
+        let moved = tank.exchange_resource(
+            request.fluid,
+            &components,
+            request.amount,
+            request.insert,
+            tank.capacity(1),
+        );
+        Some((moved, tank.encode()?))
+    }
 }
 
 pub(crate) fn portable(state: u32, item: &[u8], saved: &[u8]) -> Option<Vec<u8>> {
@@ -2363,6 +2441,30 @@ fn refresh(world: World<'_>, pos: Pos) {
 #[cfg(test)]
 mod stack_capacity_tests {
     use super::*;
+
+    fn marked_tank() -> Vec<u8> {
+        fastnbt::to_bytes(&fastnbt::nbt!({
+            "id": "sophisticatedstorage:tank",
+            "tankFluid": {"id": "railways:paint", "amount": 625i32, "components": {"Color": "red"}}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_standalone_tank_retains_its_released_fluid_patch_when_saved_again() {
+        let original = marked_tank();
+        let replacement = Tank::read(&original).unwrap().encode().unwrap();
+        let before: Compound = fastnbt::from_bytes(&original).unwrap();
+        let after: Compound = fastnbt::from_bytes(&replacement).unwrap();
+        assert_eq!(before.get(FLUID), after.get(FLUID));
+    }
+
+    #[test]
+    fn the_plain_handler_cannot_turn_a_marked_fluid_into_unmarked_stock() {
+        let mut tank = Tank::read(&marked_tank()).unwrap();
+        assert_eq!(tank.exchange("railways:paint", 125, false), 0);
+        assert_eq!(tank.amount, 625);
+    }
 
     fn upgrade(id: &str, enabled: bool) -> Option<Compound> {
         Some(Compound::from([

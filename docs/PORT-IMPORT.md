@@ -12,6 +12,17 @@ simulates the whole container before checking fuel and requoting to fit; Refined
 Fluid Grid finds an extractable resource before applying its click quantity. Return the
 provider's full replacement through the port's existing player or machine settlement.
 
+For a placed endpoint that lends a pure whole-fluid plan, publish the existing v1
+`fluid_handlers::PlanTable::exact` with the port's `ExactFluidPlan` policy. Create's
+Basin, Refined Storage's Interface and Sophisticated Storage's Tank now pass a
+bounded state, face, saved image, resource ID, component patch and amount to their
+own Rust exchange. The shared table emits exactly one replacement only when the
+entire quantity was accepted. The caller still owns the live preimage and its
+transfer settlement. Do not emit marked fluid through the legacy ID-only visitor
+or treat a query result as permission to exchange; expose the real patch through
+the typed resource visitor. Single-cell exact plans cannot settle multiblock
+or linked owners.
+
 ## Loader conditions on machine recipes
 
 The existing machine codecs in `scripts/port_recipes.py` bind the released condition grammar
