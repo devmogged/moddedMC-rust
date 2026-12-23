@@ -83,6 +83,7 @@ tick 8
 bot Wearer expect slot 0 minecraft:paper 1
 bot Wearer inventory-close
 tick 8
+cmd setblock 5 150 7 minecraft:air
 cmd tp Wearer 5.5 150 8.5 180 25
 bot Wearer await-teleport
 bot Wearer hotbar 0
