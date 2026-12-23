@@ -1,5 +1,5 @@
 # Two ordinary paid Survival tanks are one reservoir. Native automation contacts only the upper block.
-mods target/mods/create.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc
+mods target/mods/create.mmc target/mods/railways.mmc target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc target/mods/sophisticated-backpacks.mmc
 config-file ../fixtures/sophisticated-storage-tank-config/tanks.json sophisticated-storage/tanks.json
 start
 await 25 moddedmc: loaded sophisticated-storage
@@ -34,7 +34,10 @@ await 10 expect inventory ok slot 48 water_bucket 1
 bot inventory-click 48 left
 bot expect inventory-within 10 slot 82 railways:red_paint_pitcher 1
 await 10 expect inventory ok slot 82 .*red_paint_pitcher 1
+# Wait for the new fluid view before using its player-slot quick-move rule.
+wait 0.8
 bot inventory-click 82 shift-left
+
 await-cmd 12 ^Test passed$ && execute if data entity painter Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{ColumnInput:121}}}] if data block 1026 100 1025 refinedstorage_storage_block.fluids[{id:"railways:paint",components:{Color:"red"},amount:3750L}]
 bot inventory-close
 # A ghost sample selects the exact component variant, not merely the shared fluid ID.
@@ -61,6 +64,8 @@ await-cmd 10 ^Test passed$ && execute if block 1028 100 1026 sophisticatedstorag
 bot place 1028 100 1026 up
 await-cmd 10 ^Test passed$ && execute if block 1028 100 1026 sophisticatedstorage:tank[form=bottom] if block 1028 101 1026 sophisticatedstorage:tank[form=top] unless data entity painter Inventory[{id:"sophisticatedstorage:tank"}]
 cmd item replace entity painter hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_name="Workshop paint bank"]
+bot expect inventory-within 10 slot 36 sophisticatedcore:ender_linker 1
+await 10 expect inventory ok slot 36 .*ender_linker 1
 bot use 1025 101 1026 south
 await-cmd 10 ^Test passed$ && execute if data entity painter Inventory[{Slot:0b,id:"sophisticatedcore:ender_linker",count:1}].components."minecraft:custom_data"."moddedmc:data" if data block 1025 101 1026 tankFluid.Member unless data block 1025 100 1026 tankFluid.amount
 bot use 1028 101 1026 south
