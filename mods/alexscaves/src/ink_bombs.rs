@@ -20,7 +20,7 @@ pub(crate) struct InkPayload {
 }
 
 pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
-    projectile_world::require_journaled_vanilla_launch()?;
+    projectile_world::require_journaled_item_launch()?;
     effects::require()?.require_registered_cloud_group()
 }
 
@@ -32,7 +32,7 @@ pub(crate) fn use_item(ctx: &mut UseItem<'_>) -> UseResult {
     let (glowing, Some(player), Ok(launch), Ok(fx)) = (
         ctx.item == GLOW_ID,
         ctx.player,
-        projectile_world::require_journaled_vanilla_launch(),
+        projectile_world::require_journaled_item_launch(),
         effects::require(),
     ) else {
         return UseResult::Fail;

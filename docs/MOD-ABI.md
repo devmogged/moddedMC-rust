@@ -235,7 +235,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:journaled_container_extract` | v1 | `register`, `extract` |
 | `moddedmc:journaled_container_insert` | v1 | `register`, `insert` |
 | `moddedmc:journaled_ground_take` | v1 | `take_one` |
-| [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2 | `consume_hand` |
+| [moddedmc:journaled_projectile_launch](#moddedmcjournaled_projectile_launch) | v1, v2, v3 | `consume_hand_with_display` |
 | [moddedmc:jukebox_records](#native-jukebox-record-exchange-moddedmcjukebox_records-v1) | v1 | `inspect`, `compare` |
 | [moddedmc:juvenile_retention](#juvenile-retention-moddedmcjuvenile_retention-v1) | v1 | `enable`, `retain` |
 | `moddedmc:lifecycle` | v1 | `on_stopping`, `on_player_join`, `send_component`, `on_config_reload`, `on_started` |

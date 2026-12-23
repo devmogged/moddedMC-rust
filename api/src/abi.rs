@@ -8977,6 +8977,21 @@ pub struct JournaledProjectileLaunchV2 {
     ) -> bool,
 }
 
+/// Adds a plain Snowball carrier that renders one exact selected-hand item.
+#[repr(C)]
+pub struct JournaledProjectileLaunchV3 {
+    pub v2: JournaledProjectileLaunchV2,
+    /// Pay like v2, preserving the hand preimage as one non-collectable flight item.
+    pub consume_hand_with_display: unsafe extern "C" fn(
+        WorldRef,
+        EntityRef,
+        StackRef,
+        Str,
+        u8,
+        *const VanillaProjectileSpawn,
+    ) -> bool,
+}
+
 pub const PROJECTILE_STATE: &str = "moddedmc:projectile_state";
 pub const MAX_PROJECTILE_STATE: usize = 4096;
 pub const MAX_PROJECTILE_BATCH: usize = 255;
