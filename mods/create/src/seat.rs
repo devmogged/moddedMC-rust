@@ -109,6 +109,8 @@ struct FixedSeat {
     support_tag: String,
     #[serde(default)]
     rider_bias: f64,
+    #[serde(default)]
+    allow_actor_pickup: bool,
 }
 
 fn fixed_rider_bias(rider: Entity<'_>) -> f64 {
@@ -143,6 +145,7 @@ fn set_fixed(entity: Entity<'_>, base: [f64; 3], bias: f64) -> bool {
     let rule = FixedSeat {
         support_tag: "create:seats".into(),
         rider_bias: bias,
+        allow_actor_pickup: true,
     };
     if !fastnbt::to_bytes(&rule).is_ok_and(|tag| entity.set_data(STATIONARY_KEY, &tag)) {
         return false;

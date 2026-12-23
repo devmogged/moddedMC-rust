@@ -13,7 +13,7 @@ use crate::saved_data::{self, ExternalCheckpoint, TransferOutcome};
 use moddedmc_api::abi::{self, EntityRef, Str, WorldRef};
 use pumpkin_core::entity::{Entity, player::Player};
 use pumpkin_core::{
-    entity::{EntityBase, interaction::InteractionEntity},
+    entity::{EntityBase, decoration::display::ItemDisplayEntity, interaction::InteractionEntity},
     world::{BlockCellChange, BlockCellSnapshot, World},
 };
 use pumpkin_data::{
@@ -5840,16 +5840,19 @@ fn payload_tag(bytes: Str) -> Option<NbtTag> {
 enum PayloadKind<'a> {
     Actor,
     ActorRider(&'a RiderEdit<'a>),
+    SeatedActor(&'a RiderEdit<'a>),
     Mob,
     ManagedMob(managed_mob::Admission<'a>),
     ReplaceVillager(managed_mob::Admission<'a>, &'a Entity, &'a NbtCompound),
     RemoveRoot(&'a NbtCompound),
 }
 
-impl PayloadKind<'_> {
+impl<'a> PayloadKind<'a> {
     const fn keys(self) -> (&'static str, &'static str) {
         match self {
-            Self::Actor | Self::ActorRider(_) => ("native_actor", "native_actor_data"),
+            Self::Actor | Self::ActorRider(_) | Self::SeatedActor(_) => {
+                ("native_actor", "native_actor_data")
+            }
             Self::Mob | Self::ManagedMob(_) | Self::ReplaceVillager(..) | Self::RemoveRoot(_) => {
                 ("mob", "state")
             }
@@ -5861,7 +5864,19 @@ impl PayloadKind<'_> {
             Self::ManagedMob(admission) | Self::ReplaceVillager(admission, ..) => {
                 Some(admission.kind)
             }
-            Self::Actor | Self::ActorRider(_) | Self::Mob | Self::RemoveRoot(_) => None,
+            Self::Actor
+            | Self::ActorRider(_)
+            | Self::SeatedActor(_)
+            | Self::Mob
+            | Self::RemoveRoot(_) => None,
+        }
+    }
+
+    const fn rider(self) -> Option<(&'a RiderEdit<'a>, Self)> {
+        match self {
+            Self::ActorRider(edit) => Some((edit, Self::Mob)),
+            Self::SeatedActor(edit) => Some((edit, Self::Actor)),
+            _ => None,
         }
     }
 }
@@ -6001,6 +6016,18 @@ fn actor_matches(
 ) -> bool {
     if matches!(kind, PayloadKind::RemoveRoot(_)) {
         return payload.is_none() && edits.is_empty();
+    }
+    if matches!(kind, PayloadKind::SeatedActor(_)) {
+        // The display is the persisted root, not an actor or an inventory
+        // provider. It opts into this exact bound-hand leaf operation only.
+        return payload.is_none()
+            && edits.is_empty()
+            && saved
+                .get_compound("moddedmc:stationary_seat")
+                .is_some_and(|seat| {
+                    seat.get_string("support_tag").is_some()
+                        && seat.get_bool("allow_actor_pickup") == Some(true)
+                });
     }
     actor_matches_payload(saved, kind.keys(), kind.registered_kind(), payload, edits)
 }
@@ -6515,7 +6542,7 @@ fn durable_actor_compare(
     }
     let id = actor.entity_uuid;
     let pos = actor.chunk_pos.load();
-    let rider = if let PayloadKind::ActorRider(edit) = kind {
+    let rider = if let Some((edit, rider_kind)) = kind.rider() {
         let rider = edit.rider;
         if !riders
             .iter()
@@ -6532,7 +6559,7 @@ fn durable_actor_compare(
         {
             return None;
         }
-        Some(edit)
+        Some((edit, rider_kind))
     } else {
         None
     };
@@ -6612,18 +6639,13 @@ fn durable_actor_compare(
         &edits,
         || actor.is_removed(),
     )?;
-    let rider_state = if let Some(edit) = rider {
+    let rider_state = if let Some((edit, rider_kind)) = rider {
         let current = edit.rider.custom_data().try_lock().ok()?;
-        if !actor_matches(&current, PayloadKind::Mob, Some(&edit.state), &[]) {
+        if !actor_matches(&current, rider_kind, Some(&edit.state), &[]) {
             return None;
         }
         let mut next = current.clone();
-        commit_actor(
-            &mut next,
-            PayloadKind::Mob,
-            Some(edit.state.clone()),
-            Vec::new(),
-        );
+        commit_actor(&mut next, rider_kind, Some(edit.state.clone()), Vec::new());
         Some((edit.rider.entity_uuid, current, next))
     } else {
         None
@@ -7448,6 +7470,14 @@ pub fn compare_callback_entity(
         return false;
     }
     let actor = target.get_entity();
+    let seated_pickup = matches!(kind, PayloadKind::Actor)
+        && edit.expected.is_empty()
+        && !edit.replacement.is_empty()
+        && edit.replacement.item_count == 1;
+    let carrier = seated_pickup
+        .then(|| actor.get_vehicle())
+        .flatten()
+        .filter(|vehicle| vehicle.cast_any().is::<ItemDisplayEntity>());
     let result = server
         .player_data_storage
         .with_transfer_save(player, |save| {
@@ -7457,13 +7487,26 @@ pub fn compare_callback_entity(
             {
                 return None;
             }
+            let nested = carrier.as_ref().map(|_| RiderEdit {
+                rider: actor,
+                state: payload.clone(),
+            });
+            // A seated native actor is still part of its display's saved
+            // Passengers tree. Compare that exact leaf and the paid hand in
+            // one decision; a rejected click does not dismount it first.
+            let (root, mode, root_payload) = match (carrier.as_ref(), nested.as_ref()) {
+                (Some(carrier), Some(nested)) => {
+                    (carrier.get_entity(), PayloadKind::SeatedActor(nested), None)
+                }
+                _ => (actor, kind, Some(payload)),
+            };
             durable_actor_compare(
                 world,
-                actor,
-                kind,
+                root,
+                mode,
                 Some(player),
                 std::slice::from_ref(&edit),
-                Some(payload),
+                root_payload,
                 Vec::new(),
                 Some(save),
                 None,

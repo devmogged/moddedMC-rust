@@ -1,0 +1,61 @@
+# Stock Survival pays for the Seat and sees an actual thrown sealed Package
+# at its released seated height before collecting it with the actual empty hand.
+seed 20261223
+area -5 149 -4 8 162 7
+gamerules deterministic
+properties gamemode=survival
+properties save-player-data=true
+start
+bot join Builder
+cmd difficulty peaceful
+cmd tp Builder 4.5 151 4.5
+bot Builder await-teleport
+cmd execute if loaded -5 150 -4 if loaded 8 151 7 run say seated_package_loaded
+expect seated_package_loaded$
+cmd fill -5 151 -4 8 161 7 minecraft:air
+cmd fill -5 150 -4 8 150 7 minecraft:smooth_stone
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:red_seat 2
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,150.999,1.5]}
+client-step 5 use {"ticks":1}
+cmd execute if block 0 151 1 create:red_seat if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}]
+expect ^Test passed$
+cmd tp Builder 0.5 151.2 1.5 0 -90
+bot Builder await-teleport
+cmd item replace entity Builder hotbar.0 with create:cardboard_package_12x10[minecraft:custom_data={"create:package":{package_address:"Seat Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}]
+bot Builder look 0 -90
+bot Builder use-item main
+tick 25
+bot Builder release-item
+tick 135
+cmd execute unless data entity Builder Inventory[{id:"create:cardboard_package_12x10"}] as @e[type=minecraft:interaction,x=0.5,y=151.15625,z=1.5,distance=..0.08,limit=1] on vehicle if entity @s[type=minecraft:item_display,x=0.5,y=151.15625,z=1.5,distance=..0.01,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":25}
+client look_at {"pos":[0.5,151.65,1.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":0}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}] as @e[type=minecraft:interaction,x=0.5,y=151.15625,z=1.5,distance=..0.08,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":25}
+client look_at {"pos":[0.5,151.65,1.5]}
+client assert_pick {"expected":{"type":"entity"}}
+client hotbar_select {"slot":1}
+client-step 10 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"create:cardboard_package_12x10",count:1,components:{"minecraft:custom_data":{"create:package":{package_address:"Seat Parcel",package_contents:[{slot:0,item:{id:"minecraft:emerald",count:11}}]}}}}] if block 0 151 1 create:red_seat unless entity @e[type=minecraft:interaction,x=0.5,y=151.15625,z=1.5,distance=..0.2] unless entity @e[type=minecraft:item_display,x=0.5,y=151.15625,z=1.5,distance=..0.2,nbt={data:{"create:seat":{}}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop
