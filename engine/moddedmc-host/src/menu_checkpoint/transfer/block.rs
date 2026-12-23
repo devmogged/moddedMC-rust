@@ -1252,7 +1252,7 @@ pub fn settle_content_entities(
     settle_content_entities_with_archive(world, cells, None)
 }
 
-fn settle_content_entities_with_archive(
+pub fn settle_content_entities_with_archive(
     world: &World,
     cells: &[ContentEntitySettlement],
     archive: Option<Edit>,

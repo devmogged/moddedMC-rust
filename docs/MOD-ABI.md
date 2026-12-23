@@ -257,7 +257,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:merchant_offers](#native-merchant-offers-moddedmcmerchant_offers-v1) | v1 | `count`, `accept_use` |
 | [moddedmc:merchant_screen](#transactional-merchant-screen-moddedmcmerchant_screen-v1) | v1 | `open` |
 | [moddedmc:mining_overflow](#mining-overflow-moddedmcmining_overflow-v1) | v1 | `register` |
-| [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3, v4, v5 | `place_machine_source` |
+| [moddedmc:mixed_fluid_transfer](#exact-fluid-provider-plans-moddedmcmixed_fluid_transfer-v2) | v1, v2, v3, v4, v5, v6 | `quote_live`, `compare_live` |
 | [moddedmc:mixed_item_batch](#mixed-processing-inputs-moddedmcmixed_item_batch-v1) | v1 | `compare` |
 | `moddedmc:mixed_item_transfer` | v1, v2, v3, v4, v5 | `compare_adjacent_archive` |
 | `moddedmc:mob_ai` | v1 | `add_goal`, `replace_goals`, `walk_to`, `stop`, `navigating`, `look_at`, `set_target`, `target`, `on_hurt`, `last_hurt_by`, `attack`, `damage_source`, `on_hurt_final`, `on_heal`, `on_armor_wear`, `add_vanilla_tempt`, `add_navigation_goal`, `add_random_swimming`, `add_vanilla_goal`, `strafe`, `set_aggressive`, `can_see`, `add_spawn_goal`, `prepare_horse`, `navigation_score`, `navigation_reaches`, `add_vanilla_avoid`, `start_target_goal`, `configure_navigator`, `navigation_route`, `follow_navigation_route`, `random_ground_position`, `attack_equipped`, `clear_retaliation`, `remember_attacker`, `set_sprinting`, `sample_land_pos`, `land_teleport_clear`, `walk_target_value`, `move_control_target`, `add_vanilla_target`, `idle_ticks`, `set_navigator`, `navigation_waypoint`, `set_aquatic_control`, `request_jump`, `prepare_pack_animal`, `set_flight_control`, `move_control_has_wanted`, `set_climbing`, `random_ground_away`, `active_wooden_door` |
@@ -10190,6 +10190,23 @@ recovery. A lit candle is extinguished; its cue is emitted only on a live
 successful fill. Machine placement does not perform ordinary bucket-use
 vaporization. V4 callers retain V4 behavior. Never retry a refused V5 placement
 through the old route.
+
+Version 6 adds `fluid_world::require_live_provider_transfer()` for a real
+sided group or archive-backed port. A provider grows its existing owner
+`fluid_transfer_plan` table with `LivePlanTable`; ordinary V1–V5 callers
+retain their exact single-cell policy. The consumer's serial world callback
+must supply the complete live physical port snapshot, exact typed resource,
+side and direction. A quote reports the amount actually retained/drained and
+its physical participant count without changing either owner. Leave that many
+slots in the existing eight-cell bound when composing the consumer-owned edits.
+
+Compare re-plans the precise amount, checks the touched member and every
+provider cell, and settles the consumer cells together with the provider's
+bounded group and, if needed, its one existing archive. A quote is not a
+reservation. Never retry a Refused quote or compare through the single-cell
+route; only Unsupported selects legacy. The provider must never set a live
+replacement or issue a separate refund. Cross-dimension and two-archive
+exchanges are not admitted by this table.
 
 ### Funded vanilla bucket cells (`moddedmc:archive_bucket` v1)
 
