@@ -145,37 +145,53 @@ cmd setblock 1 152 0 minecraft:lever[face=floor,facing=south,powered=false]
 cmd item replace entity TestClient hotbar.3 with railways:empty_paint_pitcher[minecraft:custom_data={GroupOrder:776}]
 cmd item replace entity TestClient hotbar.4 with railways:empty_paint_pitcher[minecraft:custom_data={GroupOrder:777}]
 client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":20}
-client look_at {"pos":[2.5,151.5,0.93]}
-client assert_result {"pointer":"/target/block_pos","equals":[2,151,0]}
-client-step 14 use {"ticks":1}
+client look_at {"pos":[2.5,150.5,0.93]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client read_screen {"expected_class":null}
+client-step 18 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:glass_bottle"}
+client assert_result {"pointer":"/slots/46/properties/model","equals":"railways:empty_paint_pitcher"}
 client-step 12 slot_click {"slot":46,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":16,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/47/properties/model","equals":"railways:empty_paint_pitcher"}
 client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":16,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/48/properties/model","equals":"railways:empty_paint_pitcher"}
 client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":16,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/slots/49/properties/model","equals":"railways:empty_paint_pitcher"}
 client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"railways:empty_paint_pitcher"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":16,"button":0,"mode":"pickup"}
 client read_screen
-client assert_result {"pointer":"/cursor/item","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 14 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/properties/model","equals":"railways:red_paint_pitcher"}
 client close_screen
 cmd execute unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount if data block 1 151 0 refinedstorage_autocrafting.tasks[0].internal[{amount:3750L}]
 expect ^Test passed$
