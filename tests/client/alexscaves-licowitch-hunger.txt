@@ -21,6 +21,7 @@ client wait_chunks
 cmd tp TestClient 1073.5 221 1067.5 90 0
 client wait_position {"pos":[1073.5,221,1067.5],"tolerance":0.35}
 cmd attribute TestClient minecraft:max_health base set 100
+cmd attribute TestClient minecraft:knockback_resistance base set 1
 cmd effect give TestClient minecraft:instant_health 1 6 true
 cmd effect give TestClient minecraft:night_vision 120 0 true
 cmd data merge entity @e[tag=stock_hunger_witch,limit=1] {NoAI:0b}
@@ -30,7 +31,11 @@ expect ^Test passed$
 cmd fill 1069 221 1058 1069 226 1080 minecraft:air
 cmd tp @e[tag=stock_hunger_witch,limit=1] 1066.5 221 1067.5 -90 0
 client look_at {"pos":[1066.5,222.4,1067.5]}
-tick 350
+# Let the stock client send ordinary grounded movement while the Witch fights.
+# Per-tick fences left the stationary client floating long enough to disconnect.
+live 45000
+client wait_ticks {"ticks":380}
+freeze
 cmd data get entity TestClient active_effects[{id:"minecraft:hunger"}].amplifier
 expect following entity data: 4b$
 client assert_sound {"id":"minecraft:entity.witch.throw","since_tick":0}
