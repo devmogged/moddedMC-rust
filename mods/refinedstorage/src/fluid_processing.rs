@@ -206,6 +206,13 @@ impl Cell {
     }
 }
 
+#[derive(Clone, Copy)]
+enum LiveFluidOp {
+    Dispatch { empty: bool },
+    Reserve,
+    Refund,
+}
+
 enum Staged {
     Storage(Cell),
     NativeBatch(native_batch::Proposal),
@@ -217,8 +224,7 @@ enum Staged {
         provider_cells: usize,
         fluid: item_fluid::Fluid,
         amount: u32,
-        insert: bool,
-        empty_lock: bool,
+        operation: LiveFluidOp,
     },
     Inventory {
         target: crate::transfer::Endpoint,
@@ -507,8 +513,7 @@ impl Machines<'_, '_> {
                             provider_cells,
                             fluid,
                             amount,
-                            insert: true,
-                            empty_lock,
+                            operation: LiveFluidOp::Dispatch { empty: empty_lock },
                         });
                     }
                     // Processing requests a complete iteration. A foreign
@@ -869,8 +874,7 @@ fn settle(
             provider_cells,
             fluid,
             amount,
-            insert,
-            empty_lock,
+            operation,
         }) => {
             if let Some(edit) = edits.iter().find(|edit| edit.position == *site) {
                 if edit.expected.state != anchor.state
@@ -887,20 +891,29 @@ fn settle(
                 });
             }
             if edits.len() + provider_cells > MAX_MULTI_ENTITY_CAS_PARTICIPANTS
-                || (*empty_lock && crate::machine_empty(api, world, *site) != Some(true))
+                || (matches!(operation, LiveFluidOp::Dispatch { empty: true })
+                    && crate::machine_empty(api, world, *site) != Some(true))
             {
                 return false;
             }
-            fluid_world::require_live_provider_transfer().is_ok_and(|transfer| {
-                transfer.compare(
-                    world,
-                    (endpoint.pos, endpoint.face, provider),
-                    fluid,
-                    *amount,
-                    *insert,
-                    &edits,
-                ) == fluid_world::LiveFluidOutcome::Applied
-            })
+            let target = (endpoint.pos, endpoint.face, provider);
+            if matches!(operation, LiveFluidOp::Refund) {
+                fluid_world::require_live_retained_provider_transfer().is_ok_and(|transfer| {
+                    transfer.compare(world, target, fluid, *amount, &edits)
+                        == fluid_world::LiveFluidOutcome::Applied
+                })
+            } else {
+                fluid_world::require_live_provider_transfer().is_ok_and(|transfer| {
+                    transfer.compare(
+                        world,
+                        target,
+                        fluid,
+                        *amount,
+                        matches!(operation, LiveFluidOp::Dispatch { .. }),
+                        &edits,
+                    ) == fluid_world::LiveFluidOutcome::Applied
+                })
+            }
         }
         Some(Staged::Inventory {
             target,

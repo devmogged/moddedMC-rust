@@ -112,6 +112,41 @@ client close_screen
 tick 50
 cmd execute if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"},amount:3750L}] if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"blue"},amount:625L}] unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount
 expect ^Test passed$
+# Reorder from the actually returned digital stock, then allow the ordinary
+# physical Tank contact before paying the second real Monitor Cancel.
+client camera {"pos":[0.5,150,-4.5],"yaw":0,"pitch":18}
+client look_at {"pos":[0.5,150.5,-1.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,-2]}
+client-step 14 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/0/properties/model","equals":"minecraft:emerald"}
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 25
+client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
+tick 15
+client close_screen
+tick 50
+cmd execute if data block 0 150 -2 refinedstorage_autocrafting.tasks[0].internal[{amount:3750L,item:{fluid:"railways:paint",components:{Color:"red"}}}] unless data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"}}] unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount
+expect ^Test passed$
+cmd data modify block 1 151 0 refinedstorage_external.insert set value 1b
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-0.5,150.5,-0.99]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
+client-step 14 use {"ticks":1}
+client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client close_screen
+tick 50
+cmd execute unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] unless data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"red"}}] if data block -1 150 0 refinedstorage_storage_block.fluids[{components:{Color:"blue"},amount:625L}] if data block 2 150 0 tankFluid{amount:3000,components:{Color:"red"}} if data block 2 151 0 tankFluid{amount:750,components:{Color:"red"}} run data get block 2 151 0 tankFluid.amount
+expect following block data: 750$
+client camera {"pos":[2.5,150,2.5],"yaw":180,"pitch":20}
+client look_at {"pos":[2.5,150.5,0.93]}
+client assert_result {"pointer":"/target/block_pos","equals":[2,150,0]}
+client-step 18 use {"ticks":1}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/16/properties/name","equals":"3750 / 6000 mB railways:paint"}
+client close_screen
+
 client assert_no_render_errors
 client disconnect
 stop

@@ -2999,6 +2999,14 @@ pub struct FluidWorldV1Placement {
     ) -> bool,
 }
 
+/// Append-only registration for exact source-bearing solid block states.
+#[repr(C)]
+pub struct FluidWorldV1RetainedSources {
+    pub base: FluidWorldV1Placement,
+    /// Declare an owner's dry/wet state pair and its canonical still fluid.
+    pub register_retained_source: unsafe extern "C" fn(Reg, Str, Str, Str) -> i32,
+}
+
 pub const ENTITIES: &str = "moddedmc:entities";
 
 pub type FluidResidentAfterUpdate = unsafe extern "C" fn(WorldRef, Pos);
@@ -8184,7 +8192,25 @@ pub struct MixedFluidTransferV6 {
     ) -> u8,
 }
 
+/// Optional same-world live provider insertion that counts only retained stock.
+#[repr(C)]
+pub struct MixedFluidTransferV7 {
+    pub base: MixedFluidTransferV6,
+    pub quote_retained: unsafe extern "C" fn(WorldRef, *const FluidProviderEdit) -> LiveFluidQuote,
+    pub compare_retained: unsafe extern "C" fn(
+        WorldRef,
+        *const FluidProviderEdit,
+        *const ContentEntityEdit,
+        usize,
+    ) -> u8,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MixedFluidTransferV7, base) == 0);
+    assert!(
+        std::mem::offset_of!(MixedFluidTransferV7, quote_retained)
+            == size_of::<MixedFluidTransferV6>()
+    );
     assert!(std::mem::offset_of!(MixedFluidTransferV6, base) == 0);
     assert!(
         std::mem::offset_of!(MixedFluidTransferV6, quote_live) == size_of::<MixedFluidTransferV5>()

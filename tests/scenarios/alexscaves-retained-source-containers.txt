@@ -1,0 +1,80 @@
+# The actual ring and cluster each admit their own exact full bucket, preserve the solid host,
+# and return the same filled bucket once cold. The two retained families do not become water.
+mods target/mods/alexscaves.mmc
+start
+cmd forceload add 1024 1024
+await-cmd 25 ^Test passed$ && execute if loaded 1028 105 1033 if loaded 1033 105 1033
+cmd fill 1026 104 1026 1037 104 1036 minecraft:smooth_stone
+cmd fill 1026 105 1026 1037 109 1036 minecraft:air
+botstart terrain
+await 30 \[bot\] joined as terrain
+bot physics manual
+cmd gamemode survival terrain
+cmd tp terrain 1028.5 105 1030.5
+await 12 \[bot\] teleported to .*1028\.5.*1030\.5
+cmd item replace entity terrain hotbar.0 with alexscaves:gummy_ring_red[minecraft:custom_data={RetainedFluidHost:1}]
+bot hotbar 0
+bot use 1028 104 1033 up
+await-cmd 8 GUMMY_RING_ACTUALLY_PLACED$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] unless data entity terrain Inventory[{Slot:0b}] run say GUMMY_RING_ACTUALLY_PLACED
+cmd tick freeze
+await 10 The game is frozen
+cmd item replace entity terrain hotbar.1 with alexscaves:purple_soda_bucket
+bot hotbar 1
+bot look-at 1028.20 105.49 1033.20
+bot use-item main
+await-cmd 8 GUMMY_RING_PAID_SODA$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=2] if block 1028 106 1033 minecraft:air if data entity terrain Inventory[{Slot:1b,id:"minecraft:bucket",count:1}] run say GUMMY_RING_PAID_SODA
+cmd tp terrain 1033.5 105 1030.5
+await 12 \[bot\] teleported to .*1033\.5.*1030\.5
+cmd item replace entity terrain hotbar.0 with alexscaves:sulfur_cluster[minecraft:custom_data={RetainedFluidHost:2}]
+bot hotbar 0
+bot use 1033 104 1033 up
+await-cmd 8 SULFUR_CLUSTER_ACTUALLY_PLACED$ && execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=0] unless data entity terrain Inventory[{Slot:0b}] run say SULFUR_CLUSTER_ACTUALLY_PLACED
+cmd item replace entity terrain hotbar.2 with alexscaves:acid_bucket
+bot hotbar 2
+bot look-at 1033.50 105.85 1033.50
+bot use-item main
+await-cmd 8 SULFUR_CLUSTER_PAID_ACID$ && execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] if block 1033 106 1033 minecraft:air if data entity terrain Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] run say SULFUR_CLUSTER_PAID_ACID
+# Exercise scheduled fluid ticks while both retained still states remain exposed.
+cmd tick step 40
+await 10 Stepping 40 tick
+wait 2.3
+await-cmd 12 RETAINED_SOURCES_SURVIVE_REAL_TICKS$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=2] if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] run say RETAINED_SOURCES_SURVIVE_REAL_TICKS
+bot quit
+cmd save-all flush
+await 30 Saved the game
+stop
+start
+cmd tick freeze
+await 10 The game is frozen
+botstart terrain
+await 30 \[bot\] joined as terrain
+bot physics manual
+cmd tp terrain 1028.5 105 1030.5
+await 12 \[bot\] teleported to .*1028\.5.*1030\.5
+await-cmd 12 RETAINED_FAMILIES_COLD$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=2] if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] run say RETAINED_FAMILIES_COLD
+bot hotbar 1
+bot look-at 1028.20 105.49 1033.20
+bot use-item main
+await-cmd 8 GUMMY_RING_REPAID_SODA$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=0] if data entity terrain Inventory[{Slot:1b,id:"alexscaves:purple_soda_bucket",count:1}] run say GUMMY_RING_REPAID_SODA
+cmd tp terrain 1033.5 105 1030.5
+await 12 \[bot\] teleported to .*1033\.5.*1030\.5
+bot hotbar 2
+bot look-at 1033.50 105.85 1033.50
+bot use-item main
+await-cmd 8 SULFUR_CLUSTER_REPAID_ACID$ && execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=0] if data entity terrain Inventory[{Slot:2b,id:"alexscaves:acid_bucket",count:1}] run say SULFUR_CLUSTER_REPAID_ACID
+cmd item replace entity terrain hotbar.3 with minecraft:bucket
+bot hotbar 3
+bot use-item main
+await-cmd 8 SULFUR_REFUSES_SECOND_BUCKET$ && execute if data entity terrain Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=0] run say SULFUR_REFUSES_SECOND_BUCKET
+# The same marked ring also takes and returns plain water, never a Soda substitute.
+cmd tp terrain 1028.5 105 1030.5
+await 12 \[bot\] teleported to .*1028\.5.*1030\.5
+cmd item replace entity terrain hotbar.3 with minecraft:water_bucket
+bot hotbar 3
+bot look-at 1028.20 105.49 1033.20
+bot use-item main
+await-cmd 8 GUMMY_RING_KEEPS_WATER$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,liquid_logged=1] if data entity terrain Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] run say GUMMY_RING_KEEPS_WATER
+bot use-item main
+await-cmd 8 GUMMY_RING_REPAYS_NORMAL_WATER$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,liquid_logged=0] if data entity terrain Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity terrain Inventory[{Slot:1b,id:"alexscaves:purple_soda_bucket",count:1}] if data entity terrain Inventory[{Slot:2b,id:"alexscaves:acid_bucket",count:1}] run say GUMMY_RING_REPAYS_NORMAL_WATER
+reject-log (?i)panicked|failed to register|dependencies missing
+stop

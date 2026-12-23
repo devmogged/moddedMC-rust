@@ -4,7 +4,9 @@ use std::ffi::c_void;
 
 use moddedmc_api::{
     abi,
-    services::fluid_handlers::{LinkedPlanTable, LiveFluidCallback, LivePlanTable, PLAN_VERSION},
+    services::fluid_handlers::{
+        LinkedPlanTable, LiveFluidCallback, LivePlanTable, PLAN_VERSION, RetainedPlanTable,
+    },
 };
 use pumpkin_core::world::{BlockCellSnapshot, World};
 
@@ -18,14 +20,24 @@ use crate::{
     },
 };
 
-pub static TABLE: abi::MixedFluidTransferV6 = abi::MixedFluidTransferV6 {
-    base: abi::MixedFluidTransferV5 {
-        base: super::source_placement(size_of::<abi::MixedFluidTransferV6>()),
-        place_machine_source: super::place_source::<true>,
-    },
-    quote_live: quote,
-    compare_live: compare,
+pub static TABLE: abi::MixedFluidTransferV6 = live_table(size_of::<abi::MixedFluidTransferV6>());
+
+pub static RETAINED: abi::MixedFluidTransferV7 = abi::MixedFluidTransferV7 {
+    base: live_table(size_of::<abi::MixedFluidTransferV7>()),
+    quote_retained: quote::<true>,
+    compare_retained: compare::<true>,
 };
+
+const fn live_table(size: usize) -> abi::MixedFluidTransferV6 {
+    abi::MixedFluidTransferV6 {
+        base: abi::MixedFluidTransferV5 {
+            base: super::source_placement(size),
+            place_machine_source: super::place_source::<true>,
+        },
+        quote_live: quote::<false>,
+        compare_live: compare::<false>,
+    }
+}
 
 const REFUSED: abi::LiveFluidQuote = abi::LiveFluidQuote {
     status: abi::LIVE_FLUID_REFUSED,
@@ -43,6 +55,7 @@ struct Offer<'w, 'f> {
     before: BlockCellSnapshot,
     owner: &'static str,
     purpose: Purpose<'f>,
+    allow_archive: bool,
     used: bool,
     result: abi::LiveFluidQuote,
 }
@@ -91,6 +104,16 @@ fn table(owner: &str) -> Option<&'static LivePlanTable> {
     }
     // SAFETY: the registered owner-scoped layout was checked above.
     unsafe { raw.cast::<LivePlanTable>().as_ref() }
+}
+
+fn retained_callback(owner: &str) -> Option<LiveFluidCallback> {
+    let raw = crate::services::lookup(&format!("{owner}:fluid_retained_plan"), PLAN_VERSION);
+    // SAFETY: the owner-published process-lifetime table has a readable size header.
+    if raw.is_null() || unsafe { raw.cast::<usize>().read() } < size_of::<RetainedPlanTable>() {
+        return None;
+    }
+    // SAFETY: the named service opted into this checked layout.
+    Some(unsafe { (*raw.cast::<RetainedPlanTable>()).retained })
 }
 
 fn linked_callback(owner: &str) -> Option<LiveFluidCallback> {
@@ -172,16 +195,17 @@ fn linked_proposal(
         return UNSUPPORTED;
     };
     // The explicitly opted-in callback gets no tick identity or authority.
-    invoke(raw, world, edit, owner, callback, purpose)
+    invoke(raw, world, edit, owner, callback, purpose, true)
 }
 
-fn propose(
+fn propose<const RETAINED: bool>(
     raw: abi::WorldRef,
     world: &World,
     edit: &abi::FluidProviderEdit,
     consumer: Option<&[abi::ContentEntityEdit]>,
 ) -> abi::LiveFluidQuote {
     if !valid_request(edit)
+        || (RETAINED && !edit.insert)
         || !content::in_world_tick(raw)
         || world.level.cancel_token.is_cancelled()
     {
@@ -198,7 +222,12 @@ fn propose(
     let Some(owner) = content::block_owner(block) else {
         return UNSUPPORTED;
     };
-    let Some(table) = table(owner) else {
+    let callback = if RETAINED {
+        retained_callback(owner)
+    } else {
+        table(owner).map(|ordinary| ordinary.live)
+    };
+    let Some(callback) = callback else {
         return UNSUPPORTED;
     };
     if !content::cross_mod_automation(raw, block.id) {
@@ -223,7 +252,7 @@ fn propose(
     } else {
         Purpose::Quote
     };
-    invoke(raw, world, edit, owner, table.live, purpose)
+    invoke(raw, world, edit, owner, callback, purpose, !RETAINED)
 }
 
 fn invoke(
@@ -233,6 +262,7 @@ fn invoke(
     owner: &'static str,
     callback: LiveFluidCallback,
     purpose: Purpose<'_>,
+    allow_archive: bool,
 ) -> abi::LiveFluidQuote {
     let Some((state, identity, nbt)) =
         world.content_entity_snapshot(&content::block_pos(edit.position))
@@ -258,6 +288,7 @@ fn invoke(
         },
         owner,
         purpose,
+        allow_archive,
         used: false,
         result: REFUSED,
     };
@@ -266,7 +297,7 @@ fn invoke(
     offer.result
 }
 
-unsafe extern "C" fn quote(
+unsafe extern "C" fn quote<const RETAINED: bool>(
     raw: abi::WorldRef,
     edit: *const abi::FluidProviderEdit,
 ) -> abi::LiveFluidQuote {
@@ -275,10 +306,10 @@ unsafe extern "C" fn quote(
     else {
         return REFUSED;
     };
-    propose(raw, world, edit, None)
+    propose::<RETAINED>(raw, world, edit, None)
 }
 
-unsafe extern "C" fn compare(
+unsafe extern "C" fn compare<const RETAINED: bool>(
     raw: abi::WorldRef,
     edit: *const abi::FluidProviderEdit,
     cells: *const abi::ContentEntityEdit,
@@ -297,7 +328,7 @@ unsafe extern "C" fn compare(
     }) else {
         return abi::LIVE_FLUID_REFUSED;
     };
-    propose(raw, world, edit, Some(cells)).status
+    propose::<RETAINED>(raw, world, edit, Some(cells)).status
 }
 
 fn changed(cell: &ContentEntitySettlement) -> bool {
@@ -329,6 +360,7 @@ unsafe extern "C" fn submit(
         return false;
     };
     if std::mem::replace(&mut offer.used, true)
+        || (!offer.allow_archive && !archive.is_null())
         || cells.is_null()
         || accepted == 0
         || accepted > offer.request.amount
