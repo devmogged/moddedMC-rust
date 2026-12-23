@@ -103,8 +103,8 @@ client wait_chunks
 cmd execute if data block 0 150 -2 refinedstorage_autocrafting.tasks[0].internal[{amount:3750L,item:{fluid:"railways:paint",components:{Color:"red"}}}] unless data block 2 150 0 tankFluid.amount unless data block 2 151 0 tankFluid.amount
 expect ^Test passed$
 client hotbar_select {"slot":8}
-client camera {"pos":[-1.5,150,-3.5],"yaw":0,"pitch":20}
-client look_at {"pos":[-1.5,150.5,-0.99]}
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":20}
+client look_at {"pos":[-0.5,150.5,-0.99]}
 client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
 client-step 14 use {"ticks":1}
 client-step 14 slot_click {"slot":48,"button":0,"mode":"pickup"}
