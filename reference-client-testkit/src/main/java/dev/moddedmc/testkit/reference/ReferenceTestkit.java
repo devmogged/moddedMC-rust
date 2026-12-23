@@ -23,7 +23,6 @@ import org.lwjgl.glfw.GLFW;
 @Mod(value = "moddedmc_testkit", dist = Dist.CLIENT)
 public final class ReferenceTestkit {
     private boolean smokeCaptured;
-    private boolean focusObserved;
     private long titleSince;
     private Transport transport;
     private ReferenceClientCommands commands;
@@ -61,13 +60,20 @@ public final class ReferenceTestkit {
         return token != null && token.matches("[0-9a-fA-F]{64,}");
     }
 
+    private static boolean isolated(Minecraft client) {
+        long handle = client.getWindow().getWindow();
+        if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_FOCUSED) != 0
+                || GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_VISIBLE) != 0) {
+            LogUtils.getLogger().error("Reference client became visible or focused. Terminating owned run");
+            client.stop();
+            return false;
+        }
+        return true;
+    }
+
     private void frame(RenderFrameEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
-        if (GLFW.glfwGetWindowAttrib(client.getWindow().getWindow(), GLFW.GLFW_FOCUSED) != 0) {
-            LogUtils.getLogger().error("Reference client acquired desktop focus; terminating owned run");
-            client.stop();
-            return;
-        }
+        if (!isolated(client)) return;
         if (commands != null) { commands.onFrame(); return; }
         if (client.getOverlay() != null || !(client.screen instanceof TitleScreen)) return;
         try {
@@ -115,7 +121,7 @@ public final class ReferenceTestkit {
         if (smokeCaptured) {
             return;
         }
-        focusObserved |= GLFW.glfwGetWindowAttrib(client.getWindow().getWindow(), GLFW.GLFW_FOCUSED) != 0;
+        if (!isolated(client)) return;
         if (client.getOverlay() != null || !(client.screen instanceof TitleScreen)) {
             titleSince = 0;
             return;
@@ -131,9 +137,6 @@ public final class ReferenceTestkit {
         smokeCaptured = true;
         try {
             String version = verifyRelease();
-            if (focusObserved) {
-                throw new IllegalStateException("Reference client unexpectedly acquired desktop focus");
-            }
             Path screenshots = Path.of(System.getenv("MODDEDMC_TESTKIT_RUN_DIR"), "screenshots");
             Files.createDirectory(screenshots);
             try (NativeImage frame = Screenshot.takeScreenshot(client.getMainRenderTarget())) {
@@ -141,8 +144,8 @@ public final class ReferenceTestkit {
                     throw new IllegalStateException("Unexpected framebuffer: " + frame.getWidth() + "x" + frame.getHeight());
                 }
                 frame.writeToFile(screenshots.resolve("bootstrap.png"));
-                LogUtils.getLogger().info("REFERENCE BOOTSTRAP PASS: {} {}, {}x{}, focusObserved={}",
-                        ReferenceProfile.NAME, version, frame.getWidth(), frame.getHeight(), focusObserved);
+                LogUtils.getLogger().info("REFERENCE BOOTSTRAP PASS: {} {}, {}x{}, focusObserved=false",
+                        ReferenceProfile.NAME, version, frame.getWidth(), frame.getHeight());
             }
         } catch (IOException | RuntimeException failure) {
             LogUtils.getLogger().error("REFERENCE BOOTSTRAP FAIL", failure);

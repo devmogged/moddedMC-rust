@@ -110,8 +110,10 @@ Choose a new run directory each time. The graphical smoke acquires the
 shared machine-wide client slot, generates its own private token and starts
 the Gradle/JVM tree inside a Windows kill-on-close job. The test-only mod is
 not part of the companion or oracle server. It disables the NeoForge early
-splash window, sets the GLFW no-focus hints before window creation and
-prevents desktop mouse grabbing. The isolated game options set render
+splash window, creates an invisible GLFW window with focus disabled and
+prevents desktop mouse grabbing. Both profiles stop if a frame reports a
+visible or focused window. Screenshots come from the main render target.
+The isolated game options set render
 distance 6, 1280x720, 60 FPS and no pause on lost focus; the smoke waits for
 the title controls to finish fading in, observes GLFW focus each rendered
 frame, writes `screenshots/bootstrap.png` and shuts down.
