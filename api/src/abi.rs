@@ -7036,6 +7036,35 @@ const _: () = {
     );
 };
 
+/// A genuine ordinary water or lava bucket in the same linked provider payment.
+#[repr(C)]
+pub struct NativeInventoryTransferV11 {
+    pub base: NativeInventoryTransferV10,
+    pub exchange_linked_provider_bucket: unsafe extern "C" fn(
+        remote: WorldRef,
+        player: PlayerRef,
+        menu_kind: u64,
+        inventory: u64,
+        cursor: Str,
+        cells: *const ContentEntityEdit,
+        cell_count: usize,
+        payment: *const LinkedFluidContainerEdit,
+        provider: *const FluidProviderEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV11, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV11, exchange_linked_provider_bucket)
+            == size_of::<NativeInventoryTransferV10>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV11>()
+            == size_of::<NativeInventoryTransferV10>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.

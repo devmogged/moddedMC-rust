@@ -617,12 +617,22 @@ pub static NATIVE_INVENTORY_TRANSFER_V9: abi::NativeInventoryTransferV9 =
     native_inventory_transfer_v9(size_of::<abi::NativeInventoryTransferV9>());
 
 pub static NATIVE_INVENTORY_TRANSFER_V10: abi::NativeInventoryTransferV10 =
+    native_inventory_transfer_v10(size_of::<abi::NativeInventoryTransferV10>());
+
+pub static NATIVE_INVENTORY_TRANSFER_V11: abi::NativeInventoryTransferV11 =
+    abi::NativeInventoryTransferV11 {
+        base: native_inventory_transfer_v10(size_of::<abi::NativeInventoryTransferV11>()),
+        exchange_linked_provider_bucket,
+    };
+
+const fn native_inventory_transfer_v10(size: usize) -> abi::NativeInventoryTransferV10 {
     abi::NativeInventoryTransferV10 {
-        base: native_inventory_transfer_v9(size_of::<abi::NativeInventoryTransferV10>()),
+        base: native_inventory_transfer_v9(size),
         supports_linked_fluid_provider: crate::fluid_world::live_provider::supports,
         quote_linked_fluid_provider: crate::fluid_world::live_provider::quote_linked,
         exchange_linked_provider_container,
-    };
+    }
+}
 
 const fn native_inventory_transfer_v9(size: usize) -> abi::NativeInventoryTransferV9 {
     abi::NativeInventoryTransferV9 {
@@ -1153,6 +1163,34 @@ unsafe extern "C" fn deposit_linked_carried_catalogue_bucket(
     )
 }
 
+fn plain_fluid_bucket_after(
+    source: &ItemStack,
+    payment: &abi::LinkedFluidContainerEdit,
+) -> Option<ItemStack> {
+    use pumpkin_data::item::Item;
+
+    if payment.amount != 1000
+        || payment.components.len != 0
+        || payment.fluid.ptr.is_null()
+        || !(1..=1024).contains(&payment.fluid.len)
+    {
+        return None;
+    }
+    // SAFETY: the exact fluid descriptor is borrowed through this call.
+    let filled = match unsafe { payment.fluid.bytes() } {
+        b"minecraft:water" => &Item::WATER_BUCKET,
+        b"minecraft:lava" => &Item::LAVA_BUCKET,
+        _ => return None,
+    };
+    let (before, after) = if payment.fill_container {
+        (&Item::BUCKET, filled)
+    } else {
+        (filled, &Item::BUCKET)
+    };
+    crate::player_transactions::same(source, &ItemStack::new(1, before))
+        .then(|| ItemStack::new(1, after))
+}
+
 fn registered_fluid_container_after(
     source: &ItemStack,
     expected: Str,
@@ -1218,7 +1256,7 @@ unsafe extern "C" fn exchange_linked_catalogue_fluid_container(
 ) -> bool {
     // SAFETY: inherited V8 synchronous borrowed descriptor contract.
     unsafe {
-        transfer_linked_catalogue_fluid(
+        transfer_linked_catalogue_fluid::<false>(
             raw,
             actor,
             (kind, inventory),
@@ -1248,7 +1286,37 @@ unsafe extern "C" fn exchange_linked_provider_container(
     };
     // SAFETY: V10 uses the same synchronous borrowed descriptor contract as V8.
     unsafe {
-        transfer_linked_catalogue_fluid(
+        transfer_linked_catalogue_fluid::<false>(
+            raw,
+            actor,
+            (kind, inventory),
+            cursor,
+            cells,
+            count,
+            payment,
+            Some(provider),
+        )
+    }
+}
+
+unsafe extern "C" fn exchange_linked_provider_bucket(
+    raw: WorldRef,
+    actor: abi::PlayerRef,
+    kind: u64,
+    inventory: u64,
+    cursor: Str,
+    cells: *const abi::ContentEntityEdit,
+    count: usize,
+    payment: *const abi::LinkedFluidContainerEdit,
+    provider: *const abi::FluidProviderEdit,
+) -> bool {
+    // SAFETY: the V11 provider, payment, world and descriptor array are borrowed until return.
+    let Some(provider) = (unsafe { provider.as_ref() }) else {
+        return false;
+    };
+    // SAFETY: the remaining V11 descriptors have the same borrowed scope as the provider.
+    unsafe {
+        transfer_linked_catalogue_fluid::<true>(
             raw,
             actor,
             (kind, inventory),
@@ -1263,9 +1331,9 @@ unsafe extern "C" fn exchange_linked_provider_container(
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "shared borrowed ABI arguments for two catalogue suffixes"
+    reason = "shared borrowed ABI arguments for exact catalogue payments"
 )]
-unsafe fn transfer_linked_catalogue_fluid(
+unsafe fn transfer_linked_catalogue_fluid<const BUCKET: bool>(
     raw: WorldRef,
     actor: abi::PlayerRef,
     menu: (u64, u64),
@@ -1315,7 +1383,12 @@ unsafe fn transfer_linked_catalogue_fluid(
         }
         _ => return false,
     };
-    let Some(replacement) = registered_fluid_container_after(&source, expected, payment) else {
+    let replacement = if BUCKET {
+        plain_fluid_bucket_after(&source, payment)
+    } else {
+        registered_fluid_container_after(&source, expected, payment)
+    };
+    let Some(replacement) = replacement else {
         return false;
     };
     let payer = PlayerEnd::LinkedFluidContainer {
@@ -1367,7 +1440,7 @@ fn matching_linked_fluid(
     {
         return false;
     }
-    // SAFETY: registered_fluid_container_after already checked the payment spans;
+    // SAFETY: the container payment already checked the payment spans;
     // the synchronous provider descriptor lends equally bounded inputs.
     unsafe {
         provider.fluid.bytes() == payment.fluid.bytes()
@@ -2675,6 +2748,62 @@ fn commit_native_edits(
         TransferOutcome::CommittedPending(_) => {
             saved_data::fail_stop("mixed native item transfer requires recovery")
         }
+    }
+}
+
+#[cfg(test)]
+mod linked_plain_buckets {
+    use super::{ItemStack, NbtCompound, Str, abi, plain_fluid_bucket_after};
+    use pumpkin_data::{data_component_impl::CustomDataImpl, item::Item};
+
+    fn payment(fluid: &'static str, fill: bool) -> abi::LinkedFluidContainerEdit {
+        abi::LinkedFluidContainerEdit {
+            fluid: Str::from(fluid),
+            components: Str::EMPTY,
+            amount: 1000,
+            fill_container: fill,
+            source_slot: -1,
+            expected_slot: Str::EMPTY,
+        }
+    }
+
+    #[test]
+    fn plain_linked_buckets_are_exact_native_units_in_both_directions() -> Result<(), &'static str>
+    {
+        let bucket = ItemStack::new(1, &Item::BUCKET);
+        for (id, filled) in [
+            ("minecraft:water", &Item::WATER_BUCKET),
+            ("minecraft:lava", &Item::LAVA_BUCKET),
+        ] {
+            let wet =
+                plain_fluid_bucket_after(&bucket, &payment(id, true)).ok_or("fill refused")?;
+            assert!(wet.are_equal(&ItemStack::new(1, filled)));
+            let dry = plain_fluid_bucket_after(&wet, &payment(id, false)).ok_or("drain refused")?;
+            assert!(dry.are_equal(&bucket));
+        }
+        assert!(plain_fluid_bucket_after(&bucket, &payment("create:honey", true)).is_none());
+        let mut short = payment("minecraft:water", true);
+        short.amount = 999;
+        assert!(plain_fluid_bucket_after(&bucket, &short).is_none());
+        assert!(
+            plain_fluid_bucket_after(
+                &ItemStack::new(1, &Item::LAVA_BUCKET),
+                &payment("minecraft:water", false)
+            )
+            .is_none()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn marked_or_stacked_buckets_cannot_be_replaced_with_a_plain_unit() {
+        let water = payment("minecraft:water", true);
+        assert!(plain_fluid_bucket_after(&ItemStack::new(2, &Item::BUCKET), &water).is_none());
+        let mut marked = ItemStack::new(1, &Item::BUCKET);
+        let mut custom = NbtCompound::new();
+        custom.put_int("Marker", 7711);
+        marked.set_data_component(CustomDataImpl::new(custom));
+        assert!(plain_fluid_bucket_after(&marked, &water).is_none());
     }
 }
 
