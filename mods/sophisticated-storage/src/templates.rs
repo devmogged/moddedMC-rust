@@ -32,6 +32,7 @@ const PAGE: usize = 45;
 const BACK: usize = 45;
 const PREV: usize = 46;
 const NEXT: usize = 47;
+const MAIN_CONTEXT: usize = 48;
 const APPLY: usize = 49;
 const EXPORT: usize = 50;
 const PREVIEW: usize = 64;
@@ -346,6 +347,14 @@ fn draw(
                 }
                 active.choices.push(choice);
             }
+            button!(
+                MAIN_CONTEXT,
+                MAIN_CONTEXT,
+                "minecraft:compass",
+                memory::search_settings(inventory.entity_data())
+                    .context
+                    .label()
+            );
             stacks[49] = Some(control_stack(
                 "minecraft:name_tag",
                 "Type a name above to save these settings",
@@ -563,6 +572,14 @@ pub(crate) fn action(
             Panel::Export(list)
         }
         (Panel::Export(list), BACK) => Panel::List(list),
+        (Panel::List(list), MAIN_CONTEXT) => {
+            let mut inv = container.inventory()?;
+            let mut search = memory::search_settings(inv.entity_data());
+            search.context = search.context.toggled();
+            memory::set_search_settings(inv.entity_data_mut(), search);
+            container.commit(world, inv).then_some(())?;
+            Panel::List(list)
+        }
         (Panel::Preview { list, .. }, BACK) => Panel::List(list),
         (
             Panel::Preview {

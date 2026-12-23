@@ -160,6 +160,7 @@ const PREV: u64 = 7602;
 const NEXT: u64 = 7603;
 const APPLY: u64 = 7604;
 const EXPORT: u64 = 7605;
+const MAIN_CONTEXT: u64 = 7606;
 const LOAD: u64 = 7620;
 const SAVE: u64 = 7680;
 const NAMED_PER_PAGE: usize = 18;
@@ -270,6 +271,7 @@ pub(super) struct Screen {
     rows: Vec<Option<(Key, Settings)>>,
     next: bool,
     capacity: usize,
+    main_context: sophisticated_template_data::MainSettingsContext,
 }
 
 impl Screen {
@@ -335,6 +337,7 @@ impl Screen {
             rows,
             next: total.saturating_sub(offset) > NAMED_PER_PAGE,
             capacity,
+            main_context: bag.settings.search.context,
         })
     }
 
@@ -424,6 +427,12 @@ impl Screen {
                     );
                 }
                 control(
+                    48,
+                    MAIN_CONTEXT,
+                    "minecraft:compass",
+                    self.main_context.label(),
+                );
+                control(
                     49,
                     BACK,
                     "minecraft:name_tag",
@@ -497,6 +506,7 @@ enum Edit<'a> {
     Number(usize),
     Name(&'a str),
     Apply(&'a Key, &'a Settings),
+    ToggleMainContext,
 }
 
 fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<()> {
@@ -540,6 +550,9 @@ fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<
             {
                 return None;
             }
+        }
+        Edit::ToggleMainContext => {
+            bag.settings.search.context = bag.settings.search.context.toggled();
         }
         Edit::Apply(key, settings) => {
             let current = match key {
@@ -625,6 +638,11 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
         }
         (View::List(list), tag) if (SAVE..SAVE + NUMBERED_SLOTS as u64).contains(&tag) => {
             if edit(world, ctx, Edit::Number((tag - SAVE) as usize)).is_some() {
+                navigate(world, ctx, View::List(list));
+            }
+        }
+        (View::List(list), MAIN_CONTEXT) if ctx.guest_holder.is_none() => {
+            if edit(world, ctx, Edit::ToggleMainContext).is_some() {
                 navigate(world, ctx, View::List(list));
             }
         }

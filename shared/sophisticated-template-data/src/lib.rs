@@ -441,6 +441,20 @@ impl MainSettingsContext {
         }
     }
 
+    pub const fn toggled(self) -> Self {
+        match self {
+            Self::Player => Self::Container,
+            Self::Container => Self::Player,
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Player => "Main settings: Player",
+            Self::Container => "Main settings: Container",
+        }
+    }
+
     pub const fn wire(self) -> &'static str {
         match self {
             Self::Player => "player",
@@ -460,10 +474,13 @@ pub struct SearchSettings {
 }
 
 impl SearchSettings {
-    pub const MAX_BYTES: usize = 256;
+    pub const MAX_UNITS: u16 = 256;
+    const MAX_BYTES: usize = 3 * Self::MAX_UNITS as usize;
 
     pub fn valid(phrase: &str) -> bool {
-        phrase.len() <= Self::MAX_BYTES && !phrase.chars().any(char::is_control)
+        phrase.len() <= Self::MAX_BYTES
+            && phrase.encode_utf16().count() <= usize::from(Self::MAX_UNITS)
+            && !phrase.chars().any(char::is_control)
     }
 }
 
