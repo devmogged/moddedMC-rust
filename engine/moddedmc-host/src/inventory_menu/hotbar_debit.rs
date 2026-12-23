@@ -80,26 +80,25 @@ pub fn consume(
         return None;
     }
     let view = player.current_screen_handler.try_lock().ok()?.clone();
+    let mut handler = view.try_lock().ok()?;
+    if !is_open_view(&*handler, menu) || !handler.can_use(player) {
+        return None;
+    }
+    let screen = handler.as_any_mut().downcast_mut::<ManagedScreen>()?;
+    let debit = screen.hotbar_debit.as_ref()?;
+    if debit.ticket != request.ticket
+        || debit.actor != player.gameprofile.id
+        || debit.menu != menu
+        || debit.payer != request.payer
+        || debit.selected != request.selected
+        || !crate::player_transactions::same(&debit.selected_stack, request.selected_stack)
+        || debit.revision != screen.get_behaviour().revision.load(Ordering::Relaxed)
+        || !screen.allows_hotbar_control(debit.control)
+        || !crate::player_transactions::same(&debit.expected, request.expected)
     {
-        let mut handler = view.try_lock().ok()?;
-        if !is_open_view(&*handler, menu) || !handler.can_use(player) {
-            return None;
-        }
-        let screen = handler.as_any_mut().downcast_mut::<ManagedScreen>()?;
-        let debit = screen.hotbar_debit.as_ref()?;
-        if debit.ticket != request.ticket
-            || debit.actor != player.gameprofile.id
-            || debit.menu != menu
-            || debit.payer != request.payer
-            || debit.selected != request.selected
-            || !crate::player_transactions::same(&debit.selected_stack, request.selected_stack)
-            || debit.revision != screen.get_behaviour().revision.load(Ordering::Relaxed)
-            || !screen.allows_hotbar_control(debit.control)
-            || !crate::player_transactions::same(&debit.expected, request.expected)
-        {
-            return None;
-        }
-        screen.hotbar_debit = None
-    };
+        return None;
+    }
+    screen.hotbar_debit = None;
+    drop(handler);
     Some(view)
 }
