@@ -699,6 +699,99 @@ pub unsafe extern "C" fn spawn_ownerless_controlled(
     unsafe { spawn_projectile_inner(raw, kind, -1, -1, position, velocity, true) }
 }
 
+fn read_native_arrow(raw: Str) -> Option<pumpkin_data::item_stack::ItemStack> {
+    use pumpkin_core::entity::projectile::arrow::custom_arrow_ammo;
+    use pumpkin_data::item::Item;
+    let stack = crate::stacks::read_exact_stack(raw)?;
+    (!stack.is_empty()
+        && ([
+            Item::ARROW.id,
+            Item::TIPPED_ARROW.id,
+            Item::SPECTRAL_ARROW.id,
+        ]
+        .contains(&stack.item.id)
+            || custom_arrow_ammo(stack.item).is_some()))
+    .then_some(stack)
+}
+
+pub unsafe extern "C" fn native_arrow_ammo_kind(raw: Str) -> i32 {
+    use pumpkin_core::entity::projectile::arrow::ArrowEntity;
+    use pumpkin_data::item::Item;
+    let Some(stack) = read_native_arrow(raw) else {
+        return -1;
+    };
+    i32::from(
+        ![Item::ARROW.id, Item::TIPPED_ARROW.id].contains(&stack.item.id)
+            || ArrowEntity::get_effect_color(&stack) != -1,
+    )
+}
+
+pub unsafe extern "C" fn spawn_native_arrow(
+    raw: WorldRef,
+    shooter: abi::EntityRef,
+    shot: *const abi::NativeArrowShot,
+) -> i32 {
+    use pumpkin_core::entity::projectile::arrow::{ArrowEntity, ArrowPickup};
+    // SAFETY: the world, shooter, descriptor and saved stacks are borrowed for this call.
+    let (Some(world), Some(shooter), Some(shot)) =
+        (unsafe { (world(raw).and_then(shared), entity(shooter), shot.as_ref()) })
+    else {
+        return -1;
+    };
+    let (Some(position), Some(velocity), Some(ammunition)) = (
+        finite(shot.position),
+        finite(shot.velocity),
+        read_native_arrow(shot.ammunition),
+    ) else {
+        return -1;
+    };
+    let shooter = shooter.get_entity();
+    if !shooter.is_alive()
+        || !Arc::ptr_eq(&world, &shooter.world.load())
+        || !(0.0..=64.0).contains(&shot.damage_multiplier)
+        || world
+            .get_block_state_id_if_loaded(&BlockPos::floored_v(position))
+            .is_none()
+    {
+        return -1;
+    }
+    let pickup = match shot.pickup {
+        0 => ArrowPickup::Disallowed,
+        1 => ArrowPickup::Allowed,
+        2 => ArrowPickup::CreativeOnly,
+        _ => return -1,
+    };
+    let ammunition = ammunition.copy_with_count(1);
+    let carrier = Entity::new(
+        world.clone(),
+        position,
+        ArrowEntity::entity_type_for_item(ammunition.item),
+    );
+    let arrow = if shot.weapon.len == 0 {
+        ArrowEntity::new_with_item(carrier, Some(shooter), &ammunition, pickup)
+    } else {
+        let Some(weapon) = crate::stacks::read_exact_stack(shot.weapon).filter(|s| !s.is_empty())
+        else {
+            return -1;
+        };
+        ArrowEntity::new_shot_with_weapon(carrier, shooter, &ammunition, &weapon, pickup)
+    };
+    let base = arrow.get_entity();
+    base.set_rotation(
+        velocity.x.atan2(velocity.z).to_degrees() as f32,
+        velocity.y.atan2(velocity.x.hypot(velocity.z)).to_degrees() as f32,
+    );
+    base.set_velocity(velocity);
+    arrow.set_base_damage(arrow.get_base_damage() * shot.damage_multiplier);
+    arrow.apply_on_projectile_spawned(&ammunition);
+    let id = base.entity_id;
+    if world.spawn_entity(Arc::new(arrow)) {
+        id
+    } else {
+        -1
+    }
+}
+
 pub unsafe extern "C" fn spawn_controlled_arrow(
     raw: WorldRef,
     owner: i32,
