@@ -265,3 +265,23 @@ fn glide_from_ejector(entity: Entity<'_>, facing: u8, motion: [f64; 3]) -> [f64;
     entity.try_start_player_glide();
     motion.map(|part| part * 0.75)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn released_vertical_center_takes_half_steps_only_outside_the_quarter_block() {
+        let pad = Pos { x: 0, y: 1, z: 0 };
+        assert_eq!(
+            midpoint(pad, [0.0, 1.9375, 0.0]),
+            Some([0.25, 1.9375, 0.25])
+        );
+        assert_eq!(
+            midpoint(pad, [0.25, 1.9375, 0.25]),
+            Some([0.375, 1.9375, 0.375])
+        );
+        assert_eq!(midpoint(pad, [0.375, 1.9375, 0.375]), None);
+        assert_eq!(midpoint(pad, [0.25, 1.9375, 0.5]), None);
+    }
+}

@@ -735,6 +735,7 @@ pub(crate) fn tick(
                 if encode(fields.clone(), &launched)
                     .is_some_and(|bytes| world.compare_entity(pos, &before, &bytes))
                 {
+                    launch_cue(world, pos);
                     living::launch(world, pos, next.target, occupants);
                     kinetics
                         .weighted_ejector_views
@@ -848,7 +849,7 @@ pub(crate) fn tick(
         }
 
         // A target probe describes acceptance; it never mutates the recipient.
-        next.launch_centered(can_launch_held(world, pos, states, kinetics, &next));
+        let launched = next.launch_centered(can_launch_held(world, pos, states, kinetics, &next));
         let compatible = fastnbt::to_bytes(&next)
             .ok()
             .and_then(|bytes| fastnbt::from_bytes::<Value>(&bytes).ok())
@@ -856,6 +857,9 @@ pub(crate) fn tick(
         if compatible
             || encode(fields, &next).is_some_and(|bytes| world.compare_entity(pos, &before, &bytes))
         {
+            if launched {
+                launch_cue(world, pos);
+            }
             kinetics
                 .weighted_ejector_views
                 .entry(pos)
@@ -864,6 +868,26 @@ pub(crate) fn tick(
         }
     }
     kinetics.recycle_positions(positions);
+}
+
+fn launch_cue(world: moddedmc_api::content::World<'_>, pos: moddedmc_api::Pos) {
+    let Some(effects) = crate::EFFECTS.get() else {
+        return;
+    };
+    let at = [pos.x, pos.y, pos.z].map(|axis| f64::from(axis) + 0.5);
+    for (sound, volume, pitch) in [
+        ("minecraft:block.wooden_trapdoor.close", 0.35, 1.0),
+        ("minecraft:block.chest.open", 0.1, 1.4),
+    ] {
+        effects.play_sound(
+            world,
+            at,
+            sound,
+            moddedmc_api::effects::SOUND_BLOCKS,
+            volume,
+            pitch,
+        );
+    }
 }
 
 /// Item Names reads the release Depot handler's 0.25 centered window,

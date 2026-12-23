@@ -34,6 +34,8 @@ cmd data get entity TestClient Rotation[1]
 expect entity data: 15(\.0)?f$
 cmd execute if entity @a[name=TestClient,x=3,y=102,z=0,dx=12,dy=12,dz=1]
 expect ^Test passed\. Count: 1$
+client assert_sound {"id":"minecraft:block.wooden_trapdoor.close","since_tick":0}
+client assert_sound {"id":"minecraft:block.chest.open","since_tick":0}
 
 # The actual crouch control suppresses its own bounce, even while equipped.
 cmd item replace entity TestClient armor.chest with minecraft:elytra
