@@ -864,6 +864,7 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The [native Survival corridor](../tests/scenarios/create-seat-ground-path.txt) uses a real rail as a control and proves the same chaser will not cross a paid Seat before or after a cold boot, even with hostile boarding disabled. Digging the paid Seat lets it reach the player without treating the Seat as a cart track.
 - [ ] A stationary Seat removes its empty carrier on the next tick, or removes it if the supporting Seat is no longer present.
 - [ ] Create uses released rider heights for seated Cats, Parrots, Wolves, Skeletons, Frogs, Spiders and Packages, on placed and mounted seats.
+- [ ] On a placed Seat, turning the passenger updates their head yaw to their actual facing.
 - [x] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
   A [powered Deployer](../tests/scenarios/create-seat-deployer-pass-through.txt) keeps its original dye without recoloring or reserving the seat, then spends a plank normally. A real Survival player still dyes and boards the same seat.
 - [x] Trains on the same connected railway can pass on vertically separated parallel tracks without derailing the other train.

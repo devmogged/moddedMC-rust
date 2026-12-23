@@ -1,0 +1,49 @@
+# Exact Create stationary SeatEntity.tick: the spent seat remains, its empty native carrier is gone after dismount.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd tp tester 2450.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+await-cmd 18 ^Test passed$ && execute if loaded 2445 100 2446 if loaded 2456 103 2455
+cmd fill 2445 101 2446 2456 106 2455 minecraft:air
+cmd fill 2445 100 2446 2456 100 2455 minecraft:smooth_stone
+cmd summon minecraft:item_display 2453.5 101 2451.5 {Tags:["seat_lifetime_unrelated_display"]}
+cmd item replace entity tester hotbar.0 with create:red_seat 2
+bot use 2450 100 2449 up
+await-cmd 8 ^Test passed$ && execute if block 2450 101 2449 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}]
+bot hotbar 1
+bot use 2450 101 2449 south
+await-cmd 12 SeatLifetimeBoarded$ && execute as tester on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say SeatLifetimeBoarded
+bot input sneak
+wait 0.7
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+await-cmd 6 SeatLifetimePaymentIntact$ && execute if block 2450 101 2449 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}] if entity @e[tag=seat_lifetime_unrelated_display,type=minecraft:item_display] run say SeatLifetimePaymentIntact
+await-cmd 6 SeatLifetimeEmpty$ && execute if block 2450 101 2449 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}] unless entity @e[type=minecraft:item_display,x=2450.5,y=101.0625,z=2449.5,distance=..0.25,nbt={data:{"create:seat":{}}}] run say SeatLifetimeEmpty
+# The same paid Seat boards a new player carrier normally after cleanup.
+cmd tp tester 2450.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+bot use 2450 101 2449 south
+await-cmd 8 SeatLifetimeReboarded$ && execute as tester on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say SeatLifetimeReboarded
+bot input sneak
+wait 0.7
+bot expect riding none
+await 8 \[bot\] expect riding ok none
+bot input none
+await-cmd 6 SeatLifetimeEmptyAgain$ && execute unless entity @e[type=minecraft:item_display,x=2450.5,y=101.0625,z=2449.5,distance=..0.25,nbt={data:{"create:seat":{}}}] run say SeatLifetimeEmptyAgain
+bot quit
+stop
+start
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 2450.5 101 2451.5 180 35
+await 8 \[bot\] teleported to .*2450\.5.*2451\.5
+await-cmd 8 SeatLifetimeCold$ && execute if block 2450 101 2449 create:red_seat if data entity tester Inventory[{Slot:0b,id:"create:red_seat",count:1}] if entity @e[type=minecraft:item_display,tag=seat_lifetime_unrelated_display] unless entity @e[type=minecraft:item_display,x=2450.5,y=101.0625,z=2449.5,distance=..0.25,nbt={data:{"create:seat":{}}}] run say SeatLifetimeCold
+reject-log (?i)\bpanicked\b|\btrapped\b|failed to save|\[bot\] error:
+bot quit
+stop
