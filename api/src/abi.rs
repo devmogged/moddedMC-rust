@@ -8157,11 +8157,39 @@ pub struct ProjectileWorldV2 {
     pub clear_piercing: unsafe extern "C" fn(EntityRef) -> bool,
 }
 
+/// Native arrow flight without an external controller or projectile lease.
+#[repr(C)]
+pub struct NativeArrowShot {
+    pub position: Vec3,
+    pub velocity: Vec3,
+    pub ammunition: Str,
+    pub weapon: Str,
+    pub damage_multiplier: f64,
+    /// 0 refuses pickup, 1 allows Survival pickup, 2 allows only Creative.
+    pub pickup: u8,
+}
+
+/// Additive ProjectileWorld suffix for exact native arrow ammunition and flight.
+#[repr(C)]
+pub struct ProjectileWorldV3 {
+    /// Unchanged controlled-arrow table at offset zero.
+    pub base: ProjectileWorldV2,
+    /// -1 for invalid ammo, 0 for a plain uncolored arrow, 1 for a distinct arrow.
+    pub arrow_ammo_kind: unsafe extern "C" fn(Str) -> i32,
+    /// Stage a native arrow that the engine owns until collision or pickup.
+    pub spawn_native_arrow:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const NativeArrowShot) -> i32,
+}
+
 const _: () = {
     assert!(std::mem::offset_of!(ProjectileWorldV2, base) == 0);
     assert!(
         std::mem::offset_of!(ProjectileWorldV2, spawn_controlled_arrow)
             == size_of::<ProjectileWorldV1>()
+    );
+    assert!(std::mem::offset_of!(ProjectileWorldV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV3, arrow_ammo_kind) == size_of::<ProjectileWorldV2>()
     );
 };
 

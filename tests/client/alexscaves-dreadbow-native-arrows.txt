@@ -1,0 +1,72 @@
+# Paid Survival Dreadbow enchantments and a real spectral volley. The staged
+# book is an input only; the anvil settles the real cost and resulting stack.
+seed 12345
+area 1025 147 1033 1062 182 1049
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd time set day
+cmd forceload add 1024 1024 1071 1055
+cmd fill 1027 149 1035 1060 149 1048 minecraft:smooth_stone
+cmd fill 1027 150 1035 1060 179 1048 minecraft:air
+cmd setworldspawn 1033 150 1040
+cmd setblock 1030 150 1040 minecraft:anvil[facing=north]
+client join
+client wait_resource_pack
+cmd gamemode spectator TestClient
+cmd tp TestClient 1032.5 150 1040.5 90 18
+client wait_position {"pos":[1032.5,150,1040.5],"tolerance":0.25}
+client wait_chunks
+cmd gamemode survival TestClient
+tick 3
+cmd experience set TestClient 45 levels
+cmd item replace entity TestClient hotbar.0 with alexscaves:dreadbow[minecraft:custom_data={StockDreadbow:320}]
+cmd item replace entity TestClient hotbar.1 with minecraft:enchanted_book[minecraft:stored_enchantments={"alexscaves:dark_nock":3,"alexscaves:precise_volley":1,"alexscaves:twilight_perfection":3}]
+client look_at {"pos":[1030.99,150.6,1040.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[1030,150,1040]}
+client-step 8 use {"ticks":1}
+client read_screen {"expected_class":"net.minecraft.client.gui.screens.inventory.AnvilScreen"}
+client-step 5 slot_click {"slot":30,"button":0}
+client-step 5 slot_click {"slot":0,"button":0}
+client-step 5 slot_click {"slot":31,"button":0}
+client-step 5 slot_click {"slot":1,"button":0}
+client read_screen {"tooltip_slot":2}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client-step 5 slot_click {"slot":2,"button":0}
+client-step 5 slot_click {"slot":30,"button":0}
+client close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"alexscaves:dreadbow",components:{"minecraft:custom_data":{StockDreadbow:320},"minecraft:enchantments":{"alexscaves:dark_nock":3,"alexscaves:precise_volley":1,"alexscaves:twilight_perfection":3}}}] unless data entity TestClient Inventory[{id:"minecraft:enchanted_book"}]
+expect ^Test passed$
+cmd experience query TestClient levels
+expect TestClient has 31 experience levels
+cmd item replace entity TestClient weapon.offhand with minecraft:spectral_arrow[minecraft:custom_data={StockSpectral:320}] 2
+client hotbar_select {"slot":0}
+client look_at {"pos":[1041.5,150,1040.5]}
+client-step 19 use {"phase":"hold","ticks":16}
+client-step 4 use {"phase":"release"}
+cmd execute if data entity TestClient Inventory[{Slot:-106b,id:"minecraft:spectral_arrow",count:1,components:{"minecraft:custom_data":{StockSpectral:320}}}] if data entity TestClient Inventory[{Slot:0b,components:{"minecraft:damage":1,"minecraft:custom_data":{LastUsedArrowType:"minecraft:spectral_arrow"}}}]
+expect ^Test passed$
+tick 45
+cmd execute if entity @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:1b,damage:4.0d,item:{components:{"minecraft:custom_data":{StockSpectral:320}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute if entity @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:2b,damage:4.0d,item:{components:{"minecraft:custom_data":{StockSpectral:320}}}}]
+expect ^Test passed\. Count: 7$
+cmd execute unless entity @e[type=alexscaves:dark_arrow]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_chunks
+cmd execute if entity @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:1b,item:{components:{"minecraft:custom_data":{StockSpectral:320}}}}]
+expect ^Test passed\. Count: 1$
+cmd execute at @e[type=minecraft:spectral_arrow,nbt={inGround:1b,pickup:1b},limit=1] run tp TestClient ~ ~ ~
+tick 22
+cmd clear TestClient minecraft:spectral_arrow[minecraft:custom_data={StockSpectral:320}] 0
+expect Found 2 matching item
+cmd execute unless entity @e[type=minecraft:spectral_arrow,nbt={pickup:1b}]
+expect ^Test passed$
+client assert_no_render_errors
+stop

@@ -7,6 +7,11 @@ use moddedmc_api::player_transactions::{
     InventorySnapshot, StackEdit,
 };
 
+use moddedmc_api::stack_interactions::{
+    ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction, ArchivePress,
+    WorldArchiveInteraction,
+};
+
 pub(super) fn amount(raw: &[u8]) -> Option<u32> {
     u32::try_from(stack_count(raw)?).ok()
 }
@@ -39,11 +44,46 @@ fn admissible(raw: &[u8]) -> bool {
 /// stack to the upgrade-processing inventory of the actual carried wrapper.
 pub(super) struct QuickStash;
 
-impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
-    fn secondary(
-        press: moddedmc_api::stack_interactions::ArchivePress<'_>,
-    ) -> moddedmc_api::stack_interactions::ArchiveDecision {
-        use moddedmc_api::stack_interactions::ArchiveDecision::{Commit, Pass, Refuse};
+impl ArchiveInteraction for QuickStash {
+    fn secondary(press: ArchivePress<'_>) -> ArchiveDecision {
+        Self::offer(None, press)
+    }
+}
+
+impl WorldArchiveInteraction for QuickStash {
+    fn secondary(world: World<'_>, press: ArchivePress<'_>) -> ArchiveDecision {
+        Self::offer(Some(world), press)
+    }
+}
+
+impl ArchiveCommitObserver for QuickStash {
+    fn committed(event: ArchiveCommitted<'_>) {
+        if !ACTIVE.has_entries() {
+            return;
+        }
+        let (Some((id, _)), Some(store), Some(host)) = (
+            single_bag(event.registered_after),
+            read_shared(event.world),
+            HOST.get(),
+        ) else {
+            return;
+        };
+        // The physical alias authorizes only its currently shared cargo. Do
+        // not change another screen until the exact paid press has committed.
+        for ctx in changed_cargo_views(&store, store.canonical(id)) {
+            host.entities
+                .with_entity_uuid(event.world, ctx.owner.uuid, |world, viewer| {
+                    if ctx.owner.matches(viewer) {
+                        queue_capability_refresh(world, ctx);
+                    }
+                });
+        }
+    }
+}
+
+impl QuickStash {
+    fn offer(world: Option<World<'_>>, press: ArchivePress<'_>) -> ArchiveDecision {
+        use ArchiveDecision::{Commit, Pass, Refuse};
         let (bag_raw, cargo) = if press.registered_on_cursor {
             (press.cursor, press.slot)
         } else {
@@ -104,11 +144,18 @@ impl moddedmc_api::stack_interactions::ArchiveInteraction for QuickStash {
         let Some(bag) = store.bags.get_mut(&canonical) else {
             return Refuse;
         };
+        let before = world
+            .filter(|_| processing::has_insert_compaction(bag))
+            .map(|_| bag.items.clone());
         let Some(left) = insert(bag, cargo, offered, limit, native) else {
             return Refuse;
         };
         if left == offered {
             return Pass;
+        }
+        if let (Some(world), Some(before)) = (world, before) {
+            processing::schedule_insert_compaction(bag, &before);
+            processing::automatic_compaction(world, bag);
         }
         if matches!(identity, Identity::Existing(_)) {
             // A configured Void Upgrade can pay the cursor even when storage
