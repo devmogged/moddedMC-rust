@@ -7,7 +7,7 @@ use moddedmc_api::{
     services::{
         self, carried_energy, energy_world,
         item_energy::{self, Energy},
-        stationary_energy::{self, BOTH, Sink, StoreQuote},
+        stationary_energy::{self, BOTH, Sink, StoreQuote, settlement},
     },
 };
 
@@ -18,6 +18,8 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             let id = format!("{NS}{name}_block");
             if !service.declare_identified(&id, access, transfer, quote)
                 || !service.declare_extractor(&id, extract_to)
+                || (settlement::guarded_archive_pair_available()
+                    && !settlement::declare::<PlacedBattery>(&id))
             {
                 return Err(RegistrationError::InvalidDefinition);
             }
@@ -521,6 +523,18 @@ fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuo
     let store = read_shared(world)?;
     let (root, _) = endpoint(world, &store, pos)?;
     let batteries = batteries(&store, root);
+    let pos = canonical_port(world, &store, root)?;
+    (!batteries.is_empty()).then(|| StoreQuote {
+        pos,
+        slot: 0,
+        available: batteries
+            .iter()
+            .map(|(_, _, b)| i64::from(b.available(receive)))
+            .sum(),
+    })
+}
+
+fn canonical_port(world: World<'_>, store: &Store, root: u64) -> Option<Pos> {
     let dimension = world.dimension_id()?;
     let [x, y, z] = store
         .placed
@@ -528,14 +542,54 @@ fn quote(world: World<'_>, pos: Pos, face: u8, receive: bool) -> Option<StoreQuo
         .find(|(id, p)| store.canonical(**id) == root && p.dimension == dimension)?
         .1
         .position;
-    (!batteries.is_empty()).then(|| StoreQuote {
-        pos: Pos { x, y, z },
-        slot: 0,
-        available: batteries
-            .iter()
-            .map(|(_, _, b)| i64::from(b.available(receive)))
-            .sum(),
-    })
+    Some(Pos { x, y, z })
+}
+
+/// Lend the placed Battery's exact archive and physical port, not an
+/// independent debit. Create's wire owns a separate archive that the same
+/// existing stationary-energy decision settles at the same time.
+struct PlacedBattery;
+
+impl settlement::Provider for PlacedBattery {
+    fn plan(world: World<'_>, request: settlement::Request, decision: settlement::Decision<'_>) {
+        let _published = (|| {
+            if !automation::connects(world, request.port, request.face) || request.store.slot != 0 {
+                return None;
+            }
+            let _lock = STORE_LOCK.try_lock().ok()?;
+            let key = *KEY.get()?;
+            let host = HOST.get()?;
+            let before = host.transfers.read(world, key)??;
+            let mut store = Store::decode(&before)?;
+            let (root, physical) = endpoint(world, &store, request.port)?;
+            if canonical_port(world, &store, root)? != request.store.pos {
+                return None;
+            }
+            let observed = world.entity_snapshot(request.port)?;
+            if observed.state != physical.state || observed.incarnation != physical.incarnation {
+                return None;
+            }
+            let edits = plan(&store, root, request.amount, request.receive)?;
+            if total(&edits) != request.amount || !apply(&mut store, &edits) {
+                return None;
+            }
+            let after = store.encode()?;
+            decision
+                .commit(
+                    &[moddedmc_api::multi_entity_cas::Participant {
+                        position: request.port,
+                        expected: &observed,
+                        replacement: &observed.nbt,
+                    }],
+                    Some(moddedmc_api::block_output::ArchiveEdit {
+                        key,
+                        expected: Some(&before),
+                        replacement: &after,
+                    }),
+                )
+                .then_some(())
+        })();
+    }
 }
 
 fn transfer(
