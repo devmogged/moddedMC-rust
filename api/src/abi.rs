@@ -5523,11 +5523,31 @@ pub struct CraftingV1 {
     /// Return the current cooking experience for an exact active recipe ID.
     /// False for absent, non-cooking, or unavailable recipes; leaves out untouched.
     pub cooking_experience_by_id: unsafe extern "C" fn(WorldRef, Str, *mut f32) -> bool,
+    /// Enroll one exact native recipe, its physically paid anchor item and the
+    /// owner's saved archive. Normal recipes and previews never publish a plan.
+    pub register_paid_recipe: unsafe extern "C" fn(Reg, Str, Str, u64, CraftingMatchFn, PaidCraftingPlanFn) -> i32,
 }
 
 /// Match and assemble a native recipe. Grid contains width * height saved stacks in row order.
 /// Output keys are identical to CraftingFinishFn. False means the grid does not match.
 pub type CraftingMatchFn = unsafe extern "C" fn(Str, Str, u8, u8, *const Str, Sink) -> bool;
+
+/// Borrowed source images for a real native crafting result take.
+#[repr(C)]
+pub struct PaidCraftingRequest {
+    pub recipe: Str,
+    pub player: [u8; 16],
+    pub width: u8,
+    pub height: u8,
+    pub grid: *const Str,
+    /// An empty span signifies an absent owner archive.
+    pub archive: Str,
+}
+
+/// The planner emits the normal finished result and per-input remainders, plus
+/// the complete archive postimage at the designated key. It performs no writes.
+pub type PaidCraftingPlanFn = unsafe extern "C" fn(*const PaidCraftingRequest, Sink) -> bool;
+pub const PAID_CRAFTING_ARCHIVE_KEY: u64 = 128;
 
 /// Called synchronously at most once. False must leave the caller's record unchanged.
 pub type AnvilCommitFn = unsafe extern "C" fn(*mut c_void, Str, i32, u8, u8) -> bool;

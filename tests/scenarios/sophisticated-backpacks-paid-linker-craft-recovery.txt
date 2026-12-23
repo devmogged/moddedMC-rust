@@ -1,0 +1,53 @@
+# An interrupted player 2x2 craft pays one charged key and recovers its one grid return.
+mods target/mods/sophisticated-backpacks.mmc
+start-crash host_after_transfer_commit
+await 30 moddedmc: loaded sophisticated-backpacks
+cmd difficulty peaceful
+cmd forceload add 2344 2344 2352 2352
+await-cmd 35 ^Test passed$ && execute if loaded 2347 100 2347
+cmd fill 2344 99 2344 2352 99 2352 minecraft:smooth_stone
+cmd fill 2344 100 2344 2352 105 2352 minecraft:air
+botstart PaidRecovery
+await 30 \[bot\] joined as PaidRecovery
+cmd gamemode survival PaidRecovery
+cmd tp PaidRecovery 2347.5 100 2345.5 0 24
+await 10 Teleported PaidRecovery
+cmd item replace entity PaidRecovery hotbar.0 with sophisticatedcore:ender_linker[minecraft:custom_data={RecoveryKey:8011}]
+cmd item replace entity PaidRecovery hotbar.1 with sophisticatedbackpacks:backpack[minecraft:custom_data={RecoveryBag:8012}]
+bot hotbar 8
+bot expect inventory-within 10 slot 36 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 36 .*ender_linker 1
+bot inventory-click 36 left
+bot inventory-click 1 left
+bot expect inventory-within 10 slot 1 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 1 .*ender_linker 1
+bot inventory-click 37 left
+bot inventory-click 2 left
+bot expect inventory-within 10 slot 2 sophisticatedbackpacks:backpack 1
+await 10 \[bot\] expect inventory ok slot 2 .*backpack 1
+bot expect inventory-within 10 slot 0 sophisticatedcore:ender_linker 1
+await 10 \[bot\] expect inventory ok slot 0 .*ender_linker 1
+bot inventory-click 0 shift-left
+await-crash 30
+expect injected process termination at host_after_transfer_commit
+
+start
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart PaidRecovery
+await 30 \[bot\] joined as PaidRecovery
+await-cmd 12 ^Test passed$ && execute if data entity PaidRecovery Inventory[{id:"sophisticatedcore:ender_linker",count:1,components:{"minecraft:custom_data":{RecoveryKey:8011}}}].components."minecraft:custom_data"."moddedmc:data" if data entity PaidRecovery Inventory[{id:"sophisticatedbackpacks:backpack",count:1,components:{"minecraft:custom_data":{RecoveryBag:8012}}}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 12 ^Found 1 matching item && clear PaidRecovery sophisticatedcore:ender_linker 0
+await-cmd 12 ^Found 1 matching item && clear PaidRecovery sophisticatedbackpacks:backpack 0
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded sophisticated-backpacks
+botstart PaidRecovery
+await 30 \[bot\] joined as PaidRecovery
+await-cmd 12 ^Found 1 matching item && clear PaidRecovery sophisticatedcore:ender_linker 0
+await-cmd 12 ^Found 1 matching item && clear PaidRecovery sophisticatedbackpacks:backpack 0
+await-cmd 12 ^Test passed$ && execute if data entity PaidRecovery Inventory[{id:"sophisticatedcore:ender_linker",components:{"minecraft:custom_data":{RecoveryKey:8011}}}].components."minecraft:custom_data"."moddedmc:data" if data entity PaidRecovery Inventory[{id:"sophisticatedbackpacks:backpack",components:{"minecraft:custom_data":{RecoveryBag:8012}}}].components."minecraft:custom_data"."moddedmc:data"
+bot quit
+stop
+reject-log (?i)panicked|failed to commit|failed.*recovery|failed to register

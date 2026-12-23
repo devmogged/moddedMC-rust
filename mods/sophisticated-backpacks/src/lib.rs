@@ -8356,6 +8356,7 @@ impl Mod for Backpacks {
                 },
             )?;
         }
+        linked::register_paid_craft(reg)?;
         everlasting::register(reg)?;
         use moddedmc_api::stack_interactions;
         if stack_interactions::archive_available() {

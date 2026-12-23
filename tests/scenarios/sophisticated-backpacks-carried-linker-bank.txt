@@ -94,8 +94,11 @@ bot inventory-click 0 shift-left
 await-cmd 10 ^Test passed$ && execute if data entity Binder Inventory[{id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{BankCargo:20}}}]
 bot inventory-close
 await 10 did: inventory-close
+cmd item replace entity Binder hotbar.8 with minecraft:stone
 bot hotbar 4
 bot use-item main
+bot expect inventory-within 12 slot 89 minecraft:stone 1
+await 12 expect inventory ok slot 89 stone 1
 bot expect inventory-within 10 slot 0 minecraft:air 0
 await 10 expect inventory ok slot 0 air 0
 bot inventory-close

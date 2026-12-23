@@ -280,7 +280,8 @@ pub type OnMatch = fn(&NativeRecipe<'_>) -> Option<Finished>;
 const REGULAR: usize = 0;
 const EXACT_REMAINDERS: usize = 1;
 const FALLBACK: usize = 2;
-static ON_MATCH: [OnceLock<OnMatch>; 3] = [const { OnceLock::new() }; 3];
+const PAID_PREVIEW: usize = 3;
+static ON_MATCH: [OnceLock<OnMatch>; 4] = [const { OnceLock::new() }; 4];
 
 fn register_matchers<const MODE: usize>(
     registry: &mut Registry<'_>,
@@ -340,6 +341,102 @@ unsafe extern "C" fn dispatch_match<const MODE: usize>(
             return false;
         };
         emit_finished(&finished, input.grid.len(), out)
+    })
+}
+
+/// Read a pair of nonempty physical ingredients in original grid order.
+pub fn exact_pair<'a>(grid: &[&'a [u8]]) -> Option<[(usize, &'a [u8]); 2]> {
+    let mut filled = grid
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, raw)| !raw.is_empty());
+    let pair = [filled.next()?, filled.next()?];
+    filled.next().is_none().then_some(pair)
+}
+
+/// One actual authorized native crafting take. This is never called by matching,
+/// recipe lookup, or by another mod's machine/virtual crafting grid.
+pub struct PaidCrafting<'a> {
+    pub recipe: &'a str,
+    pub player: [u8; 16],
+    pub width: u8,
+    pub height: u8,
+    pub grid: Vec<&'a [u8]>,
+    pub archive: Option<&'a [u8]>,
+}
+
+pub struct PaidCraftingResult {
+    pub finished: Finished,
+    pub archive: Vec<u8>,
+}
+
+pub type OnPaidCrafting = fn(&PaidCrafting<'_>) -> Option<PaidCraftingResult>;
+static ON_PAID_CRAFTING: OnceLock<OnPaidCrafting> = OnceLock::new();
+
+unsafe extern "C" fn plan_paid_crafting(
+    raw: *const abi::PaidCraftingRequest,
+    out: abi::Sink,
+) -> bool {
+    guard("paid native craft plan", false, || {
+        // SAFETY: the registered host borrows this record and its bounded spans until return.
+        let Some(request) = (unsafe { raw.as_ref() }) else {
+            return false;
+        };
+        let width = request.width;
+        let height = request.height;
+        if !(1..=abi::MAX_CRAFTING_SIDE).contains(&width)
+            || !(1..=abi::MAX_CRAFTING_SIDE).contains(&height)
+            || request.grid.is_null()
+            || request.archive.len > abi::MAX_SAVED_DATA_BYTES
+            || request.recipe.len == 0
+        {
+            return false;
+        }
+        let len = usize::from(width) * usize::from(height);
+        // SAFETY: the host passes one initialized span for each actual native grid slot.
+        let native = unsafe { std::slice::from_raw_parts(request.grid, len) };
+        if native
+            .iter()
+            .any(|slot| slot.len > abi::MAX_STACK_BYTES || slot.len != 0 && slot.ptr.is_null())
+        {
+            return false;
+        }
+        // SAFETY: initialized recipe ID, grid and archive are owned by the calling host.
+        let input = unsafe {
+            PaidCrafting {
+                recipe: request.recipe.str(),
+                player: request.player,
+                width,
+                height,
+                grid: native.iter().map(|slot| slot.bytes()).collect(),
+                archive: (request.archive.len != 0).then(|| request.archive.bytes()),
+            }
+        };
+        let Some(result) = ON_PAID_CRAFTING.get().and_then(|plan| plan(&input)) else {
+            return false;
+        };
+        if !(1..=abi::MAX_SAVED_DATA_BYTES).contains(&result.archive.len())
+            || !emit_finished(
+                &result.finished,
+                len,
+                abi::Sink {
+                    ctx: out.ctx,
+                    put: out.put,
+                },
+            )
+        {
+            return false;
+        }
+        // SAFETY: the sink copies the one complete owner archive during this call.
+        unsafe {
+            (out.put)(
+                out.ctx,
+                abi::PAID_CRAFTING_ARCHIVE_KEY,
+                abi::Str::new(&result.archive),
+            )
+        };
+        true
     })
 }
 
@@ -1064,6 +1161,56 @@ impl Crafting {
         // SAFETY: the field is covered by the table size check.
         let register = unsafe { (&raw const (*table).register_fallback_serializer).read() };
         register_matchers::<FALLBACK>(registry, serializers, on_match, register)
+    }
+
+    /// Only add paid matches when the host understands the native result take.
+    pub fn require_paid_recipe(self) -> Result<(), InterfaceUnavailable> {
+        self.paid_recipe_table().map(|_| ())
+    }
+
+    fn paid_recipe_table(self) -> Result<*const abi::CraftingV1, InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::CraftingV1, register_paid_recipe))
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:crafting.register_paid_recipe",
+                version: 1,
+            })
+    }
+
+    /// Register a package-owned physical anchor item for a paid native recipe.
+    /// The callback is pure. Only the native menu payer may publish its result
+    /// and the named package-owned archive together with the real ingredient debits.
+    pub fn register_paid_recipes(
+        self,
+        registry: &mut Registry<'_>,
+        routes: &[(&str, &str, crate::saved_data::Key)],
+        preview: OnMatch,
+        plan: OnPaidCrafting,
+    ) -> Result<(), RegistrationError> {
+        let table = self
+            .paid_recipe_table()
+            .map_err(|_| RegistrationError::InvalidDefinition)?;
+        ON_MATCH[PAID_PREVIEW]
+            .set(preview)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        ON_PAID_CRAFTING
+            .set(plan)
+            .map_err(|_| RegistrationError::DuplicateId)?;
+        // SAFETY: the table field was size-checked and registrations borrow these IDs.
+        let register = unsafe { (&raw const (*table).register_paid_recipe).read() };
+        for &(recipe, anchor, archive) in routes {
+            RegistrationError::from_code(unsafe {
+                register(
+                    registry.reg,
+                    recipe.into(),
+                    anchor.into(),
+                    archive.0,
+                    dispatch_match::<PAID_PREVIEW>,
+                    plan_paid_crafting,
+                )
+            })?;
+        }
+        Ok(())
     }
 
     /// Enable right-clicking the visible result to rotate among genuinely
