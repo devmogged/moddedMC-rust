@@ -77,6 +77,10 @@ const SOURCES: &[Source] = &[
 ];
 
 pub(crate) const CABIN_PREFIX: &str = "alexscaves:chests/underground_cabin_";
+const RUIN_SOURCES: [(&str, &str); 2] = [
+    ("alexscaves:chests/magnetic_ruins", "magnetic_caves"),
+    ("alexscaves:chests/toxic_ruins", "toxic_caves"),
+];
 
 struct BoundTablet;
 
@@ -122,6 +126,9 @@ pub(super) fn register(
             )?;
     }
     for table in [ORDINARY_LOOT, SECRET_LOOT] {
+        loot.register_result_transform::<BoundTablet>(registry, table)?;
+    }
+    for (table, _) in RUIN_SOURCES {
         loot.register_result_transform::<BoundTablet>(registry, table)?;
     }
     let mut tablets = HashMap::new();
@@ -178,7 +185,10 @@ impl LootResultTransform for BoundTablet {
     fn transform(roll: &mut LootResult<'_>) -> Option<Vec<Vec<u8>>> {
         let biome = match roll.table() {
             ORDINARY_LOOT | SECRET_LOOT => "candy_cavity",
-            table => table.strip_prefix(CABIN_PREFIX)?,
+            table => RUIN_SOURCES
+                .into_iter()
+                .find_map(|(id, biome)| (table == id).then_some(biome))
+                .or_else(|| table.strip_prefix(CABIN_PREFIX))?,
         };
         let mut output = Vec::with_capacity(roll.stacks().len());
         let mut changed = false;
