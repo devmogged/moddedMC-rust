@@ -15,6 +15,7 @@ mod bone;
 mod brainiac;
 mod bubbled;
 mod candicorn;
+mod candy_cane_hook;
 mod candy_decor;
 mod candy_shapes;
 mod candy_spawns;
@@ -211,6 +212,7 @@ impl Mod for AlexsCaves {
         cave_devices::require(content)?;
         confection_oven::require(content)?;
         gobthumper::require(content)?;
+        candy_cane_hook::require(content)?;
         gum_worm::require(content)?;
         barrels::require(content)?;
         cave_fluids::require()?;

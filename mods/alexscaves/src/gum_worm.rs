@@ -46,7 +46,7 @@ struct Segment {
     index: i32,
 }
 
-fn words(uuid: [u8; 16]) -> IntArray {
+pub(crate) fn words(uuid: [u8; 16]) -> IntArray {
     IntArray::new(
         uuid.as_chunks::<4>()
             .0
@@ -56,7 +56,7 @@ fn words(uuid: [u8; 16]) -> IntArray {
     )
 }
 
-fn decode(uuid: &IntArray) -> Option<[u8; 16]> {
+pub(crate) fn decode(uuid: &IntArray) -> Option<[u8; 16]> {
     let words: [i32; 4] = (**uuid).try_into().ok()?;
     let [a, b, c, d] = words.map(i32::to_be_bytes);
     Some([
