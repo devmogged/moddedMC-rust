@@ -69,6 +69,11 @@ fn can_pick_up(mob: Entity<'_>) -> bool {
             DEFAULT_SEAT_HOSTILE_MOBS
         })
     });
+    if crate::logistics_package_entity::is_seat_passenger(mob) {
+        return !TAGS.get().is_some_and(|tags| {
+            tags.contains("entity_type", "create:ignore_seat", "create:package")
+        });
+    }
     if !mob
         .view()
         .is_some_and(|view| view.kind & (ENTITY_PLAYER | ENTITY_LIVING) == ENTITY_LIVING)
@@ -106,8 +111,11 @@ struct FixedSeat {
     rider_bias: f64,
 }
 
-fn fixed_rider_bias(registry_id: &str) -> f64 {
-    match registry_id {
+fn fixed_rider_bias(rider: Entity<'_>) -> f64 {
+    if crate::logistics_package_entity::is_seat_passenger(rider) {
+        return 0.09375;
+    }
+    match rider.registry_id() {
         "minecraft:cat" | "minecraft:parrot" => f64::from(1.0f32 / 12.0),
         "minecraft:wolf" => 0.0625,
         // The declared class is Skeleton, not AbstractSkeleton. The release
@@ -163,9 +171,7 @@ fn current_rider_bias(world: World<'_>, seat: Entity<'_>) -> f64 {
     };
     ENTITIES
         .get()
-        .and_then(|entities| {
-            entities.with_entity(world, id, |entity| fixed_rider_bias(entity.registry_id()))
-        })
+        .and_then(|entities| entities.with_entity(world, id, fixed_rider_bias))
         .unwrap_or(0.0)
 }
 
@@ -595,7 +601,7 @@ fn sit_down(
     stationary: bool,
 ) -> Option<i32> {
     let entities = ENTITIES.get()?;
-    let position_bias = stationary.then(|| fixed_rider_bias(rider.registry_id()));
+    let position_bias = stationary.then(|| fixed_rider_bias(rider));
     let anchor = fixed_position(position, position_bias.unwrap_or(0.0));
     let carrier = entities
         .spawn_carrier(world, CARRIER_TAMEABLE_SEAT, anchor, KEY, TAG)
@@ -759,7 +765,7 @@ pub(crate) fn on_landed(
                 entity,
                 carrier,
                 false,
-                Some(fixed_rider_bias(entity.registry_id())),
+                Some(fixed_rider_bias(entity)),
             );
         }
     } else {
