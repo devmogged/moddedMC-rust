@@ -210,7 +210,9 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
     let api = API.get().ok_or(RegistrationError::InvalidDefinition)?;
     api.named
         .register_physical::<HullFactory>(registry, ID, WIDTH, HEIGHT)?;
-    api.actors.on_damage(registry, hull::hurt)?;
+    api.actors.on_damage(registry, |event| {
+        crate::quarry::hurt(&event).unwrap_or_else(|| hull::hurt(event))
+    })?;
     let interact = interaction::require().map_err(|_| RegistrationError::InvalidDefinition)?;
     interact.on_use_actor(registry, |use_actor| {
         match crate::nuclear_bomb::defuse(use_actor) {
