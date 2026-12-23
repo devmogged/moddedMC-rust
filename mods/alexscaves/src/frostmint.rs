@@ -61,7 +61,7 @@ fn profile(state: u32) -> Option<(usize, usize)> {
     })
 }
 
-fn is_soda(state: u32) -> bool {
+pub(crate) fn is_soda(state: u32) -> bool {
     crate::CONTENT.get().is_some_and(|content| {
         SODA.get_or_init(|| {
             std::array::from_fn(|level| {
