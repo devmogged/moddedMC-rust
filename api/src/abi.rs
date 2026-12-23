@@ -1865,6 +1865,21 @@ pub struct RemoteViewInput {
     pub aimed_entity: i32,
 }
 
+pub const BORROWED_CAMERA: &str = "moddedmc:borrowed_camera";
+
+/// An exclusive Java camera lease separate from a player's moving spectator camera.
+/// No companion handshake or client-authored camera target is required.
+#[repr(C)]
+pub struct BorrowedCameraV1 {
+    pub size: usize,
+    /// Attach an idle Java view to a live same-world subject, leaving the player body in Survival.
+    pub begin: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+    /// Renew the exact lease and read held stock WASD/jump input; -1 means the lease ended.
+    pub movement_keys: unsafe extern "C" fn(EntityRef, EntityRef) -> i32,
+    /// Return the view to the original player only for this exact lease.
+    pub end: unsafe extern "C" fn(EntityRef, EntityRef) -> bool,
+}
+
 pub const ACTOR_CONTROLS: &str = "moddedmc:actor_controls";
 
 #[repr(C)]
