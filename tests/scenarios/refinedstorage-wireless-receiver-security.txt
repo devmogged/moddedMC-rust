@@ -1,0 +1,195 @@
+# Default-deny and the real network owner’s grant/revocation in a paid cross-world Wireless Grid.
+# Both actors bind a valid physical device before the Receiver branch is protected.
+config-file ../fixtures/refinedstorage/linked-controller.toml refinedstorage/refinedstorage.toml
+mods target/mods/refinedstorage.mmc
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 40 \bRF_WIRELESS_LOADED$ && execute if loaded 1021 99 1021 in minecraft:the_nether if loaded 1021 99 1021 run say RF_WIRELESS_LOADED
+cmd fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd execute in minecraft:the_nether run fill 1021 99 1021 1030 99 1030 minecraft:stone
+cmd execute in minecraft:the_nether run fill 1021 100 1021 1030 105 1030 minecraft:air
+cmd setblock 1025 100 1025 refinedstorage:controller
+cmd data merge block 1025 100 1025 {stored:90000L}
+cmd setblock 1024 100 1025 refinedstorage:1k_storage_block
+cmd data merge block 1024 100 1025 {refinedstorage_storage_block:{tier:"1k",items:[{item:{id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}},amount:5L}]}}
+cmd setblock 1026 100 1025 refinedstorage:network_transmitter
+cmd execute in minecraft:the_nether run setblock 1025 100 1025 refinedstorage:network_receiver
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 refinedstorage:cable
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 refinedstorage:grid[facing=north]
+cmd execute in minecraft:the_nether run setblock 1024 100 1025 minecraft:barrel{Items:[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}]}
+botstart tester
+await 30 \[bot\] joined as tester
+cmd gamemode survival tester
+cmd execute in minecraft:the_nether run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+cmd item replace entity tester hotbar.0 with refinedstorage:network_card
+bot hotbar 0
+bot use 1025 100 1025
+await 8 Network Card bound to 1025, 100, 1025
+cmd execute in minecraft:overworld run tp tester 1026.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1026 100 1025
+await 8 Network Card installed
+await-cmd 8 \bRF_WIRELESS_CARD_PAID$ && execute if data block 1026 100 1025 refinedstorage_network_transmitter.card unless data entity tester Inventory[{id:"refinedstorage:network_card"}] run say RF_WIRELESS_CARD_PAID
+cmd item replace entity tester hotbar.1 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":45L,AnchorMark:4673}]
+bot hotbar 1
+bot use 1025 100 1025 north
+await 8 Wireless Grid bound to this Controller
+await-cmd 8 \bRF_WIRELESS_FREE_BIND$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":45L,AnchorMark:4673}}}] run say RF_WIRELESS_FREE_BIND
+bot hotbar 8
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
+await Teleported tester
+wait 1
+bot use 1027 100 1025 north
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 \[bot\] expect inventory ok slot 0 diamond 5
+await-cmd 10 \bRF_WIRELESS_WIRED_CONTROL$ && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say RF_WIRELESS_WIRED_CONTROL
+bot inventory-close
+# An antenna is an ordinary consumer of this paid Receiver, not another root.
+cmd execute in minecraft:the_nether run setblock 1025 100 1026 refinedstorage:wireless_transmitter[facing=north]
+wait 1.2
+await-cmd 10 \bRF_WIRELESS_ANTENNA_ADMITTED$ && execute in minecraft:the_nether if block 1027 100 1025 refinedstorage:grid[active=true] run say RF_WIRELESS_ANTENNA_ADMITTED
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 expect inventory ok slot 0 diamond 5
+await-cmd 8 \bRF_WIRELESS_OPEN_CHARGED$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":40L,AnchorMark:4673}}}] run say RF_WIRELESS_OPEN_CHARGED
+bot inventory-close
+
+# The protected branch has exactly one Receiver and its actual antenna before the manager joins it.
+cmd execute in minecraft:the_nether run setblock 1027 100 1025 minecraft:air
+cmd execute in minecraft:the_nether run setblock 1026 100 1025 minecraft:air
+wait 1.2
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 expect inventory ok slot 0 diamond 5
+await-cmd 8 \bRF_SEC_WIRELESS_BASE$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":35L,AnchorMark:4673}}}] run say RF_SEC_WIRELESS_BASE
+bot inventory-close
+botstart guest
+await 30 \[bot\] joined as guest
+botselect guest
+cmd gamemode survival guest
+cmd tp guest 1025.5 100 1023.5
+await Teleported guest
+cmd item replace entity guest hotbar.1 with refinedstorage:wireless_grid[minecraft:custom_data={"refinedstorage:energy":20L,AnchorMark:6022}]
+bot hotbar 1
+bot use 1025 100 1025 north
+await 8 Wireless Grid bound to this Controller
+cmd execute in minecraft:the_nether run tp guest 1026.5 100 1023.5
+await Teleported guest
+
+# The authorized owner places the one live manager and physically installs their own default-allowed Card.
+botselect tester
+cmd execute in minecraft:the_nether run tp tester 1025.5 100 1022.5 0 36
+await Teleported tester
+cmd item replace entity tester hotbar.0 with refinedstorage:security_manager
+bot hotbar 0
+bot place 1025 99 1024 up
+await-cmd 10 \bRF_REAL_LEAF_MANAGER$ && execute in minecraft:the_nether if block 1025 100 1024 refinedstorage:security_manager if data block 1025 100 1024 refinedstorage_security_manager.owner unless data entity tester Inventory[{id:"refinedstorage:security_manager"}] run say RF_REAL_LEAF_MANAGER
+cmd item replace entity tester hotbar.0 with refinedstorage:security_card
+bot hotbar 0
+bot use-item main
+await-cmd 10 following entity data: "tester"$ && data get entity tester Inventory[{Slot:0b}].components."minecraft:custom_data"."refinedstorage:security_card".playerName
+bot inventory-close
+bot use 1025 100 1024 north
+await 8 Security card installed
+await-cmd 10 following block data: "tester"$ && execute in minecraft:the_nether run data get block 1025 100 1024 refinedstorage_security_manager.cards."0".components."minecraft:custom_data"."refinedstorage:security_card".playerName
+cmd execute in minecraft:the_nether run tp tester 1027.5 100 1023.5
+await Teleported tester
+wait 1.2
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:diamond 5
+await 8 expect inventory ok slot 0 diamond 5
+await-cmd 8 \bRF_SEC_WIRELESS_OWNER_OPEN$ && execute if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":30L,AnchorMark:4673}}}] run say RF_SEC_WIRELESS_OWNER_OPEN
+bot expect inventory-within 8 slot 48 minecraft:air 0
+await 8 expect inventory ok slot 48 air 0
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor minecraft:diamond 2
+await 8 expect inventory ok cursor diamond 2
+bot inventory-click 81 left
+await-cmd 8 \bRF_SEC_WIRELESS_OWNER_PAID$ && execute if data entity tester Inventory[{Slot:0b,id:"minecraft:diamond",count:2,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":25L,AnchorMark:4673}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:3L}] run say RF_SEC_WIRELESS_OWNER_PAID
+bot inventory-close
+
+# A valid bound and charged grid does not grant the unlisted player access, in either world.
+botselect guest
+bot hotbar 1
+bot use-item main
+await 8 (No permission|not allowed|cannot access)
+await-cmd 8 \bRF_SEC_WIRELESS_GUEST_REFUSED$ && execute if data entity guest Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":20L,AnchorMark:6022}}}] unless data entity guest Inventory[{id:"minecraft:diamond"}] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:3L}] run say RF_SEC_WIRELESS_GUEST_REFUSED
+cmd execute in minecraft:overworld run tp guest 1025.5 100 1023.5
+await Teleported guest
+bot hotbar 8
+bot use 1025 100 1025 north
+await 8 (No permission|not allowed|cannot access)
+cmd execute in minecraft:the_nether run tp guest 1026.5 100 1023.5
+await Teleported guest
+
+# The actual manager owner installs the public fallback, then revokes it through the real manager menu.
+botselect tester
+cmd item replace entity tester hotbar.2 with refinedstorage:fallback_security_card
+bot hotbar 2
+bot use 1025 100 1024 north
+await 8 Security card installed
+await-cmd 8 \bRF_SEC_WIRELESS_REAL_GRANT$ && execute in minecraft:the_nether if data block 1025 100 1024 refinedstorage_security_manager.fallback unless data entity tester Inventory[{id:"refinedstorage:fallback_security_card"}] run say RF_SEC_WIRELESS_REAL_GRANT
+botselect guest
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:diamond 3
+await 8 expect inventory ok slot 0 diamond 3
+bot inventory-click 0 right
+bot expect inventory-within 8 cursor minecraft:diamond 1
+await 8 expect inventory ok cursor diamond 1
+bot inventory-click 81 left
+await-cmd 8 \bRF_SEC_WIRELESS_GUEST_PAID$ && execute if data entity guest Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] if data entity guest Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,AnchorMark:6022}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:2L}] run say RF_SEC_WIRELESS_GUEST_PAID
+botselect tester
+bot hotbar 8
+bot use 1025 100 1024 north
+bot expect inventory-within 8 slot 18 minecraft:paper 1
+await 8 expect inventory ok slot 18 paper 1
+bot inventory-click 18 left
+await-cmd 8 \bRF_SEC_WIRELESS_REVOKED$ && execute if data entity tester Inventory[{id:"refinedstorage:fallback_security_card",count:1}] in minecraft:the_nether unless data block 1025 100 1024 refinedstorage_security_manager.fallback run say RF_SEC_WIRELESS_REVOKED
+bot inventory-close
+botselect guest
+bot inventory-click 0 shift-left
+wait 0.8
+await-cmd 8 \bRF_SEC_WIRELESS_STALE_UNPAID$ && execute if data entity guest Inventory[{Slot:0b,id:"minecraft:diamond",count:1,components:{"minecraft:custom_data":{WiredRemoteBank:4437}}}] if data entity guest Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,AnchorMark:6022}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:2L}] run say RF_SEC_WIRELESS_STALE_UNPAID
+bot quit
+botselect tester
+bot quit
+stop
+
+start
+await 30 moddedmc: loaded refinedstorage
+cmd forceload add 1020 1020 1031 1031
+cmd execute in minecraft:the_nether run forceload add 1020 1020 1031 1031
+await-cmd 35 \bRF_SEC_WIRELESS_COLD_LOADED$ && execute if loaded 1024 100 1025 in minecraft:the_nether if loaded 1025 100 1024 run say RF_SEC_WIRELESS_COLD_LOADED
+cmd data merge block 1025 100 1025 {stored:90000L}
+botstart tester
+await 30 \[bot\] joined as tester
+botstart guest
+await 30 \[bot\] joined as guest
+botselect guest
+bot hotbar 1
+bot use-item main
+await 8 (No permission|not allowed|cannot access)
+await-cmd 8 \bRF_SEC_WIRELESS_COLD_GUEST$ && execute if data entity guest Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":10L,AnchorMark:6022}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:2L}] run say RF_SEC_WIRELESS_COLD_GUEST
+botselect tester
+bot hotbar 1
+bot use-item main
+bot expect inventory-within 8 slot 0 minecraft:diamond 2
+await 8 expect inventory ok slot 0 diamond 2
+bot inventory-click 81 shift-left
+await-cmd 10 \bRF_SEC_WIRELESS_COLD_OWNER$ && execute unless data entity tester Inventory[{id:"minecraft:diamond"}] if data entity tester Inventory[{Slot:1b,id:"refinedstorage:wireless_grid",components:{"minecraft:custom_data":{"refinedstorage:energy":15L,AnchorMark:4673}}}] if data block 1024 100 1025 refinedstorage_storage_block.items[{amount:4L}] in minecraft:the_nether if data block 1024 100 1025 Items[{Slot:0b,id:"minecraft:diamond",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:4437}}}] run say RF_SEC_WIRELESS_COLD_OWNER
+bot inventory-close
+bot quit
+botselect guest
+bot quit
+stop
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error:

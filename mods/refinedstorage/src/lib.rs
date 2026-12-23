@@ -312,6 +312,14 @@ impl Session {
             && moddedmc_api::tick_count().saturating_sub(self.created) <= SESSION_TTL
             && if self.opened.wireless() {
                 wireless_access(api, world, player, self.site, self.opened)
+                    && self
+                        .wired_grid
+                        .filter(|wired| wired.secured())
+                        .is_none_or(|bound| {
+                            current_wireless_site(api, world, player, self.opened).is_some_and(
+                                |access| access.site == self.site && access.wired == Some(bound),
+                            )
+                        })
                     && self.opened.valid(player, &self.dimension, self.site)
             } else {
                 within_reach(player, &self.dimension, self.site)
@@ -1283,7 +1291,13 @@ fn current_wireless_site(
     let (remote, _) = opened.remote()?;
     let access = wireless_site(api, world, player, remote.anchor?, remote.foreign)?;
     // The paired antenna route currently belongs only to Wireless Grids.
-    (access.wired.is_none() || !opened.monitor()).then_some(access)
+    receiver_wireless_item(access, opened).then_some(access)
+}
+
+fn receiver_wireless_item(access: WirelessSite, opened: Opened) -> bool {
+    access.wired.is_none_or(|wired| {
+        !opened.monitor() && (!wired.secured() || matches!(opened, Opened::WirelessGrid(_)))
+    })
 }
 
 /// Visit the network in its authoritative world without changing the world
@@ -3961,7 +3975,7 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
         }
         Some((_, anchor)) => {
             let access = wireless_site(api, ctx.world, &player, anchor, foreign)
-                .filter(|access| access.wired.is_none() || !opened.monitor());
+                .filter(|access| receiver_wireless_item(*access, opened));
             if let Some(access) = access {
                 if with_grid_network(api, ctx.world, access.site, access.wired, |source, net| {
                     Some(security_manager::can_open(
@@ -3984,6 +3998,36 @@ fn use_wireless(ctx: &mut ItemUse<'_>) -> ItemUseResult {
                 None
             }
         }
+    };
+    // Serialize a protected opening with this owner's live Card edits and
+    // recheck the same link and OPEN permission before spending the real battery.
+    let _protected_open = match root.and_then(|access| {
+        access
+            .wired
+            .filter(|wired| wired.secured())
+            .map(|link| (access.site, link))
+    }) {
+        Some((site, link)) => {
+            let Ok(guard) = OPERATIONS.lock() else {
+                return ItemUseResult::Handled;
+            };
+            if !current_wireless_site(api, ctx.world, &player, opened)
+                .is_some_and(|access| access.site == site && access.wired == Some(link))
+                || link
+                    .security_witness(
+                        api,
+                        ctx.world,
+                        &player,
+                        &[security_manager::Permission::Open],
+                    )
+                    .is_none()
+            {
+                player.action_bar("No permission to open this network device");
+                return ItemUseResult::Handled;
+            }
+            Some(guard)
+        }
+        None => None,
     };
     let Some(before) = ctx.stack.read() else {
         return ItemUseResult::Handled;
