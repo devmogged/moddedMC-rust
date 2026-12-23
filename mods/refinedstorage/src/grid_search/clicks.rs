@@ -6,7 +6,7 @@ use crate::{
     mixed_export::native_stack,
     notify_inserted, player_storage,
     security_manager::{self, Permission},
-    show_view,
+    show_view_scoped,
     stack::ViewType,
     storage_policy, transfer,
     wireless_energy::{Charge, Cost},
@@ -53,16 +53,14 @@ fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
             return;
         };
         if record.total == 0 || grid.preferences.view == ViewType::Autocraftable {
-            if session.wired_grid.is_some() {
-                return;
-            }
-            show_view(
+            show_view_scoped(
                 &ctx.player,
                 ctx.world,
                 session.site,
                 session.page,
                 session.opened,
                 ViewMode::Request(autocrafting::Resource::Item(record.sample.clone()), 1),
+                session.wired_grid,
             );
             return;
         }
