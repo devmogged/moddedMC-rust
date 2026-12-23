@@ -17,6 +17,8 @@ use moddedmc_api::{
     inventory_menu::{CATALOGUE_SINGLE, GhostClick, GhostClickKind},
 };
 
+mod charged_cohort;
+
 fn click_inner(api: Runtime, ctx: &GhostClick<'_>, session: &Session) {
     let Some(grid) = &session.grid else { return };
     let Some(slot) = ctx.slot else { return };
@@ -173,6 +175,13 @@ struct Gesture {
     direction: Direction,
 }
 
+struct ItemOutcome {
+    moved: u32,
+    stored: u32,
+    voided: u32,
+    completed: bool,
+}
+
 #[derive(Clone, Copy)]
 struct Backend<'n, 'w> {
     api: Runtime,
@@ -236,6 +245,30 @@ impl Gesture {
             transfer::external_connections(world, net)
         };
         let providers = transfer::providers(&external, &targets, insert);
+        if paid_wireless
+            && remote
+            && let (Some(device), Ok(cohort)) = (
+                charge.as_ref(),
+                containers::require_linked_catalogue_cohort(),
+            )
+        {
+            // Do not fall back after an offered, refused or stale cohort.
+            let moved =
+                charged_cohort::pay(cohort, self, backend, ctx, session, &providers, device)
+                    .unwrap_or_default();
+            self.finish(
+                backend,
+                ctx,
+                session,
+                ItemOutcome {
+                    moved,
+                    stored: moved,
+                    voided: 0,
+                    completed: moved != 0,
+                },
+            );
+            return;
+        }
         let Some(other_bank) = session.grid.as_ref().map_or_else(
             || Some(crate::bridge::OutboundStock::default()),
             |grid| grid.scope.targets(api, world, net),
@@ -393,7 +426,37 @@ impl Gesture {
                 }
             })
         };
-        if insert {
+        self.finish(
+            backend,
+            ctx,
+            session,
+            ItemOutcome {
+                moved,
+                stored,
+                voided,
+                completed,
+            },
+        );
+    }
+
+    fn finish(
+        &self,
+        backend: Backend<'_, '_>,
+        ctx: &GhostClick<'_>,
+        session: &Session,
+        outcome: ItemOutcome,
+    ) {
+        let Backend {
+            api, world, net, ..
+        } = backend;
+        let ItemOutcome {
+            moved,
+            stored,
+            voided,
+            completed,
+        } = outcome;
+        if matches!(self.direction, Direction::Deposit { .. }) {
+            let key = autocrafting::Resource::Item(self.item.clone());
             notify_inserted(world, net, &key, stored);
             ctx.player
                 .action_bar(&format!("Deposited {moved} items ({voided} voided)"));

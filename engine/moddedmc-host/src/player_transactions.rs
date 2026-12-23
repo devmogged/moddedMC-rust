@@ -4786,7 +4786,7 @@ pub fn transfer_menu<const REMOTE: bool>(
     target: crate::containers::MenuTarget<'_>,
     device: Option<&abi::PlayerSlotEdit>,
 ) -> bool {
-    let linked_device = matches!(target, crate::containers::MenuTarget::LinkedDevice(_));
+    let linked_device = target.charged_cells().is_some();
     if crate::interaction::has_staged_hand_use(player)
         || (menu.is_none() && !matches!(player_end, crate::containers::PlayerEnd::Inventory))
         || (linked_device && (device.is_none() || menu.is_none()))
@@ -4950,7 +4950,7 @@ fn authorized_menu_transfer_view(
             },
         );
     }
-    if let MenuTarget::LinkedDevice(cell) = target {
+    if let Some((local, remote)) = target.charged_cells() {
         use crate::inventory_menu::CatalogueDeviceGesture::{
             Cursor, CursorInsert, QuickPlayer, QuickResult,
         };
@@ -4967,7 +4967,11 @@ fn authorized_menu_transfer_view(
             player,
             menu,
             gesture,
-            |owner| crate::content::block_owner(cell.expected.state.to_block()) == Some(owner),
+            |owner| {
+                local.iter().chain(remote).all(|cell| {
+                    crate::content::block_owner(cell.expected.state.to_block()) == Some(owner)
+                })
+            },
         );
     }
     let result = matches!(player_end, crate::containers::PlayerEnd::Result { .. });
@@ -5056,7 +5060,7 @@ fn settle_inventory<const REMOTE: bool>(
     let Some((server, destination, remote)) = withdrawal_worlds::<REMOTE>(world, player) else {
         return false;
     };
-    let paid_device = matches!(target, crate::containers::MenuTarget::LinkedDevice(_));
+    let paid_device = target.charged_cells().is_some();
     // A block use lends a detached hand. Compare it before committing and
     // mirror the debit so the caller cannot restore the pre-transfer stack.
     let Ok(staged @ (TransactionAccess::Live | TransactionAccess::Block(_))) =
@@ -5092,7 +5096,7 @@ fn settle_inventory<const REMOTE: bool>(
                 return None;
             }
             let gate = world.try_entity_checkpoint()?;
-            let _destination_gate = if remote {
+            let destination_gate = if remote {
                 Some(destination.try_entity_checkpoint()?)
             } else {
                 None
@@ -5127,23 +5131,15 @@ fn settle_inventory<const REMOTE: bool>(
                 return None;
             }
 
-            let path = saved_data::world_save_path(world);
-            let storage =
-                menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
-            let committed = crate::containers::settle_menu_transfer(
+            if !commit_catalogue_peer(
                 world,
                 &server,
                 &gate,
+                (&destination, destination_gate.as_ref()),
                 target,
-                storage,
-                |cells, storage| {
-                    let mut transfer = player_block_transfer(id, before, after, None);
-                    transfer.edits.extend(cells);
-                    transfer.edits.extend(publications);
-                    commit_inventory_transfer(&path, &transfer, world, &server, storage)
-                },
-            );
-            if !committed {
+                player_block_transfer(id, before, after, None),
+                publications,
+            ) {
                 return None;
             }
             player.menu_checkpoint.store(metadata);
@@ -5155,6 +5151,57 @@ fn settle_inventory<const REMOTE: bool>(
             Some(slots)
         });
     sync_give(player, result)
+}
+
+type WorldFence<'a, 'g> = (&'a World, Option<&'a tokio::sync::MutexGuard<'g, ()>>);
+
+fn commit_catalogue_peer(
+    world: &World,
+    server: &pumpkin_core::server::Server,
+    gate: &tokio::sync::MutexGuard<'_, ()>,
+    destination: WorldFence<'_, '_>,
+    target: crate::containers::MenuTarget<'_>,
+    mut transfer: Transfer,
+    publications: Vec<TransferEdit>,
+) -> bool {
+    use menu_checkpoint::transfer::block::{MixedDestination, with_fenced_destination};
+    let path = saved_data::world_save_path(world);
+    let player_data = menu_checkpoint::transfer::player::PlayerStorage(&server.player_data_storage);
+    let local_guards = match &target {
+        crate::containers::MenuTarget::LinkedDeviceCohort { local, .. } => Some(*local),
+        _ => None,
+    };
+    let settle = || {
+        crate::containers::settle_menu_transfer(
+            world,
+            server,
+            gate,
+            target,
+            player_data,
+            |cells, storage| {
+                transfer.edits.extend(cells);
+                transfer.edits.extend(publications);
+                commit_inventory_transfer(&path, &transfer, world, server, storage)
+            },
+        )
+    };
+    let Some(local) = local_guards else {
+        return settle();
+    };
+    let (destination, Some(gate)) = destination else {
+        return false;
+    };
+    with_fenced_destination(
+        destination,
+        gate,
+        &[],
+        MixedDestination::GuardedEntities(local),
+        |_, _, _, _, _, _| settle(),
+    )
+    .is_some_and(|(paid, changes)| {
+        debug_assert!(changes.is_empty());
+        paid
+    })
 }
 
 fn replace_linked_paid_container(

@@ -7246,6 +7246,41 @@ const _: () = {
     );
 };
 
+/// One real typed, charged catalogue gesture with loaded route and bank witnesses.
+#[repr(C)]
+pub struct LinkedCatalogueCohortEdit {
+    pub local_guards: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub remote_cells: *const ContentEntityEdit,
+    pub remote_count: usize,
+    pub moved: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+    pub device: PlayerSlotEdit,
+}
+
+/// Version 13 negotiates one charged gesture spanning an owned banking cohort.
+#[repr(C)]
+pub struct NativeInventoryTransferV13 {
+    pub base: NativeInventoryTransferV12,
+    pub transfer_linked_catalogue_cohort: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueCohortEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV13, base) == 0);
+    assert!(
+        std::mem::offset_of!(NativeInventoryTransferV13, transfer_linked_catalogue_cohort)
+            == size_of::<NativeInventoryTransferV12>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
