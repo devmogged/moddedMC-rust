@@ -1,0 +1,39 @@
+# The paid riding body follows the released attachment projection on a tilted bearing.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 2521.5 101 2516.5 0 35
+await 8 \[bot\] teleported to .*2521\.5.*2516\.5
+await-cmd 16 ^Test passed$ && execute if loaded 2516 98 2515 if loaded 2526 107 2525
+cmd fill 2516 99 2515 2526 107 2525 minecraft:air
+cmd fill 2516 100 2515 2526 100 2525 minecraft:smooth_stone
+cmd setblock 2519 101 2520 create:creative_motor[facing=east]
+await-cmd 6 ^Test passed$ && execute if block 2519 101 2520 create:creative_motor
+cmd kinetics 2519 101 2520 0
+cmd setblock 2520 101 2520 create:mechanical_bearing[facing=east]
+cmd fill 2521 100 2519 2521 100 2520 minecraft:air
+cmd fill 2521 101 2519 2521 101 2520 minecraft:slime_block
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:blue_seat 2
+bot use 2521 100 2518 up
+await-cmd 8 ^Test passed$ && execute if block 2521 101 2518 create:blue_seat if data entity tester Inventory[{Slot:0b,id:"create:blue_seat",count:1}]
+cmd summon minecraft:cat 2521.5 104 2518.5 {Owner:[I;1,2,3,4],Sitting:0b,PersistenceRequired:1b,Tags:["seat_tilt_cat"]}
+await-cmd 10 TiltCatBoarded$ && execute as @e[tag=seat_tilt_cat,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say TiltCatBoarded
+cmd tick freeze
+await 8 The game is frozen
+cmd kinetics 2519 101 2520 6
+cmd tick sprint 18t
+await 8 \[bot\].*commands.tick.sprint.report
+await-cmd 6 TiltCatMoved$ && execute if block 2521 101 2518 minecraft:air as @e[tag=seat_tilt_cat,limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}] run say TiltCatMoved
+await-cmd 6 following entity data: \[[0-9.]+d, [0-9.]+d, [0-9.]+d\] && data get entity @e[tag=seat_tilt_cat,limit=1] Pos
+# The exact released Cat attachment uses its 0.7-block body and 1/12 bias
+# through the carriage rotation, then restores the vertical offsets in world space.
+await-cmd 6 TiltCatReleaseHeight$ && execute if entity @e[tag=seat_tilt_cat,x=2521.5,y=102.03403,z=2518.94084,distance=..0.025] run say TiltCatReleaseHeight
+reject-log (?i)\bpanicked\b|\btrapped\b|failed to save|\[bot\] error:
+bot quit
+stop
+
+
