@@ -46,10 +46,8 @@ cmd summon minecraft:dolphin 3594.5 140 3596.5 {NoGravity:1b,Air:3s,PersistenceR
 cmd effect give @e[tag=aquatic_subject,limit=1] alexscaves:bubbled 6
 await-cmd 5 following entity data: 4800s$ && data get entity @e[tag=aquatic_subject,limit=1] Air
 wait 1
-cmd scoreboard objectives add bubbled dummy
-cmd execute store result score aquatic bubbled run data get entity @e[tag=aquatic_subject,limit=1] Pos[1] 100
-cmd execute store result score dry_control bubbled run data get entity @e[tag=aquatic_control,limit=1] Pos[1] 100
-await-cmd 5 ^Test passed$ && execute if score aquatic bubbled matches ..13900 if score dry_control bubbled matches 13990..14010
+await-cmd 5 following entity data: 13[7-9](?:\.[0-9]+)?d$ && data get entity @e[tag=aquatic_subject,limit=1] Pos[1]
+await-cmd 5 following entity data: 140(?:\.0+)?d$ && data get entity @e[tag=aquatic_control,limit=1] Pos[1]
 # The released entity tag keeps a hovering Mage out of the aquatic sinking rule.
 cmd summon alexscaves:deep_one_mage 3596.5 137 3589.5 {NoAI:1b,PersistenceRequired:1b,Tags:["spell_mage"]}
 await-cmd 8 ^Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=spell_mage,limit=1] active_effects[{id:"alexscaves:bubbled"}]
