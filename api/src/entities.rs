@@ -2210,6 +2210,32 @@ impl<'a> Entity<'a> {
         })
     }
 
+    /// Hurt from a live attacker, first cooling down a player's active item only
+    /// when native blocking would reduce this hit. A cooldown of 1–1200 ticks is valid.
+    /// None means the host lacks the optional suffix.
+    pub fn hurt_by_disabling_shield(
+        self,
+        attacker: i32,
+        damage_type: &str,
+        amount: f32,
+        cooldown_ticks: u32,
+    ) -> Option<bool> {
+        let api = self.api.upto(std::mem::offset_of!(
+            abi::EntitiesV1,
+            hurt_by_disabling_shield
+        ))?;
+        // SAFETY: the table field is present and its entity and key are borrowed.
+        Some(unsafe {
+            ((&raw const (*api).hurt_by_disabling_shield).read())(
+                self.raw,
+                attacker,
+                crate::s(damage_type),
+                amount,
+                cooldown_ticks,
+            )
+        })
+    }
+
     pub fn remove_effect(self, effect: &str) -> Option<bool> {
         let api = self
             .api

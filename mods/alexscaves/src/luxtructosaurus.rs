@@ -28,6 +28,7 @@ const TAIL: &str = "alexscaves:luxtructosaurus_tail";
 const ROAR: &str = "alexscaves:luxtructosaurus_roar";
 const BREATH: &str = "alexscaves:luxtructosaurus_breath";
 const DEATH_RELEASE: u8 = 111;
+const SHIELD_COOLDOWN: u32 = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Action {
@@ -577,6 +578,7 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
                         damage: attribute as f32,
                         push: 2.,
                         ignite: now < beat.enraged_until,
+                        disrupt_shield: true,
                     },
                 );
             }
@@ -677,6 +679,7 @@ fn breath(world: World<'_>, mob: Entity<'_>, neck: Joint) {
                 damage: 3.,
                 push: 0.3,
                 ignite: true,
+                disrupt_shield: false,
             },
         );
     }
@@ -696,6 +699,7 @@ fn hit(world: World<'_>, mob: Entity<'_>, local: [f64; 3], radius: f64, scale: f
             damage: damage as f32 * scale,
             push: 2.,
             ignite: false,
+            disrupt_shield: false,
         },
     );
 }
@@ -705,6 +709,20 @@ struct Impact {
     damage: f32,
     push: f64,
     ignite: bool,
+    disrupt_shield: bool,
+}
+
+impl Impact {
+    fn hurt(&self, mob: Entity<'_>, target: Entity<'_>) -> bool {
+        const DAMAGE: &str = "minecraft:mob_attack";
+        if self.disrupt_shield
+            && let Some(applied) =
+                target.hurt_by_disabling_shield(mob.id(), DAMAGE, self.damage, SHIELD_COOLDOWN)
+        {
+            return applied;
+        }
+        target.hurt_by(mob.id(), DAMAGE, self.damage) == Some(true)
+    }
 }
 
 fn damage_at(world: World<'_>, mob: Entity<'_>, at: [f64; 3], impact: Impact) {
@@ -729,7 +747,7 @@ fn damage_at(world: World<'_>, mob: Entity<'_>, at: [f64; 3], impact: Impact) {
                 || native.allied(mob, target)
                 || matches!(native.game_mode(target), Some(1 | 3))
                 || length_squared(difference(candidate.position, at)) > radius * radius
-                || target.hurt_by(mob.id(), "minecraft:mob_attack", impact.damage) != Some(true)
+                || !impact.hurt(mob, target)
             {
                 return;
             }
