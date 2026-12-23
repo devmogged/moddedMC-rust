@@ -126,7 +126,7 @@ static BOOK: RecipeCache<Catalog> = RecipeCache::new();
 pub fn current() -> Option<(u64, Arc<Catalog>)> {
     let resources = moddedmc_api::resources::require().ok()?;
     let stacks = stacks::require().ok()?;
-    BOOK.current(resources, |resources| {
+    BOOK.current_settings_templates(resources, |resources| {
         let ids = resources.list(DIRECTORY)?;
         Some(
             ids.into_iter()
@@ -148,6 +148,25 @@ pub fn current() -> Option<(u64, Arc<Catalog>)> {
                 .collect(),
         )
     })
+}
+
+pub fn supports_export() -> bool {
+    moddedmc_api::resources::require()
+        .ok()
+        .is_some_and(|resources| resources.supports_settings_template_export())
+}
+
+pub fn publish(
+    world: moddedmc_api::World<'_>,
+    player: &moddedmc_api::Player<'_>,
+    name: &str,
+    source: &str,
+) -> bool {
+    moddedmc_api::resources::require()
+        .ok()
+        .is_some_and(|resources| {
+            resources.publish_settings_template(world, player, name, source.as_bytes())
+        })
 }
 
 pub fn get(generation: u64, index: usize) -> Option<Template> {

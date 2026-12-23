@@ -147,6 +147,7 @@ const BACK: u64 = 7601;
 const PREV: u64 = 7602;
 const NEXT: u64 = 7603;
 const APPLY: u64 = 7604;
+const EXPORT: u64 = 7605;
 const LOAD: u64 = 7620;
 const SAVE: u64 = 7680;
 const NAMED_PER_PAGE: usize = 18;
@@ -160,6 +161,7 @@ pub(super) struct PackChoice {
 #[derive(Clone, Copy)]
 pub(super) enum View {
     List(usize),
+    Export(usize),
     Preview {
         list: usize,
         index: usize,
@@ -263,7 +265,7 @@ impl Screen {
     pub(super) fn new(view: View, source: &PlayerTemplates, bag: &super::Bag) -> Option<Self> {
         let capacity = bag.items.len();
         let list = match view {
-            View::List(n) | View::Preview { list: n, .. } => n,
+            View::List(n) | View::Export(n) | View::Preview { list: n, .. } => n,
         };
         let offset = list.saturating_mul(NAMED_PER_PAGE);
         let mut rows: Vec<_> = (0..NUMBERED_SLOTS)
@@ -337,12 +339,13 @@ impl Screen {
             Some(Key::Number(n)) => format!("Preview template {}", n + 1),
             Some(Key::Name(name)) => format!("Preview: {name}"),
             Some(Key::Pack(_, name)) => sophisticated_template_data::preview_title(name),
+            None if matches!(self.view, View::Export(_)) => "Export Backpack settings".into(),
             None => "Personal settings templates".into(),
         }
     }
 
     pub(super) fn allows_name(&self) -> bool {
-        matches!(self.view, View::List(_))
+        matches!(self.view, View::List(_) | View::Export(_))
     }
 
     pub(super) fn draw(
@@ -350,6 +353,7 @@ impl Screen {
         capacity: usize,
         stacks: &mut [super::Stack],
         controls: &mut Vec<super::Control>,
+        can_export: bool,
     ) {
         use super::processing::icon;
         let mut control = |slot: usize, tag, item, label: &str| {
@@ -400,6 +404,14 @@ impl Screen {
                         _ => (),
                     }
                 }
+                if can_export {
+                    control(
+                        50,
+                        EXPORT,
+                        "minecraft:writable_book",
+                        "Export current settings to the world's datapack",
+                    );
+                }
                 control(
                     49,
                     BACK,
@@ -408,6 +420,13 @@ impl Screen {
                 );
                 // The help icon has no action.
                 controls.pop();
+            }
+            View::Export(_) => {
+                control(45, BACK, "minecraft:arrow", "Back to personal templates");
+                stacks[49] = icon(
+                    "minecraft:name_tag",
+                    "Type a filename to export these settings",
+                );
             }
             View::Preview { page, .. } => {
                 control(45, BACK, "minecraft:arrow", "Back to personal templates");
@@ -533,6 +552,29 @@ fn edit(world: super::World<'_>, ctx: super::Context, edit: Edit<'_>) -> Option<
     super::write(world, &store).then_some(())
 }
 
+fn current_export(world: super::World<'_>, ctx: super::Context) -> Option<String> {
+    if ctx.guest_holder.is_some() {
+        return None;
+    }
+    let _lock = super::STORE_LOCK.lock().ok()?;
+    let expected = {
+        let views = super::ACTIVE.lock().ok()?;
+        let active = views.get(&ctx.root().0)?;
+        (active.context == ctx).then_some(active.bag.as_ref()?.settings.clone())?
+    };
+    let store = super::read(world)?;
+    if !store.valid_context(ctx)
+        || ctx.placed.is_some_and(|cell| {
+            !super::placed_transfer::live_session(world, &store, ctx.root().0, ctx.root().1, cell)
+        })
+    {
+        return None;
+    }
+    let bag = store.bags.get(&store.canonical(ctx.bag))?;
+    (bag.settings == expected).then_some(())?;
+    export_settings(bag, ctx.placed.is_none())
+}
+
 pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
     let Some(screen) = active_screen(ctx) else {
         return;
@@ -575,6 +617,12 @@ pub(super) fn action(event: &super::Action<'_>, ctx: super::Context) {
                 navigate(world, ctx, View::List(list));
             }
         }
+        (View::List(list), EXPORT)
+            if ctx.guest_holder.is_none() && sophisticated_template_data::supports_export() =>
+        {
+            navigate(world, ctx, View::Export(list));
+        }
+        (View::Export(list), BACK) => navigate(world, ctx, View::List(list)),
         (View::Preview { list, .. }, BACK) => navigate(world, ctx, View::List(list)),
         (
             View::Preview {
@@ -641,19 +689,33 @@ pub(super) fn save_named_from_screen(world: super::World<'_>, context: &[u8], na
     let Some(screen) = active_screen(ctx) else {
         return;
     };
-    let View::List(list) = screen.view else {
-        return;
-    };
     let Some(host) = super::HOST.get() else {
         return;
     };
     host.entities
         .with_entity(world, ctx.owner.entity, |entity| {
-            if ctx.owner.matches(entity)
-                && super::authorized_context(world, entity, ctx)
-                && edit(world, ctx, Edit::Name(name)).is_some()
-            {
-                navigate(world, ctx, View::List(list));
+            if !ctx.owner.matches(entity) || !super::authorized_context(world, entity, ctx) {
+                return;
+            }
+            match screen.view {
+                View::List(list) if edit(world, ctx, Edit::Name(name)).is_some() => {
+                    navigate(world, ctx, View::List(list));
+                }
+                View::Export(list) if ctx.guest_holder.is_none() => {
+                    let Some(player) = entity.as_player() else {
+                        return;
+                    };
+                    let published = current_export(world, ctx).is_some_and(|source| {
+                        sophisticated_template_data::publish(world, &player, name, &source)
+                    });
+                    if published {
+                        player.action_bar("Exported Backpack settings to this world's datapack.");
+                        navigate(world, ctx, View::List(list));
+                    } else {
+                        player.action_bar("Couldn't export these Backpack settings.");
+                    }
+                }
+                _ => {}
             }
         });
 }
