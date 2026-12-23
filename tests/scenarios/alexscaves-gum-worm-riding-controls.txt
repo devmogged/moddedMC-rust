@@ -31,7 +31,7 @@ await-cmd 15 actual-controlled-seat$ && execute as rider on vehicle if entity @s
 cmd item replace entity rider weapon.offhand with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:2}]
 # Let all linked parts catch up to the mounted socket before the second cast.
 wait 0.6
-bot look 180 60
+bot look 190 60
 wait 0.2
 bot use-item off
 await-cmd 15 ^Test passed\. Count: 2$ && execute as rider on vehicle at @s positioned ~ ~2.25 ~ if entity @e[type=alexscaves:candy_cane_hook,distance=..0.9]
