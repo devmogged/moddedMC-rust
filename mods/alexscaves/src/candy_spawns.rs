@@ -10,11 +10,13 @@ const BIOME: &str = "alexscaves:candy_cavity";
 const CANIAC: &str = crate::caniac::ID;
 const GUMBEEPER: &str = crate::gumbeeper::ID;
 const CARAMEL_CUBE: &str = crate::caramel_cube::ID;
+const GUM_WORM: &str = crate::gum_worm::ID;
 
-const POOL: [Spawn<'static>; 3] = [
+const POOL: [Spawn<'static>; 4] = [
     hostile(CANIAC, 100, 1, 1),
     hostile(GUMBEEPER, 100, 1, 2),
     hostile(CARAMEL_CUBE, 40, 2, 3),
+    hostile(GUM_WORM, 80, 1, 1),
 ];
 
 const fn hostile(
@@ -53,7 +55,7 @@ pub(crate) fn register(
 }
 
 pub(crate) fn owns(kind: &str) -> bool {
-    matches!(kind, CANIAC | GUMBEEPER | CARAMEL_CUBE)
+    matches!(kind, CANIAC | GUMBEEPER | CARAMEL_CUBE | GUM_WORM)
 }
 
 pub(crate) fn allows(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
@@ -62,6 +64,7 @@ pub(crate) fn allows(world: World<'_>, check: &SpawnCheck<'_>) -> bool {
     world.monster_spawn_dark(check.position) == Some(true)
         && match check.kind {
             CANIAC | GUMBEEPER => world.random_int(10) == Some(0),
+            GUM_WORM => world.random_int(6) == Some(0),
             CARAMEL_CUBE => true,
             _ => false,
         }
