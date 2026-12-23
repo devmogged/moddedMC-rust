@@ -750,6 +750,12 @@ fn open_view(
         {
             actions.allow(player, menu, view.menu_id(), mask);
         }
+        if opened
+            && mask != 0
+            && let Ok(actions) = moddedmc_api::multi_entity_cas::require_menu_offhand_debit()
+        {
+            actions.allow(player, menu, view.menu_id(), mask);
+        }
         let ready = opened
             && (mask == 0
                 || inventory_menu::require_result_actions()

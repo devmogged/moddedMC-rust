@@ -64,7 +64,7 @@ pub(super) fn capture(
 
 fn allows(screen: &ManagedScreen, control: usize, payer: Option<u8>) -> bool {
     match payer {
-        Some(_) => screen.allows_hotbar_control(control),
+        Some(slot) => screen.allows_swap_control(control, slot),
         None => screen.allows_cursor_debit(control),
     }
 }

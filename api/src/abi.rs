@@ -8748,7 +8748,26 @@ pub struct MultiEntityCasV12 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCursorArchiveDebit) -> bool,
 }
 
+/// Append the opted-in physical offhand gesture and its unchanged-bank debit.
+#[repr(C)]
+pub struct MultiEntityCasV13 {
+    pub base: MultiEntityCasV12,
+    pub allow_menu_offhand: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub action_menu_offhand:
+        unsafe extern "C" fn(*const InventoryMenuAction) -> InventoryMenuHotbarPress,
+    pub compare_menu_offhand_debit:
+        unsafe extern "C" fn(WorldRef, EntityRef, *const MenuHotbarArchiveDebit) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV13, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV13, allow_menu_offhand)
+            == size_of::<MultiEntityCasV12>()
+    );
+    assert!(
+        size_of::<MultiEntityCasV13>() == size_of::<MultiEntityCasV12>() + 3 * size_of::<usize>()
+    );
     assert!(std::mem::offset_of!(MultiEntityCasV12, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV12, allow_menu_cursor_debit)
@@ -12924,6 +12943,8 @@ pub const MENU_INFINITE: u8 = 4;
 /// Like MENU_INFINITE, but only a gamemaster may seed an empty slot.
 pub const MENU_INFINITE_ADMIN: u8 = 8;
 pub const MENU_ANY_SLOT: u8 = u8::MAX;
+/// Native player inventory and SWAP selector for the actual offhand.
+pub const MENU_SWAP_OFFHAND: u8 = 40;
 
 #[repr(C)]
 pub struct InventoryMenuOpen {
