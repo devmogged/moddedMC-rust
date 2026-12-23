@@ -537,6 +537,47 @@ impl WorldExplosion {
             )
         }
     }
+
+    /// Require native block-local explosion callbacks without another ray march.
+    pub fn require_exact_cell(self) -> Result<(), InterfaceUnavailable> {
+        self.0
+            .upto(offset_of!(abi::WorldExplosionV3, exact_cell_without_loot))
+            .map(|_| ())
+            .ok_or(InterfaceUnavailable {
+                name: "moddedmc:world_explosion.exact_cell_without_loot",
+                version: 1,
+            })
+    }
+
+    /// Call the native explosion response of a selected, loaded block, without
+    /// dropping its ordinary loot or applying area damage, knockback or fire.
+    /// A stale cell or a native protection refusal makes no change.
+    pub fn exact_cell_without_loot(
+        self,
+        world: World<'_>,
+        pos: Pos,
+        expected: u32,
+        origin: [f64; 3],
+        power: f32,
+    ) -> bool {
+        let Some(api) = self
+            .0
+            .upto(offset_of!(abi::WorldExplosionV3, exact_cell_without_loot))
+        else {
+            return false;
+        };
+        let api = api.cast::<abi::WorldExplosionV3>();
+        // SAFETY: this appended callback was size-checked and the world is borrowed.
+        unsafe {
+            ((&raw const (*api).exact_cell_without_loot).read())(
+                world.raw(),
+                pos,
+                expected,
+                abi::Vec3(origin),
+                power,
+            )
+        }
+    }
 }
 
 impl Effects {

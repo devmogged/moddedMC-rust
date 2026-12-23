@@ -4296,6 +4296,24 @@ pub struct WorldExplosionV2 {
     pub fluid_transparent_terrain: unsafe extern "C" fn(WorldRef, Vec3, f32, Str) -> bool,
 }
 
+/// Additive exact-cell suffix. The explosion position and power are callback
+/// context, not another area blast.
+#[repr(C)]
+pub struct WorldExplosionV3 {
+    pub base: WorldExplosionV2,
+    /// Apply native destruction and the block's own explosion callback only
+    /// to the given loaded expected state, with no ordinary loot or area damage.
+    pub exact_cell_without_loot: unsafe extern "C" fn(WorldRef, Pos, u32, Vec3, f32) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(WorldExplosionV3, base) == 0);
+    assert!(
+        std::mem::offset_of!(WorldExplosionV3, exact_cell_without_loot)
+            == size_of::<WorldExplosionV2>()
+    );
+};
+
 /// Four textured vertices in winding order: local x, y, z, u, v.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]

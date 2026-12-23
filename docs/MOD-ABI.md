@@ -342,7 +342,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:wandering_trades` | v1 | `register` |
 | [moddedmc:weathering_copper](#copper-weathering-moddedmcweathering_copper-v1) | v1 | `register` |
 | `moddedmc:world` | v1 | `dimension`, `command_dimension`, `selection_bounds`, `has_online_players` |
-| [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1, v2 | `fluid_transparent_terrain` |
+| [moddedmc:world_explosion](#moddedmcworld_explosion-v1) | v1, v2, v3 | `exact_cell_without_loot` |
 | [moddedmc:world_lifecycle](#world-lifecycle-moddedmcworld_lifecycle-v1) | v1 | `subscribe` |
 | [moddedmc:world_mesh](#tracked-world-mesh-moddedmcworld_mesh-v1) | v1, v2 | `publish`, `clear` |
 | [moddedmc:world_points](#world-points-of-interest-moddedmcworld_points-v1) | v1 | `points`, `beacon_beam` |
@@ -3584,6 +3584,14 @@ and in the interval (0, 64]. The explosion uses native entity damage, knockback,
 sound and particles with no source entity, block destruction or ignition. A
 true result means the call reached the native explosion handler, which can
 still be canceled through the normal engine event.
+
+The cumulative V3 field `exact_cell_without_loot` runs an individual native
+block explosion callback after replacing the expected loaded cell. Engines
+still apply cell and mod protections. The supplied finite center and power are
+callback context only: the call does not trace rays, apply an area entity hit,
+spawn generic block loot, or start fires. The block's own callback can have
+effects, such as priming a TNT entity. Size-check with `require_exact_cell`
+before requiring this operation at mod initialization.
 
 ## Durable MOB explosion queue
 
