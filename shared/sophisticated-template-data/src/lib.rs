@@ -157,7 +157,7 @@ pub fn supports_export() -> bool {
 }
 
 pub fn publish(
-    world: moddedmc_api::World<'_>,
+    world: moddedmc_api::content::World<'_>,
     player: &moddedmc_api::Player<'_>,
     name: &str,
     source: &str,
