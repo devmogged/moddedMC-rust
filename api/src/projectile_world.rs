@@ -414,6 +414,33 @@ impl NativeSplash {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ProjectileCells(&'static abi::ProjectileWorldV5);
+
+pub fn require_cells() -> Result<ProjectileCells, InterfaceUnavailable> {
+    content::require()?;
+    entities::require()?;
+    // SAFETY: version five is the complete additive contact table.
+    unsafe { require_interface(abi::PROJECTILE_WORLD, 5) }.map(ProjectileCells)
+}
+
+impl ProjectileCells {
+    /// An observation, not a block edit. Native owner, spawn protection, border
+    /// and mob-grief rules decide whether this actual projectile may interact.
+    /// None means a stale/wrong-world projectile or an unloaded destination.
+    pub fn contact(
+        self,
+        world: World<'_>,
+        projectile: Entity<'_>,
+        position: Pos,
+    ) -> Option<abi::ProjectileCellContact> {
+        let mut state = abi::ProjectileCellContact::default();
+        // SAFETY: all handles and the output are borrowed for this synchronous call.
+        unsafe { (self.0.cell_contact)(world.raw(), projectile.raw(), position, &raw mut state) }
+            .then_some(state)
+    }
+}
+
 pub fn require_context() -> Result<ProjectileContext, InterfaceUnavailable> {
     content::require()?;
     // SAFETY: this is the published version-two table.

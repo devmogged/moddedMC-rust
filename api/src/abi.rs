@@ -8601,7 +8601,27 @@ pub struct ProjectileWorldV4 {
     pub throw_splash: unsafe extern "C" fn(WorldRef, EntityRef, *const NativeSplashShot) -> i32,
 }
 
+/// The live projectile's fire state and native permission for one loaded cell.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProjectileCellContact {
+    pub burning: bool,
+    pub may_interact: bool,
+}
+
+/// Additive read-only native projectile contact admission, including ownerless flight.
+#[repr(C)]
+pub struct ProjectileWorldV5 {
+    pub base: ProjectileWorldV4,
+    pub cell_contact:
+        unsafe extern "C" fn(WorldRef, EntityRef, Pos, *mut ProjectileCellContact) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(ProjectileWorldV5, base) == 0);
+    assert!(
+        std::mem::offset_of!(ProjectileWorldV5, cell_contact) == size_of::<ProjectileWorldV4>()
+    );
     assert!(std::mem::offset_of!(ProjectileWorldV2, base) == 0);
     assert!(
         std::mem::offset_of!(ProjectileWorldV2, spawn_controlled_arrow)

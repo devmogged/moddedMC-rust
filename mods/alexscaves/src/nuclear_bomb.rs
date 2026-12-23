@@ -15,6 +15,7 @@ use moddedmc_api::{
     effects,
     entities::{self, EntitiesExtension, Entity},
     interaction::{BlockUseResult, UseBlock, UseMob, UseResult},
+    mobs::ProjectileImpact,
     native_entity::{self, Event, Phase},
     projectile_world::{self, DispenseBehaviour, NamedProjectiles, ProjectileFactory},
     stacks::{self, ItemDisplay},
@@ -107,6 +108,7 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     block_ticks::require()?.require_neighbor()?;
     projectile_world::require_named_actors()?;
     projectile_world::require()?;
+    projectile_world::require_cells()?;
     entities::require()?.require_extension(EntitiesExtension::Movement)?;
     entities::require()?.require_extension(EntitiesExtension::RidingQueries)?;
     let actors = native_entity::require()?;
@@ -160,6 +162,40 @@ pub(crate) fn prime(world: World<'_>, pos: Pos, state: u32, source: Option<i32>)
     };
     ignition_cues(world, at, source);
     true
+}
+
+/// The released block only changes on an actual permitted, burning projectile
+/// contact. Fire on a bow's saved stack is not evidence of a live hot arrow.
+pub(crate) fn projectile_hit(event: &ProjectileImpact<'_>) {
+    let Some(pos) = event
+        .block
+        .filter(|_| !event.world_border && event.target.is_none())
+    else {
+        return;
+    };
+    let (Some(content), Some(state)) = (crate::CONTENT.get(), event.world.block_state(pos)) else {
+        return;
+    };
+    if content.state(ID) != Some(state)
+        || !projectile_world::require_cells()
+            .ok()
+            .and_then(|api| api.contact(event.world, event.projectile, pos))
+            .is_some_and(|hit| hit.burning && hit.may_interact)
+    {
+        return;
+    }
+    let source = event.projectile.projectile_owner().filter(|&owner| {
+        entities::require().ok().and_then(|api| {
+            api.with_entity(event.world, owner, |entity| {
+                entity.view().is_some_and(|view| {
+                    view.kind
+                        & (moddedmc_api::abi::ENTITY_LIVING | moddedmc_api::abi::ENTITY_PLAYER)
+                        != 0
+                })
+            })
+        }) == Some(true)
+    });
+    prime(event.world, pos, state, source);
 }
 
 fn ignition_cues(world: World<'_>, at: [f64; 3], source: Option<i32>) {

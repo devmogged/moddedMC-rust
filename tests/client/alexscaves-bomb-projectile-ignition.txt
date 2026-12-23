@@ -1,0 +1,46 @@
+# The real Java Survival bow first stops on an unlit block, then spends one
+# marked Arrow with Flame and makes the actual paid primed actor.
+seed 12345
+area 1024 103 1024 1053 113 1039
+properties gamemode=survival
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:advance_time false
+cmd time set noon
+cmd forceload add 1024 1024 1055 1039
+cmd fill 1024 104 1024 1055 104 1039 minecraft:bedrock
+cmd fill 1024 105 1024 1055 113 1039 minecraft:air
+cmd setblock 1028 106 1033 alexscaves:nuclear_bomb
+cmd setblock 1032 106 1033 alexscaves:nuclear_bomb
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+cmd gamemode spectator TestClient
+client camera {"pos":[1028.5,105,1025.5],"yaw":0,"pitch":0}
+client wait_chunks
+cmd gamemode survival TestClient
+cmd item replace entity TestClient hotbar.0 with minecraft:bow
+cmd item replace entity TestClient hotbar.1 with minecraft:arrow[minecraft:custom_data={PrimingWitness:"stock"}] 3
+client hotbar_select {"slot":0}
+client look_at {"yaw":0,"pitch":0}
+client-step 27 use {"phase":"hold","ticks":24}
+client-step 5 use {"phase":"release"}
+client-step 20 wait_ticks {"ticks":14}
+cmd execute if block 1028 106 1033 alexscaves:nuclear_bomb if entity @e[type=minecraft:arrow,x=1028.5,y=106.5,z=1033.0,distance=..1.0,nbt={inGround:1b}] if entity @a[name=TestClient,nbt={Inventory:[{Slot:1b,id:"minecraft:arrow",count:2}]}]
+expect ^Test passed\. Count: 1$
+cmd tp TestClient 1032.5 105 1025.5 0 0
+client wait_position {"pos":[1032.5,105,1025.5],"tolerance":0.25}
+cmd item replace entity TestClient hotbar.0 with minecraft:bow[minecraft:enchantments={"minecraft:flame":1}]
+client look_at {"yaw":0,"pitch":0}
+client-step 27 use {"phase":"hold","ticks":24}
+client-step 5 use {"phase":"release"}
+client-step 20 wait_ticks {"ticks":14}
+client assert_sound {"id":"minecraft:entity.tnt.primed","since_tick":0}
+cmd execute if block 1032 106 1033 minecraft:air if entity @e[type=alexscaves:nuclear_bomb,x=1032.5,y=105,z=1033.5,distance=..2] if entity @a[name=TestClient,nbt={Inventory:[{Slot:1b,id:"minecraft:arrow",count:1,components:{"minecraft:custom_data":{PrimingWitness:"stock"}}},{Slot:0b,components:{"minecraft:damage":1}}]}]
+expect ^Test passed\. Count: 1$
+client look_at {"pos":[1032.5,105.5,1033.5]}
+client screenshot {"name":"actual-flame-arrow-hit-primes-the-block"}
+client assert_no_render_errors
+stop
