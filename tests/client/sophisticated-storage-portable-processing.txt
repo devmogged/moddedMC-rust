@@ -17,7 +17,7 @@ cmd difficulty peaceful
 cmd time set noon
 cmd fill -6 149 -6 12 156 6 minecraft:air
 cmd fill -6 148 -6 12 148 6 minecraft:smooth_stone
-cmd setblock 0 149 0 sophisticatedstorage:iron_chest[facing=north,type=single,waterlogged=false]
+cmd setblock 0 149 0 sophisticatedstorage:gold_barrel[facing=north]
 cmd data merge block 0 149 0 {"sophisticatedstorage:memorySlots":{"1":{id:"minecraft:honeycomb",count:1}}}
 tick 10
 client join
@@ -25,7 +25,7 @@ client wait_resource_pack
 client wait_chunks
 cmd gamemode survival TestClient
 cmd item replace entity TestClient hotbar.0 with sophisticatedstorage:compression_upgrade[minecraft:custom_data={StockPaidTravel:913}]
-cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker
+cmd item replace entity TestClient hotbar.1 with sophisticatedcore:ender_linker[minecraft:custom_name="Paid travel key"]
 cmd item replace entity TestClient hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Travel bank"]
 # Buy a separate wrapper at a real Shulker, mine it, and stash against the held drop.
 cmd setblock 6 149 0 sophisticatedstorage:copper_shulker_box[facing=north]
@@ -63,10 +63,13 @@ cmd execute if data block 0 149 0 {"sophisticatedstorage:compression_bank_size":
 expect ^Test passed$
 client hotbar_select {"slot":1}
 client-step 24 use {"ticks":1}
-cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 0 149 0 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}
 expect ^Test passed$
 client-step 16 key_press {"mapping":"key.inventory","ticks":1}
 client-step 16 slot_click {"slot":37,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/properties/name","equals":"Paid travel key"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 20 slot_click {"slot":38,"button":1}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":0}

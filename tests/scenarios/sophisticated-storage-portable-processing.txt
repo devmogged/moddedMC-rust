@@ -11,7 +11,7 @@ await-cmd 25 ^Test passed$ && execute if loaded 1028 100 1028 if loaded 1034 100
 cmd fill 1024 99 1024 1039 99 1039 minecraft:smooth_stone
 cmd fill 1024 100 1024 1039 104 1039 minecraft:air
 cmd setblock 1028 100 1028 sophisticatedstorage:copper_shulker_box[facing=north]
-cmd setblock 1034 100 1028 sophisticatedstorage:iron_chest[facing=north,type=single,waterlogged=false]
+cmd setblock 1034 100 1028 sophisticatedstorage:gold_barrel[facing=north]
 botstart Hauler
 await 25 \[bot\] joined as Hauler
 cmd gamemode survival Hauler
@@ -58,19 +58,32 @@ bot use 1034 100 1028 north
 await-cmd 10 ^Test passed$ && execute if data block 1034 100 1028 {"sophisticatedstorage:compression_bank_size":3b} unless data entity Hauler Inventory[{Slot:1b}]
 # An installed automation wrapper must not divert the player's manual offer.
 cmd item replace entity Hauler hotbar.1 with sophisticatedstorage:advanced_hopper_upgrade[minecraft:custom_data={PaidTravel:914}]
+bot hotbar 8
 bot use 1034 100 1028 north
+bot expect inventory-within 10 slot 82 sophisticatedstorage:advanced_hopper_upgrade 1
+await 12 expect inventory ok slot 82 .*advanced_hopper_upgrade 1
+bot inventory-click 82 shift-left
 await-cmd 10 ^Test passed$ && execute if data block 1034 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{PaidTravel:914}}}] unless data entity Hauler Inventory[{Slot:1b}]
+bot inventory-close
+await 10 did: inventory-close
 cmd item replace entity Hauler hotbar.1 with sophisticatedcore:ender_linker
 cmd item replace entity Hauler hotbar.2 with sophisticatedstorage:iron_shulker_box[minecraft:custom_name="Remote travel reserve"]
 bot hotbar 1
 bot use 1034 100 1028 north
-await-cmd 10 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data"
+await-cmd 10 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:1b,id:"sophisticatedcore:ender_linker"}].components."minecraft:custom_data"."moddedmc:data" if data block 1034 100 1028 {"sophisticatedstorage:shared_bank":{Group:1L,Member:1L}}
 bot inventory-click 37 left
+bot expect inventory-within 10 cursor sophisticatedcore:ender_linker 1
+await 12 expect inventory ok cursor .*ender_linker 1
 bot inventory-click 38 right
 bot expect inventory-within 10 cursor minecraft:air 0
 await 10 expect inventory ok cursor air 0
+await-cmd 10 ^Test passed$ && execute if data entity Hauler Inventory[{Slot:2b,id:"sophisticatedstorage:iron_shulker_box"}].components."minecraft:custom_data"."pumpkin:portable_block_entity"."sophisticatedstorage:shared_bank" unless data entity Hauler Inventory[{id:"sophisticatedcore:ender_linker"}]
 cmd item replace entity Hauler hotbar.4 with minecraft:honeycomb 9
 bot inventory-click 38 left
+bot expect inventory-within 10 cursor sophisticatedstorage:iron_shulker_box 1
+await 12 expect inventory ok cursor .*iron_shulker_box 1
+bot expect inventory-within 10 slot 40 minecraft:honeycomb 9
+await 12 expect inventory ok slot 40 honeycomb 9
 bot inventory-click 40 right
 bot expect inventory-within 10 slot 40 minecraft:air 0
 bot inventory-click 38 left
