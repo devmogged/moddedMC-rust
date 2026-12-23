@@ -92,12 +92,7 @@ pub fn claim(
     ptr::eq(press.screen, Arc::as_ptr(&view)).then_some((view, registration.owner, press.owner))
 }
 
-pub unsafe extern "C" fn allow(
-    raw: PlayerRef,
-    kind: u64,
-    inventory: u64,
-    controls: u64,
-) -> bool {
+pub unsafe extern "C" fn allow(raw: PlayerRef, kind: u64, inventory: u64, controls: u64) -> bool {
     let Some(player) = open_player(raw) else {
         return false;
     };

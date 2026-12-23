@@ -6408,12 +6408,8 @@ pub struct LinkedManagedSlotEditV1 {
     /// Opt in ordinary read-only controls of the player's actual open view.
     pub allow: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
     /// Pay the live device and one remote cell under the actual left Pickup.
-    pub compare: unsafe extern "C" fn(
-        PlayerRef,
-        WorldRef,
-        WorldRef,
-        *const LinkedManagedSlotEdit,
-    ) -> bool,
+    pub compare:
+        unsafe extern "C" fn(PlayerRef, WorldRef, WorldRef, *const LinkedManagedSlotEdit) -> bool,
 }
 
 const _: () = {

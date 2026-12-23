@@ -8,8 +8,8 @@ use pumpkin_util::GameMode;
 use std::{ptr, slice, sync::Arc};
 
 use super::{
-    Edit, Image, apply_archive_slot_edits, commit_catalogue_peer, parse_edits, player_block_transfer,
-    prepare, same, sync_give, withdrawal_worlds,
+    Edit, Image, apply_archive_slot_edits, commit_catalogue_peer, parse_edits,
+    player_block_transfer, prepare, same, sync_give, withdrawal_worlds,
 };
 use crate::{
     containers::MenuTarget,
@@ -42,8 +42,11 @@ fn decode<const N: usize>(
     for (index, cell) in cells.iter().enumerate() {
         let cell = decode_participant(cell)?;
         if content::block_owner(cell.expected.state.to_block()) != Some(owner)
-            || (cell.expected.entity.as_ref() != Some(&cell.replacement)) != (changed == Some(index))
-            || decoded.iter().any(|prior: &ContentEntitySettlement| prior.position == cell.position)
+            || (cell.expected.entity.as_ref() != Some(&cell.replacement))
+                != (changed == Some(index))
+            || decoded
+                .iter()
+                .any(|prior: &ContentEntitySettlement| prior.position == cell.position)
         {
             return None;
         }
@@ -75,7 +78,10 @@ unsafe extern "C" fn compare(
         || !matches!(payment.device.slot, 0..=8 | 40)
         || !actor_current(player, local)
         || ptr::eq(local, remote)
-        || !matches!(interaction::transaction_hand(player), Ok(TransactionAccess::Live))
+        || !matches!(
+            interaction::transaction_hand(player),
+            Ok(TransactionAccess::Live)
+        )
     {
         return false;
     }
@@ -143,52 +149,57 @@ fn settle(
     if !ptr::eq(local, destination.as_ref()) {
         return None;
     }
-    server.player_data_storage.with_transfer_cursor(player, |save, cursor, _| {
-        if !actor_current(player, local)
-            || !Arc::ptr_eq(view, &*player.current_screen_handler.try_lock().ok()?)
-            || !cursor.is_empty()
-            || *server.player_data_storage.save_root()? != remote.level.level_folder.root_folder
-            || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
-        {
-            return None;
-        }
-        let remote_gate = remote.try_entity_checkpoint()?;
-        let local_gate = local.try_entity_checkpoint()?;
-        let id = player.gameprofile.id;
-        let mut image = Image::from_nbt(id, &save.nbt)?;
-        if !image.cursor.is_empty() {
-            return None;
-        }
-        let prepared = prepare(player.inventory(), &edits)?;
-        if !prepared.matches_image(&image) {
-            return None;
-        }
-        let before = image.encode()?;
-        apply_archive_slot_edits(&mut image, &edits)?;
-        image.revision = image.revision.checked_add(1)?;
-        let after = image.encode()?;
-        let mut nbt = save.nbt.clone();
-        image.write_nbt(&mut nbt)?;
-        let metadata = menu_checkpoint::metadata(&nbt)?;
-        let persisted = server
-            .player_data_storage
-            .save_menu_preimage(&id, save.before_order, save.nbt.clone())
-            .ok()?;
-        if Image::from_nbt(id, &persisted)?.encode()? != before
-            || !commit_catalogue_peer(
-                remote,
-                &server,
-                &remote_gate,
-                (local, Some(&local_gate)),
-                MenuTarget::LinkedDeviceCohort { local: &cohort.local, remote: &cohort.remote },
-                player_block_transfer(id, before, after, None),
-                Vec::new(),
-            )
-        {
-            return None;
-        }
-        player.menu_checkpoint.store(metadata);
-        prepared.commit(&edits);
-        Some(edits)
-    })
+    server
+        .player_data_storage
+        .with_transfer_cursor(player, |save, cursor, _| {
+            if !actor_current(player, local)
+                || !Arc::ptr_eq(view, &*player.current_screen_handler.try_lock().ok()?)
+                || !cursor.is_empty()
+                || *server.player_data_storage.save_root()? != remote.level.level_folder.root_folder
+                || menu_checkpoint::metadata(&save.nbt)? != save.predecessor
+            {
+                return None;
+            }
+            let remote_gate = remote.try_entity_checkpoint()?;
+            let local_gate = local.try_entity_checkpoint()?;
+            let id = player.gameprofile.id;
+            let mut image = Image::from_nbt(id, &save.nbt)?;
+            if !image.cursor.is_empty() {
+                return None;
+            }
+            let prepared = prepare(player.inventory(), &edits)?;
+            if !prepared.matches_image(&image) {
+                return None;
+            }
+            let before = image.encode()?;
+            apply_archive_slot_edits(&mut image, &edits)?;
+            image.revision = image.revision.checked_add(1)?;
+            let after = image.encode()?;
+            let mut nbt = save.nbt.clone();
+            image.write_nbt(&mut nbt)?;
+            let metadata = menu_checkpoint::metadata(&nbt)?;
+            let persisted = server
+                .player_data_storage
+                .save_menu_preimage(&id, save.before_order, save.nbt.clone())
+                .ok()?;
+            if Image::from_nbt(id, &persisted)?.encode()? != before
+                || !commit_catalogue_peer(
+                    remote,
+                    &server,
+                    &remote_gate,
+                    (local, Some(&local_gate)),
+                    MenuTarget::LinkedDeviceCohort {
+                        local: &cohort.local,
+                        remote: &cohort.remote,
+                    },
+                    player_block_transfer(id, before, after, None),
+                    Vec::new(),
+                )
+            {
+                return None;
+            }
+            player.menu_checkpoint.store(metadata);
+            prepared.commit(&edits);
+            Some(edits)
+        })
 }

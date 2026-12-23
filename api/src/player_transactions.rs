@@ -90,7 +90,8 @@ pub struct LinkedManagedSlotEdits(&'static abi::LinkedManagedSlotEditV1);
 
 pub fn require_linked_managed_slot_edit() -> Result<LinkedManagedSlotEdits, InterfaceUnavailable> {
     // SAFETY: this is the published table for this named version.
-    unsafe { crate::require_interface(abi::LINKED_MANAGED_SLOT_EDIT, 1) }.map(LinkedManagedSlotEdits)
+    unsafe { crate::require_interface(abi::LINKED_MANAGED_SLOT_EDIT, 1) }
+        .map(LinkedManagedSlotEdits)
 }
 
 impl LinkedManagedSlotEdits {
@@ -102,9 +103,10 @@ impl LinkedManagedSlotEdits {
         inventory: u64,
         controls: &[u8],
     ) -> bool {
-        let Some(mask) = controls.iter().try_fold(0u64, |mask, &slot| {
-            (slot < 54).then(|| mask | (1 << slot))
-        }) else {
+        let Some(mask) = controls
+            .iter()
+            .try_fold(0u64, |mask, &slot| (slot < 54).then(|| mask | (1 << slot)))
+        else {
             return false;
         };
         // SAFETY: the borrowed actor and menu IDs live for the synchronous call.
