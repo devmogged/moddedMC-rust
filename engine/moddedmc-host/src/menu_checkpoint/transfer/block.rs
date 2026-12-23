@@ -2263,16 +2263,26 @@ pub static ARCHIVED_CELL_TRANSITION_V2: abi::ArchivedCellTransitionV2 =
         compare_states,
     };
 
-pub static ARCHIVED_CELL_TRANSITION_V3: abi::ArchivedCellTransitionV3 =
+const fn grouped_archive_transition(size: usize) -> abi::ArchivedCellTransitionV3 {
     abi::ArchivedCellTransitionV3 {
         base: abi::ArchivedCellTransitionV2 {
             base: abi::ArchivedCellTransitionV1 {
-                size: size_of::<abi::ArchivedCellTransitionV3>(),
+                size,
                 compare: compare_archived_cell,
             },
             compare_states,
         },
         compare_cells: compare_archived_cells,
+    }
+}
+
+pub static ARCHIVED_CELL_TRANSITION_V3: abi::ArchivedCellTransitionV3 =
+    grouped_archive_transition(size_of::<abi::ArchivedCellTransitionV3>());
+
+pub static ARCHIVED_CELL_TRANSITION_V4: abi::ArchivedCellTransitionV4 =
+    abi::ArchivedCellTransitionV4 {
+        base: grouped_archive_transition(size_of::<abi::ArchivedCellTransitionV4>()),
+        compare_owned_cell,
     };
 
 unsafe extern "C" fn compare_states(
@@ -2412,26 +2422,9 @@ fn compare_plain_archive_plan(
     let guard = decode_guard(source)?;
     let archive = crate::block_output::archive_edit(archive)?;
     if let Some(raw) = owned_tick {
-        let Target::Archive(key) = &archive.target else {
-            return None;
-        };
-        let (owner, _) = key.split_once(':')?;
-        if archive.before.is_none()
-            || crate::content::block_owner(pumpkin_data::Block::from_state_id(guard.expected.state))
-                != Some(owner)
-            || !crate::content::in_named_owner_tick(raw, owner)
-        {
-            return None;
-        }
+        named_archive_owner(raw, &guard, &archive)?;
     }
-    let mut cells = vec![CellSettlement {
-        position: guard.position,
-        replacement: CellImage {
-            state: guard.expected.state,
-            entity: guard.expected.entity.clone(),
-        },
-        expected: guard.expected,
-    }];
+    let mut cells = vec![unchanged_carrier(guard)];
     let mut edits = vec![archive];
     for (position, state, replacement) in rows {
         let before = BlockStateId::from_runtime_id(state)?;
@@ -2486,6 +2479,113 @@ fn compare_plain_archive_plan(
         change.publish(world);
     }
     Some(())
+}
+
+fn named_archive_owner<'a>(
+    raw: abi::WorldRef,
+    source: &ContentEntitySettlement,
+    archive: &'a Edit,
+) -> Option<&'a str> {
+    let Target::Archive(key) = &archive.target else {
+        return None;
+    };
+    let (owner, _) = key.split_once(':')?;
+    (archive.before.is_some()
+        && crate::content::block_owner(Block::from_state_id(source.expected.state)) == Some(owner)
+        && crate::content::in_named_owner_tick(raw, owner))
+    .then_some(owner)
+}
+
+fn unchanged_carrier(source: ContentEntitySettlement) -> CellSettlement {
+    CellSettlement {
+        position: source.position,
+        replacement: CellImage {
+            state: source.expected.state,
+            entity: source.expected.entity.clone(),
+        },
+        expected: source.expected,
+    }
+}
+
+unsafe extern "C" fn compare_owned_cell(
+    raw: abi::WorldRef,
+    source: *const abi::OutputCellGuard,
+    cell: *const abi::OutputCellEdit,
+    archive: *const abi::OutputArchiveEdit,
+) -> bool {
+    if crate::saved_data::external_checkpoint().is_some() {
+        return false;
+    }
+    // SAFETY: each borrowed descriptor is initialized for this synchronous call.
+    let (Some(world), Some(source), Some(cell), Some(archive)) = (unsafe {
+        (
+            crate::content::world(raw),
+            source.as_ref(),
+            cell.as_ref(),
+            archive.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    if cell.incarnation != 0 || cell.expected.len != 0 {
+        return false;
+    }
+    let complete = || {
+        let guard = decode_guard(source)?;
+        let archive = crate::block_output::archive_edit(archive)?;
+        let owner = named_archive_owner(raw, &guard, &archive)?;
+        let before = BlockStateId::from_runtime_id(cell.state)?;
+        let after = BlockStateId::from_runtime_id(cell.replacement_state)?;
+        let position = crate::content::block_pos(cell.position);
+        if before == after
+            || before.to_state().has_block_entity()
+            || pumpkin_data::content::state(before.as_u32())
+                .is_some_and(|block| block.entity.is_some())
+            || pumpkin_core::world::is_protected_cell(before)
+            || crate::content::block_owner(Block::from_state_id(after)) != Some(owner)
+            || !crate::lock(&world.worldborder).contains_block(cell.position.x, cell.position.z)
+        {
+            return None;
+        }
+        let entity_type = pumpkin_data::content::state(after.as_u32())?.entity?;
+        let mut entity = crate::block_output::optional_entity(cell.replacement)??;
+        // Identity and coordinates always come from the actual owned destination.
+        entity.put_string("id", entity_type.to_owned());
+        entity.put_int("x", cell.position.x);
+        entity.put_int("y", cell.position.y);
+        entity.put_int("z", cell.position.z);
+        let dimension = crate::menu_checkpoint::dimension_key(world)?;
+        let mut cells = vec![unchanged_carrier(guard)];
+        let mut edits = vec![archive];
+        append_placement(
+            &dimension,
+            &mut cells,
+            &mut edits,
+            &[pumpkin_core::block::registry::JournaledPlacementCell {
+                position,
+                before,
+                after,
+                entity: Some(entity),
+            }],
+        )
+        .ok()?;
+        let changes = settle_cells(
+            world,
+            &dimension,
+            &cells,
+            edits,
+            false,
+            None,
+            Settlement::Normal,
+            || {},
+        )
+        .ok()?;
+        for change in changes {
+            change.publish(world);
+        }
+        Some(())
+    };
+    complete().is_some()
 }
 
 fn append_placement(

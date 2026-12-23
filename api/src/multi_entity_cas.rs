@@ -807,6 +807,57 @@ pub fn compare_archived_cells(
     }
 }
 
+/// Whether a paid machine can publish one new registered owned entity.
+pub fn supports_archived_owned_cell() -> bool {
+    // SAFETY: the named version identifies the complete v4 table.
+    unsafe { require_interface::<abi::ArchivedCellTransitionV4>(abi::ARCHIVED_CELL_TRANSITION, 4) }
+        .is_ok()
+}
+
+/// Place a new owned entity and retire the corresponding paid archive entry.
+pub fn compare_archived_owned_cell(
+    world: World<'_>,
+    source: (abi::Pos, &EntitySnapshot),
+    (position, before, after): (abi::Pos, u32, u32),
+    fields: &[u8],
+    archive: crate::block_output::ArchiveEdit<'_>,
+) -> bool {
+    if fields.is_empty() || archive.expected.is_none() {
+        return false;
+    }
+    // SAFETY: the named version identifies the complete v4 table.
+    let Ok(api) = (unsafe {
+        require_interface::<abi::ArchivedCellTransitionV4>(abi::ARCHIVED_CELL_TRANSITION, 4)
+    }) else {
+        return false;
+    };
+    let (source_pos, source) = source;
+    let guard = abi::OutputCellGuard {
+        position: source_pos,
+        state: source.state,
+        incarnation: source.incarnation,
+        expected: abi::Str::new(&source.nbt),
+    };
+    let cell = abi::OutputCellEdit {
+        position,
+        state: before,
+        incarnation: 0,
+        expected: abi::Str::new(&[]),
+        replacement_state: after,
+        replacement: abi::Str::new(fields),
+    };
+    let archive = crate::block_output::raw_archive(archive);
+    // SAFETY: source data, fields and the owning archive are borrowed for the call.
+    unsafe {
+        (api.compare_owned_cell)(
+            world.raw(),
+            &raw const guard,
+            &raw const cell,
+            &raw const archive,
+        )
+    }
+}
+
 /// Journal a native plain-cell transition and the owning archive, while pinning
 /// the unchanged loaded content carrier. Equal old and new states guard the cell.
 pub fn compare_archived_cell(

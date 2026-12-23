@@ -180,6 +180,10 @@ impl State {
 
 static STATES: OnceLock<HashMap<u32, State>> = OnceLock::new();
 
+pub(crate) fn schematic_ingredient(state_id: u32) -> Option<&'static str> {
+    Some(known(state_id)?.rail.item())
+}
+
 fn known(state_id: u32) -> Option<State> {
     let content = crate::CONTENT.get()?;
     STATES

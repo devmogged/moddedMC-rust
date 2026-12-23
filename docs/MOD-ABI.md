@@ -144,7 +144,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:archive_bucket](#funded-vanilla-bucket-cells-moddedmcarchive_bucket-v1) | v1, v2 | `compare_source` |
 | [moddedmc:archive_drops](#moddedmcarchive_drops) | v1, v2, v3 | `spawn_with_held` |
 | `moddedmc:archive_item_transfer` | v1, v2, v3, v4, v5, v6 | `compare_levels`, `compare_points` |
-| [moddedmc:archived_cell_transition](#archived-cell-transitions-moddedmcarchived_cell_transition-v1-and-v2) | v1, v2, v3 | `compare_cells` |
+| [moddedmc:archived_cell_transition](#archived-cell-transitions-moddedmcarchived_cell_transition-v1-and-v2) | v1, v2, v3, v4 | `compare_owned_cell` |
 | [moddedmc:armor_set_fire_immunity](#armor-set-fire-immunity-moddedmcarmor_set_fire_immunity-v1) | v1 | `qualify` |
 | [moddedmc:armor_stands](#armor-stand-defaults-moddedmcarmor_stands-v1) | v1 | `enable_arms` |
 | [moddedmc:arrow_ammo](#arrow-ammunition-moddedmcarrow_ammo-v1) | v1 | `bind`, `bind_post_hit` |

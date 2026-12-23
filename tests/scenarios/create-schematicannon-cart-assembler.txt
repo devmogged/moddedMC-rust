@@ -1,0 +1,85 @@
+# A physical Cart Assembler print needs the actual installed rail and the shell.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+botstart tester
+await 18 \[bot\] joined as tester
+cmd tp tester 375.5 102 376.5 0 35
+await-cmd 20 ^Test passed$ && execute if loaded 368 99 371 if loaded 382 106 385
+cmd fill 368 99 371 382 99 385 minecraft:smooth_stone
+cmd fill 368 100 371 382 106 385 minecraft:air
+cmd setblock 371 100 376 minecraft:oak_planks
+cmd setblock 372 100 376 create:cart_assembler[rail_type=detector_rail,shape=east_west,backwards=true,powered=false,waterlogged=false]{ScrollValue:2}
+cmd setblock 375 100 376 minecraft:stone_bricks
+cmd setblock 378 100 383 create:schematicannon
+cmd setblock 379 100 383 minecraft:barrel[facing=north,open=false]
+cmd item replace block 379 100 383 container.0 with minecraft:gunpowder 4
+cmd item replace block 379 100 383 container.1 with minecraft:stone_bricks[minecraft:custom_data={RailPrintStock:1}] 2
+cmd item replace block 379 100 383 container.2 with create:cart_assembler[minecraft:custom_data={RailPrintStock:2}] 2
+cmd item replace block 379 100 383 container.3 with minecraft:powered_rail[minecraft:custom_data={RailPrintStock:3}] 2
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot look-at 371.5 100.5 376.01
+wait 0.3
+bot use 371 100 376 north
+await 8 First position set\.
+cmd tp tester 375.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*375\.5.*373\.5
+bot look-at 375.5 100.5 376.01
+wait 0.3
+bot use 375 100 376 north
+await 8 Second position set\.
+bot use 375 100 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+cmd tp tester 376.5 100 378.5 0 25
+await 8 \[bot\] teleported to .*376\.5.*378\.5
+bot look-at 376.5 99.99 381.5
+wait 0.3
+bot use 376 99 381 up
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,381]}}}}]
+cmd setblock 374 100 381 minecraft:oak_planks
+cmd tp tester 378.5 100 380.5 0 20
+await 8 \[bot\] teleported to .*378\.5.*380\.5
+bot use 378 100 383 north
+await 8 Load Held Schematic
+bot click-label Load Held Schematic
+await 8 \[bot\] dialog button: Play ->
+bot click-label Play
+wait 3
+await-cmd 8 ^Test passed$ && execute if block 375 100 381 minecraft:air if block 378 100 381 minecraft:air if data block 379 100 383 Items[{Slot:2b,id:"create:cart_assembler",count:2,components:{"minecraft:custom_data":{RailPrintStock:2}}}] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:powered_rail",count:2,components:{"minecraft:custom_data":{RailPrintStock:3}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0}
+bot quit
+stop
+
+start
+botstart tester
+await 18 \[bot\] joined as tester
+await-cmd 8 ^Test passed$ && execute if block 375 100 381 minecraft:air if block 378 100 381 minecraft:air if data block 379 100 383 Items[{Slot:2b,count:2,components:{"minecraft:custom_data":{RailPrintStock:2}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b,EmptySchematics:0}
+# In the opposite control, a stocked detector rail must also stay unspent without the shell.
+cmd item replace block 379 100 383 container.2 with minecraft:air
+cmd item replace block 379 100 383 container.4 with minecraft:detector_rail[minecraft:custom_data={RailPrintStock:4}] 2
+wait 3
+await-cmd 8 \bcannon_missing_shell_preserves_exact_rail$ && execute if block 375 100 381 minecraft:air if block 378 100 381 minecraft:air unless data block 379 100 383 Items[{Slot:2b}] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:powered_rail",count:2,components:{"minecraft:custom_data":{RailPrintStock:3}}}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:detector_rail",count:2,components:{"minecraft:custom_data":{RailPrintStock:4}}}] if data block 378 100 383 Schematicannon{Running:1b,Finished:0b} run say cannon_missing_shell_preserves_exact_rail
+cmd item replace block 379 100 383 container.2 with create:cart_assembler[minecraft:custom_data={RailPrintStock:2}] 2
+await-cmd 24 \binstalled_detector_rail$ && execute if block 375 100 381 create:cart_assembler[rail_type=detector_rail,shape=east_west,backwards=true,powered=false,waterlogged=false] run say installed_detector_rail
+await-cmd 24 \bpaid_following_brick$ && execute if block 378 100 381 minecraft:stone_bricks if data block 379 100 383 Items[{Slot:1b,count:1,components:{"minecraft:custom_data":{RailPrintStock:1}}}] run say paid_following_brick
+await-cmd 8 \bone_paid_marked_shell$ && execute if data block 379 100 383 Items[{Slot:2b,id:"create:cart_assembler",count:1,components:{"minecraft:custom_data":{RailPrintStock:2}}}] run say one_paid_marked_shell
+await-cmd 8 \buntouched_decoy_rail$ && execute if data block 379 100 383 Items[{Slot:3b,id:"minecraft:powered_rail",count:2,components:{"minecraft:custom_data":{RailPrintStock:3}}}] run say untouched_decoy_rail
+await-cmd 8 \bone_paid_marked_detector_rail$ && execute if data block 379 100 383 Items[{Slot:4b,id:"minecraft:detector_rail",count:1,components:{"minecraft:custom_data":{RailPrintStock:4}}}] run say one_paid_marked_detector_rail
+await-cmd 8 ^375, 100, 381 has the following block data: 2$ && data get block 375 100 381 ScrollValue
+await-cmd 24 \bcannon_finished_assembler_print$ && execute if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} run say cannon_finished_assembler_print
+bot quit
+stop
+
+start
+botstart tester
+await 18 \[bot\] joined as tester
+await-cmd 8 ^375, 100, 381 has the following block data: 2$ && execute if block 375 100 381 create:cart_assembler[rail_type=detector_rail,shape=east_west,backwards=true] if data block 379 100 383 Items[{Slot:2b,count:1}] if data block 379 100 383 Items[{Slot:3b,count:2}] if data block 379 100 383 Items[{Slot:4b,count:1}] if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} run data get block 375 100 381 ScrollValue
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

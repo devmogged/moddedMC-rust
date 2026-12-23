@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, HashSet};
 
-use serde::Deserialize;
+use fastnbt::Value;
+use moddedmc_api::{Pos, content::World};
+use serde::{Deserialize, Serialize};
 
 /// Leave room for the schematic's own typed item data within MAX_STACK_DATA.
 const MAX_TEMPLATE_BYTES: usize = 120 * 1024;
 const MAX_CELLS: usize = 65_536;
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct PaletteBlock {
     #[serde(rename = "Name", alias = "id")]
@@ -19,16 +21,19 @@ pub(super) struct PaletteBlock {
 pub(super) struct Cell {
     pub at: [i32; 3],
     pub state: usize,
+    pub assembler_mode: Option<i32>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct SourceCell {
     pos: [i32; 3],
     state: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    nbt: Option<Value>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct SourceTemplate {
     #[serde(rename = "DataVersion")]
@@ -76,8 +81,51 @@ impl Template {
         ])
     }
 
-    /// Read one ordinary block palette. A payload we cannot faithfully preserve
-    /// refuses the whole plan rather than erasing entities or inventory data.
+    /// Add only supported block data to a freshly captured host palette.
+    /// Other entities still refuse the whole capture.
+    pub(super) fn from_world(
+        mut data: Vec<u8>,
+        world: World<'_>,
+        min: Pos,
+    ) -> Option<(Self, Vec<u8>)> {
+        let template = Self::read(&data)?;
+        let mut additions = BTreeMap::new();
+        for cell in &template.cells {
+            let pos = crate::offset(min, cell.at);
+            if world.block_entity(pos).is_none() {
+                continue;
+            }
+            let id = &template.palette.get(cell.state)?.id;
+            if id != crate::cart_assembler_rail::ID {
+                return None;
+            }
+            let snapshot = world.entity_snapshot(pos)?;
+            let fields: BTreeMap<String, Value> = fastnbt::from_bytes(&snapshot.nbt).ok()?;
+            let mode = match fields.get("ScrollValue") {
+                None => 0,
+                Some(Value::Int(value @ 0..=2)) => *value,
+                _ => return None,
+            };
+            additions.insert(
+                cell.at,
+                fastnbt::nbt!({"id": id.as_str(), "ScrollValue": mode}),
+            );
+        }
+        if additions.is_empty() {
+            return Some((template, data));
+        }
+        let mut source: SourceTemplate = fastnbt::from_bytes(&data).ok()?;
+        for cell in &mut source.blocks {
+            cell.nbt = additions.remove(&cell.pos);
+        }
+        if !additions.is_empty() {
+            return None;
+        }
+        data = fastnbt::to_bytes(&source).ok()?;
+        Some((Self::read(&data)?, data))
+    }
+
+    /// Read a supported palette without erasing entities or inventory data.
     pub(super) fn read(bytes: &[u8]) -> Option<Self> {
         if bytes.is_empty() || bytes.len() > MAX_TEMPLATE_BYTES {
             return None;
@@ -111,9 +159,33 @@ impl Template {
             {
                 return None;
             }
+            let assembler_mode = if let Some(nbt) = cell.nbt {
+                if src.palette[state].id != crate::cart_assembler_rail::ID {
+                    return None;
+                }
+                let Value::Compound(mut fields) = nbt else {
+                    return None;
+                };
+                if !matches!(fields.remove("id"), Some(Value::String(id)) if id == crate::cart_assembler_rail::ID)
+                {
+                    return None;
+                }
+                let mode = match fields.remove("ScrollValue") {
+                    None => 0,
+                    Some(Value::Int(value @ 0..=2)) => value,
+                    _ => return None,
+                };
+                if !fields.is_empty() {
+                    return None;
+                }
+                Some(mode)
+            } else {
+                None
+            };
             cells.push(Cell {
                 at: cell.pos,
                 state,
+                assembler_mode,
             });
         }
         cells.sort_unstable_by_key(|cell| [cell.at[1], cell.at[2], cell.at[0]]);
@@ -174,10 +246,12 @@ mod tests {
                 Cell {
                     at: [0, 0, 0],
                     state: 0,
+                    assembler_mode: None,
                 },
                 Cell {
                     at: [1, 1, 0],
                     state: 1,
+                    assembler_mode: None,
                 },
             ],
         };
@@ -187,6 +261,22 @@ mod tests {
                 Some(expected.clone())
             );
         }
+    }
+
+    #[test]
+    fn accepts_only_typed_cart_assembler_configuration() {
+        let palette = nbt!([{"Name": "create:cart_assembler"}]);
+        let blocks = nbt!([
+            {"state": 0, "pos": [0_i32, 0_i32, 0_i32],
+             "nbt": {"id": "create:cart_assembler", "ScrollValue": 2}}
+        ]);
+        let template = Template::read(&pack(palette.clone(), blocks, nbt!([]))).unwrap();
+        assert_eq!(template.cells[0].assembler_mode, Some(2));
+        let foreign = nbt!([
+            {"state": 0, "pos": [0_i32, 0_i32, 0_i32],
+             "nbt": {"id": "minecraft:chest", "ScrollValue": 2}}
+        ]);
+        assert!(Template::read(&pack(palette, foreign, nbt!([]))).is_none());
     }
 
     #[test]

@@ -919,7 +919,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [ ] The Cannon can reprint a Written Book and preserves the released behavior for continuous paper input and a full checklist output.
 - [ ] The material checklist includes eligible block-entity and entity payloads, special placements and supplies spent as durability.
 - [ ] Creative Schematic printing can include air according to the released server configuration.
-- [ ] A Schematicannon needs both the Cart Assembler shell and its installed rail when placing an assembler from a schematic.
+- [x] A Schematicannon needs both the Cart Assembler shell and its installed rail when placing an assembler from a schematic.
+  The [paid native reload](../tests/scenarios/create-schematicannon-cart-assembler.txt) refuses the wrong rail and either missing input; the [stock Survival print](../tests/client/create-schematicannon-cart-assembler.txt) captures the installed Detector Rail and mode, resumes after a real Barrel deposit, spends one marked rail and shell, and keeps the decoy Powered Rail untouched.
 - [x] Pistons cannot move a placed Cart Assembler.
 - [x] [Mechanical Saw server setting](../tests/scenarios/create-saw-recipe-controls.txt) `recipes.allowStonecuttingOnSaw` disables vanilla stonecutting without disabling Create cutting recipes.
 - [x] [Mechanical Press `recipes.bulkPressing`](../tests/scenarios/create-bulk-machines.txt) processes an admitted stack in one stroke on the ground, belts and Depots; the default remains one item.

@@ -184,10 +184,13 @@ impl Feed {
         self.aim = Some([at.x, at.y, at.z]);
     }
 
-    pub(super) fn reserved(&self) -> Option<u32> {
+    pub(super) fn reserved(&self, item: &str) -> Option<u32> {
         self.pending.iter().try_fold(0u32, |total, stack| {
             let bytes: Vec<u8> = stack.iter().copied().map(i8::cast_unsigned).collect();
             let saved: Value = fastnbt::from_bytes(&bytes).ok()?;
+            if crate::processing_recipes::item_id(&saved)? != item {
+                return Some(total);
+            }
             let count = u32::try_from(crate::belt_inventory::count(&saved)).ok()?;
             total.checked_add(count)
         })

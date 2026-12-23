@@ -23,6 +23,8 @@ pub(super) struct Flight {
     pub materials: Vec<ByteArray>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other: Option<FlightCell>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assembler_mode: Option<i32>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -69,6 +71,7 @@ impl Flight {
             arrives: time.saturating_add(i64::from(duration) + 1),
             materials,
             other,
+            assembler_mode: shot.assembler_mode,
         })
     }
 
