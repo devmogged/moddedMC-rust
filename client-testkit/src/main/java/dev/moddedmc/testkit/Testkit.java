@@ -161,6 +161,8 @@ public final class Testkit implements FabricClientGameTest {
         ctx.runOnClient(mc -> {
             ControlKey.clear();
             MovingAudioObservation.clear();
+            // Clearing the level alone leaves the play connection alive until keepalive timeout.
+            if (mc.level != null) mc.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
             if (mc.level != null || mc.getConnection() != null) mc.disconnect(new TitleScreen(), false);
             else mc.gui.setScreen(new TitleScreen());
         });

@@ -176,9 +176,14 @@ public final class LogicalBlockShapes {
         return id != null && Companion.terrainOverrides().get(id) == carrier;
     }
 
+    private static boolean coversSupport(BlockState carrier) {
+        return carrier.is(Blocks.DAYLIGHT_DETECTOR) || carrier.is(Blocks.SCULK_SENSOR)
+                || carrier.is(Blocks.CALIBRATED_SCULK_SENSOR) || carrier.is(Blocks.FARMLAND);
+    }
+
     /** A partial logical block leaves part of the supporting face visible. */
     public static boolean exposesSupport(BlockAndTintGetter world, BlockPos pos, BlockState neighbor) {
-        if (!neighbor.is(Blocks.DAYLIGHT_DETECTOR)) return false;
+        if (!coversSupport(neighbor)) return false;
         var id = stateId(world, pos);
         return id != null && Companion.terrainOverrides().get(id) == neighbor;
     }
@@ -332,9 +337,9 @@ public final class LogicalBlockShapes {
                 }
             }
             // Include support visibility in the same section invalidation as hidden walls.
-            // A genuine daylight detector has no logical ID and keeps its vanilla culling.
+            // Vanilla neighbors have no logical ID and keep their original culling.
             result.forEach((id, shape) -> {
-                if (shape.carrier.is(Blocks.DAYLIGHT_DETECTOR)
+                if (coversSupport(shape.carrier)
                         && !Block.isFaceFull(shape.outline, Direction.DOWN)) {
                     hidden.put(id, shape.carrier);
                 }

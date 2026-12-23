@@ -739,13 +739,12 @@ unsafe extern "C" fn structure_bounds_at(
     world
         .level
         .read_chunk_sync(&pos.chunk_position(), |chunk| {
-            match world.level.world_gen().as_ref() {
-                WorldGenerator::Noise(generator) if generator.enabled_structure_sets.is_empty() => {
-                    return -2;
-                }
-                WorldGenerator::Flat(_) => return -2,
-                WorldGenerator::Custom(_) | WorldGenerator::Hybrid(_) => return -1,
-                WorldGenerator::Noise(_) => {}
+            let generator = world.level.world_gen();
+            match generator.structure_source() {
+                Some((_, sets)) if sets.is_empty() => return -2,
+                Some(_) => {}
+                None if matches!(generator.as_ref(), WorldGenerator::Flat(_)) => return -2,
+                None => return -1,
             }
             let tags = chunk
                 .preserved_tags
@@ -7628,6 +7627,7 @@ struct CarrierLookOwned {
     model: String,
     connected: Option<String>,
     is_static: bool,
+    waterlogged: bool,
     x: i16,
     y: i16,
     beacon: Option<u32>,
@@ -7640,6 +7640,7 @@ struct CarrierLookRef<'a> {
     model: &'a str,
     connected: Option<&'a str>,
     is_static: bool,
+    waterlogged: bool,
     x: i16,
     y: i16,
     beacon: Option<u32>,
@@ -7686,6 +7687,7 @@ impl<'a> CarrierLookRef<'a> {
             model: v.model.as_str(),
             connected: is_connected.then_some(block_id),
             is_static: v.rotating_model.is_empty(),
+            waterlogged: state.physical.id.is_waterlogged(),
             x: v.x.rem_euclid(360),
             y: v.y.rem_euclid(360),
             beacon: v.beacon_color,
@@ -7703,6 +7705,7 @@ impl<'a> CarrierLookRef<'a> {
         self.model.hash(&mut h);
         self.connected.hash(&mut h);
         self.is_static.hash(&mut h);
+        self.waterlogged.hash(&mut h);
         self.x.hash(&mut h);
         self.y.hash(&mut h);
         self.beacon.hash(&mut h);
@@ -7728,6 +7731,7 @@ impl<'a> CarrierLookRef<'a> {
         if self.x != o.x
             || self.y != o.y
             || self.is_static != o.is_static
+            || self.waterlogged != o.waterlogged
             || self.beacon != o.beacon
             || self.model != o.model
             || self.connected != o.connected.as_deref()
@@ -7752,6 +7756,7 @@ impl<'a> CarrierLookRef<'a> {
             model: self.model.to_owned(),
             connected: self.connected.map(str::to_owned),
             is_static: self.is_static,
+            waterlogged: self.waterlogged,
             x: self.x,
             y: self.y,
             beacon: self.beacon,
@@ -7827,6 +7832,9 @@ fn write_carrier_look_key(buf: &mut String, look: &CarrierLookRef<'_>) {
     use std::fmt::Write as _;
     buf.clear();
     let _ = write!(buf, "{}|{}|{}", look.model, look.x, look.y);
+    if look.waterlogged {
+        buf.push_str("|waterlogged");
+    }
     if look.connected.is_none()
         && look.is_static
         && look.beacon.is_none()
@@ -8018,7 +8026,13 @@ fn block_definitions_tracked(
 
     let mut dry_leaves = dry_leaves_list.into_iter();
     let mut full_cube_iter = full_cube.into_iter();
-    let mut non_cube_iter = non_cube.into_iter();
+    // The client renders the carrier's fluid independently of our logical model.
+    // A dry block must never inherit water from a free sculk sensor slot.
+    let (wet, dry): (Vec<_>, Vec<_>) = non_cube
+        .into_iter()
+        .partition(|(carrier, _)| carrier.is_waterlogged());
+    let mut non_cube_iter = dry.into_iter();
+    let mut wet_iter = wet.into_iter();
     let mut overflowed = 0usize;
     let mut logical_overflowed = 0usize;
     let mut pane_carriers = content_panes::CARRIERS.into_iter();
@@ -8186,7 +8200,7 @@ fn block_definitions_tracked(
                 let Some(candidate) = BlockStateId::new(saved_raw) else {
                     continue;
                 };
-                if claimed.contains(&candidate) {
+                if claimed.contains(&candidate) || candidate.is_waterlogged() != look.waterlogged {
                     continue;
                 }
                 let solid_cube = is_plain_solid_cube(state);
@@ -8386,7 +8400,9 @@ fn block_definitions_tracked(
                 if let Some(existing) = assigned.get_with_hash(hash, &look) {
                     existing
                 } else {
-                    let carrier = if solid_cube {
+                    let carrier = if look.waterlogged {
+                        next_unclaimed(&mut wet_iter, &mut claimed)
+                    } else if solid_cube {
                         if block_default_entity {
                             next_unclaimed(&mut dry_leaves, &mut claimed)
                                 .or_else(|| next_unclaimed(&mut full_cube_iter, &mut claimed))
@@ -15096,6 +15112,30 @@ mod carrier_tests {
                 model_tints: BTreeMap::new(),
             },
         )
+    }
+
+    #[test]
+    fn ordinary_carriers_preserve_fluid_even_for_identical_models_and_saved_slots() -> io::Result<()> {
+        let wet = Block::SCULK_SENSOR.states.iter().find(|s| s.id.is_waterlogged()).unwrap();
+        let dry = Block::SCULK_SENSOR.states.iter().find(|s| !s.id.is_waterlogged()).unwrap();
+        let mut blocks = vec![test_registration("test:partial", dry, 2, false)];
+        let states = &mut blocks[0].1.states;
+        states[1].physical = wet;
+        states[1].visual.model = states[0].visual.model.clone();
+        let mut saved = BTreeMap::new();
+        let defs = block_definitions(&mut blocks, &mut saved)?;
+        let assigned = &defs[0].states;
+        assert!(!assigned[0].carrier.is_waterlogged());
+        assert!(assigned[1].carrier.is_waterlogged());
+        assert_eq!(saved.len(), 2);
+        // An old world can have a wet carrier persisted for a dry look.
+        for id in saved.values_mut() {
+            *id = assigned[1].carrier.as_u16();
+        }
+        let reloaded = block_definitions(&mut blocks, &mut saved)?;
+        assert!(!reloaded[0].states[0].carrier.is_waterlogged());
+        assert_eq!(reloaded[0].states[1].carrier, assigned[1].carrier);
+        Ok(())
     }
 
     #[test]
