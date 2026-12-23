@@ -36,6 +36,7 @@ pub struct SlotCheckpoint<'a> {
 pub enum CheckpointSlot<'a> {
     Exact { index: u32, expected: &'a [u8] },
     Registered(Participant<'a>),
+    LinkedRegistered(Participant<'a>),
 }
 
 pub struct Live<'a> {
@@ -252,17 +253,29 @@ pub(crate) fn take_registered_to_archive(
 }
 
 pub fn linked_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
-    linked_entries(store, net, false)
+    linked_entries(store, net, RemoteView::Legacy)
 }
 
 pub fn terminal_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
-    linked_entries(store, net, true)
+    linked_entries(store, net, RemoteView::Terminal)
+}
+
+pub fn processing_list<'a>(store: &Live<'_>, net: &'a Network) -> Option<Vec<Entry<'a>>> {
+    linked_entries(store, net, RemoteView::Processing)
+}
+
+#[derive(Clone, Copy)]
+enum RemoteView {
+    Legacy,
+    Terminal,
+    Automation,
+    Processing,
 }
 
 fn linked_entries<'a>(
     store: &Live<'_>,
     net: &'a Network,
-    terminal: bool,
+    remote_view: RemoteView,
 ) -> Option<Vec<Entry<'a>>> {
     let mut entries = Vec::new();
     let mut visited = 0usize;
@@ -273,7 +286,7 @@ fn linked_entries<'a>(
                 link,
                 &mut visited,
                 &mut entries,
-                terminal,
+                remote_view,
             )
         })??;
     }
@@ -289,7 +302,7 @@ fn list_link<'a>(
     }: Link<'a>,
     visited: &mut usize,
     entries: &mut Vec<Entry<'a>>,
-    terminal: bool,
+    remote_view: RemoteView,
 ) -> Option<()> {
     if endpoint.is_cradle() {
         let Some(view) = store.portable(endpoint) else {
@@ -313,7 +326,7 @@ fn list_link<'a>(
         );
         return Some(());
     }
-    if terminal
+    if !matches!(remote_view, RemoteView::Legacy)
         && dimension.is_some()
         && let Some(view) = registered::view_snapshot(store.world, endpoint)
     {
@@ -334,6 +347,16 @@ fn list_link<'a>(
             }
         }
         return Some(());
+    }
+    if dimension.is_some() && store.registered_snapshot(endpoint).is_some() {
+        match remote_view {
+            // A refused provider is unknown, not zero for an Operation threshold.
+            RemoteView::Automation => return None,
+            // Known payable stock may still satisfy the whole processing row.
+            // Never use the unknown foreign provider's legacy callback.
+            RemoteView::Processing => return Some(()),
+            _ => (),
+        }
     }
     let Some(count) = store.slots(endpoint) else {
         return Some(());
@@ -821,13 +844,26 @@ fn count_matching(
 /// OP upgrade evaluates the entire linked network rather than only one container
 /// slot. Filtering and deduplicated link views match what the request terminal sees.
 pub fn operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> bool {
+    operation_allows_in(store, net, policy, RemoteView::Legacy)
+}
+
+pub fn linked_operation_allows(store: &Live<'_>, net: &Network, policy: &Filter) -> bool {
+    operation_allows_in(store, net, policy, RemoteView::Automation)
+}
+
+fn operation_allows_in(
+    store: &Live<'_>,
+    net: &Network,
+    policy: &Filter,
+    remote_view: RemoteView,
+) -> bool {
     if !policy.has_upgrade(Upgrade::Operation) {
         return true;
     }
     let Some(sample) = policy.operation.item.as_ref() else {
         return true;
     };
-    let Some(entries) = linked_list(store, net) else {
+    let Some(entries) = linked_entries(store, net, remote_view) else {
         return false;
     };
     let mut count = 0u64;
@@ -863,42 +899,52 @@ fn move_slots(
         return 0;
     }
     let same_world = store.world.dimension_id() == destination.world.dimension_id();
-    let registered_source =
-        !source.is_cradle() && store.world.entity_snapshot(source.target).is_some();
-    let registered_target =
-        !target.is_cradle() && destination.world.entity_snapshot(target.target).is_some();
-    if !same_world
-        && ((registered_source && source.role != Role::Import)
-            || (registered_target && target.role != Role::Export))
-    {
+    let registered_source = store.registered_snapshot(source).is_some();
+    let registered_target = destination.registered_snapshot(target).is_some();
+    let use_plans =
+        !source.is_cradle() && !target.is_cradle() && (registered_source || registered_target);
+    let foreign_source = !same_world && registered_source && source.role != Role::Import;
+    let foreign_target = !same_world && registered_target && target.role != Role::Export;
+    if (foreign_source || foreign_target) && !use_plans {
         return 0;
     }
-    let Some(slots) = destination.slots(target) else {
-        return 0;
+    let source_stack = || {
+        if foreign_source {
+            registered::view_snapshot(store.world, source)?
+                .occupied
+                .into_iter()
+                .find_map(|(slot, raw)| (slot == source_slot).then_some(raw))
+        } else {
+            store.stack(source, source_slot)
+        }
     };
-    if slots as usize > MAX_SLOTS {
-        return 0;
-    }
-    let Some(initial) = store
-        .stack(source, source_slot)
-        .and_then(|bytes| Stack::parse(&bytes))
-    else {
+    // An opted-in foreign provider chooses the destination slot from its full
+    // exact plan. Never ask its foreign live slot view, even for enumeration.
+    let slots = if foreign_target {
+        1
+    } else {
+        let Some(slots) = destination.slots(target) else {
+            return 0;
+        };
+        if slots as usize > MAX_SLOTS {
+            return 0;
+        }
+        slots
+    };
+    let Some(initial) = source_stack().and_then(|bytes| Stack::parse(&bytes)) else {
         return 0;
     };
     if !initial.same_item(expected_item) {
         return 0;
     }
     let mut moved = 0u32;
-    let use_plans =
-        !source.is_cradle() && !target.is_cradle() && (registered_source || registered_target);
-    // A registered provider chooses its destination slot from its full plan.
     let combined_target = target.is_cradle() || (use_plans && registered_target);
     for target_slot in 0..if combined_target { 1 } else { slots } {
         let remaining = requested - moved;
         if remaining == 0 {
             break;
         }
-        let Some(preimage) = store.stack(source, source_slot) else {
+        let Some(preimage) = source_stack() else {
             break;
         };
         let Some(original) = Stack::parse(&preimage) else {
@@ -988,6 +1034,21 @@ fn void_surplus(
         || !crate::receiver::bindings_settled()
         || !policy.enabled(store.world.has_neighbor_signal(source.cable))
     {
+        return None;
+    }
+    // A foreign registered plan may refuse for reasons other than fullness
+    // (no opt-in, stale provider or busy Receiver). None of those permits Void.
+    if net.links(store.world).into_iter().any(|link| {
+        link.dimension.is_some()
+            && link.filter.is_none_or(|filter| filter.allows(item))
+            && with_storage(store.world, link.dimension, |world| {
+                store
+                    .in_world(world)
+                    .registered_snapshot(link.endpoint)
+                    .is_some()
+            })
+            .unwrap_or(true)
+    }) {
         return None;
     }
     let offered = item.with_count(surplus)?;
@@ -1108,34 +1169,45 @@ fn transfer_one(
     if link.dimension.is_none() && source.target == target.target {
         return false;
     }
-    let Some(count) = store.slots(source) else {
-        return false;
-    };
-    for slot in 0..count.min(256) {
-        let Some(raw) = store.stack(source, slot) else {
-            continue;
-        };
+    use std::ops::ControlFlow::{Break, Continue};
+    let mut transfer = |(slot, raw): (u32, Vec<u8>)| {
         let Some(stack) = Stack::parse(&raw) else {
-            continue;
+            return Continue(());
         };
         if link.filter.is_some_and(|filter| !filter.allows(&stack)) || !policy.allows(&stack) {
-            continue;
+            return Continue(());
         }
         // DEFAULT_ITEMS_PER=4, SINGLE=1, STACK=64; the port policy sets this limit.
         let mut amount = stack.count.min(policy.transfer_rate().min(64));
         if policy.has_upgrade(Upgrade::Stock) {
             let desired = policy.stock_target(&stack);
             let Some(have) = count_matching(destination, target, policy, &stack) else {
-                return false;
+                return Break(false);
             };
             amount = amount.min(desired.saturating_sub(have));
         }
-        if amount == 0 {
-            continue;
+        if amount > 0 && move_slots(store, (source, slot), &stack, destination, target, amount) > 0
+        {
+            Break(true)
+        } else {
+            Continue(())
         }
-        if move_slots(store, (source, slot), &stack, destination, target, amount) > 0 {
-            return true;
-        }
-    }
-    false
+    };
+    let result = if link.dimension.is_some() && store.registered_snapshot(source).is_some() {
+        let Some(view) = registered::view_snapshot(store.world, source) else {
+            return false;
+        };
+        view.occupied
+            .into_iter()
+            .filter(|(slot, _)| *slot < 256)
+            .try_for_each(&mut transfer)
+    } else {
+        let Some(count) = store.slots(source) else {
+            return false;
+        };
+        (0..count.min(256))
+            .filter_map(|slot| Some((slot, store.stack(source, slot)?)))
+            .try_for_each(&mut transfer)
+    };
+    matches!(result, Break(true))
 }
