@@ -1633,13 +1633,13 @@ fn catalogue_click(ctx: GhostClick<'_>) {
             return;
         };
         apply_action(
-            Action {
-                player: ctx.player,
-                world: ctx.world,
-                inventory: ctx.inventory,
+            Action::click(
+                ctx.player,
+                ctx.world,
+                ctx.inventory,
                 tag,
-                quick_move: ctx.kind == GhostClickKind::QuickMove,
-            },
+                ctx.kind == GhostClickKind::QuickMove,
+            ),
             Some(ctx),
             None,
         );
@@ -1674,13 +1674,13 @@ fn catalogue_click(ctx: GhostClick<'_>) {
         return;
     }
     apply_action(
-        Action {
-            player: ctx.player,
-            world: ctx.world,
-            inventory: ctx.inventory,
+        Action::click(
+            ctx.player,
+            ctx.world,
+            ctx.inventory,
             tag,
-            quick_move: ctx.kind == GhostClickKind::QuickMove,
-        },
+            ctx.kind == GhostClickKind::QuickMove,
+        ),
         Some(ctx),
         None,
     );

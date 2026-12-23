@@ -2090,10 +2090,13 @@ impl Grid {
         slot: usize,
         mode: FluidClick,
     ) {
-        let action = Action {
-            tag: EXTRACT + slot as u64,
-            ..*ctx
-        };
+        let action = Action::click(
+            ctx.player,
+            ctx.world,
+            ctx.inventory,
+            EXTRACT + slot as u64,
+            ctx.quick_move,
+        );
         self.action_with(api, &action, page, dimension, mode);
     }
 
@@ -2705,13 +2708,7 @@ impl Grid {
         let Some(source) = ContainerSource::shift(ctx) else {
             return;
         };
-        let action = Action {
-            player: ctx.player,
-            world: ctx.world,
-            inventory: ctx.inventory,
-            tag: 0,
-            quick_move: true,
-        };
+        let action = Action::click(ctx.player, ctx.world, ctx.inventory, 0, true);
         if let Some(link) = self.wired {
             self.linked_carried(api, &action, link, source, None, FluidClick::Entire);
         } else {

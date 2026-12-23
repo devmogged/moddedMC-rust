@@ -828,13 +828,99 @@ fn offer_projected_cursor(
     crate::limited::remainder(raw, i32::try_from(remaining).ok()?)
 }
 
-pub(crate) fn exchange_cursor(
+fn rung_offer(chain: &Chain, slot: usize, amount: u32) -> Option<Vec<u8>> {
+    let mut stack = chain.items.get(slot)?.clone();
+    stack.insert("count".into(), Value::Int(i32::try_from(amount).ok()?));
+    fastnbt::to_bytes(&stack).ok()
+}
+
+fn offer_projected_hotbar(
+    world: World<'_>,
+    inventory: &mut Inventory,
+    storage: &crate::blocks::Storage,
+    base: u32,
+    part: partitions::Part,
+    slot: usize,
+    source: &[u8],
+) -> Option<Vec<u8>> {
+    let (item, amount) = plain(source)?;
+    let bank = inventory.page_stacks(part.range())?;
+    let anchor = bank_anchor(inventory, part.start, &bank)??;
+    let chain = resolve(crafting::require().ok()?, world, anchor)?.within(part.len);
+    validate_memory(inventory, &chain, part.start, part.len)?;
+    let (counts, rungs) = projected(&chain, &bank, base)?;
+    let count = *counts.get(slot)?;
+    if &item != chain.items.get(slot)? || count == 0 {
+        return None;
+    }
+    let capacity = *compression_ledger::projected_capacity(&rungs)?.get(slot)?;
+    let retained = if crate::voiding::matches(
+        inventory,
+        storage,
+        &item,
+        crate::filters::VoidMode::SlotOverflow,
+        true,
+    ) {
+        amount.min(capacity.saturating_sub(count))
+    } else {
+        amount
+    };
+    if retained == 0 {
+        return Some(Vec::new());
+    }
+    let native = crate::API
+        .get()?
+        .stacks
+        .info(chain.templates.get(slot)?)?
+        .max_count;
+    if count > native {
+        // The released menu checks overflow before refusing to swap an oversized payout.
+        return (retained < amount).then(|| rung_offer(&chain, slot, retained))?;
+    }
+    if retained > capacity {
+        // The split case would also have to settle a different player slot or ground drop.
+        return None;
+    }
+    let old = rung_offer(&chain, slot, count)?;
+    let removed = apply_chain(
+        inventory,
+        part.start,
+        &chain,
+        &bank,
+        base,
+        (slot, &old),
+        Direction::Extract,
+    )?;
+    if plain(&removed)?.1 != count {
+        return None;
+    }
+    let bank = inventory.page_stacks(part.range())?;
+    let incoming = rung_offer(&chain, slot, retained)?;
+    let stored = apply_chain(
+        inventory,
+        part.start,
+        &chain,
+        &bank,
+        base,
+        (slot, &incoming),
+        Direction::Insert,
+    )?;
+    (plain(&stored)?.1 == retained).then_some(removed)
+}
+
+pub(crate) enum Gesture<'a> {
+    Cursor,
+    Hotbar(moddedmc_api::inventory_menu::HotbarPress<'a>),
+}
+
+pub(crate) fn exchange(
     world: World<'_>,
     player: &moddedmc_api::Player<'_>,
     actor: moddedmc_api::entities::Entity<'_>,
     container: &crate::double_chests::Container,
     page: crate::pages::Page,
     slot: usize,
+    gesture: Gesture<'_>,
 ) -> Option<()> {
     use moddedmc_api::{inventory_menu, mobs, multi_entity_cas, player_transactions};
     let view = container.view(page);
@@ -857,6 +943,18 @@ pub(crate) fn exchange_cursor(
     if before.cursor != cursor {
         return None;
     }
+    let hotbar = match gesture {
+        Gesture::Cursor => None,
+        Gesture::Hotbar(press)
+            if cursor.is_empty()
+                && container.shared_bank().is_none()
+                && before.slots.get(usize::from(press.slot))?.as_slice() == press.stack =>
+        {
+            Some(press)
+        }
+        Gesture::Hotbar(_) => return None,
+    };
+    let source = hotbar.map_or(cursor.as_slice(), |press| press.stack);
     let mut inventory = container.inventory()?;
     if !admits_view(container, &inventory) {
         return None;
@@ -868,7 +966,7 @@ pub(crate) fn exchange_cursor(
         .find(|p| p.range().contains(&absolute))?;
     let slot = absolute - part.start;
     let bank = inventory.page_stacks(part.range())?;
-    let after = if cursor.is_empty() {
+    let after = if source.is_empty() {
         let chain = resolve(
             crafting::require().ok()?,
             world,
@@ -883,9 +981,7 @@ pub(crate) fn exchange_cursor(
             .info(chain.templates.get(slot)?)?
             .max_count;
         let amount = (*counts.get(slot)?).min(native);
-        let mut quote = chain.items.get(slot)?.clone();
-        quote.insert("count".into(), Value::Int(i32::try_from(amount).ok()?));
-        let exact = fastnbt::to_bytes(&quote).ok()?;
+        let exact = rung_offer(&chain, slot, amount)?;
         apply_chain(
             &mut inventory,
             part.start,
@@ -895,6 +991,16 @@ pub(crate) fn exchange_cursor(
             (slot, &exact),
             Direction::Extract,
         )?
+    } else if hotbar.is_some() {
+        offer_projected_hotbar(
+            world,
+            &mut inventory,
+            container.storage,
+            view.base_limit,
+            part,
+            slot,
+            source,
+        )?
     } else {
         offer_projected_cursor(
             world,
@@ -903,7 +1009,7 @@ pub(crate) fn exchange_cursor(
             view.base_limit,
             part,
             slot,
-            &cursor,
+            source,
         )?
     };
     void_changed_denominations(
@@ -915,18 +1021,31 @@ pub(crate) fn exchange_cursor(
         &bank,
     )?;
     let selected = before.slots.get(usize::from(before.selected))?;
+    let mut slots = vec![player_transactions::SlotEdit {
+        slot: u32::from(before.selected),
+        expected: selected,
+        replacement: selected,
+    }];
+    if let Some(press) = hotbar {
+        let edit = player_transactions::SlotEdit {
+            slot: u32::from(press.slot),
+            expected: press.stack,
+            replacement: &after,
+        };
+        if press.slot == before.selected {
+            slots[0] = edit;
+        } else {
+            slots.push(edit);
+        }
+    }
     let edit = multi_entity_cas::MenuEdit {
         menu: (menu, view.menu_id()),
         selected: before.selected,
         cursor: player_transactions::StackEdit {
             expected: &cursor,
-            replacement: &after,
+            replacement: if hotbar.is_some() { &cursor } else { &after },
         },
-        slots: &[player_transactions::SlotEdit {
-            slot: u32::from(before.selected),
-            expected: selected,
-            replacement: selected,
-        }],
+        slots: &slots,
         cells: &[],
         archive: None,
         drops: &[],

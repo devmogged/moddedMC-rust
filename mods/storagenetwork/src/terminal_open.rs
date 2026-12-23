@@ -359,13 +359,7 @@ pub(crate) fn tick(api: Runtime, world: World<'_>, now: u64) {
                     if !managed.is_open(world, kind, *inventory) {
                         return None;
                     }
-                    let action = Action {
-                        player,
-                        world,
-                        inventory: *inventory,
-                        tag: *tag,
-                        quick_move: *quick_move,
-                    };
+                    let action = Action::click(player, world, *inventory, *tag, *quick_move);
                     let click = click.as_ref().map(|saved| GhostClick {
                         player: action.player,
                         world,

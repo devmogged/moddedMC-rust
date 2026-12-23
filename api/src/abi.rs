@@ -11873,6 +11873,26 @@ pub struct InventoryMenuAction {
 
 pub type InventoryMenuActionCallback = unsafe extern "C" fn(*const InventoryMenuAction);
 
+pub const INVENTORY_MENU_HOTBAR_ACTIONS: &str = "moddedmc:inventory_menu_hotbar_actions";
+
+/// Optional real number-key actions for a managed view's read-only controls.
+#[repr(C)]
+pub struct InventoryMenuHotbarActionsV1 {
+    pub size: usize,
+    pub allow: unsafe extern "C" fn(PlayerRef, u64, u64, u64) -> bool,
+    pub action_hotbar: unsafe extern "C" fn(*const InventoryMenuAction) -> InventoryMenuHotbarPress,
+}
+
+/// Exact hotbar source lent only for a live native number-key action.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct InventoryMenuHotbarPress {
+    /// Native hotbar index 0 through 8, or 255 for other actions.
+    pub slot: u8,
+    /// Exact native stack borrowed for the callback. Empty bytes mean an empty slot.
+    pub stack: Str,
+}
+
 /// A borrowed menu action with the native click kind.
 #[repr(C)]
 pub struct InventoryMenuActionClick {
