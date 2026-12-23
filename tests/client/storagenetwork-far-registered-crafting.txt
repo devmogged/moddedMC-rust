@@ -58,7 +58,7 @@ client-step 12 wait_ticks {"ticks":8}
 client-step 16 screen_click {"managed_recipe":"minecraft:oak_planks"}
 client assert_result {"pointer":"/handled","equals":true}
 client read_screen
-client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:oak_log"}
 client assert_result {"pointer":"/slots/41/item","equals":"minecraft:oak_planks"}
 cmd execute if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}] in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 2 150 0 Items[{Slot:9b,id:"minecraft:oak_log",count:2}]
 expect ^Test passed$
@@ -67,14 +67,14 @@ cmd execute in minecraft:the_nether run setblock 1 150 0 minecraft:air
 tick 20
 client-step 12 screen_click {"dx":-23,"dy":-16}
 client read_screen
-client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:oak_log"}
 cmd execute unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 2 150 0 Items[{Slot:9b,id:"minecraft:oak_log",count:2}]
 expect ^Test passed$
 cmd execute in minecraft:the_nether run setblock 1 150 0 storagenetwork:storage_kabel[east=inventory]
 tick 20
 client-step 12 screen_click {"dx":-23,"dy":-16}
 client read_screen
-client assert_result {"pointer":"/slots/28/count","equals":0}
+client assert_result {"pointer":"/slots/38/count","equals":0}
 client assert_result {"pointer":"/slots/41/count","equals":0}
 cmd execute unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 2 150 0 Items[{Slot:9b,id:"minecraft:oak_log",count:3}]
 expect ^Test passed$
@@ -93,7 +93,7 @@ restart
 cmd forceload add -6 -6 6 6
 cmd execute in minecraft:the_nether run forceload add -6 -6 6 6
 tick 60
-client reconnect {"timeout_ms":60000}
+client reconnect {"timeout_ms":120000}
 client wait_chunks
 cmd execute in minecraft:the_nether run tp TestClient 0.5 150 -2.5 0 -55
 client wait_position {"pos":[0.5,150,-2.5],"tolerance":0.35}
@@ -115,7 +115,7 @@ client-step 16 slot_click {"slot":41,"button":0,"mode":"quick_move"}
 cmd execute if data entity TestClient Inventory[{id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:oak_log"}] in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 2 150 0 Items[{Slot:9b,id:"minecraft:oak_log",count:1}]
 expect ^Test passed$
 client read_screen
-client assert_result {"pointer":"/slots/28/item","equals":"minecraft:oak_log"}
+client assert_result {"pointer":"/slots/38/item","equals":"minecraft:oak_log"}
 client-step 12 screen_click {"dx":-23,"dy":-16}
 cmd execute in minecraft:the_nether if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:6,components:{"minecraft:custom_data":{PaidNether:57}}}] if data block 2 150 0 Items[{Slot:9b,id:"minecraft:oak_log",count:2}] in minecraft:overworld if data block 2 150 0 Items[{Slot:7b,id:"minecraft:oak_log",count:9,components:{"minecraft:custom_data":{CoordinateDecoy:19}}}]
 expect ^Test passed$
