@@ -2192,6 +2192,11 @@ pub static ATOMIC_GIVE_V5: abi::AtomicGiveV5 = abi::AtomicGiveV5 {
     give_mob_or_drop,
 };
 
+pub static ACTOR_ITEM_RETURN: abi::ActorItemReturnV1 = abi::ActorItemReturnV1 {
+    size: size_of::<abi::ActorItemReturnV1>(),
+    settle: settle_actor_item,
+};
+
 pub static ACTOR_TRANSACTIONS: abi::ActorTransactionV1 = abi::ActorTransactionV1 {
     size: size_of::<abi::ActorTransactionV1>(),
     compare: compare_actor,
@@ -4417,6 +4422,113 @@ unsafe fn durable_give_actor(
             Some(edits)
         });
     sync_give(player, result)
+}
+
+unsafe extern "C" fn settle_actor_item(
+    raw: WorldRef,
+    raw_actor: EntityRef,
+    uuid: *const [u8; 16],
+    raw_recipient: EntityRef,
+    source: Str,
+    payload: *const abi::ActorPayloadEdit,
+) -> bool {
+    // SAFETY: all borrowed handles and descriptors stay live during this call.
+    let (Some(world), Some(actor), Some(uuid), Some(payload)) = (unsafe {
+        (
+            crate::content::world(raw),
+            crate::content::entity(raw_actor)
+                .and_then(|base| base.cast_any().downcast_ref::<InteractionEntity>()),
+            uuid.as_ref(),
+            payload.as_ref(),
+        )
+    }) else {
+        return false;
+    };
+    let actor = &actor.entity;
+    if *uuid == [0; 16]
+        || actor.entity_uuid.as_bytes() != uuid
+        || actor.is_removed()
+        || !std::ptr::eq(world, actor.world.load().as_ref())
+        || saved_data::external_checkpoint().is_some()
+    {
+        return false;
+    }
+    let (Some(before), Some(after), Some(stack)) = (
+        payload_tag(payload.expected),
+        payload_tag(payload.replacement),
+        parse_stack(source),
+    ) else {
+        return false;
+    };
+    if before == after || payload.expected.len == 0 || stack.is_empty() {
+        return false;
+    }
+    if raw_recipient.is_null() {
+        return commit_actor_item_return(world, actor, (before, after), &stack, None).is_some();
+    }
+    // SAFETY: this is the non-null borrowed recipient supplied by the mod.
+    let Some(player) =
+        (unsafe { crate::content::entity(raw_recipient) }).and_then(EntityBase::get_player)
+    else {
+        return false;
+    };
+    if !std::ptr::eq(world, player.world().as_ref())
+        || player.get_entity().is_removed()
+        || !player.get_entity().is_alive()
+        || crate::interaction::has_staged_hand_use(player)
+    {
+        return false;
+    }
+    let Some(server) = world.server.upgrade() else {
+        return false;
+    };
+    let result = server
+        .player_data_storage
+        .with_transfer_save(player, |save| {
+            commit_actor_item_return(world, actor, (before, after), &stack, Some((player, save)))
+        });
+    sync_give(player, result)
+}
+
+fn commit_actor_item_return(
+    world: &World,
+    actor: &Entity,
+    payload: (NbtTag, NbtTag),
+    stack: &ItemStack,
+    recipient: Option<(&Player, &MenuSave<'_>)>,
+) -> Option<Vec<Edit>> {
+    let (player, save, edits, remaining) = if let Some((player, save)) = recipient {
+        let image = Image::from_nbt(player.gameprofile.id, &save.nbt)?;
+        let (edits, remaining) = give_split(&image, stack)?;
+        (Some(player), Some(save), edits, remaining)
+    } else {
+        (None, None, Vec::new(), stack.item_count)
+    };
+    let output = if remaining == 0 {
+        Vec::new()
+    } else {
+        let at = actor.pos.load();
+        let plan = crate::stacks::ordinary_item_publication(
+            world,
+            abi::Vec3([at.x, at.y, at.z]),
+            stack.copy_with_count(remaining),
+        )?;
+        vec![publication(&plan)?]
+    };
+    durable_actor_compare(
+        world,
+        actor,
+        PayloadKind::Actor,
+        player,
+        &edits,
+        Some(payload),
+        Vec::new(),
+        save,
+        None,
+        None,
+        output,
+    )?;
+    Some(edits)
 }
 
 unsafe extern "C" fn give_mob_or_drop(

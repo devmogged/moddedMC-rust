@@ -132,6 +132,7 @@ Calls are the functions in the newest version's table.
 | --- | --- | --- |
 | `moddedmc:actor_controls` | v1 | `submit`, `input` |
 | [moddedmc:actor_hopper](#actor-hopper-automation-moddedmcactor_hopper-v1-and-v2) | v1, v2 | `slots`, `stack`, `accepts` |
+| [moddedmc:actor_item_return](#actor-item-return-moddedmcactor_item_return-v1) | v1 | `settle` |
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
 | [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
@@ -2704,6 +2705,16 @@ non-player destruction do not invoke it. Observing
 does not cancel the break or substitute for its native drops. For a committed
 actor-owned dig, the pre-break stack is the explicit tool rather than the
 owner's current main hand.
+
+### Actor Item Return (`moddedmc:actor_item_return` v1)
+
+`settle` compares the exact loaded actor, UUID and saved payload. Give the admitted
+portion of one saved stack to the supplied live player and publish the rest as a
+real native item at the actor, or explicitly pass no recipient for a loose-only
+return. The caller prepares the exact debited actor payload and owns its accounting.
+The existing durable actor transaction commits the payload, optional inventory
+credit and single ground publication together. A refused call leaves all owners
+untouched. A successful call authorizes actor retirement without a second drop.
 
 ### Actor-owned tool mining (`moddedmc:actor_tool_mining` v1)
 
