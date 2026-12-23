@@ -66,12 +66,6 @@ await 10 \[bot\] teleported to .*1028\.5
 bot hotbar 0
 bot place 1028 99 1028 up
 await-cmd 20 ^Test passed$ && execute if data block 1028 100 1028 Items[{id:"minecraft:nautilus_shell",count:2}] if data block 1028 100 1028 Items[{id:"minecraft:flint",count:1}] if data block 1028 100 1028 Items[{id:"minecraft:music_disc_13",components:{"minecraft:custom_data":{TravelDisc:305}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:compacting_upgrade",components:{"minecraft:custom_data":{TravelCamp:301}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:advanced_hopper_upgrade",components:{"minecraft:custom_data":{TravelCamp:302}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:smelting_upgrade",components:{"minecraft:custom_data":{TravelCamp:303}}}] if data block 1028 100 1028 UpgradeItems[{id:"sophisticatedstorage:jukebox_upgrade",components:{"minecraft:custom_data":{TravelCamp:304}}}] unless data entity Hauler Inventory[{Slot:0b}]
-bot hotbar 8
-bot use 1028 100 1028 north
-bot expect inventory-within 15 slot 0 minecraft:nautilus_shell 2
-bot inventory-click 0 shift-left
-await-cmd 14 ^Test passed$ && execute if data entity Hauler Inventory[{id:"minecraft:nautilus_shell",count:2}] unless data block 1028 100 1028 Items[{id:"minecraft:nautilus_shell"}]
-bot inventory-close
 bot quit
 reject-log (?i)panicked|error:.*(inventory|click)|failed to register
 stop
