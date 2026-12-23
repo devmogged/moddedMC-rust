@@ -135,6 +135,7 @@ Calls are the functions in the newest version's table.
 | `moddedmc:actor_leashes` | v1 | `holder`, `attach`, `attach_fence`, `detach`, `fence_actors`, `bind_fence_mobs`, `attach_fence_exact`, `on_shear` |
 | [moddedmc:actor_projectile_contact](#actor-projectile-contacts-moddedmcactor_projectile_contact-v1) | v1 | `block`, `entity`, `sweep` |
 | [moddedmc:actor_rider_transaction](#native-actor-rider-transactions-moddedmcactor_rider_transaction-v1) | v1 | `compare` |
+| [moddedmc:actor_tool_mining](#actor-owned-tool-mining-moddedmcactor_tool_mining-v1) | v1 | `inspect`, `mine` |
 | `moddedmc:actor_transaction` | v1, v2, v3 | `compare_publish` |
 | [moddedmc:admitted_cell_placement](#explicit-admitted-cell-placement-moddedmcadmitted_cell_placement) | v1, v2, v3 | `place_plain` |
 | [moddedmc:anvil_recipes](#anvil-recipes-moddedmcanvil_recipes-v1) | v1 | `register` |
@@ -299,7 +300,6 @@ Calls are the functions in the newest version's table.
 | [moddedmc:placement_presentation](#placement-presentation-moddedmcplacement_presentation-v1) | v1 | `show` |
 | [moddedmc:player_actions](#player-actions-moddedmcplayer_actions-v1) | v1, v2 | `add_hover` |
 | [moddedmc:player_block_mining](#committed-player-block-mining-moddedmcplayer_block_mining-v1) | v1 | `observe` |
-| [moddedmc:actor_tool_mining](#actor-owned-tool-mining-moddedmcactor_tool_mining-v1) | v1 | `inspect`, `mine` |
 | [moddedmc:player_block_placements](#committed-player-block-placements-moddedmcplayer_block_placements-v1) | v1 | `observe` |
 | [moddedmc:player_break_split](#paid-player-secondary-split-moddedmcplayer_break_split-v1) | v1 | `split` |
 | [moddedmc:player_damage](#player-damage-moddedmcplayer_damage-v1) | v1 | `on_pre_damage`, `last_damage_type`, `on_pre_damage_with_source` |
