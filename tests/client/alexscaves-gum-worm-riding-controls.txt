@@ -1,0 +1,60 @@
+# Actual stock Java dual hook, mounted attack, charged jump and shift release.
+seed 12345
+area 88 154 82 116 162 200
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 80 80 127 207
+tick 32
+cmd fill 88 155 82 116 155 118 minecraft:stone
+cmd fill 88 156 82 116 162 118 minecraft:air
+cmd fill 88 154 117 116 156 200 minecraft:stone
+cmd setworldspawn 100 156 95
+client join
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+client teleport {"pos":[100.5,156,95.5]}
+client wait_position {"pos":[100.5,156,95.5],"tolerance":0.25}
+cmd summon alexscaves:gum_worm 100.5 156 111.5 {PersistenceRequired:1b,Rotation:[0f,0f],Tags:["controlled"]}
+tick 15
+cmd item replace entity TestClient hotbar.0 with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:1}]
+client hotbar_select {"slot":0}
+client look_at {"pos":[100.5,157.1,108.5]}
+client-step 8 use {"ticks":1}
+tick 29
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:gum_worm_segment] run say genuine-worm-rider
+expect genuine-worm-rider$
+cmd item replace entity TestClient weapon.offhand with alexscaves:candy_cane_hook[minecraft:custom_data={RideTool:2}]
+client look_at {"yaw":180,"pitch":82}
+client-step 8 use {"ticks":1}
+tick 6
+cmd execute if entity @e[type=alexscaves:candy_cane_hook]
+expect ^Test passed\. Count: 2$
+cmd execute at @e[tag=controlled,limit=1] run summon minecraft:cow ~ ~ ~2.0 {NoAI:1b,Tags:["bite_target"]}
+client-step 7 key_press {"mapping":"key.attack","phase":"tap","ticks":1}
+tick 6
+client assert_sound {"id":"alexscaves:gum_worm_attack","since_tick":0}
+cmd execute if entity @e[tag=bite_target] unless entity @e[tag=bite_target,nbt={Health:20f}] if data entity TestClient {Health:20f}
+expect ^Test passed$
+client-step 12 key_press {"mapping":"key.jump","phase":"hold","ticks":10}
+client-step 2 key_press {"mapping":"key.jump","phase":"release"}
+tick 6
+cmd execute as TestClient on vehicle if entity @s[type=alexscaves:gum_worm_segment] if entity @e[tag=controlled,x=80,y=159,z=117,dx=45,dy=45,dz=90] run say genuine-worm-leap
+expect genuine-worm-leap$
+tick 26
+client-step 5 key_press {"mapping":"key.sneak","phase":"tap","ticks":1}
+tick 18
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] unless data entity TestClient Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:damage":1}}]
+expect ^Test passed$
+client disconnect
+restart
+client reconnect
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+cmd execute unless entity @e[type=alexscaves:candy_cane_hook] if data entity TestClient Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:custom_data":{RideTool:1}}}] if data entity TestClient Inventory[{id:"alexscaves:candy_cane_hook",components:{"minecraft:custom_data":{RideTool:2}}}]
+expect ^Test passed$
+client assert_no_render_errors
+stop
