@@ -6,6 +6,7 @@ from pathlib import Path
 
 import port_blocks
 import port_books
+import port_entities
 import port_factories
 import port_factory_block_entities
 import port_fluids
@@ -40,7 +41,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             machine=port_recipes.MACHINE_MODULE, finish=port_recipe_shapes.FINISH_MODULE,
             persisted=port_blocks.SAVED_FIELDS, stress="src/release_stress.rs", material="src/release_materials.rs",
             comparator=port_blocks.COMPARATORS,
-            entity="src/release_entities.rs", egg="src/release_eggs.rs", diet="src/release_diets.rs")
+            entity="src/release_entities.rs", entity_traits=port_entities.TRAITS_OUTPUT, egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
 
 
@@ -135,7 +136,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-INDEPENDENT_FAMILIES = {"admission", "ground", "machine_owners", "startup_id_lists"}
+INDEPENDENT_FAMILIES = {"admission", "entity_traits", "ground", "machine_owners", "startup_id_lists"}
 
 
 def pinned_gameplay_adoption(port, current, old, inputs, adopt):
@@ -202,6 +203,12 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                 port_state_models.check_update(before["models_source"], products["models_source"])
             if "fluids" in names:
                 port_fluids.check_update(before["fluids_source"], products["fluids_source"])
+            if "entity_traits" in names:
+                updated = products["entity_trait_memberships"]
+                for trait, rows in before["entity_trait_memberships"].items():
+                    for ident, flag in rows.items():
+                        if flag is not None and updated.get(trait, {}).get(ident) is None:
+                            raise ValueError(f"{ident}: review unresolved entity trait {trait}")
             if "persisted" in names and before["persisted_source"] != products["persisted_source"]:
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
             if "book" in names:

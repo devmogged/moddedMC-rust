@@ -18,6 +18,13 @@
       },
       "sha256": "a7500ea7a0ed18405f515c48e5fe11eeba35d652314cfe2c16b1cb51783a8808"
     },
+    "entity_traits": {
+      "path": "src/release_entity_traits.rs",
+      "rules": {
+        "entity_traits-rules.json": "c288df445575e7bc4b945c22d8094abdabbfd535ae1eafdd02f78e2a2568f349"
+      },
+      "sha256": "cd43128d6badb426ef1ef6a723664627b9a9da50881152203237d11062154701"
+    },
     "goal": {
       "path": "src/release_goals.rs",
       "rules": {

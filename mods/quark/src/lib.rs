@@ -68,6 +68,7 @@ mod potted_plants;
 mod rainbow_lamps;
 mod redstone_randomizer;
 mod release_admission;
+mod release_entity_traits;
 mod release_goals;
 mod release_ground_routes;
 mod release_item_catalog;
@@ -845,6 +846,11 @@ impl Mod for Quark {
         redstone_randomizer::register_redstone(registry)?;
         world_vegetation::register(content, physics, registry)?;
         mob_catalogue::register(registry)?;
+        moddedmc_api::services::released_entity_traits::publish(
+            registry,
+            "quark",
+            release_entity_traits::contains,
+        )?;
         moddedmc_api::entities::require()
             .map_err(|_| RegistrationError::InvalidDefinition)?
             .on_entity_inside(registry, |world, pos, state, actor| {

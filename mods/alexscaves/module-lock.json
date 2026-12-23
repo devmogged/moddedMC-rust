@@ -37,6 +37,13 @@
       },
       "sha256": "d91e0bb97363833a6d1b6898cd685ed8c2330d02c4b0b67f7bcacef0eaae6f5d"
     },
+    "entity_traits": {
+      "path": "src/release_entity_traits.rs",
+      "rules": {
+        "entity_traits-rules.json": "9c7284d33a8bbf0d0ab895abe2f623a3f7b05e7df487c6b2150661329118765b"
+      },
+      "sha256": "130fbc1ea0d6808e007fe7db6ea0c522fb565eecdd2fae8a217df7c0cd2048ff"
+    },
     "fluids": {
       "path": "src/release_fluids.rs",
       "resources": {

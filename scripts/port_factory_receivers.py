@@ -98,11 +98,12 @@ def writes_this(code, declaring, descriptor):
 class ClassIndex:
     """Hash-checked exact class members; never load a release class in the JVM."""
 
-    def __init__(self, archive, hashes, readers):
+    def __init__(self, archive, hashes, readers, *, max_classes=MAX_CLASSES):
         self.archive = archive
         self.hashes = hashes
         self.versioned = versioned_owners(archive, hashes)
         self.loaded = set()
+        self.max_classes = max_classes
         self.readers = readers
         self.tables = {mode: {} for mode in readers}
 
@@ -123,7 +124,7 @@ class ClassIndex:
 
     def add(self, names):
         todo = sorted(set(names) - self.loaded)
-        if len(todo) + len(self.loaded) > MAX_CLASSES:
+        if len(todo) + len(self.loaded) > self.max_classes:
             return
         selected = {}
         for owner in todo:

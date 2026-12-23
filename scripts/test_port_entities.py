@@ -16,6 +16,71 @@ import port_plan
 from port_test_fixture import JavaFixture
 
 
+class LogicalEntityTraitsTest(unittest.TestCase):
+    def test_an_interface_on_a_tamable_body_is_not_a_spawn_category(self):
+        marker = "net/minecraft/world/entity/monster/Enemy"
+        animal = "net/minecraft/world/entity/TamableAnimal"
+        monster = "net/minecraft/world/entity/monster/Monster"
+        rows = {
+            ("demo/Hound", "<type>", animal): [("IMPLEMENTS", "demo/LocalEnemy")],
+            ("demo/LocalEnemy", "<type>", "java/lang/Object"): [("IMPLEMENTS", marker)],
+            ("demo/Magnetron", "<type>", monster): [],
+            ("demo/Dinosaur", "<type>", animal): [],
+            ("demo/Unknown", "<type>", "other/ExternalMob"): [],
+        }
+
+        class Archive:
+            tables = {"--tables": rows}
+
+            def add(self, owners):
+                pass
+
+        roots = {monster: True, animal: False, "java/lang/Object": False}
+        query = lambda owner: entities.released_trait(Archive(), owner, marker, roots)
+        self.assertIs(query("demo/Hound"), True)
+        self.assertIs(query("demo/Magnetron"), True)
+        self.assertIs(query("demo/Dinosaur"), False)
+        self.assertIsNone(query("demo/Unknown"))
+
+    def test_decodes_only_direct_or_transparently_forwarded_factories(self):
+        kind, builder, factory, category, world, create, build, _ = entities.INTERMEDIARY_FACTORY
+        target = "demo/Hull"
+        ctor = f"(L{kind};L{world};)V"
+        coded = ("LAMBDA", "create", f"()L{factory};", "STATIC", target, "allocate", ctor[:-1] + f"L{target};")
+        makers = {coded[4:]: [("STATIC",), ("NEW", target), ("DUP",), ("LOAD", "0"), ("LOAD", "1"),
+                             ("INVOKESPECIAL", target, "<init>", ctor), ("ARETURN",)],
+                  (target, "<init>", ctor): [("INSTANCE",)]}
+
+        class Archive:
+            tables = {"--tables": makers}
+
+            def add(self, owners):
+                pass
+
+        code = [coded, ("GETSTATIC", category, "boat", f"L{category};"),
+                ("INVOKESTATIC", builder, create, f"(L{factory};L{category};)L{builder};"),
+                ("FLOAT", "1.0"), ("FLOAT", "2.0"),
+                ("INVOKEVIRTUAL", builder, "method_17687", f"(FF)L{builder};"),
+                ("STRING", "hull"), ("INVOKEVIRTUAL", builder, build, f"({entities.STRING})L{kind};")]
+
+        def match(ops):
+            return entities.literal_entity_factory(ops, entities.INTERMEDIARY_FACTORY, Archive())
+
+        self.assertEqual(match(code), ("hull", target))
+        self.assertEqual(match([(*coded[:3], "CONSTRUCTOR", target, "<init>", ctor), *code[1:]]),
+                         ("hull", target))
+        makers[coded[4:]][4] = ("LOAD", "0")
+        self.assertIsNone(match(code))
+
+    def test_keeps_observed_negative_distinct_from_unknown_in_generated_code(self):
+        out = entities.traits_module({"enemy": {"demo:animal": False, "demo:missing": None,
+                                               "demo:hound": True}}).decode()
+        self.assertIn('("enemy", "animal", false)', out)
+        self.assertIn('("enemy", "hound", true)', out)
+        self.assertNotIn("missing", out)
+        self.assertLess(out.index('"animal"'), out.index('"hound"'))
+
+
 ENTITY = entities.ENTITY
 ATTR = entities.ATTR
 NEO = "net/neoforged/neoforge/"

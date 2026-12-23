@@ -11,6 +11,7 @@ import port_breeding
 import port_diets
 import port_egg_bindings
 import port_entity_bindings
+import port_entities
 import port_factories
 import port_factory_block_entities
 import port_features
@@ -95,6 +96,17 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 owners = port_factory_block_entities.machine_owners(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_factory_block_entities.machine_module(owners)
                 row.update(machine_owners=owners)
+            elif name == "entity_traits":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_entities.select_traits(entry["jar"], policy, goals["entities"], expected=entry["sha256"])
+                expected = port_entities.traits_module(chosen)
+                if products is not None:
+                    products["entity_trait_memberships"] = chosen
+                row.update(entity_traits={
+                    key: {"members": [ident for ident, flag in values.items() if flag is True],
+                          "unresolved": [ident for ident, flag in values.items() if flag is None]}
+                    for key, values in chosen.items()
+                })
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)
