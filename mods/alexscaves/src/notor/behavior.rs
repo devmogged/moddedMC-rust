@@ -17,6 +17,8 @@ use moddedmc_api::{
 
 use super::ID;
 
+mod flight;
+
 const MIND: &str = "alexscaves:notor_mind";
 const BEAM: &str = "alexscaves:notor_scan_beam";
 const IGNORE: &str = "alexscaves:notor_ignores";
@@ -108,7 +110,7 @@ pub(super) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mobs::require_lifecycle()?;
     effects::require()?.require_entity_sound()?;
     tags::require()?;
-    Ok(())
+    flight::require(content)
 }
 
 pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> {
@@ -139,6 +141,7 @@ pub(super) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
             controls,
         },
     )?;
+    flight::register(reg, goals)?;
     mobs::require_lifecycle().map_err(missing)?.configure(
         reg,
         ID,
