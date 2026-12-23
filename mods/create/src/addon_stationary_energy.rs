@@ -248,30 +248,37 @@ impl Drop for Guard {
         });
     }
 }
-static TABLE: settlement::group::Table = settlement::group::Table {
-    base: SettlementTable {
-        base: ExtractionTable {
-            base: IdentifiedTable {
-                base: RoutingTable {
-                    base: Table {
-                        size: size_of::<settlement::group::Table>(),
-                        declare,
-                        access,
-                        transfer,
+static TABLE: settlement::GuardedArchivePairTable = settlement::GuardedArchivePairTable {
+    base: settlement::group::Table {
+        base: SettlementTable {
+            base: ExtractionTable {
+                base: IdentifiedTable {
+                    base: RoutingTable {
+                        base: Table {
+                            size: size_of::<settlement::GuardedArchivePairTable>(),
+                            declare,
+                            access,
+                            transfer,
+                        },
+                        declare_composite,
                     },
-                    declare_composite,
+                    declare_identified,
+                    reserve_simulated,
+                    refund_simulated,
                 },
-                declare_identified,
-                reserve_simulated,
-                refund_simulated,
+                declare_extractor,
+                move_to,
             },
-            declare_extractor,
-            move_to,
+            declare_settler,
         },
-        declare_settler,
+        declare_group,
     },
-    declare_group,
+    supports_guarded_archive_pair: guarded_archive_pair_supported,
 };
+
+unsafe extern "C" fn guarded_archive_pair_supported() -> bool {
+    true
+}
 
 fn simulated_owner() -> Option<usize> {
     ACTIVE.with(|active| {

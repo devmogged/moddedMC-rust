@@ -7394,7 +7394,32 @@ pub struct MultiEntityCasV9 {
         unsafe extern "C" fn(WorldRef, EntityRef, *const MenuCellEdit) -> bool,
 }
 
+/// One owner-proposed existing archive and the exact loaded physical port guards.
+#[repr(C)]
+pub struct GuardedArchivePort {
+    pub port: Pos,
+    pub guards: *const ContentEntityEdit,
+    pub guard_count: usize,
+    pub archive: *const OutputArchiveEdit,
+}
+
+/// Add a two-owner archived exchange under both sets of unchanged port cells.
+#[repr(C)]
+pub struct MultiEntityCasV10 {
+    pub base: MultiEntityCasV9,
+    pub compare_guarded_archive_pair: unsafe extern "C" fn(
+        WorldRef,
+        *const GuardedArchivePort,
+        *const GuardedArchivePort,
+    ) -> bool,
+}
+
 const _: () = {
+    assert!(std::mem::offset_of!(MultiEntityCasV10, base) == 0);
+    assert!(
+        std::mem::offset_of!(MultiEntityCasV10, compare_guarded_archive_pair)
+            == size_of::<MultiEntityCasV9>()
+    );
     assert!(std::mem::offset_of!(MultiEntityCasV9, base) == 0);
     assert!(
         std::mem::offset_of!(MultiEntityCasV9, compare_catalogue_overflow)
