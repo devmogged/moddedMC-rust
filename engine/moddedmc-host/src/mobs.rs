@@ -4932,6 +4932,16 @@ unsafe extern "C" fn spawn_pool_weight(
             .sum::<i64>()
 }
 
+fn active_spawn_category(name: &str) -> Option<&'static MobCategory> {
+    spawn_category(name).or_else(|| {
+        NAMED_POPULATIONS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+            .map(|(category, _)| *category)
+    })
+}
+
 /// Active biome data only: never use an absent quart's fallback while reading a
 /// spawner, and do not replace an empty mod-owned category with vanilla here.
 unsafe extern "C" fn biome_spawn_entries(
@@ -4942,7 +4952,8 @@ unsafe extern "C" fn biome_spawn_entries(
     emit: abi::BiomeSpawnEntrySink,
 ) -> bool {
     // SAFETY: the world, category and synchronous sink borrow this callback.
-    let (Some(world), Some(category)) = (unsafe { (world(raw), spawn_category(category.str())) })
+    let (Some(world), Some(category)) =
+        (unsafe { (world(raw), active_spawn_category(category.str())) })
     else {
         return false;
     };
@@ -5016,7 +5027,7 @@ unsafe extern "C" fn biome_spawner_position(
     let (Some(world), Some(category), kind) = (unsafe {
         (
             world(raw).and_then(shared),
-            spawn_category(category.str()),
+            active_spawn_category(category.str()),
             kind.str(),
         )
     }) else {
