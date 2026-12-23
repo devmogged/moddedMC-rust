@@ -59,6 +59,10 @@ cmd tp @e[type=minecraft:minecart,tag=stock_link_rear,limit=1] 0.5 151.0625 1.5
 cmd tp @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] 2.5 151.0625 1.5
 cmd data merge entity @e[type=minecraft:minecart,tag=stock_link_rear,limit=1] {Motion:[0.0d,0.0d,0.0d]}
 cmd data merge entity @e[type=minecraft:minecart,tag=stock_link_lead,limit=1] {Motion:[0.0d,0.0d,0.0d]}
+# Let the real client receive and interpolate the two native cart teleports.
+tick 10
+cmd execute if entity @e[type=minecraft:minecart,tag=stock_link_rear,x=0,y=151,z=1,dx=1,dy=1,dz=1] if entity @e[type=minecraft:minecart,tag=stock_link_lead,x=2,y=151,z=1,dx=1,dy=1,dz=1]
+expect ^Test passed\. Count: 1$
 cmd item replace entity TestClient hotbar.1 with create:wrench
 client hotbar_select {"slot":1}
 client camera {"pos":[0.5,151,-0.8],"yaw":0,"pitch":28}
