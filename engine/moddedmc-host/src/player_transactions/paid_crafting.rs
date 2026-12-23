@@ -8,6 +8,7 @@ use super::{
 use moddedmc_api::abi::MAX_PROJECTILE_BATCH;
 use pumpkin_core::data::player_server::ServerPlayerData;
 use pumpkin_data::item_stack::ItemStack;
+use pumpkin_inventory::player::player_inventory::PlayerInventory;
 
 pub struct Step {
     pub output: ItemStack,
@@ -60,10 +61,17 @@ impl Batch {
         let (grid, extra) = paid_craft_grid(&self.grid, step.remainders)?;
         let mut image = self.image.clone();
         if shift {
-            // A result that does not fully fit stops repetition without claiming
-            // this step or disturbing the previously admitted prefix.
-            let output = give_batch(&image, [&step.output], |_, _| None)?;
-            apply_archive_slot_edits(&mut image, &output)?;
+            // Paid results are still separate, unresolved claims when the
+            // released menu first moves them. Previous finalized stacks cannot
+            // fund an additional take by merging with a later pending result.
+            let storage = image.slots.get_mut(..PlayerInventory::MAIN_SIZE)?;
+            let (hotbar, main) = storage.split_at_mut(9);
+            let slot = hotbar
+                .iter_mut()
+                .rev()
+                .chain(main.iter_mut().rev())
+                .find(|slot| slot.is_empty())?;
+            *slot = step.output.clone();
         } else {
             image.cursor = native_cursor_credit(&image.cursor, &step.output)?;
         }
@@ -103,15 +111,7 @@ pub fn commit(
 ) -> Option<Delivery> {
     let id = player.gameprofile.id;
     let before = Image::from_nbt(id, &save.nbt)?;
-    let actual = grid.iter().filter(|stack| !stack.is_empty());
-    if before.paid_grid.len() != actual.clone().count()
-        || !before
-            .paid_grid
-            .iter()
-            .zip(actual)
-            .all(|(saved, live)| same(saved, live))
-        || !same(&before.cursor, cursor)
-    {
+    if !matches_preimage(&before, grid, cursor) {
         return None;
     }
     let Take {
@@ -127,9 +127,8 @@ pub fn commit(
         outputs: Vec::new(),
         publications: Vec::new(),
     };
-    // The native grid uses u8 stack counts. A malformed provider must not
-    // create an unbounded shift loop even if it rotates remaining ingredients.
-    let attempts = if shift { usize::from(u8::MAX) } else { 1 };
+    // Every released Shift take reserves a separate native main-inventory slot.
+    let attempts = if shift { PlayerInventory::MAIN_SIZE } else { 1 };
     for _ in 0..attempts {
         let current = batch.archive.as_deref().or(expected.as_deref());
         let Some(step) = plan(&batch.grid, current) else {
@@ -206,6 +205,17 @@ pub fn commit(
     Some(Delivery { outputs, slots })
 }
 
+fn matches_preimage(image: &Image, grid: &[ItemStack], cursor: &ItemStack) -> bool {
+    let actual = grid.iter().filter(|stack| !stack.is_empty());
+    image.paid_grid.len() == actual.clone().count()
+        && image
+            .paid_grid
+            .iter()
+            .zip(actual)
+            .all(|(saved, live)| same(saved, live))
+        && same(&image.cursor, cursor)
+}
+
 fn paid_craft_grid(
     grid: &[ItemStack],
     remainders: Vec<Option<ItemStack>>,
@@ -245,7 +255,8 @@ mod tests {
     #[test]
     fn full_inventory_stops_after_the_admitted_prefix() {
         let mut slots = vec![ItemStack::new(64, &Item::STONE); 41];
-        slots[0] = ItemStack::new(63, &Item::DIAMOND);
+        slots[0] = ItemStack::EMPTY.clone();
+        slots[9] = ItemStack::new(63, &Item::DIAMOND);
         let image = Image {
             player: Uuid::nil(),
             revision: 0,
@@ -269,7 +280,7 @@ mod tests {
             remainders: vec![None, Some(ItemStack::new(1, &Item::COAL))],
             archive: vec![revision],
         };
-        let mut no_drop = |_| panic!("the result cannot spill and there is no extra remainder");
+        let mut no_drop = |_| None;
         assert_eq!(
             batch.propose(plan(&Item::DIAMOND, 1), true, &mut no_drop),
             Some(true)
@@ -278,7 +289,8 @@ mod tests {
             batch.propose(plan(&Item::DIAMOND, 2), true, &mut no_drop),
             None
         );
-        assert_eq!(batch.image.slots[0].item_count, 64);
+        assert_eq!(batch.image.slots[0].item_count, 1);
+        assert_eq!(batch.image.slots[9].item_count, 63);
         assert_eq!(batch.grid[0].item_count, 2);
         assert_eq!(batch.grid[1].item_count, 1);
         assert_eq!(batch.archive, Some(vec![1]));
