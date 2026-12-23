@@ -772,14 +772,40 @@ pub(crate) fn prepare_external(
     amount: u32,
     insert: bool,
 ) -> Option<(EntitySnapshot, Vec<u8>, u64)> {
-    // Bucket representations have the default fluid component patch.
-    if !resource.components.is_empty() {
-        return None;
-    }
     let before = world.entity_snapshot(endpoint.pos)?;
     let handlers = fluid_handlers::require().ok()?;
     let Endpoint { pos, face } = endpoint;
-    let accepted = if insert {
+    let typed = !resource.components.is_empty();
+    let accepted = if typed {
+        // Do not identify a typed variant using the legacy fluid-ID quote.
+        // Bound the offer by this real face's matching contents or room,
+        // then require the registered owner's exact plan for that quantity.
+        let available =
+            handlers
+                .resources(world, pos, face)?
+                .into_iter()
+                .try_fold(0u64, |sum, tank| {
+                    if tank.amount == 0 {
+                        return Some(sum + if insert { u64::from(tank.capacity) } else { 0 });
+                    }
+                    let Some(stored) = tank.fluid.filter(|fluid| fluid.id == resource.id) else {
+                        return Some(sum);
+                    };
+                    if stored.components.is_empty()
+                        || fastnbt::from_bytes::<Compound>(&stored.components).ok()?
+                            != resource.components
+                    {
+                        return Some(sum);
+                    }
+                    let quantity = if insert {
+                        tank.capacity.saturating_sub(tank.amount)
+                    } else {
+                        tank.amount
+                    };
+                    Some(sum + u64::from(quantity))
+                })?;
+        u64::from(amount).min(available) as u32
+    } else if insert {
         handlers.insert(world, pos, face, &resource.id, amount, true)
     } else {
         handlers.extract(world, pos, face, &resource.id, amount, true)
@@ -789,11 +815,18 @@ pub(crate) fn prepare_external(
     }
     let fluid = item_fluid::Fluid {
         id: resource.id.clone(),
-        components: Vec::new(),
+        components: if typed {
+            fastnbt::to_bytes(&resource.components).ok()?
+        } else {
+            Vec::new()
+        },
     };
     let replacement = moddedmc_api::fluid_world::require_provider_plans()
         .ok()?
         .plan(world, (pos, face, &before), &fluid, accepted, insert)?;
+    if typed && !crate::item_exchange::changed_image(&before.nbt, &replacement) {
+        return None;
+    }
     Some((before, replacement, u64::from(accepted)))
 }
 
