@@ -516,6 +516,216 @@ def triage(row, mapping):
     return result
 
 
+
+GROUND_MODULE = "src/release_ground_routes.rs"
+GROUND_ENTITY = "net/minecraft/world/entity/item/ItemEntity"
+GROUND_STACK = "net/minecraft/world/item/ItemStack"
+GROUND_ITEM = "net/minecraft/world/item/Item"
+GROUND_FORGE = "net/minecraftforge/registries/RegistryObject"
+
+
+def ground_item_reads(body):
+    # The original must read the same ItemEntity's stack and compare the exact item holder.
+    result = set()
+    for i in range(1, len(body) - 4):
+        get, holder, read, cast, is_item = body[i:i + 5]
+        if (body[i - 1][0] == "LOAD" and len(holder) == 4
+                and get in (("INVOKEVIRTUAL", GROUND_ENTITY, n, f"()L{GROUND_STACK};")
+                            for n in ("m_32055_", "getItem"))
+                and holder[0] == "GETSTATIC" and holder[3] == f"L{GROUND_FORGE};"
+                and read == ("INVOKEVIRTUAL", GROUND_FORGE, "get", "()Ljava/lang/Object;")
+                and cast == ("CHECKCAST", GROUND_ITEM)
+                and is_item in (("INVOKEVIRTUAL", GROUND_STACK, n, f"(L{GROUND_ITEM};)Z")
+                                for n in ("m_150930_", "is"))):
+            result.add(holder[1:])
+    return result
+
+
+def ground_registry_items(tables, owner, namespace):
+    from port_items import FORGE, NEO, registries
+    holders = registries(tables, "ITEM")
+    body = tables.get((owner, "<clinit>", "()V"), [])
+    registered = {}
+    names = set()
+    for i in range(4, len(body)):
+        ref, name, handle, call, put = body[i - 4:i + 1]
+        if (ref[0] != "GETSTATIC" or holders.get(ref[1:]) != namespace
+                or name[0] != "STRING" or not re.fullmatch(r"[a-z0-9_./-]+", name[1])
+                or call[:3] not in (("INVOKEVIRTUAL", FORGE, "register"),
+                                    ("INVOKEVIRTUAL", NEO + "$Items", "registerItem"))
+                or len(handle) != 7 or handle[0] != "LAMBDA" or handle[3:5] != ("STATIC", owner)
+                or len(put) != 4 or put[:2] != ("PUTSTATIC", owner) or body.count(put) != 1):
+            continue
+        item = f"{namespace}:{name[1]}"
+        if item in names:
+            raise ValueError(f"{owner}: duplicate item ground registration {item}")
+        names.add(item)
+        registered[put[1:]] = (item, handle[4:])
+    return registered
+
+
+def ground_zeta(tables, block, item, handler):
+    zeta_block = "org/violetmoon/zeta/block/ZetaBlock"
+    zeta_item = "org/violetmoon/zeta/item/ZetaBlockItem"
+    zeta_module = "Lorg/violetmoon/zeta/module/ZetaModule;"
+    block_ref = "Lnet/minecraft/world/level/block/Block;"
+    props = "Lnet/minecraft/world/item/Item$Properties;"
+    operands = f"({block_ref}{props})"
+    hook = f"(L{GROUND_STACK};L{GROUND_ENTITY};)Z"
+    ctor = tables.get((block, "<init>", f"({zeta_module})V"), [])
+    provided = tables.get((block, "provideItemBlock", operands + "Lnet/minecraft/world/item/BlockItem;"), [])
+    update = tables.get((item, "onEntityItemUpdateZeta", hook), [])
+    own_use = ("INVOKEVIRTUAL", item, handler, f"(L{GROUND_STACK};)V")
+    parent = ("INVOKESPECIAL", zeta_block, "<init>",
+              f"(Ljava/lang/String;{zeta_module}Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;)V")
+    chain = ctor[4:ctor.index(parent)] if ctor.count(parent) == 1 else []
+    if (len(ctor) < 7 or ctor[:2] != [("INSTANCE",), ("LOAD", "0")] or ctor[2][0] != "STRING"
+            or ctor[3] != ("LOAD", "1") or not chain
+            or any(op[0] in {"STORE", "LOAD", "?", "TABLESWITCH", "LOOKUPSWITCH", "ATHROW"}
+                   or op[0].endswith("RETURN") or op[0].startswith(("IF", "GOTO", "JSR", "RET"))
+                   for op in chain)
+            or (block, "<type>", zeta_block) not in tables or (item, "<type>", zeta_item) not in tables
+            or (item, handler, f"(L{GROUND_STACK};)V") not in tables
+            or provided != [("INSTANCE",), ("NEW", item), ("DUP",), ("LOAD", "1"), ("LOAD", "2"),
+                            ("INVOKESPECIAL", item, "<init>", operands + "V"), ("ARETURN",)]
+            or update != [("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), own_use,
+                          ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"),
+                          ("INVOKESPECIAL", zeta_item, "onEntityItemUpdateZeta", hook), ("IRETURN",)]):
+        raise ValueError(f"{block}: review Zeta dropped-item allocation or callback")
+    return ctor[2][1]
+
+
+def ground_custom_items(tables, item, drop, gate, allocator, registered):
+    level = "Lnet/minecraft/world/level/Level;"
+    entity = "Lnet/minecraft/world/entity/Entity;"
+    stack = f"L{GROUND_STACK};"
+    gate_call = ("INVOKEVIRTUAL", item, gate, f"({level}{stack})Z")
+    create = ("INVOKEVIRTUAL", item, allocator, f"({level}L{GROUND_ENTITY};{stack})L{drop};")
+    body = tables.get((item, "createEntity", f"({level}{entity}{stack}){entity}"), [])
+    dropped = (drop, "<type>", GROUND_ENTITY) in tables
+    if (tables.get((item, "hasCustomEntity", f"({stack})Z")) != [("INSTANCE",), ("INT", "1"), ("IRETURN",)]
+            or len(body) < 16 or body[-14:] != [
+                ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "3"), gate_call, ("IFEQ", str(len(body) - 3)),
+                ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"), ("CHECKCAST", GROUND_ENTITY),
+                ("LOAD", "3"), create, ("GOTO", str(len(body) - 2)), ("ACONST_NULL",), ("ARETURN",)]
+            or not dropped or (item, allocator, create[-1]) not in tables or (drop, "tick", "()V") not in tables):
+        raise ValueError(f"{item}: review the conditional custom ItemEntity factory")
+    selected = []
+    for name, site in registered.values():
+        if not site[-1].endswith(f")L{item};"):
+            continue
+        code = tables.get(site, [])
+        if (len(code) < 6 or code[:3] != [("STATIC",), ("NEW", item), ("DUP",)]
+                or code[-2][:3] != ("INVOKESPECIAL", item, "<init>") or code[-1] != ("ARETURN",)
+                or any(op[0].startswith(("IF", "GOTO", "JSR", "TABLESWITCH", "LOOKUPSWITCH"))
+                       or op[0].endswith("RETURN") for op in code[1:-1])):
+            raise ValueError(f"{name}: ambiguous custom dropped-item allocation")
+        selected.append(name)
+    return selected
+
+
+def ground_routes(jar, policy, *, expected=None):
+    import zipfile
+    from port_factory_receivers import ClassIndex, OWNER
+    routes = {}
+    if (not isinstance(policy, dict) or policy.keys() - {"namespace", "groups", "archive"}
+            or not {"namespace", "groups"}.issubset(policy)
+            or not isinstance(policy["namespace"], str) or not re.fullmatch(r"[a-z0-9_.-]+", policy["namespace"])
+            or not isinstance(policy["groups"], dict) or not 1 <= len(policy["groups"]) <= 32):
+        raise ValueError("expected a namespace and reviewed ground-item groups")
+    ns = policy["namespace"]
+    if "archive" in policy:
+        source = policy["archive"]
+        if (not isinstance(source, dict) or source.keys() != {"file", "sha256"}
+                or not isinstance(source["file"], str) or not re.fullmatch(r"[a-zA-Z0-9_+.-]{1,126}\.jar", source["file"])
+                or not isinstance(source["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", source["sha256"])):
+            raise ValueError("invalid separate gameplay archive")
+        jar, expected = safe_path(Path(jar).with_name(source["file"])), source["sha256"]
+    release = Release(jar, normalize=False)
+    if expected and release.sha256 != expected:
+        raise ValueError("release changed during ground-item analysis")
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+        methods = index.tables["--tables"]
+        for key, spec in sorted(policy["groups"].items()):
+            if (not isinstance(key, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,60}", key)
+                    or not isinstance(spec, dict) or not all(isinstance(v, str) and v for v in spec.values())):
+                raise ValueError("invalid ground-item group")
+            class_roles = ("source", "block", "item", "drop", "registry")
+            owners = [spec[role] for role in class_roles if role in spec]
+            if any(not OWNER.fullmatch(owner) for owner in owners):
+                raise ValueError("invalid ground-item owner")
+            index.add(owners)
+            if spec.keys() == {"block", "item", "handler"}:
+                found = [f"{ns}:{ground_zeta(methods, spec['block'], spec['item'], spec['handler'])}"]
+            elif spec.keys() == {"source", "method", "registry", "field"}:
+                targets = {h for (c, m, _), body in methods.items() if (c, m) == (spec["source"], spec["method"])
+                           for h in ground_item_reads(body) if h[:2] == (spec["registry"], spec["field"])}
+                known = ground_registry_items(methods, spec["registry"], ns)
+                found = [known[h][0] for h in targets if h in known]
+            elif spec.keys() == {"item", "drop", "registry", "gate", "allocator"}:
+                known = ground_registry_items(methods, spec["registry"], ns)
+                found = ground_custom_items(methods, spec["item"], spec["drop"], spec["gate"], spec["allocator"], known)
+            else:
+                raise ValueError(f"{key}: unknown ground-item registration shape")
+            if (not 1 <= len(found) <= 64 or len(found) != len(set(found))
+                    or any(not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_./-]+", name) for name in found)):
+                raise ValueError(f"{key}: missing or ambiguous target items")
+            if any(name in prior for prior in routes.values() for name in found):
+                raise ValueError(f"{key}: duplicate ground-item dispatch")
+            routes[key] = sorted(found)
+    return routes
+
+
+def ground_module(routes):
+    lines = [
+        "// Generated by scripts/port_hooks.py from reviewed released item hooks.",
+        "use moddedmc_api::{RegistrationError, Registry, stacks::{GroundEntities, GroundItemTick}};",
+        "",
+        "fn register(",
+        "    ground: GroundEntities,",
+        "    registry: &mut Registry<'_>,",
+        "    max_y_exclusive: f64,",
+        "    tick: fn(GroundItemTick<'_>),",
+        "    items: &[&str],",
+        ") -> Result<(), RegistrationError> {",
+        "    for &id in items {",
+        "        ground.on_item_tick(registry, id, max_y_exclusive, tick)?;",
+        "    }",
+        "    Ok(())",
+        "}",
+    ]
+    for group, ids in sorted(routes.items()):
+        name = group.upper() + "_ITEMS"
+        entries = ", ".join(json.dumps(i) for i in sorted(ids))
+        lines.append("")
+        if len(entries) < 45:
+            lines.append(f"pub(crate) const {name}: &[&str] = &[{entries}];")
+        else:
+            lines.append(f"pub(crate) const {name}: &[&str] = &[")
+            lines.extend(f"    {json.dumps(i)}," for i in sorted(ids))
+            lines.append("];")
+        lines.extend([
+            f"pub(crate) fn {group}(",
+            "    ground: GroundEntities,",
+            "    registry: &mut Registry<'_>,",
+            "    max_y_exclusive: f64,",
+            "    tick: fn(GroundItemTick<'_>),",
+            ") -> Result<(), RegistrationError> {",
+            "    register(",
+            "        ground,",
+            "        registry,",
+            "        max_y_exclusive,",
+            "        tick,",
+            f"        {name},",
+            "    )",
+            "}",
+        ])
+    lines[1:2] = ["use moddedmc_api::{", "    RegistrationError, Registry,",
+                  "    stacks::{GroundEntities, GroundItemTick},", "};"]
+    return ("\n".join(lines) + "\n").encode()
+
+
 def bind_settings(row):
     """Representative shortest literal-read paths, not registration or execution evidence."""
     source = row.pop("_access", {})

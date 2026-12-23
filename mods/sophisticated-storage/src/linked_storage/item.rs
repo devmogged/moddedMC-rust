@@ -2,7 +2,7 @@
 use super::*;
 use moddedmc_api::stack_interactions::{
     self, ArchiveCommitObserver, ArchiveCommitted, ArchiveDecision, ArchiveInteraction,
-    ArchivePress, SplitArchiveDecision, SplitArchiveInteraction,
+    ArchivePress, SplitArchiveDecision, SplitArchiveInteraction, WorldArchiveInteraction,
 };
 
 pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), RegistrationError> {
@@ -12,7 +12,15 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
     let (first, other) = STORAGE
         .split_first()
         .ok_or(RegistrationError::InvalidDefinition)?;
-    match stack_interactions::register_archive::<CarriedItem>(reg, first.id, key) {
+    let live = stack_interactions::world_available();
+    let register_item = |reg: &mut Registry<'_>, item| {
+        if live {
+            stack_interactions::register_world_archive::<CarriedItem>(reg, item, key)
+        } else {
+            stack_interactions::register_archive::<CarriedItem>(reg, item, key)
+        }
+    };
+    match register_item(reg, first.id) {
         // Old V2 Hosts accept only standalone items. Keep the placed Storage
         // routes active there; none of the new block item rules are installed.
         Err(RegistrationError::InvalidDefinition) => {
@@ -22,7 +30,7 @@ pub(super) fn register(reg: &mut Registry<'_>, key: Key) -> Result<(), Registrat
         result => result?,
     }
     for storage in other {
-        stack_interactions::register_archive::<CarriedItem>(reg, storage.id, key)?;
+        register_item(reg, storage.id)?;
     }
     if stack_interactions::archive_binding_available() {
         for storage in STORAGE {
@@ -44,23 +52,33 @@ struct CarriedItem;
 
 impl ArchiveInteraction for CarriedItem {
     fn secondary(press: ArchivePress<'_>) -> ArchiveDecision {
-        // ShulkerBoxItem excludes Ender Linkers from stash on both sides.
-        let (end, other) = if press.registered_on_cursor {
-            (press.cursor, press.slot)
-        } else {
-            (press.slot, press.cursor)
-        };
-        let Some(paid) = decode_stack(other) else {
-            return ArchiveDecision::Pass;
-        };
-        if filters::item_id(&paid) != Some(ITEM) {
-            return stash_linked(&press, end, other);
-        }
-        let Some(kind @ Linker::Bank(_)) = linker(&paid) else {
-            return ArchiveDecision::Refuse;
-        };
-        settle_enrollment(&press, end, &paid, kind)
+        secondary(None, press)
     }
+}
+
+impl WorldArchiveInteraction for CarriedItem {
+    fn secondary(world: World<'_>, press: ArchivePress<'_>) -> ArchiveDecision {
+        secondary(Some(world), press)
+    }
+}
+
+fn secondary(world: Option<World<'_>>, press: ArchivePress<'_>) -> ArchiveDecision {
+    // ShulkerBoxItem excludes Ender Linkers from stash on both sides.
+    let (end, other) = if press.registered_on_cursor {
+        (press.cursor, press.slot)
+    } else {
+        (press.slot, press.cursor)
+    };
+    let Some(paid) = decode_stack(other) else {
+        return ArchiveDecision::Pass;
+    };
+    if filters::item_id(&paid) != Some(ITEM) {
+        return stash_linked(world, &press, end, other);
+    }
+    let Some(kind @ Linker::Bank(_)) = linker(&paid) else {
+        return ArchiveDecision::Refuse;
+    };
+    settle_enrollment(&press, end, &paid, kind)
 }
 
 /// The owned carrier can move its inline body into its archive, and the
@@ -214,7 +232,12 @@ fn stashing_member(storage: &Storage, shell: &Compound, count: u32) -> Option<Ma
     Mark::read(shell)
 }
 
-fn stash_linked(press: &ArchivePress<'_>, raw: &[u8], cargo: &[u8]) -> ArchiveDecision {
+fn stash_linked(
+    world: Option<World<'_>>,
+    press: &ArchivePress<'_>,
+    raw: &[u8],
+    cargo: &[u8],
+) -> ArchiveDecision {
     let Some((storage, shell, count)) = marked_shulker(raw) else {
         // Standalone ordinary Shulkers still use the native two-stack path.
         return ArchiveDecision::Pass;
@@ -228,7 +251,7 @@ fn stash_linked(press: &ArchivePress<'_>, raw: &[u8], cargo: &[u8]) -> ArchiveDe
             return None;
         }
         let mut inventory = bank.inventory()?;
-        let rest = crate::shulkers::stash_offer(bank.profile, &mut inventory, cargo)?;
+        let rest = crate::shulkers::stash_offer(world, bank.profile, &mut inventory, cargo)?;
         bank.data = inventory.encode_bank(bank.profile)?;
         archive.allocate()?;
         let (cursor, slot) = if press.registered_on_cursor {

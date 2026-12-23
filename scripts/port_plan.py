@@ -172,6 +172,17 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(port_state_models.summary(chosen))
                 if products is not None:
                     products["models_source"] = chosen
+            elif name == "parts":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen, resources = port_state_models.partial_products(entry["jar"], policy, port, expected=entry["sha256"])
+                expected = port_state_models.partial_models_module(chosen)
+                row.update(groups=len(chosen), partials=sum(len(binding["parts"]) for binding in chosen.values()))
+            elif name == "ground":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_hooks.ground_routes(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_hooks.ground_module(chosen)
+                row.update(groups=chosen, items=sum(map(len, chosen.values())),
+                           operation="moddedmc:ground_entities.on_item_tick")
             elif name == "layouts":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_layouts.select(entry["jar"], policy, expected=entry["sha256"])

@@ -65,6 +65,23 @@ class Box extends AbstractContainerMenu {
 
 
 class LayoutTest(JavaFixture):
+    def test_literal_sided_array_proves_width_order_and_full_initialization(self):
+        owner, field = "demo/Furnace", "BOTTOM"
+        put = ("PUTSTATIC", owner, field, "[I")
+        init = [("STATIC",), ("INT", "2"), ("INT_ARRAY",),
+                ("DUP",), ("INT", "0"), ("INT", "3"), ("IASTORE",),
+                ("DUP",), ("INT", "1"), ("INT", "4"), ("IASTORE",), put, ("RETURN",)]
+        fields = (owner, "<fields>", "-")
+        body = (owner, "<clinit>", "()V")
+        tables = {fields: [("STATIC", field, "[I")], body: init}
+        self.assertEqual(port_layouts.literal_slots(tables, owner, put[1:], 5), [3, 4])
+        for invalid in (init[:5] + [("INT", "5")] + init[6:],
+                        init[:8] + [("INT", "0")] + init[9:],
+                        init[:2] + [("NEWARRAY",)] + init[3:],
+                        init[:-1] + [put, ("RETURN",)]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                port_layouts.literal_slots({**tables, body: invalid}, owner, put[1:], 5)
+
     def test_centered_value_box_requires_authored_voxel_vector(self):
         draw = [("INSTANCE",), ("DOUBLE","8.0"), ("DOUBLE","8.0"), ("DOUBLE","12.5"),
                 ("INVOKESTATIC","net/createmod/catnip/math/VecHelper","voxelSpace",

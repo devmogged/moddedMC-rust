@@ -1476,6 +1476,24 @@ python scripts/port_batch.py $jar --port-dir mods/quark --verify-actions target/
 
 `--plan` counts distinct owner, name and descriptor combinations. `--hooks --json` joins each `triage` key to the raw hook, SDK candidates and any local `actions` entry with the Rust path, mechanic and scenarios. A partial or conflicting SDK match requires review. `linked` means a server test exists, `review_only` has notes without server checks, `unobserved` has no binding, and `stale` needs a repaired link. Only a server run verifies behavior.
 
+
+#### Generate item-specific ground callbacks
+
+A reviewed `ground-rules.json` selects the exact dropped-item route. The hook
+pass links a Forge ItemEntity stack comparison to its registered item, follows
+a Zeta ground update through the block item's actual factory, or discovers the
+items that construct a conditional NeoForge custom ItemEntity. It emits Rust
+registrations for `moddedmc:ground_entities.on_item_tick`; input identities from
+unrelated registries and unknown constructor shapes are held for review.
+
+Use `--plan` to see the generated ground groups and SDK route, and `--modules
+--adopt ground` on the port's recorded release to check a matching module.
+A policy may pin a separate exact gameplay archive next to the general port
+archive. Backpacks uses this for its .2271 registered item family without
+repinning unrelated constructor and settings rules. Quark's Oddities switch,
+Volcano and Crucible payment, and Backpacks' installed Everlasting check are
+still owned by their native gameplay callbacks, not inferred from registration.
+
 Zeta play handlers use the declaring module's annotation. `default_on` assumes the release default, `disabled` is explicitly off and `conditional` has an overlap rule. Category requirements, installed mods, settings and runtime subscriptions can still change activation. Load events, client-only hooks, ambiguous declarations and handlers without a known gate have separate groups (`load`, `client_only`, `ambiguous`, `unknown`). On updates the selector keeps the same site on both sides so a change of default does not manufacture a removed handler.
 
 ### Find checks affected by an update

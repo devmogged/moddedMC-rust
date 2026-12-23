@@ -396,7 +396,7 @@ pub(crate) fn take(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Opt
     crate::with_world(take.world, |kinetics| {
         let mill = kinetics.get_mut(take.position)?.millstone.as_deref_mut()?;
         let proposal = MILLSTONE_OUTPUT.quote(take.slot, &mill.output, take.expected)?;
-        if let Some((i, remaining)) = proposal.debit {
+        proposal.finish(|i, remaining| {
             let before = take.world.entity_snapshot(take.position)?;
             if before.state != take.state {
                 return None;
@@ -408,8 +408,8 @@ pub(crate) fn take(take: Take<'_>, transfer: Option<&HopperTransfer<'_>>) -> Opt
                 return None;
             }
             *mill = next;
-        }
-        Some(proposal.item)
+            Some(())
+        })
     })
 }
 

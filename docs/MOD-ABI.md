@@ -322,7 +322,7 @@ Calls are the functions in the newest version's table.
 | [moddedmc:spawn_eggs](#spawn-eggs-moddedmcspawn_eggs-v1) | v1 | `bind`, `spawn` |
 | [moddedmc:spawner_ticks](#ordinary-spawner-ticks-moddedmcspawner_ticks-v1) | v1 | `subscribe` |
 | [moddedmc:stack_data_capacity](#stack-data-capacity-moddedmcstack_data_capacity-v1) | v1 |  |
-| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3, v4, v5, v6 | `register_archive_split` |
+| [moddedmc:stack_interactions](#stack-interactions-moddedmcstack_interactions-v1) | v1, v2, v3, v4, v5, v6, v7 | `register_world`, `register_world_archive` |
 | [moddedmc:stack_text](#localized-stack-text-moddedmcstack_text-v1) | v1 | `resolve` |
 | [moddedmc:staged_actor_spawn](#moddedmcstaged_actor_spawn) | v1, v2 | `compare_spawn_pair` |
 | [moddedmc:state_landing](#exact-state-landings-moddedmcstate_landing-v1) | v1 | `set` |
@@ -861,6 +861,22 @@ true after a successful exchange; the callback must not insert output separately
 | `destination(dimension, out)`, `personal_respawn(player, position, dimension_sink)` | Query an exact active dimension by resource key. The snapshot contains the stored shared spawn block, build-height bounds and native border bounds (east, south and upper build height exclusive). Personal respawn reads the stored bed, anchor or forced spawn block and its active dimension. Both are read-only. They do not load chunks, search for a safe arrival position or consume anchor charges. Missing, ambiguous or shutting-down dimensions return false. SDK: `entities::require_dimension_destinations`. |
 
 ### Stack interactions (`moddedmc:stack_interactions` v1)
+
+Version 7 adds `register_world` and `register_world_archive` for an item
+staged by the registrar. Both use the actual clicking player's borrowed world
+to query live recipes during a pure proposal. No recipe, inventory, world,
+RNG or archive mutation is allowed during the proposal.
+
+- `register_world` keeps the normal two-stack trial, validates the destination
+  slot and emits optional feedback only after commit. It never opens a saved
+  archive. World-aware and world-less proposals preserve cursor-first ordering.
+- `register_world_archive` keeps the ordinary secondary-click archive
+  preimages and commit guard. Existing binding and split rules still precede
+  the single-item rule, and a declined live proposal spends nothing.
+- SDK: `world_available()`, `WorldInteraction`, `WorldArchiveInteraction`.
+  Use the older registration on an older host, not both variants for one
+  item in the same dispatch route.
+
 
 Use `stack_interactions::require()` and register an `Interaction` by
 item ID. The v1 table holds its size at byte 0 and `register` at byte 8

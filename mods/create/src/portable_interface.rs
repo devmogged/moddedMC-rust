@@ -15,10 +15,13 @@ use crate::{
     face_axis,
     kinetics::{Be, positive},
     nearest_looking_direction,
+    release_display_parts::{
+        portable_fluid_interface as fluid_parts, portable_storage_interface as storage_parts,
+    },
 };
 
-pub(crate) const FLUID: &str = "create:portable_fluid_interface";
-pub(crate) const STORAGE: &str = "create:portable_storage_interface";
+pub(crate) const FLUID: &str = fluid_parts::BLOCK;
+pub(crate) const STORAGE: &str = storage_parts::BLOCK;
 
 const ROTATIONS: [(i16, i16); 6] = [(180, 0), (0, 0), (90, 0), (90, 180), (90, 270), (90, 90)];
 
@@ -66,7 +69,7 @@ impl FluidPort {
 
 pub(crate) fn fluid_port(state: u32) -> Option<FluidPort> {
     match Interface::from_state(state)?.kind {
-        Kind::Storage => None,
+        Kind::Storage | Kind::Energy(_) => None,
         Kind::Fluid => Some(FluidPort::Standard),
         Kind::Addon(id) => Some(FluidPort::Addon(
             crate::fluids::addon_tanks::portable().get(id)?,
@@ -79,6 +82,7 @@ enum Kind {
     Fluid,
     Storage,
     Addon(&'static str),
+    Energy(&'static str),
 }
 
 impl Kind {
@@ -104,8 +108,12 @@ impl Kind {
         match self {
             Self::Fluid => FLUID,
             Self::Storage => STORAGE,
-            Self::Addon(id) => id,
+            Self::Addon(id) | Self::Energy(id) => id,
         }
+    }
+
+    fn visual_kind(id: &str) -> Option<Self> {
+        Self::by_id(id).or_else(|| crate::addon_mounted_energy::interface_id(id).map(Self::Energy))
     }
 
     fn variants(self) -> impl Iterator<Item = Interface> {
@@ -242,6 +250,29 @@ impl Interface {
             .copied()
     }
 
+    fn energy_from_state(state: u32) -> Option<Self> {
+        static ENERGY_STATES: OnceLock<HashMap<u32, Interface>> = OnceLock::new();
+        ENERGY_STATES
+            .get_or_init(|| {
+                let Some(&content) = CONTENT.get() else {
+                    return HashMap::new();
+                };
+                crate::addon_mounted_energy::interface_ids()
+                    .into_iter()
+                    .flat_map(|id| {
+                        (0..6).map(move |face| Interface {
+                            kind: Kind::Energy(id),
+                            face,
+                            connected: false,
+                        })
+                    })
+                    .filter_map(|interface| Some((interface.state(content)?, interface)))
+                    .collect()
+            })
+            .get(&state)
+            .copied()
+    }
+
     fn rotation(self) -> [f32; 4] {
         let half = FRAC_1_SQRT_2;
         match self.face {
@@ -275,7 +306,7 @@ impl Parts {
         let addon_middle;
         let addon_top;
         let (middle, top) = match (interface.kind, interface.connected) {
-            (Kind::Addon(id), connected) => {
+            (Kind::Addon(id) | Kind::Energy(id), connected) => {
                 let Some((owner, path)) = id.split_once(':') else {
                     return;
                 };
@@ -289,22 +320,10 @@ impl Parts {
                 addon_top = format!("{addon_path}/top");
                 (addon_middle.as_str(), addon_top.as_str())
             }
-            (Kind::Fluid, true) => (
-                "create:moddedmc/parts/portable_fluid_interface/middle_powered",
-                "create:moddedmc/parts/portable_fluid_interface/top",
-            ),
-            (Kind::Fluid, false) => (
-                "create:moddedmc/parts/portable_fluid_interface/middle",
-                "create:moddedmc/parts/portable_fluid_interface/top",
-            ),
-            (Kind::Storage, true) => (
-                "create:moddedmc/parts/portable_storage_interface/middle_powered",
-                "create:moddedmc/parts/portable_storage_interface/top",
-            ),
-            (Kind::Storage, false) => (
-                "create:moddedmc/parts/portable_storage_interface/middle",
-                "create:moddedmc/parts/portable_storage_interface/top",
-            ),
+            (Kind::Fluid, true) => (fluid_parts::MIDDLE_POWERED, fluid_parts::TOP),
+            (Kind::Fluid, false) => (fluid_parts::MIDDLE, fluid_parts::TOP),
+            (Kind::Storage, true) => (storage_parts::MIDDLE_POWERED, storage_parts::TOP),
+            (Kind::Storage, false) => (storage_parts::MIDDLE, storage_parts::TOP),
         };
         let center = local.map(|value| f64::from(value) + 0.5);
         let direction = FACES[usize::from(interface.face)];
@@ -337,6 +356,8 @@ impl Parts {
 pub(crate) struct Stationary {
     parts: HashMap<Pos, (Kind, Parts)>,
     connected: HashMap<Pos, Connection>,
+    energy_parts: HashMap<Pos, Parts>,
+    energy_extensions: HashMap<Pos, f64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -371,6 +392,41 @@ pub(crate) fn actuator_bodies(
         .chain(be.gantries.iter_mut().map(|gantry| gantry.mounted_blocks()))
 }
 
+/// Energy representations borrow the rendered position of a live paid dock only;
+/// they do not publish a fluid controller or write a block state.
+pub(crate) fn tick_energy_visuals(world: World<'_>, kinetics: &mut crate::kinetics::Kinetics) {
+    if kinetics.portable_interfaces.energy_parts.is_empty() {
+        return;
+    }
+    let Some(now) = world.game_time() else { return };
+    let mut targets = HashMap::<Pos, Option<f64>>::new();
+    let mut observe = |target, extension| {
+        targets
+            .entry(target)
+            .and_modify(|current| *current = None)
+            .or_insert(Some(extension));
+    };
+    for body in kinetics.bes.values_mut().flat_map(actuator_bodies) {
+        for (target, extension) in body
+            .docks
+            .values()
+            .filter_map(|dock| dock.energy_visual_target(world, now))
+        {
+            observe(target, extension);
+        }
+    }
+    if crate::addon_bearings::visit_energy_visuals(world, now, observe).is_none() {
+        return;
+    }
+    kinetics.portable_interfaces.sync_energy(
+        world,
+        targets
+            .into_iter()
+            .filter_map(|(target, extension)| Some((target, extension?)))
+            .collect(),
+    );
+}
+
 impl Stationary {
     pub(crate) fn has_loaded(&self) -> bool {
         !self.parts.is_empty()
@@ -391,6 +447,7 @@ impl Stationary {
             return;
         }
         let pos = event.position;
+        self.energy_event(world, event);
         if event.reason != content::UNLOADED
             && let Some(interface) = Interface::from_state(event.state)
         {
@@ -427,6 +484,52 @@ impl Stationary {
             }
             self.connected.remove(&pos);
         }
+    }
+
+    pub(crate) fn energy_event(&mut self, world: World<'_>, event: &ContentEvent) {
+        let pos = event.position;
+        if event.reason != content::UNLOADED
+            && let Some(mut interface) = Interface::energy_from_state(event.state)
+        {
+            let extension = self.energy_extensions.get(&pos).copied();
+            interface.connected = extension.is_some();
+            self.energy_parts.entry(pos).or_default().show(
+                world,
+                [pos.x, pos.y, pos.z],
+                interface,
+                extension.unwrap_or(0.0),
+                0,
+                |part| part,
+            );
+        } else if let Some(mut parts) = self.energy_parts.remove(&pos) {
+            parts.clear(world);
+            self.energy_extensions.remove(&pos);
+        }
+    }
+
+    fn sync_energy(&mut self, world: World<'_>, next: HashMap<Pos, f64>) {
+        for (&pos, parts) in &mut self.energy_parts {
+            let extension = next.get(&pos);
+            if extension == self.energy_extensions.get(&pos) {
+                continue;
+            }
+            let Some(mut interface) = world
+                .entity_snapshot(pos)
+                .and_then(|snapshot| Interface::energy_from_state(snapshot.state))
+            else {
+                continue;
+            };
+            interface.connected = extension.is_some();
+            parts.show(
+                world,
+                [pos.x, pos.y, pos.z],
+                interface,
+                extension.copied().unwrap_or(0.0),
+                4,
+                |part| part,
+            );
+        }
+        self.energy_extensions = next;
     }
 
     pub(crate) fn sync(&mut self, world: World<'_>, next: HashMap<Pos, Connection>) {
@@ -491,7 +594,7 @@ impl Mounted {
             index,
             local,
             face: entry.facing()?,
-            kind: Kind::by_id(&entry.name)?,
+            kind: Kind::visual_kind(&entry.name)?,
             parts: Parts::default(),
         })
     }
@@ -505,11 +608,12 @@ impl Mounted {
         blocks: &crate::contraption::Blocks,
     ) {
         let extension = world.game_time().and_then(|now| {
-            blocks
-                .docks
-                .get(&self.index)?
-                .native_target(world, now)
-                .map(|(_, extension)| extension)
+            let dock = blocks.docks.get(&self.index)?;
+            match self.kind {
+                Kind::Energy(_) => dock.energy_visual_target(world, now),
+                _ => dock.native_target(world, now),
+            }
+            .map(|(_, extension)| extension)
         });
         self.parts.show(
             world,

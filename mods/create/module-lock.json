@@ -86,6 +86,16 @@
       },
       "sha256": "af6747b6def9b04a0354adbf0dc8414e3b12041df2ed84791527abc9d68e7d99"
     },
+    "parts": {
+      "path": "src/release_display_parts.rs",
+      "resources": {
+        "resources/assets/create/moddedmc/display_parts.json": "d3c6d542cdd29d112ce16a43e20eac5d167c94b27df3d63ff69d813e8ee06ceb"
+      },
+      "rules": {
+        "parts-rules.json": "1a34e19aa4fa4eaef2601ece5281249d10e0d316a647585286b63f732b9606d8"
+      },
+      "sha256": "fc8ae510f13a0ac3f3cea6dda39907c54069f04f2eae2cf9bc717f130ae5bf15"
+    },
     "persisted": {
       "path": "src/release_saved_fields.rs",
       "rules": {

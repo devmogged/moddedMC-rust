@@ -13,7 +13,7 @@ use moddedmc_api::{
 use super::{BIOME, LEVEL, MODE, Nbt, SPLASH, WANT, cue, number, snapshot, watch};
 use crate::CONTENT;
 
-pub(crate) const TREAT: &str = "alexscaves:biome_treat";
+pub(crate) const TREAT: &str = crate::release_ground_routes::BIOME_TREAT_DROP_ITEMS[0];
 const TIME: &str = "ConversionTime";
 const PLAYER_LIMIT: i32 = 10;
 const CONVERSION_TICKS: i32 = 100;
@@ -25,10 +25,10 @@ mod terrain;
 
 pub(super) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationError> {
     let missing = |_| RegistrationError::InvalidDefinition;
-    stacks::require_ground_entities()
+    let ground = stacks::require_ground_entities()
         .and_then(stacks::GroundEntities::require_item_tick)
-        .map_err(missing)?
-        .on_item_tick(registry, TREAT, f64::INFINITY, treat_near_bowl)
+        .map_err(missing)?;
+    crate::release_ground_routes::biome_treat_drop(ground, registry, f64::INFINITY, treat_near_bowl)
 }
 
 pub(super) fn is_active(nbt: &Nbt) -> bool {

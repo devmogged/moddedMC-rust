@@ -1588,6 +1588,7 @@ fn commit_motor_power(world: World<'_>, pos: Pos, machine: &mut Machine, next: K
 
 fn tick(world: World<'_>, tick: u64, events: &[ContentEvent]) {
     let kinetics = KINETICS.get().unwrap();
+    crate::portable_energy::visual_events(world, events);
     tick_machines(world, events, kinetics);
     crate::rolling_runtime::tick(world, tick, events, *kinetics);
     crate::accumulator::tick(world, tick, events);

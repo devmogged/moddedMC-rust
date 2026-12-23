@@ -179,6 +179,7 @@ mod potato_cannon;
 mod press;
 mod processing_recipes;
 mod pulley;
+mod release_display_parts;
 mod release_materials;
 mod release_models;
 mod sail;
@@ -3016,6 +3017,7 @@ fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let valve_changed = fluids::runtime::tick_valves(world, kinetics);
         fluids::hose_pulley::tick(world, kinetics);
         fluids::runtime::pressure_tick(world, kinetics, events, valve_changed);
+        portable_interface::tick_energy_visuals(world, kinetics);
         fluids::spout::tick(world, &mut kinetics.spouts, time);
         funnel::update_states(world, states, kinetics);
         belt_tunnel::update(world, states, kinetics, events);
