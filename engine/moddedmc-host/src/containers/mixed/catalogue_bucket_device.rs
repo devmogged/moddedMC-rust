@@ -79,7 +79,7 @@ pub(super) unsafe extern "C" fn transfer(
     )
 }
 
-fn charged(edit: &abi::PlayerSlotEdit) -> bool {
+pub(super) fn charged(edit: &abi::PlayerSlotEdit) -> bool {
     let (Some(before), Some(after)) = (
         read_exact_stack(edit.expected),
         read_exact_stack(edit.replacement),

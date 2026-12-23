@@ -7499,6 +7499,47 @@ const _: () = {
     );
 };
 
+/// One genuine charged item gesture with bounded owned banks and route witnesses.
+#[repr(C)]
+pub struct LinkedCatalogueDeviceSplitEdit {
+    pub local_cells: *const ContentEntityEdit,
+    pub local_count: usize,
+    pub remote_cells: *const ContentEntityEdit,
+    pub remote_count: usize,
+    pub moved: Str,
+    pub end: i32,
+    pub expected_slot: Str,
+    pub device: PlayerSlotEdit,
+}
+
+/// Version 18 adds charged item gestures that use an owned Receiver-side bank.
+#[repr(C)]
+pub struct NativeInventoryTransferV18 {
+    pub base: NativeInventoryTransferV17,
+    pub transfer_linked_catalogue_device_split: unsafe extern "C" fn(
+        WorldRef,
+        PlayerRef,
+        u64,
+        u64,
+        Str,
+        *const LinkedCatalogueDeviceSplitEdit,
+    ) -> bool,
+}
+
+const _: () = {
+    assert!(std::mem::offset_of!(NativeInventoryTransferV18, base) == 0);
+    assert!(
+        std::mem::offset_of!(
+            NativeInventoryTransferV18,
+            transfer_linked_catalogue_device_split
+        ) == size_of::<NativeInventoryTransferV17>()
+    );
+    assert!(
+        size_of::<NativeInventoryTransferV18>()
+            == size_of::<NativeInventoryTransferV17>() + size_of::<usize>()
+    );
+};
+
 pub const NATIVE_CONTAINER_DEPOSIT: &str = "moddedmc:native_container_deposit";
 
 /// One exact sided destination for a cursor or inventory deposit.
