@@ -49,7 +49,8 @@ client-step 16 slot_click {"slot":8,"button":0}
 client read_screen
 client assert_result {"pointer":"/cursor/count","equals":1}
 client assert_result {"pointer":"/slots/4/count","equals":1}
-client assert_result {"pointer":"/slots/5/count","equals":1}
+# The released top trim charge is waived by the selected top inner trim.
+client assert_result {"pointer":"/slots/5/count","equals":2}
 client assert_result {"pointer":"/slots/6/count","equals":1}
 client assert_result {"pointer":"/slots/7/count","equals":1}
 client assert_result {"pointer":"/slots/25/count","equals":1}
