@@ -135,24 +135,24 @@ fn near_bottom(world: World<'_>, at: [f64; 3]) -> bool {
 }
 
 #[derive(Clone, Copy)]
-struct Alarm {
-    origin: [f64; 3],
+pub(crate) struct SwimAlarm {
+    pub(crate) origin: [f64; 3],
     until: i64,
 }
-type Threats = HashMap<(&'static str, i32), Alarm>;
+type Threats = HashMap<(&'static str, i32), SwimAlarm>;
 static FLEE: LazyLock<Mutex<Threats>> = LazyLock::new(Mutex::default);
 
-pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _: f32, _: f32) {
+pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>) {
     let (Some(dim), Some(now), Some(view)) = (world.dimension_id(), world.game_time(), mob.view())
     else {
         return;
     };
     let mut alarms = FLEE.lock().unwrap_or_else(PoisonError::into_inner);
-    alarms.retain(|_, alarm| alarm.until > now);
+    alarms.retain(|(alarm_dim, _), alarm| *alarm_dim != dim || alarm.until > now);
     if mob.flags() & ENTITY_ALIVE != 0 {
         alarms.insert(
             (dim, mob.id()),
-            Alarm {
+            SwimAlarm {
                 origin: Pos::from_coords(view.position).center(),
                 until: now.saturating_add(40 + i64::from(world.random_int(40).unwrap_or(0))),
             },
@@ -162,10 +162,23 @@ pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>, _: &str, _: f32, _
     }
 }
 
-fn dist_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub(crate) fn swim_alarm(world: World<'_>, mob: Entity<'_>) -> Option<SwimAlarm> {
+    let key = (world.dimension_id()?, mob.id());
+    let now = world.game_time()?;
+    let mut alarms = FLEE.lock().unwrap_or_else(PoisonError::into_inner);
+    let alarm = alarms.get(&key).copied()?;
+    if alarm.until > now {
+        Some(alarm)
+    } else {
+        alarms.remove(&key);
+        None
+    }
+}
+
+pub(crate) fn dist_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum()
 }
-fn flee_target(world: World<'_>, at: [f64; 3], origin: [f64; 3]) -> Option<[f64; 3]> {
+pub(crate) fn flee_target(world: World<'_>, at: [f64; 3], origin: [f64; 3]) -> Option<[f64; 3]> {
     let mut best = None;
     let mut score = dist_sq(at, origin);
     for _ in 0..10 {
@@ -258,14 +271,7 @@ impl StatefulGoal for Perch {
             ai.stop(mob);
             return;
         }
-        let fleeing = world.dimension_id().and_then(|dim| {
-            FLEE.lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .get(&(dim, mob.id()))
-                .copied()
-                .filter(|alarm| alarm.until > now)
-        });
-        if let Some(alarm) = fleeing {
+        if let Some(alarm) = swim_alarm(world, mob) {
             if self.stand_since.take().is_some() {
                 mob.set_mob_dimensions(SWIMMING);
                 ai.stop(mob);

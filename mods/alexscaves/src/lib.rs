@@ -72,6 +72,7 @@ mod galena_gauntlet;
 mod gammaroach;
 mod gloomoth_light;
 mod gobthumper;
+mod gossamer_worm;
 mod grottoceratops;
 mod gum_worm;
 mod gumbeeper;
