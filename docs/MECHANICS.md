@@ -854,12 +854,16 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
   The released `[logistics]` setting `seatHostileMobs` defaults to true. The [default case](../tests/scenarios/create-seat-mob-policy-default.txt) seats a pig, zombie and slime. The [disabled case](../tests/scenarios/create-seat-mob-policy-disabled.txt) keeps both hostile mobs off without stopping the pig or a player. The [stock Java case](../tests/client/create-seat-boarding-and-landing.txt) observes this split and pays for, places and uses a seat.
 - [x] Create Seats halve a falling mob's distance before the vanilla fall-damage threshold.
   The [native case](../tests/scenarios/create-seat-landing.txt) and [stock Java case](../tests/client/create-seat-boarding-and-landing.txt) drop pigs from the same height above a Seat and an ordinary slab. The Seat pig lands at full health and mounts; the slab pig loses health.
-- [ ] Standard Seats use the released rebound for living and nonliving entities that do not board, unless bounce is suppressed.
-  The native case observes a dropped item rebound instead of stopping. Real-client player rebound and the crouch-suppressed edge remain unverified.
-- [ ] Tamable mobs seated by Create take the native sitting pose without changing their owner's command.
+- [x] Standard Seats use the released rebound for living and nonliving entities that do not board, unless bounce is suppressed.
+  The [native case](../tests/scenarios/create-seat-landing.txt) observes a dropped item rebound instead of stopping. In [stock Survival](../tests/client/create-seat-restitution.txt), a paid Seat rebounds a standing player but settles a crouching player at exactly 3/16 of a block. The same published restitution path serves Quark's Stool and Farmer's Delight's Safety Net; vanilla Slime and a slab retain their own behavior.
+- [x] Tamable mobs seated by Create take the native sitting pose without changing their owner's command.
+  The [stock Survival case](../tests/client/create-seat-survival-parity.txt) pays for both Seats, sees a real Wolf and Cat take their native sitting pose without setting the online owner’s sit order, restores both mounted visuals after a cold boot, then breaks only the Wolf’s Seat and observes the Wolf standing while the Cat stays on its own carrier.
 - [x] Placed Create Seats use the release's different collision shapes for players and other entities.
   The [stock Java client with Companion](../tests/client/create-seat-contextual-collision.txt) settles a crouching player at 3/16 of a block and a loose item at 6/16. A ray above both movement shapes still selects the Seat inside its separate 8/16 outline.
-- [ ] Mob pathfinding classifies a placed Create Seat as a rail.
+- [x] Mob pathfinding classifies a placed Create Seat as a rail.
+  The [native Survival corridor](../tests/scenarios/create-seat-ground-path.txt) uses a real rail as a control and proves the same chaser will not cross a paid Seat before or after a cold boot, even with hostile boarding disabled. Digging the paid Seat lets it reach the player without treating the Seat as a cart track.
+- [ ] A stationary Seat removes its empty carrier on the next tick, or removes it if the supporting Seat is no longer present.
+- [ ] Create uses released rider heights for seated Cats, Parrots, Wolves, Skeletons, Frogs, Spiders and Packages, on placed and mounted seats.
 - [x] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
   A [powered Deployer](../tests/scenarios/create-seat-deployer-pass-through.txt) keeps its original dye without recoloring or reserving the seat, then spends a plank normally. A real Survival player still dyes and boards the same seat.
 - [x] Trains on the same connected railway can pass on vertically separated parallel tracks without derailing the other train.

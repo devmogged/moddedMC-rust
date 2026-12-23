@@ -48,12 +48,13 @@ public final class LogicalBlockShapes {
     private static final int MAX_PACKET = HEADER + SECTION_VOLUME * ENTRY_BYTES;
 
     record Shape(BlockState carrier, VoxelShape outline, VoxelShape collision,
-                 VoxelShape playerCollision, Block miningMaterial) {}
+                 VoxelShape playerCollision, Block miningMaterial, Double playerRestitution) {}
     record Catalog(Map<Integer, Shape> shapes, Map<Integer, BlockState> terrainOverrides,
                    Set<Integer> fixedTripwire, Set<BlockState> miningCarriers) {
         static final Catalog EMPTY = new Catalog(Map.of(), Map.of(), Set.of(), Set.of());
     }
-    record ShapePair(VoxelShape outline, VoxelShape collision, VoxelShape playerCollision) {}
+    record ShapePair(VoxelShape outline, VoxelShape collision, VoxelShape playerCollision,
+                     Double playerRestitution) {}
     record Section(int x, int y, int z) {}
     record Update(Section section, boolean replace, Map<Integer, Integer> states) {}
 
@@ -205,6 +206,15 @@ public final class LogicalBlockShapes {
         return player && shape.playerCollision != null ? shape.playerCollision : shape.collision;
     }
 
+    /** Match the live logical supporting cell before overriding local landing restitution. */
+    public static double playerRestitution(BlockGetter world, BlockPos pos, double carrier) {
+        var id = stateId(world, pos);
+        if (id == null) return carrier;
+        var shape = Companion.logicalShape(id);
+        return shape != null && shape.playerRestitution != null && world.getBlockState(pos) == shape.carrier
+                ? shape.playerRestitution : carrier;
+    }
+
     private static Shape lookupShape(BlockState carrier, BlockGetter world, BlockPos pos) {
         Integer state = stateId(world, pos);
         if (state == null) return null;
@@ -245,6 +255,16 @@ public final class LogicalBlockShapes {
         return states.get(index);
     }
 
+    private static Double restitution(com.google.gson.JsonElement entry) throws IOException {
+        if (entry == null) return null;
+        if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isNumber())
+            throw new IOException("Invalid logical player restitution");
+        double value = entry.getAsDouble();
+        if (!Double.isFinite(value) || value < 0.0 || value > 1.0)
+            throw new IOException("Logical player restitution outside [0,1]");
+        return value;
+    }
+
     static Set<BlockState> largeCollisionCarriers(Map<Integer, Shape> shapes) {
         var carriers = new HashSet<BlockState>();
         for (var shape : shapes.values()) {
@@ -280,7 +300,8 @@ public final class LogicalBlockShapes {
                 pairs[i] = new ShapePair(boxes(definition.getAsJsonArray("outline")),
                         boxes(definition.getAsJsonArray("collision")),
                         definition.has("player_collision")
-                                ? boxes(definition.getAsJsonArray("player_collision"), 0.0, 1.0) : null);
+                                ? boxes(definition.getAsJsonArray("player_collision"), 0.0, 1.0) : null,
+                        restitution(definition.get("player_restitution")));
             }
             var mining = miningIds(catalog, "chest_mining", entries.size());
             var woodMining = new HashMap<Integer, Integer>();
@@ -315,7 +336,8 @@ public final class LogicalBlockShapes {
                     throw new IOException("Mismatched logical mining reservation");
                 Block material = minesAsChest ? Blocks.CHEST : woodWire != null ? Blocks.STRIPPED_SPRUCE_WOOD : null;
                 if (material != null) miningCarriers.add(carrier);
-                result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision, material));
+                result.put(id, new Shape(carrier, shape.outline, shape.collision, shape.playerCollision,
+                        material, shape.playerRestitution));
             }
             if (!mining.isEmpty() || !woodMining.isEmpty()) throw new IOException("Unknown logical mining state");
             var hidden = new HashMap<Integer, BlockState>();
