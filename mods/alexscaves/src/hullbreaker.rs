@@ -157,6 +157,7 @@ fn start_death(_: World<'_>, mob: Entity<'_>) {
 }
 
 fn death_tick(world: World<'_>, mob: Entity<'_>, tick: u8) {
+    body::settle_corpse(world, mob);
     if (14..=42).contains(&tick)
         && tick.is_multiple_of(7)
         && let (Ok(loot), Some((at, velocity))) =
