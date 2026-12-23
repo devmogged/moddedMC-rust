@@ -379,3 +379,90 @@ def machine_module(rows):
         else:
             lines.extend([prefix + " [", *(f"    {json.dumps(ident)}," for ident in ids), "];"])
     return ("\n".join(lines) + "\n").encode()
+
+
+# A NeoForge capability belongs to the type held by this exact field, not to
+# a similarly named block. The provider can still deny a real side or offer.
+CAP_PACKAGE = "net/neoforged/neoforge/capabilities"
+CAP_EVENT = CAP_PACKAGE + "/RegisterCapabilitiesEvent"
+CAP_TYPE = f"L{CAP_PACKAGE}/BlockCapability;"
+CAP_PROVIDER = f"L{CAP_PACKAGE}/ICapabilityProvider;"
+CAP_EVENT_DESC = f"(L{CAP_EVENT};)V"
+CAP_PUT = ("INVOKEVIRTUAL", CAP_EVENT, "registerBlockEntity",
+           f"({CAP_TYPE}L{TYPE};{CAP_PROVIDER})V")
+ENTRY_GET = ("INVOKEVIRTUAL", REG_ENTRY[1:-1], "get", "()Ljava/lang/Object;")
+DIRECTION = "Lnet/minecraft/core/Direction;"
+CAP_TEMPLATES = {
+    "ItemHandler": ("item", "Lnet/neoforged/neoforge/items/IItemHandler;"),
+    "FluidHandler": ("fluid", "Lnet/neoforged/neoforge/fluids/capability/IFluidHandler;"),
+    "EnergyStorage": ("energy", "Lnet/neoforged/neoforge/energy/IEnergyStorage;"),
+}
+
+
+def capability_call(field, provider):
+    names = CAP_PACKAGE + "/Capabilities$"
+    if (len(field) != 4 or not field[1].startswith(names)
+            or (layout := CAP_TEMPLATES.get(field[1][len(names):])) is None
+            or field != ("GETSTATIC", field[1], "BLOCK", CAP_TYPE)):
+        return
+    if (len(provider) != 7 or provider[:4] != ("LAMBDA", "getCapability", "()" + CAP_PROVIDER, "STATIC")
+            or not re.fullmatch(r"\(L[\w/$]+;" + DIRECTION + r"\)" + layout[1], provider[6])):
+        return
+    return layout[0], provider[4:]
+
+
+def direct_capability_sites(body):
+    """Static or instance event method with only direct typed registration calls."""
+    if not 9 <= len(body) <= 240 or body[0] not in {("STATIC",), ("INSTANCE",)} or body[-1] != ("RETURN",):
+        return []
+    span = body[1:-1]
+    if len(span) % 7:
+        return []
+    receiver = ("LOAD", "0" if body[0] == ("STATIC",) else "1")
+    sites = []
+    seen = set()
+    for o in range(0, len(span), 7):
+        event, cap, holder, get, cast, provider, put = span[o:o + 7]
+        if (event != receiver or len(holder) != 4 or holder[0] != "GETSTATIC" or holder[3] != REG_ENTRY
+                or get != ENTRY_GET or cast != ("CHECKCAST", TYPE) or put != CAP_PUT
+                or (call := capability_call(cap, provider)) is None):
+            return []
+        site = holder[1:], call[0]
+        if site in seen:
+            return []
+        seen.add(site)
+        sites.append((*site, call[1]))
+    return sites
+
+
+CAP_HELPER_DESC = f"(L{CAP_EVENT};L{TYPE};)V"
+PRIVATE_TABLES = ("--tables", "--private-members")
+
+
+def propagated_capability_sites(body, owner, methods):
+    """Follow the exact same private helper receiving the event and a literal holder."""
+    if body[:1] != [("INSTANCE",)] or len(body) > 240:
+        return []
+    sites, helpers = [], set()
+    rest = body[1:]
+    while len(rest) >= 6:
+        self_, event, holder, get, cast, call = rest[:6]
+        if (self_ != ("LOAD", "0") or event != ("LOAD", "1") or len(holder) != 4
+                or holder[0] != "GETSTATIC" or holder[3] != REG_ENTRY or get != ENTRY_GET
+                or cast != ("CHECKCAST", TYPE) or len(call) != 4
+                or call[:2] != ("INVOKEVIRTUAL", owner) or call[3] != CAP_HELPER_DESC):
+            break
+        if (owner, "<private>", call[2] + call[3]) not in methods:
+            return []
+        helper = methods.get(call[1:], [])
+        if (len(helper) != 7 or helper[:2] != [("INSTANCE",), ("LOAD", "1")]
+                or helper[3] != ("LOAD", "2") or helper[-2:] != [CAP_PUT, ("RETURN",)]
+                or (binding := capability_call(helper[2], helper[4])) is None):
+            return []
+        sites.append((holder[1:], *binding))
+        helpers.add(call)
+        rest = rest[6:]
+    if (any(op in helpers for op in rest)
+            or len({(holder, kind) for holder, kind, _ in sites}) != len(sites)):
+        return []
+    return sites

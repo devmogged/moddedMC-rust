@@ -130,7 +130,8 @@ class ClassIndex:
             selected[owner] = reader
         self.loaded.update(todo)
         for mode, marker in self.readers.items():
-            for owner, methods in zip(selected, method_groups(list(selected.values()), mode), strict=True):
+            options = mode if isinstance(mode, tuple) else (mode,)
+            for owner, methods in zip(selected, method_groups(list(selected.values()), *options), strict=True):
                 if not any(k[:2] == (owner, marker) for k in methods) or any(k[0] != owner for k in methods):
                     raise ValueError("class name differs from its release entry")
                 self.tables[mode].update(methods)
