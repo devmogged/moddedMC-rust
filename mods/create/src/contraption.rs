@@ -602,7 +602,7 @@ fn is_mounted_mail(item: &Value) -> bool {
             .is_some_and(crate::logistics_package::is_package)
 }
 
-fn mail_slot(item: &Value) -> Option<i8> {
+fn mounted_container_slot(item: &Value) -> Option<i8> {
     let Value::Compound(fields) = item else {
         return None;
     };
@@ -614,10 +614,10 @@ fn mail_slot(item: &Value) -> Option<i8> {
     (0..27).contains(&slot).then_some(slot)
 }
 
-fn mail_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
+fn mounted_container_slots(items: &[Value]) -> Option<HashSet<i8>> {
     let mut occupied = HashSet::new();
     for item in items {
-        if !occupied.insert(mail_slot(item)?) {
+        if !occupied.insert(mounted_container_slot(item)?) {
             return None;
         }
     }
@@ -998,7 +998,7 @@ impl Blocks {
                 else {
                     continue;
                 };
-                let Some(occupied) = mail_container_slots(items) else {
+                let Some(occupied) = mounted_container_slots(items) else {
                     continue;
                 };
                 if let Some(slot) = (0..27).find(|&slot| !occupied.contains(&slot)) {
@@ -1020,7 +1020,7 @@ impl Blocks {
             if entry.name == crate::item_vault::ID {
                 crate::item_vault::mounted::any_item(tag, matches)
             } else if entry.is_simple_mounted_storage() && !tag.contains_key("LootTable") {
-                matches!(tag.get("Items"), Some(Value::List(items)) if mail_container_slots(items).is_some() && items.iter().any(matches))
+                matches!(tag.get("Items"), Some(Value::List(items)) if mounted_container_slots(items).is_some() && items.iter().any(matches))
             } else {
                 false
             }
@@ -1047,12 +1047,12 @@ impl Blocks {
             let Value::List(items) = tag.get("Items")? else {
                 return None;
             };
-            mail_container_slots(items)?;
+            mounted_container_slots(items)?;
             // getStackInSlot scans physical slots, not the incidental order of Items NBT.
             let item = items
                 .iter()
                 .filter(|item| is_mounted_mail(item))
-                .min_by_key(|item| mail_slot(item))?;
+                .min_by_key(|item| mounted_container_slot(item))?;
             Some(crate::logistics_package::address(item).to_owned())
         })
     }
@@ -1071,7 +1071,7 @@ impl Blocks {
             } else if entry.is_simple_mounted_storage()
                 && !tag.contains_key("LootTable")
                 && let Some(Value::List(items)) = tag.get_mut("Items")
-                && mail_container_slots(items).is_some()
+                && mounted_container_slots(items).is_some()
             {
                 items.retain(|stored| {
                     let Value::Compound(mut stack) = stored.clone() else {
@@ -1083,6 +1083,56 @@ impl Blocks {
                 });
             }
         }
+    }
+
+    /// Take one released Furnace Cart fuel from the first eligible mounted
+    /// storage in capture order, then by physical slot. Dispensers are
+    /// internal and Vault storage is fuel-blacklisted in Create 6.0.10.
+    ///
+    /// Work on an archive draft; the caller must settle it with live fuel.
+    pub(crate) fn take_furnace_cart_fuel(&mut self) -> bool {
+        let palette = &self.palette;
+        self.block_list.iter_mut().any(|block| {
+            if !palette
+                .get(block.palette_index())
+                .is_some_and(PaletteEntry::is_simple_mounted_storage)
+            {
+                return false;
+            }
+            let Some(tag) = block
+                .nbt
+                .as_mut()
+                .filter(|tag| !tag.contains_key("LootTable"))
+            else {
+                return false;
+            };
+            let Some(Value::List(items)) = tag.get_mut("Items") else {
+                return false;
+            };
+            if mounted_container_slots(items).is_none() {
+                return false;
+            }
+            let Some((index, fuel)) = items
+                .iter()
+                .enumerate()
+                .filter(|(_, stack)| {
+                    matches!(
+                        crate::processing_recipes::item_id(stack),
+                        Some("minecraft:coal" | "minecraft:charcoal")
+                    ) && belt_inventory::count(stack) > 0
+                })
+                .min_by_key(|(_, stack)| mounted_container_slot(stack))
+            else {
+                return false;
+            };
+            let count = belt_inventory::count(fuel);
+            if count == 1 {
+                items.remove(index);
+            } else {
+                items[index] = belt_inventory::with_count(fuel, count - 1);
+            }
+            true
+        })
     }
 
     pub fn seats(&self) -> impl Iterator<Item = Pos> + '_ {
