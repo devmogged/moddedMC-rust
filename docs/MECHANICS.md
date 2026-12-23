@@ -1295,6 +1295,10 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] A Constructor with the Autocrafting Upgrade requests one whole measure of its missing fluid from a matching Processing Pattern and indicates the running or unavailable task.
   The [stock Survival workflow](../tests/client/refinedstorage/constructor-fluid-autorequest.txt) and [native lifecycle](../tests/scenarios/refinedstorage-constructor-fluid-autorequest.txt) prove one paid upgrade, a single pending whole-water task through restart, and one real source after the player returns the matching bucket.
 - [ ] Constructor launches a stored Firework Rocket through its facing side, preserving the selected stack flight and explosion components
+- [x] A powered Destructor can deliver a harvested single-stack drop and collect loose items into filtered native External Storage; it leaves the target standing when its full drop cannot fit.
+  [Native Survival](../tests/scenarios/refinedstorage-destructor-external-drops.txt) buys Silk Touch, leaves intact ore beside a full filtered Barrel, and mines it after a slot opens. Pickup pays a 2-of-7 prefix and later its 5-item remainder; a lower-priority digital bank stays untouched. [Stock Java](../tests/client/refinedstorage/destructor-external-drops.txt) pays the same upgrade and lets the player collect the exact ore and marked remainder after restart.
+- [ ] A Destructor can deliver all harvested loot to compound or registered External Storage in the released provider order.
+- [ ] A Destructor on a Receiver-only branch can harvest or collect resources into the linked Controller in another dimension.
 - [ ] Remaining client parity, including the original Grid screen artwork, controls and history display tracked in [#46](https://github.com/devmogged/moddedMC-rust/issues/46)
 
 ## Siege Weapons

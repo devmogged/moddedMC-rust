@@ -55,7 +55,7 @@ cmd item replace block 0 100 2 container.25 with minecraft:emerald[minecraft:cus
 cmd summon minecraft:item 2.5 100.1 0.5 {Item:{id:"minecraft:emerald",count:7,components:{"minecraft:custom_data":{PulledByDestructor:3}}}}
 tick 45
 cmd execute if data block 0 100 2 Items[{Slot:25b,id:"minecraft:emerald",count:64}] positioned 2.5 100.3 0.5 if entity @e[type=minecraft:item,distance=..1,nbt={Item:{id:"minecraft:emerald",count:5}}]
-expect ^Test passed$
+expect ^Test passed\. Count: 1$
 cmd item replace block 0 100 2 container.24 with minecraft:air
 tick 45
 cmd execute if data block 0 100 2 Items[{Slot:24b,id:"minecraft:emerald",count:5}] if data block 0 100 2 Items[{Slot:25b,id:"minecraft:emerald",count:64}] if data block 0 100 2 Items[{Slot:26b,id:"minecraft:coal_ore",count:1}]
