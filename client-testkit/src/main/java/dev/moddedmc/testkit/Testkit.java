@@ -2320,6 +2320,15 @@ public final class Testkit implements FabricClientGameTest {
                         throw fail("ASSERTION", "map #" + id + ": painted=" + painted
                                 + ", matching waypoints=" + matched + ", want=" + (present ? 1 : 0));
                     }
+                    if (present) {
+                        var rendered = new net.minecraft.client.renderer.state.MapRenderState();
+                        mc.getMapRenderer().extractRenderState(id, map, rendered);
+                        boolean fallback = rendered.decorations.stream().anyMatch(icon -> icon.name != null
+                                && kind.equals(icon.name.getStyle().getInsertion()));
+                        if (fallback) {
+                            throw fail("ASSERTION", "waypoint used the vanilla fallback instead of its atlas sprite");
+                        }
+                    }
                     return Wire.object("painted", painted, "waypoints", matched);
                 });
             }

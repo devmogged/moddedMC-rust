@@ -75,7 +75,6 @@ client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6
 client disconnect
 client reconnect
 client wait_resource_pack
-client wait_chunks
 client hotbar_select {"slot":0}
 client-step 35 wait_ticks {"ticks":30}
 client assert_map_waypoint {"kind":"create:station","label":"Foundry Halt","x":6,"z":-5}
@@ -83,6 +82,7 @@ client disconnect
 restart
 client reconnect
 client wait_resource_pack
+client camera {"pos":[5.5,151,3.5],"yaw":180,"pitch":15}
 client wait_chunks
 client hotbar_select {"slot":0}
 client camera {"pos":[-6.5,151,8.5],"yaw":0,"pitch":65}
