@@ -3514,6 +3514,8 @@ pub const CARRIER_MARKER: u8 = 0;
 /// An empty `minecraft:item_display`: saved and invisible, with its passenger seat at its own
 /// position, so clients draw a rider sitting there.
 pub const CARRIER_SEAT: u8 = 1;
+/// The same seat with native sitting-pose transitions for domesticated riders.
+pub const CARRIER_TAMEABLE_SEAT: u8 = 2;
 
 pub const NATIVE_MINECARTS: &str = "moddedmc:native_minecarts";
 

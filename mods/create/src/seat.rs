@@ -3,7 +3,7 @@ use std::sync::{LazyLock, OnceLock};
 
 use moddedmc_api::{
     InterfaceUnavailable, Pos, RegistrationError, Registry,
-    abi::{CARRIER_SEAT, CollisionBox, CollisionContext, ENTITY_PASSENGER},
+    abi::{CARRIER_SEAT, CARRIER_TAMEABLE_SEAT, CollisionBox, CollisionContext, ENTITY_PASSENGER},
     block_physics::{self, BlockPhysics, StateLanding},
     content::{self, Block, BlockUpdate, Content, ContentEvent, Placement, ShapeBox, State, World},
     entities::{ENTITY_LIVING, ENTITY_PLAYER, EntitiesExtension, Entity},
@@ -472,7 +472,9 @@ pub(crate) fn passenger_name(world: World<'_>, pos: Pos) -> Option<String> {
 
 fn sit_down(world: World<'_>, position: [f64; 3], rider: Entity<'_>) -> Option<i32> {
     let entities = ENTITIES.get()?;
-    let carrier = entities.spawn_carrier(world, CARRIER_SEAT, position, KEY, TAG)?;
+    let carrier = entities
+        .spawn_carrier(world, CARRIER_TAMEABLE_SEAT, position, KEY, TAG)
+        .or_else(|| entities.spawn_carrier(world, CARRIER_SEAT, position, KEY, TAG))?;
     if rider.start_riding(carrier, true) {
         Some(carrier)
     } else {

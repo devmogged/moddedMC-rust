@@ -1,0 +1,65 @@
+# Create 6.0.10: a real placed seat changes the native pet's client pose, not its owner's saved order.
+seed 20261221
+area -8 149 -7 12 159 8
+gamerules deterministic
+properties gamemode=survival
+start
+bot join Builder
+cmd difficulty peaceful
+cmd weather clear
+cmd tp Builder 4.5 151 4.5
+bot Builder await-teleport
+cmd execute if loaded -8 150 -7 if loaded 12 150 -7 if loaded -8 150 8 if loaded 12 150 8 run say seat_pose_area_loaded
+expect seat_pose_area_loaded$
+cmd fill -8 151 -7 12 159 8 minecraft:air
+cmd fill -8 150 -7 12 150 8 minecraft:smooth_stone
+client join
+client wait_resource_pack
+client wait_chunks
+cmd item replace entity TestClient hotbar.0 with create:red_seat 3
+client hotbar_select {"slot":0}
+client camera {"pos":[0.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[0.5,150.999,1.5]}
+client-step 5 use {"ticks":1}
+client camera {"pos":[4.5,151,3.5],"yaw":180,"pitch":35}
+client look_at {"pos":[4.5,150.999,1.5]}
+client-step 5 use {"ticks":1}
+cmd execute if block 0 151 1 create:red_seat if block 4 151 1 create:red_seat if data entity TestClient Inventory[{Slot:0b,id:"create:red_seat",count:1}]
+expect ^Test passed$
+cmd summon minecraft:wolf 0.5 154 1.5 {Owner:[I;1,2,3,4],Sitting:0b,NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3411],Tags:["seat_wolf"]}
+cmd summon minecraft:cat 4.5 154 1.5 {Owner:[I;1,2,3,4],Sitting:0b,NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3412],Tags:["seat_cat"]}
+cmd summon minecraft:wolf 6.5 151 1.5 {Owner:[I;1,2,3,4],Sitting:0b,NoAI:1b,PersistenceRequired:1b,UUID:[I;0,0,0,3413],Tags:["seat_wolf_control"]}
+client-step 46 wait_ticks {"ticks":40}
+cmd execute as @e[tag=seat_wolf,nbt={Sitting:0b,Owner:[I;1,2,3,4]},limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+cmd execute as @e[tag=seat_cat,nbt={Sitting:0b,Owner:[I;1,2,3,4]},limit=1] on vehicle if entity @s[type=minecraft:item_display,nbt={data:{"create:seat":{}}}]
+expect ^Test passed\. Count: 1$
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
+client look_at {"pos":[2.5,151.6,1.5]}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"visible":true,"tamable_sitting":true}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d54","expected":{"visible":true,"tamable_sitting":true}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d55","expected":{"visible":true,"tamable_sitting":false}}
+client disconnect
+restart
+client reconnect
+client wait_resource_pack
+client wait_chunks
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
+client look_at {"pos":[2.5,151.6,1.5]}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"visible":true,"tamable_sitting":true}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d54","expected":{"visible":true,"tamable_sitting":true}}
+# The actual ownerless Seat is removed through a real tool gesture beneath the Wolf.
+cmd item replace entity TestClient hotbar.1 with minecraft:shears
+client hotbar_select {"slot":1}
+client camera {"pos":[0.05,151,3.55],"yaw":180,"pitch":43}
+client look_at {"pos":[0.08,151.24,1.94]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,1]}
+client-step 24 attack {"ticks":22}
+cmd execute if block 0 151 1 minecraft:air if data entity @e[tag=seat_wolf,nbt={Sitting:0b,Owner:[I;1,2,3,4]},limit=1] Sitting unless entity @e[type=minecraft:item_display,x=0.5,y=151.0625,z=1.5,distance=..0.24,nbt={data:{"create:seat":{}}}]
+expect ^Test passed$
+client camera {"pos":[2.5,151,5.5],"yaw":180,"pitch":9}
+client look_at {"pos":[2.5,151.6,1.5]}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d53","expected":{"visible":true,"tamable_sitting":false}}
+client entity_presentation {"entity":"00000000-0000-0000-0000-000000000d54","expected":{"visible":true,"tamable_sitting":true}}
+client assert_no_render_errors
+stop

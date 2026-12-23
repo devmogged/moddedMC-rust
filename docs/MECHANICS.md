@@ -841,6 +841,8 @@ The mechanics bar on the [progress chart](https://devmogged.github.io/moddedMC-r
 - [x] Placed Create Seats use the release's different collision shapes for players and other entities.
   The [stock Java client with Companion](../tests/client/create-seat-contextual-collision.txt) settles a crouching player at 3/16 of a block and a loose item at 6/16. A ray above both movement shapes still selects the Seat inside its separate 8/16 outline.
 - [ ] Mob pathfinding classifies a placed Create Seat as a rail.
+- [ ] A stationary Seat removes its empty carrier on the next tick, or removes it if the supporting Seat is no longer present.
+- [ ] Create uses released rider heights for seated Cats, Parrots, Wolves, Skeletons, Frogs, Spiders and Packages, on placed and mounted seats.
 - [x] Simulated fake players pass through the stationary Create Seat interaction without claiming a seat.
   A [powered Deployer](../tests/scenarios/create-seat-deployer-pass-through.txt) keeps its original dye without recoloring or reserving the seat, then spends a plank normally. A real Survival player still dyes and boards the same seat.
 - [x] Trains on the same connected railway can pass on vertically separated parallel tracks without derailing the other train.

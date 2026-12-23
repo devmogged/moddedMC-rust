@@ -3174,9 +3174,9 @@ pub unsafe extern "C" fn spawn_carrier(
     else {
         return -1;
     };
-    let kind = match kind {
+    let entity_type = match kind {
         abi::CARRIER_MARKER => &EntityType::MARKER,
-        abi::CARRIER_SEAT => &EntityType::ITEM_DISPLAY,
+        abi::CARRIER_SEAT | abi::CARRIER_TAMEABLE_SEAT => &EntityType::ITEM_DISPLAY,
         _ => return -1,
     };
     if world
@@ -3185,7 +3185,15 @@ pub unsafe extern "C" fn spawn_carrier(
     {
         return -1;
     }
-    let carrier = from_type(kind, position, &world, Uuid::new_v4());
+    let carrier = from_type(entity_type, position, &world, Uuid::new_v4());
+    if kind == abi::CARRIER_TAMEABLE_SEAT {
+        use pumpkin_core::entity::decoration::display::ItemDisplayEntity;
+
+        let Some(seat) = carrier.cast_any().downcast_ref::<ItemDisplayEntity>() else {
+            return -1;
+        };
+        seat.enable_tameable_seat();
+    }
     // SAFETY: the caller borrows the key and NBT for this call.
     if key.len != 0 && !unsafe { store_data(carrier.get_entity(), key, nbt) } {
         return -1;
