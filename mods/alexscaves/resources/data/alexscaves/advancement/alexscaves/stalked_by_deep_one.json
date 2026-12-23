@@ -15,7 +15,7 @@
   "parent": "alexscaves:alexscaves/pearl",
   "criteria": {
     "stalked_by_deep_one": {
-      "trigger": "minecraft:impossible"
+      "trigger": "alexscaves:stalked_by_deep_one"
     }
   }
 }

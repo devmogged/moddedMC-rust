@@ -27,12 +27,15 @@ pub(crate) fn require() -> Result<(), InterfaceUnavailable> {
     let ai = mob_ai::require()?;
     ai.require_extension(MobAiExtension::Combat)?;
     ai.require_extension(MobAiExtension::RuntimeNavigator)?;
+    ai.require_extension(MobAiExtension::RandomGroundAway)?;
+    ai.require_extension(MobAiExtension::DirectionalSensing)?;
     mob_ai::require_goal_control()?;
     mob_ai::require_goals()?;
     mob_ai::require_stateful_goals()?;
     mob_ai::require_timed_goals()?;
     mobs::require_behavior()?;
     mobs::require_policies()?;
+    crate::deep_one_social::corner::require()?;
     effects::require()?.require_entity_sound()
 }
 
