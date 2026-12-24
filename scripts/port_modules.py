@@ -20,6 +20,7 @@ import port_hooks
 import port_item_maps
 import port_item_profiles
 import port_layouts
+import port_mob_sounds
 import port_native
 import port_probe
 import port_recipes
@@ -44,7 +45,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             item_cooldowns=port_item_profiles.ITEM_COOLDOWN_MODULE,
             effect_applications=port_effects.EFFECT_APPLICATIONS, effect_definitions=port_effects.EFFECT_DEFINITIONS,
             tag_bindings=port_tags.BINDINGS_MODULE, damage_keys=port_tags.DAMAGE_KEYS_MODULE,
-            world_tick_gates=port_hooks.WORLD_TICK_GATES,
+            world_tick_gates=port_hooks.WORLD_TICK_GATES, world_cues=port_mob_sounds.WORLD_CUES,
             scalar_components=port_factory_components.SCALAR_COMPONENT_MODULE,
             factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
             trade=port_trades.OUTPUT,
@@ -358,6 +359,8 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                 raise ValueError(f"{port}: review changed actual item cooldown operands")
             if "damage_keys" in names and before["damage_keys_source"] != products["damage_keys_source"]:
                 raise ValueError(f"{port}: review changed released damage type identities")
+            if "world_cues" in names and before["world_cues_source"] != products["world_cues_source"]:
+                raise ValueError(f"{port}: review changed released world cue operands")
             if "persisted" in names and before["persisted_source"] != products["persisted_source"]:
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
             if "block_defaults" in names and before["block_defaults_source"] != products["block_defaults_source"]:

@@ -139,6 +139,13 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 row.update(damage_keys=chosen)
                 if products is not None:
                     products["damage_keys_source"] = chosen
+            elif name == "world_cues":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_mob_sounds.released_world_cues(entry["jar"], policy, entry["sha256"])
+                expected = port_mob_sounds.world_cues_module(chosen)
+                row.update(world_cues=chosen)
+                if products is not None:
+                    products["world_cues_source"] = chosen
             elif name == "world_tick_gates":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_hooks.released_world_tick_gates(entry["jar"], policy, expected=entry["sha256"])
