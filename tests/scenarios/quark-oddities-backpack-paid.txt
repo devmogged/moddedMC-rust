@@ -13,16 +13,27 @@ bot physics manual
 cmd gamemode spectator wearer
 cmd tp wearer 0.5 100 -2.5
 await 10 \[bot\] teleported to
-cmd fill -8 99 -8 9 99 8 minecraft:smooth_stone
+cmd forceload add -8 -8 9 8
+await-cmd 45 Test passed(?:\. Count: 1)?$ && execute if loaded -8 100 -8 if loaded 9 100 -8 if loaded -8 100 8 if loaded 9 100 8
+# Real solid prefill then carve guarantees a nonempty actual change even when the original high scene is air.
+cmd fill -8 99 -8 9 110 8 minecraft:smooth_stone
+await 12 Successfully filled [1-9][0-9]* block\(s\)
 cmd fill -8 100 -8 9 110 8 minecraft:air
+await 12 Successfully filled 3366 block\(s\)
 cmd setblock 0 100 0 minecraft:crafting_table
+await-cmd 10 actual-loaded-crafting-table$ && execute if block 0 100 0 minecraft:crafting_table if block -8 99 -8 minecraft:smooth_stone if block 9 99 8 minecraft:smooth_stone if block -8 100 8 minecraft:air if block 9 110 -8 minecraft:air run say actual-loaded-crafting-table
 cmd gamemode survival wearer
 cmd item replace entity wearer hotbar.0 with minecraft:leather 6
 cmd item replace entity wearer hotbar.1 with quark:ravager_hide
 cmd item replace entity wearer hotbar.2 with minecraft:chest
 cmd item replace entity wearer hotbar.3 with minecraft:iron_ingot
 bot use 0 100 0
-wait 1
+bot expect inventory-within 8 menu 46
+# Crafting table has 10 top slots, unlike base46; real hotbar0 starts at 37.
+bot expect inventory-within 8 slot 37 minecraft:leather 6
+bot expect slot 38 quark:ravager_hide 1
+bot expect slot 39 minecraft:chest 1
+bot expect slot 40 minecraft:iron_ingot 1
 bot inventory-click 37 left
 bot inventory-click 1 right
 bot inventory-click 3 right
@@ -54,29 +65,36 @@ cmd item replace entity wearer hotbar.1 with minecraft:diamond[minecraft:custom_
 # Pay from the genuine ordinary native base46, before any acknowledged
 # extended view exists. This physical source becomes the real base cursor.
 cmd item replace entity wearer inventory.1 with minecraft:emerald[minecraft:custom_data={BaseCursor:490}] 3
-bot expect inventory-within 8 menu 46
+# Ordinary window0 is a player map, not a separate check_menu container.
+await-cmd 10 actual-base-cursor-source$ && execute if data entity wearer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{BaseCursor:490}}}] run say actual-base-cursor-source
+bot expect inventory-within 8 slot 10 minecraft:emerald 3
 bot inventory-click 10 left
-bot expect cursor minecraft:emerald 3
-bot expect slot 10 minecraft:air 0
+bot expect inventory-within 8 cursor minecraft:emerald 3
+bot expect inventory-within 8 slot 10 minecraft:air 0
 await-cmd 10 actual-base-cursor-paid$ && execute unless data entity wearer Inventory[{Slot:10b,id:"minecraft:emerald",components:{"minecraft:custom_data":{BaseCursor:490}}}] run say actual-base-cursor-paid
 bot worn-cargo-open quark:backpack quark:backpack_open
-wait 1
-bot expect slot 6 quark:backpack 1
-bot expect cursor minecraft:emerald 3
+bot expect inventory-within 8 menu 73
+bot expect inventory-within 8 slot 6 quark:backpack 1
+bot expect inventory-within 8 cursor minecraft:emerald 3
 # An ordinary real native inventory notification must not send the retired
 # base's empty global cursor into the active actual 73-slot view.
 cmd give wearer minecraft:stick[minecraft:custom_data={BaseSync:490}] 1
 await-cmd 10 Found 1 matching item && clear wearer minecraft:stick[minecraft:custom_data={BaseSync:490}] 0
 wait 0.5
-bot expect cursor minecraft:emerald 3
+bot expect inventory-within 8 cursor minecraft:emerald 3
 bot inventory-click 72 left
-bot expect cursor minecraft:air 0
-bot expect slot 72 minecraft:emerald 3
+# Wait for the real changed cargo slot before any next click. The bot only
+# predicts an empty cursor, which cannot prove a real slot or new revision.
+bot expect inventory-within 8 slot 72 minecraft:emerald 3
+bot expect inventory-within 8 cursor minecraft:air 0
 await-cmd 10 actual-migrated-cursor-paid$ && execute if data entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:26,item:{id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{BaseCursor:490}}}}] unless data entity wearer Inventory[{id:"minecraft:emerald",components:{"minecraft:custom_data":{BaseCursor:490}}}] run say actual-migrated-cursor-paid
 bot inventory-click 72 left
-bot expect cursor minecraft:emerald 3
+bot expect inventory-within 8 cursor minecraft:emerald 3
+bot expect inventory-within 8 slot 72 minecraft:air 0
+bot expect inventory-within 8 slot 10 minecraft:air 0
 bot inventory-click 10 left
-bot expect cursor minecraft:air 0
+bot expect inventory-within 8 slot 10 minecraft:emerald 3
+bot expect inventory-within 8 cursor minecraft:air 0
 await-cmd 10 actual-migrated-cursor-returned$ && execute if data entity wearer Inventory[{Slot:10b,id:"minecraft:emerald",count:3,components:{"minecraft:custom_data":{BaseCursor:490}}}] unless data entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:26}] run say actual-migrated-cursor-returned
 cmd clear wearer minecraft:emerald[minecraft:custom_data={BaseCursor:490}]
 cmd clear wearer minecraft:stick[minecraft:custom_data={BaseSync:490}]
