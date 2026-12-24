@@ -15,7 +15,7 @@ use moddedmc_api::{
     },
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex},
 };
 
@@ -628,16 +628,144 @@ pub(super) fn plan_receiver_cancel<R>(
     })
 }
 
+/// Compare all requested tasks on their real owners in one bounded same-world
+/// decision. A committed controller/monitor and every provider preimage must
+/// still match; the normal task scheduler alone returns canceled resources.
+fn cancel_cohort(
+    api: Runtime,
+    player: &Player<'_>,
+    world: World<'_>,
+    view: (Pos, &moddedmc_api::content::EntitySnapshot),
+    targets: &[Listed],
+    providers: &[Pos],
+    charge: Option<&crate::wireless_energy::Charge>,
+) -> Option<bool> {
+    use moddedmc_api::multi_entity_cas;
+    let (site, view_before) = view;
+    let net = graph(api, world, site).ok()?;
+    let connected = autocrafters(&net);
+    if providers
+        .iter()
+        .any(|provider| !connected.contains(provider))
+    {
+        return None;
+    }
+    let mut changed_any = false;
+    let mut edits = Vec::new();
+    for &provider in providers {
+        let (before, after, changed) = autocrafting::prepare_update(world, provider, |state| {
+            // A different or removed task must not turn a stale cohort into
+            // a smaller paid decision. Already canceled tasks are valid guards.
+            if targets
+                .iter()
+                .any(|&(at, id)| at == provider && !state.tasks.iter().any(|task| task.id == id))
+            {
+                return None;
+            }
+            let mut changed = false;
+            for task in &mut state.tasks {
+                if !task.cancelled && targets.contains(&(provider, task.id)) {
+                    task.cancel();
+                    changed = true;
+                }
+            }
+            Some(changed)
+        })?;
+        if !crate::blocks::node(api.content, before.state)
+            .is_some_and(|node| node.role == Role::Autocrafter)
+        {
+            return None;
+        }
+        let replacement = if changed { after } else { before.nbt.clone() };
+        changed_any |= changed;
+        edits.push((provider, before, replacement));
+    }
+    if !changed_any {
+        return Some(false);
+    }
+    // The local Controller and actual opened position are unchanged guard
+    // cells, not additional task owners. Physical topology was checked
+    // with the same live graph as the ordinary action.
+    for guard in [site, net.controller] {
+        if edits.iter().any(|(position, _, _)| *position == guard) {
+            continue;
+        }
+        let before = if guard == site {
+            view_before.clone()
+        } else {
+            let before = world.entity_snapshot(guard)?;
+            if !crate::blocks::node(api.content, before.state)
+                .is_some_and(|node| node.role == Role::Controller)
+            {
+                return None;
+            }
+            before
+        };
+        let replacement = before.nbt.clone();
+        edits.push((guard, before, replacement));
+    }
+    let participants = edits
+        .iter()
+        .map(|(position, before, replacement)| Participant {
+            position: *position,
+            expected: before,
+            replacement,
+        })
+        .collect::<Vec<_>>();
+    if let Some(charge) = charge {
+        let table = multi_entity_cas::require_player().ok()?;
+        player.with_entity_context(|_, entity| {
+            table.compare_player(
+                world,
+                entity,
+                &[SlotEdit {
+                    slot: charge.slot,
+                    expected: &charge.before,
+                    replacement: &charge.after,
+                }],
+                &participants,
+                None,
+            )
+        })
+    } else {
+        Some(
+            multi_entity_cas::require()
+                .ok()?
+                .compare(world, &participants),
+        )
+    }
+}
+
 /// `cancel(TaskId)`, or every listed task for Cancel all. Returns whether any changed.
 pub fn cancel(
     api: Runtime,
     player: &Player<'_>,
     world: World<'_>,
+    view: (Pos, &moddedmc_api::content::EntitySnapshot),
     targets: &[Listed],
     charge: Option<&crate::wireless_energy::Charge>,
 ) -> bool {
-    let mut providers: Vec<Pos> = targets.iter().map(|(provider, _)| *provider).collect();
-    providers.dedup();
+    use moddedmc_api::multi_entity_cas;
+    let mut seen = HashSet::new();
+    let providers: Vec<Pos> = targets
+        .iter()
+        .map(|(provider, _)| *provider)
+        .filter(|provider| seen.insert(*provider))
+        .collect();
+    // Existing older Hosts and larger networks retain their ordinary
+    // cancellation behavior. Never fall back after a negotiated cohort
+    // refuses, and keep the original single-provider path.
+    let bound = moddedmc_api::abi::MAX_MULTI_ENTITY_CAS_PARTICIPANTS - 2;
+    if (2..=bound).contains(&providers.len())
+        && if charge.is_some() {
+            multi_entity_cas::require_player().is_ok()
+        } else {
+            multi_entity_cas::require().is_ok()
+        }
+    {
+        return cancel_cohort(api, player, world, view, targets, &providers, charge)
+            .unwrap_or(false);
+    }
     let mut changed = false;
     for provider in providers {
         let Some((snapshot, replacement)) =

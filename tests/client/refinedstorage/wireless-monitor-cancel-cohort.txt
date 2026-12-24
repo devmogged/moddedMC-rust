@@ -1,0 +1,321 @@
+# Real stock local two-provider Autocrafting Monitor: paid selected cancel, cold cohort cancellation and independent wired cohort.
+seed 46
+area -7 145 -7 7 158 7
+properties gamemode=survival
+properties save-player-data=true
+gamerules deterministic
+start
+cmd difficulty peaceful
+cmd forceload add -6 -6 6 6
+cmd fill -6 149 -6 6 149 6 minecraft:stone
+cmd fill -6 150 -6 6 155 6 minecraft:air
+cmd setworldspawn 0 150 3
+cmd setblock 0 150 0 refinedstorage:creative_controller
+cmd setblock -1 150 0 refinedstorage:1k_storage_block
+cmd setblock 0 150 1 refinedstorage:grid[facing=south]
+cmd setblock -1 150 -1 refinedstorage:pattern_grid[facing=north]
+cmd setblock 1 150 -1 refinedstorage:pattern_grid[facing=north]
+cmd setblock 0 151 0 refinedstorage:autocrafter[facing=up]
+cmd setblock 1 150 0 refinedstorage:autocrafter[facing=east]
+cmd setblock -1 150 1 refinedstorage:wireless_transmitter[facing=east]
+cmd setblock 1 150 1 refinedstorage:autocrafting_monitor[facing=south]
+tick 40
+live 120000
+client join {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd item replace entity TestClient hotbar.1 with minecraft:cobblestone
+client-step 10 wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.2 with minecraft:stone
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":8}
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[-0.5,150.5,-0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client close_screen
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern[minecraft:custom_data={MonitorPattern:1503}]
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client camera {"pos":[-0.5,150,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[-0.5,150.5,-0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[-1,150,-1]}
+client-step 12 use {"ticks":1}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[0.5,151.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 0 151 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1503}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{MonitorPattern:1503}}}] run say RF_MC_PATTERN_1503
+expect \bRF_MC_PATTERN_1503$
+cmd item replace entity TestClient hotbar.1 with minecraft:clay_ball
+client-step 10 wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.2 with minecraft:brick
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":8}
+client camera {"pos":[1.5,150,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[1.5,150.5,-0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,-1]}
+client-step 12 use {"ticks":1}
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:clay_ball"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:clay_ball"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/item","equals":"minecraft:clay_ball"}
+client assert_result {"pointer":"/slots/82/count","equals":1}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":9,"button":0,"mode":"pickup"}
+client-step 12 slot_click {"slot":83,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/83/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/83/count","equals":1}
+client close_screen
+cmd item replace entity TestClient hotbar.1 with minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.2 with minecraft:air
+client-step 10 wait_ticks {"ticks":10}
+cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern[minecraft:custom_data={MonitorPattern:1504}]
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":0}
+client camera {"pos":[1.5,150,-3.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[1.5,150.5,-0.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,-1]}
+client-step 12 use {"ticks":1}
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[1.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1504}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{MonitorPattern:1504}}}] run say RF_MC_PATTERN_1504
+expect \bRF_MC_PATTERN_1504$
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,1]}
+client-step 12 use {"ticks":1}
+cmd item replace entity TestClient hotbar.0 with minecraft:cobblestone 2
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:cobblestone"}
+client assert_result {"pointer":"/slots/81/count","equals":2}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:2L}] unless data entity TestClient Inventory[{id:"minecraft:cobblestone"}] run say RF_MC_FUNDED_COBBLESTONE
+expect \bRF_MC_FUNDED_COBBLESTONE$
+cmd item replace entity TestClient hotbar.0 with minecraft:clay_ball 2
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:clay_ball"}
+client assert_result {"pointer":"/slots/81/count","equals":2}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:2L}] unless data entity TestClient Inventory[{id:"minecraft:clay_ball"}] run say RF_MC_FUNDED_CLAY_BALL
+expect \bRF_MC_FUNDED_CLAY_BALL$
+cmd item replace entity TestClient hotbar.0 with minecraft:diamond[minecraft:custom_data={MonitorDecoy:1502}] 7
+client-step 10 wait_ticks {"ticks":10}
+client read_screen
+client assert_result {"pointer":"/slots/81/item","equals":"minecraft:diamond"}
+client assert_result {"pointer":"/slots/81/count","equals":7}
+client-step 12 slot_click {"slot":81,"button":0,"mode":"quick_move"}
+cmd execute if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] unless data entity TestClient Inventory[{id:"minecraft:diamond"}] run say RF_MC_FUNDED_DIAMOND
+expect \bRF_MC_FUNDED_DIAMOND$
+client close_screen
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[0.5,151.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[1.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data block 0 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone"},amount:1L}] if data block 0 151 0 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:cobblestone"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_FOUR_RESERVED
+expect \bRF_MC_FOUR_RESERVED$
+cmd item replace entity TestClient hotbar.1 with refinedstorage:wireless_autocrafting_monitor[minecraft:custom_data={"refinedstorage:energy":25L,MonitorCohort:1501}]
+client-step 10 wait_ticks {"ticks":10}
+client hotbar_select {"slot":1}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[0.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,150,0]}
+client-step 12 use {"ticks":1}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":-70}
+client wait_chunks
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/3/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/3/count","equals":1}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:tnt"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,MonitorCohort:1501}}}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"}}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_WARM_OPEN
+expect \bRF_MC_WARM_OPEN$
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:barrier"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":20L,MonitorCohort:1501}}}] run say RF_MC_SELECTION_UNPAID
+expect \bRF_MC_SELECTION_UNPAID$
+client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":15L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"}}] if data block 0 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone"},amount:1L}] unless data block 0 151 0 refinedstorage_autocrafting.tasks[1] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[1].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_WARM_SINGLE
+expect \bRF_MC_WARM_SINGLE$
+client screenshot {"name":"wireless-monitor-two-provider-selected-cancel"}
+client close_screen
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+client hotbar_select {"slot":1}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":-70}
+client wait_chunks
+client assert_pick {"expected":null}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/2/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/2/count","equals":1}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:tnt"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":10L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] unless data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_STOCK_COLD_OPEN
+expect \bRF_MC_STOCK_COLD_OPEN$
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:2L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:2L}] unless data block 0 151 0 refinedstorage_autocrafting.tasks[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 151 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1503}}}}] if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1504}}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_STOCK_COLD_ALL
+expect \bRF_MC_STOCK_COLD_ALL$
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/50/count","equals":0}
+client screenshot {"name":"wireless-monitor-two-provider-cold-cancel-all"}
+client close_screen
+client hotbar_select {"slot":8}
+client camera {"pos":[0.5,150,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[0.5,151.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[0,151,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":28}
+client wait_chunks
+client look_at {"pos":[1.5,150.5,0.05]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
+client close_screen
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:1L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block 0 151 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:cobblestone"},amount:1L}] if data block 1 150 0 refinedstorage_autocrafting.tasks[0].internal[{item:{id:"minecraft:clay_ball"},amount:1L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_WIRED_RESERVED
+expect \bRF_MC_WIRED_RESERVED$
+client camera {"pos":[1.5,150,3.5],"yaw":180,"pitch":28}
+client wait_chunks
+client look_at {"pos":[1.5,150.5,1.95]}
+client assert_result {"pointer":"/target/block_pos","equals":[1,150,1]}
+client-step 12 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
+client assert_result {"pointer":"/slots/0/count","equals":1}
+client assert_result {"pointer":"/slots/1/item","equals":"minecraft:brick"}
+client assert_result {"pointer":"/slots/1/count","equals":1}
+client assert_result {"pointer":"/slots/50/item","equals":"minecraft:tnt"}
+client assert_result {"pointer":"/slots/50/count","equals":1}
+client-step 12 slot_click {"slot":50,"button":0,"mode":"pickup"}
+client-step 20 wait_ticks {"ticks":20}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:2L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:2L}] unless data block 0 151 0 refinedstorage_autocrafting.tasks[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 151 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1503}}}}] if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1504}}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_WIRED_ALL
+expect \bRF_MC_WIRED_ALL$
+client read_screen
+client assert_result {"pointer":"/slots/0/count","equals":0}
+client assert_result {"pointer":"/slots/50/count","equals":0}
+client close_screen
+client assert_no_render_errors
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+freeze
+client wait_resource_pack {"required":true,"timeout_ms":90000}
+cmd execute if data entity TestClient Inventory[{Slot:1b,id:"refinedstorage:wireless_autocrafting_monitor",count:1,components:{"minecraft:custom_data":{"refinedstorage:energy":5L,MonitorCohort:1501}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:cobblestone"},amount:2L}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:clay_ball"},amount:2L}] unless data block 0 151 0 refinedstorage_autocrafting.tasks[0] unless data block 1 150 0 refinedstorage_autocrafting.tasks[0] if data block 0 151 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1503}}}}] if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1504}}}}] if data block -1 150 0 refinedstorage_storage_block.items[{item:{id:"minecraft:diamond",components:{"minecraft:custom_data":{MonitorDecoy:1502}}},amount:7L}] run say RF_MC_FINAL_NO_REPLAY
+expect \bRF_MC_FINAL_NO_REPLAY$
+client assert_no_render_errors
+client disconnect
+stop

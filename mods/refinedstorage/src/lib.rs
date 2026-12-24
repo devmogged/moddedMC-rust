@@ -4801,6 +4801,7 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                                 api,
                                 &ctx.player,
                                 ctx.world,
+                                (session.site, &snapshot),
                                 &[current],
                                 charge.as_ref(),
                             );
@@ -4817,7 +4818,14 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                         wireless_energy::Cost::CancelAll,
                     );
                     if !session.opened.wireless() || charge.is_some() {
-                        monitor::cancel(api, &ctx.player, ctx.world, &all, charge.as_ref());
+                        monitor::cancel(
+                            api,
+                            &ctx.player,
+                            ctx.world,
+                            (session.site, &snapshot),
+                            &all,
+                            charge.as_ref(),
+                        );
                     }
                     session.page
                 }
