@@ -78,6 +78,29 @@ struct MenuState {
     screen: Option<serde_json::Value>,
 }
 
+// Private stdin envelope used by scenario.ps1 for exact acknowledgement of a
+// read-only prerequisite. Ordinary commands and their canonical receipts are unchanged.
+fn receipt_command(line: &str) -> Result<(Option<u64>, &str), String> {
+    let Some(rest) = line.strip_prefix("receipt ") else {
+        return Ok((None, line));
+    };
+    let (id, command) = rest.split_once(' ').ok_or("invalid receipt envelope")?;
+    let id = id
+        .parse::<u64>()
+        .ok()
+        .filter(|&id| id > 0)
+        .ok_or("invalid receipt ID")?;
+    let command = command.trim_start();
+    if command != "menu-mark"
+        && !command
+            .split_once(char::is_whitespace)
+            .is_some_and(|(verb, assertion)| verb == "expect" && !assertion.trim().is_empty())
+    {
+        return Err("receipt requires a read-only expect or menu-mark".into());
+    }
+    Ok((Some(id), command))
+}
+
 #[expect(
     clippy::print_stdout,
     reason = "the bot reports to the scenario runner on stdout"
@@ -132,7 +155,13 @@ async fn main() -> Result<(), String> {
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut world_actions = WorldActions::default();
     while let Ok(Some(line)) = lines.next_line().await {
-        let line = line.trim();
+        let (receipt, line) = match receipt_command(line.trim()) {
+            Ok(command) => command,
+            Err(error) => {
+                println!("[bot] error: {error}");
+                continue;
+            }
+        };
         // Any whitespace separates the action, as the harness parser accepts it.
         let (verb, rest) = line
             .split_once(char::is_whitespace)
@@ -255,6 +284,7 @@ async fn main() -> Result<(), String> {
                 .particles
                 .check(particle)
                 .map(|count| println!("[bot] expect particle ok {particle} ({count} packets)")),
+            "menu-mark" if rest.is_empty() => actions.lock().await.mark_menu(),
             "expect" if let Some(assertion) = rest.strip_prefix("inventory-within ") => {
                 expect_within(assertion, "inventory", async |check| {
                     actions.lock().await.check_inventory(check)
@@ -287,6 +317,7 @@ async fn main() -> Result<(), String> {
             "expect"
                 if rest.starts_with("slot ")
                     || rest.starts_with("menu ")
+                    || rest.starts_with("menu-next ")
                     || rest.starts_with("cursor ")
                     || rest.starts_with("item ")
                     || rest.starts_with("tracker ") =>
@@ -328,9 +359,18 @@ async fn main() -> Result<(), String> {
             "quit" => break,
             _ => Err(format!("unknown step: {line}")),
         };
-        match result {
-            Ok(()) => println!("[bot] did: {line}"),
-            Err(error) => println!("[bot] error: {error}"),
+        let status = match result {
+            Ok(()) => {
+                println!("[bot] did: {line}");
+                "ok"
+            }
+            Err(error) => {
+                println!("[bot] error: {error}");
+                "error"
+            }
+        };
+        if let Some(id) = receipt {
+            println!("[bot] receipt {id} {status}");
         }
     }
     Ok(())
@@ -1111,4 +1151,34 @@ fn printable_text(payload: &[u8]) -> String {
         .map(String::from_utf8_lossy)
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::receipt_command;
+
+    #[test]
+    fn receipt_wraps_only_the_original_readiness_assertion() {
+        assert_eq!(
+            receipt_command("receipt 12 expect inventory-within 10 menu-next 90"),
+            Ok((Some(12), "expect inventory-within 10 menu-next 90"))
+        );
+        assert_eq!(
+            receipt_command("receipt 13 menu-mark"),
+            Ok((Some(13), "menu-mark"))
+        );
+        assert_eq!(
+            receipt_command("inventory-click 44 left"),
+            Ok((None, "inventory-click 44 left"))
+        );
+        for invalid in [
+            "receipt 0 menu-mark",
+            "receipt bad menu-mark",
+            "receipt 1 inventory-click 44 left",
+            "receipt 2 expect ",
+            "receipt 3 menu-mark extra",
+        ] {
+            assert!(receipt_command(invalid).is_err());
+        }
+    }
 }

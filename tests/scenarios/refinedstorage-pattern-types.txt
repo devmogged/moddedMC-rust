@@ -76,15 +76,18 @@ wait 0.5
 # editor from the paid output after clearing the old ghosts and switching type.
 cmd item replace entity tester hotbar.5 with refinedstorage:pattern
 await Replaced a slot on tester
+bot-await 12 expect inventory-within 10 slot 44 minecraft:paper 1
+bot-await 3 menu-mark
 bot inventory-click 44 left
-wait 0.4
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 12 expect inventory-within 10 slot 13 minecraft:paper 1
+bot-await 12 expect inventory-within 10 slot 86 refinedstorage:pattern 1
 bot inventory-click 86 left
-wait 0.3
+bot-await 12 expect inventory-within 10 cursor refinedstorage:pattern 1
 bot inventory-click 11 left
-wait 0.4
+bot-await 12 expect inventory-within 10 slot 11 refinedstorage:pattern 1
 bot inventory-click 13 left
-wait 0.4
-bot expect slot 15 refinedstorage:pattern 1
+bot-await 12 expect inventory-within 10 slot 15 refinedstorage:pattern 1
 bot inventory-click 15 left
 wait 0.3
 bot inventory-click 81 left
@@ -95,10 +98,15 @@ bot inventory-click 46 left
 wait 0.4
 bot inventory-click 48 left
 wait 0.4
+bot-await 12 expect inventory-within 10 slot 48 minecraft:crafting_table 1
+bot-await 12 expect inventory-within 10 slot 44 minecraft:paper 1
+bot-await 3 menu-mark
 bot inventory-click 44 left
-wait 0.4
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 12 expect inventory-within 10 slot 13 minecraft:paper 1
+bot-await 12 expect inventory-within 10 slot 81 refinedstorage:pattern 1
 bot inventory-click 81 left
-wait 0.3
+bot-await 12 expect inventory-within 10 cursor refinedstorage:pattern 1
 bot inventory-click 15 left
 wait 0.4
 bot expect slot 15 refinedstorage:pattern 1
@@ -152,15 +160,18 @@ bot expect slot 4 minecraft:netherite_sword 1
 # editor from the paid output after clearing the old ghosts and switching type.
 cmd item replace entity tester hotbar.5 with refinedstorage:pattern
 await Replaced a slot on tester
+bot-await 12 expect inventory-within 10 slot 44 minecraft:paper 1
+bot-await 3 menu-mark
 bot inventory-click 44 left
-wait 0.4
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 12 expect inventory-within 10 slot 13 minecraft:paper 1
+bot-await 12 expect inventory-within 10 slot 86 refinedstorage:pattern 1
 bot inventory-click 86 left
-wait 0.3
+bot-await 12 expect inventory-within 10 cursor refinedstorage:pattern 1
 bot inventory-click 11 left
-wait 0.4
+bot-await 12 expect inventory-within 10 slot 11 refinedstorage:pattern 1
 bot inventory-click 13 left
-wait 0.4
-bot expect slot 15 refinedstorage:pattern 1
+bot-await 12 expect inventory-within 10 slot 15 refinedstorage:pattern 1
 bot inventory-click 15 left
 wait 0.3
 bot inventory-click 81 left
@@ -171,10 +182,15 @@ bot inventory-click 46 left
 wait 0.4
 bot inventory-click 48 left
 wait 0.4
+bot-await 12 expect inventory-within 10 slot 48 minecraft:hopper 1
+bot-await 12 expect inventory-within 10 slot 34 minecraft:paper 1
+bot-await 3 menu-mark
 bot inventory-click 34 left
-wait 0.4
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 12 expect inventory-within 10 slot 13 minecraft:paper 1
+bot-await 12 expect inventory-within 10 slot 81 refinedstorage:pattern 1
 bot inventory-click 81 left
-wait 0.3
+bot-await 12 expect inventory-within 10 cursor refinedstorage:pattern 1
 bot inventory-click 15 left
 wait 0.4
 bot expect slot 15 refinedstorage:pattern 1
