@@ -414,7 +414,7 @@ fn take_checklist(
     pos: Pos,
     machine: &mut Machine,
 ) -> Option<()> {
-    let output = machine.data.checklist_out.as_ref()?.clone();
+    let output = checklist::canonical_output(machine.data.checklist_out.as_ref()?);
     let available = checklist::output_count(&output)?;
     let maximum = checklist::stack_capacity(&output);
     let unit = with_count(&output, 1);

@@ -13,6 +13,7 @@ pub(super) const BOOK: &str = "minecraft:book";
 pub(super) const WRITTEN: &str = "minecraft:written_book";
 pub(super) const CLIPBOARD: &str = crate::clipboard::ID;
 const NAME: &str = "Material Checklist";
+const BOOK_TITLE: &str = "§9Material Checklist";
 const WARN: &str =
     "* Disclaimer *\n\nMaterial List may be inaccurate due to relevant chunks not being loaded.";
 const PRINT_TICKS: i64 = 21;
@@ -47,14 +48,34 @@ pub(super) fn output_count(item: &Value) -> Option<i32> {
     (1..=output_capacity(item)).contains(&n).then_some(n)
 }
 
+/// Earlier Cannon outputs saved the generated filterable title in its accepted
+/// short form. The native exact drop codec writes the same text in raw form.
+/// Restrict the migration to this Cannon's own authored checklist identity.
+pub(super) fn canonical_output(item: &Value) -> Value {
+    let mut image = item.clone();
+    let Some(WRITTEN) = item_id(item) else {
+        return image;
+    };
+    if let Value::Compound(fields) = &mut image
+        && let Some(Value::Compound(components)) = fields.get_mut("components")
+        && let Some(Value::Compound(book)) = components.get_mut("minecraft:written_book_content")
+        && matches!(book.get("author"), Some(Value::String(author)) if author == "Schematicannon")
+        && matches!(book.get("title"), Some(Value::String(title)) if title == BOOK_TITLE)
+    {
+        book.insert("title".into(), nbt!({"raw": {"text": BOOK_TITLE}}));
+    }
+    image
+}
+
 /// Expose only legal physical stacks, never the internal aggregate.
 pub(super) fn physical_output(item: &Value) -> Option<Vec<Vec<u8>>> {
-    let mut remaining = output_count(item)?;
-    let maximum = stack_capacity(item);
+    let item = canonical_output(item);
+    let mut remaining = output_count(&item)?;
+    let maximum = stack_capacity(&item);
     let mut parts = Vec::new();
     while remaining > 0 {
         let n = remaining.min(maximum);
-        parts.push(fastnbt::to_bytes(&with_count(item, n)).ok()?);
+        parts.push(fastnbt::to_bytes(&with_count(&item, n)).ok()?);
         remaining -= n;
     }
     Some(parts)
@@ -164,7 +185,7 @@ fn written_book(rows: &[Row], unloaded: bool) -> Value {
         "components": {
             "minecraft:custom_name": {"text": NAME, "color": "blue", "italic": 0_i8},
             "minecraft:written_book_content": {
-                "title": "§9Material Checklist", "author": "Schematicannon",
+                "title": {"raw": {"text": BOOK_TITLE}}, "author": "Schematicannon",
                 "generation": 0_i32, "resolved": 1_i8, "pages": pages
             }
         }
@@ -352,6 +373,27 @@ mod tests {
             [16, 16, 16, 16, 16, 16, 3]
         );
         assert!(stacks.iter().all(|stack| with_count(stack, 1) == book));
+        let mut legacy = full;
+        let Value::Compound(fields) = &mut legacy else {
+            panic!("book image")
+        };
+        let Some(Value::Compound(components)) = fields.get_mut("components") else {
+            panic!("components")
+        };
+        let Some(Value::Compound(content)) = components.get_mut("minecraft:written_book_content")
+        else {
+            panic!("written content")
+        };
+        content.insert("title".into(), Value::String(BOOK_TITLE.into()));
+        assert_eq!(canonical_output(&legacy), with_count(&book, 99));
+        assert_eq!(
+            physical_output(&legacy)
+                .unwrap()
+                .iter()
+                .map(|bytes| fastnbt::from_bytes::<Value>(bytes).unwrap())
+                .collect::<Vec<_>>(),
+            stacks
+        );
     }
 
     #[test]
