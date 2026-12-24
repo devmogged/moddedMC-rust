@@ -96,16 +96,92 @@ impl<'a> Terrain<'a> {
         self.safe_dig(at).then_some(at)
     }
 
-    /// First air above a loaded column. A bounded search prevents a missing
-    /// build-height query or an unloaded chunk from becoming a phantom exit.
-    pub(crate) fn surface(&mut self, mut at: Pos) -> Option<Pos> {
-        for _ in 0..=512 {
-            if self.air(at)? {
-                return Some(at);
+    /// A genuine clear body-space exit, not the first air *through* a
+    /// protected ceiling. Search the current and neighbouring columns and
+    /// require both the entire destination body and swept approach to fit.
+    pub(crate) fn surface(&mut self, mob: Entity<'_>) -> Option<Pos> {
+        let view = mob.view()?;
+        let body = mob.body()?;
+        let at = Pos::from_coords(view.position);
+        let mut best = None;
+        let mut distance = f64::INFINITY;
+        for dx in -1..=1 {
+            for dz in -1..=1 {
+                let mut candidate = at.offset(dx, 0, dz);
+                for _ in 0..=512 {
+                    let Some(cell) = self.cell(candidate) else {
+                        break;
+                    };
+                    if cell.air && self.exit_reachable(view.position, body, candidate) {
+                        let difference = squared(at, candidate);
+                        if difference < distance {
+                            best = Some(candidate);
+                            distance = difference;
+                        }
+                        break;
+                    }
+                    // A column may traverse the released diggable material
+                    // or open space, but never select air beyond an obstacle.
+                    if !cell.air && !cell.diggable {
+                        break;
+                    }
+                    if squared(at, candidate) >= distance {
+                        break;
+                    }
+                    candidate.y = candidate.y.checked_add(1)?;
+                }
             }
-            at.y = at.y.checked_add(1)?;
         }
-        None
+        best
+    }
+
+    pub(crate) fn exit_reachable(
+        &mut self,
+        position: [f64; 3],
+        body: EntityBody,
+        exit: Pos,
+    ) -> bool {
+        let point = [
+            f64::from(exit.x) + 0.5,
+            f64::from(exit.y),
+            f64::from(exit.z) + 0.5,
+        ];
+        let motion = std::array::from_fn::<_, 3, _>(|i| point[i] - position[i]);
+        let mut destination = body;
+        translate_body(&mut destination, motion);
+        // Ordinary collision here: diggable stone still makes a destination
+        // in-wall, even though it is allowed during the physical approach.
+        let Some(shapes) = self.blockers(destination, [0.; 3], false) else {
+            return false;
+        };
+        if shapes
+            .iter()
+            .any(|&shape| (0..3).all(|axis| overlaps(destination, shape, axis)))
+        {
+            return false;
+        }
+        // The existing swept-body kernel has a bounded span. Check a long
+        // approach in short segments, without moving the actual actor.
+        let span = motion.into_iter().map(f64::abs).fold(0., f64::max);
+        let steps = (span / 8.).ceil().max(1.) as u32;
+        if steps > 65 {
+            return false;
+        }
+        let step = motion.map(|axis| axis / f64::from(steps));
+        let mut probe = body;
+        for _ in 0..steps {
+            let Some(shapes) = self.blockers(probe, step, true) else {
+                return false;
+            };
+            let Some(admitted) = clip_motion(probe, step, &shapes) else {
+                return false;
+            };
+            if (0..3).any(|axis| (admitted[axis] - step[axis]).abs() > EPSILON) {
+                return false;
+            }
+            translate_body(&mut probe, admitted);
+        }
+        true
     }
 
     /// Bounded best-first native-position route through the actual admitted
@@ -202,7 +278,12 @@ impl<'a> Terrain<'a> {
         Some(at.offset(delta[0], delta[1], delta[2]))
     }
 
-    fn blockers(&mut self, body: EntityBody, motion: [f64; 3]) -> Option<Vec<CollisionBox>> {
+    fn blockers(
+        &mut self,
+        body: EntityBody,
+        motion: [f64; 3],
+        allow_digging: bool,
+    ) -> Option<Vec<CollisionBox>> {
         if !motion.into_iter().all(f64::is_finite) {
             return None;
         }
@@ -221,7 +302,7 @@ impl<'a> Terrain<'a> {
                 for x in min[0]..=max[0] {
                     let at = Pos { x, y, z };
                     let cell = self.cell(at)?;
-                    if cell.diggable {
+                    if allow_digging && cell.diggable {
                         continue;
                     }
                     let origin = [x, y, z].map(f64::from);
@@ -255,7 +336,7 @@ impl<'a> Terrain<'a> {
         motion: [f64; 3],
     ) -> Option<[f64; 3]> {
         let body = actor.body()?;
-        let shapes = self.blockers(body, motion)?;
+        let shapes = self.blockers(body, motion, true)?;
         let delta = clip_motion(body, motion, &shapes)?;
         let _phase = NativePhase::begin(actor)?;
         actor.move_by(delta);
@@ -345,6 +426,13 @@ pub(crate) fn squared(a: Pos, b: Pos) -> f64 {
 }
 fn length(a: Pos, b: Pos) -> f64 {
     squared(a, b).sqrt()
+}
+
+fn translate_body(body: &mut EntityBody, delta: [f64; 3]) {
+    for (i, offset) in delta.into_iter().enumerate() {
+        body.min[i] += offset;
+        body.max[i] += offset;
+    }
 }
 
 fn overlaps(a: EntityBody, b: CollisionBox, axis: usize) -> bool {

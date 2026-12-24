@@ -54,6 +54,8 @@ pub(super) struct Dig {
     route: VecDeque<Pos>,
     goal: Option<Pos>,
     exit: Option<Pos>,
+    progress_tick: i64,
+    progress_position: [f64; 3],
 }
 
 impl Dig {
@@ -80,6 +82,8 @@ impl Dig {
             route: VecDeque::new(),
             goal: None,
             exit: None,
+            progress_tick: now,
+            progress_position: view.position,
         };
         let route = dig.choose(mob, &mut terrain, start, prey);
         if !route {
@@ -132,19 +136,38 @@ impl Dig {
         let Some(start) = terrain.soil(at) else {
             if buried {
                 self.emerge();
-                return self.issue_exit(world, mob, &mut terrain, at, now);
+                return self.issue_exit(world, mob, &mut terrain, now);
             }
             forget(world, mob);
             return false;
         };
 
-        // The native route is allowed to change from beneath us as blocks
-        // are placed or flooded. Recheck before every actual movement.
-        while self.route.front().is_some_and(|node| {
-            let point = waypoint(*node);
-            distance_squared(delta(view.position, point)) < 0.16
-        }) {
+        // The released navigator compares against the actual body width
+        // on each horizontal axis and one block vertically, rather than a
+        // narrow fixed Euclidean radius. It advances at most one node per
+        // navigation tick, including the released forward-corner test.
+        let Some(body) = mob.body() else {
+            return false;
+        };
+        let width = body.max[0] - body.min[0];
+        if let Some(next) = self.route.front()
+            && waypoint_reached(view.position, *next, self.route.get(1).copied(), width)
+        {
             self.route.pop_front();
+        }
+
+        // Match the native navigator's periodic stuck opportunity: a path
+        // that made no body-width progress over 100 ticks is not proof that
+        // it can be followed indefinitely. Replan against actual loaded
+        // terrain, preserving its forbidden-shape fence.
+        if now.saturating_sub(self.progress_tick) > 100 {
+            if distance_squared(delta(self.progress_position, view.position)) < width * width {
+                self.route.clear();
+                self.goal = None;
+                self.replan = now;
+            }
+            self.progress_tick = now;
+            self.progress_position = view.position;
         }
         if let Some(next) = self.route.front().copied()
             && !terrain.safe_dig(next)
@@ -163,7 +186,7 @@ impl Dig {
             }
         }
         if self.mode == Mode::Surface {
-            return self.issue_exit(world, mob, &mut terrain, at, now);
+            return self.issue_exit(world, mob, &mut terrain, now);
         }
         if self.route.is_empty() && now >= self.replan {
             self.replan = now + 8;
@@ -171,7 +194,7 @@ impl Dig {
                 // No traversable target column is not permission to phase
                 // into the intervening tag. Recover through genuine air.
                 self.emerge();
-                return self.issue_exit(world, mob, &mut terrain, at, now);
+                return self.issue_exit(world, mob, &mut terrain, now);
             }
         }
         let wanted = self.route.front().copied().unwrap_or(start);
@@ -202,15 +225,26 @@ impl Dig {
         world: World<'_>,
         mob: Entity<'_>,
         terrain: &mut Terrain<'_>,
-        at: Pos,
         now: i64,
     ) -> bool {
-        let Some(view) = mob.view() else { return false };
+        let (Some(view), Some(body)) = (mob.view(), mob.body()) else {
+            return false;
+        };
         if self.exit.is_some_and(|p| terrain.air(p) != Some(true)) {
             self.exit = None;
         }
+        if now >= self.replan {
+            if self
+                .exit
+                .is_some_and(|p| !terrain.exit_reachable(view.position, body, p))
+            {
+                self.exit = None;
+            }
+            self.replan = now + 8;
+        }
         if self.exit.is_none() {
-            self.exit = terrain.surface(at.offset(0, 1, 0));
+            self.exit = terrain.surface(mob);
+            self.replan = now + 8;
         }
         let Some(exit) = self.exit else { return false };
         if mob.in_wall() == Some(false) && view.position[1] >= f64::from(exit.y) - 0.2 {
@@ -315,6 +349,26 @@ fn waypoint(pos: Pos) -> [f64; 3] {
         f64::from(pos.y),
         f64::from(pos.z) + 0.5,
     ]
+}
+
+fn waypoint_reached(position: [f64; 3], current: Pos, next: Option<Pos>, width: f64) -> bool {
+    let point = waypoint(current);
+    let offset = delta(point, position);
+    if offset[0].abs() < width && offset[2].abs() < width && offset[1].abs() <= 1. {
+        return true;
+    }
+    // Every node produced by Terrain is an admitted walkable soil node.
+    // Its native navigator may advance a forward corner if within 2 blocks.
+    distance_squared(offset) < 4.
+        && next.is_some_and(|following| {
+            let forward = delta(point, waypoint(following));
+            forward
+                .into_iter()
+                .zip(offset)
+                .map(|(a, b)| a * b)
+                .sum::<f64>()
+                > 0.
+        })
 }
 
 fn delta(from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
@@ -426,8 +480,7 @@ pub(super) fn travel(world: World<'_>, mob: Entity<'_>) -> bool {
     }
 
     let mut motion = if drive.surface {
-        let [x, y, z] = view.motion;
-        [x, y + 0.3, z].map(|component| component * f64::from(0.7_f32))
+        surface_control(view, drive.wanted)
     } else {
         move_control(
             view,
@@ -471,6 +524,18 @@ pub(super) fn travel(world: World<'_>, mob: Entity<'_>) -> bool {
     true
 }
 
+/// The released emergence impulse is upward when clear headroom exists;
+/// use the same strength and damping toward the actual clear body-space
+/// exit if an adjacent solid/forbidden ceiling blocks that direction.
+fn surface_control(view: EntityView, wanted: [f64; 3]) -> [f64; 3] {
+    let diff = delta(view.position, wanted);
+    let distance = distance_squared(diff).sqrt();
+    if distance <= f64::EPSILON {
+        return [0.; 3];
+    }
+    std::array::from_fn(|i| (view.motion[i] + diff[i] * 0.3 / distance) * f64::from(0.7_f32))
+}
+
 fn move_control(view: EntityView, wanted: [f64; 3], speed: f64, digging_ticks: i64) -> [f64; 3] {
     let diff = delta(view.position, wanted);
     let distance = distance_squared(diff).sqrt();
@@ -486,6 +551,41 @@ fn move_control(view: EntityView, wanted: [f64; 3], speed: f64, digging_ticks: i
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn released_waypoint_uses_real_width_vertical_tolerance_and_forward_corner() {
+        let node = Pos {
+            x: 10,
+            y: 10,
+            z: 10,
+        };
+        assert!(waypoint_reached([11.2, 11., 10.5], node, None, 0.9));
+        assert!(!waypoint_reached([9.4, 10., 10.5], node, None, 0.9));
+        assert!(waypoint_reached(
+            [11.6, 10., 10.5],
+            node,
+            Some(node.offset(1, 0, 0)),
+            0.9
+        ));
+        assert!(!waypoint_reached(
+            [9.4, 10., 10.5],
+            node,
+            Some(node.offset(1, 0, 0)),
+            0.9
+        ));
+    }
+
+    #[test]
+    fn recovery_steers_toward_the_real_clearance_instead_of_a_solid_ceiling() {
+        let view = EntityView {
+            position: [4109.82, 204.1, 4106.7],
+            ..Default::default()
+        };
+        let motion = surface_control(view, [4109.5, 204., 4106.5]);
+        assert!(motion[0] < 0. && motion[1] < 0. && motion[2] < 0.);
+        let up = surface_control(EntityView::default(), [0., 2., 0.]);
+        assert!((up[1] - 0.3 * f64::from(0.7_f32)).abs() < 1.0e-8);
+    }
 
     #[test]
     fn initial_burial_is_quarter_speed_until_the_released_threshold() {
