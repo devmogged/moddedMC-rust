@@ -27,7 +27,7 @@ import port_sync
 import port_trades
 import port_triggers
 from port_egg_bindings import COLORS
-from port_jar import decode, reuse_release_metadata, safe_path, write_files
+from port_jar import Release, decode, reuse_release_metadata, safe_path, write_files
 from port_trial import ROOT
 
 LOCK = "module-lock.json"
@@ -132,8 +132,11 @@ def render(analysis, names):
     import port_plan
 
     products = {}
+    # An egg or entity binding also needs the existing color consistency
+    # guard, even when that color module is not part of this receipt.
+    families = set(names) | ({"colors"} if names & {"egg", "entity"} else set())
     with reuse_release_metadata(), reuse_class_tables():
-        outputs = list(port_plan.generated(analysis, analysis, products=products))
+        outputs = list(port_plan.generated(analysis, analysis, products=products, families=families))
     if "colors" not in names and names & {"egg", "entity"} and any(
             o.get("family") == "colors" and o["status"] != "matches" for o in outputs):
         raise ValueError("review spawn egg colors before refreshing")
@@ -281,6 +284,40 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
     return inputs, pending, lock
 
 
+# Machine, layout, settings, etc. use their own exact class/resource
+# readers. They neither consume nor acquire proof from a mob behavior survey.
+BEHAVIOR_FAMILIES = {"colors", "diet", "egg", "entity", "entity_traits", "goal", "motion", "sound", "spawn"}
+
+
+def _module_evidence(scans, planned_locks, adopt):
+    """Partition only the release evidence required by a reviewed module refresh.
+
+    Every input still goes through the original verified Release scan. Keep
+    the complete behavior survey for any current or against entry whose
+    existing/adopted family actually needs its outputs. Full --plan, --goals
+    and all other standalone survey commands are deliberately unaffected.
+    """
+    needs_behavior = []
+    for row in scans:
+        lock = planned_locks[Path(row["port"])]
+        names = set(lock["modules"] if lock else ()) | set(adopt)
+        needs_behavior.append(bool(names & BEHAVIOR_FAMILIES))
+    behavior_scans = [row for row, needed in zip(scans, needs_behavior, strict=True) if needed]
+    surveyed = iter(port_goals.batch(behavior_scans, with_sounds=True)["releases"] if behavior_scans else ())
+    result = []
+    for row, needed in zip(scans, needs_behavior, strict=True):
+        if needed:
+            current = next(surveyed)
+        else:
+            current = dict(row, sha256=Release(row["jar"], normalize=False).sha256)
+        if current["port"] != row["port"] or Path(current["jar"]) != Path(row["jar"]):
+            raise ValueError("module evidence release order differs")
+        result.append(current)
+    if next(surveyed, None) is not None:
+        raise ValueError("unexpected behavior survey during module refresh")
+    return result
+
+
 def refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group=(), write=False, explicit=False):
     """Check every port before writing; share only verified source metadata during this batch."""
     with reuse_release_metadata(), reuse_class_tables():
@@ -309,7 +346,8 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
         raise ValueError("bind factories separately on one explicit port and its reviewed release")
     if adopt and (not explicit or len(scans) != 1):
         raise ValueError("adoption needs one explicit port and its reviewed release")
-    analyzed = port_goals.batch(scans, with_sounds=True)["releases"]
+    planned_locks = {Path(entry["port"]): read_lock(Path(entry["port"])) for entry in entries}
+    analyzed = _module_evidence(scans, planned_locks, adopt)
     releases = iter(analyzed)
     changes, writes, baselines = [], {}, {}
     unused = set(regenerate)
@@ -317,6 +355,8 @@ def _refresh(entries, adopt=(), *, regenerate=(), bind_factory=(), factory_group
         port = Path(entry["port"])
         current = next(releases)
         previous = next(releases) if "against" in entry else None
+        if read_lock(port) != planned_locks[port]:
+            raise ValueError(f"{port / LOCK} changed during module evidence planning")
         inputs, files, lock = prepare(port, current, previous, adopt, regenerate, bind_factory, factory_group)
         unused.difference_update(lock["modules"])
         changes.append(dict(port=str(port), sha256=current["sha256"], modules=sorted(lock["modules"]),

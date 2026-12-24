@@ -9,6 +9,7 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+from port_classfile import straight_line as straight
 from port_crafting import item
 from port_items import NEO, PROPS, Registrations, method_groups, registries
 from port_jar import Release, changed_files, decode, safe_path, write_files
@@ -27,11 +28,6 @@ def deferred(method):
     package = NEO.rsplit("/", 1)[0]
     return (f"{NEO}${kind}s", method,
             f"(Ljava/lang/String;Ljava/util/function/Function;)L{package}/Deferred{kind};")
-
-
-def straight(code):
-    return all(op[0] not in {"?", "TABLESWITCH", "LOOKUPSWITCH", "ATHROW"}
-               and not op[0].startswith(("IF", "GOTO")) for op in code)
 
 
 def inputs(body):

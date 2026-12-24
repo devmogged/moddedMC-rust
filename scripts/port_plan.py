@@ -42,11 +42,11 @@ import port_triggers
 from port_jar import Release, changed_files, decode, reuse_release_metadata, safe_path
 
 
-def generated(entry, goals, *, products=None, peers=None, settings_bindings=None):
-    """Only an explicit policy owns a module. A matching file does not prove it is wired up."""
+def generated(entry, goals, *, products=None, peers=None, settings_bindings=None, families=None):
+    """Survey all policies, or render exactly the families requested by a module receipt."""
     port = Path(entry["port"])
     colors = port / port_egg_bindings.COLORS
-    if colors.exists():
+    if (families is None or "colors" in families) and colors.exists():
         row = dict(path=str(colors), family="colors")
         try:
             release = Release(entry["jar"], normalize=False)
@@ -62,7 +62,7 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
             row.update(status="review", reason=str(error))
         yield row
     filters = port / port_filters.OUTPUT
-    if filters.exists() and not (port / "release-lock.json").exists():
+    if families is None and filters.exists() and not (port / "release-lock.json").exists():
         row = dict(path=str(filters))
         try:
             release = Release(entry["jar"], normalize=False)
@@ -75,6 +75,8 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
             row.update(status="review", reason=str(error))
         yield row
     for name, relative in port_modules.RUST.items():
+        if families is not None and name not in families:
+            continue
         rules = port / f"{name}-rules.json"
         output = port / relative
         if not rules.exists():

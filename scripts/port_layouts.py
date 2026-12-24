@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import port_menu_slots
+from port_classfile import straight_line
 from port_items import Registrations, method_groups
 from port_jar import Release, changed_files, decode, safe_path, sibling_release_path, write_files
 from port_screen_art import pair, png_size, texture
@@ -167,9 +168,8 @@ def width_sources(rule):
 
 
 def straight_constructor(body):
-    return (body and body[0] == ("INSTANCE",) and body[-1] == ("RETURN",)
-            and all(not op[0].startswith(("IF", "GOTO", "JSR", "RET", "ATHROW"))
-                    and not op[0].endswith("SWITCH") for op in body[1:-1]))
+    return (bool(body) and body[0] == ("INSTANCE",) and body[-1] == ("RETURN",)
+            and straight_line(body[1:]))
 
 
 def assigned_width(methods, rule):

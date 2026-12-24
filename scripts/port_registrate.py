@@ -909,11 +909,11 @@ def placement_profile(methods, cls):
     raise ValueError("unsupported kinetic placement override: " + cls)
 
 
-def placement_order(jar, member):
+def placement_order(jar, member, outer=None):
     """Both the enumerated face order and its upstream library are part of placement."""
     from port_items import nested_methods
     owner = "net/createmod/catnip/data/Iterate"
-    methods = nested_methods(jar, member, owner)
+    methods = nested_methods(jar, member, owner, outer=outer)
     result = f"[L{_DIR};"
     initial = methods.get((owner,"<clinit>","()V"),[])
     for field,source,method in [("directions",_DIR,"values"),("horizontalDirections",owner,"getHorizontals")]:
@@ -962,12 +962,12 @@ def stress_module(jar, policy, expected):
             dep = policy["dependency"]
             path, release_dep = material_dependency(jar,dep)
             if "placement" in policy:
-                placement_order(path,policy["direction_order"])
+                placement_order(path, policy["direction_order"], release_dep)
             with zipfile.ZipFile(path) as peer:
                 methods = material_sources(release,methods,release_dep,release_methods(release_dep,peer,mode),dep["classes"])
                 return stress_projection(methods,policy)
         if "placement" in policy:
-            placement_order(jar,policy["direction_order"])
+            placement_order(jar, policy["direction_order"], release)
         return stress_projection(methods,policy)
 
 

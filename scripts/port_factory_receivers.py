@@ -8,21 +8,20 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
-from port_items import Registrations, method_groups
+from port_classfile import CLASS_OWNER, MANIFEST_PATH as MANIFEST_PATH, VERSIONED_CLASS as VERSIONED_CLASS, class_members
+from port_items import MULTI_CLASS_VIEWS, Registrations, method_groups, method_views
 
 STRING = "Ljava/lang/String;"
 LOCATION = "net/minecraft/resources/ResourceLocation"
 MAX_DEPTH = 6
 MAX_CLASSES = 32
 MAX_RECEIVER_CLASS = 256 << 10
-OWNER = re.compile(r"[A-Za-z0-9_$]+(?:/[A-Za-z0-9_$]+)*")
+OWNER = CLASS_OWNER
 ARGUMENT = re.compile(r"\((L[A-Za-z0-9_$/]+;|[IZ])\)L[A-Za-z0-9_$/]+;")
 
 
-MANIFEST_PATH = "META-INF/MANIFEST.MF"
 MAX_MANIFEST = 64 << 10
 HEADER = re.compile(rb"[A-Za-z0-9_-]{1,70}")
-VERSIONED_CLASS = re.compile(r"META-INF/versions/([1-9][0-9]{0,9})/(.+)\.class")
 
 
 def possible_multi_release(data):
@@ -49,12 +48,11 @@ def possible_multi_release(data):
 
 def versioned_owners(archive, hashes):
     """Find potentially selected class alternatives; don't pick a JVM or a loader."""
-    owners = {match[2] for kind, path in hashes if kind == "class"
-              and (match := VERSIONED_CLASS.fullmatch(path))
-              and 9 <= int(match[1]) <= 2_147_483_647 and OWNER.fullmatch(match[2])}
+    index = class_members(hashes)
+    owners = set(index.jvm_shadows)
     if not owners:
         return owners
-    manifests = [path for kind, path in hashes if kind == "other" and path.upper() == MANIFEST_PATH]
+    manifests = index.manifests
     if not manifests:
         return set()
     if len(manifests) != 1:
@@ -213,6 +211,10 @@ class ClassIndex:
         if not selected:
             return
         cache = _class_table_cache()
+        pending_by_mode, resolved_by_mode = {}, {}
+        # Group only identical still-required raw class selections; partial
+        # cache hits never enlarge another mode's evidence or exempt a pin.
+        batches = {}
         for mode, marker in self.readers.items():
             options = mode if isinstance(mode, tuple) else (mode,)
             pending, resolved = {}, {}
@@ -224,20 +226,34 @@ class ClassIndex:
                     pending[owner] = key, reader
                 else:
                     resolved[owner] = methods
+            pending_by_mode[mode], resolved_by_mode[mode] = pending, resolved
             if pending:
-                groups = [reader for _, reader in pending.values()]
-                for owner, methods in zip(pending, method_groups(groups, *options), strict=True):
+                key = (tuple(pending), None if mode in MULTI_CLASS_VIEWS else mode)
+                batches.setdefault(key, []).append(mode)
+        for (owners, _), modes in batches.items():
+            first = pending_by_mode[modes[0]]
+            readers = [reader for _, reader in first.values()]
+            if len(modes) > 1:
+                groups = method_views(readers, modes)
+            else:
+                mode, = modes
+                options = mode if isinstance(mode, tuple) else (mode,)
+                groups = ((methods,) for methods in method_groups(readers, *options))
+            for owner, views in zip(owners, groups, strict=True):
+                if cache is not None:
+                    _class_table_cache()  # same checked-in parser across split reader groups
+                for mode, methods in zip(modes, views, strict=True):
+                    marker = self.readers[mode]
                     if ((marker is not None and not any(k[:2] == (owner, marker) for k in methods))
                             or any(k[0] != owner for k in methods)):
                         raise ValueError("class name differs from its release entry")
-                    if cache is not None:
-                        _class_table_cache()  # same checked-in parser across split reader groups
-                    resolved[owner] = methods
-                    _remember_class_table(cache, pending[owner][0], methods)
-            # A mixed hit/miss batch must preserve the old sorted owner
-            # insertion order as well as each class's method order.
+                    resolved_by_mode[mode][owner] = methods
+                    _remember_class_table(cache, pending_by_mode[mode][owner][0], methods)
+        # Keep the original per-view sorted owner and method insertion order
+        # even when the grouped JDK stream is class-major or partially cached.
+        for mode in self.readers:
             for owner in selected:
-                self.tables[mode].update(resolved[owner])
+                self.tables[mode].update(resolved_by_mode[mode][owner])
         if cache is not None:
             _class_table_cache()
         self.readable.update(selected)

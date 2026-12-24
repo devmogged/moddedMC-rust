@@ -11,7 +11,7 @@ from pathlib import Path
 
 import port_forge_blocks as forge
 import port_wrappers
-from port_classfile import builder_call, initializers, method_parameters, parameter_slots
+from port_classfile import builder_call, class_members, initializers, method_parameters, parameter_slots
 from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, method_groups, properties, registries
 from port_jar import AMBIGUOUS, MAX_MEMBER, Release, decode, identifier, reason, tag_member
 
@@ -469,8 +469,7 @@ def simple_terrain_ids(jar, digest, registrate_provider=None):
     rows.extend(forge.property_wrapper_declarations(
         tables, registries(methods, "BLOCK"), registries(methods, "ITEM")))
     ids = Counter(f"{namespace}:{path}" for namespace, path, *_ in rows)
-    shadowed = {name.split("/", 3)[3].removesuffix(".class") for kind, name in release.hashes
-                if kind == "class" and name.startswith("META-INF/versions/") and name.count("/") >= 3}
+    shadowed = class_members(release.hashes).conservative_shadows
     values = []
     for namespace, path, factory, *_ in rows:
         name = f"{namespace}:{path}"
