@@ -3769,6 +3769,169 @@ class ReleasedTagBindings(JavaFixture):
 
 
 
+class ReleasedDamageKeys(JavaFixture):
+    def fixture(self):
+        common = """
+            import net.minecraft.core.registries.Registries;
+            import net.minecraft.resources.ResourceKey;
+            import net.minecraft.resources.ResourceLocation;
+        """
+        self.compile_fixture({
+            "net/minecraft/resources/ResourceLocation": """
+                public class ResourceLocation {
+                    public ResourceLocation(String namespace, String path) {}
+                    public static ResourceLocation fromNamespaceAndPath(String namespace, String path) {
+                        throw new AssertionError();
+                    }
+                }""",
+            "net/minecraft/resources/ResourceKey": """
+                public class ResourceKey {
+                    public static ResourceKey create(ResourceKey registry, ResourceLocation id) { throw new AssertionError(); }
+                    public static ResourceKey m_135785_(ResourceKey registry, ResourceLocation id) { throw new AssertionError(); }
+                }""",
+            "net/minecraft/core/registries/Registries": """
+                import net.minecraft.resources.ResourceKey;
+                public class Registries {
+                    public static final ResourceKey DAMAGE_TYPE = null, f_268580_ = null, ITEM = null;
+                }""",
+            "legacy/Keys": common + """
+                public class Keys {
+                    public static final ResourceKey ACID = ResourceKey.m_135785_(Registries.f_268580_,
+                        new ResourceLocation("legacy", "acid"));
+                    public static final ResourceKey ARROW = ResourceKey.m_135785_(Registries.f_268580_,
+                        new ResourceLocation("legacy", "dark_arrow"));
+                    public static final ResourceKey DUPLICATE = ResourceKey.m_135785_(Registries.f_268580_,
+                        new ResourceLocation("legacy", "acid"));
+                    public static final ResourceKey WRONG = ResourceKey.m_135785_(Registries.ITEM,
+                        new ResourceLocation("legacy", "acid"));
+                    public static ResourceKey MUTABLE = ResourceKey.m_135785_(Registries.f_268580_,
+                        new ResourceLocation("legacy", "acid"));
+                }""",
+            "modern/Names": common + """
+                public class Names {
+                    public static ResourceLocation id(String path) {
+                        return ResourceLocation.fromNamespaceAndPath("modern", path);
+                    }
+                    public static ResourceLocation computed(String path) {
+                        return ResourceLocation.fromNamespaceAndPath("modern", path + "_changed");
+                    }
+                    public static ResourceLocation foreign(String path) {
+                        return ResourceLocation.fromNamespaceAndPath("other", path);
+                    }
+                }""",
+            "modern/Keys": common + """
+                public class Keys {
+                    private static ResourceKey key(String path) {
+                        return ResourceKey.create(Registries.DAMAGE_TYPE, Names.id(path));
+                    }
+                    private static ResourceKey computed(String path) {
+                        return ResourceKey.create(Registries.DAMAGE_TYPE, Names.computed(path));
+                    }
+                    private static ResourceKey foreign(String path) {
+                        return ResourceKey.create(Registries.DAMAGE_TYPE, Names.foreign(path));
+                    }
+                    public static final ResourceKey DRILL = key("mechanical_drill");
+                    public static final ResourceKey RUN = key("run_over");
+                    public static final ResourceKey MISSING = key("missing");
+                    public static final ResourceKey COMPUTED = computed("mechanical_drill");
+                    public static final ResourceKey FOREIGN = foreign("mechanical_drill");
+                }""",
+            "addon/Names": common + """
+                public class Names {
+                    public static ResourceLocation asResource(String path) {
+                        return ResourceLocation.fromNamespaceAndPath("addon", path);
+                    }
+                }""",
+            "addon/Keys": common + """
+                public class Keys {
+                    private static ResourceKey key(String path) {
+                        return ResourceKey.create(Registries.DAMAGE_TYPE, Names.asResource(path));
+                    }
+                    public static final ResourceKey BARBED_WIRE_KEY = key("barbed_wire");
+                    public static final ResourceKey TESLA_COIL_KEY = key("tesla_coil");
+                }""",
+        })
+
+    def jar(self, namespace, names, *, shadow=False, malformed=False):
+        jar = self.root / (namespace + ("-shadow" if shadow else "-bad" if malformed else "") + ".jar")
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("META-INF/mods.toml" if namespace == "legacy" else "META-INF/neoforge.mods.toml",
+                             f'[[mods]]\nmodId="{namespace}"\n')
+            for name in ("Keys",) if namespace == "legacy" else ("Keys", "Names"):
+                owner = f"{namespace}/{name}.class"
+                archive.write(self.root / owner, owner)
+            for name in names:
+                # The original dark-arrow and dagger keys have distinct
+                # registry identities despite the same death message metadata.
+                body = {"message_id": "shared_message", "exhaustion": 0.1, "scaling": "never"}
+                if malformed:
+                    body.pop("scaling")
+                archive.writestr(f"data/{namespace}/damage_type/{name}.json", json.dumps(body))
+            if shadow:
+                archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMulti-Release: true\r\n\r\n")
+                archive.write(self.root / f"{namespace}/Names.class",
+                              f"META-INF/versions/25/{namespace}/Names.class")
+        return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+    def policy(self, namespace, bindings):
+        return dict(namespace=namespace, owner=f"{namespace}/Keys", bindings=bindings)
+
+    def test_actual_legacy_and_two_own_namespace_helper_damage_registries_and_adoption(self):
+        import port_tags
+
+        self.fixture()
+        cases = [
+            ("legacy", {"ACID": "ACID", "ARROW": "ARROW"}, {"ACID": "acid", "ARROW": "dark_arrow"}),
+            ("modern", {"DRILL": "DRILL", "RUN_OVER": "RUN"}, {"DRILL": "mechanical_drill", "RUN_OVER": "run_over"}),
+            ("addon", {"BARBED_WIRE": "BARBED_WIRE_KEY", "TESLA_COIL": "TESLA_COIL_KEY"},
+             {"BARBED_WIRE": "barbed_wire", "TESLA_COIL": "tesla_coil"}),
+        ]
+        for namespace, bindings, paths in cases:
+            with self.subTest(namespace=namespace):
+                jar, pin = self.jar(namespace, paths.values())
+                rule = self.policy(namespace, bindings)
+                expected = {key: f"{namespace}:{name}" for key, name in paths.items()}
+                self.assertEqual(port_tags.released_damage_keys(jar, rule, pin), expected)
+                raw = port_tags.damage_keys_module(expected)
+                for key, value in expected.items():
+                    self.assertIn(f'pub(crate) const {key}: &str = "{value}";'.encode(), raw)
+                port = self.root / ("native-" + namespace)
+                (port / "src").mkdir(parents=True)
+                (port / "Cargo.toml").write_text(
+                    f'[package]\nname = "{namespace}"\nversion = "0.1.0"\n', encoding="utf-8")
+                (port / "damage_keys-rules.json").write_text(json.dumps(rule), encoding="utf-8")
+                output = port / port_tags.DAMAGE_KEYS_MODULE
+                row = port_modules.initial_modules(port, jar, ["damage_keys"], expected=pin, write=True)
+                self.assertFalse(row["receipt_written"])
+                self.assertEqual(output.read_bytes(), raw)
+                self.assertFalse((port / "module-lock.json").exists())
+                port_modules.refresh([dict(port=str(port), jar=str(jar))],
+                                     adopt=("damage_keys",), write=True, explicit=True)
+                self.assertEqual(port_modules.read_lock(port)["modules"]["damage_keys"]["path"],
+                                 port_tags.DAMAGE_KEYS_MODULE)
+
+    def test_actual_damage_registry_rejects_wrong_type_mutable_computed_duplicate_and_missing_definition(self):
+        import port_tags
+
+        self.fixture()
+        legacy, pin = self.jar("legacy", ["acid", "dark_arrow"])
+        for fields in ({"WRONG": "WRONG"}, {"MUTABLE": "MUTABLE"}, {"A": "ACID", "B": "DUPLICATE"}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                port_tags.released_damage_keys(legacy, self.policy("legacy", fields), pin)
+        modern, modern_pin = self.jar("modern", ["mechanical_drill", "run_over"])
+        for member in ("COMPUTED", "FOREIGN", "MISSING"):
+            with self.subTest(member=member), self.assertRaises(ValueError):
+                port_tags.released_damage_keys(modern, self.policy("modern", {"TEST": member}), modern_pin)
+        with self.assertRaisesRegex(ValueError, "release or declared namespace changed"):
+            port_tags.released_damage_keys(modern, self.policy("modern", {"DRILL": "DRILL"}), "0" * 64)
+        shadow, shadow_pin = self.jar("modern", ["mechanical_drill"], shadow=True)
+        with self.assertRaisesRegex(ValueError, "version-specific"):
+            port_tags.released_damage_keys(shadow, self.policy("modern", {"DRILL": "DRILL"}), shadow_pin)
+        bad, bad_pin = self.jar("modern", ["mechanical_drill"], malformed=True)
+        with self.assertRaisesRegex(ValueError, "missing or invalid released damage type"):
+            port_tags.released_damage_keys(bad, self.policy("modern", {"DRILL": "DRILL"}), bad_pin)
+
+
 class ReleasedWorldTickGates(JavaFixture):
     def make_jar(self):
         self.compile_fixture({

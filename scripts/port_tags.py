@@ -412,3 +412,146 @@ def tag_bindings_module(bindings):
             lines.extend(f"    {value}," for value in values)
             lines.append("];")
     return ("\n".join(lines) + "\n").encode()
+
+
+# ResourceKey and TagKey have similar erased registry operands, but a damage
+# source is an actual registry entry, not a tag membership. Keep the families
+# distinct while using the same final-field and literal namespace authority.
+DAMAGE_KEYS_MODULE = "src/release_damage_keys.rs"
+_DAMAGE_KEY = "Lnet/minecraft/resources/ResourceKey;"
+_DAMAGE_LOCATION = "net/minecraft/resources/ResourceLocation"
+_DAMAGE_STRING = "Ljava/lang/String;"
+_DAMAGE_PAIR = f"({_DAMAGE_STRING}{_DAMAGE_STRING})"
+_DAMAGE_REGISTRY = "net/minecraft/core/registries/Registries"
+# Minecraft 1.20.1 official names plus Forge joined.tsrg:
+# jc.p and acp.a(Lacp;Lacq;)Lacp; are the exact DAMAGE_TYPE and create.
+_DAMAGE_ROOTS = {("GETSTATIC", _DAMAGE_REGISTRY, field, _DAMAGE_KEY)
+                 for field in ("DAMAGE_TYPE", "f_268580_")}
+_DAMAGE_CREATES = {("INVOKESTATIC", _DAMAGE_KEY[1:-1], method,
+                   f"({_DAMAGE_KEY}L{_DAMAGE_LOCATION};){_DAMAGE_KEY}")
+                   for method in ("create", "m_135785_")}
+
+
+def _damage_path(op, bound):
+    if bound is not None:
+        return bound if op == ("LOAD", "0") else None
+    return op[1] if len(op) == 2 and op[0] == "STRING" else None
+
+
+def _damage_literal_location(code, bound):
+    if len(code) == 3 and code[-1] == (
+            "INVOKESTATIC", _DAMAGE_LOCATION, "fromNamespaceAndPath",
+            _DAMAGE_PAIR + f"L{_DAMAGE_LOCATION};"):
+        namespace, path = code[:2]
+    elif (len(code) == 5 and code[:2] == [("NEW", _DAMAGE_LOCATION), ("DUP",)]
+          and code[-1] == ("INVOKESPECIAL", _DAMAGE_LOCATION, "<init>", _DAMAGE_PAIR + "V")):
+        namespace, path = code[2:4]
+    else:
+        return None
+    if len(namespace) != 2 or namespace[0] != "STRING" or (literal := _damage_path(path, bound)) is None:
+        return None
+    return namespace[1], literal
+
+
+def _damage_key_expression(index, code, bound=None):
+    if len(code) not in (4, 5, 7) or code[0] not in _DAMAGE_ROOTS or code[-1] not in _DAMAGE_CREATES:
+        return None
+    location = code[1:-1]
+    if direct := _damage_literal_location(location, bound):
+        return direct
+    # One exact local static namespace helper, returning the supplied path
+    # unchanged. No external classpath search, virtual call or recursive helper.
+    if (len(location) != 2 or (literal := _damage_path(location[0], bound)) is None
+            or len(location[1]) != 4 or location[1][0] != "INVOKESTATIC"
+            or location[1][1].startswith("net/minecraft/")
+            or location[1][3] != f"({_DAMAGE_STRING})L{_DAMAGE_LOCATION};"):
+        return None
+    call = location[1]
+    index.require([call[1]])
+    body = index.tables["--tables"].get(call[1:], [])
+    if body[:1] == [("STATIC",)] and body[-1:] == [("ARETURN",)]:
+        return _damage_literal_location(body[1:-1], literal)
+    return None
+
+
+def _damage_binding(index, owner, member):
+    methods = index.tables["--tables"]
+    try:
+        code = _tag_initializer(methods, owner, member, _DAMAGE_KEY)
+    except ValueError as error:
+        raise ValueError("unproven static damage key declaration: " + owner + "." + member) from error
+    if code[-1:] and code[-1] in _DAMAGE_CREATES:
+        for length in (4, 5, 7):
+            if found := _damage_key_expression(index, code[-length:]):
+                return found
+    # Registrate-era Create and Additions both have a literal key(String)
+    # helper on the declaring class; prove its entire method and the original
+    # literal at this field's unique initializer store.
+    tail = code[-2:]
+    if (len(tail) == 2 and len(tail[0]) == 2 and tail[0][0] == "STRING"
+            and len(tail[1]) == 4 and tail[1][:2] == ("INVOKESTATIC", owner)
+            and tail[1][3] == f"({_DAMAGE_STRING}){_DAMAGE_KEY}"):
+        helper = methods.get(tail[1][1:], [])
+        if (helper[:1] == [("STATIC",)] and helper[-1:] == [("ARETURN",)]
+                and (found := _damage_key_expression(index, helper[1:-1], tail[0][1]))):
+            return found
+    raise ValueError("unproven literal damage registry key: " + owner + "." + member)
+
+
+def released_damage_keys(jar, policy, expected):
+    """Select real final ResourceKey<DamageType> identities, not message IDs."""
+    import math
+    import re
+    import zipfile
+
+    from port_factory_receivers import ClassIndex, OWNER
+    from port_jar import MAX_MEMBER, Release, identifier
+    from port_spawns import resource
+
+    if (not isinstance(policy, dict) or policy.keys() != {"namespace", "owner", "bindings"}
+            or not isinstance(policy["namespace"], str) or not identifier(policy["namespace"])
+            or not isinstance(policy["owner"], str) or not OWNER.fullmatch(policy["owner"])
+            or policy["owner"].startswith("net/minecraft/")
+            or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected)
+            or not isinstance(policy["bindings"], dict) or not 1 <= len(policy["bindings"]) <= 128
+            or any(not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,95}", name)
+                   or not isinstance(member, str) or not re.fullmatch(r"[A-Za-z0-9_$]{1,128}", member)
+                   for name, member in policy["bindings"].items())
+            or len(set(policy["bindings"].values())) != len(policy["bindings"])):
+        raise ValueError("invalid pinned damage key binding policy")
+    namespace, owner, bindings = policy["namespace"], policy["owner"], policy["bindings"]
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected or namespace not in port_probe.java_ids(jar):
+        raise ValueError("damage key release or declared namespace changed")
+    selected = {}
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"}, max_member=MAX_MEMBER)
+        index.require([owner])
+        for name, member in sorted(bindings.items()):
+            resolved, path = _damage_binding(index, owner, member)
+            ident = f"{resolved}:{path}"
+            if resolved != namespace or not resource(ident) or ident in selected.values():
+                raise ValueError("damage key is foreign, invalid or duplicate: " + ident)
+            # The datapack entry must actually exist in this exact release.
+            # Distinct damage keys can intentionally share message_id. Do not
+            # infer the registry identity from that metadata or recreate it.
+            data = f"{namespace}/damage_type/{path}.json"
+            row = release.data.get(data)
+            value = row[0] if row is not None and data not in release.issues else None
+            if (not isinstance(value, dict) or not isinstance(value.get("message_id"), str)
+                    or not value["message_id"] or type(value.get("exhaustion")) not in (int, float)
+                    or not 0 <= value["exhaustion"] <= 3.4028235e38
+                    or not math.isfinite(value["exhaustion"])
+                    or value.get("scaling") not in ("never", "always", "when_caused_by_living_non_player")):
+                raise ValueError("missing or invalid released damage type definition: " + ident)
+            selected[name] = ident
+    return selected
+
+
+def damage_keys_module(bindings):
+    import json
+
+    lines = ["// @generated by scripts/port_batch.py --initial-modules damage_keys. Do not edit."]
+    lines.extend(f"pub(crate) const {name}: &str = {json.dumps(ident)};"
+                 for name, ident in sorted(bindings.items()))
+    return ("\n".join(lines) + "\n").encode()

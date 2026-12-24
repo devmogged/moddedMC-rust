@@ -132,6 +132,13 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 chosen = port_tags.released_tag_bindings(entry["jar"], policy, expected=entry["sha256"])
                 expected = port_tags.tag_bindings_module(chosen)
                 row.update(tag_bindings=chosen)
+            elif name == "damage_keys":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_tags.released_damage_keys(entry["jar"], policy, entry["sha256"])
+                expected = port_tags.damage_keys_module(chosen)
+                row.update(damage_keys=chosen)
+                if products is not None:
+                    products["damage_keys_source"] = chosen
             elif name == "world_tick_gates":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_hooks.released_world_tick_gates(entry["jar"], policy, expected=entry["sha256"])

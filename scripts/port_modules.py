@@ -43,7 +43,8 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
             item_cooldowns=port_item_profiles.ITEM_COOLDOWN_MODULE,
             effect_applications=port_effects.EFFECT_APPLICATIONS, effect_definitions=port_effects.EFFECT_DEFINITIONS,
-            tag_bindings=port_tags.BINDINGS_MODULE, world_tick_gates=port_hooks.WORLD_TICK_GATES,
+            tag_bindings=port_tags.BINDINGS_MODULE, damage_keys=port_tags.DAMAGE_KEYS_MODULE,
+            world_tick_gates=port_hooks.WORLD_TICK_GATES,
             scalar_components=port_factory_components.SCALAR_COMPONENT_MODULE,
             factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
             trade=port_trades.OUTPUT,
@@ -355,6 +356,8 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                             raise ValueError(f"{ident}: review unresolved entity trait {trait}")
             if "item_cooldowns" in names and before["item_cooldowns_source"] != products["item_cooldowns_source"]:
                 raise ValueError(f"{port}: review changed actual item cooldown operands")
+            if "damage_keys" in names and before["damage_keys_source"] != products["damage_keys_source"]:
+                raise ValueError(f"{port}: review changed released damage type identities")
             if "persisted" in names and before["persisted_source"] != products["persisted_source"]:
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
             if "block_defaults" in names and before["block_defaults_source"] != products["block_defaults_source"]:
