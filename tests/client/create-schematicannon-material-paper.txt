@@ -1,0 +1,181 @@
+# Actual stock Java 26.3 paid continuous Book checklist, full internal output, paired foliage and cold.
+# Requires the exact released Quill GUI PNG supplied through ordinary local asset staging.
+seed 9912
+area 0 149 0 20 156 15
+gamerules deterministic
+properties save-player-data=true
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+cmd time set noon
+cmd fill 0 150 0 20 150 15 minecraft:smooth_stone
+cmd fill 0 151 0 20 155 15 minecraft:air
+cmd setblock 4 151 6 minecraft:oak_planks
+cmd setblock 5 150 6 minecraft:dirt
+cmd setblock 6 150 6 minecraft:dirt
+cmd setblock 5 151 6 minecraft:tall_grass[half=lower] strict
+cmd setblock 5 152 6 minecraft:tall_grass[half=upper] strict
+cmd setblock 6 151 6 minecraft:large_fern[half=lower] strict
+cmd setblock 6 152 6 minecraft:large_fern[half=upper] strict
+cmd setblock 8 152 6 minecraft:stone_bricks
+cmd setblock 11 150 9 minecraft:dirt
+cmd setblock 12 150 9 minecraft:dirt
+cmd setblock 14 151 12 create:schematicannon
+cmd setblock 15 151 12 minecraft:barrel[facing=north,open=false]
+cmd item replace block 15 151 12 container.0 with minecraft:gunpowder 10
+cmd item replace block 15 151 12 container.1 with minecraft:short_grass[minecraft:custom_data={StockFoliagePaid:11b}] 3
+cmd item replace block 15 151 12 container.2 with minecraft:fern[minecraft:custom_data={StockFoliagePaid:22b}] 3
+cmd item replace block 15 151 12 container.3 with minecraft:stone_bricks[minecraft:custom_data={StockFoliagePaid:33b}] 2
+cmd execute if block 5 151 6 minecraft:tall_grass[half=lower] if block 5 152 6 minecraft:tall_grass[half=upper] if block 6 151 6 minecraft:large_fern[half=lower] if block 6 152 6 minecraft:large_fern[half=upper]
+expect ^Test passed$
+live 120000
+client join {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd gamemode survival TestClient
+client hotbar_select {"slot":0}
+cmd item replace entity TestClient hotbar.0 with create:schematic_and_quill[minecraft:custom_data={StockMaterialQuill:41b}]
+client-step 10 wait_ticks {"ticks":6}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic_and_quill",count:1,components:{"minecraft:custom_data":{StockMaterialQuill:41b}}}]
+expect ^Test passed$
+client camera {"pos":[4.5,151,3.5],"yaw":0,"pitch":12}
+client look_at {"pos":[4.5,151.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[4,151,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"First position set."}
+client camera {"pos":[8.5,151,3.5],"yaw":0,"pitch":2}
+client look_at {"pos":[8.5,152.5,6.03]}
+client assert_result {"pointer":"/target/block_pos","equals":[8,152,6]}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_action_bar
+client assert_result {"pointer":"/message","equals":"Second position set."}
+client-step 8 use {"ticks":1}
+client-step 10 wait_ticks {"ticks":6}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematic Name:"}
+client screen_key {"key":"select_all"}
+client type_text {"text":"Material Run"}
+client screen_key {"key":"enter"}
+client-step 10 wait_ticks {"ticks":8}
+client camera {"pos":[12.5,151,6.5],"yaw":0,"pitch":25}
+client look_at {"pos":[12.5,150.99,9.5]}
+client assert_result {"pointer":"/target/block_pos","equals":[12,150,9]}
+client assert_result {"pointer":"/target/face","equals":"up"}
+client-step 8 use {"ticks":1}
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Name:"Material Run",Bounds:[5,2,1],Deployed:1b,Anchor:[10,151,9]}}}}] unless data entity TestClient Inventory[{id:"create:schematic_and_quill"}]
+expect ^Test passed$
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Schematicannon"}
+client-step 8 screen_click {"label":"Load Held Schematic"}
+client-step 8 close_screen
+cmd execute unless data entity TestClient Inventory[{id:"create:schematic"}] if data block 14 151 12 Schematicannon.Schematic
+expect ^Test passed$
+# First continuous print begins before the marked planks are supplied.
+cmd item replace entity TestClient hotbar.1 with minecraft:book[minecraft:custom_data={StockPaperPaid:44b}] 2
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Load Held Book or Clipboard"}
+client-step 8 close_screen
+tick 14
+cmd execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:1},ChecklistIn:{id:"minecraft:book",count:1,components:{"minecraft:custom_data":{StockPaperPaid:44b}}}} unless data entity TestClient Inventory[{id:"minecraft:book"}]
+expect ^Test passed$
+cmd data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:written_book_content".pages[0].raw.extra[0].text
+expect following block data: "Oak Planks"$
+cmd item replace block 15 151 12 container.4 with minecraft:oak_planks[minecraft:custom_data={StockFoliagePaid:44b}] 2
+tick 30
+cmd execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:2}} unless data block 14 151 12 Schematicannon.ChecklistIn if data block 15 151 12 Items[{Slot:4b,count:2,components:{"minecraft:custom_data":{StockFoliagePaid:44b}}}]
+expect ^Test passed$
+cmd data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:written_book_content".pages[0].raw.extra[0].text
+expect following block data: "Oak Planks"$
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Material Checklist"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:written_book",count:2,components:{"minecraft:written_book_content":{author:"Schematicannon"}}}] unless data block 14 151 12 Schematicannon.ChecklistOut
+expect ^Test passed$
+client hotbar_select {"slot":0}
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":-70}
+client-step 8 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":"net.minecraft.client.gui.screens.inventory.BookViewScreen"}
+client-step 8 close_screen
+# Refeed these same two actually collected Written Books. New series observes current stock.
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Load Held Book or Clipboard"}
+client-step 8 close_screen
+tick 50
+cmd execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:2}} unless data block 14 151 12 Schematicannon.ChecklistIn unless data entity TestClient Inventory[{id:"minecraft:written_book"}] if data block 15 151 12 Items[{Slot:1b,count:3}] if data block 15 151 12 Items[{Slot:2b,count:3}] if data block 15 151 12 Items[{Slot:3b,count:2}] if data block 15 151 12 Items[{Slot:4b,count:2}]
+expect ^Test passed$
+cmd data get block 14 151 12 Schematicannon.ChecklistOut.components."minecraft:written_book_content".pages[0].raw.extra[1].text
+expect following block data: "Oak Planks ✓"$
+# Two real output copies plus 64 and 34 new paid Book items = 100 actual media.
+cmd item replace entity TestClient hotbar.1 with minecraft:book[minecraft:custom_data={StockPaperPaid:61b}] 64
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Load Held Book or Clipboard"}
+client-step 8 close_screen
+tick 1400
+cmd execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:66}} unless data block 14 151 12 Schematicannon.ChecklistIn unless data entity TestClient Inventory[{id:"minecraft:book"}]
+expect ^Test passed$
+cmd item replace entity TestClient hotbar.1 with minecraft:book[minecraft:custom_data={StockPaperPaid:62b}] 34
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Load Held Book or Clipboard"}
+client-step 8 close_screen
+tick 850
+cmd execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:99},ChecklistIn:{id:"minecraft:book",count:1,components:{"minecraft:custom_data":{StockPaperPaid:62b}}},ChecklistDue:0L} unless data entity TestClient Inventory[{id:"minecraft:book"}] if data block 15 151 12 Items[{Slot:1b,count:3}] if data block 15 151 12 Items[{Slot:2b,count:3}] if data block 15 151 12 Items[{Slot:3b,count:2}] if data block 15 151 12 Items[{Slot:4b,count:2}] if block 10 151 9 minecraft:air
+expect ^Test passed$
+client disconnect
+restart
+live 120000
+client reconnect {"timeout_ms":120000}
+client wait_resource_pack {"required":true,"timeout_ms":60000}
+client wait_chunks
+freeze
+cmd execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:99},ChecklistIn:{id:"minecraft:book",count:1,components:{"minecraft:custom_data":{StockPaperPaid:62b}}},ChecklistDue:0L}
+expect ^Test passed$
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Take Material Checklist"}
+client-step 8 close_screen
+cmd execute if data entity TestClient Inventory[{id:"minecraft:written_book",count:16,components:{"minecraft:written_book_content":{author:"Schematicannon"}}}] if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:83},ChecklistIn:{id:"minecraft:book",count:1}}
+expect ^Test passed$
+tick 30
+cmd execute if data block 14 151 12 Schematicannon{ChecklistOut:{id:"minecraft:written_book",count:84},ChecklistDue:0L} unless data block 14 151 12 Schematicannon.ChecklistIn
+expect ^Test passed$
+# Real paid print still requires exactly two eligible plants for each pair.
+client hotbar_select {"slot":1}
+client-step 8 use {"ticks":1}
+client-step 8 screen_click {"label":"Play"}
+client-step 8 close_screen
+tick 160
+cmd execute if data block 14 151 12 Schematicannon{Finished:1b,EmptySchematics:1,ChecklistOut:{id:"minecraft:written_book",count:84}} if block 10 151 9 minecraft:oak_planks if block 11 151 9 minecraft:tall_grass[half=lower] if block 11 152 9 minecraft:tall_grass[half=upper] if block 12 151 9 minecraft:large_fern[half=lower] if block 12 152 9 minecraft:large_fern[half=upper] if block 14 152 9 minecraft:stone_bricks if data block 15 151 12 Items[{Slot:1b,id:"minecraft:short_grass",count:1,components:{"minecraft:custom_data":{StockFoliagePaid:11b}}}] if data block 15 151 12 Items[{Slot:2b,id:"minecraft:fern",count:1,components:{"minecraft:custom_data":{StockFoliagePaid:22b}}}] if data block 15 151 12 Items[{Slot:3b,id:"minecraft:stone_bricks",count:1,components:{"minecraft:custom_data":{StockFoliagePaid:33b}}}] if data block 15 151 12 Items[{Slot:4b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{StockFoliagePaid:44b}}}]
+expect ^Test passed$
+# Actual survival break retains legal stack custody and the original one blank.
+cmd item replace entity TestClient hotbar.2 with minecraft:netherite_pickaxe
+client hotbar_select {"slot":2}
+client camera {"pos":[14.5,151,9.5],"yaw":0,"pitch":20}
+client look_at {"pos":[14.5,151.50,12.12]}
+client assert_result {"pointer":"/target/block_pos","equals":[14,151,12]}
+client-step 48 attack {"ticks":40}
+cmd execute positioned 14 151 12 if block 14 151 12 minecraft:air if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:written_book",count:16}},distance=..6] if entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:written_book",count:4}},distance=..6]
+expect ^Test passed$
+client camera {"pos":[14.5,151,12.5],"yaw":0,"pitch":10}
+tick 40
+cmd clear TestClient minecraft:written_book 0
+expect Found 100 matching item
+cmd clear TestClient create:empty_schematic 0
+expect Found 1 matching item
+cmd execute positioned 14 151 12 unless entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:written_book"}},distance=..6]
+expect ^Test passed$
+client assert_no_render_errors
+stop

@@ -7,7 +7,7 @@ use crate::{
 };
 use fastnbt::{Value, nbt};
 use moddedmc_api::{Pos, content::World};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 pub(super) const BOOK: &str = "minecraft:book";
 pub(super) const WRITTEN: &str = "minecraft:written_book";
@@ -30,6 +30,36 @@ pub(super) fn stack_capacity(item: &Value) -> i32 {
         _ => 64,
     }
 }
+/// The released handler's internal written-book output slot uses the absolute
+/// stack ceiling. Physical player stacks are still limited by their item.
+pub(super) fn output_capacity(item: &Value) -> i32 {
+    match item_id(item) {
+        Some(WRITTEN) => 99,
+        // Keep the currently proven ordinary Clipboard path. A multi-copy
+        // Clipboard output needs a separately bounded native drop policy.
+        Some(CLIPBOARD) => 1,
+        _ => 0,
+    }
+}
+
+pub(super) fn output_count(item: &Value) -> Option<i32> {
+    let n = count(item);
+    (1..=output_capacity(item)).contains(&n).then_some(n)
+}
+
+/// Expose only legal physical stacks, never the internal aggregate.
+pub(super) fn physical_output(item: &Value) -> Option<Vec<Vec<u8>>> {
+    let mut remaining = output_count(item)?;
+    let maximum = stack_capacity(item);
+    let mut parts = Vec::new();
+    while remaining > 0 {
+        let n = remaining.min(maximum);
+        parts.push(fastnbt::to_bytes(&with_count(item, n)).ok()?);
+        remaining -= n;
+    }
+    Some(parts)
+}
+
 pub(super) fn deadline(world: World<'_>) -> Option<i64> {
     world.game_time()?.checked_add(PRINT_TICKS)
 }
@@ -172,6 +202,18 @@ fn written_clipboard(rows: &[Row], unloaded: bool) -> Value {
     })
 }
 
+/// One loaded Cannon's continuous paper run, discarded on unload or refill.
+pub(super) struct PaperSeries {
+    incarnation: u64,
+    rows: Vec<Row>,
+    unloaded: bool,
+}
+
+pub(super) enum PaperResult {
+    Closed,
+    Continuing(Arc<PaperSeries>),
+}
+
 fn requirements(
     world: World<'_>,
     cannon: Pos,
@@ -220,7 +262,12 @@ fn requirements(
     Some((rows(required, &gathered), unloaded))
 }
 
-pub(super) fn finish(world: World<'_>, pos: Pos, machine: &mut Machine) -> Option<bool> {
+pub(super) fn finish(
+    world: World<'_>,
+    pos: Pos,
+    machine: &mut Machine,
+    previous: Option<Arc<PaperSeries>>,
+) -> Option<PaperResult> {
     let plan = Plan::read(machine.data.schematic.as_ref()?)?;
     if plan.world_empty() || !plan.near(pos) {
         return None;
@@ -230,51 +277,83 @@ pub(super) fn finish(world: World<'_>, pos: Pos, machine: &mut Machine) -> Optio
     if !medium(input) {
         return None;
     }
-    if machine.data.checklist_out.as_ref().is_some_and(|previous| {
-        count(previous) >= stack_capacity(previous)
-            || item_id(previous) != Some(if clipboard { CLIPBOARD } else { WRITTEN })
-    }) {
-        return None;
+    if let Some(output) = machine.data.checklist_out.as_ref() {
+        if item_id(output) != Some(if clipboard { CLIPBOARD } else { WRITTEN }) {
+            return None;
+        }
+        if output_count(output)? == output_capacity(output) {
+            // A full output resets paper progress without spending another input.
+            machine.data.checklist_due = 0;
+            return machine.write(world, pos)?.then_some(PaperResult::Closed);
+        }
     }
     let deadline = machine.data.checklist_due;
     if deadline == 0 || world.game_time()? < deadline {
         return None;
     }
-    let (rows, unloaded) = requirements(world, pos, &plan, machine)?;
+    let series = if let Some(series) =
+        previous.filter(|series| series.incarnation == machine.before.incarnation)
+    {
+        series
+    } else {
+        let (rows, unloaded) = requirements(world, pos, &plan, machine)?;
+        Arc::new(PaperSeries {
+            incarnation: machine.before.incarnation,
+            rows,
+            unloaded,
+        })
+    };
     let output = if clipboard {
-        written_clipboard(&rows, unloaded)
+        written_clipboard(&series.rows, series.unloaded)
     } else {
-        written_book(&rows, unloaded)
+        written_book(&series.rows, series.unloaded)
     };
-    let produced = if let Some(previous) = machine.data.checklist_out.as_ref() {
-        let quantity = count(previous);
-        // A different or full document never overrides previously printed work.
-        if with_count(previous, 1) != output || quantity >= stack_capacity(previous) {
-            return None;
-        }
-        with_count(&output, quantity + 1)
-    } else {
-        output
-    };
+    // Original same-medium slot replaces its image while preserving paid copies.
+    let quantity = machine.data.checklist_out.as_ref().map_or(0, count);
+    let produced = with_count(&output, quantity.checked_add(1)?);
     // Keep the original medium if the completed document could not fit in a
     // native player stack. Never consume the paper and strand its output.
     if fastnbt::to_bytes(&produced).ok()?.len() > moddedmc_api::abi::MAX_STACK_DATA {
         return None;
     }
     let remaining = count(input).checked_sub(1)?;
+    let continuing = remaining > 0 && count(&produced) < output_capacity(&produced);
     machine.data.checklist_in = (remaining > 0).then(|| with_count(input, remaining));
     machine.data.checklist_out = Some(produced);
-    machine.data.checklist_due = if remaining == 0 {
-        0
-    } else {
+    machine.data.checklist_due = if continuing {
         self::deadline(world)?
+    } else {
+        0
     };
-    machine.write(world, pos)
+    machine.write(world, pos)?.then_some(if continuing {
+        PaperResult::Continuing(series)
+    } else {
+        PaperResult::Closed
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn written_book_aggregate_splits_to_native_limits_without_changing_components() {
+        let book = written_book(&[], false);
+        let full = with_count(&book, 99);
+        assert_eq!(output_capacity(&full), 99);
+        assert_eq!(output_count(&full), Some(99));
+        assert!(output_count(&with_count(&book, 100)).is_none());
+        let parts = physical_output(&full).unwrap();
+        let stacks = parts
+            .iter()
+            .map(|bytes| fastnbt::from_bytes::<Value>(bytes).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            stacks.iter().map(count).collect::<Vec<_>>(),
+            [16, 16, 16, 16, 16, 16, 3]
+        );
+        assert!(stacks.iter().all(|stack| with_count(stack, 1) == book));
+    }
+
     #[test]
     fn rows_count_only_shortfall_first_then_checked_totals() {
         let req = BTreeMap::from([

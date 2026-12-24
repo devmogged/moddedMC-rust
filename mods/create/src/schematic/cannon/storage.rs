@@ -11,7 +11,7 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
-use super::{BLANK, flight::Flight, is_cannon, plan::Replace};
+use super::{BLANK, checklist, flight::Flight, is_cannon, plan::Replace};
 const KEY: &str = "Schematicannon";
 static SAVE: OnceLock<Key> = OnceLock::new();
 
@@ -92,12 +92,14 @@ impl MachineData {
             self.schematic.as_ref(),
             self.powder.as_ref(),
             self.checklist_in.as_ref(),
-            self.checklist_out.as_ref(),
         ]
         .into_iter()
         .flatten()
         {
             drops.push(fastnbt::to_bytes(stack).ok()?);
+        }
+        if let Some(output) = self.checklist_out.as_ref() {
+            drops.extend(checklist::physical_output(output)?);
         }
         if self.empty_schematics > 0 {
             drops.push(blank(self.empty_schematics)?);
