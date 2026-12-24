@@ -60,6 +60,7 @@ pub(crate) fn register(registry: &mut Registry<'_>) -> Result<(), RegistrationEr
         SWEETISH,
         crate::hullbreaker::ID,
         crate::gum_worm::ID,
+        crate::corrodent::ID,
     ] {
         physics.configure(registry, kind, travel)?;
     }
@@ -403,6 +404,9 @@ fn travel(world: World<'_>, mob: Entity<'_>, input: [f64; 3]) -> bool {
     let kind = crate::mob_catalog::logical_entity_id(mob);
     if kind == crate::gum_worm::ID {
         return crate::gum_worm::travel(world, mob);
+    }
+    if kind == crate::corrodent::ID {
+        return crate::corrodent::travel(world, mob);
     }
     let wet = if kind == SWEETISH {
         in_liquid(world, mob, SODA)
