@@ -95,7 +95,13 @@ await 8 \[bot\] expect inventory ok cursor railways:red_paint_pitcher 1
 bot inventory-click 16 left
 bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
 await 8 \[bot\] expect inventory ok cursor railways:empty_paint_pitcher 1
+bot expect inventory-within 8 slot 16 minecraft:glass_bottle 1
+await 8 expect inventory ok slot 16 glass_bottle 1
 bot inventory-click 46 left
+bot expect inventory-within 8 slot 46 railways:empty_paint_pitcher 1
+await 8 \[bot\] expect inventory ok slot 46 railways:empty_paint_pitcher 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
 bot inventory-close
 await-cmd 10 \bRF_DETECT_PAID_TANK$ && execute if data entity tester Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{DetectSource:418}}}] if data block 1027 100 1029 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:875}} in minecraft:the_nether if data block 1027 100 1029 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:500}} run say RF_DETECT_PAID_TANK
 
@@ -124,7 +130,13 @@ await 8 \[bot\] expect inventory ok cursor railways:blue_paint_pitcher 1
 bot inventory-click 16 left
 bot expect inventory-within 8 cursor railways:empty_paint_pitcher 1
 await 8 \[bot\] expect inventory ok cursor railways:empty_paint_pitcher 1
+bot expect inventory-within 8 slot 16 minecraft:glass_bottle 1
+await 8 expect inventory ok slot 16 glass_bottle 1
 bot inventory-click 47 left
+bot expect inventory-within 8 slot 47 railways:empty_paint_pitcher 1
+await 8 \[bot\] expect inventory ok slot 47 railways:empty_paint_pitcher 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
 bot inventory-close
 await-cmd 10 \bRF_FUZZY_PAID_BLUE$ && execute if data entity tester Inventory[{Slot:2b,id:"railways:empty_paint_pitcher",components:{"minecraft:custom_data":{DetectSource:719}}}] in minecraft:the_nether if data block 1027 100 1028 {tankFluid:{id:"railways:paint",components:{Color:"blue"},amount:500}} run say RF_FUZZY_PAID_BLUE
 
@@ -194,7 +206,13 @@ await 8 \[bot\] expect inventory ok cursor railways:empty_paint_pitcher 1
 bot inventory-click 16 left
 bot expect inventory-within 8 cursor railways:blue_paint_pitcher 1
 await 8 \[bot\] expect inventory ok cursor railways:blue_paint_pitcher 1
+bot expect inventory-within 8 slot 16 minecraft:bucket 1
+await 8 expect inventory ok slot 16 bucket 1
 bot inventory-click 47 left
+bot expect inventory-within 8 slot 47 railways:blue_paint_pitcher 1
+await 8 \[bot\] expect inventory ok slot 47 railways:blue_paint_pitcher 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
 bot inventory-close
 await-cmd 14 \bRF_FUZZY_COLD_DRAIN$ && execute if data entity tester Inventory[{Slot:2b,id:"railways:blue_paint_pitcher",components:{"minecraft:custom_data":{FillLevel:4,DetectSource:719}}}] if block 1025 100 1022 minecraft:redstone_lamp[lit=false] in minecraft:the_nether if block 1029 100 1023 minecraft:redstone_lamp[lit=false] if data block 1027 100 1029 {tankFluid:{id:"railways:paint",components:{Color:"red"},amount:500}} run say RF_FUZZY_COLD_DRAIN
 bot quit

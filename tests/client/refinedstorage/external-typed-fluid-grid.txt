@@ -37,16 +37,31 @@ client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/slots/0/properties/name","equals":"railways:paint [Color=blue]: 250 mB"}
 client assert_result {"pointer":"/slots/1/properties/name","equals":"railways:paint [Color=red]: 625 mB"}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:empty_paint_pitcher"}
 client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/cursor/properties/model","equals":"railways:empty_paint_pitcher"}
-cmd execute if data block -2 150 0 tankFluid{amount:625,components:{Color:"red"}} if data block 2 150 0 tankFluid{amount:250,components:{Color:"blue"}} run say RF_TYPED_INSERT_ONLY_VISIBLE_UNPAID
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:empty_paint_pitcher"}
+cmd execute if data block -2 150 0 tankFluid{amount:625,components:{Color:"red"}} if data block 2 150 0 tankFluid{amount:250,components:{Color:"blue"}} if data entity TestClient Inventory[{Slot:1b,id:"railways:empty_paint_pitcher",count:1,components:{"minecraft:custom_data":{GridMark:109}}}] run say RF_TYPED_INSERT_ONLY_VISIBLE_UNPAID
 expect RF_TYPED_INSERT_ONLY_VISIBLE_UNPAID$
+client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 12 slot_click {"slot":1,"button":0,"mode":"pickup"}
 client read_screen {"include_item_properties":true}
-client assert_result {"pointer":"/cursor/properties/model","equals":"railways:red_paint_pitcher"}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:paper"}
+client assert_result {"pointer":"/cursor/count","equals":1}
 client-step 12 slot_click {"slot":82,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/count","equals":0}
+client assert_result {"pointer":"/slots/82/properties/model","equals":"railways:red_paint_pitcher"}
 client close_screen
 cmd execute unless data block -2 150 0 tankFluid if data block 2 150 0 {tankFluid:{id:"railways:paint",amount:250,components:{Color:"blue"}}} if data entity TestClient Inventory[{Slot:1b,id:"railways:red_paint_pitcher",count:1,components:{"minecraft:custom_data":{FillLevel:5,GridMark:109}}}]
 expect ^Test passed$
