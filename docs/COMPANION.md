@@ -53,6 +53,12 @@ Mods can declare PNG paths and localization keys in
 Set `item_translations` to true to include `item.<namespace>.<path>` names
 for up to 4096 registered items from that namespace. Other keys still need
 an explicit declaration.
+The optional `dispenser_mining_blocks` array names up to 256 registered local
+blocks that use the ordinary Dispenser material. The host verifies the actual
+native registered material, default hardness and harvest requirement before
+binding the exact logical state to its issued remote visual wire. Only that
+loaded logical block uses ordinary vanilla Dispenser mining prediction. The
+server still owns actual native tool admission, wear, drops and completion.
 Texture paths start with `textures/` and are relative to the mod namespace.
 For localized word puzzles, `word_lists` accepts up to 256 explicit namespace-relative
 `.txt` paths such as `words/en_us/treasure.txt`. Each file must be UTF-8 and at most
