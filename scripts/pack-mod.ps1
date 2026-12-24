@@ -19,6 +19,8 @@ param(
     [string[]] $ReplaceItemDefinitions = @(),
     # Fat-LTO build for distribution. The default pack profile skips LTO and stays incremental.
     [switch] $Release,
+    # Recovery of an exact source checkpoint must not resolve a changed lock.
+    [switch] $Locked,
     # Build an isolated generated crate without enrolling it in mods/*.
     [string] $ManifestPath
 )
@@ -38,7 +40,9 @@ $env:PATH = "$cargoBin$([IO.Path]::PathSeparator)$env:PATH"
 Push-Location $root
 try {
     $profile = if ($Release) { 'release' } else { 'pack' }
-    $buildArgs = @('--profile', $profile, '-p', $Crate)
+    $lockArgs = @()
+    if ($Locked) { $lockArgs = @('--locked') }
+    $buildArgs = @('--profile', $profile, '-p', $Crate) + $lockArgs
     if ($Features.Count) { $buildArgs += @('--features', ($Features -join ',')) }
     if ($ManifestPath) {
         # Cargo fingerprints local crates relative to their workspace. With a shared target
@@ -49,9 +53,9 @@ try {
         cargo build @buildArgs
     }
     if ($LASTEXITCODE) { throw "cargo failed ($LASTEXITCODE)" }
-    $version = ((cargo pkgid -p $Crate @manifestArgs) -split '[@#]')[-1]
+    $version = ((cargo pkgid -p $Crate @manifestArgs @lockArgs) -split '[@#]')[-1]
     if ($LASTEXITCODE -or !$version) { throw "cargo pkgid did not resolve $Crate" }
-    $workspace = cargo metadata --format-version 1 --no-deps @manifestArgs | ConvertFrom-Json
+    $workspace = cargo metadata --format-version 1 --no-deps @manifestArgs @lockArgs | ConvertFrom-Json
     $targetDir = $workspace.target_directory
     if ($LASTEXITCODE -or !$targetDir) { throw "cargo metadata did not resolve the target directory" }
     if ($ManifestPath -and !($workspace.packages | Where-Object { $_.name -ceq $Crate -and $_.manifest_path -eq $manifestFile })) {

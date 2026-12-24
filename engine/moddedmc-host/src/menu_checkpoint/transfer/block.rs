@@ -1742,6 +1742,11 @@ pub enum MixedDestination<'a> {
     GuardedEntities(&'a [ContentEntitySettlement]),
     Entities(&'a [ContentEntitySettlement]),
     Placement(&'a pumpkin_core::block::registry::JournaledPlacementCell),
+    /// The native placement plan has one separately owned sided item payer.
+    GuardedPlacement {
+        participants: &'a [ContentEntitySettlement],
+        plan: &'a [pumpkin_core::block::registry::JournaledPlacementCell],
+    },
     /// A native source with the adjacent machine, route witnesses and any owned banks.
     GuardedFluidSource {
         participants: &'a [ContentEntitySettlement],
@@ -1769,7 +1774,10 @@ pub fn with_mixed_destination(
     let result = with_fenced_destination(world, &gate, native_positions, destination, operation);
     drop(gate);
     result.is_some_and(|(applied, changes)| {
-        if !matches!(destination, MixedDestination::Placement(_)) {
+        if !matches!(
+            destination,
+            MixedDestination::Placement(_) | MixedDestination::GuardedPlacement { .. }
+        ) {
             debug_assert!(changes.is_empty());
         }
         for change in changes {
@@ -1935,6 +1943,7 @@ pub fn with_fenced_destination(
             (cells, &[][..])
         }
         MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
+        MixedDestination::GuardedPlacement { participants, plan } => (participants, plan),
         MixedDestination::GuardedFluidSource {
             participants,
             source,

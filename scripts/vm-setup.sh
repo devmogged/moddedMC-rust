@@ -5,10 +5,17 @@
 #   scripts/vm-setup.sh            # tools, submodules, the 26.3 server jar
 #   scripts/vm-setup.sh --build    # also puts pack-dev and moddedmc-bot in cache/bin: CI's prebuilt
 #                                  # binaries when they match HEAD (seconds), else a local build
-# Then: source cache/vm-env.sh
+#   scripts/vm-setup.sh --recover PLAN --cache /absolute/owned/path [--prepare|--build]
+#                       # exact checkpoint recovery; no gameplay or publication
+# Then: source cache/vm-env.sh (legacy) or the verified recovery receipt's env path
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
+if [[ ${1:-} == --recover ]]; then
+  shift
+  command -v python3 >/dev/null 2>&1 || { echo "Recovery requires Python 3 with safe tar support." >&2; exit 1; }
+  exec python3 "$root/scripts/vm-recovery.py" "$@"
+fi
 MC_VERSION=26.3  # Keep in sync with pumpkin-data/build.rs.
 PWSH_VERSION=7.4.6
 

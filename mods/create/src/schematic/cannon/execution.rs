@@ -266,10 +266,14 @@ pub(super) fn tick_flights(world: World<'_>, pos: Pos, now: i64) -> Option<bool>
     if feed.flights.is_empty() {
         return Some(false);
     }
-    let due = feed
-        .flights
-        .iter()
-        .position(|shot| shot.arrives <= now && world.block_state(shot.position()).is_some());
+    let due = feed.flights.iter().position(|shot| {
+        shot.arrives <= now
+            && world.block_state(shot.position()).is_some()
+            && shot
+                .other
+                .as_ref()
+                .is_none_or(|other| world.block_state(other.position()).is_some())
+    });
     let Some(index) = due else {
         return Some(true);
     };
@@ -337,71 +341,65 @@ pub(super) enum Choice {
     Shoot((u32, Option<u32>)),
 }
 
-pub(super) fn target(
-    world: World<'_>,
-    pos: Pos,
-    shot: &plan::Shot,
-    mode: plan::Replace,
-) -> Option<Choice> {
+pub(super) fn target(world: World<'_>, pos: Pos, shot: &plan::Shot, mode: plan::Replace) -> Choice {
     let Some(before) = world.block_state(shot.at) else {
-        return Some(Choice::Wait);
+        return Choice::Wait;
     };
     // The released printer skips an already-correct primary before
     // consulting the other half's replacement constraints.
-    if before == shot.state {
-        return Some(Choice::Skip);
+    if before == shot.state || plan::within(pos, shot.at, 2) || !may_displace_cell(world, shot.at) {
+        return Choice::Skip;
     }
     if shot.assembler_mode.is_some() && !multi_entity_cas::supports_archived_owned_cell() {
-        return Some(Choice::Wait);
+        return Choice::Wait;
     }
-    let other_before = if let Some((other, state)) = shot.other {
+    let other_before = if let Some((other, _)) = shot.other {
         let Some(before_other) = world.block_state(other) else {
-            return Some(Choice::Wait);
+            return Choice::Wait;
         };
-        if !admits_cell(world, pos, other, before_other, state, false, mode)? {
-            return Some(Choice::Skip);
+        if !may_displace_cell(world, other) {
+            return Choice::Skip;
         }
         if !multi_entity_cas::supports_archived_cells() {
-            return Some(Choice::Wait);
+            return Choice::Wait;
         }
         Some(before_other)
     } else {
         None
     };
-    if !admits_cell(world, pos, shot.at, before, shot.state, shot.air, mode)?
-        || (!shot.air && world.can_survive(shot.at, shot.state) != Some(true))
-    {
-        return Some(Choice::Skip);
+    match replacement_allowed(world, shot, mode) {
+        None => Choice::Wait,
+        Some(false) => Choice::Skip,
+        Some(true) if !shot.air && world.can_survive(shot.at, shot.state) != Some(true) => {
+            Choice::Skip
+        }
+        Some(true) => Choice::Shoot((before, other_before)),
     }
-    Some(Choice::Shoot((before, other_before)))
 }
 
-fn admits_cell(
-    world: World<'_>,
-    cannon: Pos,
-    at: Pos,
-    before: u32,
-    after: u32,
-    air: bool,
-    mode: plan::Replace,
-) -> Option<bool> {
-    if plan::within(cannon, at, 2)
-        || world.block_entity(at).is_some()
-        || world.destroy_speed(at).is_none_or(|speed| speed < 0.0)
-    {
-        return Some(false);
+fn may_displace_cell(world: World<'_>, at: Pos) -> bool {
+    world.block_entity(at).is_none() && world.destroy_speed(at).is_some_and(|speed| speed >= 0.0)
+}
+
+fn replacement_allowed(world: World<'_>, shot: &plan::Shot, mode: plan::Replace) -> Option<bool> {
+    use plan::Replace::{NoSolids, NoSolidsExceptForSolids};
+    if shot.air || !matches!(mode, NoSolids | NoSolidsExceptForSolids) {
+        return Some(mode.allows(shot.air, false, false));
     }
-    if before == after {
-        return Some(true);
-    }
-    let properties = moddedmc_api::content::state_properties::require()
-        .ok()?
-        .get(after)?;
-    Some(mode.allows(
-        air,
-        (0..6).all(|face| properties.face_sturdy(face)) && !properties.liquid,
-        world.redstone_conductor(at)?,
-    ))
+    // Schematicannon checks both displaced cells together and the proposed
+    // primary's redstone conduction, not its collision support faces.
+    let old_primary = world.redstone_conductor(shot.at)?;
+    let old_secondary = match shot.other {
+        Some((other, _)) => world.redstone_conductor(other)?,
+        None => false,
+    };
+    let solid_before = old_primary || old_secondary;
+    let solid_after = if solid_before && mode == NoSolidsExceptForSolids {
+        moddedmc_api::content::state_properties::redstone_conductor(shot.state)?
+    } else {
+        false
+    };
+    Some(mode.allows(false, solid_after, solid_before))
 }
 
 enum Supplies {
@@ -498,10 +496,9 @@ fn run(world: World<'_>, pos: Pos, now: i64) -> Option<()> {
     let end = plan.size().min(start.saturating_add(SEARCH_LIMIT));
     for index in start..end {
         let shot = plan.shot_in_phase(content, index, tags, feed.finishing);
-        let choice = shot
-            .as_ref()
-            .and_then(|shot| target(world, pos, shot, machine.data.replace))
-            .unwrap_or(Choice::Skip);
+        let choice = shot.as_ref().map_or(Choice::Skip, |shot| {
+            target(world, pos, shot, machine.data.replace)
+        });
         let before = match choice {
             Choice::Skip => {
                 next_cell(&mut feed, index)?;

@@ -832,6 +832,79 @@ impl NativeSlotDebit<'_> {
     }
 }
 
+/// Optional exact native-source placement by a stationary owned machine.
+#[derive(Clone, Copy)]
+pub struct MachineNativeItemPlacement(&'static abi::MachineNativeItemPlacementV1);
+
+/// Negotiate the complete optional stationary machine placement capability.
+pub fn require_machine_native_item_placement()
+-> Result<MachineNativeItemPlacement, InterfaceUnavailable> {
+    // SAFETY: the named v1 interface requires the complete placement table.
+    unsafe { crate::require_interface(abi::MACHINE_NATIVE_ITEM_PLACEMENT, 1) }
+        .map(MachineNativeItemPlacement)
+}
+
+impl MachineNativeItemPlacement {
+    /// Pay exactly one block item from the actual native sided slot and place
+    /// the native-selected block plan in the same loaded world.
+    ///
+    /// The three immutable witnesses are ordered as the live machine, its
+    /// direct powered root, and the root's directly attached provider contact.
+    /// Call only within the genuine owning machine tick. No player, caller
+    /// supplied replacement block state, foreign archive or detached debit.
+    #[allow(clippy::too_many_arguments)]
+    pub fn place(
+        self,
+        world: World<'_>,
+        debit: NativeSlotDebit<'_>,
+        guard: &[crate::multi_entity_cas::Participant<'_>; 3],
+        destination: (Pos, u8),
+        hit: [f64; 3],
+        yaw: f32,
+        pitch: f32,
+    ) -> bool {
+        if debit.count != 1
+            || debit.face >= 6
+            || destination.1 >= 6
+            || debit.position == destination.0
+            || debit.expected.is_empty()
+            || debit.expected.len() > abi::MAX_STACK_BYTES
+            || !yaw.is_finite()
+            || !(-90.0..=90.0).contains(&pitch)
+            || hit.iter().any(|value| !(0.0..=1.0).contains(value))
+            || guard.iter().enumerate().any(|(index, witness)| {
+                witness.replacement != witness.expected.nbt.as_slice()
+                    || witness.position == debit.position
+                    || witness.position == destination.0
+                    || guard[..index]
+                        .iter()
+                        .any(|previous| previous.position == witness.position)
+            })
+        {
+            return false;
+        }
+        let debit = debit.raw();
+        let guards = guard
+            .each_ref()
+            .map(crate::multi_entity_cas::Participant::raw);
+        // SAFETY: world, complete debit, three exact immutable participants and
+        // their stack/NBT borrows stay live through this synchronous call.
+        unsafe {
+            (self.0.place)(
+                world.raw(),
+                &raw const debit,
+                guards.as_ptr(),
+                guards.len(),
+                destination.0,
+                destination.1,
+                abi::Vec3(hit),
+                yaw,
+                pitch,
+            )
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct NativeInventoryTransfer(&'static abi::NativeInventoryTransferV1);
 

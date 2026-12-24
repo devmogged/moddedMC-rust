@@ -187,8 +187,8 @@ fn requirements(
             continue;
         };
         match execution::target(world, cannon, &shot, machine.data.replace) {
-            Some(execution::Choice::Wait) => unloaded = true,
-            Some(execution::Choice::Shoot(_)) => {
+            execution::Choice::Wait => unloaded = true,
+            execution::Choice::Shoot(_) => {
                 for (item, n) in shot.items {
                     let total = required.entry(item).or_default();
                     *total = total.checked_add(n)?;

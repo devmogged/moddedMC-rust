@@ -31,6 +31,8 @@ pub(crate) fn before_hurt(world: World<'_>, mob: Entity<'_>, source: &str, amoun
             source != "minecraft:fall"
         }
         crate::forsaken::ID => crate::forsaken::before_hurt(mob, source),
+        crate::underzealot::ID => source != "minecraft:in_wall",
+        crate::corrodent::ID => source != "minecraft:in_wall",
         crate::luxtructosaurus::ID => crate::luxtructosaurus::mitigate(world, mob, source, amount),
         crate::gum_worm::ID => crate::gum_worm::vulnerable(source),
         crate::hullbreaker::ID => crate::hullbreaker::before_hurt(mob, source, amount),
@@ -299,6 +301,7 @@ pub(crate) fn accepted_hurt(
 ) {
     match logical_entity_id(mob) {
         crate::caramel_cube::ID => crate::caramel_cube::accepted_hurt(world, mob),
+        crate::underzealot::ID => crate::underzealot::accepted_hit(world, mob),
         "alexscaves:deep_one" | "alexscaves:deep_one_knight" | "alexscaves:deep_one_mage" => {
             crate::deep_one_reputation::accepted_hit(world, mob, source, raw, health, absorbed)
         }

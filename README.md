@@ -41,6 +41,8 @@ Select a workload for memory, CPU, traffic and tick percentiles. Choose **Create
 
 ## Build from source
 
+For an exact resumable Linux development checkpoint, see the [VM recovery workflow](docs/VM-RECOVERY.md).
+
 On Windows, install Git, Rust via [rustup](https://rustup.rs/) and the MSVC C++ build tools. From the repository root in PowerShell, point the build at your Minecraft 26.3 server JAR and run the Counter smoke test.
 
 ```powershell

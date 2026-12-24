@@ -38,6 +38,11 @@ pub(super) enum Change<'w> {
     },
 }
 
+/// The actual one-item debit and complete source change. Keep the quote's
+/// refusal/empty distinction in its two Option layers, without boxing this
+/// large value on the physical placement path.
+pub(super) type ExactDebit<'w> = (Stack, Change<'w>);
+
 pub(crate) fn changed_image(before: &[u8], after: &[u8]) -> bool {
     fastnbt::from_bytes::<crate::settings::Compound>(before)
         .ok()
@@ -518,6 +523,39 @@ impl<'w> ExternalSlots<'w> {
                     })
             })
             .then_some(filled.nbt)
+    }
+
+    /// The same live, sided provider used by the Grid. An outer None is
+    /// refusal or stale admission; Some(None) is a genuine empty match.
+    /// Never turn a positive preview without its exact plan into fallback.
+    pub fn first_exact_debit(
+        &self,
+        policy: &External,
+        want: &Stack,
+    ) -> Option<Option<ExactDebit<'w>>> {
+        if !policy.can_extract || !policy.allows(want) {
+            return Some(None);
+        }
+        for slot in 0..self.size {
+            let Some(raw) = self.container.stack(slot) else {
+                continue;
+            };
+            let sample = Stack::parse(&raw)?;
+            if !want.same_item(&sample) {
+                continue;
+            }
+            let raw = self.container.extract(slot, 1, true)?;
+            let offered = Stack::parse(&raw)?;
+            if offered.count != 1 || !offered.same_item(want) {
+                return None;
+            }
+            let (item, moved, change) = self.plan(slot, policy, want, 1, false, false)?;
+            if moved != 1 || !item.same_item(&offered) {
+                return None;
+            }
+            return Some(Some((item, change)));
+        }
+        Some(None)
     }
 
     pub fn plan(

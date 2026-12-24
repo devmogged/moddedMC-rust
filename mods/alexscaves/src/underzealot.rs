@@ -3,6 +3,7 @@
 mod ambush;
 mod door;
 mod light;
+mod retaliation;
 
 use std::{
     collections::HashMap,
@@ -125,6 +126,9 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
         EntitiesExtension::Data,
         EntitiesExtension::Movement,
         EntitiesExtension::Carriers,
+        EntitiesExtension::CombatEffects,
+        EntitiesExtension::CombatRandom,
+        EntitiesExtension::DamageAccepted,
     ] {
         es.require_extension(extension)?;
     }
@@ -138,7 +142,10 @@ pub(crate) fn require(content: Content) -> Result<(), InterfaceUnavailable> {
     mob_ai::require_timed_goals()?;
     mobs::require_behavior()?;
     mobs::require_lifecycle()?;
-    mobs::require()?.require_extension(mobs::MobsExtension::CriterionTriggers)?;
+    let registry = mobs::require()?;
+    registry.require_extension(mobs::MobsExtension::CriterionTriggers)?;
+    registry.require_extension(mobs::MobsExtension::Taming)?;
+    registry.require_extension(mobs::MobsExtension::ProjectileImpactActions)?;
     effects::require()?.require_entity_sound()
 }
 
@@ -158,14 +165,13 @@ pub(crate) fn register(reg: &mut Registry<'_>) -> Result<(), RegistrationError> 
     ai.configure_navigator(reg, ID, navigator)?;
     let native = mob_ai::require_goals().map_err(missing)?;
     native.add(reg, ID, 0, NativeGoal::Swim)?;
-    native.add(
+    ai.on_hurt(reg, ID, crate::mob_catalog::before_hurt)?;
+    entities::require().map_err(missing)?.on_damage_accepted(
         reg,
         ID,
-        1,
-        NativeGoal::Revenge {
-            alert_others: false,
-        },
+        crate::mob_catalog::accepted_hurt,
     )?;
+    retaliation::register(reg)?;
     ambush::register(reg)?;
     if crate::CONTENT.get().is_some_and(|content| {
         [
@@ -483,6 +489,53 @@ fn valid_prey(world: World<'_>, prey: Entity<'_>) -> Option<[f64; 3]> {
     None
 }
 
+// Released targeting veto is not simply the presence of an edible captive:
+// a follower checks its living leader, while a solo member checks own
+// native passengers and actual prayer pose.
+fn targeting_blocked(world: World<'_>, mob: Entity<'_>) -> bool {
+    let Ok(registry) = mobs::require() else {
+        return true;
+    };
+    let Some(own) = registry.uuid(mob) else {
+        return true;
+    };
+    let (leader, praying) = packs(|packs| {
+        let node = packs.0.get(&own);
+        (
+            node.filter(|node| node.before.is_some())
+                .and_then(|_| packs.chain(own).first().copied()),
+            node.is_some_and(|node| node.praying),
+        )
+    });
+    if let Some(head) = leader.filter(|head| *head != own)
+        && let Some(carrying) = by_member(world, head, |lead| {
+            (lead.flags() & ENTITY_ALIVE != 0).then(|| !registry.passengers(lead).is_empty())
+        })
+    {
+        return carrying;
+    }
+    praying || !registry.passengers(mob).is_empty()
+}
+
+pub(crate) fn accepted_hit(world: World<'_>, mob: Entity<'_>) {
+    let (Ok(registry), Ok(es)) = (mobs::require(), entities::require()) else {
+        return;
+    };
+    let passengers = registry.passengers(mob);
+    if passengers.is_empty() || !mob.combat_random_float().is_some_and(|roll| roll < 0.65) {
+        return;
+    }
+    // This is the released accepted-hurt branch: actual riders dismount,
+    // not a duplicated prey spawn or a pre-mitigation damage notification.
+    for id in passengers {
+        es.with_entity(world, id, |prey| {
+            if prey.vehicle() == Some(mob.id()) {
+                prey.stop_riding();
+            }
+        });
+    }
+}
+
 fn in_ritual(world: World<'_>, mob: Entity<'_>) -> bool {
     if carried(world, mob).is_some() {
         return true;
@@ -515,8 +568,10 @@ impl StatefulGoal for FindIntruder {
             return false;
         };
         if !due(&mut self.next_scan, now, 40)
-            || ambush::digging(world, mob)
-            || in_ritual(world, mob)
+            || targeting_blocked(world, mob)
+            || goals.target(mob).is_some_and(|target| {
+                goals.target_predicates(mob, target) & native_target_predicate::CAN_ATTACK != 0
+            })
         {
             return false;
         }
@@ -552,7 +607,7 @@ impl StatefulGoal for FindIntruder {
         ) else {
             return false;
         };
-        !in_ritual(world, mob)
+        !targeting_blocked(world, mob)
             && goals.target(mob) == Some(id)
             && goals.target_predicates(mob, id) & native_target_predicate::CAN_ATTACK != 0
             && es.with_entity(world, id, |target| {
