@@ -128,9 +128,9 @@ fn surface(world: World<'_>, mut pos: Pos, center: Pos, range: i32) -> Option<Po
 
 fn reemerge(world: World<'_>, mob: Entity<'_>, center: Pos, range: i32) -> Option<Pos> {
     for _ in 0..15 {
-        let x = center.x + mob.world_random_int(range)? - range / 2;
-        let y = center.y + mob.world_random_int(range)? - range / 2;
-        let z = center.z + mob.world_random_int(range)? - range / 2;
+        let x = center.x + mob.combat_random_int(range)? - range / 2;
+        let y = center.y + mob.combat_random_int(range)? - range / 2;
+        let z = center.z + mob.combat_random_int(range)? - range / 2;
         if let Some(site) = surface(world, Pos { x, y, z }, center, range) {
             return Some(site);
         }
@@ -142,7 +142,7 @@ fn begin(world: World<'_>, mob: Entity<'_>, center: Pos, range: i32, wait: i64) 
     let (Some(now), Some(site), Some(extra)) = (
         world.game_time(),
         reemerge(world, mob, center, range),
-        mob.world_random_int(60),
+        mob.combat_random_int(60),
     ) else {
         return false;
     };
@@ -177,11 +177,21 @@ impl StatefulGoal for BurrowClock {
         ) else {
             return;
         };
+        let first_loaded_tick = self.previous.is_none();
         let elapsed = self
             .previous
             .replace(now)
             .map_or(1, |old| (now - old).clamp(0, 2));
-        if let Some(burial) = Burial::read(mob) {
+        if let Some(mut burial) = Burial::read(mob) {
+            if first_loaded_tick {
+                // The released save carries Buried and the chosen RX/RY/RZ
+                // site, but not reemergeTime. Its loaded clock starts at 0.
+                // Keep the existing save codec backward compatible.
+                burial.emergence = now.saturating_add(1);
+                if !burial.write(mob) {
+                    return;
+                }
+            }
             if now < burial.emergence {
                 return;
             }
@@ -196,7 +206,14 @@ impl StatefulGoal for BurrowClock {
             super::sound(world, mob, DIG_SOUND, 1.);
             return;
         }
-        if let Some(until) = super::at_tick(mob, RISING) {
+        if let Some(mut until) = super::at_tick(mob, RISING) {
+            if first_loaded_tick {
+                // Native animation progress itself is not saved upstream.
+                until = now.saturating_add(DIGGING);
+                if !mob.set_opaque_data(RISING, &until.to_le_bytes()) {
+                    return;
+                }
+            }
             if now < until {
                 ai.stop(mob);
                 return;
@@ -218,7 +235,7 @@ impl StatefulGoal for BurrowClock {
             return;
         }
         if self.idle_left.is_none() {
-            self.idle_left = mob.world_random_int(800).map(|n| 400 + i64::from(n));
+            self.idle_left = mob.combat_random_int(800).map(|n| 400 + i64::from(n));
         }
         if let Some(left) = self.idle_left.as_mut() {
             *left -= elapsed;
@@ -291,7 +308,7 @@ impl StatefulGoal for Melee {
             return;
         };
         let Some(target) = ai.target(mob) else { return };
-        let Some((at, width, visible, vehicle, motion)) = es
+        let Some((at, width, visible)) = es
             .with_entity(world, target, |other| {
                 if other.flags() & ENTITY_ALIVE == 0 {
                     return None;
@@ -302,8 +319,6 @@ impl StatefulGoal for Melee {
                     view.position,
                     body.max[0] - body.min[0],
                     ai.can_see(mob, other),
-                    other.vehicle(),
-                    view.motion,
                 ))
             })
             .flatten()
@@ -327,7 +342,7 @@ impl StatefulGoal for Melee {
         if self.opening.is_some_and(|start| now - start >= ANIMATION) {
             self.opening = None;
         }
-        if self.opening.is_none() && close && mob.world_random_int(2).is_some() {
+        if self.opening.is_none() && close && mob.combat_random_int(2).is_some() {
             // Both released fifteen-tick clips use the same damage tick.
             self.opening = Some(now);
             self.hit = false;
@@ -342,24 +357,28 @@ impl StatefulGoal for Melee {
             && let Some(amount) = mob.attribute_value("minecraft:attack_damage")
         {
             ai.attack(world, mob, target, amount as f32);
-            es.with_entity(world, target, |other| {
-                registry.projectile_knockback(
-                    other,
-                    0.5,
-                    [at[0] - from.position[0], at[2] - from.position[2]],
-                    None,
-                );
-            });
+            let mounted = es
+                .with_entity(world, target, |other| {
+                    registry.projectile_knockback(
+                        other,
+                        0.5,
+                        [at[0] - from.position[0], at[2] - from.position[2]],
+                        None,
+                    );
+                    // Read the actual victim motion after applying knockback.
+                    Some((other.vehicle()?, other.view()?.motion))
+                })
+                .flatten();
             self.burrow_after = world.random_int(2) == Some(0);
-            if let Some(vehicle) = vehicle {
-                es.with_entity(world, vehicle, |vehicle| {
-                    vehicle.change(&EntityChange {
+            if let Some((vehicle, motion)) = mounted {
+                es.with_entity(world, vehicle, |actor| {
+                    actor.change(&EntityChange {
                         mask: SET_MOTION,
                         motion,
                         ..Default::default()
                     });
+                    actor.hurt_by(mob.id(), "minecraft:mob_attack", amount as f32 * 0.5);
                 });
-                ai.attack(world, mob, vehicle, amount as f32 * 0.5);
             }
         }
     }

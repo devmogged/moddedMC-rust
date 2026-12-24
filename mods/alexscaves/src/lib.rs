@@ -14,6 +14,7 @@ mod barrels;
 mod bone;
 mod brainiac;
 mod bubbled;
+mod burrow_terrain;
 mod candicorn;
 mod candy_cane_hook;
 mod candy_decor;
