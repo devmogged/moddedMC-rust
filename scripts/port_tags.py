@@ -1,4 +1,4 @@
-"""Check release tag memberships against an isolated boot of trusted native packages."""
+"""Generate released tag identities and check memberships in isolated native packages."""
 
 from collections import defaultdict
 from functools import cache
@@ -204,3 +204,211 @@ def compatibility(legacy, current, results, port, selected):
         elif not all((modern, item) in verified for item in values):
             row["reason"] = "current membership unverified"
     return dict(sha256=current.sha256, package_sha256=providers[0], tags=rows)
+
+
+# Runtime consumers need the released TagKey identity, not a snapshot of its
+# members. Keep the typed registry together with the namespace/path so equal
+# block and fluid spellings cannot be conflated by a native callback.
+BINDINGS_MODULE = "src/release_tag_bindings.rs"
+
+
+def _tag_field(methods, owner, name, desc, kind):
+    fields = methods.get((owner, "<fields>", "-"), [])
+    return fields.count((kind, name, desc)) == 1
+
+
+def _tag_initializer(methods, owner, name, desc):
+    from port_classfile import straight_line
+
+    code = methods.get((owner, "<clinit>", "()V"), [])
+    if (not _tag_field(methods, owner, name, desc, "STATIC")
+            or len(code) > 16384 or code[:1] != [("STATIC",)]
+            or code[-1:] != [("RETURN",)] or not straight_line(code)):
+        raise ValueError("unproven static tag declaration: " + owner + "." + name)
+    store = ("PUTSTATIC", owner, name, desc)
+    if code.count(store) != 1:
+        raise ValueError("ambiguous static tag declaration: " + owner + "." + name)
+    return code[:code.index(store)]
+
+
+def _tag_enum_arguments(methods, owner, member, arguments):
+    # A selected literal enum constant, not the ordinal/name convention of
+    # all enum entries. Unselected overloads need not be interpreted.
+    if (owner, "<type>", "java/lang/Enum") not in methods:
+        raise ValueError("tag declaration is not an enum: " + owner)
+    code = _tag_initializer(methods, owner, member, f"L{owner};")
+    prefix = [("NEW", owner), ("DUP",), ("STRING", member)]
+    length = 5 + arguments
+    site = code[-length:]
+    if (len(site) != length or site[:3] != prefix
+            or len(site[3]) != 2 or site[3][0] != "INT"
+            or not site[3][1].isdigit() or site[-1][:3] != ("INVOKESPECIAL", owner, "<init>")):
+        raise ValueError("unproven literal enum tag entry: " + owner + "." + member)
+    return site[4:-1], site[-1][3]
+
+
+def _enum_tag_constructor(methods, owner, signature, field, desc):
+    code = methods.get((owner, "<init>", signature), [])
+    prefix = [("INSTANCE",), ("LOAD", "0"), ("LOAD", "1"), ("LOAD", "2"),
+              ("INVOKESPECIAL", "java/lang/Enum", "<init>", "(Ljava/lang/String;I)V"), ("LOAD", "0")]
+    if (not _tag_field(methods, owner, field, desc, "INSTANCE") or code[:6] != prefix
+            or code[-2:] != [("PUTFIELD", owner, field, desc), ("RETURN",)]):
+        raise ValueError("unproven enum tag constructor: " + owner)
+    return code[6:-2]
+
+
+def _literal_enum_namespace(methods, owner, member):
+    from port_tempt import TAG_LOCATION, TAG_PAIR
+
+    string = "Ljava/lang/String;"
+    arg, signature = _tag_enum_arguments(methods, owner, member, 1)
+    if (signature != f"({string}I{string})V" or len(arg[0]) != 2 or arg[0][0] != "STRING"
+            or _enum_tag_constructor(methods, owner, signature, "id", string) != [("LOAD", "3")]):
+        raise ValueError("unproven tag namespace enum: " + owner + "." + member)
+    location = f"L{TAG_LOCATION};"
+    direct = methods.get((owner, "id", f"({string}){location}"), [])
+    if direct != [("INSTANCE",), ("LOAD", "0"), ("GETFIELD", owner, "id", string), ("LOAD", "1"),
+                  ("INVOKESTATIC", TAG_LOCATION, "fromNamespaceAndPath", TAG_PAIR + location), ("ARETURN",)]:
+        raise ValueError("unproven namespace path constructor")
+    # Resolve only the path selected by an actual non-null literal at this
+    # entry. Do not implement or assume any default enum-name conversion.
+    code = methods.get((owner, "id", f"(Ljava/lang/Enum;{string}){location}"), [])
+    if not 1 <= len(code) <= 64 or code[0] != ("INSTANCE",):
+        raise ValueError("unproven literal tag path override")
+    code = code[1:]  # Branch targets are instruction indices, not row indices.
+    pc, stack, seen = 0, [], set()
+    while 0 <= pc < len(code) and pc not in seen:
+        seen.add(pc)
+        op = code[pc]
+        pc += 1
+        if op in (("LOAD", "0"), ("LOAD", "2")):
+            stack.append("self" if op[1] == "0" else "path")
+        elif (len(op) == 2 and op[0] in ("IFNULL", "IFNONNULL") and stack
+                and stack.pop() == "path" and op[1].isdigit()):
+            if op[0] == "IFNONNULL":
+                pc = int(op[1])
+        elif len(op) == 2 and op[0] in ("GOTO", "GOTO_W") and op[1].isdigit():
+            pc = int(op[1])
+        elif op == ("INVOKEVIRTUAL", owner, "id", f"({string}){location}") and stack == ["self", "path"]:
+            stack[:] = ["location"]
+        elif op == ("ARETURN",) and stack == ["location"]:
+            return arg[0][1]
+        else:
+            break
+    raise ValueError("literal namespace override does not return the supplied path")
+
+
+def _tag_binding(methods, row):
+    from port_tempt import TAG, TAG_LOCATION, literal_tag_helper, literal_tag_path, tag_registry, tag_create
+
+    owner, member, kind = row["owner"], row["member"], row["kind"]
+    string = "Ljava/lang/String;"
+    if kind == "static_helper":
+        code = _tag_initializer(methods, owner, member, TAG)
+        pair = code[-2:]
+        if (len(pair) != 2 or len(pair[0]) != 2 or pair[0][0] != "STRING"
+                or len(pair[1]) != 4 or pair[1][:2] != ("INVOKESTATIC", owner)
+                or pair[1][3] != f"({string}){TAG}"):
+            raise ValueError("unproven literal static tag helper: " + owner + "." + member)
+        path = pair[0][1]
+        found = literal_tag_helper(methods.get((owner, pair[1][2], pair[1][3]), []))
+    elif kind == "enum_literal":
+        args, signature = _tag_enum_arguments(methods, owner, member, 1)
+        if signature != f"({string}I{string})V" or len(args[0]) != 2 or args[0][0] != "STRING":
+            raise ValueError("unproven literal enum tag path: " + member)
+        path = args[0][1]
+        code = _enum_tag_constructor(methods, owner, signature, row["field"], TAG)
+        found = literal_tag_path(code, ("LOAD", "3"))
+    else:
+        namespace_owner = row["namespace_owner"]
+        args, signature = _tag_enum_arguments(methods, owner, member, 2)
+        ref, literal = args
+        if (signature != f"({string}IL{namespace_owner};{string})V" or len(ref) != 4
+                or ref[:2] != ("GETSTATIC", namespace_owner) or ref[3] != f"L{namespace_owner};"
+                or len(literal) != 2 or literal[0] != "STRING"):
+            raise ValueError("unproven namespace/path tag entry: " + member)
+        path = literal[1]
+        code = _enum_tag_constructor(methods, owner, signature, row["field"], TAG)
+        if (len(code) != 6 or not (registry := tag_registry(code[0]))
+                or code[1:5] != [("LOAD", "3"), ("LOAD", "0"), ("LOAD", "4"),
+                    ("INVOKEVIRTUAL", namespace_owner, "id", f"(Ljava/lang/Enum;{string})L{TAG_LOCATION};")]
+                or not tag_create(code[-1])):
+            raise ValueError("unproven namespace/path tag constructor: " + owner)
+        found = registry, _literal_enum_namespace(methods, namespace_owner, ref[2])
+    if not found or found[0] != row["registry"]:
+        raise ValueError("released registry differs for tag: " + owner + "." + member)
+    return found[0], f"{found[1]}:{path}"
+
+
+def released_tag_bindings(jar, policy, expected):
+    import re
+    import zipfile
+
+    from port_factory_receivers import ClassIndex, OWNER
+    from port_jar import Release, identifier
+    from port_spawns import resource
+
+    if (not isinstance(policy, dict) or policy.keys() != {"namespace", "bindings"}
+            or not isinstance(policy["namespace"], str) or not identifier(policy["namespace"])
+            or not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected)
+            or not isinstance(policy["bindings"], dict) or not 1 <= len(policy["bindings"]) <= 128):
+        raise ValueError("invalid pinned tag binding policy")
+    namespace, bindings = policy["namespace"], policy["bindings"]
+    owners, declarations = set(), set()
+    members = {"static_helper": set(), "enum_literal": {"field"}, "enum_namespace_path": {"field", "namespace_owner"}}
+    for name, rows in bindings.items():
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]{0,95}", name)
+                or not isinstance(rows, list) or not 1 <= len(rows) <= 4):
+            raise ValueError("invalid runtime tag binding name or count")
+        registries = set()
+        for row in rows:
+            if (not isinstance(row, dict) or not isinstance(row.get("kind"), str) or row["kind"] not in members
+                    or row.keys() != {"kind", "owner", "member", "registry"} | members[row["kind"]]
+                    or not isinstance(row["owner"], str) or not OWNER.fullmatch(row["owner"])
+                    or not isinstance(row["member"], str) or not re.fullmatch(r"[A-Za-z0-9_$]{1,128}", row["member"])
+                    or not isinstance(row["registry"], str) or row["registry"] not in {"block", "item", "entity_type", "fluid"}
+                    or row["registry"] in registries
+                    or ("field" in row and (not isinstance(row["field"], str)
+                        or not re.fullmatch(r"[A-Za-z0-9_$]{1,128}", row["field"])))
+                    or ("namespace_owner" in row and (not isinstance(row["namespace_owner"], str)
+                        or not OWNER.fullmatch(row["namespace_owner"])))):
+                raise ValueError("invalid or duplicate registry tag source")
+            source = row["owner"], row["member"], row.get("field")
+            if source in declarations:
+                raise ValueError("duplicate released tag source")
+            declarations.add(source)
+            registries.add(row["registry"])
+            owners.add(row["owner"])
+            if "namespace_owner" in row:
+                owners.add(row["namespace_owner"])
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected:
+        raise ValueError("tag binding release changed; review its source")
+    with zipfile.ZipFile(jar) as archive:
+        index = ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+        index.require(owners)
+        methods = index.tables["--tables"]
+    selected = {}
+    for name, sources in sorted(bindings.items()):
+        rows = [_tag_binding(methods, source) for source in sources]
+        if any(not resource(tag) or tag.split(":", 1)[0] != namespace for _, tag in rows):
+            raise ValueError("released tag identity lies outside reviewed namespace")
+        # A TagKey may legitimately be empty or supplied by another datapack.
+        # Keep the symbolic registry identity; no membership snapshot is needed.
+        selected[name] = rows
+    return selected
+
+
+def tag_bindings_module(bindings):
+    import json
+
+    lines = ["// @generated by scripts/port_native.py --tag-bindings. Do not edit."]
+    for name, rows in sorted(bindings.items()):
+        values = [f"({json.dumps(registry)}, {json.dumps(tag)})" for registry, tag in rows]
+        if len(rows) == 1:
+            lines.append(f"pub(crate) const {name}: (&str, &str) = {values[0]};")
+        else:
+            lines.append(f"pub(crate) const {name}: [(&str, &str); {len(rows)}] = [")
+            lines.extend(f"    {value}," for value in values)
+            lines.append("];")
+    return ("\n".join(lines) + "\n").encode()

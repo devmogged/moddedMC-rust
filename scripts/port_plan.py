@@ -10,6 +10,7 @@ import port_books
 import port_breeding
 import port_diets
 import port_egg_bindings
+import port_effects
 import port_entity_bindings
 import port_entities
 import port_factories
@@ -38,6 +39,7 @@ import port_registry
 import port_settings
 import port_spawns
 import port_state_models
+import port_tags
 import port_trades
 import port_triggers
 from port_jar import Release, changed_files, decode, reuse_release_metadata, safe_path
@@ -75,11 +77,15 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
         except (ValueError, OSError) as error:
             row.update(status="review", reason=str(error))
         yield row
-    for name, relative in port_modules.RUST.items():
+    for name in port_modules.RUST:
         if families is not None and name not in families:
             continue
         rules = port / f"{name}-rules.json"
-        output = port / relative
+        try:
+            output = port / port_modules.output_path(port, name)
+        except (ValueError, OSError) as error:
+            yield dict(rules=str(rules), family=name, status="review", reason=str(error))
+            continue
         if not rules.exists():
             if output.exists():
                 yield dict(path=str(output), status="missing rules", rules=str(rules))
@@ -105,6 +111,32 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected = port_item_profiles.released_drink_module(entry["jar"], policy, entry["sha256"])
                 row.update(profiles=len(policy["profiles"]))
+            elif name == "item_cooldowns":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_item_profiles.released_cooldown_module(entry["jar"], policy, entry["sha256"])
+                row.update(cooldown_profiles=len(policy["profiles"]), wear_profiles=len(policy.get("wear_profiles", {})))
+                if products is not None:
+                    products["item_cooldowns_source"] = expected
+            elif name == "effect_applications":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_effects.released_effect_applications(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_effects.effect_applications_module(chosen)
+                row.update(effect_applications=chosen)
+            elif name == "effect_definitions":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_effects.released_effect_definitions(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_effects.effect_definitions_module(chosen)
+                row.update(effect_definitions=chosen)
+            elif name == "tag_bindings":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_tags.released_tag_bindings(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_tags.tag_bindings_module(chosen)
+                row.update(tag_bindings=chosen)
+            elif name == "world_tick_gates":
+                policy, _ = decode(rules.read_bytes(), rules)
+                chosen = port_hooks.released_world_tick_gates(entry["jar"], policy, expected=entry["sha256"])
+                expected = port_hooks.world_tick_gates_module(chosen)
+                row.update(world_tick_gates=chosen)
             elif name == "entity_traits":
                 policy, _ = decode(rules.read_bytes(), rules)
                 chosen = port_entities.select_traits(entry["jar"], policy, goals["entities"], expected=entry["sha256"])
@@ -116,6 +148,10 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                           "unresolved": [ident for ident, flag in values.items() if flag is None]}
                     for key, values in chosen.items()
                 })
+            elif name == "full_outline_materials":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected = port_blocks.full_outline_materials(entry["jar"], policy, entry["sha256"])
+                row.update(materials=len(policy["ids"]))
             elif name == "support":
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected, supports = port_blocks.support_module(entry["jar"], policy, entry["sha256"])

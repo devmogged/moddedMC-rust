@@ -7,6 +7,7 @@ from pathlib import Path
 
 import port_blocks
 import port_books
+import port_effects
 import port_entities
 import port_factories
 import port_factory_block_entities
@@ -26,6 +27,7 @@ import port_recipe_shapes
 import port_settings
 import port_state_models
 import port_sync
+import port_tags
 import port_trades
 import port_triggers
 from port_egg_bindings import COLORS
@@ -39,6 +41,9 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE,
             block_defaults=port_blocks.BLOCK_DEFAULTS, trigger=port_triggers.OUTPUT,
             drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
+            item_cooldowns=port_item_profiles.ITEM_COOLDOWN_MODULE,
+            effect_applications=port_effects.EFFECT_APPLICATIONS, effect_definitions=port_effects.EFFECT_DEFINITIONS,
+            tag_bindings=port_tags.BINDINGS_MODULE, world_tick_gates=port_hooks.WORLD_TICK_GATES,
             scalar_components=port_factory_components.SCALAR_COMPONENT_MODULE,
             factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
             trade=port_trades.OUTPUT,
@@ -48,8 +53,29 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             machine=port_recipes.MACHINE_MODULE, finish=port_recipe_shapes.FINISH_MODULE,
             persisted=port_blocks.SAVED_FIELDS, stress="src/release_stress.rs", material="src/release_materials.rs",
             comparator=port_blocks.COMPARATORS,
+            full_outline_materials="resources/assets/{namespace}/moddedmc/full_outline_materials.txt",
             entity="src/release_entities.rs", entity_traits=port_entities.TRAITS_OUTPUT, egg="src/release_eggs.rs", diet="src/release_diets.rs")
 OUTPUTS = dict(RUST, colors=COLORS)
+
+
+def output_path(port, name):
+    relative = OUTPUTS[name]
+    if name == "full_outline_materials":
+        rules = safe_path(port / "full_outline_materials-rules.json")
+        # Rust crate directory and released Java namespace need not have the
+        # same spelling. The exact pinned policy owns the namespace, never a
+        # caller-supplied lock path. Without rules this is only a missing-file
+        # probe, not permission to generate an output.
+        if rules.exists():
+            policy = decode(rules.read_bytes(), rules)[0]
+            namespace = policy.get("namespace") if isinstance(policy, dict) else None
+        else:
+            namespace = port.name
+        if (not isinstance(namespace, str) or not re.fullmatch("[a-z0-9_.-]+", namespace)
+                or namespace in (".", "..")):
+            raise ValueError("invalid native outline material namespace")
+        return relative.format(namespace=namespace)
+    return relative
 
 
 def policies(port, name):
@@ -74,7 +100,7 @@ def resource_digest(raw, keys=None):
 
 def describe(port, name, raw, resources=None, scopes=None):
     rules = {p.name: port_sync.digest(port_sync.read(p)) for p in policies(port, name) if p.exists()}
-    record = dict(path=OUTPUTS[name], sha256=port_sync.digest(raw), rules=rules)
+    record = dict(path=output_path(port, name), sha256=port_sync.digest(raw), rules=rules)
     if resources:
         record["resources"] = {path: resource_digest(data, (scopes or {}).get(path)) for path, data in resources.items()}
     return record
@@ -90,8 +116,12 @@ def read_lock(port):
             or not old["modules"] or not old["modules"].keys() <= OUTPUTS.keys()):
         raise ValueError(f"invalid {path}")
     for name, record in old["modules"].items():
-        if not isinstance(record, dict) or record.get("path") != OUTPUTS[name]:
+        if not isinstance(record, dict) or record.get("path") != output_path(port, name):
             raise ValueError(f"invalid {name} path in {path}")
+        if name == "full_outline_materials":
+            if (not (port / "full_outline_materials-rules.json").is_file()
+                    or not isinstance(old["mods"], list) or record["path"].split("/")[2] not in old["mods"]):
+                raise ValueError(f"outline material namespace is not owned by the locked release in {path}")
     return old
 
 
@@ -102,7 +132,7 @@ def receipt(entry, outputs, names):
         name = min(missing)
         issue = next((o for o in outputs if o.get("family") == name), {})
         reason = issue.get("reason", "review missing rules or supporting files")
-        raise ValueError(f"{port / OUTPUTS[name]}: {reason}")
+        raise ValueError(f"{port / output_path(port, name)}: {reason}")
     return dict(format=1, package=port_probe.package_name(port), mods=sorted(port_probe.java_ids(entry["jar"])),
                 sha256=entry["sha256"], modules=records)
 
@@ -127,7 +157,7 @@ def read_inputs(paths):
 def snapshot(port, names):
     paths = {port / "Cargo.toml", port / LOCK}
     for name in names:
-        paths.add(port / OUTPUTS[name])
+        paths.add(port / output_path(port, name))
         paths.update(policies(port, name))
     return read_inputs(paths)
 
@@ -225,13 +255,14 @@ def initial_modules(port, jar, families, *, expected=None, write=False):
             raise ValueError("initial module release changed upstream or package identity")
 
     outputs = {}
-    fixed = {port / OUTPUTS[name] for name in names}
+    fixed = {port / output_path(port, name) for name in names}
     reserved = set(inputs) - fixed
     for name in sorted(names):
         resources = products.get(f"{name}_resources", {})
-        if OUTPUTS[name] in resources:
+        relative_output = output_path(port, name)
+        if relative_output in resources:
             raise ValueError(f"{name}: resource cannot replace its initial module output")
-        files = {OUTPUTS[name]: products[name], **resources}
+        files = {relative_output: products[name], **resources}
         for relative, raw in files.items():
             relative = Path(relative)
             if relative.is_absolute() or not relative.parts or ".." in relative.parts:
@@ -322,6 +353,8 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                     for ident, flag in rows.items():
                         if flag is not None and updated.get(trait, {}).get(ident) is None:
                             raise ValueError(f"{ident}: review unresolved entity trait {trait}")
+            if "item_cooldowns" in names and before["item_cooldowns_source"] != products["item_cooldowns_source"]:
+                raise ValueError(f"{port}: review changed actual item cooldown operands")
             if "persisted" in names and before["persisted_source"] != products["persisted_source"]:
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
             if "block_defaults" in names and before["block_defaults_source"] != products["block_defaults_source"]:
@@ -357,7 +390,7 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
         if not isinstance(recorded, dict) or (name not in adopt and recorded.keys() != resources.keys()):
             raise ValueError(f"{port}: review changed {name} resource membership")
         inputs.update(read_inputs(port / relative for relative in resources))
-        outputs = {OUTPUTS[name]: products[name], **resources}
+        outputs = {output_path(port, name): products[name], **resources}
         for relative, raw in outputs.items():
             path = port / relative
             if inputs[path] is None:
@@ -367,7 +400,7 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                 continue  # Also permits a retry interrupted before the receipt was written.
             if name in adopt:
                 raise ValueError(f"{path}: adoption requires an exact generated match")
-            previous_digest = prior.get("sha256") if relative == OUTPUTS[name] else recorded[relative]
+            previous_digest = prior.get("sha256") if relative == output_path(port, name) else recorded[relative]
             prior_content = resource_digest(inputs[path], scopes[relative]) if relative in scopes else found
             if prior_content != previous_digest:
                 raise ValueError(f"locally edited {path}")

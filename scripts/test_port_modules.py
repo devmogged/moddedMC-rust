@@ -1559,6 +1559,93 @@ class InitialModuleProof(JavaFixture):
         self.assertFalse((port / "module-lock.json").exists())
 
 
+    def test_actual_initial_namespaced_outline_uses_same_plain_block_and_item_registration(self):
+        port = self.port("rust-crate-alias")
+        forge = "net/minecraftforge/registries/"
+        self.compile_fixture({
+            forge + "ForgeRegistries": """
+                public class ForgeRegistries {
+                    public static final Object BLOCKS = null, ITEMS = null;
+                }""",
+            forge + "RegistryObject": """
+                public class RegistryObject<T> implements java.util.function.Supplier<T> {
+                    public T get() { throw new AssertionError(); }
+                }""",
+            forge + "DeferredRegister": """
+                public class DeferredRegister<T> {
+                    public static <T> DeferredRegister<T> create(Object root, String id) { throw new AssertionError(); }
+                    public RegistryObject<T> register(String id, java.util.function.Supplier<T> supplier) {
+                        throw new AssertionError();
+                    }
+                }""",
+            port_blocks.BEHAVIOUR: """
+                public class BlockBehaviour {
+                    public static class Properties {
+                        public static Properties of() { throw new AssertionError(); }
+                        public Properties strength(float hardness, float resistance) { throw new AssertionError(); }
+                    }
+                }""",
+            port_blocks.BLOCK: """
+                public class Block {
+                    public Block(net.minecraft.world.level.block.state.BlockBehaviour.Properties properties) {}
+                }""",
+            "net/minecraft/world/item/Item": """
+                public class Item { public static class Properties {} }""",
+            port_blocks.BLOCK_ITEM: """
+                public class BlockItem extends Item {
+                    public BlockItem(net.minecraft.world.level.block.Block block, Item.Properties properties) {}
+                }""",
+            "trial/Items": """
+                import java.util.function.Supplier;
+                import net.minecraft.world.item.*;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraftforge.registries.*;
+                public class Items {
+                    static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, "trial");
+                    static RegistryObject<Item> linked(String name, Supplier<Block> block) {
+                        return ITEMS.register(name, () -> new BlockItem(block.get(), new Item.Properties()));
+                    }
+                }""",
+            "trial/Blocks": """
+                import java.util.function.Supplier;
+                import net.minecraft.world.level.block.Block;
+                import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
+                import net.minecraftforge.registries.*;
+                public class Blocks {
+                    static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, "trial");
+                    static RegistryObject<Block> linked(String name, Supplier<Block> factory) {
+                        RegistryObject<Block> holder = BLOCKS.register(name, factory);
+                        Items.linked(name, holder);
+                        return holder;
+                    }
+                    static final RegistryObject<Block> STONE = linked("stone", () -> new Block(Properties.of().strength(5f, 6f)));
+                }""",
+        })
+        jar = self.root / "outline-material.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("META-INF/mods.toml", '[[mods]]\nmodId="trial"\n')
+            for owner in ("trial/Blocks", "trial/Items"):
+                archive.write(self.root / (owner + ".class"), owner + ".class")
+            archive.writestr("assets/trial/blockstates/stone.json", "{}")
+        pin = hashlib.sha256(jar.read_bytes()).hexdigest()
+        name = "full_outline_materials"
+        rule = dict(source_sha256=pin, namespace="trial", kind="forge_plain", owner="trial/Blocks",
+                    item_registry="trial/Items", ids=["stone"])
+        (port / (name + "-rules.json")).write_text(json.dumps(rule), encoding="utf-8")
+        expected = f"# Released source SHA-256: {pin}\ntrial:stone\n".encode()
+        output = port / "resources/assets/trial/moddedmc/full_outline_materials.txt"
+        self.assertEqual(port_blocks.full_outline_materials(jar, rule, pin), expected)
+        row = port_modules.initial_modules(port, jar, [name], expected=pin, write=True)
+        self.assertFalse(row["receipt_written"])
+        self.assertEqual(output.read_bytes(), expected)
+        self.assertFalse((port / "module-lock.json").exists())
+        self.assertFalse((port / "resources/assets/rust-crate-alias").exists())
+        port_modules.refresh([dict(port=str(port), jar=str(jar))], adopt=(name,), write=True, explicit=True)
+        lock = port_modules.read_lock(port)
+        self.assertEqual(lock["modules"][name]["path"], output.relative_to(port).as_posix())
+        self.assertEqual(lock["mods"], ["trial"])
+
+
 class DemandAwareModuleRefresh(unittest.TestCase):
     @staticmethod
     def lock(port, family):
@@ -3023,6 +3110,859 @@ class SharedReleaseClassMembers(unittest.TestCase):
         self.assertFalse(broad.jvm_shadows)
 
 
+class DirectEffectApplications(JavaFixture):
+    owner = "trial/Applications"
+    living = "Lnet/minecraft/world/entity/LivingEntity;"
+    effect = "Lnet/minecraft/world/effect/MobEffectInstance;"
+
+    def make_jar(self):
+        self.compile_fixture({
+            "net/minecraft/core/Holder": "public interface Holder {}",
+            "net/minecraft/world/effect/MobEffect": "public class MobEffect {}",
+            "net/minecraft/world/effect/MobEffects": """
+                import net.minecraft.core.Holder;
+                public class MobEffects {
+                    public static final Holder MOVEMENT_SLOWDOWN = null;
+                    public static final MobEffect WEAKNESS = null;
+                }""",
+            "net/minecraft/world/effect/MobEffectInstance": """
+                import net.minecraft.core.Holder;
+                public class MobEffectInstance {
+                    public MobEffectInstance(Holder effect, int ticks, int strength) {}
+                    public MobEffectInstance(Holder effect, int ticks, int strength, boolean ambient, boolean visible) {}
+                    public MobEffectInstance(MobEffect effect, int ticks, int strength, boolean ambient, boolean visible) {}
+                }""",
+            "net/minecraft/world/entity/LivingEntity": """
+                import net.minecraft.world.effect.MobEffectInstance;
+                public class LivingEntity {
+                    public boolean addEffect(MobEffectInstance effect) { return true; }
+                    public boolean m_7292_(MobEffectInstance effect) { return true; }
+                }""",
+            "trial/Other": """
+                import net.minecraft.world.effect.MobEffectInstance;
+                public class Other { public boolean addEffect(MobEffectInstance e) { return true; } }""",
+            self.owner: """
+                import net.minecraft.world.entity.LivingEntity;
+                import net.minecraft.world.effect.MobEffectInstance;
+                import net.minecraft.world.effect.MobEffects;
+                public class Applications {
+                    static void belt(LivingEntity entity, boolean admitted) {
+                        if (admitted) entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 1, false, false));
+                    }
+                    boolean strike(LivingEntity entity, boolean admitted) {
+                        if (admitted) entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
+                        return admitted;
+                    }
+                    void roar(LivingEntity[] entities, boolean tamed) {
+                        for (LivingEntity entity : entities) {
+                            if (tamed) entity.m_7292_(new MobEffectInstance(MobEffects.WEAKNESS, 200, 0, true, true));
+                        }
+                    }
+                    void roarAgain(LivingEntity entity, boolean tamed) {
+                        if (tamed) entity.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 0, true, true));
+                    }
+                    void roarDifferent(LivingEntity entity, boolean tamed) {
+                        if (tamed) entity.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 199, 0, true, true));
+                    }
+                    void unused(LivingEntity entity) {
+                        new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1);
+                    }
+                    void computed(LivingEntity entity, int ticks) {
+                        entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ticks, 1));
+                    }
+                    void duplicate(LivingEntity entity) {
+                        entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
+                        entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 61, 1));
+                    }
+                    boolean returned(LivingEntity entity) {
+                        return entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
+                    }
+                    void other(Other entity) {
+                        entity.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1));
+                    }
+                }""",
+        })
+        jar = self.root / "effects.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1.0"}')
+            archive.write(self.root / (self.owner + ".class"), self.owner + ".class")
+        return jar
+
+    def binding(self, method, signature, effect="minecraft:slowness"):
+        return dict(effect=effect, sources=[dict(owner=self.owner, method=[method, signature])])
+
+    def test_direct_effects_compile_and_adopt_exact_actual_consumers(self):
+        import port_effects
+
+        jar = self.make_jar()
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        policy = dict(profiles={
+            "belt_slowdown": self.binding("belt", f"({self.living}Z)V"),
+            "wraith_slowdown": self.binding("strike", f"({self.living}Z)Z"),
+            "large_kaiju_roar_weakness": self.binding("roar", f"([{self.living}Z)V", "minecraft:weakness"),
+        })
+        policy["profiles"]["large_kaiju_roar_weakness"]["sources"].append(
+            self.binding("roarAgain", f"({self.living}Z)V", "minecraft:weakness")["sources"][0])
+        selected = port_effects.released_effect_applications(jar, policy, expected=digest)
+        values = [(r["id"], r["duration"], r["amplifier"], r["ambient"], r["show_particles"], r["show_icon"])
+                  for r in selected.values()]
+        self.assertEqual(values, [("minecraft:slowness", 10, 1, False, False, False),
+                                  ("minecraft:weakness", 200, 0, True, True, True),
+                                  ("minecraft:slowness", 60, 1, False, True, True)])
+        generated = port_effects.effect_applications_module(selected)
+        for line in (b'target.add_effect("minecraft:slowness", 10, 1, false, false);',
+                     b'target.add_effect("minecraft:slowness", 60, 1, false, true);',
+                     b'target.add_effect("minecraft:weakness", 200, 0, true, true);'):
+            self.assertIn(line, generated)
+
+        port = self.root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\n', encoding="utf-8")
+        rules = port / "effect_applications-rules.json"
+        rules.write_text(json.dumps(policy), encoding="utf-8")
+        output = port / port_effects.EFFECT_APPLICATIONS
+        output.write_bytes(generated)
+        entry = dict(port=str(port), jar=str(jar), sha256=digest)
+        _, pending, lock = port_modules.prepare(port, entry, None, {"effect_applications"})
+        self.assertEqual(lock["modules"]["effect_applications"]["sha256"],
+                         hashlib.sha256(generated).hexdigest())
+        for path, raw in pending.items():
+            path.write_bytes(raw)
+        self.assertEqual(port_native.main([str(jar), "--effect-applications", str(rules),
+                                          "--port", str(port), "--check"]), 0)
+
+    def test_direct_effects_refuse_unused_computed_duplicate_or_result_authority(self):
+        import port_effects
+
+        jar = self.make_jar()
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        for method, sig in (
+            ("unused", f"({self.living})V"),
+            ("computed", f"({self.living}I)V"),
+            ("duplicate", f"({self.living})V"),
+            ("returned", f"({self.living})Z"),
+            ("other", "(Ltrial/Other;)V"),
+        ):
+            with self.subTest(method=method), self.assertRaises(ValueError):
+                port_effects.released_effect_applications(jar, dict(profiles={
+                    "invalid": self.binding(method, sig)}), expected=digest)
+        row = self.binding("roarAgain", f"({self.living}Z)V", "minecraft:weakness")
+        row["sources"].append(self.binding("roarDifferent", f"({self.living}Z)V", "minecraft:weakness")["sources"][0])
+        with self.assertRaisesRegex(ValueError, "equivalent released effect applications differ"):
+            port_effects.released_effect_applications(jar, dict(profiles={"shared": row}), expected=digest)
+        wrong = dict(profiles={"invalid": self.binding("belt", f"({self.living}Z)V", "minecraft:weakness")})
+        with self.assertRaisesRegex(ValueError, "unproved literal"):
+            port_effects.released_effect_applications(jar, wrong, expected=digest)
+        with self.assertRaisesRegex(ValueError, "release changed"):
+            port_effects.released_effect_applications(jar, wrong, expected="0" * 64)
+
+        holder = "Lnet/minecraft/core/Holder;"
+        cls = "net/minecraft/world/effect/MobEffectInstance"
+        # Even with a nearby exact constructor/call, an alternative jump
+        # into the operand chain is not a direct value-flow proof.
+        linear = [("STATIC",), ("LOAD", "0"), ("NEW", cls), ("DUP",),
+                  ("GETSTATIC", "net/minecraft/world/effect/MobEffects", "MOVEMENT_SLOWDOWN", holder),
+                  ("INT", "10"), ("INT", "1"), ("INVOKESPECIAL", cls, "<init>", f"({holder}II)V"),
+                  ("INVOKEVIRTUAL", "net/minecraft/world/entity/LivingEntity", "addEffect", f"({self.effect})Z"),
+                  ("POP",), ("RETURN",)]
+        self.assertEqual(port_effects.direct_effect_application(linear, "minecraft:slowness")["duration"], 10)
+        diverted = [("STATIC",), ("LOAD", "0"), ("GOTO", "3"), *linear[2:]]
+        with self.assertRaisesRegex(ValueError, "unproved literal"):
+            port_effects.direct_effect_application(diverted, "minecraft:slowness")
+
+
+class RegisteredEffectDefinitions(JavaFixture):
+    legacy = "7107DE5E-7CE8-4030-940E-514C1F160892"
+    sugar_legacy = "91AEAA56-376B-4498-935B-2F7F68020638"
+
+    def make_jar(self):
+        self.compile_fixture({
+            "net/minecraft/core/Holder": "public interface Holder {}",
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey<T> {}",
+            "net/minecraft/resources/ResourceLocation": """
+                public class ResourceLocation {
+                    public static ResourceLocation fromNamespaceAndPath(String ns, String path) {
+                        return new ResourceLocation();
+                    }
+                }""",
+            "net/minecraft/core/registries/Registries": """
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.world.effect.MobEffect;
+                public class Registries {
+                    public static final ResourceKey<MobEffect> MOB_EFFECT = null;
+                    public static final ResourceKey<MobEffect> BLOCK = null;
+                }""",
+            "net/minecraft/world/entity/ai/attributes/Attribute": "public class Attribute {}",
+            "net/minecraft/world/entity/ai/attributes/Attributes": """
+                import net.minecraft.core.Holder;
+                public class Attributes {
+                    public static final Attribute f_22279_ = null;
+                    public static final Holder MOVEMENT_SPEED = null;
+                }""",
+            "net/minecraft/world/entity/ai/attributes/AttributeModifier": """
+                public class AttributeModifier {
+                    public enum Operation { ADDITION, MULTIPLY_BASE, MULTIPLY_TOTAL,
+                        ADD_VALUE, ADD_MULTIPLIED_BASE, ADD_MULTIPLIED_TOTAL }
+                }""",
+            "net/minecraft/world/effect/MobEffectCategory":
+                "public enum MobEffectCategory { BENEFICIAL, HARMFUL, NEUTRAL }",
+            "net/minecraft/world/effect/MobEffect": """
+                import net.minecraft.core.Holder;
+                import net.minecraft.resources.ResourceLocation;
+                import net.minecraft.world.entity.ai.attributes.Attribute;
+                import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation;
+                public class MobEffect {
+                    protected MobEffect(MobEffectCategory category, int color) {}
+                    public MobEffect m_19472_(Attribute a, String id, double amount, Operation op) { return this; }
+                    public MobEffect addAttributeModifier(Holder a, ResourceLocation id, double amount, Operation op) { return this; }
+                }""",
+            "net/minecraftforge/registries/IForgeRegistry": "public interface IForgeRegistry<T> {}",
+            "net/minecraftforge/registries/ForgeRegistries": """
+                import net.minecraft.world.effect.MobEffect;
+                public class ForgeRegistries {
+                    public static final IForgeRegistry<MobEffect> MOB_EFFECTS = null;
+                }""",
+            "net/minecraftforge/registries/RegistryObject": "public class RegistryObject<T> {}",
+            "net/minecraftforge/registries/DeferredRegister": """
+                import java.util.function.Supplier;
+                public class DeferredRegister<T> {
+                    public static <T> DeferredRegister<T> create(IForgeRegistry<T> r, String ns) { return new DeferredRegister<>(); }
+                    public <I extends T> RegistryObject<I> register(String id, Supplier<? extends I> factory) {
+                        return new RegistryObject<>();
+                    }
+                }""",
+            "net/neoforged/neoforge/registries/DeferredHolder": "public class DeferredHolder<R, T extends R> {}",
+            "net/neoforged/neoforge/registries/DeferredRegister": """
+                import java.util.function.Supplier;
+                import net.minecraft.resources.ResourceKey;
+                public class DeferredRegister<T> {
+                    public static <T> DeferredRegister<T> create(ResourceKey<T> r, String ns) { return new DeferredRegister<>(); }
+                    public <I extends T> DeferredHolder<T, I> register(String path, Supplier<? extends I> factory) {
+                        return new DeferredHolder<>();
+                    }
+                }""",
+            "com/tterrag/registrate/util/nullness/NonNullSupplier": "public interface NonNullSupplier<T> { T get(); }",
+            "com/tterrag/registrate/util/entry/RegistryEntry": "public class RegistryEntry<R, T extends R> {}",
+            "com/tterrag/registrate/AbstractRegistrate": """
+                import net.minecraft.resources.ResourceKey;
+                import com.tterrag.registrate.util.entry.RegistryEntry;
+                import com.tterrag.registrate.util.nullness.NonNullSupplier;
+                public abstract class AbstractRegistrate<S extends AbstractRegistrate<S>> {
+                    protected abstract S self();
+                    public S object(String name) { return self(); }
+                    public <R, T extends R> RegistryEntry<R, T> simple(ResourceKey<R> key, NonNullSupplier<T> factory) {
+                        return new RegistryEntry<>();
+                    }
+                }""",
+            "com/simibubi/create/foundation/data/CreateRegistrate": """
+                import com.tterrag.registrate.AbstractRegistrate;
+                public class CreateRegistrate extends AbstractRegistrate<CreateRegistrate> {
+                    public static CreateRegistrate create(String ns) { return new CreateRegistrate(); }
+                    protected CreateRegistrate self() { return this; }
+                }""",
+            "trial/Legacy": """
+                import net.minecraft.world.effect.*;
+                import net.minecraft.world.entity.ai.attributes.Attributes;
+                import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation;
+                public class Legacy extends MobEffect {
+                    public Legacy() {
+                        super(MobEffectCategory.HARMFUL, 0xfffbc5);
+                        m_19472_(Attributes.f_22279_, "LEGACY_UUID", (double)-1f, Operation.MULTIPLY_BASE);
+                    }
+                }""".replace("LEGACY_UUID", self.legacy),
+            "trial/Sugar": """
+                import net.minecraft.world.effect.*;
+                import net.minecraft.world.entity.ai.attributes.Attributes;
+                import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation;
+                public class Sugar extends MobEffect {
+                    public Sugar() {
+                        super(MobEffectCategory.BENEFICIAL, 0xffa4eb);
+                        m_19472_(Attributes.f_22279_, "SUGAR_UUID", 0.7f, Operation.MULTIPLY_TOTAL);
+                    }
+                }""".replace("SUGAR_UUID", self.sugar_legacy),
+            "trial/OverrideLegacy": """
+                import net.minecraft.world.effect.*;
+                import net.minecraft.world.entity.ai.attributes.Attribute;
+                import net.minecraft.world.entity.ai.attributes.Attributes;
+                import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation;
+                public class OverrideLegacy extends MobEffect {
+                    public OverrideLegacy() {
+                        super(MobEffectCategory.HARMFUL, 0xfffbc5);
+                        m_19472_(Attributes.f_22279_, "LEGACY_UUID", -1.0, Operation.MULTIPLY_BASE);
+                    }
+                    public MobEffect m_19472_(Attribute a, String id, double amount, Operation op) { return this; }
+                }""".replace("LEGACY_UUID", self.legacy),
+            "trial/Computed": """
+                import net.minecraft.world.effect.*;
+                public class Computed extends MobEffect {
+                    public Computed() { super(MobEffectCategory.HARMFUL, color()); }
+                    static int color() { return 0xfffbc5; }
+                }""",
+            "trial/Plain": """
+                import net.minecraft.world.effect.*;
+                public class Plain extends MobEffect {
+                    public Plain() { super(MobEffectCategory.NEUTRAL, 0x53556c); }
+                }""",
+            "trial/Forwarded": """
+                import net.minecraft.world.effect.*;
+                public class Forwarded extends MobEffect {
+                    public Forwarded(MobEffectCategory category, int color) { super(category, color); }
+                }""",
+            "trial/BadForwarded": """
+                import net.minecraft.world.effect.*;
+                public class BadForwarded extends MobEffect {
+                    public BadForwarded(MobEffectCategory category, int color) { super(category, color + 1); }
+                }""",
+            "trial/Root": """
+                import net.minecraft.resources.ResourceLocation;
+                import com.simibubi.create.foundation.data.CreateRegistrate;
+                public class Root {
+                    public static final CreateRegistrate REGISTRATE = CreateRegistrate.create("trial");
+                    public static ResourceLocation asResource(String path) {
+                        return ResourceLocation.fromNamespaceAndPath("trial", path);
+                    }
+                }""",
+            "trial/BadRoot": """
+                import net.minecraft.resources.ResourceLocation;
+                public class BadRoot {
+                    public static ResourceLocation asResource(String path) {
+                        return ResourceLocation.fromNamespaceAndPath("other", path);
+                    }
+                }""",
+            "trial/ForgeOwner": """
+                import net.minecraft.world.effect.MobEffect;
+                import net.minecraftforge.registries.*;
+                public class ForgeOwner {
+                    public static final DeferredRegister<MobEffect> EFFECTS = DeferredRegister.create(ForgeRegistries.MOB_EFFECTS, "trial");
+                    public static final RegistryObject<MobEffect> STUNNED = EFFECTS.register("stunned", () -> new Legacy());
+                    public static final RegistryObject<MobEffect> PLAIN = EFFECTS.register("plain", Plain::new);
+                    public static final RegistryObject<MobEffect> SUGAR = EFFECTS.register("sugar_rush", () -> new Sugar());
+                    public static final RegistryObject<MobEffect> COMPUTED = EFFECTS.register("computed", () -> new Computed());
+                    public static final RegistryObject<MobEffect> OVERRIDE = EFFECTS.register("override", () -> new OverrideLegacy());
+                    public static RegistryObject<MobEffect> MUTABLE = EFFECTS.register("mutable", Plain::new);
+                    public static DeferredRegister<MobEffect> MUTABLE_EFFECTS = DeferredRegister.create(ForgeRegistries.MOB_EFFECTS, "trial");
+                    public static final RegistryObject<MobEffect> MUTABLE_REG = MUTABLE_EFFECTS.register("mutable_reg", Plain::new);
+                }""",
+            "trial/NeoOwner": """
+                import net.minecraft.world.effect.MobEffect;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.world.entity.ai.attributes.Attributes;
+                import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation;
+                import net.neoforged.neoforge.registries.*;
+                public class NeoOwner {
+                    public static final DeferredRegister<MobEffect> EFFECTS = DeferredRegister.create(Registries.MOB_EFFECT, "trial");
+                    public static final DeferredHolder<MobEffect, MobEffect> SHOCKING = EFFECTS.register("shocking", () -> new Plain()
+                        .addAttributeModifier(Attributes.MOVEMENT_SPEED, Root.asResource("shocking"), (double)-100f, Operation.ADD_MULTIPLIED_TOTAL));
+                    public static final DeferredHolder<MobEffect, MobEffect> BAD = EFFECTS.register("bad", () -> new Plain()
+                        .addAttributeModifier(Attributes.MOVEMENT_SPEED, BadRoot.asResource("bad"), (double)-100f, Operation.ADD_MULTIPLIED_TOTAL));
+                }""",
+            "trial/RegistrateOwner": """
+                import net.minecraft.world.effect.*;
+                import net.minecraft.core.registries.Registries;
+                import com.tterrag.registrate.util.entry.RegistryEntry;
+                public class RegistrateOwner {
+                    public static final RegistryEntry<MobEffect, Forwarded> RADIATION = Root.REGISTRATE.object("radiation_poisoning")
+                        .simple(Registries.MOB_EFFECT, () -> new Forwarded(MobEffectCategory.HARMFUL, 0x48f542));
+                    public static final RegistryEntry<MobEffect, BadForwarded> BAD = Root.REGISTRATE.object("bad")
+                        .simple(Registries.MOB_EFFECT, () -> new BadForwarded(MobEffectCategory.HARMFUL, 0x48f542));
+                    public static final RegistryEntry<MobEffect, Forwarded> BLOCK = Root.REGISTRATE.object("block")
+                        .simple(Registries.BLOCK, () -> new Forwarded(MobEffectCategory.HARMFUL, 0x48f542));
+                }""",
+        })
+        jar = self.root / "effect-definitions.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1.0"}')
+            for name in ("Legacy", "Sugar", "Computed", "OverrideLegacy", "Plain", "Forwarded", "BadForwarded",
+                         "Root", "BadRoot", "ForgeOwner", "NeoOwner", "RegistrateOwner"):
+                member = "trial/" + name + ".class"
+                archive.write(self.root / member, member)
+        return jar
+
+    def binding(self, dialect, owner, field, cls, modifiers=None, *, helper=None):
+        owner = "trial/" + owner
+        source = dict(dialect=dialect, holder=[owner, field], class_=cls)
+        source["class"] = "trial/" + source.pop("class_")
+        source["registry"] = ["trial/Root", "REGISTRATE"] if dialect == "registrate" else [owner, "EFFECTS"]
+        source["modifier_ids"] = modifiers or {}
+        if helper:
+            source["resource_owner"] = "trial/" + helper
+        return source
+
+    def test_registered_effects_exact_three_loader_factories_and_native_modifier_values(self):
+        import port_effects
+
+        jar = self.make_jar()
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        policy = dict(namespace="trial", effects={
+            "stunned": self.binding("forge", "ForgeOwner", "STUNNED", "Legacy",
+                                     {self.legacy: "trial:stunned"}),
+            "plain": self.binding("forge", "ForgeOwner", "PLAIN", "Plain"),
+            "sugar_rush": self.binding("forge", "ForgeOwner", "SUGAR", "Sugar",
+                                       {self.sugar_legacy: "trial:sugar_rush"}),
+            "shocking": self.binding("neoforge", "NeoOwner", "SHOCKING", "Plain",
+                                      {"trial:shocking": "trial:shocking"}, helper="Root"),
+            "radiation_poisoning": self.binding("registrate", "RegistrateOwner", "RADIATION", "Forwarded"),
+        })
+        selected = port_effects.released_effect_definitions(jar, policy, expected=digest)
+        self.assertEqual([(row["id"], row["category"], row["color"]) for row in selected.values()],
+                         [("trial:plain", "Neutral", 0x53556c), ("trial:radiation_poisoning", "Harmful", 0x48f542),
+                          ("trial:shocking", "Neutral", 0x53556c), ("trial:stunned", "Harmful", 0xfffbc5),
+                          ("trial:sugar_rush", "Beneficial", 0xffa4eb)])
+        self.assertEqual(selected["stunned"]["modifiers"], [
+            dict(source_id=self.legacy, id="trial:stunned", attribute="minecraft:movement_speed",
+                 amount=-1.0, operation="AddMultipliedBase")])
+        self.assertEqual(selected["shocking"]["modifiers"], [
+            dict(source_id="trial:shocking", id="trial:shocking", attribute="minecraft:movement_speed",
+                 amount=-100.0, operation="AddMultipliedTotal")])
+        self.assertEqual(selected["sugar_rush"]["modifiers"], [
+            dict(source_id=self.sugar_legacy, id="trial:sugar_rush", attribute="minecraft:movement_speed",
+                 amount=0.699999988079071, operation="AddMultipliedTotal")])
+        self.assertEqual(selected["radiation_poisoning"]["modifiers"], [])
+        generated = port_effects.effect_definitions_module(selected)
+        self.assertIn(b'pub(crate) const STUNNED_ID: &str = "trial:stunned";', generated)
+        self.assertIn(b"pub(crate) const RADIATION_POISONING_COLOR: u32 = 0x48f542;", generated)
+        self.assertIn(b"amount: -100.0,", generated)
+        self.assertIn(b"amount: 0.699999988079071,", generated)
+        self.assertIn(b"operation: EffectModifierOperation::AddMultipliedBase,", generated)
+        # A caller still supplies the actual effect callback and native registry.
+        self.assertIn(b"tick: CustomEffectTick,", generated)
+        self.assertIn(b"effects.register_custom_effect(", generated)
+
+        port = self.root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\n', encoding="utf-8")
+        rules = port / "effect_definitions-rules.json"
+        rules.write_text(json.dumps(policy), encoding="utf-8")
+        output = port / port_effects.EFFECT_DEFINITIONS
+        output.write_bytes(generated)
+        entry = dict(port=str(port), jar=str(jar), sha256=digest)
+        _, pending, lock = port_modules.prepare(port, entry, None, {"effect_definitions"})
+        self.assertEqual(lock["modules"]["effect_definitions"]["sha256"], hashlib.sha256(generated).hexdigest())
+        for path, raw in pending.items():
+            path.write_bytes(raw)
+        self.assertEqual(port_native.main([str(jar), "--effect-definitions", str(rules),
+                                          "--port", str(port), "--check"]), 0)
+
+    def test_registered_effects_refuse_unbound_or_computed_constructors_and_modifiers(self):
+        import port_effects
+
+        jar = self.make_jar()
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        for name, row in (
+            ("wrong_path", self.binding("forge", "ForgeOwner", "PLAIN", "Plain")),
+            ("stunned", self.binding("forge", "ForgeOwner", "STUNNED", "Plain")),
+            ("stunned", self.binding("forge", "ForgeOwner", "STUNNED", "Legacy")),
+            ("computed", self.binding("forge", "ForgeOwner", "COMPUTED", "Computed")),
+            ("override", self.binding("forge", "ForgeOwner", "OVERRIDE", "OverrideLegacy",
+                                       {self.legacy: "trial:override"})),
+            ("mutable", self.binding("forge", "ForgeOwner", "MUTABLE", "Plain")),
+            ("mutable_reg", dict(self.binding("forge", "ForgeOwner", "MUTABLE_REG", "Plain"),
+                                 registry=["trial/ForgeOwner", "MUTABLE_EFFECTS"])),
+            ("bad", self.binding("registrate", "RegistrateOwner", "BAD", "BadForwarded")),
+            ("block", self.binding("registrate", "RegistrateOwner", "BLOCK", "Forwarded")),
+            ("bad", self.binding("neoforge", "NeoOwner", "BAD", "Plain",
+                                  {"trial:bad": "trial:bad"}, helper="BadRoot")),
+            ("shocking", self.binding("neoforge", "NeoOwner", "SHOCKING", "Plain",
+                                       {"trial:shocking": "trial:wrong"}, helper="Root")),
+        ):
+            with self.subTest(name=name, row=row), self.assertRaises(ValueError):
+                port_effects.released_effect_definitions(jar, dict(namespace="trial", effects={name: row}), expected=digest)
+        valid = dict(effects={"plain": self.binding("forge", "ForgeOwner", "PLAIN", "Plain")})
+        with self.assertRaisesRegex(ValueError, "registrar identity"):
+            port_effects.released_effect_definitions(jar, dict(valid, namespace="other"), expected=digest)
+        with self.assertRaisesRegex(ValueError, "release changed"):
+            port_effects.released_effect_definitions(jar, dict(valid, namespace="trial"), expected="0" * 64)
+
+
+
+class ReleasedTagBindings(JavaFixture):
+    def make_jar(self):
+        self.compile_fixture({
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey<T> {}",
+            "net/minecraft/resources/ResourceLocation": """
+                public class ResourceLocation {
+                    public ResourceLocation(String ns, String path) {}
+                    public static ResourceLocation fromNamespaceAndPath(String ns, String path) {
+                        return new ResourceLocation(ns, path);
+                    }
+                }""",
+            "net/minecraft/core/registries/Registries": """
+                import net.minecraft.resources.ResourceKey;
+                public class Registries {
+                    public static final ResourceKey<Object> BLOCK = null, FLUID = null,
+                        ITEM = null, ENTITY_TYPE = null, f_256913_ = null;
+                }""",
+            "net/minecraft/tags/TagKey": """
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.resources.ResourceLocation;
+                public class TagKey<T> {
+                    public static <T> TagKey<T> create(ResourceKey<T> registry, ResourceLocation id) {
+                        return new TagKey<>();
+                    }
+                    public static <T> TagKey<T> m_203882_(ResourceKey<T> registry, ResourceLocation id) {
+                        return new TagKey<>();
+                    }
+                }""",
+            "trial/LegacyTags": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.resources.ResourceLocation;
+                import net.minecraft.tags.TagKey;
+                public class LegacyTags {
+                    public static final TagKey<Object> FOOD = item("sea_food"),
+                        CREATURES = entity("sea_creatures"), COMPUTED = dynamic("a");
+                    public static TagKey<Object> MUTABLE = item("mutable");
+                    private static TagKey<Object> item(String name) {
+                        return TagKey.m_203882_(Registries.f_256913_, new ResourceLocation("trial", name));
+                    }
+                    private static TagKey<Object> entity(String name) {
+                        return TagKey.create(Registries.ENTITY_TYPE,
+                            ResourceLocation.fromNamespaceAndPath("trial", name));
+                    }
+                    private static TagKey<Object> dynamic(String name) {
+                        return item(name + "b");
+                    }
+                }""",
+            "trial/Namespace": """
+                import net.minecraft.resources.ResourceLocation;
+                public enum Namespace {
+                    MOD("trial"), COMMON("c");
+                    public final String id;
+                    Namespace(String id) { this.id = id; }
+                    public ResourceLocation id(String path) {
+                        return ResourceLocation.fromNamespaceAndPath(id, path);
+                    }
+                    public ResourceLocation id(Enum<?> entry, String path) {
+                        return this.id(path != null ? path : entry.name().toLowerCase());
+                    }
+                }""",
+            "trial/BlockTags": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.tags.TagKey;
+                public enum BlockTags {
+                    HOT(Namespace.MOD, "catalysts/hot"),
+                    DEFAULT(Namespace.MOD, null), OTHER(Namespace.COMMON, "hot");
+                    public final TagKey<Object> tag;
+                    BlockTags(Namespace namespace, String path) {
+                        this.tag = TagKey.create(Registries.BLOCK, namespace.id(this, path));
+                    }
+                }""",
+            "trial/FluidTags": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.tags.TagKey;
+                public enum FluidTags {
+                    HOT(Namespace.MOD, "catalysts/fluid_hot");
+                    public final TagKey<Object> tag;
+                    FluidTags(Namespace namespace, String path) {
+                        this.tag = TagKey.create(Registries.FLUID, namespace.id(this, path));
+                    }
+                }""",
+            "trial/ItemTags": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.resources.ResourceLocation;
+                import net.minecraft.tags.TagKey;
+                public enum ItemTags {
+                    HAZMAT("hazmat_suit");
+                    public final TagKey<Object> tag;
+                    ItemTags(String path) {
+                        this.tag = TagKey.create(Registries.ITEM,
+                            ResourceLocation.fromNamespaceAndPath("trial", path));
+                    }
+                }""",
+            "trial/BadNamespace": """
+                import net.minecraft.resources.ResourceLocation;
+                public enum BadNamespace {
+                    MOD("trial");
+                    public final String id;
+                    BadNamespace(String id) { this.id = id; }
+                    public ResourceLocation id(String path) {
+                        return ResourceLocation.fromNamespaceAndPath(id, path);
+                    }
+                    public ResourceLocation id(Enum<?> entry, String path) {
+                        return this.id(path == null ? path : entry.name().toLowerCase());
+                    }
+                }""",
+            "trial/BadBlocks": """
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.tags.TagKey;
+                public enum BadBlocks {
+                    HOT(BadNamespace.MOD, "catalysts/hot");
+                    public final TagKey<Object> tag;
+                    BadBlocks(BadNamespace namespace, String path) {
+                        this.tag = TagKey.create(Registries.BLOCK, namespace.id(this, path));
+                    }
+                }""",
+        })
+        jar = self.root / "tag-bindings.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1.0"}')
+            for path in sorted((self.root / "trial").glob("*.class")):
+                archive.write(path, "trial/" + path.name)
+        return jar
+
+    @staticmethod
+    def row(kind, owner, member, registry, **extra):
+        return dict(kind=kind, owner="trial/" + owner, member=member, registry=registry, **extra)
+
+    def test_exact_registry_and_literal_bindings_for_three_declaration_forms(self):
+        import port_tags
+
+        jar = self.make_jar()
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        policy = dict(namespace="trial", bindings={
+            "FOOD": [self.row("static_helper", "LegacyTags", "FOOD", "item")],
+            "CREATURES": [self.row("static_helper", "LegacyTags", "CREATURES", "entity_type")],
+            "HEAT": [self.row("enum_namespace_path", "BlockTags", "HOT", "block",
+                              field="tag", namespace_owner="trial/Namespace"),
+                     self.row("enum_namespace_path", "FluidTags", "HOT", "fluid",
+                              field="tag", namespace_owner="trial/Namespace")],
+            "HAZMAT": [self.row("enum_literal", "ItemTags", "HAZMAT", "item", field="tag")],
+        })
+        selected = port_tags.released_tag_bindings(jar, policy, expected=digest)
+        self.assertEqual(selected, {"FOOD": [("item", "trial:sea_food")],
+            "CREATURES": [("entity_type", "trial:sea_creatures")],
+            "HEAT": [("block", "trial:catalysts/hot"), ("fluid", "trial:catalysts/fluid_hot")],
+            "HAZMAT": [("item", "trial:hazmat_suit")]})
+        generated = port_tags.tag_bindings_module(selected)
+        self.assertIn(b'pub(crate) const FOOD: (&str, &str) = ("item", "trial:sea_food");', generated)
+        self.assertIn(b'pub(crate) const HEAT: [(&str, &str); 2] = [', generated)
+        self.assertIn(b'("fluid", "trial:catalysts/fluid_hot"),', generated)
+
+        port = self.root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\n', encoding="utf-8")
+        rules = port / "tag_bindings-rules.json"
+        rules.write_text(json.dumps(policy), encoding="utf-8")
+        output = port / port_tags.BINDINGS_MODULE
+        output.write_bytes(generated)
+        entry = dict(port=str(port), jar=str(jar), sha256=digest)
+        _, pending, lock = port_modules.prepare(port, entry, None, {"tag_bindings"})
+        self.assertEqual(lock["modules"]["tag_bindings"]["sha256"], hashlib.sha256(generated).hexdigest())
+        for path, raw in pending.items():
+            path.write_bytes(raw)
+        self.assertEqual(port_native.main([str(jar), "--tag-bindings", str(rules),
+                                          "--port", str(port), "--check"]), 0)
+
+    def test_refuse_wrong_registry_default_path_mutation_and_wrong_literal_branch(self):
+        import port_tags
+
+        jar = self.make_jar()
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        for row in (
+            self.row("static_helper", "LegacyTags", "FOOD", "block"),
+            self.row("static_helper", "LegacyTags", "MUTABLE", "item"),
+            self.row("static_helper", "LegacyTags", "COMPUTED", "item"),
+            self.row("enum_namespace_path", "BlockTags", "DEFAULT", "block",
+                     field="tag", namespace_owner="trial/Namespace"),
+            self.row("enum_namespace_path", "BlockTags", "OTHER", "block",
+                     field="tag", namespace_owner="trial/Namespace"),
+            self.row("enum_namespace_path", "BadBlocks", "HOT", "block",
+                     field="tag", namespace_owner="trial/BadNamespace"),
+            self.row("enum_literal", "ItemTags", "HAZMAT", "block", field="tag"),
+        ):
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                port_tags.released_tag_bindings(jar, dict(namespace="trial", bindings={"BAD": [row]}),
+                                                 expected=digest)
+        valid = dict(namespace="trial", bindings={
+            "FOOD": [self.row("static_helper", "LegacyTags", "FOOD", "item")]})
+        with self.assertRaisesRegex(ValueError, "release changed"):
+            port_tags.released_tag_bindings(jar, valid, expected="0" * 64)
+
+
+
+class ReleasedWorldTickGates(JavaFixture):
+    def make_jar(self):
+        self.compile_fixture({
+            "net/minecraft/world/level/Level": """
+                public class Level {
+                    public long getGameTime() { return 0; }
+                    public long getDayTime() { return 0; }
+                    public long m_46467_() { return 0; }
+                }""",
+            "net/minecraft/world/entity/Entity": """
+                import net.minecraft.world.level.Level;
+                public class Entity {
+                    public Level level() { return null; }
+                    public Level m_9236_() { return null; }
+                }""",
+            "net/minecraft/world/entity/LivingEntity": "public class LivingEntity extends Entity {}",
+            "net/minecraft/world/level/block/entity/BlockEntity": """
+                import net.minecraft.world.level.Level;
+                public class BlockEntity { protected Level level; }""",
+            "net/neoforged/neoforge/event/entity/living/LivingBreatheEvent": """
+                import net.minecraft.world.entity.LivingEntity;
+                public class LivingBreatheEvent { public LivingEntity getEntity() { return null; } }""",
+            "trial/Actor": """
+                import net.minecraft.world.entity.LivingEntity;
+                public class Actor extends LivingEntity {}""",
+            "trial/Tea": """
+                import net.minecraft.world.level.Level;
+                public class Tea {
+                    private int pulses;
+                    public void tick(Level level) {
+                        if (level.getGameTime() % 5 != 0) return;
+                        pulses++;
+                    }
+                }""",
+            "trial/Street": """
+                import net.minecraft.world.level.block.entity.BlockEntity;
+                public class Street extends BlockEntity {
+                    private int syncs;
+                    protected void tick() {
+                        if (level == null) return;
+                        if (level.getGameTime() % 20 == 0) syncs++;
+                    }
+                }""",
+            "trial/React": """
+                public class React {
+                    private Actor actor;
+                    public React(Actor actor) { this.actor = actor; }
+                    public boolean m_8036_() {
+                        long phase = actor.m_9236_().m_46467_() % 20;
+                        if (phase != 0 && Math.random() != 0) return false;
+                        return true;
+                    }
+                }""",
+            "trial/Dive": """
+                import net.minecraft.world.entity.LivingEntity;
+                import net.minecraft.world.level.Level;
+                import net.neoforged.neoforge.event.entity.living.LivingBreatheEvent;
+                public class Dive {
+                    private static int payments;
+                    public static void breathe(LivingBreatheEvent event) {
+                        LivingEntity entity = event.getEntity();
+                        Level level = entity.level();
+                        if (entity == null) return;
+                        if (level.getGameTime() % 20 == 0) payments++;
+                    }
+                }""",
+            "trial/Bad": """
+                import net.minecraft.world.level.Level;
+                public class Bad {
+                    public boolean day(Level level) { return level.getDayTime() % 5 == 0; }
+                    public boolean computed(Level level, int period) { return level.getGameTime() % period == 0; }
+                    public boolean offset(Level level) { return (level.getGameTime() + 1) % 5 == 0; }
+                    public boolean nonzero(Level level) { return level.getGameTime() % 5 == 2; }
+                    public boolean duplicate(Level level) {
+                        return level.getGameTime() % 5 == 0 || level.getGameTime() % 7 == 0;
+                    }
+                    public boolean replaced(Level level) {
+                        level = new Level();
+                        return level.getGameTime() % 5 == 0;
+                    }
+                }""",
+            "trial/ReboundActor": """
+                public class ReboundActor {
+                    private Actor actor;
+                    public ReboundActor(Actor actor) { actor = new Actor(); this.actor = actor; }
+                    public boolean check() {
+                        long phase = actor.m_9236_().m_46467_() % 20;
+                        return phase == 0;
+                    }
+                }""",
+            "trial/ChangedActor": """
+                public class ChangedActor {
+                    private Actor actor;
+                    public ChangedActor(Actor actor) { this.actor = actor; }
+                    public void change(Actor actor) { this.actor = actor; }
+                    public boolean check() {
+                        long phase = actor.m_9236_().m_46467_() % 20;
+                        return phase == 0;
+                    }
+                }""",
+        })
+        jar = self.root / "world-tick-gates.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            for path in sorted((self.root / "trial").glob("*.class")):
+                archive.write(path, "trial/" + path.name)
+        return jar
+
+    @staticmethod
+    def profile(owner, name, desc, receiver, *, form="direct_zero", clock="i64", aliases=()):
+        row = dict(owner="trial/" + owner, method=[name, desc], receiver=receiver,
+                   form=form, rust_clock=clock)
+        if aliases:
+            row["aliases"] = list(aliases)
+        return row
+
+    def test_real_four_sites_from_three_periodic_receiver_families_and_adoption(self):
+        import port_hooks
+
+        jar = self.make_jar()
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        policy = dict(profiles={
+            "tea": self.profile("Tea", "tick", "(Lnet/minecraft/world/level/Level;)V",
+                                {"kind": "argument", "parameter": 0}),
+            "street_sync": self.profile("Street", "tick", "()V", {"kind": "this_level"}, clock="u64"),
+            "react": self.profile("React", "canUse", "()Z",
+                {"kind": "entity_field", "class": "trial/Actor", "field": "actor"},
+                form="stored_zero", aliases=("m_8036_",)),
+            "air": self.profile("Dive", "breathe", "(Lnet/neoforged/neoforge/event/entity/living/LivingBreatheEvent;)V",
+                                {"kind": "living_event"}),
+        })
+        selected = port_hooks.released_world_tick_gates(jar, policy, expected=digest)
+        self.assertEqual(selected, {"tea": dict(period=5, rust_clock="i64"),
+                                    "street_sync": dict(period=20, rust_clock="u64"),
+                                    "react": dict(period=20, rust_clock="i64"),
+                                    "air": dict(period=20, rust_clock="i64")})
+        generated = port_hooks.world_tick_gates_module(selected)
+        self.assertIn(b"pub(crate) const fn tea_due(game_time: i64) -> bool {", generated)
+        self.assertIn(b"game_time.rem_euclid(5) == 0", generated)
+        self.assertIn(b"pub(crate) const fn street_sync_due(game_time: u64) -> bool {", generated)
+        self.assertIn(b"game_time.is_multiple_of(20)", generated)
+
+        port = self.root / "mods" / "trial"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname="trial"\n', encoding="utf-8")
+        rules = port / "world_tick_gates-rules.json"
+        rules.write_text(json.dumps(policy), encoding="utf-8")
+        output = port / port_hooks.WORLD_TICK_GATES
+        output.write_bytes(generated)
+        entry = dict(port=str(port), jar=str(jar), sha256=digest)
+        _, pending, lock = port_modules.prepare(port, entry, None, {"world_tick_gates"})
+        self.assertEqual(lock["modules"]["world_tick_gates"]["sha256"], hashlib.sha256(generated).hexdigest())
+        for path, raw in pending.items():
+            path.write_bytes(raw)
+        self.assertEqual(port_native.main([str(jar), "--world-tick-gates", str(rules),
+                                          "--port", str(port), "--check"]), 0)
+
+    def test_clock_identity_literal_zero_guard_and_actor_source_are_required(self):
+        import port_hooks
+
+        jar = self.make_jar()
+        digest = hashlib.sha256(jar.read_bytes()).hexdigest()
+        receiver = {"kind": "argument", "parameter": 0}
+        invalid = [self.profile("Bad", name, "(Lnet/minecraft/world/level/Level;)Z", receiver)
+                   for name in ("day", "offset", "nonzero", "duplicate", "replaced")]
+        invalid.append(self.profile("Bad", "computed", "(Lnet/minecraft/world/level/Level;I)Z", receiver))
+        for owner in ("ChangedActor", "ReboundActor"):
+            invalid.append(self.profile(owner, "check", "()Z",
+                {"kind": "entity_field", "class": "trial/Actor", "field": "actor"}, form="stored_zero"))
+        invalid.append(self.profile("Tea", "tick", "(Lnet/minecraft/world/level/Level;)V",
+            {"kind": "argument", "parameter": 1}))
+        for row in invalid:
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                port_hooks.released_world_tick_gates(jar, dict(profiles={"bad": row}), expected=digest)
+        good = self.profile("Tea", "tick", "(Lnet/minecraft/world/level/Level;)V", receiver)
+        with self.assertRaisesRegex(ValueError, "release changed"):
+            port_hooks.released_world_tick_gates(jar, dict(profiles={"good": good}), expected="0" * 64)
+
+    def test_direct_literal_gate_must_be_reachable_from_method_entry(self):
+        import port_hooks
+
+        row = self.profile("Tea", "tick", "(Lnet/minecraft/world/level/Level;)V",
+                           {"kind": "argument", "parameter": 0})
+        # Synthetic normalized method: entry bypasses the complete otherwise
+        # well-formed literal gate. No control enters its operand interior.
+        methods = {(row["owner"], *row["method"]): [
+            ("INSTANCE",), ("GOTO", "9"), ("LOAD", "1"),
+            ("INVOKEVIRTUAL", port_hooks.WORLD_LEVEL, "getGameTime", "()J"),
+            ("LONG", "5"), ("LREM",), ("LONG", "0"), ("LCMP",), ("IFNE", "9"),
+            ("RETURN",), ("RETURN",)]}
+        with self.assertRaisesRegex(ValueError, "expected one direct world-clock"):
+            port_hooks.world_tick_divisor(methods, row)
+
+
 class PersistedModules(JavaFixture):
     owner = "trial/Machine"
     signature = "(Lnet/minecraft/nbt/CompoundTag;)V"
@@ -3430,3 +4370,102 @@ class PersistedModules(JavaFixture):
             with self.subTest(caller=caller), self.assertRaisesRegex(ValueError, "unproved private"):
                 port_blocks.select_saved_fields(jar, dict(seed, read=[caller, self.signature],
                                                          read_via=target), expected=digest)
+
+
+class ReleasedFullOutlineMaterial(unittest.TestCase):
+    def test_fresh_constructor_needs_actual_plain_block_and_no_offset_mutator(self):
+        block = port_blocks.BLOCK
+        settings = port_blocks.SETTINGS
+        props = f"L{settings};"
+        code = [
+            ("NEW", block), ("DUP",), ("INVOKESTATIC", settings, "of", f"(){props}"),
+            ("GETSTATIC", port_blocks.COLOR, "METAL", f"L{port_blocks.COLOR};"),
+            ("INVOKEVIRTUAL", settings, "mapColor", f"(L{port_blocks.COLOR};){props}"),
+            ("FLOAT", "5.0"), ("FLOAT", "15.0"),
+            ("INVOKEVIRTUAL", settings, "strength", f"(FF){props}"),
+            ("INVOKESPECIAL", block, "<init>", f"({props})V"), ("ARETURN",),
+        ]
+        self.assertTrue(port_blocks._outline_plain_factory(code))
+        for mutator in ("dynamicShape", "noOcclusion", "offsetType"):
+            with self.subTest(mutator=mutator):
+                self.assertFalse(port_blocks._outline_plain_factory(
+                    code[:-2] + [("INVOKEVIRTUAL", settings, mutator, f"(){props}")] + code[-2:]))
+        self.assertFalse(port_blocks._outline_plain_factory(
+            [("NEW", port_blocks.BASE + "SlabBlock"), *code[1:]]))
+
+    def test_registrate_cube_needs_real_child_and_unchanged_vanilla_donor(self):
+        import port_registrate as reg
+
+        props = f"L{port_blocks.SETTINGS};"
+        builder = f"L{reg.BLOCK_BUILDER};"
+        supplier = f"L{reg.API}/util/nullness/NonNullSupplier;"
+        fn = f"L{reg.API}/util/nullness/NonNullFunction;"
+        owner = "trial/AllBlocks"
+        donor = (owner, "donor", f"()L{port_blocks.BLOCK};")
+        methods = {
+            donor: [("STATIC",), ("GETSTATIC", port_blocks.BASE + "Blocks", "IRON_BLOCK",
+                                  f"L{port_blocks.BLOCK};"), ("ARETURN",)],
+        }
+        factory = ("LAMBDA", "apply", f"(){fn}", "CONSTRUCTOR", port_blocks.BLOCK, "<init>", f"({props})V")
+        initial = [("LAMBDA", "get", f"(){supplier}", "STATIC", *donor),
+                   ("INVOKEVIRTUAL", reg.BLOCK_BUILDER, "initialProperties", f"({supplier}){builder}")]
+        item = ("INVOKEVIRTUAL", reg.BLOCK_BUILDER, "simpleItem", f"(){builder}")
+        with patch.object(port_blocks, "templates", return_value=({"IRON_BLOCK": {}}, {})):
+            self.assertTrue(port_blocks._outline_registrate_chain(
+                methods, factory, initial + [item, reg.BLOCK_REGISTER]))
+            self.assertFalse(port_blocks._outline_registrate_chain(
+                methods, factory, initial + [reg.BLOCK_REGISTER]))
+            self.assertFalse(port_blocks._outline_registrate_chain(
+                methods, factory, initial + [item, item, reg.BLOCK_REGISTER]))
+            replacement = ("INVOKEVIRTUAL", reg.BLOCK_BUILDER, "onRegister", f"(){builder}")
+            self.assertFalse(port_blocks._outline_registrate_chain(
+                methods, factory, initial + [replacement, item, reg.BLOCK_REGISTER]))
+            methods[donor][1] = ("GETSTATIC", port_blocks.BASE + "Blocks", "OAK_SLAB", f"L{port_blocks.BLOCK};")
+            self.assertFalse(port_blocks._outline_registrate_chain(
+                methods, factory, initial + [item, reg.BLOCK_REGISTER]))
+        methods[donor][1] = ("GETSTATIC", port_blocks.BASE + "Blocks", "IRON_BLOCK", f"L{port_blocks.BLOCK};")
+        with patch.object(port_blocks, "templates", return_value=({}, {})):
+            self.assertFalse(port_blocks._outline_registrate_chain(
+                methods, factory, initial + [item, reg.BLOCK_REGISTER]))
+
+    def test_native_donor_templates_require_actual_full_outline_and_collision(self):
+        blocks, _ = port_blocks.templates()
+        self.assertIn("IRON_BLOCK", blocks)
+        self.assertIn("RAW_GOLD_BLOCK", blocks)
+        self.assertNotIn("OAK_SLAB", blocks)
+
+    def test_module_lock_cannot_name_another_ports_outline_resource(self):
+        with tempfile.TemporaryDirectory() as directory:
+            port = Path(directory) / "trial"
+            port.mkdir()
+            rules = port / "full_outline_materials-rules.json"
+            rules.write_text(json.dumps(dict(namespace="trial_mod")), encoding="utf-8")
+            name = "full_outline_materials"
+            raw = b"# Released source SHA-256: a\ntrial_mod:stone\n"
+            path = "resources/assets/trial_mod/moddedmc/full_outline_materials.txt"
+            self.assertEqual(port_modules.output_path(port, name), path)
+            self.assertEqual(port_modules.describe(port, name, raw)["path"], path)
+            data = dict(format=1, package="trial", mods=["trial_mod"], sha256="a" * 64,
+                        modules={name: {"path": path}})
+            lock = port / port_modules.LOCK
+            lock.write_text(json.dumps(data), encoding="utf-8")
+            self.assertEqual(port_modules.read_lock(port), data)
+            data["modules"][name]["path"] = path.replace("/trial_mod/", "/other/")
+            lock.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "invalid full_outline_materials path"):
+                port_modules.read_lock(port)
+            data["modules"][name]["path"] = path
+            data["mods"] = ["other_mod"]
+            lock.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "not owned by the locked release"):
+                port_modules.read_lock(port)
+            rules.write_text(json.dumps(dict(namespace="../other")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "invalid native outline"):
+                port_modules.output_path(port, name)
+            import port_plan
+            entry = dict(port=str(port), jar=str(port / "unselected.jar"), sha256="a" * 64)
+            self.assertEqual(list(port_plan.generated(entry, entry, families={"persisted"})), [])
+            report = list(port_plan.generated(entry, entry))
+            problem = next(row for row in report if row.get("family") == name)
+            self.assertEqual(problem["status"], "review")
+            self.assertIn("invalid native outline", problem["reason"])
