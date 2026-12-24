@@ -2,7 +2,7 @@
 # Local same-world ordinary source and destination only; external policy and other devices are not exercised.
 mods target/mods/refinedstorage.mmc target/mods/sophisticated-storage.mmc target/mods/create.mmc target/mods/railways.mmc
 start
-await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded railways && moddedmc: loaded sophisticatedstorage && moddedmc: loaded create
+await-all 30 moddedmc: loaded refinedstorage && moddedmc: loaded railways && moddedmc: loaded sophisticated-storage && moddedmc: loaded create
 cmd difficulty peaceful
 cmd forceload add 1020 1020 1031 1031
 await-cmd 30 RF_TYPED_REG_ARENA$ && execute if loaded 1021 99 1021 if loaded 1031 99 1021 if loaded 1021 99 1030 if loaded 1031 99 1030 run say RF_TYPED_REG_ARENA
@@ -192,9 +192,7 @@ bot-await 12 expect inventory-within 10 menu-next 90
 bot-await 10 expect inventory-within 8 slot 48 minecraft:water_bucket 1
 bot inventory-click 82 left
 bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
-bot-await 3 menu-mark
 bot inventory-click 0 left
-bot-await 12 expect inventory-within 10 menu-next 90
 bot-await 10 expect inventory-within 8 slot 0 minecraft:bucket 1
 bot-await 10 expect inventory-within 8 cursor railways:red_paint_pitcher 1
 bot inventory-click 82 left

@@ -1528,6 +1528,7 @@ enum ViewMode<'a> {
     GridSearch(&'a str),
     PatternEdit(&'a str, u64),
     PatternWindow(&'a str, usize, Option<u64>),
+    ExporterGhostEdit(u64),
 }
 
 fn show_view(
@@ -1550,10 +1551,12 @@ fn show_view_scoped(
     view: ViewMode<'_>,
     expected_wired: Option<bridge::WiredGrid>,
 ) -> bool {
+    let exporter_ghost_edit = matches!(&view, ViewMode::ExporterGhostEdit(_));
     let (query, update) = match &view {
         ViewMode::GridSearch(query) => (*query, None),
         ViewMode::PatternEdit(query, id) => (*query, Some(*id)),
         ViewMode::PatternWindow(query, _, id) => (*query, *id),
+        ViewMode::ExporterGhostEdit(id) => ("", Some(*id)),
         _ => ("", None),
     };
     let mut processing_row = match &view {
@@ -1578,6 +1581,7 @@ fn show_view_scoped(
         | ViewMode::GridSearch(_)
         | ViewMode::PatternEdit(_, _)
         | ViewMode::PatternWindow(_, _, _)
+        | ViewMode::ExporterGhostEdit(_)
         | ViewMode::ProcessingAmount(_)
         | ViewMode::ProviderPriority(_)
         | ViewMode::PatternStation => (None, false, ""),
@@ -3031,12 +3035,16 @@ fn show_view_scoped(
         text_player,
         bridge_status: bridge_status.clone(),
     };
-    // Changing a sample must leave the carried stack available for the next
-    // cell. Only the pattern editor with unchanged controls reuses the view.
+    // A changed ghost keeps the physical sample on the cursor. The existing
+    // managed Exporter and pattern editor keep exactly the same controls;
+    // reproject them in place instead of closing the current native handler.
     if let Some(existing) = update {
-        return role == Role::PatternGrid
-            && searchable
-            && grid_search::publish(api, world, existing, session);
+        let editable = if exporter_ghost_edit {
+            role == Role::Exporter
+        } else {
+            role == Role::PatternGrid && searchable
+        };
+        return editable && grid_search::publish(api, world, existing, session);
     }
     let Ok(mut sessions) = SESSIONS.lock() else {
         return false;
@@ -5391,7 +5399,21 @@ fn apply_action(ctx: Action<'_>, serial: bool) {
                 _ => false,
             };
             if changed {
-                let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                if exporter
+                    && (REMOVE_FILTER..REMOVE_FILTER + transfer::FILTER_SLOTS as u64)
+                        .contains(&ctx.tag)
+                {
+                    let _ = show_view(
+                        &ctx.player,
+                        ctx.world,
+                        session.site,
+                        0,
+                        session.opened,
+                        ViewMode::ExporterGhostEdit(ctx.inventory),
+                    );
+                } else {
+                    let _ = show(&ctx.player, ctx.world, session.site, 0, session.opened);
+                }
             }
         }
         Role::StorageMonitor => {

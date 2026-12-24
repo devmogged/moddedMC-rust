@@ -521,7 +521,12 @@ pub(super) fn publish(api: Runtime, world: World<'_>, id: u64, session: super::S
         .mutate(world, api.matrix_kind, id, &access, &session.shown, || {
             session.matrix.as_ref().is_none_or(|saved| {
                 matrix::load(world, session.site).is_some_and(|(current, _)| current.same(saved))
-            })
+            }) && (session.role != crate::network::Role::Exporter
+                || world.entity_snapshot(session.site).is_some_and(|current| {
+                    current.incarnation == session.incarnation
+                        && blocks::same_view_state(api.content, session.state, current.state)
+                        && same_view(session.role, &session.snapshot, &current.nbt)
+                }))
         })
         && let Ok(mut sessions) = SESSIONS.lock()
         && let Some(open) = sessions.get_mut(&id)
