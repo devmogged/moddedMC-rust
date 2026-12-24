@@ -329,8 +329,6 @@ fn material<'a>(block: &PaletteBlock, actual_item: &'a str) -> Option<(&'a str, 
             | "minecraft:piston_head"
             | "minecraft:moving_piston"
             | "create:belt"
-            | "minecraft:tall_grass"
-            | "minecraft:large_fern"
     ) || property("half") == Some("upper")
         || (property("half") == Some("lower") && !placement::plain_lower_half(block))
         || (property("part").is_some() && block.bed_foot_offset().is_none())
@@ -338,6 +336,7 @@ fn material<'a>(block: &PaletteBlock, actual_item: &'a str) -> Option<(&'a str, 
         return None;
     }
     let count = match id {
+        "minecraft:tall_grass" | "minecraft:large_fern" => 2,
         "minecraft:turtle_egg" => property("eggs")?
             .parse::<u32>()
             .ok()

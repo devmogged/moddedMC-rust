@@ -11,7 +11,7 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
-use super::{BLANK, flight::Flight, is_cannon, plan::Replace};
+use super::{BLANK, checklist, flight::Flight, is_cannon, plan::Replace};
 const KEY: &str = "Schematicannon";
 static SAVE: OnceLock<Key> = OnceLock::new();
 
@@ -92,12 +92,14 @@ impl MachineData {
             self.schematic.as_ref(),
             self.powder.as_ref(),
             self.checklist_in.as_ref(),
-            self.checklist_out.as_ref(),
         ]
         .into_iter()
         .flatten()
         {
             drops.push(fastnbt::to_bytes(stack).ok()?);
+        }
+        if let Some(output) = self.checklist_out.as_ref() {
+            drops.extend(checklist::physical_output(output)?);
         }
         if self.empty_schematics > 0 {
             drops.push(blank(self.empty_schematics)?);
@@ -107,7 +109,13 @@ impl MachineData {
 }
 
 pub(super) fn blank(count: u32) -> Option<Vec<u8>> {
-    fastnbt::to_bytes(&nbt!({"id": BLANK, "count": i32::try_from(count).ok()?})).ok()
+    // The native saved ItemStack codec always writes the component patch, even
+    // when it is empty. A finished Cannon's returned blank must roundtrip
+    // exactly through the same strict physical-drop settlement as its books.
+    fastnbt::to_bytes(&nbt!({
+        "id": BLANK, "count": i32::try_from(count).ok()?, "components": {}
+    }))
+    .ok()
 }
 
 pub(super) struct Machine {
@@ -271,5 +279,16 @@ impl SavedFeed {
             expected: self.expected.as_deref(),
             replacement,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finished_cannon_blank_has_canonical_empty_component_patch() {
+        let image: Value = fastnbt::from_bytes(&blank(1).unwrap()).unwrap();
+        assert_eq!(image, nbt!({"id": BLANK, "count": 1_i32, "components": {}}));
     }
 }
