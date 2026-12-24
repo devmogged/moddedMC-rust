@@ -542,6 +542,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::MOB_HAND_TRANSACTION, 1) => {
             ptr::from_ref(&crate::interaction::MOB_HAND_TRANSACTION).cast()
         }
+        (abi::ARMOR_STAND_CHEST_SWAP, 1) => {
+            ptr::from_ref(&crate::interaction::ARMOR_STAND_CHEST_SWAP).cast()
+        }
         (abi::ARROW_RECOVERY, 1) => ptr::from_ref(&crate::entities::ARROW_RECOVERY).cast(),
         (abi::MENU_LAYOUT, 1) => ptr::from_ref(&native::MENU_LAYOUT).cast(),
         (abi::MERCHANT_SCREEN, 1) => {
@@ -619,6 +622,10 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             native::request_pre_world();
             ptr::from_ref(&crate::content::CARRIED_ITEM_TICKS).cast()
         }
+        (abi::NESTED_WEARER_OBSERVERS, 1) => {
+            native::request_pre_world();
+            ptr::from_ref(&crate::content::NESTED_WEARER_OBSERVERS).cast()
+        }
         (abi::GROUND_CONTAINER_INSERT, 1) => {
             ptr::from_ref(&crate::containers::GROUND_INSERT).cast()
         }
@@ -626,6 +633,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
         (abi::GROUND_ITEM_CELLS, 1..=3) => ptr::from_ref(&crate::stacks::GROUND_ITEM_CELLS).cast(),
         (abi::GROUND_ARCHIVE_SPAWN, 1) => ptr::from_ref(&crate::stacks::ARCHIVE_SPAWN).cast(),
         (abi::GROUND_ITEM_OUTPUTS, 1) => ptr::from_ref(&crate::stacks::GROUND_ITEM_OUTPUTS).cast(),
+        (abi::PLAYER_SLOT_OUTPUTS, 1) => {
+            ptr::from_ref(&crate::player_transactions::PLAYER_SLOT_OUTPUTS).cast()
+        }
         (abi::PLAYER_PAIR_SLOTS, 1) => {
             ptr::from_ref(&crate::player_transactions::PAIR_SLOTS).cast()
         }
@@ -860,6 +870,9 @@ pub unsafe extern "C" fn get_interface(name: Str, version: u32) -> *const c_void
             ptr::from_ref(&crate::native_entity::ACTOR_IDENTITY).cast()
         }
         (abi::NATIVE_MINECARTS, 1) => ptr::from_ref(&crate::native_minecarts::TABLE).cast(),
+        (abi::WORN_CARGO_MENU, 1) => {
+            ptr::from_ref(&crate::inventory_menu::worn_cargo_session::TABLE).cast()
+        }
         (abi::MANAGED_MOB_TRANSACTIONS, 1) => {
             native::request_pre_world();
             ptr::from_ref(&crate::player_transactions::managed_mob::TABLE.base).cast()

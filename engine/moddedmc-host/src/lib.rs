@@ -466,6 +466,7 @@ pub fn attach(server: &Arc<Server>) {
     distant_lod::attach(server);
     visibility_tags::attach(server);
     inventory_menu::presentation::attach(server);
+    inventory_menu::worn_cargo_session::attach(server);
     inventory_menu::recipe_book::attach_events(server);
     crafting::attach_recipe_keys(server);
     let pm = &server.plugin_manager;

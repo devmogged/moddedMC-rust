@@ -439,6 +439,57 @@ pub struct ManagedChange<'a> {
 }
 
 #[derive(Clone, Copy)]
+pub struct WornCargoMenu(&'static abi::WornCargoMenuV1);
+
+pub fn require_worn_cargo_menu() -> Result<WornCargoMenu, InterfaceUnavailable> {
+    // SAFETY: the full independent named v1 table is required.
+    unsafe { require_interface(abi::WORN_CARGO_MENU, 1) }.map(WornCargoMenu)
+}
+
+impl WornCargoMenu {
+    /// Bind the real player's worn cargo view to an item and pressed action
+    /// both already registered by this same mod. The tag is the real native
+    /// item insertion exclusion; no arbitrary saved-stack mutation callback.
+    pub fn register(
+        self,
+        reg: &mut Registry<'_>,
+        item: &str,
+        action: &str,
+        blocked_tag: &str,
+    ) -> Result<(), RegistrationError> {
+        // SAFETY: all registration strings are borrowed for this call.
+        RegistrationError::from_code(unsafe {
+            (self.0.register)(reg.reg, item.into(), action.into(), blocked_tag.into())
+        })
+    }
+
+    /// Request the negotiated real 73-slot native player inventory only from
+    /// the registered actual pressed action. The full count-one worn chest
+    /// image is compared again on acknowledgement. True means OFFER queued,
+    /// not a paid edit or an open screen. Old clients are left untouched.
+    pub fn request(
+        self,
+        world: World<'_>,
+        player: crate::entities::Entity<'_>,
+        item: &str,
+        complete_worn_image: &[u8],
+    ) -> bool {
+        if complete_worn_image.is_empty() {
+            return false;
+        }
+        // SAFETY: the real callback context and complete bytes are borrowed.
+        unsafe {
+            (self.0.request)(
+                world.raw(),
+                player.raw(),
+                item.into(),
+                abi::Str::new(complete_worn_image),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct ManagedMobTransactions(&'static abi::ManagedMobTransactionsV1);
 
 pub struct MobStateEdit<'a> {
