@@ -79,6 +79,8 @@ pub(super) struct MachineData {
     pub empty_schematics: u32,
     pub running: bool,
     pub finished: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub expired: bool,
     pub replace: Replace,
     pub skip_missing: bool,
 }
