@@ -1,7 +1,11 @@
 // Print straight-line declarations for the native importer. The mod is
 // input to ClassFile.parse, never part of the class path or a ClassLoader.
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeModel;
 import java.lang.classfile.Instruction;
@@ -1181,6 +1185,90 @@ class ReadRegistrations {
 
     public static void main(String[] args) throws IOException {
         var input = new DataInputStream(System.in);
+        if (args.length == 1 && args[0].equals("--request-stream")) {
+            serve(input);
+        } else {
+            readRequest(input, args);
+        }
+    }
+
+    // One trusted local parser process, not a class loader or a network service.
+    // Each request still has the old options, exact class frames, separate
+    // emission budget, source digests and complete response/error boundary.
+    static void serve(DataInputStream input) throws IOException {
+        PrintStream original = System.out;
+        var wire = new DataOutputStream(original);
+        while (true) {
+            int count;
+            try {
+                count = input.readInt();
+            } catch (EOFException end) {
+                return;
+            }
+            if (count < 0 || count > 8) throw new IOException("Invalid reader options");
+            String[] options = new String[count];
+            for (int i = 0; i < count; i++) {
+                options[i] = input.readUTF();
+                if (options[i].length() > 128) throw new IOException("Invalid reader option length");
+            }
+            var output = new FramedOutput(wire);
+            // Retain the standalone reader's actual encoding and line endings.
+            // The fixed-size frame buffer avoids a second full Java output copy.
+            var response = new PrintStream(output, false, original.charset());
+            System.setOut(response);
+            try {
+                readRequest(input, options);
+                if (response.checkError()) throw new IOException("Registration response failed");
+                output.finish();
+            } finally {
+                System.setOut(original);
+            }
+        }
+    }
+
+    static final class FramedOutput extends OutputStream {
+        private final DataOutputStream wire;
+        private final byte[] buffer = new byte[65536];
+        private int used;
+
+        FramedOutput(DataOutputStream wire) { this.wire = wire; }
+
+        @Override
+        public void write(int value) throws IOException {
+            if (used == buffer.length) flush();
+            buffer[used++] = (byte) value;
+        }
+
+        @Override
+        public void write(byte[] value, int start, int count) throws IOException {
+            while (count > 0) {
+                if (used == buffer.length) flush();
+                int amount = Math.min(count, buffer.length - used);
+                System.arraycopy(value, start, buffer, used, amount);
+                start += amount;
+                count -= amount;
+                used += amount;
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            if (used == 0) return;
+            wire.writeInt(used);
+            wire.write(buffer, 0, used);
+            wire.flush();
+            used = 0;
+        }
+
+        void finish() throws IOException {
+            flush();
+            wire.writeInt(0);
+            wire.flush();
+        }
+    }
+
+    static void readRequest(DataInputStream input, String[] args) throws IOException {
+        emitted = 0;
         boolean multipleViews = args.length > 0 && args[0].equals("--index-views");
         List<String> views = multipleViews ? List.of(args).subList(1, args.length) : List.of();
         if (multipleViews && (views.size() < 2 || views.size() > INDEX_VIEWS.size()

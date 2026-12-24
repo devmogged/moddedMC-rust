@@ -3,6 +3,8 @@
 import hashlib
 import io
 import json
+import os
+import struct
 import tempfile
 import unittest
 import zipfile
@@ -1544,6 +1546,136 @@ class ModuleUpdates(unittest.TestCase):
                 self.update(self.port, second)
         self.assertEqual(self.output.read_text(), "// work in progress")
         self.assertIn("weight: 2,", (second / "src/release_spawns.rs").read_text())
+
+
+class BatchRegistrationProcessProof(JavaFixture):
+    def class_frames(self):
+        self.compile_fixture({
+            "trial/Owner": """
+                public class Owner {
+                    private final int value = 12;
+                    public Owner() {}
+                    public int get() { return value; }
+                    private static int privateValue() { return 27; }
+                }""",
+            "trial/Other": """
+                public class Other {
+                    public static int answer() { return 42; }
+                }""",
+        })
+        frames = []
+        for owner in ("trial/Owner", "trial/Other"):
+            raw = (self.root / (owner + ".class")).read_bytes()
+            frames.append(bytearray(struct.pack(">I", len(raw)) + raw))
+        return frames
+
+    def test_actual_one_jvm_preserves_four_existing_reader_modes_and_nested_scope(self):
+        first, second = self.class_frames()
+        grouped = first + struct.pack(">i", -1) + second
+        requests = [
+            (first, ("--tables",)),
+            (second, ("--typed-tables", "--private-members")),
+            (grouped, ("--tables", "--source-digest")),
+            (grouped, ("--index-views", "--tables", "--factory-receivers",
+                       "--settings-facades")),
+        ]
+        expected = [port_classfile.read_classes("ReadRegistrations", frames, *options)
+                    for frames, options in requests]
+        # The standalone baseline already compiled exactly this local helper.
+        # Count actual OS process starts, not mocked reader results.
+        with patch.object(port_classfile.subprocess, "Popen",
+                          wraps=port_classfile.subprocess.Popen) as launches:
+            with port_factory_receivers.reuse_class_tables():
+                first_rows = port_classfile.read_classes("ReadRegistrations", first, "--tables")
+                scope = port_classfile._REGISTRATION_PROCESS.get()
+                worker = scope["worker"]
+                child = worker.child
+                with port_factory_receivers.reuse_class_tables():
+                    rest = [port_classfile.read_classes("ReadRegistrations", frames, *options)
+                            for frames, options in requests[1:]]
+                    self.assertIs(scope["worker"].child, child)
+                again = port_classfile.read_classes("ReadRegistrations", first, "--tables")
+                self.assertIs(scope["worker"].child, child)
+                self.assertEqual(launches.call_count, 1)
+                self.assertEqual([first_rows, *rest], expected)
+                self.assertEqual(again, expected[0])
+                self.assertIsNone(child.poll())
+            self.assertIsNotNone(child.poll())
+        self.assertIsNone(port_classfile._REGISTRATION_PROCESS.get())
+        self.assertIsNone(worker.child)
+
+    def test_large_bidirectional_stream_keeps_every_actual_release_boundary(self):
+        frame, _ = self.class_frames()
+        # Fill both pipe directions; a write-then-read implementation can
+        # deadlock here even though individual class selection is tiny.
+        count = max(256, (256 << 10) // len(frame))
+        frames = bytearray(struct.pack(">i", -1)).join([frame] * count)
+        expected = port_classfile.read_classes("ReadRegistrations", frames, "--tables")
+        self.assertGreater(len(frames), 128 << 10)
+        self.assertGreater(sum(len(line) + 1 for line in expected), 64 << 10)
+        self.assertEqual(expected.count("="), count - 1)
+        before = bytes(frames)
+        with port_factory_receivers.reuse_class_tables():
+            actual = port_classfile.read_classes("ReadRegistrations", frames, "--tables")
+        self.assertEqual(bytes(frames), before)
+        self.assertEqual(actual, expected)
+
+    def test_dead_idle_process_is_restarted_before_the_next_valid_request(self):
+        first, second = self.class_frames()
+        expected = port_classfile.read_classes("ReadRegistrations", second, "--tables")
+        with port_factory_receivers.reuse_class_tables():
+            port_classfile.read_classes("ReadRegistrations", first, "--tables")
+            scope = port_classfile._REGISTRATION_PROCESS.get()
+            old = scope["worker"]
+            child = old.child
+            # A dead idle helper owns no unfinished request. Recreate it as
+            # the standalone reader would, not fail the next valid selection.
+            child.kill()
+            child.wait(timeout=10)
+            self.assertEqual(port_classfile.read_classes("ReadRegistrations", second, "--tables"), expected)
+            self.assertIsNone(old.child)
+            self.assertIsNot(scope["worker"], old)
+            self.assertIsNone(scope["worker"].child.poll())
+
+    def test_actual_failed_request_is_not_reused_or_returned_partially(self):
+        first, second = self.class_frames()
+        expected = port_classfile.read_classes("ReadRegistrations", second, "--tables")
+        emitted = port_classfile.read_classes("ReadRegistrations", first, "--tables")
+        # Deliberately cross at least TWO output chunks before the bad class.
+        # An invalid frame at the start alone would not prove that actual
+        # already-sent rows are discarded when the final fence is lost.
+        weight = sum(len(line) + 1 for line in emitted)
+        self.assertGreater(weight, 0)
+        count = (128 << 10) // weight + 1
+        broken = bytearray(struct.pack(">i", -1)).join([first] * count)
+        broken += struct.pack(">iI", -1, 4) + b"BAD!"
+        before = bytes(broken)
+        with self.assertRaisesRegex(ValueError, "JDK 25\\+ ReadRegistrations failed") as cold_error:
+            port_classfile.read_classes("ReadRegistrations", broken, "--tables")
+        marker = 'Exception in thread "main" '
+        def diagnostic(error):
+            message = str(error)
+            self.assertIn(marker, message)
+            return message.split(marker, 1)[1].splitlines()[0]
+        # JAVA_TOOL_OPTIONS produces real startup stderr even on a successful
+        # parser. The next failed request must expose its own exception, not
+        # accidentally prepend that already-completed startup diagnostic.
+        options = (os.environ.get("JAVA_TOOL_OPTIONS", "") + " -Dmoddedmc.readerFixture=1").strip()
+        with patch.dict(os.environ, {"JAVA_TOOL_OPTIONS": options}), port_factory_receivers.reuse_class_tables():
+            port_classfile.read_classes("ReadRegistrations", first, "--tables")
+            scope = port_classfile._REGISTRATION_PROCESS.get()
+            worker = scope["worker"]
+            failed_child = worker.child
+            self.assertGreater(worker.error_at, 0)
+            with self.assertRaisesRegex(ValueError, "JDK 25\\+ ReadRegistrations failed") as warm_error:
+                port_classfile.read_classes("ReadRegistrations", broken, "--tables")
+            self.assertNotIn("moddedmc.readerFixture", str(warm_error.exception))
+            self.assertEqual(diagnostic(warm_error.exception), diagnostic(cold_error.exception))
+            self.assertEqual(bytes(broken), before)
+            self.assertIsNone(worker.child)
+            self.assertIsNotNone(failed_child.poll())
+            self.assertEqual(port_classfile.read_classes("ReadRegistrations", second, "--tables"), expected)
+            self.assertIsNot(scope["worker"], worker)
 
 
 class MultiRegistrationIndexViews(JavaFixture):

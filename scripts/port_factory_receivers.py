@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
-from port_classfile import CLASS_OWNER, MANIFEST_PATH as MANIFEST_PATH, VERSIONED_CLASS as VERSIONED_CLASS, MethodRows, class_members
+from port_classfile import CLASS_OWNER, MANIFEST_PATH as MANIFEST_PATH, VERSIONED_CLASS as VERSIONED_CLASS, MethodRows, class_members, reuse_registration_process
 from port_items import MULTI_CLASS_VIEWS, Registrations, method_groups, method_views
 
 STRING = "Ljava/lang/String;"
@@ -112,7 +112,8 @@ def reuse_class_tables():
         return
     token = _CLASS_TABLE_REUSE.set(dict(reader=None, tables=OrderedDict()))
     try:
-        yield
+        with reuse_registration_process():
+            yield
     finally:
         _CLASS_TABLE_REUSE.reset(token)
 
