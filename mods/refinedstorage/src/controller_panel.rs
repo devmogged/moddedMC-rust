@@ -2,8 +2,8 @@
 //! controller's redstone mode cuts the network), and its own redstone control.
 //! This is not the wireless Grid catalogue and owns no physical item slots.
 use crate::{
-    MENU_SLOTS, PORT_POWER, Role, Runtime, SESSIONS, SESSION_TTL, Session, Stack,
-    blocks, decorated, energy,
+    MENU_SLOTS, PORT_POWER, Role, Runtime, SESSION_TTL, SESSIONS, Session, Stack, blocks,
+    decorated, energy,
     settings::{Compound, Settings},
     storage_policy::Redstone,
 };
@@ -26,8 +26,10 @@ impl Settings for Mode {
     fn decode(root: &Compound) -> Option<Self> {
         let mode = match root.get(KEY) {
             None => Redstone::Ignore,
-            Some(Value::Int(id)) => i8::try_from(*id).ok()
-                .and_then(Redstone::from_id).unwrap_or_default(),
+            Some(Value::Int(id)) => i8::try_from(*id)
+                .ok()
+                .and_then(Redstone::from_id)
+                .unwrap_or_default(),
             _ => return None,
         };
         Some(Self(mode))
@@ -71,7 +73,10 @@ pub(super) fn render(
     };
     slots[22] = Some(decorated(&Stack::of(icon)?, Some(&label), &[], false)?);
     slots[REDSTONE_SLOT] = Some(decorated(
-        &Stack::of(mode.0.icon())?, Some(mode.0.name()), &[], false,
+        &Stack::of(mode.0.icon())?,
+        Some(mode.0.name()),
+        &[],
+        false,
     )?);
     controls.push(Control {
         slot: REDSTONE_SLOT as u8,
@@ -85,7 +90,9 @@ pub(super) fn cycle(world: World<'_>, site: Pos, before: &EntitySnapshot) -> Opt
     let mut mode = Mode::decode(&root)?;
     mode.0 = mode.0.next();
     mode.encode(&mut root)?;
-    world.compare_entity(site, before, &fastnbt::to_bytes(&root).ok()?).then_some(())
+    world
+        .compare_entity(site, before, &fastnbt::to_bytes(&root).ok()?)
+        .then_some(())
 }
 
 /// EnergyInfo.detectChanges is a four-per-second observer of the actual
@@ -97,15 +104,28 @@ pub(super) fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
     }
     let current_tick = moddedmc_api::tick_count();
     let Ok(views) = SESSIONS.lock() else { return };
-    let visible = views.values().any(|s| is_panel(s) && current_tick.saturating_sub(s.created) <= SESSION_TTL);
-    let sessions = views.iter().filter(|(_, s)| {
-        is_panel(s) && s.dimension == dimension && current_tick.saturating_sub(s.created) <= SESSION_TTL
-    }).map(|(id, s)| (*id, s.clone())).collect::<Vec<_>>();
+    let visible = views
+        .values()
+        .any(|s| is_panel(s) && current_tick.saturating_sub(s.created) <= SESSION_TTL);
+    let sessions = views
+        .iter()
+        .filter(|(_, s)| {
+            is_panel(s)
+                && s.dimension == dimension
+                && current_tick.saturating_sub(s.created) <= SESSION_TTL
+        })
+        .map(|(id, s)| (*id, s.clone()))
+        .collect::<Vec<_>>();
     HAS_VIEWS.store(visible, Ordering::Release);
     drop(views);
-    let access = [Access { take: false, insert: false }; MENU_SLOTS];
+    let access = [Access {
+        take: false,
+        insert: false,
+    }; MENU_SLOTS];
     for (id, session) in sessions {
-        let Some(before) = world.entity_snapshot(session.site) else { continue };
+        let Some(before) = world.entity_snapshot(session.site) else {
+            continue;
+        };
         if before.incarnation != session.incarnation
             || !blocks::same_view_state(api.content, session.state, before.state)
             || session.snapshot == before.nbt
@@ -116,12 +136,15 @@ pub(super) fn tick(api: Runtime, world: World<'_>, dimension: &str, now: u64) {
         if render(api, &before, &mut slots, &mut Vec::new()).is_none() {
             continue;
         }
-        if api.managed.mutate(world, api.matrix_kind, id, &access, &slots, || {
-            world.entity_snapshot(session.site).is_some_and(|current| {
-                current.incarnation == before.incarnation && current.nbt == before.nbt
-                    && current.state == before.state
+        if api
+            .managed
+            .mutate(world, api.matrix_kind, id, &access, &slots, || {
+                world.entity_snapshot(session.site).is_some_and(|current| {
+                    current.incarnation == before.incarnation
+                        && current.nbt == before.nbt
+                        && current.state == before.state
+                })
             })
-        })
             && let Ok(mut views) = SESSIONS.lock()
             && let Some(view) = views.get_mut(&id)
             && is_panel(view)

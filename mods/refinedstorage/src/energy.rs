@@ -373,8 +373,8 @@ pub fn usable(
     {
         return Ok(net);
     }
-    let (actual, _) = status_from_snapshot(api, &controller)
-        .ok_or(crate::network::Error::Unpowered)?;
+    let (actual, _) =
+        status_from_snapshot(api, &controller).ok_or(crate::network::Error::Unpowered)?;
     // The released Controller exposes zero available energy when its mode
     // disables the node, while its own actual buffer remains chargeable.
     let stored = if supplies_energy { actual } else { 0 };
@@ -513,13 +513,14 @@ fn refresh_display(api: Runtime, world: World<'_>, site: Pos) {
     }
     let supplies_energy = controller_panel::Mode::from_snapshot(&snapshot)
         .is_some_and(|mode| mode.active(world.has_neighbor_signal(site)));
-    let display = status_from_snapshot(api, &snapshot).map_or(DisplayState::Off, |(stored, capacity)| {
-        DisplayState::from_charge(
-            supplies_energy && crate::raw_graph(api, world, site).is_ok(),
-            stored,
-            capacity,
-        )
-    });
+    let display =
+        status_from_snapshot(api, &snapshot).map_or(DisplayState::Off, |(stored, capacity)| {
+            DisplayState::from_charge(
+                supplies_energy && crate::raw_graph(api, world, site).is_ok(),
+                stored,
+                capacity,
+            )
+        });
     if let Some(next) = blocks::controller_state(api.content, definition.id, display)
         && next != snapshot.state
     {
