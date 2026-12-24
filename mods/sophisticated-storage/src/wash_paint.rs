@@ -288,11 +288,12 @@ mod tests {
             panic!("known alias")
         };
         let decoded = decode_stack(&alias).unwrap();
-        assert!(
-            !filters::compound(&decoded, "components")
-                .unwrap()
-                .contains_key(ITEM_MODEL)
+        assert_eq!(
+            filters::item_id(&decoded),
+            Some("sophisticatedstorage:shulker_box")
         );
+        assert_eq!(count(&decoded), Some(1));
+        assert!(!decoded.contains_key("components"));
         let unrelated = shell("minecraft:diamond");
         assert!(matches!(quote(&unrelated), Wash::Lower(same) if same == unrelated));
     }
