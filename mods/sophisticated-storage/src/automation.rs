@@ -514,10 +514,16 @@ fn controller_containers(
     pos: Pos,
     state: u32,
 ) -> impl Iterator<Item = Container> {
-    let positions = storage_io::root(world, pos, state)
-        .map_or_else(Vec::new, |(controller_pos, root)| {
-            controller::network(world, controller_pos, &root.nbt)
-        });
+    controller_members(world, storage_io::root(world, pos, state))
+}
+
+fn controller_members(
+    world: World<'_>,
+    root: Option<(Pos, EntitySnapshot)>,
+) -> impl Iterator<Item = Container> {
+    let positions = root.map_or_else(Vec::new, |(controller_pos, root)| {
+        controller::network(world, controller_pos, &root.nbt)
+    });
     let mut shared_banks = std::collections::BTreeSet::new();
     positions
         .into_iter()
@@ -609,15 +615,18 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
         if info.count != 1 {
             return None;
         }
+        let root = storage_io::root(offer.world, offer.position, offer.state)?;
+        let origin = root.0;
         let mut best: Option<(controller::Route, Container, Inventory, Insertion)> = None;
-        for container in controller_containers(offer.world, offer.position, offer.state) {
+        for container in controller_members(offer.world, Some(root)) {
             if !shulkers::accepts(container.storage, offer.stack) {
                 continue;
             }
             let Some(mut inventory) = container.inventory() else {
                 continue;
             };
-            if !filters::allows(&inventory, offer.stack, Transfer::Input) {
+            let admission = filters::admission(&inventory, offer.stack, Transfer::Input);
+            if admission == filters::Admission::Refused {
                 continue;
             }
             let base_limit =
@@ -635,10 +644,16 @@ fn controller_insert(offer: Offer<'_>, hopper: Option<&HopperTransfer<'_>>) -> u
             {
                 priority = controller::Route::ExactStock;
             }
-            if best
-                .as_ref()
-                .is_some_and(|(chosen, ..)| priority >= *chosen)
-            {
+            if priority == controller::Route::Any && admission == filters::Admission::Filtered {
+                if !controller::has_empty_slot(&inventory) {
+                    continue;
+                }
+                priority = controller::Route::InputFilter;
+            }
+            if best.as_ref().is_some_and(|(chosen, current, ..)| {
+                priority.sort_key(origin, container.position)
+                    >= chosen.sort_key(origin, current.position)
+            }) {
                 continue;
             }
             let limit = stack_limit(base_limit, offer.stack, info.max_count);

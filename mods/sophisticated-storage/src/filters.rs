@@ -291,7 +291,19 @@ pub(crate) fn tag_keys(settings: &Compound) -> &[Value] {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Admission {
+    Unfiltered,
+    Filtered,
+    Refused,
+}
+
 pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) -> bool {
+    admission(inventory, stack, transfer) != Admission::Refused
+}
+
+/// Distinguish an actual configured route from the ordinary permissive fallback.
+pub(crate) fn admission(inventory: &Inventory, stack: &[u8], transfer: Transfer) -> Admission {
     let active = stack_upgrades::installed(inventory.entity_data())
         .iter()
         .filter_map(|value| {
@@ -322,25 +334,30 @@ pub(crate) fn allows(inventory: &Inventory, stack: &[u8], transfer: Transfer) ->
         })
         .collect::<Vec<_>>();
     if active.is_empty() {
-        return true;
+        return Admission::Unfiltered;
     }
 
     let Some(stack) = decode_stack(stack) else {
-        return false;
+        return Admission::Refused;
     };
     let Some(id) = item_id(&stack) else {
-        return false;
+        return Admission::Refused;
     };
     let allows = |&(slots, config, policy): &(_, _, Policy)| {
         policy.matches_filter(slots, config, inventory, &stack, id)
     };
-    if active
+    let accepted = if active
         .iter()
         .any(|(_, _, policy)| policy.list != ListMode::Allow)
     {
         active.iter().all(allows)
     } else {
         active.iter().any(allows)
+    };
+    if accepted {
+        Admission::Filtered
+    } else {
+        Admission::Refused
     }
 }
 
