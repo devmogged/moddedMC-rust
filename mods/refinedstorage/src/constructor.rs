@@ -859,7 +859,7 @@ fn place_physical(
     use moddedmc_api::containers::{NativeSlotDebit, require_machine_native_item_placement};
 
     let refusal = Some(DropResult::Skipped);
-    if !contact.policy.can_extract || !contact.policy.allows(filter) {
+    if !contact.policy.permits_item(filter, false) {
         // Statically disallowed is a genuine skip, not a stale admitted quote.
         return None;
     }
@@ -1282,7 +1282,7 @@ pub fn work_linked(
         |remote, net, link| {
             let targets = storage_policy::targets(api, remote, net, false)?;
             if targets.iter().any(storage_policy::Target::is_interface)
-                || transfer::external_connections(remote, net)
+                || transfer::external_connections(remote, net, false)
                     .iter()
                     .any(|(_, policy)| policy.can_extract)
             {

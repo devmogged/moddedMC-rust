@@ -269,7 +269,7 @@ impl Gesture {
             targets.retain(|target| !target.is_interface());
             Vec::new()
         } else {
-            transfer::external_connections(world, net)
+            transfer::external_connections(world, net, insert)
         };
         let providers = transfer::providers(&external, &targets, insert);
         if paid_wireless
@@ -298,13 +298,13 @@ impl Gesture {
         }
         let Some(other_bank) = session.grid.as_ref().map_or_else(
             || Some(crate::bridge::OutboundStock::default()),
-            |grid| grid.scope.targets(api, world, net),
+            |grid| grid.scope.targets(api, world, net, insert),
         ) else {
             return;
         };
         let local_external = match session.wired_grid {
             Some(link) if !link.wireless() => {
-                let Some(providers) = link.receiver_external(api, ctx.world) else {
+                let Some(providers) = link.receiver_external(api, ctx.world, insert) else {
                     return;
                 };
                 providers
@@ -361,6 +361,11 @@ impl Gesture {
                     };
                 if foreign {
                     route.apply_foreign(&self.item, remaining, &mut commit)
+                } else if !current.remote
+                    && session.opened == crate::Opened::AtBlock
+                    && session.wired_grid.is_none()
+                {
+                    route.apply_catalogue(&self.item, remaining, &mut commit)
                 } else {
                     route.apply(&self.item, remaining, &mut commit)
                 }
@@ -432,8 +437,8 @@ impl Gesture {
                         })
                         .unwrap_or(true),
                     (Location::Foreign(link), [transfer::Provider::Physical(at, quoted)]) => link
-                        .with_external(api, world, *at, |source, policy| {
-                            if policy.priority != quoted.priority {
+                        .with_external(api, world, *at, insert, |source, policy| {
+                            if policy.priority(insert) != quoted.priority(insert) {
                                 return Some(false);
                             }
                             Some(apply(

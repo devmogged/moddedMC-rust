@@ -65,7 +65,8 @@ expect ^Test passed$
 cmd setblock 1 151 0 refinedstorage:external_storage[facing=east]
 cmd data merge block 1 151 0 {refinedstorage_external:{priority:50,allow:1b,insert:0b,extract:0b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
 cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
-cmd data merge block 1 150 0 {refinedstorage_external:{priority:100,allow:1b,insert:0b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+# Real extraction access, not the nonmatching new-input filter, refuses the first request.
+cmd data merge block 1 150 0 {refinedstorage_external:{priority:100,allow:1b,insert:0b,extract:0b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L},{},{},{},{},{},{},{},{}]}}
 cmd item replace entity TestClient hotbar.0 with refinedstorage:pattern
 client hotbar_select {"slot":0}
 client camera {"pos":[0.5,150,3.5],"yaw":180,"pitch":20}
@@ -85,7 +86,8 @@ client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 tick 20
 cmd execute unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] if data block 2 150 0 tankFluid{amount:3000} if data block 2 151 0 tankFluid{amount:750}
 expect ^Test passed$
-cmd data modify block 1 151 0 refinedstorage_external.extract set value 1b
+# Only the lower contact can extract, despite its Blue input filter.
+cmd data modify block 1 150 0 refinedstorage_external.extract set value 1b
 client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}
 tick 35
 client-step 14 slot_click {"slot":0,"button":0,"mode":"pickup"}

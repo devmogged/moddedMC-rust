@@ -167,7 +167,7 @@ pub(crate) fn bucket_quote(
 }
 
 pub(crate) fn warm(api: Runtime, world: World<'_>, net: &network::Network) {
-    for (endpoint, policy) in transfer::external_connections(world, net) {
+    for (endpoint, policy) in transfer::external_connections(world, net, false) {
         if policy.can_extract
             && let Some((key, before)) = source(api, world, endpoint)
         {
@@ -192,7 +192,7 @@ pub(super) fn quote(
             for item in items
                 .stock
                 .iter()
-                .filter(|item| policy.can_extract && policy.allows(item))
+                .filter(|item| policy.permits_item(item, false))
             {
                 list.add(&Resource::Item(item.clone()), u64::from(item.count));
             }
@@ -201,7 +201,7 @@ pub(super) fn quote(
         for (fluid, stock) in &quote.fluids {
             handled.push(fluid.clone());
             if let Some((bank, count)) = stock
-                && policy.allows_fluid(fluid)
+                && policy.permits_fluid(fluid, false)
                 && !credited
                     .iter()
                     .any(|(site, key)| site == bank && key == fluid)
@@ -357,7 +357,7 @@ pub(crate) fn pending(api: Runtime, world: World<'_>, site: Pos) -> bool {
     let (Some(dim), Ok(net)) = (world.dimension_id(), crate::graph(api, world, site)) else {
         return false;
     };
-    let endpoints = transfer::external_connections(world, &net);
+    let endpoints = transfer::external_connections(world, &net, false);
     VIEWS.lock().is_ok_and(|views| {
         endpoints.into_iter().any(|(ep, policy)| {
             policy.can_extract
