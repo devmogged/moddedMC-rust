@@ -138,6 +138,15 @@ fn find_unbuilt_corner(world: World<'_>, mut pos: Pos, inactive: u32) -> Pos {
 }
 
 pub(crate) fn survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
+    let intact = structurally_survives(world, pos, state)?;
+    // The host checks survival before dispatching the shape callback. Keep only
+    // the actual critical preimage until its scheduled failure can settle the
+    // whole machine and its contents. A hypothetical active placement must
+    // still satisfy the ordinary structural predicate.
+    Some(intact || existing_critical_core(world, pos, state).is_some())
+}
+
+fn structurally_survives(world: World<'_>, pos: Pos, state: u32) -> Option<bool> {
     let states = states()?;
     if states.cores.contains(&state) {
         return Some(complete(world, pos, states));
@@ -170,17 +179,22 @@ fn core_at(world: World<'_>, pos: Pos, state: u32) -> Option<Pos> {
     }
 }
 
-pub(crate) fn update_shape(update: &NeighborShape<'_>) -> Option<u32> {
-    if survives(update.world, update.position, update.state)? {
+fn existing_critical_core(world: World<'_>, pos: Pos, state: u32) -> Option<Pos> {
+    if read(world, &[pos])[0] != state {
         return None;
     }
-    if let Some(core) = core_at(update.world, update.position, update.state)
-        .filter(|core| is_critical(update.world, *core))
-    {
-        // The native shape callback is not a mutation checkpoint. Retain the
-        // critical preimage and let its native scheduled tick settle the loss.
-        processing::schedule(update.world, core);
+    core_at(world, pos, state).filter(|core| is_critical(world, *core))
+}
+
+pub(crate) fn update_shape(update: &NeighborShape<'_>) -> Option<u32> {
+    if structurally_survives(update.world, update.position, update.state)? {
         return None;
+    }
+    if let Some(core) = existing_critical_core(update.world, update.position, update.state) {
+        // The native shape callback is not a mutation checkpoint. Explicitly
+        // retain the current preimage and let its scheduled tick settle the loss.
+        processing::schedule(update.world, core);
+        return Some(update.state);
     }
     Some(states()?.air)
 }
