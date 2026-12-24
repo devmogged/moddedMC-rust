@@ -11,7 +11,8 @@ from pathlib import Path
 
 import port_forge_blocks as forge
 import port_wrappers
-from port_classfile import builder_call, class_members, initializers, method_parameters, parameter_slots, owner_method_items
+from port_classfile import (builder_call, class_members, dense_array_rows, initializers, method_parameters,
+                            owner_method_items, parameter_slots)
 from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, method_groups, properties, registries
 from port_jar import AMBIGUOUS, MAX_MEMBER, Release, decode, identifier, reason, resource_keys, tag_member
 
@@ -1569,6 +1570,507 @@ def support_module(jar, policy, expected):
              "use moddedmc_api::block_physics::SupportRule;", ""]
     lines += [f"pub(crate) const {name.upper()}: SupportRule = SupportRule::{row['rule']};"
               for name, row in selected.items()]
+    return ("\n".join(lines) + "\n").encode(), selected
+
+
+BLOCK_DEFAULTS = "src/release_block_defaults.rs"
+_DEFAULT_STATE_DEFINITION = BASE + "state/StateDefinition"
+_DEFAULT_BUILDER = _DEFAULT_STATE_DEFINITION + "$Builder"
+_DEFAULT_HOLDER = BASE + "state/StateHolder"
+_DEFAULT_PROPERTIES = BASE + "state/properties/"
+_DEFAULT_PROPERTY = _DEFAULT_PROPERTIES + "Property"
+_DEFAULT_BOOL = "L" + _DEFAULT_PROPERTIES + "BooleanProperty;"
+_DEFAULT_DIRECTION = "L" + _DEFAULT_PROPERTIES + "DirectionProperty;"
+_DEFAULT_INT = "L" + _DEFAULT_PROPERTIES + "IntegerProperty;"
+_DEFAULT_ENUM = "L" + _DEFAULT_PROPERTIES + "EnumProperty;"
+_DEFAULT_CATNIP_LANG = "net/createmod/catnip/lang/Lang"
+_DEFAULT_LOCALE = ("GETSTATIC", "java/util/Locale", "ROOT", "Ljava/util/Locale;")
+_DEFAULT_LOWER = ("INVOKEVIRTUAL", "java/lang/String", "toLowerCase", "(Ljava/util/Locale;)Ljava/lang/String;")
+_DEFAULT_VANILLA = _DEFAULT_PROPERTIES + "BlockStateProperties"
+_DEFAULT_DIR = "net/minecraft/core/Direction"
+_DEFAULT_DEFINE = {"createBlockStateDefinition", "m_7926_"}
+_DEFAULT_REGISTER = {"registerDefaultState", "m_49959_"}
+_DEFAULT_STATE = {"defaultBlockState", "m_49966_"}
+_DEFAULT_SET = {"setValue", "m_61124_"}
+_DEFAULT_DEFINE_DESC = f"(L{_DEFAULT_BUILDER};)V"
+# Reviewed vanilla literal fields, not guesses from an arbitrary Java field name.
+_DEFAULT_NATIVE_FIELDS = {
+    (_DEFAULT_VANILLA, name, _DEFAULT_BOOL): (prop, "bool", ("vanilla", prop))
+    for name, prop in (("POWERED", "powered"), ("f_61448_", "powered"),
+                       ("WATERLOGGED", "waterlogged"), ("f_61362_", "waterlogged"))
+}
+_DEFAULT_NATIVE_FIELDS.update({
+    (owner, "FACING", _DEFAULT_DIRECTION): ("facing", "direction", ("vanilla", "facing"))
+    for owner in (_DEFAULT_VANILLA, BASE + "DirectionalBlock")
+})
+# The native POWER property is the reviewed vanilla redstone domain, not
+# a claim that the add-on locally creates an IntegerProperty.
+_DEFAULT_NATIVE_FIELDS[(_DEFAULT_VANILLA, "POWER", _DEFAULT_INT)] = (
+    "power", ("integer", 0, 15), ("vanilla", "power"))
+_DEFAULT_KNOWN_EXTERNAL = {BASE + name for name in ("Block", "DirectionalBlock", "BaseEntityBlock",
+                                                     "SimpleWaterloggedBlock", "EntityBlock")} | {
+    _DEFAULT_VANILLA, "java/lang/Object"
+}
+# DirectionalBlock in the reviewed 1.21.1 profile declares FACING but no
+# createBlockStateDefinition override; Block's default implementation is empty.
+_DEFAULT_EMPTY_BUILDERS = {BASE + "Block", BASE + "DirectionalBlock"}
+
+
+def _default_cfg(code, mode):
+    if code[:1] != [(mode,)] or not 1 < len(code) <= 4096 or any("?" in op for op in code):
+        raise ValueError("missing or opaque block-default method")
+    body = code[1:]
+    if any(op[:2] in {("STORE", "0"), ("INC", "0")} for op in body):
+        raise ValueError("block-default receiver reassigned")
+    edges = _saved_control(body)
+    reachable = _saved_reachable(edges, 0)
+    if any(target <= pc for pc in reachable for target in edges[pc]):
+        raise ValueError("loop in block-default method")
+    predecessors = defaultdict(set)
+    for pc, targets in enumerate(edges):
+        for target in targets:
+            predecessors[target].add(pc)
+    return body, edges, predecessors
+
+
+def _default_unconditional(body, edges, predecessors, start, stop):
+    return (_saved_scope(body, edges, start, "", None)
+            and any(body[i] == ("RETURN",) for i in _saved_reachable(edges, stop))
+            and all(predecessors[i] == {i - 1} for i in range(start + 1, stop + 1)))
+
+
+class ReleasedBlockDefaults:
+    """Prove constructor state registration and complete declared properties together."""
+
+    def __init__(self, index, mode="--tables"):
+        self.index = index
+        self.methods = index.tables[mode]
+        self.properties = {}
+        self.catnip_verified = False
+
+    def type_row(self, owner):
+        self.index.require({owner})
+        rows = list(owner_method_items(self.methods, owner, "<type>"))
+        if len(rows) != 1:
+            raise ValueError("missing exact block/property owner " + owner)
+        key, metadata = rows[0]
+        return key[2], [op[1] for op in metadata if len(op) == 2 and op[0] == "IMPLEMENTS"]
+
+    def property(self, field, trail=()):
+        owner, name, desc = field
+        if field in self.properties:
+            return self.properties[field]
+        if owner in _DEFAULT_KNOWN_EXTERNAL:
+            if ("class", owner + ".class") in self.index.hashes or owner in self.index.versioned:
+                raise ValueError("release shadows reviewed vanilla property owner")
+            return _DEFAULT_NATIVE_FIELDS.get(field)
+        if owner in trail or len(trail) >= 12:
+            raise ValueError("cyclic or deep block property inheritance")
+        parent, interfaces = self.type_row(owner)
+        declarations = self.methods.get((owner, "<fields>", "-"), [])
+        mutable = self.methods.get((owner, "<mutable-properties>", "-"), [])
+        named = [op for op in declarations + mutable if len(op) == 3 and op[1] == name]
+        if named:
+            if named != [("STATIC", name, desc)]:
+                raise ValueError("property is not a unique static final field")
+            body, edges, predecessors = _default_cfg(self.methods.get((owner, "<clinit>", "()V"), []), "STATIC")
+            site = ("PUTSTATIC", *field)
+            if body.count(site) != 1:
+                raise ValueError("property initializer is absent or repeated")
+            end = body.index(site)
+            value = None
+            if end and len(body[end - 1]) == 4 and body[end - 1][0] == "GETSTATIC":
+                start = end - 1
+                alias = body[start][1:]
+                if alias[2] != desc:
+                    raise ValueError("block property alias changes type")
+                value = self.property(alias, (*trail, owner))
+            elif (desc == _DEFAULT_BOOL and end >= 2 and len(body[end - 2]) == 2
+                  and body[end - 2][0] == "STRING" and re.fullmatch(r"[a-z][a-z0-9_]*", body[end - 2][1])
+                  and len(body[end - 1]) == 4 and body[end - 1][:2] == ("INVOKESTATIC", _DEFAULT_PROPERTIES + "BooleanProperty")
+                  and body[end - 1][2] in {"create", "m_61465_"}
+                  and body[end - 1][3] == "(Ljava/lang/String;)" + _DEFAULT_BOOL):
+                start = end - 2
+                value = body[start][1], "bool", field
+            elif desc == _DEFAULT_INT and end >= 4:
+                literal, low, high, call = body[end - 4:end]
+                if (len(literal) == 2 and literal[0] == "STRING" and re.fullmatch(r"[a-z][a-z0-9_]*", literal[1])
+                        and len(low) == len(high) == 2 and low[0] == high[0] == "INT"
+                        and low[1].isdigit() and high[1].isdigit() and 0 <= int(low[1]) < int(high[1]) <= 255
+                        and len(call) == 4 and call[:2] == ("INVOKESTATIC", _DEFAULT_PROPERTIES + "IntegerProperty")
+                        and call[2] in {"create", "m_61631_"}
+                        and call[3] == "(Ljava/lang/String;II)" + _DEFAULT_INT):
+                    start = end - 4
+                    value = literal[1], ("integer", int(low[1]), int(high[1])), field
+            if value is None or not _default_unconditional(body, edges, predecessors, start, end):
+                raise ValueError("unproved static block property initializer")
+        else:
+            inherited = [value for interface in interfaces
+                         if (value := self.property((interface, name, desc), (*trail, owner))) is not None]
+            if len(set(inherited)) > 1:
+                raise ValueError("ambiguous interface block property")
+            value = (inherited[0] if inherited else
+                     self.property((parent, name, desc), (*trail, owner)))
+        self.properties[field] = value
+        return value
+
+    def field(self, op):
+        if len(op) != 4 or op[0] != "GETSTATIC" or op[3] not in {_DEFAULT_BOOL, _DEFAULT_DIRECTION, _DEFAULT_INT}:
+            raise ValueError("unsupported default state property field")
+        value = self.property(op[1:])
+        if value is None:
+            raise ValueError("unresolved default state property " + op[2])
+        return value
+
+    def declarations(self, owner, trail=(), *, raw=False, follow_parents=True):
+        if owner in _DEFAULT_EMPTY_BUILDERS:
+            return []
+        if owner in trail or len(trail) >= 12:
+            raise ValueError("cyclic or deep default state builder inheritance")
+        parent, _ = self.type_row(owner)
+        methods = [body for name in _DEFAULT_DEFINE
+                   if (body := self.methods.get((owner, name, _DEFAULT_DEFINE_DESC))) is not None]
+        if not methods:
+            if not follow_parents:
+                raise ValueError("missing direct state definition builder")
+            return self.declarations(parent, (*trail, owner), raw=raw)
+        if len(methods) != 1 or methods[0][:1] != [("INSTANCE",)] or len(methods[0]) > 160:
+            raise ValueError("ambiguous or opaque state definition builder")
+        body = methods[0][1:]
+        pos, fields, inherited = 0, [], False
+        while pos < len(body):
+            if body[pos:] == [("RETURN",)]:
+                return fields
+            super_call = body[pos:pos + 1] == [("LOAD", "0")]
+            if super_call:
+                pos += 1
+            if body[pos:pos + 1] != [("LOAD", "1")]:
+                break
+            pos += 1
+            if pos + 1 < len(body) and body[pos][:1] == ("INT",):
+                if (len(body[pos]) != 2 or not body[pos][1].isdigit()
+                        or not 1 <= int(body[pos][1]) <= 16 or body[pos + 1] != ("ARRAY", _DEFAULT_PROPERTY)):
+                    break
+                parsed = dense_array_rows(body, pos + 2, int(body[pos][1]), 1, (("AASTORE",),))
+                if parsed is None:
+                    break
+                rows, pos = parsed
+                fields.extend(row[0] if raw else self.field(row[0]) for row in rows)
+                if (pos >= len(body) or len(body[pos]) != 4 or body[pos][:2] != ("INVOKEVIRTUAL", _DEFAULT_BUILDER)
+                        or body[pos][2] not in {"add", "m_61104_"}
+                        or body[pos][3] != f"([L{_DEFAULT_PROPERTY};)L{_DEFAULT_BUILDER};"):
+                    break
+                pos += 1
+                if not super_call:
+                    if body[pos:pos+1] != [("POP",)]:
+                        break
+                    pos += 1
+                    continue
+            elif not super_call:
+                break
+            if (not super_call or inherited or pos >= len(body) or len(body[pos]) != 4
+                    or body[pos][:2] != ("INVOKESPECIAL", parent)
+                    or body[pos][2] not in _DEFAULT_DEFINE or body[pos][3] != _DEFAULT_DEFINE_DESC):
+                break
+            if follow_parents:
+                fields.extend(self.declarations(parent, (*trail, owner), raw=raw))
+            inherited = True
+            pos += 1
+        raise ValueError("unproved literal state definition builder")
+
+    def constructor(self, owner, parent, descriptor):
+        actual_parent, _ = self.type_row(owner)
+        constructors = list(owner_method_items(self.methods, owner, "<init>"))
+        if actual_parent != parent or len(constructors) != 1 or constructors[0][0][2] != descriptor:
+            raise ValueError("review released block constructor or overloads")
+        body, edges, predecessors = _default_cfg(constructors[0][1], "INSTANCE")
+        # Only this instance may receive the proven final vanilla state. Let a
+        # symbolic inherited member refer to the actual selected class or its
+        # reviewed parent; do not accept a method declared by another class.
+        receivers = {owner, parent, BASE + "Block"}
+        ancestry, ancestor = {owner, parent}, parent
+        for _ in range(12):
+            if ("class", ancestor + ".class") not in self.index.hashes:
+                break
+            ancestor, _ = self.type_row(ancestor)
+            if ancestor in ancestry:
+                raise ValueError("cyclic block constructor ancestry")
+            ancestry.add(ancestor)
+            receivers.add(ancestor)
+        else:
+            raise ValueError("deep block constructor ancestry")
+        sites = [i for i, op in enumerate(body) if len(op) == 4 and op[2] in _DEFAULT_REGISTER
+                 and op[3] == f"(L{STATE};)V"]
+        supers = [i for i, op in enumerate(body) if len(op) == 4 and op[:3] == ("INVOKESPECIAL", parent, "<init>")]
+        if len(sites) != 1 or len(supers) != 1:
+            raise ValueError("missing or repeated default registration or superclass constructor")
+        end, super_at = sites[0], supers[0]
+        if (super_at >= end or body[end][0] != "INVOKEVIRTUAL" or body[end][1] not in receivers
+                or not _saved_scope(body, edges, super_at, owner, None)):
+            raise ValueError("default registration does not follow this superclass constructor")
+        tail = body[end + 1:]
+        if tail != [("RETURN",)]:
+            # Reviewed Zeta IZetaBlock.setCreativeTab is a presentation-only
+            # default method. Permit its exact optional module-guarded tail,
+            # not arbitrary helpers that could overwrite the default state.
+            params = method_parameters(descriptor)
+            if (parent != "org/violetmoon/zeta/block/ZetaBlock" or not params
+                    or params[0] != "Lorg/violetmoon/zeta/module/ZetaModule;" or len(tail) != 10
+                    or tail[:4] != [("LOAD", "1"), ("IFNONNULL", str(end + 4)), ("RETURN",), ("LOAD", "0")]
+                    or len(tail[4]) != 4 or tail[4][:2] != ("GETSTATIC", "net/minecraft/world/item/CreativeModeTabs")
+                    or tail[4][3] != "Lnet/minecraft/resources/ResourceKey;"
+                    or len(tail[5]) != 4 or tail[5][:2] != ("GETSTATIC", BASE + "Blocks")
+                    or tail[5][3] != f"L{BASE}Block;" or tail[6] not in {("INT", "0"), ("INT", "1")}
+                    or len(tail[7]) != 4 or tail[7][0] != "INVOKEVIRTUAL" or tail[7][1] not in receivers
+                    or tail[7][2:] != ("setCreativeTab", "(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/world/level/ItemLike;Z)L" + BASE + "Block;")
+                    or tail[8:] != [("POP",), ("RETURN",)]):
+                raise ValueError("unproved tail after default state registration")
+        def root_at(pos):
+            if body[pos:pos + 2] != [("LOAD", "0"), ("LOAD", "0")]:
+                return None
+            start = pos + 2
+            if start >= end:
+                return None
+            op = body[start]
+            if (len(op) == 4 and op[0] == "INVOKEVIRTUAL" and op[1] in receivers
+                    and op[2] in _DEFAULT_STATE and op[3] == f"()L{STATE};"):
+                return start + 1
+            if (len(op) == 4 and op[0] == "GETFIELD" and op[1] in receivers and op[2] == "stateDefinition"
+                    and op[3] == f"L{_DEFAULT_STATE_DEFINITION};" and start + 2 < end
+                    and len(body[start + 1]) == 4 and body[start + 1][:2] == ("INVOKEVIRTUAL", _DEFAULT_STATE_DEFINITION)
+                    and body[start + 1][2] in {"any", "m_61090_"} and body[start + 1][3] == f"()L{_DEFAULT_HOLDER};"
+                    and body[start + 2] == ("CHECKCAST", STATE)):
+                return start + 3
+            return None
+        candidates = [(start, pos) for start in range(super_at + 1, end)
+                      if (pos := root_at(start)) is not None]
+        if len(candidates) != 1:
+            raise ValueError("missing or ambiguous this-state default producer")
+        start, pos = candidates[0]
+        chosen = {}
+        while pos < end:
+            name, kind, identity = self.field(body[pos])
+            if name in chosen:
+                raise ValueError("repeated default state property " + name)
+            pos += 1
+            if (kind == "bool" and body[pos:pos+1] in [[("INT", "0")], [("INT", "1")]]
+                    and body[pos+1:pos+2] == [("INVOKESTATIC", "java/lang/Boolean", "valueOf", "(Z)Ljava/lang/Boolean;")]):
+                value = "true" if body[pos][1] == "1" else "false"
+                pos += 2
+            elif (kind == "direction" and pos < end and len(body[pos]) == 4
+                  and body[pos][:2] == ("GETSTATIC", _DEFAULT_DIR)
+                  and body[pos][2] in {"DOWN", "UP", "NORTH", "SOUTH", "WEST", "EAST"}
+                  and body[pos][3] == f"L{_DEFAULT_DIR};"):
+                value = body[pos][2].lower()
+                pos += 1
+            elif (isinstance(kind, tuple) and kind[0] == "integer" and pos < end
+                  and len(body[pos]) == 2 and body[pos][0] == "INT" and body[pos][1].isdigit()
+                  and kind[1] <= int(body[pos][1]) <= kind[2]
+                  and body[pos + 1:pos + 2] == [("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;")]):
+                value = body[pos][1]
+                pos += 2
+            else:
+                raise ValueError("nonliteral or mismatched default state value")
+            if (pos + 1 >= end or len(body[pos]) != 4 or body[pos][0] != "INVOKEVIRTUAL"
+                    or body[pos][1] not in {STATE, _DEFAULT_HOLDER} or body[pos][2] not in _DEFAULT_SET
+                    or body[pos][3] != f"(L{_DEFAULT_PROPERTY};Ljava/lang/Comparable;)Ljava/lang/Object;"
+                    or body[pos + 1] != ("CHECKCAST", STATE)):
+                raise ValueError("unproved fluent default state assignment")
+            chosen[name] = identity, value
+            pos += 2
+        if not chosen or not _default_unconditional(body, edges, predecessors, start, end):
+            raise ValueError("conditional or unreachable default registration")
+        declared = self.declarations(owner)
+        if (len(declared) != len(chosen) or len(set(declared)) != len(declared)
+                or {(name, identity) for name, _, identity in declared} != {(name, identity) for name, (identity, _) in chosen.items()}):
+            raise ValueError("default assignment does not cover the complete declared state")
+        return {name: value for name, (_, value) in sorted(chosen.items())}
+
+    def integer_domain(self, rule):
+        owner, field = rule["owner"], rule["field"]
+        # The selected direct array cell must belong to the released builder,
+        # but a range-only binding need not invent the other property domains.
+        fields = self.declarations(owner, raw=True, follow_parents=False)
+        matches = [op for op in fields if len(op) == 4 and op[2:] == (field, _DEFAULT_INT)]
+        if len(matches) != 1:
+            raise ValueError("missing or ambiguous direct integer property in state builder")
+        name, kind, identity = self.field(matches[0])
+        if name != rule["property"] or not isinstance(kind, tuple) or kind[0] != "integer":
+            raise ValueError("released integer property identity changed")
+        _, minimum, maximum = kind
+        origin = "vanilla_power" if identity == ("vanilla", "power") else "literal"
+        if origin != rule["origin"]:
+            raise ValueError("review changed integer property factory or vanilla alias")
+        # The native enum/model slots are reviewed, zero-based and finite.
+        # A source update may not make the native model array index unsafe.
+        if minimum != 0 or maximum + 1 != rule["count"]:
+            raise ValueError("review released integer property range against native model domain")
+        return dict(owner=owner, property=name, origin=origin, minimum=minimum, maximum=maximum)
+
+    def enum_field(self, owner, field):
+        # This is a direct selected field in the actual class's builder, not
+        # a nearby enum declaration or a filtered subset of its entries.
+        references = [op for op in self.declarations(owner, raw=True, follow_parents=False)
+                      if op == ("GETSTATIC", owner, field, _DEFAULT_ENUM)]
+        if len(references) != 1:
+            raise ValueError("missing direct enum property in released state builder")
+        if ("STATIC", field, _DEFAULT_ENUM) not in self.methods.get((owner, "<fields>", "-"), []):
+            raise ValueError("enum property is not a static final field")
+        body, edges, predecessors = _default_cfg(self.methods.get((owner, "<clinit>", "()V"), []), "STATIC")
+        site = ("PUTSTATIC", owner, field, _DEFAULT_ENUM)
+        if body.count(site) != 1:
+            raise ValueError("enum property initializer is absent or repeated")
+        return body, edges, predecessors, body.index(site)
+
+    def enum_domain(self, rule, jar, release):
+        from port_layouts import enum_entries
+        from port_items import nested_methods_many
+        from port_settings import catnip_member
+
+        owner, field, enum = rule["owner"], rule["field"], rule["enum"]
+        body, edges, predecessors, end = self.enum_field(owner, field)
+        if (end < 3 or body[end - 3:end - 1] != [("STRING", rule["property"]), ("CLASS", f"L{enum};")]
+                or len(body[end - 1]) != 4 or body[end - 1][:2] != ("INVOKESTATIC", _DEFAULT_PROPERTIES + "EnumProperty")
+                or body[end - 1][2] not in {"create", "m_61587_"}
+                or body[end - 1][3] != "(Ljava/lang/String;Ljava/lang/Class;)" + _DEFAULT_ENUM
+                or not _default_unconditional(body, edges, predecessors, end - 3, end)):
+            raise ValueError("unproved complete enum property factory or filtered enum subset")
+        for alias in rule.get("aliases", []):
+            alias_body, alias_edges, alias_pred, alias_end = self.enum_field(alias["owner"], alias["field"])
+            if (not alias_end or alias_body[alias_end - 1] != ("GETSTATIC", owner, field, _DEFAULT_ENUM)
+                    or not _default_unconditional(alias_body, alias_edges, alias_pred, alias_end - 1, alias_end)):
+                raise ValueError("unproved shared enum property alias")
+        parent, interfaces = self.type_row(enum)
+        if parent != "java/lang/Enum" or "net/minecraft/util/StringRepresentable" not in interfaces:
+            raise ValueError("expected a released serializable block enum")
+        entries = list(enum_entries(self.methods, {"owner": enum, "variants": rule["variants"]}))
+        getters = [(key, code) for key, code in owner_method_items(self.methods, enum)
+                   if key[1] in {"getSerializedName", "m_7912_"} and key[2] == "()Ljava/lang/String;"]
+        if len(getters) != 1:
+            raise ValueError("missing or ambiguous enum serialized-name method")
+        getter, code = getters[0]
+        values = []
+        if rule["serialization"] == "literal_field":
+            if (len(code) != 4 or code[:2] != [("INSTANCE",), ("LOAD", "0")]
+                    or len(code[2]) != 4 or code[2][:2] != ("GETFIELD", enum) or code[2][3] != "Ljava/lang/String;"
+                    or code[-1] != ("ARETURN",) or ("INSTANCE", code[2][2], code[2][3])
+                    not in self.methods.get((enum, "<fields>", "-"), [])):
+                raise ValueError("unproved literal enum serialized-name getter")
+            values = [table.method(getter, [value]) for _, table, value in entries]
+        else:
+            if (len(code) < 4 or code[:2] != [("INSTANCE",), ("LOAD", "0")] or len(code[2]) != 4
+                    or code[2][0] != "INVOKEVIRTUAL" or code[2][1] not in {enum, "java/lang/Enum"}
+                    or code[2][2:] != ("name", "()Ljava/lang/String;")):
+                raise ValueError("unproved enum name receiver")
+            if rule["serialization"] == "locale_root":
+                if code[3:] != [_DEFAULT_LOCALE, _DEFAULT_LOWER, ("ARETURN",)]:
+                    raise ValueError("enum serialized-name is not exact ROOT locale lower-case")
+            else:
+                if code[3:] != [("INVOKESTATIC", _DEFAULT_CATNIP_LANG, "asId",
+                                 "(Ljava/lang/String;)Ljava/lang/String;"), ("ARETURN",)]:
+                    raise ValueError("enum serialized-name does not call reviewed Catnip helper")
+                if not self.catnip_verified:
+                    library = catnip_member(jar, release)
+                    methods = nested_methods_many(jar, library, [_DEFAULT_CATNIP_LANG], outer=release)
+                    if methods.get((_DEFAULT_CATNIP_LANG, "asId", "(Ljava/lang/String;)Ljava/lang/String;")) != [
+                        ("STATIC",), ("LOAD", "0"), _DEFAULT_LOCALE, _DEFAULT_LOWER, ("ARETURN",)
+                    ]:
+                        raise ValueError("unproved embedded Catnip enum serialization")
+                    self.catnip_verified = True
+            # The reviewed enum symbols are ASCII uppercase plus underscores.
+            # ROOT lower-casing is exact, unlike the ambient process locale.
+            values = [name.lower() for name, _, _ in entries]
+        if (len(values) != len(entries) or not all(isinstance(value, str) and re.fullmatch(r"[a-z0-9_]+", value)
+                                                  for value in values)
+                or len(set(values)) != len(values)):
+            raise ValueError("invalid or duplicate serialized enum value")
+        return dict(owner=owner, property=rule["property"], enum=enum, serialization=rule["serialization"],
+                    variants=dict(zip(rule["variants"], values, strict=True)))
+
+
+def block_defaults_module(jar, policy, expected):
+    """Emit exact complete source defaults. Native state transitions remain caller-owned."""
+    from port_factory_receivers import ClassIndex, OWNER
+    from port_hooks import reviewed_gameplay_archive
+    if (not isinstance(policy, dict) or policy.keys() - {"bindings", "domains", "enums", "archive"}
+            or any(not isinstance(policy.get(key, {}), dict) for key in ("bindings", "domains", "enums"))):
+        raise ValueError("invalid block-default selection")
+    bindings, domains, enums = (policy.get(key, {}) for key in ("bindings", "domains", "enums"))
+    count = len(bindings) + len(domains) + len(enums)
+    if not 1 <= count <= 48 or len(bindings.keys() | domains.keys() | enums.keys()) != count:
+        raise ValueError("invalid or overlapping block-default and domain selections")
+    if "archive" in policy:
+        jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
+    release = Release(jar, normalize=False)
+    if release.sha256 != expected:
+        raise ValueError("changed block-default release")
+    selected = {}
+    with zipfile.ZipFile(jar) as archive:
+        mode = "--typed-tables" if enums else "--tables"
+        proof = ReleasedBlockDefaults(ClassIndex(archive, release.hashes, {mode: "<type>"},
+                                                max_classes=64, max_member=MAX_MEMBER), mode)
+        for key, rule in sorted(bindings.items()):
+            if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
+                    or set(rule) != {"owner", "super", "constructor", "properties"}
+                    or not all(isinstance(rule[k], str) and OWNER.fullmatch(rule[k]) for k in ("owner", "super"))
+                    or not isinstance(rule["constructor"], str) or method_parameters(rule["constructor"]) is None
+                    or not rule["constructor"].endswith(")V")
+                    or not isinstance(rule["properties"], list) or not 1 <= len(rule["properties"]) <= 16
+                    or not all(isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9_]*", k) for k in rule["properties"])
+                    or len(set(rule["properties"])) != len(rule["properties"])):
+                raise ValueError("invalid reviewed block-default binding")
+            values = proof.constructor(rule["owner"], rule["super"], rule["constructor"])
+            if set(values) != set(rule["properties"]):
+                raise ValueError(f"{key}: review changed block-default property domain")
+            selected[key] = dict(owner=rule["owner"], properties=values)
+        for key, rule in sorted(domains.items()):
+            if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
+                    or set(rule) != {"owner", "field", "property", "origin", "count"}
+                    or not isinstance(rule["owner"], str) or not OWNER.fullmatch(rule["owner"])
+                    or not isinstance(rule["field"], str) or not re.fullmatch(_JAVA_NAME, rule["field"])
+                    or not isinstance(rule["property"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", rule["property"])
+                    or not isinstance(rule["origin"], str) or rule["origin"] not in {"literal", "vanilla_power"}
+                    or type(rule["count"]) is not int or not 2 <= rule["count"] <= 256):
+                raise ValueError("invalid reviewed block integer-domain binding")
+            selected[key] = proof.integer_domain(rule)
+        for key, rule in sorted(enums.items()):
+            if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(rule, dict)
+                    or not {"owner", "field", "property", "enum", "serialization", "variants"} <= rule.keys()
+                    or rule.keys() - {"owner", "field", "property", "enum", "serialization", "variants", "aliases"}
+                    or not all(isinstance(rule[k], str) and OWNER.fullmatch(rule[k]) for k in ("owner", "enum"))
+                    or not isinstance(rule["field"], str) or not re.fullmatch(_JAVA_NAME, rule["field"])
+                    or not isinstance(rule["property"], str) or not re.fullmatch(r"[a-z][a-z0-9_]*", rule["property"])
+                    or not isinstance(rule["serialization"], str)
+                    or rule["serialization"] not in {"literal_field", "locale_root", "catnip_root"}
+                    or not isinstance(rule["variants"], list) or not 2 <= len(rule["variants"]) <= 64
+                    or not all(isinstance(v, str) and re.fullmatch(r"[A-Z][A-Z0-9_]*", v) for v in rule["variants"])
+                    or len(set(rule["variants"])) != len(rule["variants"])
+                    or not isinstance(rule.get("aliases", []), list) or len(rule.get("aliases", [])) > 8
+                    or any(not isinstance(alias, dict) or alias.keys() != {"owner", "field"}
+                           or not isinstance(alias["owner"], str) or not OWNER.fullmatch(alias["owner"])
+                           or not isinstance(alias["field"], str) or not re.fullmatch(_JAVA_NAME, alias["field"])
+                           for alias in rule.get("aliases", []))):
+                raise ValueError("invalid reviewed block enum-domain binding")
+            selected[key] = proof.enum_domain(rule, jar, release)
+    lines = ["//! Generated from released block state registration by scripts/port_blocks.py. Do not edit."]
+    if bindings:
+        lines += ["", "pub(crate) fn properties(block: &str) -> Option<&'static str> {", "    Some(match block {"]
+        for key in sorted(bindings):
+            row = selected[key]
+            selector = ",".join(f"{name}={value}" for name, value in row["properties"].items())
+            lines.append(f"        {json.dumps(key)} => {json.dumps(selector)},")
+        lines += ["        _ => return None,", "    })", "}"]
+    if domains:
+        lines.append("")
+        for key in sorted(domains):
+            row = selected[key]
+            lines.append(f"pub(crate) const {key.upper()}: std::ops::RangeInclusive<u8> = {row['minimum']}..={row['maximum']};")
+    if enums:
+        lines.append("")
+        for key in sorted(enums):
+            entries = list(selected[key]["variants"].values())
+            values = ", ".join(map(json.dumps, entries))
+            lines.append(f"pub(crate) const {key.upper()}: [&str; {len(entries)}] = [{values}];")
     return ("\n".join(lines) + "\n").encode(), selected
 
 

@@ -34,7 +34,8 @@ LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, startup_id_lists=port_settings.LISTS_OUTPUT,
-            layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE, trigger=port_triggers.OUTPUT,
+            layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE,
+            block_defaults=port_blocks.BLOCK_DEFAULTS, trigger=port_triggers.OUTPUT,
             drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
             factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
             trade=port_trades.OUTPUT,
@@ -143,7 +144,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-INDEPENDENT_FAMILIES = {"admission", "drink_timing", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
+INDEPENDENT_FAMILIES = {"admission", "block_defaults", "drink_timing", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
 
 
 def pinned_gameplay_adoption(port, current, old, inputs, adopt):
@@ -224,6 +225,8 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                             raise ValueError(f"{ident}: review unresolved entity trait {trait}")
             if "persisted" in names and before["persisted_source"] != products["persisted_source"]:
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
+            if "block_defaults" in names and before["block_defaults_source"] != products["block_defaults_source"]:
+                raise ValueError(f"{port}: review changed released block defaults before migrating worlds")
             if "book" in names:
                 for key, gate in before["book_gates"].items():
                     if products["book_gates"].get(key) != gate:

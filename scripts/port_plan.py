@@ -119,6 +119,12 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected, supports = port_blocks.support_module(entry["jar"], policy, entry["sha256"])
                 row.update(block_support=supports)
+            elif name == "block_defaults":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = port_blocks.block_defaults_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_defaults=chosen)
+                if products is not None:
+                    products["block_defaults_source"] = chosen
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)

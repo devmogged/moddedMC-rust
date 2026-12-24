@@ -683,6 +683,378 @@ class ResourceDomainProof(unittest.TestCase):
                 port_recipes.machine_recipe_policy(release, root)
 
 
+
+class ReleasedBlockDefaultProof(JavaFixture):
+    def fixture(self, *, wrong_catnip=False):
+        # Synthetic JVM shapes, not a replacement for the original mod JAR.
+        # Keep the named and SRG descriptors identical to the reviewed API.
+        block = "net/minecraft/world/level/block/"
+        state = block + "state/"
+        props = state + "properties/"
+        classes = {
+            "net/minecraft/core/Direction": "public enum Direction { DOWN, UP, NORTH, SOUTH, WEST, EAST }",
+            "net/minecraft/util/StringRepresentable": """public interface StringRepresentable {
+    default String getSerializedName() { return null; }
+    default String m_7912_() { return null; }
+}""",
+            "net/createmod/catnip/lang/Lang": "public class Lang { public static String asId(String s) { return s."
+                + ("toUpperCase" if wrong_catnip else "toLowerCase") + "(java.util.Locale.ROOT); } }",
+            props + "Property": "public class Property<T extends Comparable<T>> {}",
+            props + "BooleanProperty": """public class BooleanProperty extends Property<Boolean> {
+    public static BooleanProperty create(String name) { return new BooleanProperty(); }
+    public static BooleanProperty m_61465_(String name) { return create(name); }
+}""",
+            props + "DirectionProperty": """public class DirectionProperty extends Property<net.minecraft.core.Direction> {}""",
+            props + "EnumProperty": """public class EnumProperty<T extends Enum<T>> extends Property<T> {
+    public static <T extends Enum<T>> EnumProperty<T> create(String name, Class<T> type) { return new EnumProperty<>(); }
+    public static <T extends Enum<T>> EnumProperty<T> m_61587_(String name, Class<T> type) { return new EnumProperty<>(); }
+    public static <T extends Enum<T>> EnumProperty<T> create(String name, Class<T> type, java.util.function.Predicate<T> filter) { return new EnumProperty<>(); }
+}""",
+            props + "IntegerProperty": """public class IntegerProperty extends Property<Integer> {
+    public static IntegerProperty create(String name, int low, int high) { return new IntegerProperty(); }
+    public static IntegerProperty m_61631_(String name, int low, int high) { return create(name, low, high); }
+}""",
+            props + "BlockStateProperties": """public class BlockStateProperties {
+    public static final BooleanProperty WATERLOGGED = BooleanProperty.create("waterlogged");
+    public static final BooleanProperty POWERED = BooleanProperty.create("powered");
+    public static final BooleanProperty f_61362_ = WATERLOGGED;
+    public static final BooleanProperty f_61448_ = POWERED;
+    public static final DirectionProperty FACING = new DirectionProperty();
+    public static final IntegerProperty POWER = IntegerProperty.create("power", 0, 15);
+}""",
+            state + "StateHolder": """import net.minecraft.world.level.block.state.properties.Property;
+public class StateHolder<S> {
+    public <T extends Comparable<T>, V extends T> S setValue(Property<T> property, V value) { return null; }
+    public <T extends Comparable<T>, V extends T> S m_61124_(Property<T> property, V value) { return null; }
+}""",
+            state + "BlockState": "public class BlockState extends StateHolder<BlockState> {}",
+            state + "StateDefinition": """import net.minecraft.world.level.block.state.properties.Property;
+public class StateDefinition<S extends StateHolder<?>> {
+    public S any() { return null; }
+    public static class Builder {
+        public Builder add(Property<?>... properties) { return this; }
+        public Builder m_61104_(Property<?>... properties) { return this; }
+    }
+}""",
+            "net/minecraft/world/level/ItemLike": "public interface ItemLike {}",
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey<T> {}",
+            "net/minecraft/world/item/CreativeModeTabs": """public class CreativeModeTabs {
+    public static final net.minecraft.resources.ResourceKey<Object> COLORED_BLOCKS = new net.minecraft.resources.ResourceKey<>();
+}""",
+            block + "Block": """import net.minecraft.world.level.block.state.*;
+public class Block implements net.minecraft.world.level.ItemLike {
+    protected final StateDefinition<BlockState> stateDefinition = new StateDefinition<>();
+    protected final void registerDefaultState(BlockState value) {}
+    protected final void m_49959_(BlockState value) {}
+    public final BlockState defaultBlockState() { return null; }
+    public final BlockState m_49966_() { return null; }
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {}
+    protected void m_7926_(StateDefinition.Builder builder) {}
+}""",
+            block + "DirectionalBlock": """import net.minecraft.world.level.block.state.properties.*;
+public class DirectionalBlock extends Block { public static final DirectionProperty FACING = BlockStateProperties.FACING; }""",
+            block + "BaseEntityBlock": "public class BaseEntityBlock extends Block {}",
+            block + "Blocks": "public class Blocks { public static final Block PINK_BED = new Block(); }",
+            "org/violetmoon/zeta/module/ZetaModule": "public class ZetaModule {}",
+            "org/violetmoon/zeta/block/ZetaBlock": """import net.minecraft.world.level.block.Block;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.ItemLike;
+public class ZetaBlock extends Block {
+    public Block setCreativeTab(ResourceKey<?> tab, ItemLike parent, boolean behind) { return this; }
+}""",
+            "trial/Water": """import net.minecraft.world.level.block.state.properties.*;
+public interface Water { BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED; }""",
+            "trial/BellBase": """import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.*;
+public class BellBase extends DirectionalBlock {
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {
+        builder.add(FACING); super.createBlockStateDefinition(builder);
+    }
+}""",
+            "trial/Bell": """import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class Bell extends BellBase implements Water {
+    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
+    public Bell() { super(); registerDefaultState(defaultBlockState().setValue(FACING, Direction.UP)
+        .setValue(POWERED, false).setValue(WATERLOGGED, false)); }
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {
+        super.createBlockStateDefinition(builder.add(POWERED, WATERLOGGED));
+    }
+}""",
+            "trial/Stool": """import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import org.violetmoon.zeta.block.ZetaBlock;
+import org.violetmoon.zeta.module.ZetaModule;
+public class Stool extends ZetaBlock {
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
+    public static final BooleanProperty BIG = BooleanProperty.create("big");
+    public static final BooleanProperty SAT_IN = BooleanProperty.create("sat_in");
+    public Stool(ZetaModule module) {
+        super();
+        registerDefaultState(stateDefinition.any().setValue(WATERLOGGED, false)
+            .setValue(BIG, false).setValue(SAT_IN, false));
+        if (module == null) return;
+        setCreativeTab(CreativeModeTabs.COLORED_BLOCKS, Blocks.PINK_BED, false);
+    }
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(WATERLOGGED, BIG, SAT_IN); }
+}""",
+            "trial/TubeEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+public class TubeEnum extends Block {
+    public enum Kind implements StringRepresentable {
+        STRAIGHT("straight"), TURN("turn"), ELBOW("elbow");
+        private final String serialized;
+        Kind(String name) { this.serialized = name; }
+        public String m_7912_() { return serialized; }
+    }
+    public static final EnumProperty<Kind> TYPE = EnumProperty.m_61587_("type", Kind.class);
+    protected void m_7926_(StateDefinition.Builder builder) { builder.m_61104_(TYPE); }
+}""",
+            "trial/RandomEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+public class RandomEnum extends Block {
+    public enum Power implements StringRepresentable {
+        OFF, LEFT, RIGHT;
+        public String getSerializedName() { return name().toLowerCase(java.util.Locale.ROOT); }
+    }
+    public static final EnumProperty<Power> POWERED = EnumProperty.create("powered", Power.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(POWERED); }
+}""",
+            "trial/WhistleEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+import net.createmod.catnip.lang.Lang;
+public class WhistleEnum extends Block {
+    public enum Size implements StringRepresentable {
+        SMALL, MEDIUM, LARGE;
+        public String getSerializedName() { return Lang.asId(name()); }
+    }
+    public static final EnumProperty<Size> SIZE = EnumProperty.create("size", Size.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(SIZE); }
+}""",
+            "trial/ExtensionEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+import net.createmod.catnip.lang.Lang;
+public class ExtensionEnum extends Block {
+    public enum Shape implements StringRepresentable {
+        SINGLE, DOUBLE, DOUBLE_CONNECTED;
+        public String getSerializedName() { return Lang.asId(name()); }
+    }
+    public static final EnumProperty<Shape> SHAPE = EnumProperty.create("shape", Shape.class);
+    public static final EnumProperty<WhistleEnum.Size> SIZE = WhistleEnum.SIZE;
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(SHAPE, SIZE); }
+}""",
+            "trial/FilteredEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class FilteredEnum extends Block {
+    public static final EnumProperty<RandomEnum.Power> POWERED = EnumProperty.create("powered", RandomEnum.Power.class, p -> p != RandomEnum.Power.LEFT);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(POWERED); }
+}""",
+            "trial/AmbientEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+public class AmbientEnum extends Block {
+    public enum Power implements StringRepresentable {
+        OFF, LEFT, RIGHT;
+        public String getSerializedName() { return name().toLowerCase(); }
+    }
+    public static final EnumProperty<Power> POWERED = EnumProperty.create("powered", Power.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(POWERED); }
+}""",
+            "trial/Legacy": """import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class Legacy extends BaseEntityBlock {
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.f_61362_;
+    public static final BooleanProperty ACTIVE = BooleanProperty.m_61465_("active");
+    public Legacy() { super(); this.m_49959_(this.m_49966_().m_61124_(WATERLOGGED, Boolean.valueOf(false))
+        .m_61124_(ACTIVE, Boolean.valueOf(true))); }
+    protected void m_7926_(StateDefinition.Builder builder) { builder.m_61104_(WATERLOGGED, ACTIVE); }
+}""",
+        }
+        prefix = """import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+"""
+        for name, field, declaration, constructor, builder in (
+                ("Threshold", "LEVEL", 'IntegerProperty.create("level", 0, 5)', "", "super.createBlockStateDefinition(builder.add(LEVEL));"),
+                ("LegacyOven", "COOKSTATE", 'IntegerProperty.m_61631_("cookstate", 0, 2)',
+                 "m_49959_(m_49966_().m_61124_(COOKSTATE, Integer.valueOf(0)));", "builder.m_61104_(COOKSTATE);"),
+                ("Watcher", "POWER", "BlockStateProperties.POWER", "", "builder.add(POWER);"),
+                ("ComputedRange", "LEVEL", 'IntegerProperty.create("level", 0, Integer.parseInt("5"))', "", "builder.add(LEVEL);"),
+                ("ChangedRange", "LEVEL", 'IntegerProperty.create("level", 0, 6)', "", "builder.add(LEVEL);"),
+                ("AbsentDomain", "LEVEL", 'IntegerProperty.create("level", 0, 5)', "", "builder.add(BlockStateProperties.POWERED);")):
+            method = "m_7926_" if name == "LegacyOven" else "createBlockStateDefinition"
+            classes["trial/" + name] = prefix + f"""public class {name} extends Block {{
+    public static final IntegerProperty {field} = {declaration};
+    public {name}() {{ super(); {constructor} }}
+    protected void {method}(StateDefinition.Builder builder) {{ {builder} }}
+}}"""
+        for name, ctor, declare, fields in (
+                ("Missing", "registerDefaultState(defaultBlockState().setValue(WATERLOGGED,false));",
+                 "builder.add(WATERLOGGED, POWERED);",
+                 "public static final BooleanProperty POWERED = BlockStateProperties.POWERED;"),
+                ("WrongIdentity", "registerDefaultState(defaultBlockState().setValue(WATERLOGGED,false));",
+                 "builder.add(OTHER);", 'public static final BooleanProperty OTHER=BooleanProperty.create("waterlogged");'),
+                ("OverrideTail", "registerDefaultState(defaultBlockState().setValue(WATERLOGGED,false)); change();",
+                 "builder.add(WATERLOGGED);", "private void change(){registerDefaultState(defaultBlockState().setValue(WATERLOGGED,true));}"),
+                ("WrongName", "registerDefaultState(defaultBlockState().setValue(OTHER,false));",
+                 "builder.add(OTHER);", 'public static final BooleanProperty OTHER=BooleanProperty.create("different");'),
+                ("Computed", "registerDefaultState(defaultBlockState().setValue(WATERLOGGED,flag));",
+                 "builder.add(WATERLOGGED);", ""),
+                ("Conditional", "if(flag) registerDefaultState(defaultBlockState().setValue(WATERLOGGED,false));",
+                 "builder.add(WATERLOGGED);", "")):
+            params = "boolean flag" if name in {"Computed", "Conditional"} else ""
+            classes["trial/" + name] = prefix + f"""public class {name} extends Block {{
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
+    {fields}
+    public {name}({params}) {{ super(); {ctor} }}
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {{ {declare} }}
+}}"""
+        self.compile_fixture(classes)
+        jar = self.root / "block-defaults.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            # The reviewed vanilla/Zeta identities are dependencies, not
+            # classes bundled by this synthetic release.
+            for path in classes:
+                if path.startswith("trial/"):
+                    archive.write(self.root / (path + ".class"), path + ".class")
+                    source = self.root / path
+                    for nested in source.parent.glob(source.name + "$*.class"):
+                        archive.write(nested, nested.relative_to(self.root).as_posix())
+            embedded = io.BytesIO()
+            with zipfile.ZipFile(embedded, "w") as library:
+                path = "net/createmod/catnip/lang/Lang.class"
+                library.write(self.root / path, path)
+            archive.writestr("META-INF/jarjar/ponder-demo.jar", embedded.getvalue())
+        return jar
+
+    def policy(self, name, superclass, properties, descriptor="()V"):
+        return dict(owner="trial/" + name, super=superclass, constructor=descriptor, properties=properties)
+
+    def test_actual_three_constructor_and_builder_dialects_emit_complete_defaults(self):
+        jar = self.fixture()
+        block = "net/minecraft/world/level/block/"
+        policy = {"bindings": {
+            "bell": self.policy("Bell", "trial/BellBase", ["facing", "powered", "waterlogged"]),
+            "legacy": self.policy("Legacy", block + "BaseEntityBlock", ["active", "waterlogged"]),
+            "stool": self.policy("Stool", "org/violetmoon/zeta/block/ZetaBlock", ["big", "sat_in", "waterlogged"],
+                                 "(Lorg/violetmoon/zeta/module/ZetaModule;)V"),
+        }}
+        output, proof = port_blocks.block_defaults_module(jar, policy, Release(jar).sha256)
+        self.assertEqual(proof["bell"]["properties"], {"facing": "up", "powered": "false", "waterlogged": "false"})
+        self.assertEqual(proof["legacy"]["properties"], {"active": "true", "waterlogged": "false"})
+        self.assertEqual(proof["stool"]["properties"], {"big": "false", "sat_in": "false", "waterlogged": "false"})
+        self.assertIn(b'"stool" => "big=false,sat_in=false,waterlogged=false",', output)
+        self.assertIn(b'"bell" => "facing=up,powered=false,waterlogged=false",', output)
+        self.assertIn(b'"legacy" => "active=true,waterlogged=false",', output)
+        self.assertTrue(output.endswith(b"\n"))
+        with self.assertRaisesRegex(ValueError, "changed block-default release"):
+            port_blocks.block_defaults_module(jar, policy, "0" * 64)
+
+    def test_refuse_hidden_declared_or_conditional_or_overwritten_defaults(self):
+        jar = self.fixture()
+        parent = "net/minecraft/world/level/block/Block"
+        digest = Release(jar).sha256
+        for name, descriptor, reason in (
+                ("Missing", "()V", "complete declared state"),
+                ("WrongIdentity", "()V", "complete declared state"),
+                ("OverrideTail", "()V", "tail after default state"),
+                ("WrongName", "()V", "changed block-default property domain"),
+                ("Computed", "(Z)V", "nonliteral"),
+                ("Conditional", "(Z)V", "conditional or unreachable")):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, reason):
+                port_blocks.block_defaults_module(jar, {"bindings": {
+                    "bad": self.policy(name, parent, ["waterlogged"], descriptor)}}, digest)
+
+    def test_three_port_integer_domains_distinguish_literal_legacy_and_vanilla_power(self):
+        jar = self.fixture()
+        digest = Release(jar).sha256
+        def domain(owner, field, name, count, origin="literal"):
+            return dict(owner="trial/" + owner, field=field, property=name, origin=origin, count=count)
+        policy = {"bindings": {
+            "oven": self.policy("LegacyOven", "net/minecraft/world/level/block/Block", ["cookstate"]),
+        }, "domains": {
+            "oven_cookstate": domain("LegacyOven", "COOKSTATE", "cookstate", 3),
+            "switch_level": domain("Threshold", "LEVEL", "level", 6),
+            "watcher_power": domain("Watcher", "POWER", "power", 16, "vanilla_power"),
+        }}
+        output, selected = port_blocks.block_defaults_module(jar, policy, digest)
+        self.assertEqual(selected["oven"]["properties"], {"cookstate": "0"})
+        self.assertEqual(selected["watcher_power"]["origin"], "vanilla_power")
+        self.assertEqual(selected["switch_level"]["maximum"], 5)
+        self.assertEqual(selected["oven_cookstate"]["maximum"], 2)
+        for name, count in (("OVEN_COOKSTATE", 3), ("SWITCH_LEVEL", 6), ("WATCHER_POWER", 16)):
+            self.assertIn(f"const {name}: std::ops::RangeInclusive<u8> = 0..={count - 1};".encode(), output)
+        for rule, reason in (
+                (domain("ComputedRange", "LEVEL", "level", 6), "unproved static block property initializer"),
+                (domain("ChangedRange", "LEVEL", "level", 6), "review released integer property range"),
+                (domain("AbsentDomain", "LEVEL", "level", 6), "missing or ambiguous direct integer property"),
+                (domain("Watcher", "POWER", "power", 16), "review changed integer property factory")):
+            with self.subTest(rule=rule), self.assertRaisesRegex(ValueError, reason):
+                port_blocks.block_defaults_module(jar, {"domains": {"bad": rule}}, digest)
+
+    def enum_policy(self):
+        def domain(owner, field, name, enum, variants, serializer, aliases=None):
+            result = dict(owner="trial/" + owner, field=field, property=name, enum="trial/" + enum,
+                          variants=variants, serialization=serializer)
+            if aliases is not None:
+                result["aliases"] = aliases
+            return result
+        return {
+            "tube_type": domain("TubeEnum", "TYPE", "type", "TubeEnum$Kind", ["STRAIGHT", "TURN", "ELBOW"], "literal_field"),
+            "randomizer_power": domain("RandomEnum", "POWERED", "powered", "RandomEnum$Power", ["OFF", "LEFT", "RIGHT"], "locale_root"),
+            "whistle_size": domain("WhistleEnum", "SIZE", "size", "WhistleEnum$Size", ["SMALL", "MEDIUM", "LARGE"], "catnip_root",
+                                   aliases=[{"owner": "trial/ExtensionEnum", "field": "SIZE"}]),
+            "extension_shape": domain("ExtensionEnum", "SHAPE", "shape", "ExtensionEnum$Shape",
+                                      ["SINGLE", "DOUBLE", "DOUBLE_CONNECTED"], "catnip_root"),
+        }
+
+    def test_three_port_enum_domains_keep_exact_serialized_names_and_nested_helper_authority(self):
+        jar = self.fixture()
+        digest = Release(jar).sha256
+        policy = {"bindings": {"oven": self.policy("LegacyOven", "net/minecraft/world/level/block/Block", ["cookstate"])},
+                  "domains": {"switch_level": dict(owner="trial/Threshold", field="LEVEL", property="level",
+                                                   origin="literal", count=6)},
+                  "enums": self.enum_policy()}
+        output, proof = port_blocks.block_defaults_module(jar, policy, digest)
+        self.assertEqual(proof["oven"]["properties"], {"cookstate": "0"})
+        self.assertEqual(proof["switch_level"]["maximum"], 5)
+        self.assertEqual(proof["tube_type"]["variants"], {"STRAIGHT": "straight", "TURN": "turn", "ELBOW": "elbow"})
+        self.assertEqual(proof["randomizer_power"]["variants"], {"OFF": "off", "LEFT": "left", "RIGHT": "right"})
+        self.assertEqual(proof["whistle_size"]["variants"], {"SMALL": "small", "MEDIUM": "medium", "LARGE": "large"})
+        self.assertEqual(proof["extension_shape"]["variants"]["DOUBLE_CONNECTED"], "double_connected")
+        self.assertIn(b'const EXTENSION_SHAPE: [&str; 3] = ["single", "double", "double_connected"];', output)
+        self.assertIn(b'const RANDOMIZER_POWER: [&str; 3] = ["off", "left", "right"];', output)
+        wrong = self.fixture(wrong_catnip=True)
+        with self.assertRaisesRegex(ValueError, "unproved embedded Catnip enum serialization"):
+            port_blocks.block_defaults_module(wrong, policy, Release(wrong).sha256)
+
+    def test_refuse_filtered_enum_ambient_locale_reordered_or_foreign_alias(self):
+        jar = self.fixture()
+        digest = Release(jar).sha256
+        policy = self.enum_policy()
+        for rule, reason in (
+                (dict(policy["randomizer_power"], owner="trial/FilteredEnum"), "unproved complete enum property factory"),
+                (dict(policy["randomizer_power"], owner="trial/AmbientEnum", enum="trial/AmbientEnum$Power"), "exact ROOT locale"),
+                (dict(policy["randomizer_power"], variants=["LEFT", "OFF", "RIGHT"]), "review enum binding or order"),
+                (dict(policy["whistle_size"], aliases=[{"owner": "trial/ExtensionEnum", "field": "SHAPE"}]), "unproved shared enum property alias")):
+            with self.subTest(rule=rule), self.assertRaisesRegex(ValueError, reason):
+                port_blocks.block_defaults_module(jar, {"enums": {"bad": rule}}, digest)
+
+
 class DemandAwareModuleRefresh(unittest.TestCase):
     @staticmethod
     def lock(port, family):
