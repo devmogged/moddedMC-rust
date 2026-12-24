@@ -634,7 +634,7 @@ def fixture_input(path):
         digest.update(b"\0steps\0" + hashlib.sha256(fragment).digest())
         for n, step, action in commands(fragment):
             if action not in {"cmd", "wait", "expect", "expect-all", "await", "await-all", "await-cmd",
-                              "reject", "reject-log", "botstart", "botselect", "bot"}:
+                              "reject", "reject-log", "botstart", "botselect", "bot", "bot-await"}:
                 raise ValueError(f"{source}:{n}: invalid gameplay step {action}")
             steps.append(dict(line=n, text=step, phase="server", source=f"tests/{source}"))
     return digest.hexdigest(), steps

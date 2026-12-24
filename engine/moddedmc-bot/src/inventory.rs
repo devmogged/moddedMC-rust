@@ -45,6 +45,8 @@ pub struct Inventory {
     player: HashMap<i16, Stack>,
     menu: HashMap<i16, Stack>,
     menu_slots: i16,
+    menu_generation: u64,
+    menu_mark: Option<u64>,
     worn_window: Option<i32>,
     closed_worn: Option<i32>,
     cursor: Option<Stack>,
@@ -59,7 +61,7 @@ impl Inventory {
         window: i32,
     ) -> Result<(), ReadingError> {
         match PacketId(packet) {
-            p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => self.close_menu(),
+            p::OPEN_SCREEN | p::MOUNT_SCREEN_OPEN => self.opened_menu(),
             p::CONTAINER_CLOSE => {
                 let id = bytes.get_var_int()?.0;
                 if self.closed_worn == Some(id) {
@@ -230,6 +232,20 @@ impl Inventory {
         true
     }
 
+    // Only actual clientbound open packets advance the generation.
+    fn opened_menu(&mut self) {
+        self.menu_generation = self.menu_generation.saturating_add(1);
+        self.close_menu();
+    }
+
+    pub fn mark_menu(&mut self, window: i32) -> Result<(), String> {
+        if window != 0 && self.menu_slots == 0 {
+            return Err("cannot mark a menu before its initial contents".into());
+        }
+        self.menu_mark = Some(self.menu_generation);
+        Ok(())
+    }
+
     pub fn close_menu(&mut self) {
         self.menu.clear();
         self.menu_slots = 0;
@@ -299,6 +315,24 @@ impl Inventory {
         Ok(format!("menu {count}"))
     }
 
+    fn check_menu_next(&self, window: i32, count: &str) -> Result<String, String> {
+        if self.worn_window.is_some() {
+            return Err("menu-next requires a native server open".into());
+        }
+        let mark = self.menu_mark.ok_or("menu-next requires menu-mark")?;
+        if self.menu_generation <= mark {
+            return Err(format!(
+                "no new server menu after generation {mark}: window {window}, generation {}, {} slots",
+                self.menu_generation, self.menu_slots
+            ));
+        }
+        self.check_menu(window, count)?;
+        Ok(format!(
+            "menu-next {count}, window {window}, generation {} (after {mark})",
+            self.menu_generation
+        ))
+    }
+
     pub fn check(&self, args: &str, window: i32) -> Result<String, String> {
         let args = args.split_whitespace().collect::<Vec<_>>();
         if let ["tracker", slot, expected @ ..] = args.as_slice() {
@@ -362,6 +396,7 @@ impl Inventory {
         };
         let (name, expected_item, expected_count, actual) = match args {
             ["menu", count] if rarity.is_none() => return self.check_menu(window, count),
+            ["menu-next", count] if rarity.is_none() => return self.check_menu_next(window, count),
             ["cursor", item, count] => ("cursor".to_owned(), item, count, self.cursor.as_ref()),
             ["slot", slot, item, count] => {
                 let slot = slot
@@ -414,6 +449,30 @@ fn stack(bytes: &mut &[u8]) -> Result<Stack, ReadingError> {
         rarity: stack.get_rarity(),
         tracker: stack.get_data_component::<LodestoneTrackerImpl>().cloned(),
     })
+}
+
+#[cfg(test)]
+mod readiness_tests {
+    use super::Inventory;
+
+    #[test]
+    fn next_menu_requires_observed_open_and_full_contents() {
+        let mut inventory = Inventory::default();
+        inventory.opened_menu();
+        assert!(inventory.mark_menu(1).is_err());
+        inventory.menu_slots = 90;
+        assert!(inventory.check("menu-next 90", 1).is_err());
+        assert!(inventory.mark_menu(1).is_ok());
+        assert!(inventory.check("menu 90", 1).is_ok());
+        assert!(inventory.check("menu-next 90", 1).is_err());
+        // A replacement with the same native slot count is not ready on open alone.
+        inventory.opened_menu();
+        assert!(inventory.check("menu-next 90", 2).is_err());
+        inventory.menu_slots = 90;
+        assert!(inventory.check("menu-next 90", 2).is_ok());
+        inventory.close_menu();
+        assert!(inventory.check("menu-next 90", 0).is_err());
+    }
 }
 
 #[cfg(test)]

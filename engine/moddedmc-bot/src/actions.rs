@@ -123,6 +123,13 @@ impl State {
         Ok(())
     }
 
+    pub fn mark_menu(&mut self) -> Result<(), String> {
+        if let Some(error) = &self.inventory_error {
+            return Err(format!("could not decode inventory: {error}"));
+        }
+        self.inventory.mark_menu(self.window)
+    }
+
     pub fn check_inventory(&self, args: &str) -> Result<String, String> {
         if let Some(error) = &self.inventory_error {
             return Err(format!("could not decode inventory: {error}"));

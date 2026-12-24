@@ -74,6 +74,36 @@ function Get-UnacknowledgedBotExpects([string[]]$Expected, [string[]]$Lines) {
     foreach ($command in $pending) { $command }
 }
 
+# A synchronous bot prerequisite uses a request-specific receipt, not a regex
+# that could match an earlier menu, another bot, or an identical queued assertion.
+function ConvertTo-BotAwait([string]$Directive) {
+    $match = [regex]::Match($Directive, '^([0-9]+(?:\.[0-9]+)?)\s+(menu-mark|expect\s+\S.*)$')
+    if (-not $match.Success) { throw 'bot-await requires seconds and expect <assertion> or menu-mark' }
+    $seconds = 0.0
+    if (-not [double]::TryParse($match.Groups[1].Value, [Globalization.NumberStyles]::AllowDecimalPoint,
+            [Globalization.CultureInfo]::InvariantCulture, [ref]$seconds) -or
+            $seconds -le 0 -or $seconds -gt 600) {
+        throw 'bot-await requires a timeout greater than 0 and at most 600 seconds'
+    }
+    $command = $match.Groups[2].Value
+    $within = [regex]::Match($command, '^expect\s+(?:inventory|entity|world-mesh|block)-within\s+([0-9]+)\s+\S')
+    if ($within.Success) {
+        $inner = 0
+        if (-not [int]::TryParse($within.Groups[1].Value, [ref]$inner) -or
+                $inner -lt 1 -or $inner -gt 120 -or $seconds -lt ($inner + 1)) {
+            throw 'bot-await must allow at least one second beyond the inner 1..120 second assertion'
+        }
+    }
+    [pscustomobject]@{ Seconds = $seconds; Command = $command }
+}
+
+function Get-BotReceipt([string[]]$Lines, [long]$Id) {
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        if ($Lines[$i] -ceq "[bot] receipt $Id ok") { return [pscustomobject]@{ Success = $true } }
+        if ($Lines[$i] -ceq "[bot] receipt $Id error") { return [pscustomobject]@{ Success = $false } }
+    }
+}
+
 if ($SelfTest) {
     $inventory = 'expect slot 36 minecraft:air 0'
     $riding = 'expect riding ravager'
@@ -86,7 +116,29 @@ if ($SelfTest) {
     }
     $missing = @(Get-UnacknowledgedBotExpects @($inventory, $riding) ($lines + "[bot] did: $riding"))
     if ($missing.Count -ne 0) { throw 'bot expect self-test: successful assertions were rejected' }
+    $request = ConvertTo-BotAwait '12 expect inventory-within 10 menu-next 90'
+    if ($request.Seconds -ne 12 -or $request.Command -cne 'expect inventory-within 10 menu-next 90') {
+        throw 'bot-await self-test: replaced a real assertion'
+    }
+    if ((ConvertTo-BotAwait '2.5 menu-mark').Command -cne 'menu-mark') {
+        throw 'bot-await self-test: rejected a valid marker'
+    }
+    foreach ($invalid in @('0 menu-mark', '601 menu-mark', '2 inventory-click 44 left',
+            '8 expect inventory-within 8 menu-next 90', '2 menu-mark extra', '2 expect')) {
+        $refused = $false
+        try { $null = ConvertTo-BotAwait $invalid } catch { $refused = $true }
+        if (-not $refused) { throw "bot-await self-test: accepted $invalid" }
+    }
+    if ($null -ne (Get-BotReceipt @('[bot] receipt 11 ok', '[bot] receipt 12 okay',
+            '[bot] did: expect inventory-within 10 menu-next 90') 12)) {
+        throw 'bot-await self-test: stale or similar acknowledgement accepted'
+    }
+    $receipt = Get-BotReceipt @('[bot] receipt 11 ok', '[bot] receipt 12 error', '[bot] receipt 12 ok') 12
+    if ($null -eq $receipt -or $receipt.Success) { throw 'bot-await self-test: ignored exact failure' }
+    $receipt = Get-BotReceipt @('[bot] receipt 11 ok', '[bot] receipt 12 ok') 12
+    if ($null -eq $receipt -or -not $receipt.Success) { throw 'bot-await self-test: ignored exact success' }
     Write-Host 'bot expect self-test passed'
+    Write-Host 'bot receipt self-tests passed'
     exit 0
 }
 
@@ -154,10 +206,21 @@ $script:scenarioLines = foreach ($line in Get-Content -LiteralPath $script:scena
     }
     $script:stepFiles.Add($file)
     foreach ($step in Get-Content -LiteralPath $file -Encoding UTF8) {
-        if ($step.Trim() -notmatch '^(?:#|$|(?:cmd|wait|expect|expect-all|await|await-all|await-cmd|reject|reject-log|botstart|botselect|bot)(?:\s|$))') {
+        if ($step.Trim() -notmatch '^(?:#|$|(?:cmd|wait|expect|expect-all|await|await-all|await-cmd|reject|reject-log|botstart|botselect|bot|bot-await)(?:\s|$))') {
             throw "Invalid gameplay step in $file - $step"
         }
         $step
+    }
+}
+
+# Reject malformed barriers before staging files, clearing a world, or starting a server.
+foreach ($raw in $script:scenarioLines) {
+    $line = $raw.Trim()
+    if ($line -match '^bot-await(?:\s|$)') {
+        $verb, $arg = $line -split '\s+', 2
+        $null = ConvertTo-BotAwait $arg
+    } elseif ($line -match '^bot\s+receipt(?:\s|$)') {
+        throw 'raw bot receipt envelopes are reserved for bot-await'
     }
 }
 
@@ -296,6 +359,8 @@ function Save-ScenarioPass([string]$LogPath) {
 $script:log = [Collections.Concurrent.ConcurrentQueue[string]]::new()
 $script:all = [Collections.Generic.List[string]]::new()
 $script:cursor = 0
+$script:botReceiptSerial = 0L
+$prerequisiteFailed = $false
 $script:p = $null
 $script:started = $false
 $script:configDestinations = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -335,9 +400,13 @@ function Write-Measurement($record) {
     }
 }
 
-function Get-NewLines {
+function Drain-NewLines {
     $line = $null
     while ($script:log.TryDequeue([ref]$line)) { $script:all.Add(($line -replace '\x1b\[[0-9;]*m', '')) }
+}
+
+function Get-NewLines {
+    Drain-NewLines
     $script:all.GetRange($script:cursor, $script:all.Count - $script:cursor)
 }
 
@@ -727,6 +796,38 @@ try {
                 if ($arg -ceq 'quit') { $null = $quitBots.Add($script:bot) }
                 if ($arg -cmatch '^expect(?:\s|$)') { $botExpects.Add($arg) }
             }
+            'bot-await' {
+                $request = ConvertTo-BotAwait $arg
+                if (-not $script:bot -or $script:bot.HasExited) { throw 'bot-await requires a live selected bot' }
+                # Each scenario gives every synchronous request a unique receipt across bots
+                # and server restarts. Keep the independent console cursor untouched.
+                Drain-NewLines
+                $scan = $script:all.Count
+                $script:botReceiptSerial++
+                $id = $script:botReceiptSerial
+                if ($request.Command -cmatch '^expect\s') { $botExpects.Add($request.Command) }
+                $script:bot.StandardInput.WriteLine("receipt $id $($request.Command)")
+                $deadline = [Diagnostics.Stopwatch]::StartNew()
+                $receipt = $null
+                do {
+                    Drain-NewLines
+                    $count = $script:all.Count - $scan
+                    if ($count -gt 0) {
+                        $receipt = Get-BotReceipt ($script:all.GetRange($scan, $count).ToArray()) $id
+                        if ($null -ne $receipt) { break }
+                        $scan += $count
+                    }
+                    if ($script:bot.HasExited -or ($script:p -and $script:p.HasExited)) { break }
+                    Start-Sleep -Milliseconds 25
+                } while ($deadline.Elapsed.TotalSeconds -lt $request.Seconds)
+                if ($null -eq $receipt -or -not $receipt.Success) {
+                    Write-Host "  FAIL: bot-await $($request.Command)$(if ($null -eq $receipt) { ' (no current receipt)' })" -ForegroundColor Red
+                    $failures++
+                    $prerequisiteFailed = $true
+                } else {
+                    Write-Host "  bot receipt $id ok"
+                }
+            }
             'timer-start' {
                 if (-not $Benchmark -or -not $arg -or $timers.ContainsKey($arg)) { throw "Invalid benchmark timer: $arg" }
                 $timers[$arg] = [Diagnostics.Stopwatch]::StartNew()
@@ -916,7 +1017,7 @@ try {
             }
             default { throw "unknown scenario verb: $verb" }
         }
-        if ($FailFast -and $failures) {
+        if (($FailFast -or $prerequisiteFailed) -and $failures) {
             if ($script:p -and -not $script:p.HasExited) {
                 $script:p.StandardInput.WriteLine('stop')
                 $null = $script:p.WaitForExit(10000)
