@@ -1755,6 +1755,26 @@ pub enum MixedDestination<'a> {
     },
 }
 
+impl<'a> MixedDestination<'a> {
+    const fn entities_and_plan(
+        self,
+    ) -> (
+        &'a [ContentEntitySettlement],
+        &'a [pumpkin_core::block::registry::JournaledPlacementCell],
+    ) {
+        match self {
+            Self::Entities(cells) | Self::GuardedEntities(cells) => (cells, &[]),
+            Self::Placement(cell) => (&[], std::slice::from_ref(cell)),
+            Self::GuardedPlacement { participants, plan } => (participants, plan),
+            Self::GuardedFluidSource {
+                participants,
+                source,
+                ..
+            } => (participants, std::slice::from_ref(source)),
+        }
+    }
+}
+
 pub fn with_mixed_destination(
     world: &World,
     native_positions: &[BlockPos],
@@ -1938,18 +1958,7 @@ pub fn with_fenced_destination(
         return None;
     }
     let dimension = crate::menu_checkpoint::dimension_key(world)?;
-    let (entities, plan) = match destination {
-        MixedDestination::Entities(cells) | MixedDestination::GuardedEntities(cells) => {
-            (cells, &[][..])
-        }
-        MixedDestination::Placement(cell) => (&[][..], std::slice::from_ref(cell)),
-        MixedDestination::GuardedPlacement { participants, plan } => (participants, plan),
-        MixedDestination::GuardedFluidSource {
-            participants,
-            source,
-            ..
-        } => (participants, std::slice::from_ref(source)),
-    };
+    let (entities, plan) = destination.entities_and_plan();
     let mut edits = if entities.is_empty() {
         Vec::new()
     } else {

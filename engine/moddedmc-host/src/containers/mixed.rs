@@ -3082,8 +3082,8 @@ unsafe extern "C" fn place_machine_native_item(
     };
     if debit.count != 1
         || debit.face >= 6
-        || !BlockStateId::from_runtime_id(debit.state)
-            .is_some_and(|state| state.to_block().id == Block::BARREL.id)
+        || BlockStateId::from_runtime_id(debit.state)
+            .is_none_or(|state| state.to_block().id != Block::BARREL.id)
     {
         return false;
     }
@@ -3169,10 +3169,10 @@ mod machine_placement_geometry_tests {
     use super::{BlockPos, machine_neighbors, machine_step};
 
     #[test]
-    fn six_physical_faces_are_reciprocal_and_adjacent_only() {
+    fn six_physical_faces_are_reciprocal_and_adjacent_only() -> Result<(), &'static str> {
         let center = BlockPos::new(0, 101, 0);
         for face in 0..6 {
-            let adjacent = machine_step(center, face).expect("valid face");
+            let adjacent = machine_step(center, face).ok_or("valid face")?;
             assert!(machine_neighbors(center, adjacent));
             assert_eq!(machine_step(adjacent, face ^ 1), Some(center));
             assert_ne!(machine_step(adjacent, face), Some(center));
@@ -3182,6 +3182,7 @@ mod machine_placement_geometry_tests {
         assert!(!machine_neighbors(center, BlockPos::new(1, 101, 1)));
         assert_eq!(machine_step(center, 6), None);
         assert_eq!(machine_step(BlockPos::new(i32::MAX, 101, 0), 5), None);
+        Ok(())
     }
 }
 
