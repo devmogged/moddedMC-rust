@@ -2,12 +2,17 @@
 
 import atexit
 import hashlib
+import os
 import re
 import struct
 import subprocess
 import tempfile
+import threading
+import time
 import zipfile
 from collections import Counter
+from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -390,13 +395,168 @@ def _compiled_reader(reader, source):
     return str(root)
 
 
+# A synchronous importer batch can dynamically discover many more exact
+# owners after earlier reads. Keep a single bounded helper JVM for those
+# requests; standalone readers and unrelated class readers keep their old path.
+_REGISTRATION_PROCESS = ContextVar("registration_process", default=None)
+_READER_TIMEOUT = 90
+_REGISTRATION_CHUNK = 65536
+
+
+class RegistrationProcess:
+    """Only checked-in parser bytecode runs here; release classes are wire data."""
+
+    def __init__(self, source):
+        self.source = source
+        self.errors = tempfile.TemporaryFile()
+        self.error_at = 0
+        try:
+            cmd = ["java", "-Xmx256m", "--class-path", _compiled_reader("ReadRegistrations", source),
+                   "ReadRegistrations", "--request-stream"]
+            self.child = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                          stderr=self.errors)
+        except BaseException:
+            self.errors.close()
+            raise
+
+    def close(self, *, kill=False):
+        if self.child is None:
+            return ""
+        child, self.child = self.child, None
+        try:
+            if kill and child.poll() is None:
+                child.kill()
+            if not kill:
+                with suppress(OSError):
+                    child.stdin.close()
+            try:
+                child.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+            # Previous successful requests may have JVM startup diagnostics.
+            # Seek only after exit; don't move the child's live stderr offset.
+            self.errors.seek(self.error_at)
+            return self.errors.read(4096).decode(errors="replace")[:400]
+        finally:
+            with suppress(OSError):
+                child.stdin.close()
+            with suppress(OSError):
+                child.stdout.close()
+            self.errors.close()
+
+    def request(self, frames, options):
+        child = self.child
+        header = bytearray(struct.pack(">I", len(options)))
+        for option in options:
+            name = option.encode("ascii")
+            header.extend(struct.pack(">H", len(name)))
+            header.extend(name)
+        result = bytearray()
+        errors = []
+
+        def send():
+            try:
+                child.stdin.write(header)
+                child.stdin.write(frames)
+                child.stdin.flush()
+            except Exception as error:
+                errors.append(error)
+
+        def receive():
+            try:
+                while True:
+                    prefix = child.stdout.read(4)
+                    if len(prefix) != 4:
+                        raise EOFError("missing registration response boundary")
+                    size, = struct.unpack(">I", prefix)
+                    if size == 0:
+                        return
+                    if size > _REGISTRATION_CHUNK:
+                        raise ValueError("invalid registration response frame")
+                    portion = child.stdout.read(size)
+                    if len(portion) != size:
+                        raise EOFError("incomplete registration response frame")
+                    result.extend(portion)
+            except Exception as error:
+                errors.append(error)
+
+        # Input and output may each exceed an OS pipe buffer. The existing
+        # communicate() did both directions concurrently; retain that property
+        # without tying the timeout to platform-specific pipe selectors.
+        workers = [threading.Thread(target=send, daemon=True),
+                   threading.Thread(target=receive, daemon=True)]
+        deadline = time.monotonic() + _READER_TIMEOUT
+        complete = False
+        try:
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join(max(0, deadline - time.monotonic()))
+            if any(worker.is_alive() for worker in workers):
+                self.close(kill=True)
+                raise ValueError("ReadRegistrations exceeded 90 seconds")
+            if errors:
+                # Both pumps stopped, so let a failed parser finish writing
+                # its diagnostic (including the existing oversized fallback).
+                detail = self.close()
+                raise ValueError("JDK 25+ ReadRegistrations failed: " + (detail or str(errors[0]))) from errors[0]
+            lines = result.decode("ascii").splitlines()
+            # The actual parser emits no successful-request stderr. Still
+            # isolate any JVM diagnostics without changing its file position.
+            self.error_at = os.fstat(self.errors.fileno()).st_size
+            complete = True
+            return lines
+        finally:
+            # An interrupted caller must never reuse a partially sent request.
+            if not complete:
+                self.close(kill=True)
+                for worker in workers:
+                    if worker.is_alive():
+                        worker.join()
+
+
+@contextmanager
+def reuse_registration_process():
+    """Share a parser only during the existing synchronous, exact batch."""
+    if _REGISTRATION_PROCESS.get() is not None:
+        yield
+        return
+    scope = {}
+    token = _REGISTRATION_PROCESS.set(scope)
+    try:
+        yield
+    finally:
+        try:
+            worker = scope.get("worker")
+            if worker is not None:
+                worker.close()
+        finally:
+            _REGISTRATION_PROCESS.reset(token)
+
+
+def _registration_request(scope, source, frames, options):
+    worker = scope.get("worker")
+    if worker is not None and (worker.child is None or worker.child.poll() is not None
+                               or worker.source != source):
+        worker.close()
+        worker = None
+    if worker is None:
+        worker = scope["worker"] = RegistrationProcess(source)
+    return worker.request(frames, options)
+
+
 def read_classes(reader, frames, *options):
     # Each class has a four-byte big-endian length. A zero length terminates the stream.
     source = Path(__file__).with_name(reader + ".java").read_bytes()
     frames.extend(bytes(4))
     try:
+        scope = _REGISTRATION_PROCESS.get()
+        if (scope is not None and reader == "ReadRegistrations" and len(options) <= 8
+                and all(option.isascii() and len(option) <= 128 for option in options)):
+            return _registration_request(scope, source, frames, options)
         cmd = ["java", "-Xmx256m", "--class-path", _compiled_reader(reader, source), reader, *options]
-        process = subprocess.run(cmd, input=frames, capture_output=True, timeout=90)
+        process = subprocess.run(cmd, input=frames, capture_output=True, timeout=_READER_TIMEOUT)
     except subprocess.TimeoutExpired as error:
         raise ValueError(f"{reader} exceeded 90 seconds") from error
     finally:

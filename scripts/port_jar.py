@@ -31,6 +31,9 @@ from port_processing import FAN_TYPES, GRIND_TYPES, normalize as normalize_proce
 MAX_ENTRIES = 100_000
 MAX_MEMBER = 32 << 20
 MAX_TOTAL = 512 << 20
+MAX_RESOURCE_INDEX_BYTES = 16 << 20
+MAX_RESOURCE_INDEX_GROUPS = 4096
+RESOURCE_INDEX_KINDS = frozenset({"recipe", "advancement", "tags", "curios"})
 LEGACY = {"recipes": "recipe", "loot_tables": "loot_table", "advancements": "advancement"}
 TAG_LEGACY = {"blocks": "block", "items": "item", "entity_types": "entity_type",
               "fluids": "fluid", "game_events": "game_event"}
@@ -457,10 +460,135 @@ def _release_data_evidence(name, raw):
     return name, value, digest, None
 
 
+def _resource_matches(name, kind, namespace, section):
+    # Domain boundaries are canonical path components, not arbitrary
+    # substrings. Keep the raw input path/order and the current row value.
+    parts = name.split("/", 3)
+    return (len(parts) >= 3 and parts[1] == kind
+            and (namespace is None or parts[0] == namespace)
+            and (section is None or len(parts) == 4 and parts[2] == section))
+
+
+class ResourceRows(dict):
+    """Caller-owned release data with an optional bounded path-only index.
+
+    JSON values stay mutable and are never part of this index. Canonical
+    alias replacement does not reorder keys. No cached selection can survive
+    a structural mutation or leak into an independently normalized release.
+    """
+
+    __slots__ = ("_domains",)
+
+    def __init__(self, values=(), **kwargs):
+        super().__init__(values, **kwargs)
+        self._domains = None
+
+    def _index(self):
+        groups, weight = {}, 0
+        try:
+            for path in self:
+                parts = path.split("/", 3)
+                if len(parts) < 3:
+                    continue
+                namespace, kind = parts[:2]
+                if kind not in RESOURCE_INDEX_KINDS:
+                    continue
+                keys = [(kind, None, None), (kind, namespace, None)]
+                if kind == "tags" and len(parts) == 4:
+                    keys += [(kind, None, parts[2]), (kind, namespace, parts[2])]
+                for key in keys:
+                    if key not in groups:
+                        weight += 512 + 4 * sum(len(part) for part in key if part is not None)
+                        if len(groups) >= MAX_RESOURCE_INDEX_GROUPS:
+                            return False
+                        groups[key] = []
+                    weight += 16  # list/tuple references to existing canonical keys
+                    if weight > MAX_RESOURCE_INDEX_BYTES:
+                        return False
+                    groups[key].append(path)
+            return {key: tuple(rows) for key, rows in groups.items()}
+        except MemoryError:
+            # Optional acceleration may not turn a valid archive into a failure.
+            return False
+
+    def keys_in(self, kind, namespace=None, section=None):
+        if kind not in RESOURCE_INDEX_KINDS or section is not None and kind != "tags":
+            return (path for path in self if _resource_matches(path, kind, namespace, section))
+        if self._domains is None:
+            self._domains = self._index()
+        if self._domains is False:
+            return (path for path in self if _resource_matches(path, kind, namespace, section))
+        return self._domains.get((kind, namespace, section), ())
+
+    def __deepcopy__(self, memo):
+        # Cached Release snapshots own all JSON values independently. They
+        # need not retain the optional index or account for its references.
+        result = ResourceRows()
+        memo[id(self)] = result
+        for key, row in self.items():
+            dict.__setitem__(result, deepcopy(key, memo), deepcopy(row, memo))
+        return result
+
+    def copy(self):
+        return ResourceRows(self)
+
+    def __setitem__(self, key, value):
+        if key not in self:
+            self._domains = None
+        super().__setitem__(key, value)
+
+    def __delitem__(self, key):
+        self._domains = None
+        super().__delitem__(key)
+
+    def clear(self):
+        self._domains = None
+        super().clear()
+
+    def pop(self, key, *default):
+        self._domains = None
+        return super().pop(key, *default)
+
+    def popitem(self):
+        self._domains = None
+        return super().popitem()
+
+    def setdefault(self, key, default=None):
+        if key not in self:
+            self._domains = None
+        return super().setdefault(key, default)
+
+    def update(self, *args, **kwargs):
+        self._domains = None
+        super().update(*args, **kwargs)
+
+    def __ior__(self, other):
+        self._domains = None
+        return super().__ior__(other)
+
+
+def resource_keys(data, kind, *, namespace=None, section=None, ordered=False):
+    """Select an actual canonical resource domain; plain fixture maps still work."""
+    keys = (data.keys_in(kind, namespace, section) if isinstance(data, ResourceRows)
+            else (path for path in data if _resource_matches(path, kind, namespace, section)))
+    return sorted(keys) if ordered else keys
+
+
+def resource_items(data, kind, *, namespace=None, section=None, ordered=False):
+    for path in resource_keys(data, kind, namespace=namespace, section=section, ordered=ordered):
+        yield path, data[path]
+
+
+def accessory_resource_keys(data):
+    """One exact Curios layout selection, including the Curios namespace's item tags."""
+    return (set(resource_keys(data, "curios")) |
+            set(resource_keys(data, "tags", namespace="curios", section="item")))
+
+
 class Release:
     def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True, inventory_progression=False):
         self.source_path = Path(path)
-        self.data = {}
+        self.data = ResourceRows()
         self.issues = {}
         self.converted = {}
         self.basin_bucket = basin_bucket
@@ -1017,8 +1145,7 @@ def run(args):
         extra = []
         for port, jar in args.wear_with:
             source = Release(jar)
-            paths = sorted(name for name in source.data if name.split("/")[1] == "curios"
-                           or name.startswith("curios/tags/item/"))
+            paths = sorted(accessory_resource_keys(source.data))
             for row, _ in plan(source, None, port, paths, set()):
                 name = row["path"]
                 if row["status"] != "match" or reason(name, source.data[name][0], set()):

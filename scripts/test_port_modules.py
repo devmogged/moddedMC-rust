@@ -3,6 +3,8 @@
 import hashlib
 import io
 import json
+import os
+import struct
 import tempfile
 import unittest
 import zipfile
@@ -525,6 +527,160 @@ class ReleaseMetadataReuse(unittest.TestCase):
                 self.assertEqual(reads, [member])
                 Release(jar, normalize=False)
                 self.assertEqual(reads, [member, member])
+
+
+
+class ResourceDomainProof(unittest.TestCase):
+    def test_one_key_inventory_keeps_canonical_domains_order_and_current_values(self):
+        from copy import deepcopy
+        from port_jar import ResourceRows, resource_items, resource_keys
+
+        class Counted(ResourceRows):
+            scans = 0
+
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+
+        keys = ["zeta/recipe/z.json", "trial/worldgen/recipe/fake.json",
+                "trial/tags/block/mineable/pickaxe.json", "trial/recipe/nested/x.json",
+                "trial/recipe/a.json", "trial/tags/item/a.json",
+                "curios/tags/item/hand.json", "trial/advancement/page.json"]
+        data = Counted({key: ({"at": i}, b"{}") for i, key in enumerate(keys)})
+        expected = [keys[0], keys[3], keys[4]]
+        self.assertEqual(list(resource_keys(data, "recipe")), expected)
+        self.assertEqual(list(resource_keys(data, "recipe", namespace="trial", ordered=True)), sorted(expected[1:]))
+        self.assertEqual(list(resource_keys(data, "advancement")), [keys[-1]])
+        self.assertEqual(list(resource_keys(data, "tags", section="item")), [keys[5], keys[6]])
+        self.assertEqual(list(resource_keys(data, "tags", namespace="trial", section="block")), [keys[2]])
+        self.assertEqual(list(resource_keys(data, "tags", namespace="curios", section="block")), [])
+        self.assertEqual(data.scans, 1)
+        # Replacing or editing a value needs no key rescan, but callers see
+        # the actual current JSON, never a cached semantic classification.
+        data[keys[3]] = ({"at": 20}, b"{}")
+        data[keys[4]][0]["at"] = 30
+        self.assertEqual([row[0]["at"] for _, row in resource_items(data, "recipe")], [0, 20, 30])
+        self.assertEqual(data.scans, 1)
+        sibling = deepcopy(data)
+        sibling[keys[3]][0]["at"] = 999
+        sibling.pop(keys[0])
+        self.assertEqual(list(resource_keys(sibling, "recipe")), expected[1:])
+        self.assertEqual(list(resource_keys(data, "recipe")), expected)
+        self.assertEqual(data[keys[3]][0]["at"], 20)
+        replacement = "trial/recipe/replacement.json"
+        for change, want in (
+                (lambda: data.setdefault(replacement, (None, b"null")), expected + [replacement]),
+                (lambda: data.pop(keys[0]), expected[1:] + [replacement]),
+                (lambda: data.update({keys[0]: ({}, b"{}")}), expected[1:] + [replacement, keys[0]]),
+                (lambda: data.__ior__({"trial/recipe/new.json": ({}, b"{}")}), expected[1:] + [replacement, keys[0], "trial/recipe/new.json"]),
+                (lambda: data.popitem(), expected[1:] + [replacement, keys[0]]),
+                (lambda: data.__delitem__(keys[3]), [keys[4], replacement, keys[0]]),
+                (lambda: data.clear(), [])):
+            at = data.scans
+            change()
+            self.assertEqual(list(resource_keys(data, "recipe")), want)
+            self.assertEqual(data.scans, at + 1)
+
+    def test_bounded_domain_fallback_is_exact_and_never_classifies_nested_lookalikes(self):
+        import port_jar
+
+        rows = {path: ({}, b"{}") for path in (
+            "trial/recipe/x.json", "second/recipe/a.json",
+            "trial/tags/item/x.json", "trial/tags/block/x.json",
+            "trial/advancement/tags/item/fake.json", "trial/worldgen/recipe/fake.json")}
+        queries = [
+            ("recipe", {}), ("recipe", {"namespace": "trial", "ordered": True}),
+            ("tags", {"section": "item"}), ("tags", {"namespace": "trial", "section": "block"}),
+            ("advancement", {}), ("curios", {}),
+            ("worldgen", {"section": "recipe"}),
+        ]
+        for limit, value in (("MAX_RESOURCE_INDEX_GROUPS", 1), ("MAX_RESOURCE_INDEX_BYTES", 1)):
+            with self.subTest(limit=limit), patch.object(port_jar, limit, value):
+                data = port_jar.ResourceRows(rows)
+                for kind, options in queries:
+                    self.assertEqual(list(port_jar.resource_items(data, kind, **options)),
+                                     list(port_jar.resource_items(rows, kind, **options)))
+                self.assertIs(data._domains, False)
+                data["trial/recipe/last.json"] = ({}, b"{}")
+                self.assertEqual(list(port_jar.resource_keys(data, "recipe")),
+                                 ["trial/recipe/x.json", "second/recipe/a.json", "trial/recipe/last.json"])
+        # A bounded index miss is not remembered after a genuine key mutation.
+        data.pop("trial/recipe/last.json")
+        self.assertEqual(list(port_jar.resource_keys(data, "recipe")),
+                         ["trial/recipe/x.json", "second/recipe/a.json"])
+        self.assertIsInstance(data._domains, dict)
+
+    def test_real_release_alias_and_normalization_cache_keep_independent_key_views(self):
+        from port_jar import resource_keys
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "domains.jar"
+            recipe = {"type": "minecraft:crafting_shapeless", "ingredients": ["minecraft:stone"],
+                      "result": {"id": "minecraft:stone"}}
+            rows = [("data/demo/recipes/z.json", recipe),
+                    ("data/demo/worldgen/recipe/lookalike.json", recipe),
+                    ("data/demo/tags/items/a.json", {"values": ["minecraft:stone"]}),
+                    ("data/demo/recipe/a.json", recipe),
+                    ("data/demo/recipe/z.json", dict(recipe, result={"id": "minecraft:gold_ingot"}))]
+            with zipfile.ZipFile(jar, "w") as archive:
+                for name, value in rows:
+                    archive.writestr(name, json.dumps(value))
+            key = "demo/recipe/z.json"
+            expected = [key, "demo/recipe/a.json"]
+            with reuse_release_metadata():
+                first = Release(jar, normalize=False)
+                self.assertEqual(list(resource_keys(first.data, "recipe")), expected)
+                self.assertEqual(first.issues[key], "conflicting plural and singular resources")
+                self.assertEqual(first.data[key][0]["result"]["id"], "minecraft:gold_ingot")
+                first.data[key][0]["result"]["id"] = "minecraft:diamond"
+                first.data.pop("demo/recipe/a.json")
+                first.data["demo/recipe/new.json"] = ({}, b"{}")
+                self.assertEqual(list(resource_keys(first.data, "recipe")), [key, "demo/recipe/new.json"])
+                for normalize in (False, True):
+                    actual = Release(jar, normalize=normalize)
+                    self.assertEqual(list(resource_keys(actual.data, "recipe")), expected)
+                    self.assertEqual(list(resource_keys(actual.data, "tags", section="item")), ["demo/tags/item/a.json"])
+                    self.assertEqual(actual.issues[key], "conflicting plural and singular resources")
+                    self.assertEqual(actual.data[key][0]["result"]["id"], "minecraft:gold_ingot")
+
+    def test_actual_three_machine_codecs_share_one_recipe_selection_and_refuse_first_real_condition(self):
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "machine-profiles.jar"
+            policies = {}
+            with zipfile.ZipFile(jar, "w") as archive:
+                for name, (loader, family, _, _) in port_recipes.MACHINE_CODECS.items():
+                    namespace = family.split(":")[0]
+                    policy = dict(rust_module="recipes", book="Book", loader=loader,
+                                  return_generation=False, types=[family], codec=name)
+                    policies[name] = policy
+                    # Keep real source order, not a sorted error or a fake
+                    # recipe inside a non-recipe directory.
+                    for file in ("z-first", "a-later"):
+                        archive.writestr(f"data/{namespace}/recipe/{file}.json", json.dumps({"type": family}))
+                    archive.writestr(f"data/{namespace}/worldgen/recipe/misleading.json",
+                                     json.dumps({"type": family, "neoforge:conditions": [{"type": "unknown:opaque"}]}))
+            release = Release(jar, normalize=False)
+            root = dict(policies["create_processing"], profiles={key: policy for key, policy in policies.items()
+                                                                 if key != "create_processing"})
+            ordinary = SimpleNamespace(data=dict(release.data), issues=release.issues)
+            want = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(ordinary, root))
+            with patch.object(port_recipes, "resource_items", wraps=port_recipes.resource_items) as selected:
+                actual = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, root))
+                self.assertEqual(selected.call_count, 1)
+            self.assertEqual(actual, want)
+            self.assertIn(b"pub(crate) struct RawRecipe", actual)
+            for key in ("charging", "energising"):
+                self.assertIn(port_recipes.MACHINE_CODECS[key][1].encode(), actual)
+            self.assertEqual(actual.count(b"static CACHE: RecipeCache<Book>"), 3)
+            # Refuse every actual selected conditional row, even a row whose
+            # value is independently flagged as a canonical conflict.
+            for path in ("createaddition/recipe/z-first.json", "createaddition/recipe/a-later.json"):
+                release.data[path][0]["neoforge:conditions"] = [{"type": "unknown:opaque"}]
+            release.issues["createaddition/recipe/z-first.json"] = "conflicting plural and singular resources"
+            with self.assertRaisesRegex(ValueError, "createaddition/recipe/z-first.json: unsupported machine recipe condition"):
+                port_recipes.machine_recipe_policy(release, root)
 
 
 class DemandAwareModuleRefresh(unittest.TestCase):
@@ -1544,6 +1700,136 @@ class ModuleUpdates(unittest.TestCase):
                 self.update(self.port, second)
         self.assertEqual(self.output.read_text(), "// work in progress")
         self.assertIn("weight: 2,", (second / "src/release_spawns.rs").read_text())
+
+
+class BatchRegistrationProcessProof(JavaFixture):
+    def class_frames(self):
+        self.compile_fixture({
+            "trial/Owner": """
+                public class Owner {
+                    private final int value = 12;
+                    public Owner() {}
+                    public int get() { return value; }
+                    private static int privateValue() { return 27; }
+                }""",
+            "trial/Other": """
+                public class Other {
+                    public static int answer() { return 42; }
+                }""",
+        })
+        frames = []
+        for owner in ("trial/Owner", "trial/Other"):
+            raw = (self.root / (owner + ".class")).read_bytes()
+            frames.append(bytearray(struct.pack(">I", len(raw)) + raw))
+        return frames
+
+    def test_actual_one_jvm_preserves_four_existing_reader_modes_and_nested_scope(self):
+        first, second = self.class_frames()
+        grouped = first + struct.pack(">i", -1) + second
+        requests = [
+            (first, ("--tables",)),
+            (second, ("--typed-tables", "--private-members")),
+            (grouped, ("--tables", "--source-digest")),
+            (grouped, ("--index-views", "--tables", "--factory-receivers",
+                       "--settings-facades")),
+        ]
+        expected = [port_classfile.read_classes("ReadRegistrations", frames, *options)
+                    for frames, options in requests]
+        # The standalone baseline already compiled exactly this local helper.
+        # Count actual OS process starts, not mocked reader results.
+        with patch.object(port_classfile.subprocess, "Popen",
+                          wraps=port_classfile.subprocess.Popen) as launches:
+            with port_factory_receivers.reuse_class_tables():
+                first_rows = port_classfile.read_classes("ReadRegistrations", first, "--tables")
+                scope = port_classfile._REGISTRATION_PROCESS.get()
+                worker = scope["worker"]
+                child = worker.child
+                with port_factory_receivers.reuse_class_tables():
+                    rest = [port_classfile.read_classes("ReadRegistrations", frames, *options)
+                            for frames, options in requests[1:]]
+                    self.assertIs(scope["worker"].child, child)
+                again = port_classfile.read_classes("ReadRegistrations", first, "--tables")
+                self.assertIs(scope["worker"].child, child)
+                self.assertEqual(launches.call_count, 1)
+                self.assertEqual([first_rows, *rest], expected)
+                self.assertEqual(again, expected[0])
+                self.assertIsNone(child.poll())
+            self.assertIsNotNone(child.poll())
+        self.assertIsNone(port_classfile._REGISTRATION_PROCESS.get())
+        self.assertIsNone(worker.child)
+
+    def test_large_bidirectional_stream_keeps_every_actual_release_boundary(self):
+        frame, _ = self.class_frames()
+        # Fill both pipe directions; a write-then-read implementation can
+        # deadlock here even though individual class selection is tiny.
+        count = max(256, (256 << 10) // len(frame))
+        frames = bytearray(struct.pack(">i", -1)).join([frame] * count)
+        expected = port_classfile.read_classes("ReadRegistrations", frames, "--tables")
+        self.assertGreater(len(frames), 128 << 10)
+        self.assertGreater(sum(len(line) + 1 for line in expected), 64 << 10)
+        self.assertEqual(expected.count("="), count - 1)
+        before = bytes(frames)
+        with port_factory_receivers.reuse_class_tables():
+            actual = port_classfile.read_classes("ReadRegistrations", frames, "--tables")
+        self.assertEqual(bytes(frames), before)
+        self.assertEqual(actual, expected)
+
+    def test_dead_idle_process_is_restarted_before_the_next_valid_request(self):
+        first, second = self.class_frames()
+        expected = port_classfile.read_classes("ReadRegistrations", second, "--tables")
+        with port_factory_receivers.reuse_class_tables():
+            port_classfile.read_classes("ReadRegistrations", first, "--tables")
+            scope = port_classfile._REGISTRATION_PROCESS.get()
+            old = scope["worker"]
+            child = old.child
+            # A dead idle helper owns no unfinished request. Recreate it as
+            # the standalone reader would, not fail the next valid selection.
+            child.kill()
+            child.wait(timeout=10)
+            self.assertEqual(port_classfile.read_classes("ReadRegistrations", second, "--tables"), expected)
+            self.assertIsNone(old.child)
+            self.assertIsNot(scope["worker"], old)
+            self.assertIsNone(scope["worker"].child.poll())
+
+    def test_actual_failed_request_is_not_reused_or_returned_partially(self):
+        first, second = self.class_frames()
+        expected = port_classfile.read_classes("ReadRegistrations", second, "--tables")
+        emitted = port_classfile.read_classes("ReadRegistrations", first, "--tables")
+        # Deliberately cross at least TWO output chunks before the bad class.
+        # An invalid frame at the start alone would not prove that actual
+        # already-sent rows are discarded when the final fence is lost.
+        weight = sum(len(line) + 1 for line in emitted)
+        self.assertGreater(weight, 0)
+        count = (128 << 10) // weight + 1
+        broken = bytearray(struct.pack(">i", -1)).join([first] * count)
+        broken += struct.pack(">iI", -1, 4) + b"BAD!"
+        before = bytes(broken)
+        with self.assertRaisesRegex(ValueError, "JDK 25\\+ ReadRegistrations failed") as cold_error:
+            port_classfile.read_classes("ReadRegistrations", broken, "--tables")
+        marker = 'Exception in thread "main" '
+        def diagnostic(error):
+            message = str(error)
+            self.assertIn(marker, message)
+            return message.split(marker, 1)[1].splitlines()[0]
+        # JAVA_TOOL_OPTIONS produces real startup stderr even on a successful
+        # parser. The next failed request must expose its own exception, not
+        # accidentally prepend that already-completed startup diagnostic.
+        options = (os.environ.get("JAVA_TOOL_OPTIONS", "") + " -Dmoddedmc.readerFixture=1").strip()
+        with patch.dict(os.environ, {"JAVA_TOOL_OPTIONS": options}), port_factory_receivers.reuse_class_tables():
+            port_classfile.read_classes("ReadRegistrations", first, "--tables")
+            scope = port_classfile._REGISTRATION_PROCESS.get()
+            worker = scope["worker"]
+            failed_child = worker.child
+            self.assertGreater(worker.error_at, 0)
+            with self.assertRaisesRegex(ValueError, "JDK 25\\+ ReadRegistrations failed") as warm_error:
+                port_classfile.read_classes("ReadRegistrations", broken, "--tables")
+            self.assertNotIn("moddedmc.readerFixture", str(warm_error.exception))
+            self.assertEqual(diagnostic(warm_error.exception), diagnostic(cold_error.exception))
+            self.assertEqual(bytes(broken), before)
+            self.assertIsNone(worker.child)
+            self.assertIsNotNone(failed_child.poll())
+            self.assertEqual(port_classfile.read_classes("ReadRegistrations", second, "--tables"), expected)
+            self.assertIsNot(scope["worker"], worker)
 
 
 class MultiRegistrationIndexViews(JavaFixture):

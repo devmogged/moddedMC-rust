@@ -13,7 +13,7 @@ import port_forge_blocks as forge
 import port_wrappers
 from port_classfile import builder_call, class_members, initializers, method_parameters, parameter_slots, owner_method_items
 from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, method_groups, properties, registries
-from port_jar import AMBIGUOUS, MAX_MEMBER, Release, decode, identifier, reason, tag_member
+from port_jar import AMBIGUOUS, MAX_MEMBER, Release, decode, identifier, reason, resource_keys, tag_member
 
 BASE = "net/minecraft/world/level/block/"
 BLOCK = forge.BLOCK
@@ -726,7 +726,7 @@ def mining_members(release, name, blocks, additional=()):
 
 def resources(release, blocks):
     result = {loot_path(key): release.data[loot_path(key)][1] for key in blocks}
-    for name in release.data:
+    for name in resource_keys(release.data, "tags", namespace="minecraft", section="block"):
         if not re.fullmatch(r"minecraft/tags/block/(mineable/[a-z_]+|needs_[a-z_]+_tool)\.json", name):
             continue
         ids, _ = mining_members(release, name, blocks)
