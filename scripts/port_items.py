@@ -41,7 +41,7 @@ class Registrations:
         """Warm Release visits need classes, item models and language keys only."""
         if kind == "class":
             return not name.startswith("META-INF/")
-        return kind == "assets" and (
+        return kind in {"assets", "mixin"} and (
             re.fullmatch(r"assets/([a-z0-9_.-]+)/lang/en_us\.json", name) is not None
             or re.fullmatch(r"assets/([a-z0-9_.-]+)/models/item/(.+)\.json", name) is not None
         )

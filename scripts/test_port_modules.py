@@ -329,6 +329,31 @@ class ReleaseMetadataReuse(unittest.TestCase):
                 self.assertEqual(reads, [member, member])
                 self.assertFalse(port_jar._RELEASE_REUSE.get())
 
+    def test_mixin_named_registration_assets_survive_warm_release(self):
+        import port_jar
+        from port_items import Registrations
+
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp) / "mixin-names.jar"
+            model = "assets/trial/models/item/mixin_widget.json"
+            lang = "assets/mixinmod/lang/en_us.json"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr(model, "{}")
+                archive.writestr(lang, '{"item.mixinmod.widget":"Widget"}')
+            self.assertEqual(port_jar.category(model), "mixin")
+            self.assertEqual(port_jar.category(lang), "mixin")
+            cold = Registrations()
+            Release(jar, cold, normalize=False)
+            self.assertIn("trial:mixin_widget", cold.models)
+            self.assertIn("mixinmod", cold.labels)
+            with reuse_release_metadata():
+                Release(jar, normalize=False)
+                warm = Registrations()
+                Release(jar, warm, normalize=False)
+            self.assertEqual(warm.models, cold.models)
+            self.assertEqual(warm.labels, cold.labels)
+            self.assertEqual(warm.lang_bytes, cold.lang_bytes)
+
     def test_reviewed_registration_visitors_skip_irrelevant_asset_reinflation(self):
         from port_items import Registrations
 
@@ -541,6 +566,32 @@ class DemandAwareModuleRefresh(unittest.TestCase):
                 port_modules.refresh([dict(port=str(port), jar=str(jar))])
             prepare.assert_not_called()
 
+    def test_prepare_refuses_lock_change_after_outer_plan_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            port = Path(tmp) / "port"
+            self.lock(port, "settings")
+            jar = Path(tmp) / "source.jar"
+            with zipfile.ZipFile(jar, "w") as archive:
+                archive.writestr("fabric.mod.json", '{"id":"trial"}')
+            original = port_modules.read_lock
+            reads = 0
+
+            def later_lock(candidate):
+                nonlocal reads
+                reads += 1
+                if reads == 3:
+                    lock = original(candidate)
+                    lock["sha256"] = "b" * 64
+                    (candidate / port_modules.LOCK).write_text(json.dumps(lock))
+                return original(candidate)
+
+            with (
+                patch.object(port_modules, "read_lock", side_effect=later_lock),
+                self.assertRaisesRegex(ValueError, "changed during module evidence planning"),
+            ):
+                port_modules.refresh([dict(port=str(port), jar=str(jar))])
+            self.assertEqual(reads, 3)
+
     def test_scope_keeps_unlocked_color_consistency_guard_for_eggs_and_entities(self):
         import port_plan
 
@@ -555,6 +606,34 @@ class DemandAwareModuleRefresh(unittest.TestCase):
 
 
 class StraightLineReaderProof(JavaFixture):
+    def test_selected_owner_retains_release_member_bound(self):
+        import port_jar
+
+        owner = "trial/LargeOwner"
+        fields = "\n".join(
+            f'private static final String PAD{i} = "{chr(65 + i) * 32_000}";' for i in range(9)
+        )
+        self.compile_fixture({owner: "public class LargeOwner {" + fields +
+                              "public static int selected() { return 7; }}"})
+        body = (self.root / (owner + ".class")).read_bytes()
+        self.assertGreater(len(body), port_factory_receivers.MAX_RECEIVER_CLASS)
+        self.assertLess(len(body), port_jar.MAX_MEMBER)
+        jar = self.root / "large-owner.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr(owner + ".class", body)
+        release = Release(jar, normalize=False)
+        with zipfile.ZipFile(jar) as archive:
+            narrow = port_factory_receivers.ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+            self.assertIsNone(narrow.read_class(owner))
+            selected = port_factory_receivers.ClassIndex(
+                archive, release.hashes, {"--tables": "<type>"}, max_member=port_jar.MAX_MEMBER
+            )
+            self.assertEqual(selected.read_class(owner), body)
+            selected.require([owner])
+            method = selected.tables["--tables"][owner, "selected", "()I"]
+            self.assertIn(("INT", "7"), method)
+            self.assertEqual(method[-1], ("IRETURN",))
+
     def test_actual_compiled_throw_switch_and_early_return_are_not_linear_factories(self):
         import port_factories
         import port_fluids
