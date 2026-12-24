@@ -511,21 +511,26 @@ class ReleaseMetadataReuse(unittest.TestCase):
                 reads.append(name.filename if isinstance(name, zipfile.ZipInfo) else name)
                 return original(archive, name, *args, **kwargs)
 
-            def goals(*args, **kwargs):
-                release = Release(jar, normalize=False)
-                return {"releases": [dict(port=str(root), jar=str(jar), sha256=release.sha256)]}
+            entry = dict(port=str(root), jar=str(jar))
+            digest = hashlib.sha256(jar.read_bytes()).hexdigest()
 
-            def prepare(*args, **kwargs):
-                Release(jar, normalize=False)
+            def prepare(port, current, previous, *_):
+                self.assertEqual(port, root)
+                self.assertIsNone(previous)
+                self.assertEqual(set(current), {"port", "jar", "sha256", "classes",
+                                                "controllers", "entities", "breeding"})
+                self.assertEqual({key: current[key] for key in entry}, entry)
+                self.assertEqual(current["sha256"], digest)
+                self.assertEqual(Release(jar, normalize=False).sha256, digest)
                 return {}, {}, {"modules": {"settings": {}}}
 
             with (
                 patch.object(zipfile.ZipFile, "read", counted),
-                patch.object(port_goals, "batch", side_effect=goals) as behavior,
+                patch.object(port_goals, "module_rows", wraps=port_goals.module_rows) as behavior,
                 patch.object(port_modules, "prepare", side_effect=prepare),
             ):
-                self.assertEqual(len(port_modules.refresh([dict(port=str(root), jar=str(jar))])), 1)
-                self.assertEqual(behavior.call_count, 1)
+                self.assertEqual(len(port_modules.refresh([entry])), 1)
+                behavior.assert_called_once_with([(entry, {"goal"})])
                 self.assertEqual(reads, [member])
                 Release(jar, normalize=False)
                 self.assertEqual(reads, [member, member])
