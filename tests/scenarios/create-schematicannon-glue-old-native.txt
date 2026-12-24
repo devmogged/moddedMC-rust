@@ -1,0 +1,74 @@
+# Historical Glue RED: actual paid source markers are not retained in an old Quill/Cannon print.
+mods target/mods/create.mmc
+config-file ../fixtures/create-cannon/server.toml create/server.toml
+start
+cmd difficulty peaceful
+botstart tester
+await 18 \[bot\] joined as tester
+cmd forceload add 368 371 387 417
+await-cmd 30 CreateGlueArenaReady$ && execute if loaded 368 98 371 if loaded 368 98 384 if loaded 368 98 400 if loaded 368 98 416 if loaded 387 106 371 if loaded 387 106 384 if loaded 387 106 400 if loaded 387 106 417 run say CreateGlueArenaReady
+cmd fill 368 99 371 382 99 416 minecraft:smooth_stone
+cmd fill 368 100 371 382 106 416 minecraft:air
+cmd setblock 371 100 376 minecraft:stone
+cmd setblock 372 100 376 minecraft:stone
+cmd setblock 373 100 376 minecraft:cobblestone
+cmd setblock 374 100 376 minecraft:andesite
+cmd setblock 375 100 376 minecraft:oak_planks
+cmd setblock 378 100 383 create:schematicannon
+cmd setblock 379 100 383 minecraft:barrel[facing=north,open=false]
+cmd item replace block 379 100 383 container.0 with minecraft:gunpowder[minecraft:custom_data={GlueFuel:23}] 5
+cmd item replace block 379 100 383 container.1 with minecraft:stone[minecraft:custom_data={GlueBuild:21}] 2
+cmd item replace block 379 100 383 container.2 with minecraft:cobblestone[minecraft:custom_data={GlueBuild:22}] 2
+cmd item replace block 379 100 383 container.3 with minecraft:andesite[minecraft:custom_data={GlueBuild:23}] 2
+cmd item replace block 379 100 383 container.4 with minecraft:oak_planks[minecraft:custom_data={GlueBuild:24}] 2
+cmd gamemode survival tester
+cmd item replace entity tester hotbar.0 with create:super_glue
+cmd tp tester 371.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*371\.5.*373\.5
+bot use 371 100 376 north
+wait 0.25
+cmd tp tester 373.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*373\.5.*373\.5
+bot use 373 100 376 north
+await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:marker,x=372.5,y=100,z=376.5,distance=..0.2] if data entity tester Inventory[{Slot:0b,id:"create:super_glue",components:{"minecraft:damage":1}}]
+cmd tp tester 374.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*374\.5.*373\.5
+bot use 374 100 376 north
+wait 0.25
+cmd tp tester 375.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*375\.5.*373\.5
+bot use 375 100 376 north
+await-cmd 10 ^Test passed$ && execute if entity @e[type=minecraft:marker,x=375,y=100,z=376.5,distance=..0.2] if data entity tester Inventory[{Slot:0b,id:"create:super_glue",components:{"minecraft:damage":2}}]
+# Clip the exterior source stone at x371; keep both real glue intersections.
+cmd item replace entity tester hotbar.0 with create:schematic_and_quill
+cmd tp tester 372.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*372\.5.*373\.5
+bot use 372 100 376 north
+await 8 First position set\.
+cmd tp tester 375.5 100 373.5 0 20
+await 8 \[bot\] teleported to .*375\.5.*373\.5
+bot use 375 100 376 north
+await 8 Second position set\.
+bot use 375 100 376 north
+await 8 Save and Upload Immediately
+bot click-label Save and Upload Immediately
+await 8 Saved as My Schematic
+cmd tp tester 376.5 100 408.5 0 25
+await 8 \[bot\] teleported to .*376\.5.*408\.5
+bot look-at 376.5 99.99 411.5
+bot use 376 99 411 up
+await-cmd 8 ^Test passed$ && execute if data entity tester Inventory[{Slot:0b,id:"create:schematic",count:1,components:{"minecraft:custom_data":{"create:schematic":{Deployed:1b,Anchor:[374,100,411]}}}}]
+cmd tp tester 378.5 100 380.5 0 20
+await 8 \[bot\] teleported to .*378\.5.*380\.5
+bot use 378 100 383 north
+await 8 Load Held Schematic
+bot click-label Load Held Schematic
+await 8 \[bot\] dialog button: Play ->
+bot click-label Play
+# Historical plain capture reaches Finished with all four ordinary paid cells but no actual Glue.
+# If the old prompt instead explicitly refuses, collect the actual refused hand/source-marker receipt;
+# do not fabricate a template or claim this second branch without observing it.
+await-cmd 48 OldGlueLostFromRealPrint$ && execute if block 374 100 411 minecraft:stone if block 375 100 411 minecraft:cobblestone if block 376 100 411 minecraft:andesite if block 377 100 411 minecraft:oak_planks if data block 379 100 383 Items[{Slot:1b,id:"minecraft:stone",count:1,components:{"minecraft:custom_data":{GlueBuild:21}}}] if data block 379 100 383 Items[{Slot:2b,id:"minecraft:cobblestone",count:1,components:{"minecraft:custom_data":{GlueBuild:22}}}] if data block 379 100 383 Items[{Slot:3b,id:"minecraft:andesite",count:1,components:{"minecraft:custom_data":{GlueBuild:23}}}] if data block 379 100 383 Items[{Slot:4b,id:"minecraft:oak_planks",count:1,components:{"minecraft:custom_data":{GlueBuild:24}}}] if data block 378 100 383 Schematicannon{Finished:1b,EmptySchematics:1} if entity @e[type=minecraft:marker,x=372.5,y=100,z=376.5,distance=..0.2] if entity @e[type=minecraft:marker,x=375,y=100,z=376.5,distance=..0.2] unless entity @e[type=minecraft:marker,x=376,y=100,z=411.5,distance=..4] run say OldGlueLostFromRealPrint
+reject-log (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop

@@ -1,0 +1,36 @@
+# Genuine old Bearing mode-box refusal and physical always-place behavior.
+mods target/mods/create.mmc
+start
+cmd difficulty peaceful
+botstart tester
+await 20 \[bot\] joined as tester
+cmd tp tester 379.5 101 353.5 0 20
+await 12 \[bot\] teleported to .*379\.5.*353\.5
+cmd forceload add 368 350 396 362
+await-cmd 30 CreateMovementArenaReady$ && execute if loaded 368 97 350 if loaded 368 97 362 if loaded 396 109 350 if loaded 396 109 362 run say CreateMovementArenaReady
+cmd fill 368 97 350 396 97 362 minecraft:smooth_stone
+cmd fill 368 98 350 396 109 362 minecraft:air
+cmd fill 368 100 350 387 100 355 minecraft:smooth_stone
+cmd setblock 374 100 356 create:creative_motor[facing=up]
+wait 0.5
+cmd kinetics 374 100 356 0
+wait 0.5
+cmd setblock 374 101 356 create:mechanical_bearing[facing=up]
+cmd setblock 374 102 356 minecraft:slime_block
+cmd setblock 375 102 356 minecraft:cobblestone
+wait 0.6
+cmd gamemode survival tester
+cmd tp tester 374.5 101 353.5 0 20
+await 10 \[bot\] teleported to .*374\.5.*353\.5
+bot hotbar 0
+bot use 374 101 356 north main 0.5 0.375 0
+wait 1
+await-cmd 14 old_mode_box_missing$ && execute unless data block 374 101 356 {ScrollValue:1} run say old_mode_box_missing
+cmd kinetics 374 100 356 8
+await-cmd 10 following block data: [78][0-9](?:\.[0-9]+)?f$ && data get block 374 101 356 Bearing.Angle
+cmd kinetics 374 100 356 0
+await-cmd 14 old_actual_bearing_always_settled$ && execute if block 374 102 356 minecraft:slime_block if block 374 102 355 minecraft:cobblestone if block 375 102 356 minecraft:air run say old_actual_bearing_always_settled
+reject \[bot\] dialog button: Only Place near Initial Angle
+reject (?i)panicked|trapped|failed to register|\[bot\] error
+bot quit
+stop
