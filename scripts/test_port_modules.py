@@ -1832,6 +1832,61 @@ class BatchRegistrationProcessProof(JavaFixture):
             self.assertIsNot(scope["worker"], worker)
 
 
+    def test_actual_grouped_and_multiview_inputs_stream_original_buffers(self):
+        first, second = self.class_frames()
+        a, b, empty = (port_items.Registrations() for _ in range(3))
+        a.classes, b.classes = first, second
+        repeat = ((128 << 10) + 4) // (len(first) + len(second) + 12) + 1
+        groups = [a, empty, b] * repeat
+        views = [a, b] * 12
+        modes = ("--tables", "--factory-receivers", "--settings-facades")
+        batch = port_classfile.GroupedRegistrationFrames(reg.classes for reg in groups)
+        self.assertGreater(len(batch), 128 << 10)
+        self.assertIs(batch.groups[0], first)
+        self.assertIs(batch.groups[1], empty.classes)
+        self.assertIs(batch.groups[2], second)
+        original = bytes(first), bytes(second)
+        expected = list(port_items.method_groups(groups, "--tables"))
+        expected_views = list(port_items.method_views(views, modes))
+        # Actual cold vs warm JDK tables. An assertion here would be a
+        # production-path aggregate copy, not a mocked parser output.
+        with (port_factory_receivers.reuse_class_tables(),
+              patch.object(port_classfile.GroupedRegistrationFrames, "contiguous",
+                           side_effect=AssertionError("aggregate registration input copied"))):
+            self.assertEqual(list(port_items.method_groups(groups, "--tables")), expected)
+            worker = port_classfile._REGISTRATION_PROCESS.get()["worker"]
+            self.assertEqual(list(port_items.method_views(views, modes)), expected_views)
+            self.assertIs(port_classfile._REGISTRATION_PROCESS.get()["worker"], worker)
+        self.assertEqual((bytes(first), bytes(second)), original)
+        self.assertEqual(empty.classes, b"")
+
+    def test_actual_segmented_partial_output_failure_reaps_worker(self):
+        first, second = self.class_frames()
+        expected = port_classfile.read_classes("ReadRegistrations", second, "--tables")
+        emitted = port_classfile.read_classes("ReadRegistrations", first, "--tables")
+        weight = sum(len(line) + 1 for line in emitted)
+        self.assertGreater(weight, 0)
+        count = (128 << 10) // weight + 1
+        malformed = struct.pack(">I", 4) + b"BAD!"
+        grouped = port_classfile.GroupedRegistrationFrames([first] * count + [malformed])
+        original = bytes(first), bytes(second)
+        with (port_factory_receivers.reuse_class_tables(),
+              patch.object(port_classfile.GroupedRegistrationFrames, "contiguous",
+                           side_effect=AssertionError("aggregate registration input copied"))):
+            port_classfile.read_classes("ReadRegistrations", first, "--tables")
+            scope = port_classfile._REGISTRATION_PROCESS.get()
+            worker = scope["worker"]
+            child = worker.child
+            with self.assertRaisesRegex(ValueError, r"JDK 25\+ ReadRegistrations failed"):
+                port_classfile.read_classes("ReadRegistrations", grouped, "--tables")
+            self.assertIsNone(worker.child)
+            self.assertIsNotNone(child.poll())
+            valid = port_classfile.GroupedRegistrationFrames([second])
+            self.assertEqual(port_classfile.read_classes("ReadRegistrations", valid, "--tables"), expected)
+            self.assertIsNot(scope["worker"], worker)
+        self.assertEqual((bytes(first), bytes(second)), original)
+
+
 class MultiRegistrationIndexViews(JavaFixture):
     modes = {"--tables": "<type>", "--factory-services": "<factory-service>",
              "--settings-facades": "<settings-facade>"}
@@ -1882,15 +1937,23 @@ class MultiRegistrationIndexViews(JavaFixture):
         with port_factory_receivers.reuse_class_tables(), zipfile.ZipFile(jar) as archive:
             first = port_factory_receivers.ClassIndex(archive, hashes, {"--tables": "<type>"})
             first.require([owners[0]])
-            with patch.object(port_items, "read_classes", wraps=port_items.read_classes) as calls:
+            with (patch.object(port_items, "read_classes", wraps=port_items.read_classes) as calls,
+                  patch.object(port_factory_receivers, "Registrations",
+                               wraps=port_factory_receivers.Registrations) as frames,
+                  patch.object(archive, "read", wraps=archive.read) as members):
                 index = port_factory_receivers.ClassIndex(archive, hashes, self.modes)
                 index.require(owners)
                 self.assertEqual(calls.call_count, 2)
+                self.assertEqual(frames.call_count, len(owners))
                 self.assertEqual([call.args[2:] for call in calls.call_args_list],
                     [("--tables",), ("--index-views", "--factory-services", "--settings-facades")])
                 again = port_factory_receivers.ClassIndex(archive, hashes, self.modes)
                 again.require(owners)
                 self.assertEqual(calls.call_count, 2)
+                # All warm views still verify every original archive member,
+                # but never build another raw registration frame.
+                self.assertEqual(frames.call_count, len(owners))
+                self.assertEqual(members.call_count, 2 * len(owners))
             self.assertEqual(index.tables, again.tables)
             marker = (owners[0], "<type>", "java/lang/Object")
             self.assertIn(marker, again.tables["--tables"])
