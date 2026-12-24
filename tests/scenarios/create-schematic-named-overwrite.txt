@@ -13,7 +13,7 @@ cmd fill 368 99 371 387 99 390 minecraft:smooth_stone
 cmd fill 368 100 371 387 106 390 minecraft:air
 cmd setblock 382 100 384 create:schematicannon
 cmd setblock 383 100 384 minecraft:barrel[facing=north,open=false]
-cmd item replace block 383 100 384 container.0 with minecraft:gunpowder[minecraft:custom_data={NamedSourceFuel:41}] 5
+cmd item replace block 383 100 384 container.0 with minecraft:gunpowder[minecraft:custom_data={NamedSourceFuel:41}] 6
 cmd item replace block 383 100 384 container.1 with minecraft:stone_bricks[minecraft:custom_data={NamedOriginalMaterial:42}] 5
 cmd item replace block 383 100 384 container.2 with minecraft:oak_planks[minecraft:custom_data={NamedReplacementMaterial:43}] 5
 cmd item replace block 383 100 384 container.3 with minecraft:cobblestone[minecraft:custom_data={OtherOwnerMaterial:44}] 5
@@ -104,7 +104,7 @@ bot click create:schematicannon/1/load
 await 8 Play -> create:schematicannon/2/play$
 bot click create:schematicannon/2/play
 await 8 Pause -> create:schematicannon/3/pause$
-await-cmd 60 same_name_uses_current_paid_source$ && execute if data block 382 100 384 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} if block 374 100 381 minecraft:oak_planks if block 375 100 381 minecraft:oak_planks if block 376 100 381 minecraft:oak_planks if block 377 100 381 minecraft:oak_planks if block 378 100 381 minecraft:oak_planks if data block 383 100 384 Items[{Slot:1b,id:"minecraft:stone_bricks",count:5,components:{"minecraft:custom_data":{NamedOriginalMaterial:42}}}] unless data block 383 100 384 Items[{Slot:2b}] if data entity tester Inventory[{Slot:1b,id:"create:schematic",count:1}] unless data entity tester Inventory[{Slot:0b,id:"create:schematic"}] run say same_name_uses_current_paid_source
+await-cmd 60 same_name_uses_current_paid_source$ && execute if data block 382 100 384 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} if block 374 100 381 minecraft:oak_planks if block 375 100 381 minecraft:oak_planks if block 376 100 381 minecraft:oak_planks if block 377 100 381 minecraft:oak_planks if block 378 100 381 minecraft:oak_planks if data block 383 100 384 Items[{Slot:1b,id:"minecraft:stone_bricks",count:5,components:{"minecraft:custom_data":{NamedOriginalMaterial:42}}}] unless data block 383 100 384 Items[{Slot:2b}] if data block 383 100 384 Items[{Slot:0b,id:"minecraft:gunpowder",count:3,components:{"minecraft:custom_data":{NamedSourceFuel:41}}}] if data entity tester Inventory[{Slot:1b,id:"create:schematic",count:1}] unless data entity tester Inventory[{Slot:0b,id:"create:schematic"}] run say same_name_uses_current_paid_source
 bot look-at 382.5 100.5 384.01
 bot use 382 100 384 north
 await 8 Take Empty Schematic -> create:schematicannon/4/output$
@@ -131,7 +131,7 @@ bot click create:schematicannon/6/load
 await 8 Play -> create:schematicannon/7/play$
 bot click create:schematicannon/7/play
 await 8 Pause -> create:schematicannon/8/pause$
-await-cmd 60 second_owner_uses_only_own_named_source$ && execute if data block 382 100 384 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} if block 374 100 388 minecraft:cobblestone if block 375 100 388 minecraft:cobblestone if block 376 100 388 minecraft:cobblestone if block 377 100 388 minecraft:cobblestone if block 378 100 388 minecraft:cobblestone unless data block 383 100 384 Items[{Slot:3b}] unless data entity mapper Inventory[{Slot:0b,id:"create:schematic"}] run say second_owner_uses_only_own_named_source
+await-cmd 60 second_owner_uses_only_own_named_source$ && execute if data block 382 100 384 Schematicannon{Finished:1b,Running:0b,EmptySchematics:1} if block 374 100 388 minecraft:cobblestone if block 375 100 388 minecraft:cobblestone if block 376 100 388 minecraft:cobblestone if block 377 100 388 minecraft:cobblestone if block 378 100 388 minecraft:cobblestone unless data block 383 100 384 Items[{Slot:0b}] unless data block 383 100 384 Items[{Slot:3b}] unless data entity mapper Inventory[{Slot:0b,id:"create:schematic"}] run say second_owner_uses_only_own_named_source
 bot look-at 382.5 100.5 384.01
 bot use 382 100 384 north
 await 8 Take Empty Schematic -> create:schematicannon/9/output$

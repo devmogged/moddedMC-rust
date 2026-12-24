@@ -510,16 +510,29 @@ pub(crate) fn pre_use(ctx: &UseOnBlock<'_>) -> Option<UseResult> {
 }
 
 pub(crate) fn use_block(ctx: &UseBlock<'_>) -> Option<BlockUseResult> {
-    if !ctx.main_hand || ctx.with_item || ctx.sneaking {
+    if !ctx.main_hand || ctx.sneaking {
+        return None;
+    }
+    let kind = crate::states()?.kind(ctx.state);
+    let movement = kind.is_some_and(crate::movement_mode::supports);
+    // Java invokes useItemOn even for a genuinely empty main hand. Bearing
+    // and pulley ordinary controls may consume that phase before normal_use.
+    // Admit only a real empty hand at an opted-in movement value box here;
+    // a held item, non-movement provider or other face retains the old path.
+    if ctx.with_item
+        && (!movement
+            || ctx.stack.read().is_some()
+            || !ctx.player.is_some_and(|player| {
+                player
+                    .player_selected_slot()
+                    .is_some_and(|slot| player.player_inventory_item(slot).is_none())
+            }))
+    {
         return None;
     }
     // These released Create value boxes are also openable with an empty hand.
-    if !matches!(
-        crate::states()?.kind(ctx.state),
-        Some(Kind::Motor(_) | Kind::WeightedEjector(_))
-    ) && !crate::states()?
-        .kind(ctx.state)
-        .is_some_and(crate::movement_mode::supports)
+    if !matches!(kind, Some(Kind::Motor(_) | Kind::WeightedEjector(_)))
+        && !movement
         && crate::cart_assembler_rail::passage_rail(ctx.state).is_none()
     {
         return None;
