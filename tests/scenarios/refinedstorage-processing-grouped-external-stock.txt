@@ -236,28 +236,61 @@ cmd item replace entity tester hotbar.3 with minecraft:bucket
 cmd item replace entity tester hotbar.4 with minecraft:bucket
 bot hotbar 8
 bot use 4 151 1 south
-bot expect inventory-within 8 slot 16 minecraft:bucket 1
+bot expect inventory-within 8 slot 46 minecraft:bucket 1
+await 8 expect inventory ok slot 46 bucket 1
+bot expect inventory-within 8 slot 16 minecraft:water_bucket 1
+await 8 expect inventory ok slot 16 water_bucket 1
 bot inventory-click 46 left
 bot expect inventory-within 8 cursor minecraft:bucket 1
+await 8 expect inventory ok cursor bucket 1
 bot inventory-click 16 left
 bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
 bot inventory-click 46 left
+bot expect inventory-within 8 slot 46 minecraft:water_bucket 1
+await 8 expect inventory ok slot 46 water_bucket 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot expect inventory-within 8 slot 47 minecraft:bucket 1
+await 8 expect inventory ok slot 47 bucket 1
 bot inventory-click 47 left
 bot expect inventory-within 8 cursor minecraft:bucket 1
+await 8 expect inventory ok cursor bucket 1
 bot inventory-click 16 left
 bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
 bot inventory-click 47 left
+bot expect inventory-within 8 slot 47 minecraft:water_bucket 1
+await 8 expect inventory ok slot 47 water_bucket 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
+bot expect inventory-within 8 slot 48 minecraft:bucket 1
+await 8 expect inventory ok slot 48 bucket 1
 bot inventory-click 48 left
 bot expect inventory-within 8 cursor minecraft:bucket 1
+await 8 expect inventory ok cursor bucket 1
 bot inventory-click 16 left
 bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
 bot inventory-click 48 left
+bot expect inventory-within 8 slot 48 minecraft:water_bucket 1
+await 8 expect inventory ok slot 48 water_bucket 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
 await-cmd 10 \bRF_EMPTY_GROUP_ONE_BUCKET_BLOCKS$ && execute if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[{amount:4000L,item:{fluid:"minecraft:water"}}] if data block 4 150 1 tankFluid{id:"minecraft:water",amount:1000} unless data block 4 151 1 tankFluid.amount run say RF_EMPTY_GROUP_ONE_BUCKET_BLOCKS
+bot expect inventory-within 8 slot 49 minecraft:bucket 1
+await 8 expect inventory ok slot 49 bucket 1
 bot inventory-click 49 left
 bot expect inventory-within 8 cursor minecraft:bucket 1
+await 8 expect inventory ok cursor bucket 1
 bot inventory-click 16 left
 bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 8 expect inventory ok cursor water_bucket 1
 bot inventory-click 49 left
+bot expect inventory-within 8 slot 49 minecraft:water_bucket 1
+await 8 expect inventory ok slot 49 water_bucket 1
+bot expect inventory-within 8 cursor minecraft:air 0
+await 8 expect inventory ok cursor air 0
 bot inventory-close
 await-cmd 22 \bRF_EMPTY_GROUP_RESTARTED_ITERATION$ && execute if data entity tester Inventory[{Slot:1b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:3b,id:"minecraft:water_bucket",count:1}] if data entity tester Inventory[{Slot:4b,id:"minecraft:water_bucket",count:1}] if data block 4 150 1 tankFluid{id:"minecraft:water",amount:3000} if data block 4 151 1 tankFluid{id:"minecraft:water",amount:1000} if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} unless data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[0] run say RF_EMPTY_GROUP_RESTARTED_ITERATION
 cmd tp tester 4.5 150 -0.5 90 24

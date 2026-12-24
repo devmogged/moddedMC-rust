@@ -254,23 +254,35 @@ client assert_result {"pointer":"/target/block_pos","equals":[4,151,1]}
 client-step 14 use {"ticks":1}
 client read_screen {"include_item_properties":true}
 client assert_result {"pointer":"/title","equals":"Tank"}
-client assert_result {"pointer":"/slots/16/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/slots/16/item","equals":"minecraft:water_bucket"}
 client screenshot {"name":"plain-grouped-empty-lock-waiting-cold"}
 client-step 12 slot_click {"slot":46,"button":0,"mode":"pickup"}
 client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
 client-step 12 slot_click {"slot":46,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/46/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/46/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
 client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
 client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
 client-step 12 slot_click {"slot":47,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/47/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/47/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
 client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
 client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
 client-step 12 slot_click {"slot":48,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/48/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/48/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
 tick 12
 cmd execute if data block 3 151 1 refinedstorage_autocrafting{lm:2,locked:1b} if data block 3 151 1 refinedstorage_autocrafting.tasks[0].internal[{amount:4000L,item:{fluid:"minecraft:water"}}] if data block 4 150 1 tankFluid{id:"minecraft:water",amount:1000} unless data block 4 151 1 tankFluid.amount run say RF_EMPTY_GROUP_ONE_BUCKET_BLOCKS
 expect RF_EMPTY_GROUP_ONE_BUCKET_BLOCKS$
@@ -279,6 +291,10 @@ client-step 12 slot_click {"slot":16,"button":0,"mode":"pickup"}
 client read_screen
 client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
 client-step 12 slot_click {"slot":49,"button":0,"mode":"pickup"}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/slots/49/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/slots/49/count","equals":1}
+client assert_result {"pointer":"/cursor/count","equals":0}
 client close_screen
 tick 10
 tick 60
