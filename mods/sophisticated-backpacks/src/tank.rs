@@ -946,14 +946,9 @@ pub(super) fn exchange_cursor(
         return false;
     }
     // Refresh the existing gauge after the durable cursor-and-tank exchange.
-    queue(
-        world,
-        ctx.owner,
-        OpenRequest::From {
-            context: ctx,
-            destination: Destination::Page(ctx.page),
-        },
-    );
+    // Use the view refresh queue, not navigation: a real later Back/close
+    // must win, and the current owner's paid cursor must stay on this menu.
+    queue_capability_refresh(world, ctx);
     true
 }
 

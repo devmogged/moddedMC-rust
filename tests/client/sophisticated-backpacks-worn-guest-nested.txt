@@ -361,6 +361,9 @@ tick 8
 bot Wearer expect cursor minecraft:bucket 1
 bot Wearer inventory-click 13 left
 tick 15
+bot Wearer expect cursor minecraft:water_bucket 1
+bot Wearer inventory-click 89 left
+tick 8
 bot Wearer expect cursor minecraft:air 0
 cmd clear Wearer minecraft:water_bucket 0
 expect ^Found 1 matching item

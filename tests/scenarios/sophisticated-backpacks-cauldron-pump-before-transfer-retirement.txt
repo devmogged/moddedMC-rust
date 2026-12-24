@@ -75,13 +75,22 @@ await 12 expect inventory ok slot 13 glass_bottle 1
 bot expect inventory-within 10 slot 84 minecraft:bucket 1
 bot inventory-click 84 left
 bot expect inventory-within 10 cursor minecraft:bucket 1
+await 12 expect inventory ok cursor (?:minecraft:)?bucket 1$
 bot inventory-click 13 left
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 expect inventory ok cursor (?:minecraft:)?water_bucket 1$
+bot expect inventory-within 10 slot 82 minecraft:air 0
+await 12 expect inventory ok slot 82 (?:minecraft:)?air 0$
+bot inventory-click 82 left
 bot expect inventory-within 10 slot 82 minecraft:water_bucket 1
 bot expect inventory-within 10 slot 85 minecraft:bucket 1
 bot inventory-click 85 left
 bot expect inventory-within 10 cursor minecraft:bucket 1
+await 12 expect inventory ok cursor (?:minecraft:)?bucket 1$
 bot inventory-click 13 left
 wait 1
+bot expect inventory-within 10 cursor minecraft:bucket 1
+await 12 expect inventory ok cursor (?:minecraft:)?bucket 1$
 bot inventory-click 85 left
 bot expect inventory-within 10 slot 85 minecraft:bucket 1
 bot inventory-close

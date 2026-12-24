@@ -393,6 +393,11 @@ class RecoveryTest(unittest.TestCase):
             self.assertEqual(probe.count(row["trigger"]), int(retry))
             self.assertEqual(probe.count("bot inventory-click 13 left"), 2)
             self.assertIn("slot 82 minecraft:water_bucket 1", probe)
+            self.assertLess(probe.index("bot expect inventory-within 10 cursor minecraft:water_bucket 1"),
+                            probe.index("bot inventory-click 82 left"))
+            refused = probe.rsplit("bot inventory-click 13 left", 1)[1]
+            self.assertLess(refused.index("bot expect inventory-within 10 cursor minecraft:bucket 1"),
+                            refused.index("bot inventory-click 85 left"))
             self.assertNotIn("inventory-click", settled)
             for boot in (probe, settled):
                 self.assertIn("if block 1025 100 1026 minecraft:cauldron", boot)

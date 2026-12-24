@@ -138,6 +138,10 @@ client hotbar_select {"slot":0}
 client-step 16 use {"ticks":1}
 client-step 16 use {"ticks":1}
 client read_screen
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client-step 16 slot_click {"slot":17,"button":0}
+client read_screen
 client assert_result {"pointer":"/slots/14/count","equals":0}
 client assert_result {"pointer":"/slots/15/item","equals":"minecraft:water_bucket"}
 client screenshot {"name":"retained-contained-fluid"}

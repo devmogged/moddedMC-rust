@@ -561,17 +561,30 @@ def fluid_cell_cases(row):
     join = "botstart tester\nawait 30 \\[bot\\] joined as tester"
     first, second, payout, gauge = (cfg[k] for k in slots)
 
+    def expect_cursor(item):
+        # The bot prints vanilla IDs without their namespace; other items
+        # retain their logical namespace.
+        name = (f"(?:minecraft:)?{re.escape(item.removeprefix('minecraft:'))}"
+                if item.startswith("minecraft:") else re.escape(item))
+        return (f"bot expect inventory-within 10 cursor {item} 1\n"
+                f"await 12 expect inventory ok cursor {name} 1$")
+
     def attempt(slot):
         return (f"bot expect inventory-within 10 slot {slot} {empty} 1\n"
                 f"bot inventory-click {slot} left\n"
-                f"bot expect inventory-within 10 cursor {empty} 1\n"
+                f"{expect_cursor(empty)}\n"
                 f"bot inventory-click {gauge} left")
 
     # A withdrawal consumes the very evidence being checked. Probe it once on
-    # the first recovery boot, then only count the saved containers on restart.
+    # the first recovery boot, return the actual paid cursor to the payout slot,
+    # then only count the saved containers on restart.
     probe = (f"{items['before']}\n{row['open'].strip()}\n{attempt(first)}\n"
+             f"{expect_cursor(filled)}\n"
+             f"bot expect inventory-within 10 slot {payout} minecraft:air 0\n"
+             f"await 12 expect inventory ok slot {payout} (?:minecraft:)?air 0$\n"
+             f"bot inventory-click {payout} left\n"
              f"bot expect inventory-within 10 slot {payout} {filled} 1\n"
-             f"{attempt(second)}\nwait 1\nbot inventory-click {second} left\n"
+             f"{attempt(second)}\nwait 1\n{expect_cursor(empty)}\nbot inventory-click {second} left\n"
              f"bot expect inventory-within 10 slot {second} {empty} 1\n"
              f"bot inventory-close\nawait 10 did: inventory-close\n"
              f"{cell['after']}\n{items['after']}\nbot quit")

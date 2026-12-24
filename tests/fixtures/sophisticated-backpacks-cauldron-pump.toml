@@ -50,6 +50,6 @@ empty = "minecraft:bucket"
 filled = "minecraft:water_bucket"
 first_slot = 84
 second_slot = 85
-# The gauge refresh moves a filled cursor into the first free hotbar slot.
+# Place the actual filled cursor into this deliberately empty hotbar slot.
 payout_slot = 82
 gauge_slot = 13

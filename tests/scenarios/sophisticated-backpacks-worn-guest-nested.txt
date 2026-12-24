@@ -403,7 +403,7 @@ await 12 expect inventory ok slot 13 glass_bottle 1
 bot inventory-click 84 left
 bot expect inventory-within 10 cursor minecraft:water_bucket 1
 bot inventory-click 13 left
-# Exchange refreshes this managed page; use its replacement menu, not the previous id.
+# The guest's paid exchange refreshes the same managed page in place.
 wait 0.5
 bot expect inventory-within 10 cursor minecraft:bucket 1
 await 12 expect inventory ok cursor bucket 1
@@ -471,8 +471,10 @@ bot expect inventory-within 10 slot 13 minecraft:glass_bottle 1
 bot inventory-click 89 left
 bot expect inventory-within 10 cursor minecraft:bucket 1
 bot inventory-click 13 left
-# An owner gauge reopens the panel and returns the converted cursor to the
-# owner's first free inventory slot; the guest in-place gauge above does not.
+# The owner, like the guest, keeps the exact paid result on their cursor.
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 expect inventory ok cursor water_bucket 1
+bot inventory-click 89 left
 await-cmd 10 ^Found 1 matching item && clear wearer minecraft:water_bucket 0
 bot expect inventory-within 10 cursor minecraft:air 0
 await 12 expect inventory ok cursor air 0

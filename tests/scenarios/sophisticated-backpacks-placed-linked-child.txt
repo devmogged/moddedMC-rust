@@ -71,14 +71,16 @@ bot use-item main
 bot expect inventory-within 8 slot 49 minecraft:smithing_table 1
 await 10 expect inventory ok slot 49 smithing_table 1
 bot inventory-click 49 left
-bot expect inventory-within 8 slot 45 minecraft:arrow 1
-await 10 expect inventory ok slot 45 arrow 1
+bot-await 12 expect inventory-within 10 slot 45 minecraft:arrow 1
+bot-await 3 menu-mark
 bot inventory-click 82 shift-left
-bot expect inventory-within 10 slot 0 minecraft:paper 1
-await 11 expect inventory ok slot 0 paper 1
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 12 expect inventory-within 10 slot 0 minecraft:paper 1
+await-cmd 10 ^Test passed$ && execute unless data entity wearer Inventory[{Slot:1b}]
+bot-await 3 menu-mark
 bot inventory-click 45 left
-bot expect inventory-within 10 slot 47 minecraft:bundle 1
-await 12 expect inventory ok slot 47 bundle 1
+bot-await 12 expect inventory-within 10 menu-next 90
+bot-await 12 expect inventory-within 10 slot 47 minecraft:bundle 1
 bot expect inventory-within 10 slot 83 sophisticatedbackpacks:copper_backpack 1
 await 12 expect inventory ok slot 83 .*copper_backpack 1
 bot inventory-click 83 shift-left
@@ -154,13 +156,9 @@ bot inventory-click 84 left
 bot expect inventory-within 8 cursor minecraft:water_bucket 1
 await 10 expect inventory ok cursor water_bucket 1
 bot inventory-click 13 left
-# The placed gauge refreshes its owner menu; normal close returns the actual replacement.
-await-cmd 10 following entity data.*minecraft:bucket && data get entity guest Inventory[{id:"minecraft:bucket",count:1}]
-bot expect inventory-within 8 cursor minecraft:air 0
-await 10 expect inventory ok cursor air 0
-bot expect inventory-within 8 slot 81 minecraft:bucket 1
-await 10 expect inventory ok slot 81 bucket 1
-bot inventory-click 81 left
+# Keep the paid result on the same owner's cursor until they place it.
+bot expect inventory-within 8 cursor minecraft:bucket 1
+await 12 expect inventory ok cursor bucket 1
 bot inventory-click 84 left
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity guest Inventory[{id:"minecraft:water_bucket"}] unless data entity wearer Inventory[{id:"minecraft:bucket"}]
 bot inventory-close
@@ -183,6 +181,7 @@ bot input sneak
 await 10 did: input sneak
 bot use 1030 100 1027 north
 await-cmd 15 ^Test passed$ && execute if block 1030 100 1027 minecraft:air if data entity wearer Inventory[{Slot:0b,id:"sophisticatedbackpacks:iron_backpack",count:1,components:{"minecraft:custom_data":{CampShell:930}}}]
+wait 1
 bot place 1032 99 1027 up
 await 10 did: place 1032 99 1027 up
 await-cmd 15 ^Test passed$ && execute if block 1032 100 1027 sophisticatedbackpacks:iron_backpack_block if block 1030 100 1027 minecraft:air unless data entity wearer Inventory[{id:"sophisticatedbackpacks:iron_backpack"}]
@@ -217,6 +216,9 @@ bot inventory-click 84 left
 bot expect inventory-within 8 cursor minecraft:bucket 1
 await 10 expect inventory ok cursor bucket 1
 bot inventory-click 13 left
+bot expect inventory-within 8 cursor minecraft:water_bucket 1
+await 12 expect inventory ok cursor water_bucket 1
+bot inventory-click 84 left
 await-cmd 10 ^Test passed$ && execute if data entity guest Inventory[{id:"minecraft:water_bucket",count:1}] if data entity guest Inventory[{Slot:2b,id:"minecraft:oak_planks",count:4}] unless data entity guest Inventory[{id:"minecraft:bucket"}] unless data entity wearer Inventory[{id:"minecraft:water_bucket"}]
 bot inventory-close
 await 10 \[bot\] did: inventory-close

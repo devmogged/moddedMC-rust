@@ -74,6 +74,9 @@ bot inventory-click 84 left
 bot expect inventory-within 8 cursor minecraft:water_bucket 1
 await 10 expect inventory ok cursor water_bucket 1
 bot inventory-click 13 left
+bot expect inventory-within 10 cursor minecraft:bucket 1
+await 12 expect inventory ok cursor bucket 1
+bot inventory-click 84 left
 await-cmd 10 ^Test passed$ && execute if data entity wearer Inventory[{id:"minecraft:bucket",count:1}] unless data entity wearer Inventory[{id:"minecraft:water_bucket"}]
 bot inventory-close
 await 10 \[bot\] did: inventory-close
@@ -197,6 +200,9 @@ bot inventory-click 84 left
 bot expect inventory-within 8 cursor minecraft:bucket 1
 await 10 expect inventory ok cursor bucket 1
 bot inventory-click 13 left
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 expect inventory ok cursor water_bucket 1
+bot inventory-click 84 left
 await-cmd 12 ^Test passed$ && execute if data entity wearer Inventory[{id:"minecraft:water_bucket",count:1}] unless data entity wearer Inventory[{id:"minecraft:bucket"}]
 bot inventory-close
 await 10 \[bot\] did: inventory-close

@@ -142,9 +142,10 @@ client assert_result {"pointer":"/slots/10/item","equals":"minecraft:bucket"}
 client-step 18 slot_click {"slot":10,"button":0}
 client-step 18 slot_click {"slot":84,"button":0}
 client-step 18 slot_click {"slot":13,"button":0}
-cmd execute if data entity TestClient Inventory[{Slot:0b,id:"minecraft:bucket",count:1}] unless data entity TestClient Inventory[{id:"minecraft:water_bucket"}]
-expect ^Test passed$
-client-step 18 slot_click {"slot":81,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"minecraft:water: 1000 / 20000 mB"}
 client-step 18 slot_click {"slot":84,"button":0}
 cmd execute if data entity TestClient Inventory[{Slot:3b,id:"minecraft:bucket",count:1}] unless data entity Wearer Inventory[{id:"minecraft:bucket"}]
 expect ^Test passed$
@@ -200,6 +201,11 @@ client-step 18 slot_click {"slot":49,"button":0}
 client-step 18 slot_click {"slot":10,"button":0}
 client-step 18 slot_click {"slot":84,"button":0}
 client-step 18 slot_click {"slot":13,"button":0}
+client read_screen {"include_item_properties":true}
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client assert_result {"pointer":"/slots/13/properties/name","equals":"Empty: 0 / 20000 mB"}
+client-step 18 slot_click {"slot":84,"button":0}
 cmd execute if data entity TestClient Inventory[{id:"minecraft:water_bucket",count:1}] if data entity TestClient Inventory[{Slot:2b,id:"minecraft:oak_planks",count:4}] unless data entity TestClient Inventory[{id:"minecraft:bucket"}] unless data entity Wearer Inventory[{id:"minecraft:water_bucket"}]
 expect ^Test passed$
 client close_screen

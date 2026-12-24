@@ -5482,14 +5482,14 @@ fn open(
         );
     }
     // Preserve real items on the cursor during fixed-layout updates, including
-    // a child Pump's borrowed sample. Owner tank exchanges still reopen.
+    // owner and guest tank exchanges and a child Pump's borrowed sample.
     if let OpenRequest::From {
         context: previous, ..
     } = request
         && previous.page == page
         && let Some(index) = processing::recipe_index(page)
             .or_else(|| previous.parent.and_then(|_| pump::index(page)))
-            .or_else(|| previous.guest_holder.and_then(|_| tank::index(page)))
+            .or_else(|| tank::index(page))
             .or_else(|| {
                 // A paid filter sample stays on the visitor's cursor when a
                 // placed child's automatic station refreshes its ghost slots.
@@ -5506,6 +5506,7 @@ fn open(
         if next.context != previous {
             return false;
         }
+        let tank_capacity = tank::index(page).map(|_| tank::capacity(&bag, &bag.upgrades));
         drop(store_lock);
         return host
             .menus
@@ -5515,11 +5516,15 @@ fn open(
                 };
                 if with_cached_store(world, |live| {
                     live.live_context(world, previous)
-                        && live
-                            .bags
-                            .get(&live.canonical(bag_id))
-                            .and_then(|bag| bag.upgrades.get(index))
-                            .is_some_and(|raw| same_stack(raw, &bag.upgrades[index]))
+                        && live.bags.get(&live.canonical(bag_id)).is_some_and(|current| {
+                            current
+                                .upgrades
+                                .get(index)
+                                .is_some_and(|raw| same_stack(raw, &bag.upgrades[index]))
+                                && tank_capacity.is_none_or(|expected| {
+                                    tank::capacity(current, &current.upgrades) == expected
+                                })
+                        })
                 }) != Some(true)
                 {
                     return false;

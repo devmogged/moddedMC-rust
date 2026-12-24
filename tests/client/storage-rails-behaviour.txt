@@ -26,6 +26,10 @@ client camera {"pos":[10.5,151,10.5],"yaw":180,"pitch":20}
 client look_at {"pos":[10.5,151.6,8.9]}
 client-step 16 use {"ticks":1}
 client read_screen
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client-step 16 slot_click {"slot":17,"button":0}
+client read_screen
 client assert_result {"pointer":"/title","equals":"Magnet Upgrade"}
 client screenshot {"name":"tank-magnet-settings"}
 client close_screen

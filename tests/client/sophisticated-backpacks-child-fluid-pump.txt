@@ -125,6 +125,10 @@ client read_screen
 client assert_result {"pointer":"/slots/13/item","equals":"minecraft:glass_bottle"}
 client-step 18 slot_click {"slot":88,"button":0}
 client-step 18 slot_click {"slot":13,"button":0}
+client read_screen
+client assert_result {"pointer":"/cursor/item","equals":"minecraft:water_bucket"}
+client assert_result {"pointer":"/cursor/count","equals":1}
+client-step 18 slot_click {"slot":88,"button":0}
 client close_screen
 cmd clear TestClient minecraft:water_bucket 0
 expect Found 2 matching item

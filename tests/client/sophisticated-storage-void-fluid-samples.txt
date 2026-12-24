@@ -22,6 +22,10 @@ cmd execute if data block 0 149 0 UpgradeItems[{id:"sophisticatedstorage:advance
 expect Test passed
 client-step 16 use {"ticks":1}
 client read_screen
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client-step 16 slot_click {"slot":17,"button":0}
+client read_screen
 client assert_result {"pointer":"/title","equals":"Advanced Void Upgrade"}
 client assert_result {"pointer":"/slots/0/item","equals":"minecraft:water_bucket"}
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:lava_bucket"}
@@ -52,6 +56,10 @@ client wait_resource_pack
 client camera {"pos":[0.5,149,-2.5],"yaw":0,"pitch":24}
 client wait_chunks
 client-step 16 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client-step 16 slot_click {"slot":17,"button":0}
 client read_screen
 client assert_result {"pointer":"/slots/0/count","equals":0}
 client assert_result {"pointer":"/slots/1/item","equals":"minecraft:water_bucket"}

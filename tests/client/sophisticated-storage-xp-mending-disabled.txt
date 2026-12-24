@@ -29,6 +29,10 @@ cmd experience query TestClient levels
 expect TestClient has 10 experience levels
 client-step 16 use {"ticks":1}
 client read_screen
+client assert_result {"pointer":"/title","equals":"Tank"}
+client assert_result {"pointer":"/slots/17/item","equals":"minecraft:comparator"}
+client-step 16 slot_click {"slot":17,"button":0}
+client read_screen
 client assert_result {"pointer":"/title","equals":"XP Pump Upgrade"}
 client assert_result {"pointer":"/slots/14/item","equals":"minecraft:air"}
 client assert_result {"pointer":"/slots/13/item","equals":"minecraft:hopper"}

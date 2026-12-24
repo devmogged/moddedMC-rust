@@ -178,6 +178,9 @@ bot inventory-click 88 left
 bot expect inventory-within 10 cursor minecraft:bucket 1
 await 10 expect inventory ok cursor bucket 1
 bot inventory-click 13 left
+bot expect inventory-within 10 cursor minecraft:water_bucket 1
+await 12 expect inventory ok cursor water_bucket 1
+bot inventory-click 88 left
 await-cmd 12 Found 2 matching item && clear tester minecraft:water_bucket 0
 await-cmd 12 ^Test passed$ && execute if data entity tester Inventory[{Slot:6b,id:"minecraft:water_bucket"}] if data entity tester Inventory[{Slot:5b,id:"minecraft:lava_bucket"}] if data block 1025 101 1024 {tankFluid:{id:"minecraft:lava",amount:1000}}
 bot inventory-close
