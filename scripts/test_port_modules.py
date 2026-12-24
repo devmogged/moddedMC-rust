@@ -15,6 +15,8 @@ from unittest.mock import patch
 import port_batch
 import port_blocks
 import port_classfile
+import port_factories
+import port_factory_components
 import port_factory_receivers
 import port_item_profiles
 import port_items
@@ -682,6 +684,340 @@ class ResourceDomainProof(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "createaddition/recipe/z-first.json: unsupported machine recipe condition"):
                 port_recipes.machine_recipe_policy(release, root)
 
+
+
+
+class ReleasedScalarComponentsProof(JavaFixture):
+    def fixture(self):
+        self.compile_fixture({
+            "com/mojang/serialization/Codec": """
+                import com.mojang.serialization.codecs.PrimitiveCodec;
+                public interface Codec<T> {
+                    PrimitiveCodec<Integer> INT=null; PrimitiveCodec<Long> LONG=null;
+                    PrimitiveCodec<Boolean> BOOL=null;
+                }""",
+            "com/mojang/serialization/codecs/PrimitiveCodec": """
+                public interface PrimitiveCodec<T> extends com.mojang.serialization.Codec<T> {}""",
+            "net/minecraft/util/ExtraCodecs": """
+                public class ExtraCodecs {
+                    public static final com.mojang.serialization.Codec<Integer> NON_NEGATIVE_INT=null;
+                }""",
+            "net/minecraft/network/codec/StreamCodec": "public interface StreamCodec<B,T> {}",
+            "net/minecraft/network/codec/ByteBufCodecs": """
+                public class ByteBufCodecs {
+                    public static final StreamCodec<Object,Integer> INT=null, VAR_INT=null;
+                    public static final StreamCodec<Object,Long> VAR_LONG=null;
+                    public static final StreamCodec<Object,Boolean> BOOL=null;
+                }""",
+            "net/minecraft/core/component/DataComponentType": """
+                import com.mojang.serialization.Codec;
+                import net.minecraft.network.codec.StreamCodec;
+                public interface DataComponentType<T> {
+                    static <T> Builder<T> builder() { throw new AssertionError(); }
+                    class Builder<T> {
+                        public Builder() {}
+                        public Builder<T> persistent(Codec<T> codec) { throw new AssertionError(); }
+                        public Builder<T> networkSynchronized(StreamCodec<?,T> codec) { throw new AssertionError(); }
+                        public DataComponentType<T> build() { throw new AssertionError(); }
+                    }
+                }""",
+            "net/minecraft/resources/Identifier": """
+                public class Identifier {
+                    public static Identifier fromNamespaceAndPath(String n,String p) { throw new AssertionError(); }
+                }""",
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey<T> {}",
+            "net/minecraft/core/Registry": """
+                import net.minecraft.resources.Identifier;
+                public interface Registry<T> {
+                    static <T,R extends T> R register(Registry<T> registry, Identifier id, R value) {
+                        throw new AssertionError();
+                    }
+                }""",
+            "net/minecraft/core/registries/BuiltInRegistries": """
+                import net.minecraft.core.Registry;
+                import net.minecraft.core.component.DataComponentType;
+                public class BuiltInRegistries {
+                    public static final Registry<DataComponentType<?>> DATA_COMPONENT_TYPE=null, ITEM=null;
+                }""",
+            "net/minecraft/core/registries/Registries": """
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.core.Registry;
+                import net.minecraft.core.component.DataComponentType;
+                public class Registries {
+                    public static final ResourceKey<Registry<DataComponentType<?>>> DATA_COMPONENT_TYPE=null;
+                }""",
+            "net/neoforged/bus/api/IEventBus": "public interface IEventBus {}",
+            "net/neoforged/neoforge/registries/DeferredHolder": """
+                import java.util.function.Supplier;
+                public class DeferredHolder<T,I extends T> implements Supplier<I> {
+                    public I get() { throw new AssertionError(); }
+                }""",
+            "net/neoforged/neoforge/registries/DeferredRegister": """
+                import java.util.function.Supplier;
+                import net.minecraft.core.Registry;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.resources.ResourceKey;
+                import net.neoforged.bus.api.IEventBus;
+                public class DeferredRegister<T> {
+                    public static <T> DeferredRegister<T> create(Registry<T> target,String namespace) {
+                        throw new AssertionError();
+                    }
+                    public static DataComponents createDataComponents(ResourceKey<Registry<DataComponentType<?>>> key,
+                                                                      String namespace) { throw new AssertionError(); }
+                    public <I extends T> DeferredHolder<T,I> register(String name,Supplier<? extends I> supplier) {
+                        throw new AssertionError();
+                    }
+                    public void register(IEventBus bus) { throw new AssertionError(); }
+                    public static class DataComponents extends DeferredRegister<DataComponentType<?>> {}
+                }""",
+            "net/fabricmc/api/ModInitializer": "public interface ModInitializer { void onInitialize(); }",
+            "trial/Operator": """
+                import java.util.function.UnaryOperator;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                import net.neoforged.bus.api.IEventBus;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.core.component.DataComponentType.Builder;
+                import net.minecraft.util.ExtraCodecs;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                public class Operator {
+                    private static final DeferredRegister.DataComponents COMPONENTS =
+                        DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "trial");
+                    public static final DataComponentType<Integer> AIR = register(
+                        "banktank_air", b -> b.persistent(ExtraCodecs.NON_NEGATIVE_INT)
+                                             .networkSynchronized(ByteBufCodecs.VAR_INT));
+                    private static <T> DataComponentType<T> register(String name, UnaryOperator<Builder<T>> builder) {
+                        DataComponentType<T> type = builder.apply(DataComponentType.builder()).build();
+                        COMPONENTS.register(name, () -> type);
+                        return type;
+                    }
+                    public static void register(IEventBus bus) { COMPONENTS.register(bus); }
+                }""",
+            "trial/Deferred": """
+                import java.util.function.Supplier;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                import net.neoforged.bus.api.IEventBus;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                import com.mojang.serialization.Codec;
+                public class Deferred {
+                    private static final DeferredRegister<DataComponentType<?>> COMPONENTS =
+                        DeferredRegister.create(BuiltInRegistries.DATA_COMPONENT_TYPE, "trial");
+                    public static final Supplier<DataComponentType<Integer>> COLOR = COMPONENTS.register(
+                        "sleeping_bag_color", () -> new DataComponentType.Builder<Integer>().persistent(Codec.INT)
+                                                                  .networkSynchronized(ByteBufCodecs.INT).build());
+                    public static final Supplier<DataComponentType<Boolean>> FLAT = COMPONENTS.register(
+                        "flat_top", () -> new DataComponentType.Builder<Boolean>().persistent(Codec.BOOL)
+                                                                  .networkSynchronized(ByteBufCodecs.BOOL).build());
+                    public static final Supplier<DataComponentType<Integer>> WRONG = COMPONENTS.register(
+                        "wrong_wire", () -> new DataComponentType.Builder<Integer>().persistent(Codec.INT)
+                                                                  .networkSynchronized(ByteBufCodecs.VAR_INT).build());
+                    public static void register(IEventBus bus) { COMPONENTS.register(bus); }
+                }""",
+            "trial/BadDeferred": """
+                import java.util.function.Supplier;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                import net.neoforged.bus.api.IEventBus;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                import com.mojang.serialization.Codec;
+                public class BadDeferred {
+                    private static final DeferredRegister<DataComponentType<?>> COMPONENTS =
+                        DeferredRegister.create(BuiltInRegistries.ITEM, "trial");
+                    public static final Supplier<DataComponentType<Integer>> COLOR = COMPONENTS.register(
+                        "sleeping_bag_color", () -> new DataComponentType.Builder<Integer>().persistent(Codec.INT)
+                                                                  .networkSynchronized(ByteBufCodecs.INT).build());
+                    public static void register(IEventBus bus) { COMPONENTS.register(bus); }
+                }""",
+            "trial/Callback": """
+                import java.util.function.Supplier;
+                import net.minecraft.resources.Identifier;
+                public interface Callback<T> {
+                    <R extends T> Supplier<R> register(Identifier id,Supplier<R> supplier);
+                }""",
+            "trial/Direct": """
+                import java.util.function.Supplier;
+                import net.minecraft.core.Registry;
+                import net.minecraft.resources.Identifier;
+                public record Direct<T>(Registry<T> registry) implements Callback<T> {
+                    public <R extends T> Supplier<R> register(Identifier id,Supplier<R> value) {
+                        final R result=Registry.register(registry,id,value.get());
+                        return () -> result;
+                    }
+                }""",
+            "trial/Holder": """
+                import java.util.function.Supplier;
+                import net.minecraft.core.component.DataComponentType;
+                public final class Holder {
+                    public static final Holder INSTANCE=new Holder();
+                    private Supplier<DataComponentType<Long>> energy;
+                    public void setEnergy(Supplier<DataComponentType<Long>> supplier) { this.energy=supplier; }
+                }""",
+            "trial/Ids": """
+                import net.minecraft.resources.Identifier;
+                public class Ids {
+                    public static Identifier createIdentifier(String path) {
+                        return Identifier.fromNamespaceAndPath("trial",path);
+                    }
+                }""",
+            "trial/Initializer": """
+                import net.minecraft.core.component.DataComponentType;
+                import com.mojang.serialization.Codec;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                public class Initializer {
+                    protected final void registerDataComponents(Callback<DataComponentType<?>> callback) {
+                        Holder.INSTANCE.setEnergy(callback.register(Ids.createIdentifier("energy"),
+                            () -> DataComponentType.<Long>builder().persistent(Codec.LONG)
+                                   .networkSynchronized(ByteBufCodecs.VAR_LONG).build()));
+                    }
+                }""",
+            "trial/Entry": """
+                import net.fabricmc.api.ModInitializer;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                public class Entry extends Initializer implements ModInitializer {
+                    public void onInitialize() { registerContent(); }
+                    private void registerContent() {
+                        registerDataComponents(new Direct<>(BuiltInRegistries.DATA_COMPONENT_TYPE));
+                    }
+                }""",
+            "trial/BadEntry": """
+                import net.fabricmc.api.ModInitializer;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                public class BadEntry extends Initializer implements ModInitializer {
+                    public void onInitialize() { registerContent(); }
+                    private void registerContent() {
+                        registerDataComponents(new Direct<>(BuiltInRegistries.ITEM));
+                    }
+                }""",
+        })
+
+    def source_jar(self, label, entry="trial.Entry", shadow=False, version="1"):
+        jar = self.root / (label + ".jar")
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", json.dumps({
+                "id": "trial", "version": version, "entrypoints": {"main": [entry]}}))
+            # Compiler stubs prove the real erased signatures, but are NOT
+            # packaged as owned release API classes.
+            for path in sorted((self.root / "trial").glob("*.class")):
+                archive.write(path, path.relative_to(self.root).as_posix())
+            if shadow:
+                path = "net/minecraft/util/ExtraCodecs.class"
+                archive.write(self.root / path, path)
+        return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+    def policy(self, kind, pin):
+        if kind == "wrapped":
+            rule = dict(owner="trial/Operator", field="AIR", registry="COMPONENTS",
+                        kind="non_negative_int", dialect="builder_operator")
+            name = "air"
+        elif kind == "deferred":
+            rule = dict(owner="trial/Deferred", field="COLOR", registry="COMPONENTS",
+                        kind="int", dialect="deferred_supplier")
+            name = "color"
+        elif kind == "boolean":
+            rule = dict(owner="trial/Deferred", field="FLAT", registry="COMPONENTS",
+                        kind="bool", dialect="deferred_supplier")
+            name = "flat"
+        else:
+            rule = dict(owner="trial/Initializer", entry="trial/Entry", callback="trial/Callback",
+                        direct="trial/Direct", holder="trial/Holder", identifier="trial/Ids",
+                        field="energy", setter="setEnergy", kind="long", dialect="direct_callback")
+            name = "energy"
+        return dict(namespace="trial", sha256=pin, bindings={name: rule})
+
+    def test_three_actual_compiled_registration_dialects_and_native_scalar_width(self):
+        self.fixture()
+        jar, digest = self.source_jar("scalar")
+        for dialect, name, path, kind, width in (
+            ("wrapped", "air", "banktank_air", "non_negative_int", "Int"),
+            ("deferred", "color", "sleeping_bag_color", "int", "Int"),
+            ("boolean", "flat", "flat_top", "bool", "Byte"),
+            ("direct", "energy", "energy", "long", "Long"),
+        ):
+            with self.subTest(dialect=dialect):
+                raw, rows = port_factory_components.released_scalar_components_module(jar, self.policy(dialect, digest), digest)
+                self.assertEqual(rows[name]["id"], "trial:" + path)
+                self.assertEqual(rows[name]["kind"], kind)
+                self.assertIn(f'const {name.upper()}: &str = "trial:{path}"'.encode(), raw)
+                if kind == "bool":
+                    self.assertIn(b"Some(Value::Byte(0)) => Some(Some(false))", raw)
+                    self.assertIn(b"Some(Value::Byte(1)) => Some(Some(true))", raw)
+                    self.assertIn(b"Value::Byte(if value { 1 } else { 0 })", raw)
+                else:
+                    self.assertIn(f"Some(Value::{width}(value))".encode(), raw)
+                    self.assertIn(f"Value::{width}(value)".encode(), raw)
+                self.assertIn(f"fn write_{name}".encode(), raw)
+
+    def test_actual_wrong_registry_codec_manifest_and_api_shadow_refuse(self):
+        self.fixture()
+        jar, digest = self.source_jar("scalar-bad")
+        for key, value in (("field", "WRONG"), ("owner", "trial/BadDeferred"), ("kind", "long")):
+            policy = self.policy("deferred", digest)
+            policy["bindings"]["color"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                port_factory_components.released_scalar_components_module(jar, policy, digest)
+        for entry, name in (("trial.BadEntry", "wrong-registry"), ("trial.Entry", "wrong-manifest")):
+            alternate, pin = self.source_jar(name, entry)
+            policy = self.policy("direct", pin)
+            policy["bindings"]["energy"]["entry"] = "trial/BadEntry"
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                port_factory_components.released_scalar_components_module(alternate, policy, pin)
+        shadow, pin = self.source_jar("shadowed", shadow=True)
+        with self.assertRaisesRegex(ValueError, "shadows"):
+            port_factory_components.released_scalar_components_module(shadow, self.policy("wrapped", pin), pin)
+
+    def test_initial_writer_and_existing_module_lock_adopt_real_generated_bytes(self):
+        self.fixture()
+        jar, digest = self.source_jar("adoption")
+        port = self.root / "port"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "trial"\nversion = "0.1.0"\n', encoding="utf-8")
+        policy = self.policy("deferred", digest)
+        (port / "scalar_components-rules.json").write_text(json.dumps(policy), encoding="utf-8")
+        output = port / port_factory_components.SCALAR_COMPONENT_MODULE
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_factories.main([str(jar), "--port", str(port), "--scalar-components", "--write"]), 0)
+        expected, _ = port_factory_components.released_scalar_components_module(jar, policy, digest)
+        self.assertEqual(output.read_bytes(), expected)
+        rows = port_modules.refresh([dict(port=str(port), jar=str(jar))],
+                                    adopt=("scalar_components",), write=True, explicit=True)
+        self.assertEqual(rows[0]["modules"], ["scalar_components"])
+        lock = json.loads((port / "module-lock.json").read_bytes())
+        self.assertEqual(lock["sha256"], digest)
+        self.assertEqual(lock["modules"]["scalar_components"]["sha256"], hashlib.sha256(expected).hexdigest())
+        output.write_bytes(expected + b"// local edit\n")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_factories.main([str(jar), "--port", str(port), "--scalar-components", "--write"]), 2)
+        self.assertEqual(output.read_bytes(), expected + b"// local edit\n")
+
+    def test_primary_receipt_reproduces_against_release_before_unchanged_scalar_migration(self):
+        self.fixture()
+        old, old_pin = self.source_jar("old", version="1")
+        updated, next_pin = self.source_jar("updated", version="2")
+        self.assertNotEqual(old_pin, next_pin)
+        port = self.root / "migrate"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "trial"\nversion = "0.1.0"\n', encoding="utf-8")
+        policy = self.policy("deferred", old_pin)
+        policy.pop("sha256")
+        (port / "scalar_components-rules.json").write_text(json.dumps(policy), encoding="utf-8")
+        output = port / port_factory_components.SCALAR_COMPONENT_MODULE
+        with self.assertRaisesRegex(ValueError, "exact scalar component release"):
+            port_factory_components.released_scalar_components_module(old, policy)
+        expected, _ = port_factory_components.released_scalar_components_module(old, policy, old_pin)
+        output.write_bytes(expected)
+        port_modules.refresh([dict(port=str(port), jar=str(old))],
+                             adopt=("scalar_components",), write=True, explicit=True)
+        port_modules.refresh([dict(port=str(port), jar=str(updated), against=str(old))],
+                             write=True, explicit=True)
+        self.assertEqual(output.read_bytes(), expected)
+        lock = json.loads((port / "module-lock.json").read_bytes())
+        self.assertEqual(lock["sha256"], next_pin)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_factories.main([str(updated), "--port", str(port), "--scalar-components"]), 0)
+            self.assertEqual(port_factories.main([str(old), "--port", str(port), "--scalar-components"]), 2)
 
 
 class ReleasedBlockDefaultProof(JavaFixture):

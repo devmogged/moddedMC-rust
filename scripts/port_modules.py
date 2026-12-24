@@ -9,6 +9,7 @@ import port_books
 import port_entities
 import port_factories
 import port_factory_block_entities
+import port_factory_components
 from port_factory_receivers import reuse_class_tables
 import port_fluids
 import port_goal_bindings
@@ -37,6 +38,7 @@ RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="s
             layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE,
             block_defaults=port_blocks.BLOCK_DEFAULTS, trigger=port_triggers.OUTPUT,
             drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
+            scalar_components=port_factory_components.SCALAR_COMPONENT_MODULE,
             factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
             trade=port_trades.OUTPUT,
             models=port_state_models.OUTPUT, parts=port_state_models.PARTS_MODULE,
@@ -144,7 +146,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-INDEPENDENT_FAMILIES = {"admission", "block_defaults", "drink_timing", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
+INDEPENDENT_FAMILIES = {"admission", "block_defaults", "drink_timing", "scalar_components", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
 
 
 def pinned_gameplay_adoption(port, current, old, inputs, adopt):
@@ -227,6 +229,8 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
             if "block_defaults" in names and before["block_defaults_source"] != products["block_defaults_source"]:
                 raise ValueError(f"{port}: review changed released block defaults before migrating worlds")
+            if "scalar_components" in names and before["scalar_components_source"] != products["scalar_components_source"]:
+                raise ValueError(f"{port}: review changed released scalar component IDs or codecs before migrating stacks")
             if "book" in names:
                 for key, gate in before["book_gates"].items():
                     if products["book_gates"].get(key) != gate:
