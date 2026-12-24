@@ -1,0 +1,31 @@
+# Exact released six-kind Magnetizing refusal, each real Survival splash debit and actual same-carrier control.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd forceload add 1024 1024 1087 1039
+await-cmd 45 Test passed(?:\. Count: 1)?$ && execute if loaded 1024 199 1025 if loaded 1040 199 1025 if loaded 1056 199 1025 if loaded 1072 199 1025 if loaded 1080 205 1039 if loaded 1030 200 1032 if loaded 1070 200 1032
+cmd fill 1024 199 1025 1080 199 1039 minecraft:stone
+cmd fill 1024 200 1025 1080 205 1039 minecraft:air
+botstart magnet_tester
+await 20 \[bot\] joined as magnet_tester
+bot physics on
+cmd gamemode survival magnet_tester
+# boundroid: exact logical individual plus ordinary shulker body in same actual splash.
+cmd summon alexscaves:boundroid 1029 200 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["magnet_immune_all","magnet_immune_0"]}
+cmd summon minecraft:shulker 1032 200 1032.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Tags:["magnet_carrier_all","magnet_carrier_0"]}
+await-cmd 10 magnet-before-0$ && execute positioned 1030.5 200 1032.5 if entity @e[tag=magnet_immune_0,distance=..3,nbt={data:{moddedmc:{mob:"alexscaves:boundroid"}}},limit=1] if entity @e[type=minecraft:shulker,tag=magnet_carrier_0,distance=..3,limit=1] unless data entity @e[tag=magnet_carrier_0,limit=1] data.moddedmc.mob unless data entity @e[tag=magnet_immune_0,limit=1] active_effects[{id:"alexscaves:magnetizing"}] unless data entity @e[tag=magnet_carrier_0,limit=1] active_effects[{id:"alexscaves:magnetizing"}] run say magnet-before-0
+cmd tp magnet_tester 1030.5 200 1032.5 0 90
+await 15 \[bot\] teleported to .*1030\.5.*1032\.5
+cmd item replace entity magnet_tester hotbar.0 with minecraft:splash_potion[minecraft:potion_contents={custom_name:"alexscaves.magnetizing",custom_color:5461356},minecraft:custom_data={MagnetPaid:801}}]
+await-cmd 8 actual-magnet-payer-0$ && execute if data entity magnet_tester Inventory[{Slot:0b,id:"minecraft:splash_potion",count:1,components:{"minecraft:custom_data":{MagnetPaid:801}}}] run say actual-magnet-payer-0
+bot hotbar 0
+bot look 0 90
+bot use-item main
+bot expect inventory-within 8 slot 36 minecraft:air 0
+await-cmd 12 magnet-real-paid-carrier-0$ && execute positioned 1030.5 200 1032.5 if entity @e[tag=magnet_immune_0,distance=..3,limit=1] if entity @e[tag=magnet_carrier_0,distance=..3,nbt={active_effects:[{id:"alexscaves:magnetizing"}]},limit=1] unless data entity magnet_tester Inventory[{Slot:0b,id:"minecraft:splash_potion"}] run say magnet-real-paid-carrier-0
+await-cmd 6 magnet-exact-logical-veto-0$ && execute if entity @e[tag=magnet_immune_0,limit=1] unless data entity @e[tag=magnet_immune_0,limit=1] active_effects[{id:"alexscaves:magnetizing"}] run say magnet-exact-logical-veto-0
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

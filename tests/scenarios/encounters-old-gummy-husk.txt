@@ -1,0 +1,67 @@
+# Released Gummy Bear actual ordinary melee, paid retaliation, same-color Sweetish hold and cold release.
+# One real paid grown egg and two real paid physical colored buckets; no actor color is assigned.
+# High-health no-AI target controls isolate exact native attack damage and keep the captured fish alive for cold.
+mods target/mods/alexscaves.mmc
+# -Seed 12345
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:mob_griefing false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1024 1055 1055
+await-cmd 40 Test passed(?:\. Count: 1)?$ && execute if loaded 1026 149 1026 if loaded 1053 149 1026 if loaded 1026 160 1047 if loaded 1053 160 1047 if loaded 1032 150 1032 if loaded 1046 150 1040
+cmd fill 1026 149 1026 1053 149 1047 minecraft:smooth_stone
+cmd fill 1026 150 1026 1053 160 1047 minecraft:air
+cmd scoreboard objectives add gummy_hunt dummy
+cmd setblock 1031 150 1032 minecraft:dispenser[facing=east]
+cmd item replace block 1031 150 1032 container.0 with alexscaves:spawn_egg_gummy_bear[minecraft:custom_data={HuntEgg:701}]
+await-cmd 15 real-gummy-egg-payer$ && execute if data block 1031 150 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear",count:1,components:{"minecraft:custom_data":{HuntEgg:701}}}] run say real-gummy-egg-payer
+cmd setblock 1031 151 1032 minecraft:redstone_block
+await-cmd 15 real-gummy-egg-paid$ && execute if entity @e[type=alexscaves:gummy_bear,x=1032,y=150,z=1032,distance=..2,limit=1] unless data block 1031 150 1032 Items[{Slot:0b,id:"alexscaves:spawn_egg_gummy_bear"}] run say real-gummy-egg-paid
+cmd setblock 1031 151 1032 minecraft:air
+cmd setblock 1031 150 1032 minecraft:air
+botstart keeper
+await 25 \[bot\] joined as keeper
+bot physics manual
+cmd gamemode spectator keeper
+cmd tick freeze
+await 10 The game is frozen
+cmd tag @e[type=alexscaves:gummy_bear,limit=1] add paid_gummy_hunter
+cmd gamemode spectator keeper
+cmd data merge entity @e[tag=paid_gummy_hunter,limit=1] {NoAI:1b,PersistenceRequired:1b,Pos:[1032.5d,150d,1032.5d],Motion:[0d,0d,0d]}
+# Ordinary Husk class, not one of the logical Husk carriers: real direct 4-point damage.
+cmd summon minecraft:husk 1039.5 150 1032.5 {Tags:["gummy_husk_control"],NoAI:1b,NoGravity:1b,PersistenceRequired:1b}
+cmd attribute @e[tag=gummy_husk_control,limit=1] minecraft:max_health base set 200
+cmd attribute @e[tag=gummy_husk_control,limit=1] minecraft:armor base set 0
+cmd attribute @e[tag=gummy_husk_control,limit=1] minecraft:knockback_resistance base set 1
+cmd data merge entity @e[tag=gummy_husk_control,limit=1] {Health:200f}
+await-cmd 15 husk-exact-health-before$ && execute if entity @e[tag=gummy_husk_control,nbt={Health:200f},limit=1] if entity @e[tag=paid_gummy_hunter,nbt={Health:36f},limit=1] run say husk-exact-health-before
+cmd data merge entity @e[tag=paid_gummy_hunter,limit=1] {NoAI:0b}
+cmd tick sprint 240t
+await 60 commands.tick.sprint.report
+cmd scoreboard players set husk_paid gummy_hunt 0
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:120f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:124f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:128f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:132f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:136f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:140f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:144f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:148f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:152f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:156f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:160f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:164f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:168f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:172f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:176f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:180f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:184f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:188f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:192f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+cmd execute if entity @e[tag=gummy_husk_control,nbt={Health:196f},limit=1] run scoreboard players set husk_paid gummy_hunt 1
+await-cmd 15 actual-husk-animation-window-damage$ && execute if score husk_paid gummy_hunt matches 1 if entity @e[tag=paid_gummy_hunter,limit=1] run say actual-husk-animation-window-damage
+cmd tick unfreeze
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

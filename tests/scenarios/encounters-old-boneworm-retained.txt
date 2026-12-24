@@ -1,0 +1,70 @@
+# Actual retained vanilla water source admission for released supported Abyssal colonies.
+# Original MusselBlock and BoneWormsBlock implement SimpleWaterloggedBlock; the
+# strict no-destruction oracle preserves exact facing/count with either liquid flag.
+# Manual bucket fill/pickup separately requires the exact dry/wet state and paid native hand.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty peaceful
+cmd gamerule minecraft:spawn_mobs false
+cmd gamerule minecraft:random_tick_speed 0
+cmd forceload add 1024 1023 1039 1039
+await-cmd 30 Test passed(?:\. Count: 1)?$ && execute if loaded 1028 199 1023 if loaded 1036 205 1037 if loaded 1031 201 1026 if loaded 1031 201 1033
+cmd fill 1028 199 1023 1036 205 1037 minecraft:smooth_stone
+cmd fill 1029 200 1024 1035 204 1036 minecraft:air
+cmd fill 1029 200 1030 1035 204 1030 minecraft:smooth_stone
+cmd fill 1030 200 1026 1034 200 1026 minecraft:smooth_stone
+cmd setblock 1031 201 1025 minecraft:smooth_stone
+cmd setblock 1033 201 1025 minecraft:smooth_stone
+cmd setblock 1033 201 1027 minecraft:smooth_stone
+cmd setblock 1034 201 1026 minecraft:smooth_stone
+cmd fill 1030 200 1033 1034 200 1033 minecraft:smooth_stone
+cmd setblock 1031 201 1032 minecraft:smooth_stone
+cmd setblock 1033 201 1032 minecraft:smooth_stone
+cmd setblock 1033 201 1034 minecraft:smooth_stone
+cmd setblock 1034 201 1033 minecraft:smooth_stone
+botstart shell_keeper
+await 25 \[bot\] joined as shell_keeper
+bot physics manual
+cmd gamemode survival shell_keeper
+cmd scoreboard objectives add shell_flow dummy
+cmd scoreboard objectives add shell_ack trigger
+cmd tick freeze
+await 10 The game is frozen
+# bone_worms: actual supported colony and a distinct paid neighbouring water bucket.
+cmd tp shell_keeper 1031.5 200 1035.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1035\.5
+cmd item replace entity shell_keeper hotbar.4 with alexscaves:bone_worms[minecraft:custom_data={ShellFlow:205}]
+await-cmd 10 worms-real-placement-payer$ && execute if data entity shell_keeper Inventory[{Slot:4b,id:"alexscaves:bone_worms",count:1,components:{"minecraft:custom_data":{ShellFlow:205}}}] run say worms-real-placement-payer
+bot hotbar 4
+bot place 1031 201 1032 south main 0.5 0.45 1
+await-cmd 10 worms-real-paid-placement$ && execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] if block 1031 201 1032 minecraft:smooth_stone unless data entity shell_keeper Inventory[{Slot:4b,id:"alexscaves:bone_worms"}] run say worms-real-paid-placement
+cmd tp shell_keeper 1032.5 200 1035.5 180 0
+await 15 \[bot\] teleported to .*1032\.5.*1035\.5
+cmd item replace entity shell_keeper hotbar.2 with minecraft:water_bucket[minecraft:custom_data={ShellFlow:202}]
+await-cmd 10 worms-real-source-payer$ && execute if data entity shell_keeper Inventory[{Slot:2b,id:"minecraft:water_bucket",count:1,components:{"minecraft:custom_data":{ShellFlow:202}}}] if block 1032 201 1033 minecraft:air run say worms-real-source-payer
+bot hotbar 2
+bot look 180 17
+bot use-item main
+await-cmd 10 worms-real-source-paid$ && execute if block 1032 201 1033 minecraft:water[level=0] if data entity shell_keeper Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] run say worms-real-source-paid
+cmd setblock 1032 201 1032 minecraft:smooth_stone strict
+cmd setblock 1032 201 1034 minecraft:smooth_stone strict
+cmd tp shell_keeper 1031.5 200 1035.5 180 0
+await 15 \[bot\] teleported to .*1031\.5.*1035\.5
+# Both west target and east ordinary-flow control are bounded dead ends.
+cmd setblock 1030 201 1033 minecraft:smooth_stone strict
+cmd setblock 1031 201 1034 minecraft:smooth_stone strict
+# Advance real fluid ticks, not a fabricated state transition. Both liquid flags
+# are accepted ONLY for the non-destruction oracle; exact original natural
+# flowing-water fill versus refusal remains a separate source question.
+cmd tick sprint 40t
+await 30 commands.tick.sprint.report
+await-cmd 10 worms-real-ordinary-adjacent-flow$ && execute if block 1032 201 1033 minecraft:water[level=0] if block 1033 201 1033 minecraft:water if block 1031 201 1032 minecraft:smooth_stone run say worms-real-ordinary-adjacent-flow
+cmd scoreboard players set shell_survived shell_flow 0
+cmd execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=false] run scoreboard players add shell_survived shell_flow 1
+cmd execute if block 1031 201 1033 alexscaves:bone_worms[facing=south,waterlogged=true] run scoreboard players add shell_survived shell_flow 1
+await-cmd 10 worms-kept-real-supported-state$ && execute if score shell_survived shell_flow matches 1 run say worms-kept-real-supported-state
+await-cmd 10 worms-no-unpaid-colony-drop$ && execute unless data entity shell_keeper Inventory[{id:"alexscaves:bone_worms"}] unless entity @e[type=minecraft:item,x=1028,y=199,z=1030,dx=8,dy=6,dz=7] run say worms-no-unpaid-colony-drop
+cmd tick unfreeze
+bot quit
+reject-log (?i)panicked|failed to register|\[bot\] error
+stop

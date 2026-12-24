@@ -1,0 +1,35 @@
+# Exact 2.0.2 Gammaroach byte49: a real first bribe yields eight
+# individual native Spelunkie item packets, not a Gaussian count-eight
+# surrogate. Same second unwelcome payer stays in the actual hand.
+mods target/mods/alexscaves.mmc
+start
+cmd difficulty normal
+cmd gamerule minecraft:spawn_mobs false
+cmd forceload add 4096 4096 4127 4127
+await-cmd 30 Test passed(?:\. Count: 1)?$ && execute if loaded 4101 159 4101 if loaded 4115 159 4101 if loaded 4101 169 4115 if loaded 4115 169 4115 if loaded 4107 160 4109
+cmd fill 4101 159 4101 4115 159 4115 minecraft:smooth_stone
+cmd fill 4101 160 4101 4115 169 4115 minecraft:air
+botstart explorer
+await 20 \[bot\] joined as explorer
+bot physics manual
+cmd gamemode survival explorer
+cmd tp explorer 4108.5 160 4109.5 90 25
+await 10 \[bot\] teleported to
+cmd summon alexscaves:gammaroach 4107.5 160 4109.5 {NoAI:1b,PersistenceRequired:1b,Tags:["food_paid_roach"]}
+cmd item replace entity explorer weapon.mainhand with alexscaves:spelunkie[minecraft:custom_data={CrumbPay:202}] 2
+wait 0.5
+bot particles-clear
+bot use-entity minecraft:silverfish 4107.5 160 4109.5 main
+await 8 \[bot\] did: use-entity
+await-cmd 8 Test passed(?:\. Count: 1)?$ && execute if data entity @e[tag=food_paid_roach,limit=1] data."alexscaves:gammaroach_fed" if data entity explorer Inventory[{Slot:0b,id:"alexscaves:spelunkie",count:1,components:{"minecraft:custom_data":{CrumbPay:202}}}]
+wait 0.3
+bot expect particle minecraft:item near 4107.5 160.25 4109.5 within 1.0 count 0 packets 8
+bot particles-clear
+bot use-entity minecraft:silverfish 4107.5 160 4109.5 main
+await 8 \[bot\] did: use-entity
+wait 0.5
+await-cmd 8 Test passed(?:\. Count: 1)?$ && execute if data entity explorer Inventory[{Slot:0b,id:"alexscaves:spelunkie",count:1,components:{"minecraft:custom_data":{CrumbPay:202}}}]
+bot expect particle minecraft:item near 4107.5 160.25 4109.5 within 1.0 count 0 packets 0
+reject-log (?i)panicked|failed to register|\[bot\] error
+bot quit
+stop
