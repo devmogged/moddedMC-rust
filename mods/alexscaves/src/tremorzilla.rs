@@ -203,7 +203,11 @@ pub(crate) fn tick(world: World<'_>, mob: Entity<'_>) {
             chew.last_feedback = frame;
         }
         (
-            if frame == RESOLVE_FRAME { chew.feeder.take() } else { None },
+            if frame == RESOLVE_FRAME {
+                chew.feeder.take()
+            } else {
+                None
+            },
             feedback,
         )
     };

@@ -53,8 +53,7 @@ pub(crate) fn gammaroach_bribe(world: World<'_>, mob: Entity<'_>) {
 }
 
 pub(crate) fn tremorzilla_chew(world: World<'_>, mob: Entity<'_>, api: Mobs) {
-    let (Some(view), Some(breeding_age), Ok(fx)) =
-        (mob.view(), api.age(mob), effects::require())
+    let (Some(view), Some(breeding_age), Ok(fx)) = (mob.view(), api.age(mob), effects::require())
     else {
         return;
     };
@@ -62,10 +61,19 @@ pub(crate) fn tremorzilla_chew(world: World<'_>, mob: Entity<'_>, api: Mobs) {
     // Match the existing ordinary native kaiju bite cue's voice policy;
     // exact released inherited RNG ordering remains a separate presentation
     // consideration. No original media is generated or packaged here.
-    let pitch = (if baby { 1.5 } else { 1. })
-        + (rand::random::<f32>() - rand::random::<f32>()) * 0.2;
-    fx.play_entity_sound(world, mob.id(), "alexscaves:tremorzilla_eat", SOUND_NEUTRAL, 4., pitch);
-    let Some(content) = crate::CONTENT.get() else { return };
+    let pitch =
+        (if baby { 1.5 } else { 1. }) + (rand::random::<f32>() - rand::random::<f32>()) * 0.2;
+    fx.play_entity_sound(
+        world,
+        mob.id(),
+        "alexscaves:tremorzilla_eat",
+        SOUND_NEUTRAL,
+        4.,
+        pitch,
+    );
+    let Some(content) = crate::CONTENT.get() else {
+        return;
+    };
     let (Some(uranium), Some(drum)) = (
         content.state("alexscaves:block_of_uranium"),
         content.state("alexscaves:waste_drum[facing=north]"),
@@ -74,9 +82,17 @@ pub(crate) fn tremorzilla_chew(world: World<'_>, mob: Entity<'_>, api: Mobs) {
     };
     let scale = if baby { f64::from(0.15_f32) } else { 1. };
     // Released getBeamShootFrom: physical base + 7.5 * getScale().
-    let centre = [view.position[0], view.position[1] + 7.5 * scale, view.position[2]];
+    let centre = [
+        view.position[0],
+        view.position[1] + 7.5 * scale,
+        view.position[2],
+    ];
     for _ in 0..8 {
-        let side = if rand::random::<bool>() { -0.8_f32 } else { 0.8_f32 };
+        let side = if rand::random::<bool>() {
+            -0.8_f32
+        } else {
+            0.8_f32
+        };
         let local = [
             f64::from(side),
             2.,
@@ -85,7 +101,11 @@ pub(crate) fn tremorzilla_chew(world: World<'_>, mob: Entity<'_>, api: Mobs) {
         .map(|component| component * scale);
         let offset = rotate(local, view.pitch, view.head_yaw);
         let position = std::array::from_fn(|axis| centre[axis] + offset[axis]);
-        let state = if rand::random_range(0..3) == 0 { drum } else { uranium };
+        let state = if rand::random_range(0..3) == 0 {
+            drum
+        } else {
+            uranium
+        };
         fx.particles_with_options(
             world,
             "minecraft:block",
