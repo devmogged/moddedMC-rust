@@ -644,7 +644,7 @@ def ground_routes(jar, policy, *, expected=None):
     ns = policy["namespace"]
     if "archive" in policy:
         jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during ground-item analysis")
     with zipfile.ZipFile(jar) as archive:
@@ -862,7 +862,7 @@ def release_admission(jar, policy, *, expected=None):
         raise ValueError("expected reviewed offer policies")
     if "archive" in policy:
         jar, expected = reviewed_gameplay_archive(jar, policy["archive"])
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if expected and release.sha256 != expected:
         raise ValueError("release changed during offer analysis")
     found = {}
@@ -1300,7 +1300,7 @@ def released_world_tick_gates(jar, policy, expected):
                     or not re.fullmatch(r"[A-Za-z0-9_$]{1,128}", receiver["field"])))):
             raise ValueError("invalid world tick receiver")
         owners.add(row["owner"])
-    release = Release(jar, normalize=False)
+    release = Release.members(jar)
     if release.sha256 != expected:
         raise ValueError("world tick gate release changed; review its source")
     with zipfile.ZipFile(jar) as archive:

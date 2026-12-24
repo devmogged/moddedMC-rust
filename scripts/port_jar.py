@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
 from pathlib import Path
+from typing import NamedTuple
 
 import port_board
 import port_bottling
@@ -585,8 +586,32 @@ def accessory_resource_keys(data):
             set(resource_keys(data, "tags", namespace="curios", section="item")))
 
 
+class ReleaseMembers(NamedTuple):
+    """Only the source identity and caller-owned, verified member hashes."""
+
+    source_path: Path
+    sha256: str
+    hashes: dict
+
+
 class Release:
-    def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True, inventory_progression=False):
+    @classmethod
+    def members(cls, path):
+        """Read complete archive evidence without borrowing mutable data.
+
+        A warm selected-owner reader needs neither a new decoded JSON tree
+        nor another normalization pass. The normal full cold validation and
+        digest/stamp checks still hold; selected class/asset readers must
+        independently verify their actual bytes against these member hashes.
+        """
+        release = cls(path, normalize=False, _members_only=True)
+        return ReleaseMembers(release.source_path, release.sha256, release.hashes)
+
+    def __init__(self, path, visit=None, *, basin_bucket=None, normalize=True, inventory_progression=False,
+                 _members_only=False):
+        if _members_only and (visit is not None or basin_bucket is not None
+                              or normalize is not False or inventory_progression is not False):
+            raise ValueError("member receipt does not visit or normalize data")
         self.source_path = Path(path)
         self.data = ResourceRows()
         self.issues = {}
@@ -606,6 +631,19 @@ class Release:
                    and type(normalize) is bool and type(inventory_progression) is bool else None)
             if cache is not None and key is not None:
                 raw_key = (self.sha256,)
+                if _members_only:
+                    # Both cache tiers were stored only after complete source
+                    # admission. A member receipt has no mutable decoded data
+                    # and therefore never clones or replays that data.
+                    for receipt in (key, raw_key):
+                        if receipt in cache:
+                            self.hashes = cache[receipt][-1].copy()
+                            cache.move_to_end(receipt)
+                            if raw_key in cache:
+                                cache.move_to_end(raw_key)
+                            if _release_stamp(source) != stamp:
+                                raise ValueError("release changed during cached analysis")
+                            return
                 if _restore_release(cache, key, self):
                     if raw_key in cache:
                         cache.move_to_end(raw_key)
