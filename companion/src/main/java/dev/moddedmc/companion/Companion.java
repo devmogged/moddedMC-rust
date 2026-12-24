@@ -91,6 +91,7 @@ public final class Companion implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         PlayerActions.register();
+        WornCargoScreens.register();
         BlockDisplayUse.register();
         PackScreens.register();
         ManagedRecipeBook.register();

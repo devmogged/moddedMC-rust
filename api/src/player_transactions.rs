@@ -8,6 +8,49 @@ use crate::{
 };
 
 #[derive(Clone, Copy)]
+pub struct PlayerSlotOutputs(&'static abi::PlayerSlotOutputsV1);
+
+pub fn require_player_slot_outputs() -> Result<PlayerSlotOutputs, InterfaceUnavailable> {
+    // SAFETY: the complete named v1 table is required.
+    unsafe { crate::require_interface(abi::PLAYER_SLOT_OUTPUTS, 1) }.map(PlayerSlotOutputs)
+}
+
+impl PlayerSlotOutputs {
+    /// Replace one occupied actual inventory/equipment slot and queue all paid
+    /// native item drops at the player's current position in one durable decision.
+    /// Run outside a staged hand use, managed click or external checkpoint.
+    /// The caller accounts for all contents of the source; false means no commit.
+    pub fn replace(
+        self,
+        world: World<'_>,
+        player: Entity<'_>,
+        edit: SlotEdit<'_>,
+        drops: &[(&[u8], [f64; 3])],
+    ) -> bool {
+        if edit.expected.is_empty() || !(1..=abi::MAX_BLOCK_BREAK_DROPS).contains(&drops.len()) {
+            return false;
+        }
+        let drops: Vec<_> = drops
+            .iter()
+            .map(|(stack, motion)| abi::GroundItemDrop {
+                stack: abi::Str::new(stack),
+                motion: abi::Vec3(*motion),
+            })
+            .collect();
+        // SAFETY: the physical slot and all complete images are borrowed for this call.
+        unsafe {
+            (self.0.replace)(
+                world.raw(),
+                player.raw(),
+                &edit.raw(),
+                drops.as_ptr(),
+                drops.len(),
+            )
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct PlayerPairSlots(&'static abi::PlayerPairSlotsV1);
 
 pub fn require_player_pair_slots() -> Result<PlayerPairSlots, InterfaceUnavailable> {
