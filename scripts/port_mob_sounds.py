@@ -241,6 +241,15 @@ def _cue_float(op):
     return value
 
 
+def _cue_f32(value):
+    # Java FLOAT operands and Rust cue arithmetic have IEEE binary32 width.
+    # The decimal text is kept separately for exact source-order rendering.
+    try:
+        return struct.unpack(">f", struct.pack(">f", value))[0]
+    except OverflowError:
+        raise ValueError("world cue pitch outside reviewed range") from None
+
+
 def _cue_pitch(code, *, sampled):
     """One exact original float sample, or no sample, with bounded arithmetic.
 
@@ -255,7 +264,8 @@ def _cue_pitch(code, *, sampled):
         op = code[i]
         if op[0] == "FLOAT":
             value = _cue_float(op)
-            stack.append((("literal", value), value, value))
+            bound = _cue_f32(value)
+            stack.append((("literal", value), bound, bound))
             i += 1
         elif len(op) == 2 and op[0] == "LOAD" and op[1].isdigit():
             i += 1
@@ -277,6 +287,7 @@ def _cue_pitch(code, *, sampled):
                 lo, hi = llo / rhi, lhi / rlo
             else:
                 raise ValueError("world cue pitch may divide by zero")
+            lo, hi = _cue_f32(lo), _cue_f32(hi)
             if not 0 <= lo <= hi <= 16:
                 raise ValueError("world cue pitch outside reviewed range")
             stack.append(((op[0], left, right), lo, hi))

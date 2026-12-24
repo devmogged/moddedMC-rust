@@ -220,6 +220,10 @@ class WorldCueTest(JavaFixture):
                         l.playSound(null, 0, 0, 0, SoundEvents.EGG_THROW, SoundSource.PLAYERS, 1,
                             0.4f / (l.getRandom().nextFloat() * 0.4f));
                     }
+                    public void underflow(Level l) {
+                        l.playSound(null, 0, 0, 0, SoundEvents.EGG_THROW, SoundSource.PLAYERS, 1,
+                            0.0f / ((l.getRandom().nextFloat() + 1.0f) * 1e-30f * 1e-20f));
+                    }
                     public void branch(Level l, boolean b) {
                         l.playSound(null, 0, 0, 0, SoundEvents.EGG_THROW, SoundSource.PLAYERS, 1, b ? 1 : 2);
                     }
@@ -324,6 +328,7 @@ class WorldCueTest(JavaFixture):
                 ("twice", f"({level})V", False, "ambiguous"),
                 ("twoDraws", f"({level})V", True, "repeated"),
                 ("zero", f"({level})V", True, "divide by zero"),
+                ("underflow", f"({level})V", True, "divide by zero"),
                 ("branch", f"({level}Z)V", False, "branched"),
                 ("unreviewed", f"({level})V", False, "unreviewed"),
                 ("computed", f"({level})V", False, "world cue event"),
