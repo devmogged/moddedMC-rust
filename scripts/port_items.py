@@ -6,7 +6,7 @@ from collections import Counter
 
 import port_registrate
 import port_wrappers
-from port_classfile import builder_call, constructor, initializers, method_descriptor, read_classes
+from port_classfile import MethodRows, builder_call, constructor, dense_array_rows, initializers, method_descriptor, read_classes
 from port_food import BUILDER, FOOD, food, foods, named_remainder
 from port_item_profiles import CONSUMABLE
 from port_jar import AMBIGUOUS, identifier, lang
@@ -182,7 +182,7 @@ def method_groups(registries, *options):
 def _method_batch(registries, *options):
     if not any(reg.classes for reg in registries):
         for _ in registries:
-            yield {}
+            yield MethodRows()
         return
     frames = bytearray(struct.pack(">i", -1)).join(reg.classes for reg in registries)
     try:
@@ -200,11 +200,11 @@ def _method_batch(registries, *options):
     # release, including empty groups. Never assign rows across a lost fence.
     if lines.count("=") != len(registries) - 1:
         raise ValueError("wrong number of registration reader release boundaries")
-    tables, methods = [], {}
+    tables, methods = [], MethodRows()
     for line in lines:
         if line == "=":
             tables.append(methods)
-            methods = {}
+            methods = MethodRows()
             continue
         _method_row(methods, line)
     tables.append(methods)
@@ -276,7 +276,7 @@ def _view_batch(registries, modes):
         elif line.startswith("@view:"):
             if line != f"@view:{len(views)}" or len(views) == len(modes):
                 raise ValueError("wrong registration index view boundary")
-            views.append({})
+            views.append(MethodRows())
         elif not views:
             raise ValueError("method outside a registration index view")
         else:
@@ -625,13 +625,15 @@ def record_array(code, record, descriptor, width):
     if (len(code) < 2 or code[0][0] != "INT" or code[1] != ("ANEWARRAY", record)
             or not 1 <= int(code[0][1]) <= 64 or len(code) != 2 + int(code[0][1]) * (6 + width)):
         raise ValueError("review computed or empty record array")
-    for index in range(int(code[0][1])):
-        pos = 2 + index * (6 + width)
-        row = code[pos:pos + 6 + width]
-        if (row[:4] != [("DUP",), ("INT", str(index)), ("NEW", record), ("DUP",)]
-                or row[-2:] != [("INVOKESPECIAL", record, "<init>", descriptor), ("AASTORE",)]):
+    selected = dense_array_rows(code, 2, int(code[0][1]), 2 + width,
+                                [("INVOKESPECIAL", record, "<init>", descriptor), ("AASTORE",)])
+    if selected is None:
+        raise ValueError("review record constructor or array index")
+    rows, _ = selected
+    for row in rows:
+        if row[:2] != [("NEW", record), ("DUP",)]:
             raise ValueError("review record constructor or array index")
-        yield row[4:-2]
+        yield row[2:]
 
 
 def fluent_setters(methods, owner, name, descriptor, operands):

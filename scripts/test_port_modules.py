@@ -292,6 +292,47 @@ class ReleaseMetadataReuse(unittest.TestCase):
                     self.assertEqual(Release(jar).data["trial/recipe/item.json"][0]["group"], jar.stem)
                 self.assertEqual(len(reads), 6)
 
+    def test_pack_wide_raw_cache_spans_nine_distinct_sources_and_three_real_option_passes(self):
+        import port_jar
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            jars = [root / f"pack-{i}.jar" for i in range(9)]
+            member = "data/trial/recipe/input.json"
+            for i, jar in enumerate(jars):
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr(member, json.dumps({"type": "minecraft:crafting_shapeless",
+                        "ingredients": ["minecraft:stone"], "result": {"id": "minecraft:stone"}, "group": str(i)}))
+            reads, original = [], zipfile.ZipFile.read
+
+            def counted(archive, entry, *args, **kwargs):
+                if (entry.filename if isinstance(entry, zipfile.ZipInfo) else entry) == member:
+                    reads.append(str(archive.filename))
+                return original(archive, entry, *args, **kwargs)
+
+            options = (dict(normalize=True), dict(normalize=False),
+                       dict(normalize=True, basin_bucket=81, inventory_progression=True))
+            with patch.object(zipfile.ZipFile, "read", counted), reuse_release_metadata():
+                for option in options:
+                    for i, jar in enumerate(jars):
+                        release = Release(jar, **option)
+                        self.assertEqual(release.data["trial/recipe/input.json"][0]["group"], str(i))
+                self.assertCountEqual(reads, list(map(str, jars)))
+                cache = port_jar._RELEASE_REUSE.get()
+                self.assertEqual(sum(len(key) == 1 for key in cache), len(jars))
+                self.assertLessEqual(sum(len(key) != 1 for key in cache), port_jar.MAX_VARIANT_REUSE_ENTRIES)
+                self.assertLessEqual(sum(entry[0] for entry in cache.values()), port_jar.MAX_REUSE_ESTIMATE)
+            reads.clear()
+            with (patch.object(port_jar, "MAX_RAW_REUSE_ENTRIES", 3),
+                  patch.object(zipfile.ZipFile, "read", counted), reuse_release_metadata()):
+                for jar in jars[:4]:
+                    Release(jar, normalize=False)
+                    cache = port_jar._RELEASE_REUSE.get()
+                    self.assertLessEqual(sum(len(key) == 1 for key in cache), 3)
+                # The evicted archive still revalidates from its actual source.
+                Release(jars[0], normalize=True)
+                self.assertEqual(reads.count(str(jars[0])), 2)
+
     def test_raw_tier_is_bounded_and_preferred_to_large_normalized_clones(self):
         import port_jar
         with tempfile.TemporaryDirectory() as tmp:
@@ -542,6 +583,52 @@ class DemandAwareModuleRefresh(unittest.TestCase):
                 self.assertEqual([row["port"] for row in out], list(map(str, ports)))
                 self.assertEqual(behavior.call_count, 1)
 
+    def test_machine_only_batch_bigger_than_raw_cache_does_not_reinflate_its_own_sources(self):
+        import port_goals
+        import port_jar
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entries = []
+            member = "data/demo/recipe/charging/single.json"
+            policy = dict(rust_module="charging", book="Book", loader="items",
+                          return_generation=True, types=["demo:charging"])
+            # Seven actual independently adopted source receipts, wider than
+            # the four raw-cache entries; no mock of module generation.
+            for i in range(7):
+                jar = root / f"machine-{i}.jar"
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr("fabric.mod.json", '{"id":"demo"}')
+                    archive.writestr(member, '{"type":"demo:charging"}')
+                    archive.writestr("assets/demo/identity.txt", str(i))
+                port = root / f"port-{i}"
+                output = port / port_recipes.MACHINE_MODULE
+                output.parent.mkdir(parents=True)
+                (port / "Cargo.toml").write_text(f'[package]\nname="trial{i}"\n')
+                (port / "machine-rules.json").write_text(json.dumps(policy))
+                release = Release(jar, normalize=False)
+                output.write_bytes(port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(release, policy)))
+                entry = dict(port=str(port), jar=str(jar))
+                port_modules.refresh([entry], adopt={"machine"}, explicit=True, write=True)
+                entries.append(entry)
+
+            reads, original = [], zipfile.ZipFile.read
+
+            def counted(archive, entry, *args, **kwargs):
+                if (entry.filename if isinstance(entry, zipfile.ZipInfo) else entry) == member:
+                    reads.append(str(archive.filename))
+                return original(archive, entry, *args, **kwargs)
+
+            with (
+                patch.object(zipfile.ZipFile, "read", counted),
+                patch.object(port_jar, "MAX_RAW_REUSE_ENTRIES", 4),
+                patch.object(port_goals, "batch", side_effect=AssertionError("unowned behavior survey")),
+            ):
+                result = port_modules.refresh(entries)
+            self.assertEqual([row["port"] for row in result], [row["port"] for row in entries])
+            self.assertTrue(all(row["modules"] == ["machine"] and not row["changes"] for row in result))
+            self.assertCountEqual(reads, [row["jar"] for row in entries])
+
     def test_changed_lock_cannot_reuse_earlier_demand_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
             port = Path(tmp) / "port"
@@ -603,6 +690,144 @@ class DemandAwareModuleRefresh(unittest.TestCase):
             ):
                 port_modules.render({}, {name})
             self.assertEqual(generate.call_args.kwargs["families"], {name, "colors"})
+
+
+class OwnerMethodIndexProof(JavaFixture):
+    def test_actual_lazy_owner_selection_preserves_reviewed_handler_and_overloads(self):
+        import port_layouts
+
+        parent, owner, other = "trial/Bank", "trial/Handler", "trial/Other"
+        self.compile_fixture({
+            parent: "public class Bank { Bank(int slots) {} }",
+            owner: """public class Handler extends Bank {
+                public Handler() { super(3); }
+                public int getSlotLimit(int slot) { return 16; }
+                public int sample(int value) { return value; }
+                public int sample(String value) { return 4; }
+            }""",
+            other: "public class Other { public int getSlots() { return 99; } }",
+        })
+        jar = self.root / "owner-index.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            for cls in (parent, owner, other):
+                archive.write(self.root / (cls + ".class"), cls + ".class")
+        release = Release(jar, normalize=False)
+        with zipfile.ZipFile(jar) as archive:
+            index = port_factory_receivers.ClassIndex(archive, release.hashes, {"--tables": "<type>"})
+            index.require([owner])
+            methods = index.tables["--tables"]
+            self.assertIsInstance(methods, port_classfile.MethodRows)
+            self.assertEqual(port_layouts.fixed_handler(methods, owner, parent), dict(slots=3, limit=16))
+            self.assertEqual(port_blocks.inheritance_parent(methods, owner), parent)
+            values = list(port_classfile.owner_method_items(methods, owner, "sample"))
+            self.assertCountEqual([key[2] for key, _ in values], ["(I)I", "(Ljava/lang/String;)I"])
+            self.assertEqual(values, [(key, body) for key, body in methods.items() if key[:2] == (owner, "sample")])
+            previous = methods.owner_index()
+            self.assertEqual(list(port_classfile.owner_method_items(methods, other)), [])
+            self.assertNotIn(other, index.loaded)  # no implicit source read
+            index.require([other])
+            self.assertIsNot(methods.owner_index(), previous)
+            self.assertEqual(port_layouts.fixed_handler(methods, owner, parent), dict(slots=3, limit=16))
+            self.assertEqual(list(port_classfile.owner_method_items(methods, owner, "sample")), values)
+            self.assertEqual(len(list(port_classfile.owner_method_items(methods, other, "getSlots"))), 1)
+
+    def test_ordered_owner_rows_refresh_after_mapping_mutation_or_optional_index_failure(self):
+        a, b = ("trial/A", "over", "(I)I"), ("trial/B", "over", "()I")
+        c, d = ("trial/A", "over", "(Z)I"), ("trial/A", "other", "()I")
+        methods = port_classfile.MethodRows({a: [("RETURN",)], b: [], c: []})
+        owner = a[0]
+
+        def owned(table):
+            actual = list(port_classfile.owner_method_items(table, owner))
+            self.assertEqual(actual, [(key, body) for key, body in table.items() if key[0] == owner])
+            return actual
+
+        self.assertEqual([key for key, _ in owned(methods)], [a, c])
+        first = methods.owner_index()
+        methods[a] = [("IRETURN",)]
+        self.assertEqual(owned(methods)[0][1], [("IRETURN",)])
+        self.assertIs(methods.owner_index(), first)  # replacement does not change key authority
+        methods.setdefault(d, [])
+        self.assertEqual([key for key, _ in owned(methods)], [a, c, d])
+        sibling = methods.copy()
+        methods.pop(c)
+        methods |= {c: [("ARETURN",)]}
+        self.assertEqual([key for key, _ in owned(methods)], [a, d, c])
+        self.assertEqual([key for key, _ in owned(sibling)], [a, c, d])
+        del methods[d]
+        methods.update({d: []})
+        self.assertEqual([key for key, _ in owned(methods)], [a, c, d])
+        methods.popitem()
+        with patch.object(port_classfile.MethodRows, "owner_index", side_effect=MemoryError):
+            self.assertEqual([key for key, _ in owned(methods)], [a, c])
+        self.assertEqual(owned(dict(methods)), owned(methods))
+        methods.clear()
+        self.assertEqual(owned(methods), [])
+
+
+class DenseLiteralArrayProof(JavaFixture):
+    def test_actual_compiled_arrays_feed_three_existing_reviewed_extractors(self):
+        import port_layouts
+        import port_settings
+
+        owner = "trial/Arrays"
+        self.compile_fixture({owner: """
+            public class Arrays {
+                static final int[] Slots = {2, 0, 1};
+                static final int[] Duplicate = {0, 0};
+                static final int[] Outside = {4};
+                static int[] armor() { return new int[]{1, 3, 2, 4}; }
+                static Integer[] boxed() { return new Integer[]{4, 2, 1, 3}; }
+                static int[] computed(int n) { return new int[]{1, n, 2, 4}; }
+                static String[] names() { return new String[]{"trial:a", "trial:b"}; }
+                static String[] dynamic(String n) { return new String[]{"trial:a", n}; }
+            }
+        """})
+        jar = self.root / "array.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.write(self.root / (owner + ".class"), owner + ".class")
+        release = Release(jar, normalize=False)
+        with zipfile.ZipFile(jar) as archive:
+            index = port_factory_receivers.ClassIndex(archive, release.hashes,
+                {"--tables": "<type>", "--device-slots": "<type>"})
+            index.require([owner])
+            methods, devices = index.tables["--tables"], index.tables["--device-slots"]
+        for name, descriptor, want in (("armor", "()[I", (1, 3, 2, 4)),
+                                       ("boxed", "()[Ljava/lang/Integer;", (4, 2, 1, 3))):
+            code = methods[owner, name, descriptor]
+            values, tail = port_item_profiles.literal_armor_array(code[1:])
+            self.assertEqual(values, want)
+            self.assertEqual(tail, [("ARETURN",)])
+            changed = code[1:]
+            changed[changed.index(("INT", "0"), 3)] = ("INT", "1")
+            with self.assertRaisesRegex(ValueError, "armor array operand"):
+                port_item_profiles.literal_armor_array(changed)
+        with self.assertRaisesRegex(ValueError, "armor array operand"):
+            port_item_profiles.literal_armor_array(methods[owner, "computed", "(I)[I"][1:])
+        names = methods[owner, "names", "()[Ljava/lang/String;"]
+        self.assertEqual(port_settings.literal_string_array(names, 1), len(names) - 1)
+        self.assertIsNone(port_settings.literal_string_array(methods[owner, "dynamic",
+            "(Ljava/lang/String;)[Ljava/lang/String;"], 1))
+        self.assertEqual(port_layouts.literal_slots(devices, owner, (owner, "Slots", "[I"), 4), [2, 0, 1])
+        for field in ("Duplicate", "Outside"):
+            with self.assertRaisesRegex(ValueError, "bounded static final slot array"):
+                port_layouts.literal_slots(devices, owner, (owner, field, "[I"), 4)
+
+    def test_record_constructors_still_require_exact_array_indices_and_scope(self):
+        record, desc = "trial/Entry", "(I)V"
+        rows = [("INT", "2"), ("ANEWARRAY", record)]
+        for i, value in enumerate(("17", "23")):
+            rows.extend([("DUP",), ("INT", str(i)), ("NEW", record), ("DUP",), ("INT", value),
+                         ("INVOKESPECIAL", record, "<init>", desc), ("AASTORE",)])
+        self.assertEqual(list(port_items.record_array(rows, record, desc, 1)), [[("INT", "17")], [("INT", "23")]])
+        for changed in ([*rows[:3], ("INT", "1"), *rows[4:]],
+                        [*rows[:-1], ("IASTORE",)], [*rows[:4], ("NEW", "trial/Other"), *rows[5:]],
+                        [*rows[:-2], ("INVOKESPECIAL", record, "<init>", "(J)V"), rows[-1]]):
+            with self.assertRaisesRegex(ValueError, "record constructor or array index"):
+                list(port_items.record_array(changed, record, desc, 1))
+        for changed in (rows[:-1], [*rows, ("RETURN",)], [("INT", "0"), *rows[1:]]):
+            with self.assertRaisesRegex(ValueError, "computed or empty record array"):
+                list(port_items.record_array(changed, record, desc, 1))
 
 
 class StraightLineReaderProof(JavaFixture):

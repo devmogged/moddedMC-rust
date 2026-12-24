@@ -3,7 +3,7 @@
 import struct
 from typing import NamedTuple
 
-from port_classfile import method_parameters as java_parameters, parameter_slots
+from port_classfile import dense_array_rows, method_parameters as java_parameters, owner_method_items, parameter_slots
 
 ITEM = "net/minecraft/world/item/Item"
 PROPS = ITEM + "$Properties"
@@ -125,13 +125,13 @@ def release_drink_timing(methods, item_class, getter_class):
     names = {name for name, _ in signatures}
     if item_class != getter_class and (
         methods.get((item_class, "<type>", getter_class)) != []
-        or any(owner == item_class and name in names for owner, name, _ in methods)
+        or any(key[1] in names for key, _ in owner_method_items(methods, item_class))
     ):
         raise ValueError("drink timeline has an unreviewed effective override or parent")
-    if not any(owner == getter_class and name == "<type>" for owner, name, _ in methods):
+    if not any(True for _ in owner_method_items(methods, getter_class, "<type>")):
         raise ValueError("missing released drink clock owner")
-    owned = {(name, desc): body for (owner, name, desc), body in methods.items()
-             if owner == getter_class and name in names}
+    owned = {key[1:]: body for key, body in owner_method_items(methods, getter_class)
+             if key[1] in names}
     animations = owned.keys() & DRINK_ANIMATIONS
     durations = owned.keys() & DRINK_DURATIONS
     if len(owned) != 2 or len(animations) != 1 or len(durations) != 1:
@@ -334,7 +334,7 @@ def enchantment_additions(methods, owner):
     code = methods.get((owner, getter, desc), [])
     if not 6 <= len(code) <= 42 or code[0] != ("INSTANCE",):
         return
-    parent = [name for cls, kind, name in methods if cls == owner and kind == "<type>"]
+    parent = [key[2] for key, _ in owner_method_items(methods, owner, "<type>")]
     if (len(parent) != 1 or code[-5:] != [load(0), load(1), load(2),
                                         ("INVOKESPECIAL", parent[0], getter, desc), ("IRETURN",)]):
         return
@@ -493,18 +493,17 @@ def literal_armor_array(code):
         raise ValueError("review literal armor array type")
     store = ([("INVOKESTATIC", "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;"), ("AASTORE",)]
              if boxed else [("IASTORE",)])
-    stride = 3 + len(store)
     count = int(code[0][1])
+    selected = dense_array_rows(code, 2, count, 1, store)
+    if selected is None:
+        raise ValueError("review literal armor array operand")
+    rows, end = selected
     values = []
-    for slot in range(count):
-        start = 2 + slot * stride
-        row = code[start:start + stride]
-        if (len(row) != stride or row[:2] != [("DUP",), ("INT", str(slot))]
-                or row[2][0] != "INT" or not 0 <= int(row[2][1]) <= 65535
-                or row[3:] != store):
+    for (value,) in rows:
+        if value[0] != "INT" or not 0 <= int(value[1]) <= 65535:
             raise ValueError("review literal armor array operand")
-        values.append(int(row[2][1]))
-    return tuple(values), code[2 + count * stride:]
+        values.append(int(value[1]))
+    return tuple(values), code[end:]
 
 
 class ArmorDefaults(NamedTuple):

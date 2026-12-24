@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
-from port_classfile import CLASS_OWNER, MANIFEST_PATH as MANIFEST_PATH, VERSIONED_CLASS as VERSIONED_CLASS, class_members
+from port_classfile import CLASS_OWNER, MANIFEST_PATH as MANIFEST_PATH, VERSIONED_CLASS as VERSIONED_CLASS, MethodRows, class_members
 from port_items import MULTI_CLASS_VIEWS, Registrations, method_groups, method_views
 
 STRING = "Ljava/lang/String;"
@@ -134,7 +134,7 @@ def _class_table_cache():
 def _copy_methods(methods):
     # Keys and operation tuples/strings are immutable; lists and mapping are
     # intentionally caller-owned, just as when parsed afresh.
-    return {key: list(body) for key, body in methods.items()}
+    return MethodRows((key, list(body)) for key, body in methods.items())
 
 
 def _recall_class_table(cache, key):
@@ -177,7 +177,7 @@ class ClassIndex:
         self.max_classes = max_classes
         self.max_member = max_member
         self.readers = readers
-        self.tables = {mode: {} for mode in readers}
+        self.tables = {mode: MethodRows() for mode in readers}
 
     def read_class(self, owner):
         if not OWNER.fullmatch(owner) or owner in self.versioned:

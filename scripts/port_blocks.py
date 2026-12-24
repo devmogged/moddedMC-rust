@@ -11,7 +11,7 @@ from pathlib import Path
 
 import port_forge_blocks as forge
 import port_wrappers
-from port_classfile import builder_call, class_members, initializers, method_parameters, parameter_slots
+from port_classfile import builder_call, class_members, initializers, method_parameters, parameter_slots, owner_method_items
 from port_items import NEO, PROPS, REGISTERS, Registrations, declarations, method_groups, properties, registries
 from port_jar import AMBIGUOUS, MAX_MEMBER, Release, decode, identifier, reason, tag_member
 
@@ -1512,7 +1512,7 @@ def _support_expression(methods, method, locals_, mode, *, nested=False):
 
 
 def inheritance_parent(methods, owner):
-    parents = [name for cls, kind, name in methods if cls == owner and kind == "<type>"]
+    parents = [key[2] for key, _ in owner_method_items(methods, owner, "<type>")]
     return parents[0] if len(parents) == 1 else None
 
 

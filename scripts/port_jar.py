@@ -293,7 +293,11 @@ def category(name):
 # class, asset, nested archive and mixin payloads are never retained.
 _RELEASE_REUSE = ContextVar("release_metadata_reuse", default=None)
 MAX_REUSE_ESTIMATE = 128 << 20
-MAX_REUSE_ENTRIES = 4  # per raw archive and normalized variant tier
+# A full plan spans multiple complete pack-wide passes. Retain more cheap
+# verified raw archives under the same aggregate byte budget, but keep the
+# expensive caller-decoded variant tier small.
+MAX_RAW_REUSE_ENTRIES = 32
+MAX_VARIANT_REUSE_ENTRIES = 4
 
 
 @contextmanager
@@ -346,7 +350,8 @@ def _retain_release_entry(cache, key, entry):
         return
     cache.pop(key, None)
     tier = [old for old in cache if (len(old) == 1) == raw_tier]
-    if len(tier) >= MAX_REUSE_ENTRIES:
+    count_limit = MAX_RAW_REUSE_ENTRIES if raw_tier else MAX_VARIANT_REUSE_ENTRIES
+    if len(tier) >= count_limit:
         cache.pop(tier[0])
     while cache and sum(item[0] for item in cache.values()) + weight > MAX_REUSE_ESTIMATE:
         if (variant := next((old for old in cache if len(old) != 1), None)) is not None:
