@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import port_blocks
@@ -9,6 +10,7 @@ import port_books
 import port_entities
 import port_factories
 import port_factory_block_entities
+import port_factory_components
 from port_factory_receivers import reuse_class_tables
 import port_fluids
 import port_goal_bindings
@@ -34,8 +36,10 @@ LOCK = "module-lock.json"
 RUST = dict(goal="src/release_goals.rs", spawn="src/release_spawns.rs", sound="src/release_sounds.rs",
             motion="src/release_motion.rs", book=port_books.OUTPUT, maps=port_item_maps.OUTPUT,
             settings=port_settings.OUTPUT, startup_id_lists=port_settings.LISTS_OUTPUT,
-            layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE, trigger=port_triggers.OUTPUT,
+            layouts=port_layouts.OUTPUT, support=port_blocks.SUPPORT_MODULE,
+            block_defaults=port_blocks.BLOCK_DEFAULTS, trigger=port_triggers.OUTPUT,
             drink_timing=port_item_profiles.DRINK_TIMING_MODULE,
+            scalar_components=port_factory_components.SCALAR_COMPONENT_MODULE,
             factory=port_factories.OUTPUT, machine_owners=port_factory_block_entities.MACHINE_OUTPUT,
             trade=port_trades.OUTPUT,
             models=port_state_models.OUTPUT, parts=port_state_models.PARTS_MODULE,
@@ -143,7 +147,7 @@ def render(analysis, names):
     return receipt(analysis, outputs, names), products
 
 
-INDEPENDENT_FAMILIES = {"admission", "drink_timing", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
+INDEPENDENT_FAMILIES = {"admission", "block_defaults", "drink_timing", "scalar_components", "entity_traits", "ground", "machine_owners", "parts", "startup_id_lists", "support"}
 
 
 def pinned_gameplay_adoption(port, current, old, inputs, adopt):
@@ -162,6 +166,102 @@ def pinned_gameplay_adoption(port, current, old, inputs, adopt):
         if jar != Path(current["jar"]) or digest != current["sha256"]:
             return False
     return True
+
+
+def initial_modules(port, jar, families, *, expected=None, write=False):
+    """Create only missing new reviewed outputs; a later --adopt owns the receipt."""
+    port, jar = Path(port), Path(jar)
+    if (not isinstance(families, (list, tuple, set, frozenset)) or not families
+            or not all(isinstance(name, str) and name in RUST for name in families)
+            or len(set(families)) != len(families)):
+        raise ValueError("choose distinct reviewed initial module families")
+    names = set(families)
+    if expected is not None and (not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected)):
+        raise ValueError("expected an exact initial release SHA-256")
+    record = port / LOCK
+    if safe_path(port / port_sync.LOCK).exists():
+        raise ValueError(f"{port}: refresh generated projects with --projects")
+    old = read_lock(port)
+    if old and names & old["modules"].keys():
+        raise ValueError(f"{port}: already adopted modules must use normal --modules")
+    if old is None and expected is None:
+        raise ValueError("initial modules require an explicit release SHA-256 without an existing receipt")
+    inputs = snapshot(port, names)
+    project_record = port / port_sync.LOCK
+    inputs.update(read_inputs([project_record]))
+    if inputs[project_record] is not None:
+        raise ValueError(f"{port}: refresh generated projects with --projects")
+    if old != (decode(inputs[record], record)[0] if inputs[record] is not None else None):
+        raise ValueError(f"{record} changed during initial module planning")
+    if inputs[port / "Cargo.toml"] is None:
+        raise ValueError(f"{port}: expected an existing Rust port")
+
+    with reuse_release_metadata(), reuse_class_tables():
+        current = dict(port=str(port), jar=str(jar), sha256=Release(jar, normalize=False).sha256)
+        digest = current["sha256"]
+        if expected is not None and digest != expected:
+            raise ValueError("initial module release differs from the explicit pin")
+        if old and digest != old["sha256"] and not pinned_gameplay_adoption(port, current, old, inputs, names):
+            raise ValueError("initial module release is not the primary or reviewed alternate receipt source")
+        # A new selected independent family may explicitly use another
+        # gameplay archive. Make that exact archive the input, not a primary
+        # JAR with an implicit sibling selection and different receipt SHA.
+        for family in sorted(names):
+            rule = port / f"{family}-rules.json"
+            if (data := inputs.get(rule)) is not None:
+                policy = decode(data, rule)[0]
+                if isinstance(policy, dict) and "archive" in policy:
+                    source, pin = port_hooks.reviewed_gameplay_archive(jar, policy["archive"])
+                    if source != jar or pin != digest:
+                        raise ValueError(f"{family}: supply the exact reviewed alternate archive")
+        # Survey only the new selected modules, not every previously adopted
+        # family. A selected behavior module still uses the full prior survey.
+        rows = iter(_module_evidence([dict(port=str(port), jar=str(jar))], {port: None}, names))
+        analysis = next(rows)
+        if analysis["sha256"] != digest or next(rows, None) is not None:
+            raise ValueError("initial module release changed during evidence planning")
+        lock, products = render(analysis, names)
+        if old and (old["package"] != lock["package"] or old["mods"] != lock["mods"]):
+            raise ValueError("initial module release changed upstream or package identity")
+
+    outputs = {}
+    fixed = {port / OUTPUTS[name] for name in names}
+    reserved = set(inputs) - fixed
+    for name in sorted(names):
+        resources = products.get(f"{name}_resources", {})
+        if OUTPUTS[name] in resources:
+            raise ValueError(f"{name}: resource cannot replace its initial module output")
+        files = {OUTPUTS[name]: products[name], **resources}
+        for relative, raw in files.items():
+            relative = Path(relative)
+            if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+                raise ValueError("invalid initial module output path")
+            path = safe_path(port / relative)
+            if path in reserved:
+                raise ValueError(f"{path}: cannot write a receipt, policy or port input during initial generation")
+            if path in outputs and outputs[path] != raw:
+                raise ValueError(f"{path}: conflicting initial module outputs")
+            outputs[path] = raw
+    inputs.update(read_inputs(path for path in outputs if path not in inputs))
+    pending = {}
+    for path, raw in outputs.items():
+        if inputs[path] is None:
+            pending[path] = raw
+        elif port_sync.digest(inputs[path]) != port_sync.digest(raw):
+            raise ValueError(f"{path}: initial generation refuses local edits")
+    # Check the actual reviewed source and all observed input files before
+    # publishing any output. The existing receipt is never part of writes;
+    # interrupted runs may resume from the already-matching output bytes.
+    with open(jar, "rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != digest:
+            raise ValueError("initial module release changed during analysis")
+    if read_inputs(inputs) != inputs:
+        raise ValueError("initial module inputs changed during analysis")
+    if write:
+        write_files(pending, missing_only=True)
+    return dict(port=str(port), sha256=digest, modules=sorted(names),
+                changes=[path.relative_to(port).as_posix() for path in sorted(pending)],
+                receipt_written=False)
 
 
 _UNPLANNED_LOCK = object()
@@ -224,6 +324,10 @@ def prepare(port, current, previous, adopt, regenerate=(), bind_factory=(), fact
                             raise ValueError(f"{ident}: review unresolved entity trait {trait}")
             if "persisted" in names and before["persisted_source"] != products["persisted_source"]:
                 raise ValueError(f"{port}: review changed saved-field keys or types before migrating worlds")
+            if "block_defaults" in names and before["block_defaults_source"] != products["block_defaults_source"]:
+                raise ValueError(f"{port}: review changed released block defaults before migrating worlds")
+            if "scalar_components" in names and before["scalar_components_source"] != products["scalar_components_source"]:
+                raise ValueError(f"{port}: review changed released scalar component IDs or codecs before migrating stacks")
             if "book" in names:
                 for key, gate in before["book_gates"].items():
                     if products["book_gates"].get(key) != gate:

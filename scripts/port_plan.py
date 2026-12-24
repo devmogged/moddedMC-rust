@@ -14,6 +14,7 @@ import port_entity_bindings
 import port_entities
 import port_factories
 import port_factory_block_entities
+import port_factory_components
 from port_factory_receivers import reuse_class_tables
 import port_features
 import port_filters
@@ -119,6 +120,18 @@ def generated(entry, goals, *, products=None, peers=None, settings_bindings=None
                 policy, _ = decode(rules.read_bytes(), rules)
                 expected, supports = port_blocks.support_module(entry["jar"], policy, entry["sha256"])
                 row.update(block_support=supports)
+            elif name == "block_defaults":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = port_blocks.block_defaults_module(entry["jar"], policy, entry["sha256"])
+                row.update(block_defaults=chosen)
+                if products is not None:
+                    products["block_defaults_source"] = chosen
+            elif name == "scalar_components":
+                policy, _ = decode(rules.read_bytes(), rules)
+                expected, chosen = port_factory_components.released_scalar_components_module(entry["jar"], policy, entry["sha256"])
+                row.update(scalar_components=chosen)
+                if products is not None:
+                    products["scalar_components_source"] = chosen
             elif name == "material":
                 from port_registrate import material_module
                 policy, _ = decode(rules.read_bytes(), rules)

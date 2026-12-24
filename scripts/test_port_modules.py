@@ -8,13 +8,15 @@ import struct
 import tempfile
 import unittest
 import zipfile
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import port_batch
 import port_blocks
 import port_classfile
+import port_factories
+import port_factory_components
 import port_factory_receivers
 import port_item_profiles
 import port_items
@@ -681,6 +683,880 @@ class ResourceDomainProof(unittest.TestCase):
             release.issues["createaddition/recipe/z-first.json"] = "conflicting plural and singular resources"
             with self.assertRaisesRegex(ValueError, "createaddition/recipe/z-first.json: unsupported machine recipe condition"):
                 port_recipes.machine_recipe_policy(release, root)
+
+
+
+
+class ReleasedScalarComponentsProof(JavaFixture):
+    def fixture(self):
+        self.compile_fixture({
+            "com/mojang/serialization/Codec": """
+                import com.mojang.serialization.codecs.PrimitiveCodec;
+                public interface Codec<T> {
+                    PrimitiveCodec<Integer> INT=null; PrimitiveCodec<Long> LONG=null;
+                    PrimitiveCodec<Boolean> BOOL=null;
+                }""",
+            "com/mojang/serialization/codecs/PrimitiveCodec": """
+                public interface PrimitiveCodec<T> extends com.mojang.serialization.Codec<T> {}""",
+            "net/minecraft/util/ExtraCodecs": """
+                public class ExtraCodecs {
+                    public static final com.mojang.serialization.Codec<Integer> NON_NEGATIVE_INT=null;
+                }""",
+            "net/minecraft/network/codec/StreamCodec": "public interface StreamCodec<B,T> {}",
+            "net/minecraft/network/codec/ByteBufCodecs": """
+                public class ByteBufCodecs {
+                    public static final StreamCodec<Object,Integer> INT=null, VAR_INT=null;
+                    public static final StreamCodec<Object,Long> VAR_LONG=null;
+                    public static final StreamCodec<Object,Boolean> BOOL=null;
+                }""",
+            "net/minecraft/core/component/DataComponentType": """
+                import com.mojang.serialization.Codec;
+                import net.minecraft.network.codec.StreamCodec;
+                public interface DataComponentType<T> {
+                    static <T> Builder<T> builder() { throw new AssertionError(); }
+                    class Builder<T> {
+                        public Builder() {}
+                        public Builder<T> persistent(Codec<T> codec) { throw new AssertionError(); }
+                        public Builder<T> networkSynchronized(StreamCodec<?,T> codec) { throw new AssertionError(); }
+                        public DataComponentType<T> build() { throw new AssertionError(); }
+                    }
+                }""",
+            "net/minecraft/resources/Identifier": """
+                public class Identifier {
+                    public static Identifier fromNamespaceAndPath(String n,String p) { throw new AssertionError(); }
+                }""",
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey<T> {}",
+            "net/minecraft/core/Registry": """
+                import net.minecraft.resources.Identifier;
+                public interface Registry<T> {
+                    static <T,R extends T> R register(Registry<T> registry, Identifier id, R value) {
+                        throw new AssertionError();
+                    }
+                }""",
+            "net/minecraft/core/registries/BuiltInRegistries": """
+                import net.minecraft.core.Registry;
+                import net.minecraft.core.component.DataComponentType;
+                public class BuiltInRegistries {
+                    public static final Registry<DataComponentType<?>> DATA_COMPONENT_TYPE=null, ITEM=null;
+                }""",
+            "net/minecraft/core/registries/Registries": """
+                import net.minecraft.resources.ResourceKey;
+                import net.minecraft.core.Registry;
+                import net.minecraft.core.component.DataComponentType;
+                public class Registries {
+                    public static final ResourceKey<Registry<DataComponentType<?>>> DATA_COMPONENT_TYPE=null;
+                }""",
+            "net/neoforged/bus/api/IEventBus": "public interface IEventBus {}",
+            "net/neoforged/neoforge/registries/DeferredHolder": """
+                import java.util.function.Supplier;
+                public class DeferredHolder<T,I extends T> implements Supplier<I> {
+                    public I get() { throw new AssertionError(); }
+                }""",
+            "net/neoforged/neoforge/registries/DeferredRegister": """
+                import java.util.function.Supplier;
+                import net.minecraft.core.Registry;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.resources.ResourceKey;
+                import net.neoforged.bus.api.IEventBus;
+                public class DeferredRegister<T> {
+                    public static <T> DeferredRegister<T> create(Registry<T> target,String namespace) {
+                        throw new AssertionError();
+                    }
+                    public static DataComponents createDataComponents(ResourceKey<Registry<DataComponentType<?>>> key,
+                                                                      String namespace) { throw new AssertionError(); }
+                    public <I extends T> DeferredHolder<T,I> register(String name,Supplier<? extends I> supplier) {
+                        throw new AssertionError();
+                    }
+                    public void register(IEventBus bus) { throw new AssertionError(); }
+                    public static class DataComponents extends DeferredRegister<DataComponentType<?>> {}
+                }""",
+            "net/fabricmc/api/ModInitializer": "public interface ModInitializer { void onInitialize(); }",
+            "trial/Operator": """
+                import java.util.function.UnaryOperator;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                import net.neoforged.bus.api.IEventBus;
+                import net.minecraft.core.registries.Registries;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.core.component.DataComponentType.Builder;
+                import net.minecraft.util.ExtraCodecs;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                public class Operator {
+                    private static final DeferredRegister.DataComponents COMPONENTS =
+                        DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, "trial");
+                    public static final DataComponentType<Integer> AIR = register(
+                        "banktank_air", b -> b.persistent(ExtraCodecs.NON_NEGATIVE_INT)
+                                             .networkSynchronized(ByteBufCodecs.VAR_INT));
+                    private static <T> DataComponentType<T> register(String name, UnaryOperator<Builder<T>> builder) {
+                        DataComponentType<T> type = builder.apply(DataComponentType.builder()).build();
+                        COMPONENTS.register(name, () -> type);
+                        return type;
+                    }
+                    public static void register(IEventBus bus) { COMPONENTS.register(bus); }
+                }""",
+            "trial/Deferred": """
+                import java.util.function.Supplier;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                import net.neoforged.bus.api.IEventBus;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                import com.mojang.serialization.Codec;
+                public class Deferred {
+                    private static final DeferredRegister<DataComponentType<?>> COMPONENTS =
+                        DeferredRegister.create(BuiltInRegistries.DATA_COMPONENT_TYPE, "trial");
+                    public static final Supplier<DataComponentType<Integer>> COLOR = COMPONENTS.register(
+                        "sleeping_bag_color", () -> new DataComponentType.Builder<Integer>().persistent(Codec.INT)
+                                                                  .networkSynchronized(ByteBufCodecs.INT).build());
+                    public static final Supplier<DataComponentType<Boolean>> FLAT = COMPONENTS.register(
+                        "flat_top", () -> new DataComponentType.Builder<Boolean>().persistent(Codec.BOOL)
+                                                                  .networkSynchronized(ByteBufCodecs.BOOL).build());
+                    public static final Supplier<DataComponentType<Integer>> WRONG = COMPONENTS.register(
+                        "wrong_wire", () -> new DataComponentType.Builder<Integer>().persistent(Codec.INT)
+                                                                  .networkSynchronized(ByteBufCodecs.VAR_INT).build());
+                    public static void register(IEventBus bus) { COMPONENTS.register(bus); }
+                }""",
+            "trial/BadDeferred": """
+                import java.util.function.Supplier;
+                import net.neoforged.neoforge.registries.DeferredRegister;
+                import net.neoforged.bus.api.IEventBus;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                import net.minecraft.core.component.DataComponentType;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                import com.mojang.serialization.Codec;
+                public class BadDeferred {
+                    private static final DeferredRegister<DataComponentType<?>> COMPONENTS =
+                        DeferredRegister.create(BuiltInRegistries.ITEM, "trial");
+                    public static final Supplier<DataComponentType<Integer>> COLOR = COMPONENTS.register(
+                        "sleeping_bag_color", () -> new DataComponentType.Builder<Integer>().persistent(Codec.INT)
+                                                                  .networkSynchronized(ByteBufCodecs.INT).build());
+                    public static void register(IEventBus bus) { COMPONENTS.register(bus); }
+                }""",
+            "trial/Callback": """
+                import java.util.function.Supplier;
+                import net.minecraft.resources.Identifier;
+                public interface Callback<T> {
+                    <R extends T> Supplier<R> register(Identifier id,Supplier<R> supplier);
+                }""",
+            "trial/Direct": """
+                import java.util.function.Supplier;
+                import net.minecraft.core.Registry;
+                import net.minecraft.resources.Identifier;
+                public record Direct<T>(Registry<T> registry) implements Callback<T> {
+                    public <R extends T> Supplier<R> register(Identifier id,Supplier<R> value) {
+                        final R result=Registry.register(registry,id,value.get());
+                        return () -> result;
+                    }
+                }""",
+            "trial/Holder": """
+                import java.util.function.Supplier;
+                import net.minecraft.core.component.DataComponentType;
+                public final class Holder {
+                    public static final Holder INSTANCE=new Holder();
+                    private Supplier<DataComponentType<Long>> energy;
+                    public void setEnergy(Supplier<DataComponentType<Long>> supplier) { this.energy=supplier; }
+                }""",
+            "trial/Ids": """
+                import net.minecraft.resources.Identifier;
+                public class Ids {
+                    public static Identifier createIdentifier(String path) {
+                        return Identifier.fromNamespaceAndPath("trial",path);
+                    }
+                }""",
+            "trial/Initializer": """
+                import net.minecraft.core.component.DataComponentType;
+                import com.mojang.serialization.Codec;
+                import net.minecraft.network.codec.ByteBufCodecs;
+                public class Initializer {
+                    protected final void registerDataComponents(Callback<DataComponentType<?>> callback) {
+                        Holder.INSTANCE.setEnergy(callback.register(Ids.createIdentifier("energy"),
+                            () -> DataComponentType.<Long>builder().persistent(Codec.LONG)
+                                   .networkSynchronized(ByteBufCodecs.VAR_LONG).build()));
+                    }
+                }""",
+            "trial/Entry": """
+                import net.fabricmc.api.ModInitializer;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                public class Entry extends Initializer implements ModInitializer {
+                    public void onInitialize() { registerContent(); }
+                    private void registerContent() {
+                        registerDataComponents(new Direct<>(BuiltInRegistries.DATA_COMPONENT_TYPE));
+                    }
+                }""",
+            "trial/BadEntry": """
+                import net.fabricmc.api.ModInitializer;
+                import net.minecraft.core.registries.BuiltInRegistries;
+                public class BadEntry extends Initializer implements ModInitializer {
+                    public void onInitialize() { registerContent(); }
+                    private void registerContent() {
+                        registerDataComponents(new Direct<>(BuiltInRegistries.ITEM));
+                    }
+                }""",
+        })
+
+    def source_jar(self, label, entry="trial.Entry", shadow=False, version="1"):
+        jar = self.root / (label + ".jar")
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", json.dumps({
+                "id": "trial", "version": version, "entrypoints": {"main": [entry]}}))
+            # Compiler stubs prove the real erased signatures, but are NOT
+            # packaged as owned release API classes.
+            for path in sorted((self.root / "trial").glob("*.class")):
+                archive.write(path, path.relative_to(self.root).as_posix())
+            if shadow:
+                path = "net/minecraft/util/ExtraCodecs.class"
+                archive.write(self.root / path, path)
+        return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+    def policy(self, kind, pin):
+        if kind == "wrapped":
+            rule = dict(owner="trial/Operator", field="AIR", registry="COMPONENTS",
+                        kind="non_negative_int", dialect="builder_operator")
+            name = "air"
+        elif kind == "deferred":
+            rule = dict(owner="trial/Deferred", field="COLOR", registry="COMPONENTS",
+                        kind="int", dialect="deferred_supplier")
+            name = "color"
+        elif kind == "boolean":
+            rule = dict(owner="trial/Deferred", field="FLAT", registry="COMPONENTS",
+                        kind="bool", dialect="deferred_supplier")
+            name = "flat"
+        else:
+            rule = dict(owner="trial/Initializer", entry="trial/Entry", callback="trial/Callback",
+                        direct="trial/Direct", holder="trial/Holder", identifier="trial/Ids",
+                        field="energy", setter="setEnergy", kind="long", dialect="direct_callback")
+            name = "energy"
+        return dict(namespace="trial", sha256=pin, bindings={name: rule})
+
+    def test_three_actual_compiled_registration_dialects_and_native_scalar_width(self):
+        self.fixture()
+        jar, digest = self.source_jar("scalar")
+        for dialect, name, path, kind, width in (
+            ("wrapped", "air", "banktank_air", "non_negative_int", "Int"),
+            ("deferred", "color", "sleeping_bag_color", "int", "Int"),
+            ("boolean", "flat", "flat_top", "bool", "Byte"),
+            ("direct", "energy", "energy", "long", "Long"),
+        ):
+            with self.subTest(dialect=dialect):
+                raw, rows = port_factory_components.released_scalar_components_module(jar, self.policy(dialect, digest), digest)
+                self.assertEqual(rows[name]["id"], "trial:" + path)
+                self.assertEqual(rows[name]["kind"], kind)
+                self.assertIn(f'const {name.upper()}: &str = "trial:{path}"'.encode(), raw)
+                if kind == "bool":
+                    self.assertIn(b"Some(Value::Byte(0)) => Some(Some(false))", raw)
+                    self.assertIn(b"Some(Value::Byte(1)) => Some(Some(true))", raw)
+                    self.assertIn(b"Value::Byte(if value { 1 } else { 0 })", raw)
+                else:
+                    self.assertIn(f"Some(Value::{width}(value))".encode(), raw)
+                    self.assertIn(f"Value::{width}(value)".encode(), raw)
+                self.assertIn(f"fn write_{name}".encode(), raw)
+
+    def test_actual_wrong_registry_codec_manifest_and_api_shadow_refuse(self):
+        self.fixture()
+        jar, digest = self.source_jar("scalar-bad")
+        for key, value in (("field", "WRONG"), ("owner", "trial/BadDeferred"), ("kind", "long")):
+            policy = self.policy("deferred", digest)
+            policy["bindings"]["color"][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                port_factory_components.released_scalar_components_module(jar, policy, digest)
+        for entry, name in (("trial.BadEntry", "wrong-registry"), ("trial.Entry", "wrong-manifest")):
+            alternate, pin = self.source_jar(name, entry)
+            policy = self.policy("direct", pin)
+            policy["bindings"]["energy"]["entry"] = "trial/BadEntry"
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                port_factory_components.released_scalar_components_module(alternate, policy, pin)
+        shadow, pin = self.source_jar("shadowed", shadow=True)
+        with self.assertRaisesRegex(ValueError, "shadows"):
+            port_factory_components.released_scalar_components_module(shadow, self.policy("wrapped", pin), pin)
+
+    def test_initial_writer_and_existing_module_lock_adopt_real_generated_bytes(self):
+        self.fixture()
+        jar, digest = self.source_jar("adoption")
+        port = self.root / "port"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "trial"\nversion = "0.1.0"\n', encoding="utf-8")
+        policy = self.policy("deferred", digest)
+        (port / "scalar_components-rules.json").write_text(json.dumps(policy), encoding="utf-8")
+        output = port / port_factory_components.SCALAR_COMPONENT_MODULE
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_factories.main([str(jar), "--port", str(port), "--scalar-components", "--write"]), 0)
+        expected, _ = port_factory_components.released_scalar_components_module(jar, policy, digest)
+        self.assertEqual(output.read_bytes(), expected)
+        rows = port_modules.refresh([dict(port=str(port), jar=str(jar))],
+                                    adopt=("scalar_components",), write=True, explicit=True)
+        self.assertEqual(rows[0]["modules"], ["scalar_components"])
+        lock = json.loads((port / "module-lock.json").read_bytes())
+        self.assertEqual(lock["sha256"], digest)
+        self.assertEqual(lock["modules"]["scalar_components"]["sha256"], hashlib.sha256(expected).hexdigest())
+        output.write_bytes(expected + b"// local edit\n")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_factories.main([str(jar), "--port", str(port), "--scalar-components", "--write"]), 2)
+        self.assertEqual(output.read_bytes(), expected + b"// local edit\n")
+
+    def test_primary_receipt_reproduces_against_release_before_unchanged_scalar_migration(self):
+        self.fixture()
+        old, old_pin = self.source_jar("old", version="1")
+        updated, next_pin = self.source_jar("updated", version="2")
+        self.assertNotEqual(old_pin, next_pin)
+        port = self.root / "migrate"
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "trial"\nversion = "0.1.0"\n', encoding="utf-8")
+        policy = self.policy("deferred", old_pin)
+        policy.pop("sha256")
+        (port / "scalar_components-rules.json").write_text(json.dumps(policy), encoding="utf-8")
+        output = port / port_factory_components.SCALAR_COMPONENT_MODULE
+        with self.assertRaisesRegex(ValueError, "exact scalar component release"):
+            port_factory_components.released_scalar_components_module(old, policy)
+        expected, _ = port_factory_components.released_scalar_components_module(old, policy, old_pin)
+        output.write_bytes(expected)
+        port_modules.refresh([dict(port=str(port), jar=str(old))],
+                             adopt=("scalar_components",), write=True, explicit=True)
+        port_modules.refresh([dict(port=str(port), jar=str(updated), against=str(old))],
+                             write=True, explicit=True)
+        self.assertEqual(output.read_bytes(), expected)
+        lock = json.loads((port / "module-lock.json").read_bytes())
+        self.assertEqual(lock["sha256"], next_pin)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_factories.main([str(updated), "--port", str(port), "--scalar-components"]), 0)
+            self.assertEqual(port_factories.main([str(old), "--port", str(port), "--scalar-components"]), 2)
+
+
+class ReleasedBlockDefaultProof(JavaFixture):
+    def fixture(self, *, wrong_catnip=False):
+        # Synthetic JVM shapes, not a replacement for the original mod JAR.
+        # Keep the named and SRG descriptors identical to the reviewed API.
+        block = "net/minecraft/world/level/block/"
+        state = block + "state/"
+        props = state + "properties/"
+        classes = {
+            "net/minecraft/core/Direction": "public enum Direction { DOWN, UP, NORTH, SOUTH, WEST, EAST }",
+            "net/minecraft/util/StringRepresentable": """public interface StringRepresentable {
+    default String getSerializedName() { return null; }
+    default String m_7912_() { return null; }
+}""",
+            "net/createmod/catnip/lang/Lang": "public class Lang { public static String asId(String s) { return s."
+                + ("toUpperCase" if wrong_catnip else "toLowerCase") + "(java.util.Locale.ROOT); } }",
+            props + "Property": "public class Property<T extends Comparable<T>> {}",
+            props + "BooleanProperty": """public class BooleanProperty extends Property<Boolean> {
+    public static BooleanProperty create(String name) { return new BooleanProperty(); }
+    public static BooleanProperty m_61465_(String name) { return create(name); }
+}""",
+            props + "DirectionProperty": """public class DirectionProperty extends Property<net.minecraft.core.Direction> {}""",
+            props + "EnumProperty": """public class EnumProperty<T extends Enum<T>> extends Property<T> {
+    public static <T extends Enum<T>> EnumProperty<T> create(String name, Class<T> type) { return new EnumProperty<>(); }
+    public static <T extends Enum<T>> EnumProperty<T> m_61587_(String name, Class<T> type) { return new EnumProperty<>(); }
+    public static <T extends Enum<T>> EnumProperty<T> create(String name, Class<T> type, java.util.function.Predicate<T> filter) { return new EnumProperty<>(); }
+}""",
+            props + "IntegerProperty": """public class IntegerProperty extends Property<Integer> {
+    public static IntegerProperty create(String name, int low, int high) { return new IntegerProperty(); }
+    public static IntegerProperty m_61631_(String name, int low, int high) { return create(name, low, high); }
+}""",
+            props + "BlockStateProperties": """public class BlockStateProperties {
+    public static final BooleanProperty WATERLOGGED = BooleanProperty.create("waterlogged");
+    public static final BooleanProperty POWERED = BooleanProperty.create("powered");
+    public static final BooleanProperty f_61362_ = WATERLOGGED;
+    public static final BooleanProperty f_61448_ = POWERED;
+    public static final DirectionProperty FACING = new DirectionProperty();
+    public static final IntegerProperty POWER = IntegerProperty.create("power", 0, 15);
+}""",
+            state + "StateHolder": """import net.minecraft.world.level.block.state.properties.Property;
+public class StateHolder<S> {
+    public <T extends Comparable<T>, V extends T> S setValue(Property<T> property, V value) { return null; }
+    public <T extends Comparable<T>, V extends T> S m_61124_(Property<T> property, V value) { return null; }
+}""",
+            state + "BlockState": "public class BlockState extends StateHolder<BlockState> {}",
+            state + "StateDefinition": """import net.minecraft.world.level.block.state.properties.Property;
+public class StateDefinition<S extends StateHolder<?>> {
+    public S any() { return null; }
+    public static class Builder {
+        public Builder add(Property<?>... properties) { return this; }
+        public Builder m_61104_(Property<?>... properties) { return this; }
+    }
+}""",
+            "net/minecraft/world/level/ItemLike": "public interface ItemLike {}",
+            "net/minecraft/resources/ResourceKey": "public class ResourceKey<T> {}",
+            "net/minecraft/world/item/CreativeModeTabs": """public class CreativeModeTabs {
+    public static final net.minecraft.resources.ResourceKey<Object> COLORED_BLOCKS = new net.minecraft.resources.ResourceKey<>();
+}""",
+            block + "Block": """import net.minecraft.world.level.block.state.*;
+public class Block implements net.minecraft.world.level.ItemLike {
+    protected final StateDefinition<BlockState> stateDefinition = new StateDefinition<>();
+    protected final void registerDefaultState(BlockState value) {}
+    protected final void m_49959_(BlockState value) {}
+    public final BlockState defaultBlockState() { return null; }
+    public final BlockState m_49966_() { return null; }
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {}
+    protected void m_7926_(StateDefinition.Builder builder) {}
+}""",
+            block + "DirectionalBlock": """import net.minecraft.world.level.block.state.properties.*;
+public class DirectionalBlock extends Block { public static final DirectionProperty FACING = BlockStateProperties.FACING; }""",
+            block + "BaseEntityBlock": "public class BaseEntityBlock extends Block {}",
+            block + "Blocks": "public class Blocks { public static final Block PINK_BED = new Block(); }",
+            "org/violetmoon/zeta/module/ZetaModule": "public class ZetaModule {}",
+            "org/violetmoon/zeta/block/ZetaBlock": """import net.minecraft.world.level.block.Block;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.ItemLike;
+public class ZetaBlock extends Block {
+    public Block setCreativeTab(ResourceKey<?> tab, ItemLike parent, boolean behind) { return this; }
+}""",
+            "trial/Water": """import net.minecraft.world.level.block.state.properties.*;
+public interface Water { BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED; }""",
+            "trial/BellBase": """import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.*;
+public class BellBase extends DirectionalBlock {
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {
+        builder.add(FACING); super.createBlockStateDefinition(builder);
+    }
+}""",
+            "trial/Bell": """import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class Bell extends BellBase implements Water {
+    public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
+    public Bell() { super(); registerDefaultState(defaultBlockState().setValue(FACING, Direction.UP)
+        .setValue(POWERED, false).setValue(WATERLOGGED, false)); }
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {
+        super.createBlockStateDefinition(builder.add(POWERED, WATERLOGGED));
+    }
+}""",
+            "trial/Stool": """import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import org.violetmoon.zeta.block.ZetaBlock;
+import org.violetmoon.zeta.module.ZetaModule;
+public class Stool extends ZetaBlock {
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
+    public static final BooleanProperty BIG = BooleanProperty.create("big");
+    public static final BooleanProperty SAT_IN = BooleanProperty.create("sat_in");
+    public Stool(ZetaModule module) {
+        super();
+        registerDefaultState(stateDefinition.any().setValue(WATERLOGGED, false)
+            .setValue(BIG, false).setValue(SAT_IN, false));
+        if (module == null) return;
+        setCreativeTab(CreativeModeTabs.COLORED_BLOCKS, Blocks.PINK_BED, false);
+    }
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(WATERLOGGED, BIG, SAT_IN); }
+}""",
+            "trial/TubeEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+public class TubeEnum extends Block {
+    public enum Kind implements StringRepresentable {
+        STRAIGHT("straight"), TURN("turn"), ELBOW("elbow");
+        private final String serialized;
+        Kind(String name) { this.serialized = name; }
+        public String m_7912_() { return serialized; }
+    }
+    public static final EnumProperty<Kind> TYPE = EnumProperty.m_61587_("type", Kind.class);
+    protected void m_7926_(StateDefinition.Builder builder) { builder.m_61104_(TYPE); }
+}""",
+            "trial/RandomEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+public class RandomEnum extends Block {
+    public enum Power implements StringRepresentable {
+        OFF, LEFT, RIGHT;
+        public String getSerializedName() { return name().toLowerCase(java.util.Locale.ROOT); }
+    }
+    public static final EnumProperty<Power> POWERED = EnumProperty.create("powered", Power.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(POWERED); }
+}""",
+            "trial/WhistleEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+import net.createmod.catnip.lang.Lang;
+public class WhistleEnum extends Block {
+    public enum Size implements StringRepresentable {
+        SMALL, MEDIUM, LARGE;
+        public String getSerializedName() { return Lang.asId(name()); }
+    }
+    public static final EnumProperty<Size> SIZE = EnumProperty.create("size", Size.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(SIZE); }
+}""",
+            "trial/ExtensionEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+import net.createmod.catnip.lang.Lang;
+public class ExtensionEnum extends Block {
+    public enum Shape implements StringRepresentable {
+        SINGLE, DOUBLE, DOUBLE_CONNECTED;
+        public String getSerializedName() { return Lang.asId(name()); }
+    }
+    public static final EnumProperty<Shape> SHAPE = EnumProperty.create("shape", Shape.class);
+    public static final EnumProperty<WhistleEnum.Size> SIZE = WhistleEnum.SIZE;
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(SHAPE, SIZE); }
+}""",
+            "trial/FilteredEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class FilteredEnum extends Block {
+    public static final EnumProperty<RandomEnum.Power> POWERED = EnumProperty.create("powered", RandomEnum.Power.class, p -> p != RandomEnum.Power.LEFT);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(POWERED); }
+}""",
+            "trial/AmbientEnum": """import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+import net.minecraft.util.StringRepresentable;
+public class AmbientEnum extends Block {
+    public enum Power implements StringRepresentable {
+        OFF, LEFT, RIGHT;
+        public String getSerializedName() { return name().toLowerCase(); }
+    }
+    public static final EnumProperty<Power> POWERED = EnumProperty.create("powered", Power.class);
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) { builder.add(POWERED); }
+}""",
+            "trial/Legacy": """import net.minecraft.world.level.block.BaseEntityBlock;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+public class Legacy extends BaseEntityBlock {
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.f_61362_;
+    public static final BooleanProperty ACTIVE = BooleanProperty.m_61465_("active");
+    public Legacy() { super(); this.m_49959_(this.m_49966_().m_61124_(WATERLOGGED, Boolean.valueOf(false))
+        .m_61124_(ACTIVE, Boolean.valueOf(true))); }
+    protected void m_7926_(StateDefinition.Builder builder) { builder.m_61104_(WATERLOGGED, ACTIVE); }
+}""",
+        }
+        prefix = """import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.state.*;
+import net.minecraft.world.level.block.state.properties.*;
+"""
+        for name, field, declaration, constructor, builder in (
+                ("Threshold", "LEVEL", 'IntegerProperty.create("level", 0, 5)', "", "super.createBlockStateDefinition(builder.add(LEVEL));"),
+                ("LegacyOven", "COOKSTATE", 'IntegerProperty.m_61631_("cookstate", 0, 2)',
+                 "m_49959_(m_49966_().m_61124_(COOKSTATE, Integer.valueOf(0)));", "builder.m_61104_(COOKSTATE);"),
+                ("Watcher", "POWER", "BlockStateProperties.POWER", "", "builder.add(POWER);"),
+                ("ComputedRange", "LEVEL", 'IntegerProperty.create("level", 0, Integer.parseInt("5"))', "", "builder.add(LEVEL);"),
+                ("ChangedRange", "LEVEL", 'IntegerProperty.create("level", 0, 6)', "", "builder.add(LEVEL);"),
+                ("AbsentDomain", "LEVEL", 'IntegerProperty.create("level", 0, 5)', "", "builder.add(BlockStateProperties.POWERED);")):
+            method = "m_7926_" if name == "LegacyOven" else "createBlockStateDefinition"
+            classes["trial/" + name] = prefix + f"""public class {name} extends Block {{
+    public static final IntegerProperty {field} = {declaration};
+    public {name}() {{ super(); {constructor} }}
+    protected void {method}(StateDefinition.Builder builder) {{ {builder} }}
+}}"""
+        for name, ctor, declare, fields in (
+                ("Missing", "registerDefaultState(defaultBlockState().setValue(WATERLOGGED,false));",
+                 "builder.add(WATERLOGGED, POWERED);",
+                 "public static final BooleanProperty POWERED = BlockStateProperties.POWERED;"),
+                ("WrongIdentity", "registerDefaultState(defaultBlockState().setValue(WATERLOGGED,false));",
+                 "builder.add(OTHER);", 'public static final BooleanProperty OTHER=BooleanProperty.create("waterlogged");'),
+                ("OverrideTail", "registerDefaultState(defaultBlockState().setValue(WATERLOGGED,false)); change();",
+                 "builder.add(WATERLOGGED);", "private void change(){registerDefaultState(defaultBlockState().setValue(WATERLOGGED,true));}"),
+                ("WrongName", "registerDefaultState(defaultBlockState().setValue(OTHER,false));",
+                 "builder.add(OTHER);", 'public static final BooleanProperty OTHER=BooleanProperty.create("different");'),
+                ("Computed", "registerDefaultState(defaultBlockState().setValue(WATERLOGGED,flag));",
+                 "builder.add(WATERLOGGED);", ""),
+                ("Conditional", "if(flag) registerDefaultState(defaultBlockState().setValue(WATERLOGGED,false));",
+                 "builder.add(WATERLOGGED);", "")):
+            params = "boolean flag" if name in {"Computed", "Conditional"} else ""
+            classes["trial/" + name] = prefix + f"""public class {name} extends Block {{
+    public static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
+    {fields}
+    public {name}({params}) {{ super(); {ctor} }}
+    protected void createBlockStateDefinition(StateDefinition.Builder builder) {{ {declare} }}
+}}"""
+        self.compile_fixture(classes)
+        jar = self.root / "block-defaults.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            # The reviewed vanilla/Zeta identities are dependencies, not
+            # classes bundled by this synthetic release.
+            for path in classes:
+                if path.startswith("trial/"):
+                    archive.write(self.root / (path + ".class"), path + ".class")
+                    source = self.root / path
+                    for nested in source.parent.glob(source.name + "$*.class"):
+                        archive.write(nested, nested.relative_to(self.root).as_posix())
+            embedded = io.BytesIO()
+            with zipfile.ZipFile(embedded, "w") as library:
+                path = "net/createmod/catnip/lang/Lang.class"
+                library.write(self.root / path, path)
+            archive.writestr("META-INF/jarjar/ponder-demo.jar", embedded.getvalue())
+        return jar
+
+    def policy(self, name, superclass, properties, descriptor="()V"):
+        return dict(owner="trial/" + name, super=superclass, constructor=descriptor, properties=properties)
+
+    def test_actual_three_constructor_and_builder_dialects_emit_complete_defaults(self):
+        jar = self.fixture()
+        block = "net/minecraft/world/level/block/"
+        policy = {"bindings": {
+            "bell": self.policy("Bell", "trial/BellBase", ["facing", "powered", "waterlogged"]),
+            "legacy": self.policy("Legacy", block + "BaseEntityBlock", ["active", "waterlogged"]),
+            "stool": self.policy("Stool", "org/violetmoon/zeta/block/ZetaBlock", ["big", "sat_in", "waterlogged"],
+                                 "(Lorg/violetmoon/zeta/module/ZetaModule;)V"),
+        }}
+        output, proof = port_blocks.block_defaults_module(jar, policy, Release(jar).sha256)
+        self.assertEqual(proof["bell"]["properties"], {"facing": "up", "powered": "false", "waterlogged": "false"})
+        self.assertEqual(proof["legacy"]["properties"], {"active": "true", "waterlogged": "false"})
+        self.assertEqual(proof["stool"]["properties"], {"big": "false", "sat_in": "false", "waterlogged": "false"})
+        self.assertIn(b'"stool" => "big=false,sat_in=false,waterlogged=false",', output)
+        self.assertIn(b'"bell" => "facing=up,powered=false,waterlogged=false",', output)
+        self.assertIn(b'"legacy" => "active=true,waterlogged=false",', output)
+        self.assertTrue(output.endswith(b"\n"))
+        with self.assertRaisesRegex(ValueError, "changed block-default release"):
+            port_blocks.block_defaults_module(jar, policy, "0" * 64)
+
+    def test_refuse_hidden_declared_or_conditional_or_overwritten_defaults(self):
+        jar = self.fixture()
+        parent = "net/minecraft/world/level/block/Block"
+        digest = Release(jar).sha256
+        for name, descriptor, reason in (
+                ("Missing", "()V", "complete declared state"),
+                ("WrongIdentity", "()V", "complete declared state"),
+                ("OverrideTail", "()V", "tail after default state"),
+                ("WrongName", "()V", "changed block-default property domain"),
+                ("Computed", "(Z)V", "nonliteral"),
+                ("Conditional", "(Z)V", "conditional or unreachable")):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, reason):
+                port_blocks.block_defaults_module(jar, {"bindings": {
+                    "bad": self.policy(name, parent, ["waterlogged"], descriptor)}}, digest)
+
+    def test_three_port_integer_domains_distinguish_literal_legacy_and_vanilla_power(self):
+        jar = self.fixture()
+        digest = Release(jar).sha256
+        def domain(owner, field, name, count, origin="literal"):
+            return dict(owner="trial/" + owner, field=field, property=name, origin=origin, count=count)
+        policy = {"bindings": {
+            "oven": self.policy("LegacyOven", "net/minecraft/world/level/block/Block", ["cookstate"]),
+        }, "domains": {
+            "oven_cookstate": domain("LegacyOven", "COOKSTATE", "cookstate", 3),
+            "switch_level": domain("Threshold", "LEVEL", "level", 6),
+            "watcher_power": domain("Watcher", "POWER", "power", 16, "vanilla_power"),
+        }}
+        output, selected = port_blocks.block_defaults_module(jar, policy, digest)
+        self.assertEqual(selected["oven"]["properties"], {"cookstate": "0"})
+        self.assertEqual(selected["watcher_power"]["origin"], "vanilla_power")
+        self.assertEqual(selected["switch_level"]["maximum"], 5)
+        self.assertEqual(selected["oven_cookstate"]["maximum"], 2)
+        for name, count in (("OVEN_COOKSTATE", 3), ("SWITCH_LEVEL", 6), ("WATCHER_POWER", 16)):
+            self.assertIn(f"const {name}: std::ops::RangeInclusive<u8> = 0..={count - 1};".encode(), output)
+        for rule, reason in (
+                (domain("ComputedRange", "LEVEL", "level", 6), "unproved static block property initializer"),
+                (domain("ChangedRange", "LEVEL", "level", 6), "review released integer property range"),
+                (domain("AbsentDomain", "LEVEL", "level", 6), "missing or ambiguous direct integer property"),
+                (domain("Watcher", "POWER", "power", 16), "review changed integer property factory")):
+            with self.subTest(rule=rule), self.assertRaisesRegex(ValueError, reason):
+                port_blocks.block_defaults_module(jar, {"domains": {"bad": rule}}, digest)
+
+    def enum_policy(self):
+        def domain(owner, field, name, enum, variants, serializer, aliases=None):
+            result = dict(owner="trial/" + owner, field=field, property=name, enum="trial/" + enum,
+                          variants=variants, serialization=serializer)
+            if aliases is not None:
+                result["aliases"] = aliases
+            return result
+        return {
+            "tube_type": domain("TubeEnum", "TYPE", "type", "TubeEnum$Kind", ["STRAIGHT", "TURN", "ELBOW"], "literal_field"),
+            "randomizer_power": domain("RandomEnum", "POWERED", "powered", "RandomEnum$Power", ["OFF", "LEFT", "RIGHT"], "locale_root"),
+            "whistle_size": domain("WhistleEnum", "SIZE", "size", "WhistleEnum$Size", ["SMALL", "MEDIUM", "LARGE"], "catnip_root",
+                                   aliases=[{"owner": "trial/ExtensionEnum", "field": "SIZE"}]),
+            "extension_shape": domain("ExtensionEnum", "SHAPE", "shape", "ExtensionEnum$Shape",
+                                      ["SINGLE", "DOUBLE", "DOUBLE_CONNECTED"], "catnip_root"),
+        }
+
+    def test_three_port_enum_domains_keep_exact_serialized_names_and_nested_helper_authority(self):
+        jar = self.fixture()
+        digest = Release(jar).sha256
+        policy = {"bindings": {"oven": self.policy("LegacyOven", "net/minecraft/world/level/block/Block", ["cookstate"])},
+                  "domains": {"switch_level": dict(owner="trial/Threshold", field="LEVEL", property="level",
+                                                   origin="literal", count=6)},
+                  "enums": self.enum_policy()}
+        output, proof = port_blocks.block_defaults_module(jar, policy, digest)
+        self.assertEqual(proof["oven"]["properties"], {"cookstate": "0"})
+        self.assertEqual(proof["switch_level"]["maximum"], 5)
+        self.assertEqual(proof["tube_type"]["variants"], {"STRAIGHT": "straight", "TURN": "turn", "ELBOW": "elbow"})
+        self.assertEqual(proof["randomizer_power"]["variants"], {"OFF": "off", "LEFT": "left", "RIGHT": "right"})
+        self.assertEqual(proof["whistle_size"]["variants"], {"SMALL": "small", "MEDIUM": "medium", "LARGE": "large"})
+        self.assertEqual(proof["extension_shape"]["variants"]["DOUBLE_CONNECTED"], "double_connected")
+        self.assertIn(b'const EXTENSION_SHAPE: [&str; 3] = ["single", "double", "double_connected"];', output)
+        self.assertIn(b'const RANDOMIZER_POWER: [&str; 3] = ["off", "left", "right"];', output)
+        wrong = self.fixture(wrong_catnip=True)
+        with self.assertRaisesRegex(ValueError, "unproved embedded Catnip enum serialization"):
+            port_blocks.block_defaults_module(wrong, policy, Release(wrong).sha256)
+
+    def test_refuse_filtered_enum_ambient_locale_reordered_or_foreign_alias(self):
+        jar = self.fixture()
+        digest = Release(jar).sha256
+        policy = self.enum_policy()
+        for rule, reason in (
+                (dict(policy["randomizer_power"], owner="trial/FilteredEnum"), "unproved complete enum property factory"),
+                (dict(policy["randomizer_power"], owner="trial/AmbientEnum", enum="trial/AmbientEnum$Power"), "exact ROOT locale"),
+                (dict(policy["randomizer_power"], variants=["LEFT", "OFF", "RIGHT"]), "review enum binding or order"),
+                (dict(policy["whistle_size"], aliases=[{"owner": "trial/ExtensionEnum", "field": "SHAPE"}]), "unproved shared enum property alias")):
+            with self.subTest(rule=rule), self.assertRaisesRegex(ValueError, reason):
+                port_blocks.block_defaults_module(jar, {"enums": {"bad": rule}}, digest)
+
+
+
+class InitialModuleProof(JavaFixture):
+    def port(self, name):
+        port = self.root / name
+        (port / "src").mkdir(parents=True)
+        (port / "Cargo.toml").write_text('[package]\nname = "trial"\nversion = "0.1.0"\n', encoding="utf-8")
+        return port
+
+    def machine_source(self):
+        jar = self.root / "primary-machine.jar"
+        with zipfile.ZipFile(jar, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"1"}')
+            archive.writestr("data/trial/recipe/charging.json", '{"type":"trial:charge"}')
+        return jar, hashlib.sha256(jar.read_bytes()).hexdigest()
+
+    def machine_policy(self, port):
+        rules = dict(rust_module="charging", book="Book", loader="items",
+                     return_generation=True, types=["trial:charge"])
+        (port / "machine-rules.json").write_text(json.dumps(rules), encoding="utf-8")
+        return rules
+
+    def test_actual_machine_initial_cli_requires_pin_and_keeps_receipt_separate(self):
+        port = self.port("initial-machine")
+        jar, digest = self.machine_source()
+        rule = self.machine_policy(port)
+        output = port / port_recipes.MACHINE_MODULE
+        args = [str(jar), "--port-dir", str(port), "--initial-modules", "machine"]
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            for flags in (["--write"], ["--source-sha256", "0" * 64, "--write"]):
+                with self.assertRaises(SystemExit) as refused:
+                    port_batch.main([*args, *flags])
+                self.assertEqual(refused.exception.code, 2)
+            self.assertEqual(port_batch.main([*args, "--source-sha256", digest]), 1)
+        self.assertFalse(output.exists())
+        self.assertFalse((port / "module-lock.json").exists())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(port_batch.main([*args, "--source-sha256", digest, "--write"]), 0)
+            self.assertEqual(port_batch.main([*args, "--source-sha256", digest]), 0)
+        expected = port_recipes.machine_recipe_module(port_recipes.machine_recipe_policy(Release(jar), rule))
+        self.assertEqual(output.read_bytes(), expected)
+        self.assertFalse((port / "module-lock.json").exists())
+        port_modules.refresh([dict(port=str(port), jar=str(jar))],
+                             adopt=("machine",), write=True, explicit=True)
+        lock = port / "module-lock.json"
+        recorded = lock.read_bytes()
+        with self.assertRaisesRegex(ValueError, "already adopted"):
+            port_modules.initial_modules(port, jar, ["machine"], write=True)
+        self.assertEqual(lock.read_bytes(), recorded)
+        self.assertEqual(output.read_bytes(), expected)
+
+    def test_actual_separate_block_default_source_initial_stage_keeps_primary_receipt(self):
+        port = self.port("alternate-defaults")
+        primary, primary_pin = self.machine_source()
+        self.machine_policy(port)
+        port_modules.initial_modules(port, primary, ["machine"], expected=primary_pin, write=True)
+        port_modules.refresh([dict(port=str(port), jar=str(primary))],
+                             adopt=("machine",), write=True, explicit=True)
+        lock_path = port / "module-lock.json"
+        before = lock_path.read_bytes()
+        alternate = ReleasedBlockDefaultProof.fixture(self)
+        with zipfile.ZipFile(alternate, "a") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"trial","version":"2"}')
+        digest = hashlib.sha256(alternate.read_bytes()).hexdigest()
+        rules = {"archive": {"file": alternate.name, "sha256": digest}, "bindings": {
+            "legacy": ReleasedBlockDefaultProof.policy(
+                self, "Legacy", "net/minecraft/world/level/block/BaseEntityBlock", ["active", "waterlogged"])
+        }}
+        (port / "block_defaults-rules.json").write_text(json.dumps(rules), encoding="utf-8")
+        output = port / port_blocks.BLOCK_DEFAULTS
+        with self.assertRaisesRegex(ValueError, "supply the exact reviewed alternate archive"):
+            port_modules.initial_modules(port, primary, ["block_defaults"], write=True)
+        self.assertFalse(output.exists())
+        row = port_modules.initial_modules(port, alternate, ["block_defaults"], write=True)
+        self.assertFalse(row["receipt_written"])
+        expected, _ = port_blocks.block_defaults_module(alternate, rules, digest)
+        self.assertEqual(output.read_bytes(), expected)
+        self.assertEqual(lock_path.read_bytes(), before)
+        port_modules.refresh([dict(port=str(port), jar=str(alternate))],
+                             adopt=("block_defaults",), write=True, explicit=True)
+        final = json.loads(lock_path.read_bytes())
+        self.assertEqual(final["sha256"], primary_pin)
+        self.assertEqual(set(final["modules"]), {"machine", "block_defaults"})
+
+    def test_actual_scalar_initial_rejects_changed_source_policy_and_local_output(self):
+        port = self.port("initial-scalar")
+        ReleasedScalarComponentsProof.fixture(self)
+        jar, digest = ReleasedScalarComponentsProof.source_jar(self, "initial-scalar")
+        rule = ReleasedScalarComponentsProof.policy(self, "deferred", digest)
+        rule.pop("sha256")
+        policy = port / "scalar_components-rules.json"
+        original = json.dumps(rule).encode()
+        policy.write_bytes(original)
+        output = port / port_factory_components.SCALAR_COMPONENT_MODULE
+        actual_render = port_modules.render
+
+        def changed_policy(analysis, names):
+            result = actual_render(analysis, names)
+            policy.write_bytes(original + b" ")
+            return result
+
+        with patch.object(port_modules, "render", side_effect=changed_policy):
+            with self.assertRaisesRegex(ValueError, "initial module inputs changed"):
+                port_modules.initial_modules(port, jar, ["scalar_components"], expected=digest, write=True)
+        self.assertFalse(output.exists())
+        policy.write_bytes(original)
+        jar_bytes = jar.read_bytes()
+
+        def changed_source(analysis, names):
+            result = actual_render(analysis, names)
+            jar.write_bytes(jar_bytes + b" ")
+            return result
+
+        with patch.object(port_modules, "render", side_effect=changed_source):
+            with self.assertRaisesRegex(ValueError, "initial module release changed"):
+                port_modules.initial_modules(port, jar, ["scalar_components"], expected=digest, write=True)
+        self.assertFalse(output.exists())
+        jar.write_bytes(jar_bytes)
+        row = port_modules.initial_modules(port, jar, ["scalar_components"], expected=digest, write=True)
+        self.assertFalse(row["receipt_written"])
+        generated = output.read_bytes()
+        output.write_bytes(generated + b"// local change\n")
+        with self.assertRaisesRegex(ValueError, "refuses local edits"):
+            port_modules.initial_modules(port, jar, ["scalar_components"], expected=digest, write=True)
+        self.assertEqual(output.read_bytes(), generated + b"// local change\n")
+        self.assertFalse((port / "module-lock.json").exists())
+
+    def test_initial_never_overwrites_new_local_file_or_ignores_project_receipt(self):
+        port = self.port("initial-races")
+        jar, digest = self.machine_source()
+        self.machine_policy(port)
+        output = port / port_recipes.MACHINE_MODULE
+        project_record = port / port_modules.port_sync.LOCK
+        actual_render = port_modules.render
+        actual_write = port_modules.write_files
+
+        def changed_project(analysis, names):
+            result = actual_render(analysis, names)
+            project_record.write_bytes(b"another generated project receipt")
+            return result
+
+        with patch.object(port_modules, "render", side_effect=changed_project):
+            with self.assertRaisesRegex(ValueError, "initial module inputs changed"):
+                port_modules.initial_modules(port, jar, ["machine"], expected=digest, write=True)
+        self.assertFalse(output.exists())
+        self.assertEqual(project_record.read_bytes(), b"another generated project receipt")
+        project_record.unlink()
+
+        def conflicting_write(files, **options):
+            output.write_bytes(b"new local file")
+            return actual_write(files, **options)
+
+        with patch.object(port_modules, "write_files", side_effect=conflicting_write):
+            with self.assertRaisesRegex(ValueError, "refuses local edits"):
+                port_modules.initial_modules(port, jar, ["machine"], expected=digest, write=True)
+        self.assertEqual(output.read_bytes(), b"new local file")
+        output.unlink()
+
+        def identical_write(files, **options):
+            output.write_bytes(files[output])
+            return actual_write(files, **options)
+
+        with patch.object(port_modules, "write_files", side_effect=identical_write):
+            row = port_modules.initial_modules(port, jar, ["machine"], expected=digest, write=True)
+        self.assertFalse(row["receipt_written"])
+        self.assertEqual(port_modules.initial_modules(port, jar, ["machine"], expected=digest)["changes"], [])
+        self.assertFalse((port / "module-lock.json").exists())
 
 
 class DemandAwareModuleRefresh(unittest.TestCase):

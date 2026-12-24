@@ -179,6 +179,27 @@ python scripts/port_batch.py cache/changed.json --modules --write
 python scripts/port_batch.py cache/changed.json --plan
 ```
 
+When a **new Rust module family** has a reviewed policy but no generated file
+yet, use the common initial writer before adoption. Pass one explicit
+existing handwritten port and its exact primary receipt JAR, or the
+family's reviewed alternate archive as the actual input. For a new port
+without a receipt, provide its separately reviewed `--source-sha256`.
+
+```sh
+python scripts/port_batch.py cache/old.jar --port-dir mods/demo --initial-modules block_defaults scalar_components
+python scripts/port_batch.py cache/old.jar --port-dir mods/demo --initial-modules block_defaults scalar_components --write
+python scripts/port_batch.py cache/old.jar --port-dir mods/demo --modules --adopt block_defaults scalar_components --write
+```
+
+The first command previews missing files (exit 1). Initial generation runs
+the existing selected-family evidence and renderer, checks exact source
+and policy inputs, creates only missing outputs, refuses any local edit or
+already adopted family, and does **not** write `module-lock.json`. Review the
+initial files/native adopters before the separate matching adoption.
+Families that require different explicitly pinned archives are staged
+separately. Existing locked generators still use the normal update,
+`--against` and `--regenerate` paths below.
+
 On updates, supply a single pair or the pack manifest with `against` for every changed release. A preview exits 1 for pending changes. The updater reproduces the recorded release with the checked-in rules, checks for removed spawns and changed egg bindings, then checks every local output before writing. Batch writes require existing ports directly under `mods/`. Run the same update again after an interruption. Each file is replaced separately and the lock is written last for each port.
 
 For a shared generator change, keep each port on its recorded release with unchanged rules. Preview the affected files with `python scripts/port_batch.py cache/releases.json --modules --regenerate motion`. Add `--write` to refresh just the named families and their locks. The manifest can include ports without that family. Run release comparisons separately. Every port must pass the local edit check before any files are written. Review the Rust diff, adapt handwritten callers if needed and rerun the affected gameplay checks.
