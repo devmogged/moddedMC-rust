@@ -55,7 +55,8 @@ await-cmd 30 ^Test passed$ && execute if data block 2 150 0 tankFluid{amount:300
 cmd setblock 1 151 0 refinedstorage:external_storage[facing=east]
 cmd data merge block 1 151 0 {refinedstorage_external:{priority:50,allow:1b,insert:0b,extract:0b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"red"},amount:1000L},{},{},{},{},{},{},{},{}]}}
 cmd setblock 1 150 0 refinedstorage:external_storage[facing=east]
-cmd data merge block 1 150 0 {refinedstorage_external:{priority:100,allow:1b,insert:0b,extract:1b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L},{},{},{},{},{},{},{},{}]}}
+# Real extraction access, not the nonmatching new-input filter, refuses the first request.
+cmd data merge block 1 150 0 {refinedstorage_external:{priority:100,allow:1b,insert:0b,extract:0b,signal:0b,filters:[],fluid_filters:[{id:"railways:paint",components:{Color:"blue"},amount:1000L},{},{},{},{},{},{},{},{}]}}
 cmd tp tester 0.5 150 3.5 180 18
 await 8 teleported to .*0\.5.*3\.5
 cmd item replace entity tester hotbar.0 with refinedstorage:pattern
@@ -75,6 +76,7 @@ await-cmd 8 ^Test passed$ && execute unless data block 0 150 -2 refinedstorage_a
 # Both exact contacts address one canonical owner, not two different stores.
 # The real quantity preview must refuse two orders against a single 3,750 mB batch.
 cmd data modify block 1 151 0 refinedstorage_external.extract set value 1b
+cmd data modify block 1 150 0 refinedstorage_external.extract set value 1b
 cmd data modify block 1 150 0 refinedstorage_external.fluid_filters[0].components.Color set value "red"
 bot inventory-close
 cmd tp tester -0.5 150 3.5 180 20
@@ -97,7 +99,10 @@ await 8 expect inventory ok slot 49 barrier 1
 bot inventory-click 49 left
 bot inventory-close
 await-cmd 8 ^Test passed$ && execute unless data block 0 150 -2 refinedstorage_autocrafting.tasks[0] if data block 2 150 0 tankFluid{amount:3000} if data block 2 151 0 tankFluid{amount:750}
+# Now only the higher-priority lower route can extract. Its Blue input filter
+# does not hide or prohibit the actual Red stock; one request really pays.
 cmd data modify block 1 150 0 refinedstorage_external.fluid_filters[0].components.Color set value "blue"
+cmd data modify block 1 151 0 refinedstorage_external.extract set value 0b
 cmd tp tester 0.5 150 -4.5 0 18
 await 8 teleported to .*0\.5.*-4\.5
 bot use 0 150 -2 north

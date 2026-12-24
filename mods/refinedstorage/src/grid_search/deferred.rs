@@ -51,11 +51,9 @@ struct Click {
 /// callback, just as explicitly opted-in foreign views do. Native block
 /// inventories keep the ordinary immediate Grid path.
 pub(super) fn local_registered(world: World<'_>, net: &crate::network::Network) -> bool {
-    crate::transfer::external_connections(world, net)
+    crate::transfer::external_connections(world, net, false)
         .iter()
-        .any(|(target, policy)| {
-            (policy.can_extract || policy.can_insert) && world.entity_snapshot(target.pos).is_some()
-        })
+        .any(|(target, _)| world.entity_snapshot(target.pos).is_some())
 }
 
 pub(crate) fn requires_open(api: Runtime, world: World<'_>, site: Pos) -> bool {
@@ -64,7 +62,7 @@ pub(crate) fn requires_open(api: Runtime, world: World<'_>, site: Pos) -> bool {
     };
     local_registered(world, &net)
         || (containers::require_snapshot_item_plans().is_ok()
-            && bridge::outbound_grid_stock(api, world, &net)
+            && bridge::outbound_grid_stock(api, world, &net, false)
                 .is_some_and(|stock| stock.needs_registered_view()))
 }
 

@@ -138,7 +138,7 @@ impl Detector {
         for target in crate::storage_policy::targets(api, source, root, false)? {
             total = total.saturating_add(self.stored_in(source, &target)?);
         }
-        let linked = bridge::outbound_grid_stock(api, source, root)?;
+        let linked = bridge::outbound_grid_stock(api, source, root, false)?;
         for target in &linked.digital {
             total = total.saturating_add(
                 target
@@ -155,7 +155,7 @@ impl Detector {
             }
             Some(())
         };
-        for (endpoint, policy) in crate::transfer::external_connections(source, root) {
+        for (endpoint, policy) in crate::transfer::external_connections(source, root, false) {
             crate::item_exchange::foreign_stock_complete(
                 api, source, endpoint, &policy, &mut count,
             )?;
@@ -174,7 +174,8 @@ impl Detector {
         Some(total)
     }
 
-    /// Both linked sides measure the actual Controller's admitted fluid stock.
+    /// Both linked sides measure the actual Controller's visible fluid stock.
+    /// Insertion filters and extraction access do not hide root inventory.
     /// One physical column may have distinct ports; its amount is not duplicated.
     pub(crate) fn rooted_fluid_amount(
         &self,
@@ -191,7 +192,7 @@ impl Detector {
         for target in crate::storage_policy::targets(api, source, root, false)? {
             total = total.saturating_add(self.stored_in(source, &target)?);
         }
-        let linked = bridge::outbound_grid_stock(api, source, root)?;
+        let linked = bridge::outbound_grid_stock(api, source, root, false)?;
         for target in &linked.digital {
             total = total.saturating_add(
                 target
@@ -201,12 +202,7 @@ impl Detector {
         }
         let mut variant_banks: HashMap<_, Vec<(Resource, u64)>> = HashMap::new();
         let mut seen = HashSet::new();
-        let mut external = |world: World<'_>,
-                            endpoint: crate::transfer::Endpoint,
-                            policy: &crate::transfer::External| {
-            if !policy.can_extract || (variant_view.is_none() && !policy.allows_fluid(wanted)) {
-                return Some(());
-            }
+        let mut external = |world: World<'_>, endpoint: crate::transfer::Endpoint| {
             let mut state = [UNLOADED_STATE];
             if !world.read(&[endpoint.pos], &mut state) || state[0] == UNLOADED_STATE {
                 return None;
@@ -224,7 +220,7 @@ impl Detector {
                         let known = variant_banks.entry((world.id(), bank)).or_default();
                         total = total.saturating_add(new_bank_amount(
                             known,
-                            admitted_variants(tanks, wanted, policy)?,
+                            visible_variants(tanks, wanted)?,
                         )?);
                         return Some(());
                     }
@@ -232,9 +228,6 @@ impl Detector {
                     // Exact-only providers and older hosts never borrow legacy foreign callbacks.
                     KnownFluidVariants::Unsupported => {}
                 }
-            }
-            if !policy.allows_fluid(wanted) {
-                return Some(());
             }
             match view.read(
                 observer,
@@ -264,13 +257,13 @@ impl Detector {
             }
             Some(())
         };
-        for (endpoint, policy) in crate::transfer::external_connections(source, root) {
-            external(source, endpoint, &policy)?;
+        for (endpoint, _) in crate::transfer::external_connections(source, root, false) {
+            external(source, endpoint)?;
         }
         for target in linked.external {
             target
                 .link
-                .observe(|world| external(world, target.endpoint, &target.policy))??;
+                .observe(|world| external(world, target.endpoint))??;
         }
         Some(total)
     }
@@ -450,14 +443,10 @@ fn new_bank_amount(
     Some(added)
 }
 
-/// Preserve real typed admission before collapsing aliases or normalizing the
-/// Detector's requested ID. More than one compartment may hold a variant.
-fn admitted_variants(
-    tanks: Vec<Tank>,
-    wanted: &Resource,
-    policy: &crate::transfer::External,
-) -> Option<Vec<(Resource, u64)>> {
-    let mut admitted: Vec<(Resource, u64)> = Vec::new();
+/// Preserve exact visible typed rows before collapsing physical aliases.
+/// More than one compartment may hold the Detector's requested base ID.
+fn visible_variants(tanks: Vec<Tank>, wanted: &Resource) -> Option<Vec<(Resource, u64)>> {
+    let mut visible: Vec<(Resource, u64)> = Vec::new();
     for tank in tanks {
         let Some(fluid) = tank.fluid.filter(|fluid| fluid.id == wanted.id) else {
             continue;
@@ -470,16 +459,13 @@ fn admitted_variants(
                 fastnbt::from_bytes(&fluid.components).ok()?
             },
         };
-        if !policy.allows_fluid(&resource) {
-            continue;
-        }
-        if let Some((_, amount)) = admitted.iter_mut().find(|(old, _)| *old == resource) {
+        if let Some((_, amount)) = visible.iter_mut().find(|(old, _)| *old == resource) {
             *amount = amount.saturating_add(u64::from(tank.amount));
         } else {
-            admitted.push((resource, u64::from(tank.amount)));
+            visible.push((resource, u64::from(tank.amount)));
         }
     }
-    Some(admitted)
+    Some(visible)
 }
 
 fn local_legacy_amount(

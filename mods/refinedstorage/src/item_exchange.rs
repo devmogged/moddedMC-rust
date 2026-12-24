@@ -43,6 +43,8 @@ pub(super) enum Change<'w> {
 /// large value on the physical placement path.
 pub(super) type ExactDebit<'w> = (Stack, Change<'w>);
 
+type CataloguePlan = (Moved, Vec<u8>);
+
 pub(crate) fn changed_image(before: &[u8], after: &[u8]) -> bool {
     fastnbt::from_bytes::<crate::settings::Compound>(before)
         .ok()
@@ -324,7 +326,7 @@ impl<'w> ExternalSlots<'w> {
         want: &Stack,
         limit: u32,
     ) -> Option<(Stack, EntitySnapshot, Vec<u8>)> {
-        if !policy.can_extract || !policy.allows(want) {
+        if !policy.permits_item(want, false) {
             return None;
         }
         let before = self.world.entity_snapshot(self.endpoint.pos)?;
@@ -377,7 +379,7 @@ impl<'w> ExternalSlots<'w> {
         item: &Stack,
         limit: u32,
     ) -> Option<(u32, EntitySnapshot, Vec<u8>)> {
-        if !policy.can_insert || !policy.allows(item) || limit == 0 {
+        if !policy.permits_item(item, true) || limit == 0 {
             return None;
         }
         let before = self.world.entity_snapshot(self.endpoint.pos)?;
@@ -525,6 +527,145 @@ impl<'w> ExternalSlots<'w> {
             .then_some(filled.nbt)
     }
 
+    /// Quote one ordinary local Grid gesture against the actual provider. The
+    /// live sided handler establishes admission; its pure owner plan can
+    /// then price the *whole* bounded prefix against one prospective image.
+    /// A positive live admission without an exact owner plan aborts instead
+    /// of making a lower-priority bank pay for it.
+    fn catalogue_prefix(
+        &self,
+        api: Runtime,
+        before: &EntitySnapshot,
+        policy: &External,
+        item: &Stack,
+        amount: u32,
+        insert: bool,
+    ) -> Option<Option<CataloguePlan>> {
+        if before.state != self.state {
+            return None;
+        }
+        if !policy.permits_item(item, insert) {
+            return Some(None);
+        }
+        let one = native_stack(item, 1)?;
+        let max = api.stacks.info(&one)?.max_count;
+        if amount == 0 || amount > max {
+            return None;
+        }
+        if insert {
+            return self.catalogue_credit(before, item, amount, &one);
+        }
+        self.catalogue_debit(before, policy, item, amount)
+    }
+
+    fn catalogue_credit(
+        &self,
+        before: &EntitySnapshot,
+        item: &Stack,
+        amount: u32,
+        one: &[u8],
+    ) -> Option<Option<CataloguePlan>> {
+        let rest = self.container.insert_stacked(one, true)?;
+        if !rest.is_empty() {
+            let rest = Stack::parse(&rest)?;
+            return (rest.count == 1 && rest.same_item(item)).then_some(None);
+        }
+        let plans = containers::require_item_plans().ok()?;
+        let (count, replacement) = containers::OfferAdmission::Prefix.plan(amount, |count| {
+            plans.insert(&self.container, before, &native_stack(item, count)?)
+        })?;
+        if !changed_image(&before.nbt, &replacement) {
+            return None;
+        }
+        // The registered plan reports acceptance, not automatically retained
+        // stock. Limit this ordinary credit to an exact retained amount.
+        // For opaque owners use the already deployed exact inverse proof.
+        let retained = match ordinary_credit(&before.nbt, &replacement, item)? {
+            Some(retained) => retained == u64::from(count),
+            None => self
+                .propose_items(before, item, count, true)
+                .is_some_and(|proved| {
+                    inventory_image(&proved)
+                        .zip(inventory_image(&replacement))
+                        .is_some_and(|(proved, result)| proved == result)
+                }),
+        };
+        if !retained {
+            return None;
+        }
+        Some(Some((
+            Moved {
+                accepted: count,
+                stored: count,
+            },
+            replacement,
+        )))
+    }
+
+    fn catalogue_debit(
+        &self,
+        before: &EntitySnapshot,
+        policy: &External,
+        item: &Stack,
+        amount: u32,
+    ) -> Option<Option<CataloguePlan>> {
+        let mut staged = before.clone();
+        let mut remaining = amount;
+        for slot in 0..self.size {
+            if remaining == 0 {
+                break;
+            }
+            let Some(sample) = self.sample(slot)? else {
+                continue;
+            };
+            if !sample.same_item(item) || !policy.permits_item(&sample, false) {
+                continue;
+            }
+            let Some(raw) = self.container.extract(slot, 1, true) else {
+                continue;
+            };
+            let probe = Stack::parse(&raw)?;
+            if probe.count != 1 || !probe.same_item(item) {
+                return None;
+            }
+            let limit = u8::try_from(remaining.min(sample.count)).ok()?;
+            let quote = containers::require_item_plans().ok()?.extract(
+                &self.container,
+                &staged,
+                slot,
+                limit,
+            )?;
+            let paid = Stack::parse(&quote.stack)?;
+            if !paid.same_item(item)
+                || paid.count > u32::from(limit)
+                || !changed_image(&staged.nbt, &quote.entity)
+            {
+                return None;
+            }
+            remaining = remaining.checked_sub(paid.count)?;
+            staged.nbt = quote.entity;
+        }
+        let count = amount - remaining;
+        if count == 0 {
+            return Some(None);
+        }
+        if !changed_image(&before.nbt, &staged.nbt) {
+            return None;
+        }
+        if let Some(actual) = ordinary_credit(&staged.nbt, &before.nbt, item)?
+            && actual != u64::from(count)
+        {
+            return None;
+        }
+        Some(Some((
+            Moved {
+                accepted: count,
+                stored: count,
+            },
+            staged.nbt,
+        )))
+    }
+
     /// The same live, sided provider used by the Grid. An outer None is
     /// refusal or stale admission; Some(None) is a genuine empty match.
     /// Never turn a positive preview without its exact plan into fallback.
@@ -533,7 +674,7 @@ impl<'w> ExternalSlots<'w> {
         policy: &External,
         want: &Stack,
     ) -> Option<Option<ExactDebit<'w>>> {
-        if !policy.can_extract || !policy.allows(want) {
+        if !policy.permits_item(want, false) {
             return Some(None);
         }
         for slot in 0..self.size {
@@ -570,7 +711,7 @@ impl<'w> ExternalSlots<'w> {
         let provider = self.world.entity_snapshot(self.endpoint.pos);
         let expected = self.container.stack(slot).unwrap_or_default();
         let (item, moved) = if insert {
-            if !policy.can_insert || !policy.allows(want) {
+            if !policy.permits_item(want, true) {
                 return None;
             }
             let rest = self
@@ -584,9 +725,8 @@ impl<'w> ExternalSlots<'w> {
             (want.clone(), remaining.checked_sub(left)?)
         } else {
             let sample = Stack::parse(&expected)?;
-            if !policy.can_extract
+            if !policy.permits_item(&sample, false)
                 || !transfer::matches_filter(want, &sample, fuzzy)
-                || !policy.allows(&sample)
             {
                 return None;
             }
@@ -677,6 +817,81 @@ fn inventory_count(image: &crate::settings::Compound, sample: &Stack) -> Option<
     Some(count)
 }
 
+/// An ordinary persisted slot owner proves material credit independently of
+/// its reported acceptance. Slot addresses may change; other exact component
+/// variants and all non-inventory fields must not. Unknown schemas use the
+/// existing inverse proof instead of interpreting their opaque state.
+fn ordinary_credit(before: &[u8], after: &[u8], item: &Stack) -> Option<Option<u64>> {
+    fn split(raw: &[u8]) -> Option<(crate::settings::Compound, Vec<Stack>, bool)> {
+        let mut root: crate::settings::Compound = fastnbt::from_bytes(raw).ok()?;
+        let Some(items) = root.remove("Items") else {
+            return Some((root, Vec::new(), false));
+        };
+        let fastnbt::Value::List(items) = items else {
+            return None;
+        };
+        let mut seen = std::collections::HashSet::new();
+        let mut stacks = Vec::new();
+        for raw in items {
+            let fastnbt::Value::Compound(mut fields) = raw else {
+                return None;
+            };
+            let Some(fastnbt::Value::Byte(slot)) = fields.remove("Slot") else {
+                return None;
+            };
+            if !seen.insert(slot) {
+                return None;
+            }
+            stacks.push(Stack::parse(&fastnbt::to_bytes(&fields).ok()?)?);
+        }
+        Some((root, stacks, true))
+    }
+
+    let (original, before, had_slots) = split(before)?;
+    let (replacement, after, has_slots) = split(after)?;
+    if !(had_slots || has_slots) {
+        return Some(None);
+    }
+    // A conventional list with changed non-slot owner state is not a
+    // complete exact credit/debit proof. Fail closed rather than treating
+    // that material change as an unknown schema.
+    if original != replacement {
+        return None;
+    }
+    let counts = |stacks: Vec<Stack>| {
+        crate::stack::aggregate_counts(stacks.into_iter().map(|stack| {
+            let count = u64::from(stack.count);
+            (stack, count)
+        }))
+    };
+    let before = counts(before);
+    let after = counts(after);
+    let quantity = |stocks: &[crate::stack::Request], wanted: &Stack| {
+        stocks
+            .iter()
+            .find(|entry| entry.sample.same_item(wanted))
+            .map_or(0, |entry| entry.total)
+    };
+    if before
+        .iter()
+        .chain(&after)
+        .filter(|entry| !entry.sample.same_item(item))
+        .any(|entry| quantity(&before, &entry.sample) != quantity(&after, &entry.sample))
+    {
+        return None;
+    }
+    quantity(&after, item)
+        .checked_sub(quantity(&before, item))
+        .map(Some)
+}
+
+#[derive(PartialEq, Eq)]
+enum RouteScope {
+    Local,
+    LocalCatalogue,
+    Foreign,
+}
+
 /// Visit the same ordered providers for a catalogue gesture and a Grid refill.
 /// Re-plan after each accepted part. A failed compare stops the gesture.
 pub(super) struct Route<'a, 'w> {
@@ -695,7 +910,19 @@ impl Route<'_, '_> {
         remaining: u32,
         commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
     ) -> Option<()> {
-        self.apply_scoped(item, remaining, false, commit)
+        self.apply_scoped(item, remaining, RouteScope::Local, commit)
+    }
+
+    /// The physically selected placed local Grid owns this ordinary user
+    /// gesture. Linked, wireless and matrix refill callers keep their
+    /// existing negotiated transaction paths.
+    pub(super) fn apply_catalogue(
+        &self,
+        item: &Stack,
+        remaining: u32,
+        commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
+    ) -> Option<()> {
+        self.apply_scoped(item, remaining, RouteScope::LocalCatalogue, commit)
     }
 
     pub fn apply_foreign(
@@ -704,14 +931,14 @@ impl Route<'_, '_> {
         remaining: u32,
         commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
     ) -> Option<()> {
-        self.apply_scoped(item, remaining, true, commit)
+        self.apply_scoped(item, remaining, RouteScope::Foreign, commit)
     }
 
     fn apply_scoped(
         &self,
         item: &Stack,
         mut remaining: u32,
-        foreign: bool,
+        scope: RouteScope,
         mut commit: impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
     ) -> Option<()> {
         for provider in self.providers {
@@ -744,7 +971,7 @@ impl Route<'_, '_> {
                     if Some(endpoint.pos) == self.skip {
                         continue;
                     }
-                    let slots = if foreign {
+                    let slots = if scope == RouteScope::Foreign {
                         if let Some(before) = self.world.entity_snapshot(endpoint.pos) {
                             remaining = self.apply_snapshot(
                                 *endpoint,
@@ -761,6 +988,25 @@ impl Route<'_, '_> {
                         ExternalSlots::open(self.api, self.world, *endpoint)
                     };
                     let Some(slots) = slots else { continue };
+                    if scope == RouteScope::LocalCatalogue
+                        && let Some(before) = self.world.entity_snapshot(endpoint.pos)
+                        && containers::require_snapshot_item_plans()
+                            .ok()
+                            .and_then(|plans| {
+                                plans.view(snapshot_cell(self.world, *endpoint, &before))
+                            })
+                            .is_some()
+                    {
+                        remaining = self.apply_registered_catalogue(
+                            &slots,
+                            before,
+                            policy,
+                            item,
+                            remaining,
+                            &mut commit,
+                        )?;
+                        continue;
+                    }
                     // Complete occupied stacks before allocating an empty slot.
                     for empty in [false, true] {
                         if empty && !self.insert {
@@ -795,6 +1041,34 @@ impl Route<'_, '_> {
         Some(())
     }
 
+    fn apply_registered_catalogue(
+        &self,
+        slots: &ExternalSlots<'_>,
+        before: EntitySnapshot,
+        policy: &External,
+        item: &Stack,
+        mut remaining: u32,
+        commit: &mut impl FnMut(Change<'_>, Moved, u32) -> Option<()>,
+    ) -> Option<u32> {
+        if let Some((moved, replacement)) =
+            slots.catalogue_prefix(self.api, &before, policy, item, remaining, self.insert)?
+        {
+            remaining = remaining.checked_sub(moved.accepted)?;
+            commit(
+                Change::Entity {
+                    site: slots.endpoint.pos,
+                    before,
+                    replacement,
+                },
+                moved,
+                remaining,
+            )?;
+        }
+        // Only a genuine empty/partial owner quote permits us to visit
+        // the next provider in the same ordering.
+        Some(remaining)
+    }
+
     fn apply_snapshot(
         &self,
         endpoint: Endpoint,
@@ -807,7 +1081,7 @@ impl Route<'_, '_> {
         let Ok(plans) = containers::require_snapshot_item_plans() else {
             return Some(remaining);
         };
-        if !policy.allows(item) {
+        if !policy.permits_item(item, self.insert) {
             return Some(remaining);
         }
         if self.insert {
@@ -939,12 +1213,10 @@ fn foreign_stock_view(
     api: Runtime,
     world: World<'_>,
     endpoint: Endpoint,
-    policy: &External,
+    _policy: &External,
     mut visit: impl FnMut(&Stack) -> Option<()>,
 ) -> Option<bool> {
-    if !policy.can_extract {
-        return Some(true);
-    }
+    // External policy gates operations, not visible retained stock.
     if let Some(before) = world.entity_snapshot(endpoint.pos) {
         if let Some(rows) = containers::require_snapshot_item_plans()
             .ok()
@@ -952,17 +1224,13 @@ fn foreign_stock_view(
         {
             for (_, raw) in rows.occupied {
                 let item = Stack::parse(&raw)?;
-                if policy.allows(&item) {
-                    visit(&item)?;
-                }
+                visit(&item)?;
             }
             return Some(true);
         }
     } else if let Some(native) = foreign_native(api, world, endpoint) {
         for slot in 0..native.size {
-            if let Some(item) = native.sample(slot)?
-                && policy.allows(&item)
-            {
+            if let Some(item) = native.sample(slot)? {
                 visit(&item)?;
             }
         }
