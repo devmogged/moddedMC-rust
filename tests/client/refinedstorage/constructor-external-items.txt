@@ -18,8 +18,8 @@ cmd data merge block -1 100 0 {refinedstorage_storage_policy:{insert_priority:-4
 cmd setblock 1 100 0 refinedstorage:constructor[facing=east]
 cmd setblock 2 100 0 minecraft:cobblestone
 tick 20
-live 140000
-client join {"timeout_ms":140000}
+live 120000
+client join {"timeout_ms":120000}
 freeze
 client wait_resource_pack {"required":true,"timeout_ms":90000}
 cmd data merge block 0 100 0 {stored:90000L}
@@ -108,8 +108,8 @@ cmd execute if block 2 100 0 minecraft:stone unless data block 0 100 2 Items[{Sl
 expect \bRF_STOCK_EXTERNAL_FINAL_NATIVE$
 client disconnect
 restart
-live 140000
-client reconnect {"timeout_ms":140000}
+live 120000
+client reconnect {"timeout_ms":120000}
 freeze
 client wait_resource_pack {"required":true,"timeout_ms":90000}
 cmd data merge block 0 100 0 {stored:90000L}
@@ -205,8 +205,8 @@ cmd execute if block 2 100 0 minecraft:stone unless data block 0 101 1 Items[{Sl
 expect \bRF_STOCK_REG_LAST$
 client disconnect
 restart
-live 140000
-client reconnect {"timeout_ms":140000}
+live 120000
+client reconnect {"timeout_ms":120000}
 freeze
 client wait_resource_pack {"required":true,"timeout_ms":90000}
 cmd data merge block 0 100 0 {stored:90000L}

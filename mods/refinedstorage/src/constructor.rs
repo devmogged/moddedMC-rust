@@ -869,9 +869,7 @@ fn place_physical(
     let Some(quote) = slots.first_exact_debit(&contact.policy, filter) else {
         return refusal;
     };
-    let Some((item, change)) = quote else {
-        return None;
-    };
+    let (item, change) = quote?;
     let guards = placement_guards(route, contact);
     Some(placement_result(match change {
         Change::Entity {

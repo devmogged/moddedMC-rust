@@ -47,12 +47,25 @@ struct Click {
     cursor: Option<Vec<u8>>,
 }
 
+/// Registered local neighbors require the actual owner's serial content
+/// callback, just as explicitly opted-in foreign views do. Native block
+/// inventories keep the ordinary immediate Grid path.
+pub(super) fn local_registered(world: World<'_>, net: &crate::network::Network) -> bool {
+    crate::transfer::external_connections(world, net)
+        .iter()
+        .any(|(target, policy)| {
+            (policy.can_extract || policy.can_insert) && world.entity_snapshot(target.pos).is_some()
+        })
+}
+
 pub(crate) fn requires_open(api: Runtime, world: World<'_>, site: Pos) -> bool {
-    containers::require_snapshot_item_plans().is_ok()
-        && graph(api, world, site)
-            .ok()
-            .and_then(|net| bridge::outbound_grid_stock(api, world, &net))
-            .is_some_and(|stock| stock.needs_registered_view())
+    let Ok(net) = graph(api, world, site) else {
+        return false;
+    };
+    local_registered(world, &net)
+        || (containers::require_snapshot_item_plans().is_ok()
+            && bridge::outbound_grid_stock(api, world, &net)
+                .is_some_and(|stock| stock.needs_registered_view()))
 }
 
 pub(crate) fn open(player: &Player<'_>, world: World<'_>, site: Pos, page: usize) -> bool {
