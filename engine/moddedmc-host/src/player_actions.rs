@@ -303,7 +303,7 @@ pub struct Registration {
 
 /// The exact current staged pressed semantic action owns its wearer menu.
 /// No existing global action, unrelated port or later runtime can bind it.
-pub(crate) fn bind_worn_action(
+pub fn bind_worn_action(
     staged: &mut [Registration],
     action: &str,
     definition: crate::inventory_menu::worn_cargo_session::Definition,

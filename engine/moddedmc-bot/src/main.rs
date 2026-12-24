@@ -169,10 +169,7 @@ async fn main() -> Result<(), String> {
             "worn-cargo-stale-base-close" if harness && rest.is_empty() => {
                 actions::perform(&actions, &player, &writer, verb, rest).await
             }
-            "worn-cargo-stale-pickup" if harness => {
-                actions::perform(&actions, &player, &writer, verb, rest).await
-            }
-            "worn-cargo-recipe-book" if harness => {
+            "worn-cargo-stale-pickup" | "worn-cargo-recipe-book" if harness => {
                 actions::perform(&actions, &player, &writer, verb, rest).await
             }
             "rig-bone" => {
@@ -371,7 +368,7 @@ async fn expect_within<'a, T>(
 }
 
 /// Explicitly negotiate the real worn menu as a test client. No generic
-/// OPEN_SCREEN or inventory prediction is fabricated.
+/// `OPEN_SCREEN` or inventory prediction is fabricated.
 async fn worn_cargo_open(
     writer: &Writer,
     actions: &Mutex<actions::State>,

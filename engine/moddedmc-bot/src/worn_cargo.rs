@@ -151,7 +151,7 @@ impl Session {
         }
     }
 
-    pub fn replaced(&mut self) {
+    pub const fn replaced(&mut self) {
         // Keep a matching in-flight OFFER so a delayed ACCEPT can be
         // cancelled by its exact token rather than closing a different view.
         self.active = None;
@@ -251,10 +251,12 @@ mod tests {
     fn offer_bytes(identity: Identity) -> Vec<u8> {
         let mut b = identity.control(OFFER);
         let owner = b"quark:backpack";
-        b.push(u8::try_from(owner.len()).unwrap());
+        let owner_len = u8::try_from(owner.len()).unwrap_or_default();
+        assert_eq!(usize::from(owner_len), owner.len());
+        b.push(owner_len);
         b.extend_from_slice(owner);
-        b.extend_from_slice(&1_u16.to_be_bytes());
-        b.push(u8::try_from(owner.len()).unwrap());
+        b.extend_from_slice(&1u16.to_be_bytes());
+        b.push(owner_len);
         b.extend_from_slice(owner);
         b
     }
@@ -276,7 +278,7 @@ mod tests {
             session.receive(&data, 0, owner),
             Ok(Event::Ignore)
         ));
-        session.prepare("quark:backpack", 0, true).unwrap();
+        assert!(session.prepare("quark:backpack", 0, true).is_ok());
         assert!(
             matches!(session.receive(&data, 0, owner), Ok(Event::Send(ack)) if ack == identity.control(ACK))
         );
@@ -311,7 +313,7 @@ mod tests {
             sync: 8,
         };
         let owner = |id: &str| id == "quark:backpack";
-        session.prepare("quark:backpack", 0, true).unwrap();
+        assert!(session.prepare("quark:backpack", 0, true).is_ok());
         let mut data = offer_bytes(identity);
         data.push(0);
         assert!(session.receive(&data, 0, owner).is_err());

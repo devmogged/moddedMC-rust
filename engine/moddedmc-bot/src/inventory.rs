@@ -95,7 +95,7 @@ impl Inventory {
                         }
                         self.menu.clear();
                         self.menu_slots = 73;
-                        for (slot, item) in (0_i16..73).zip(received) {
+                        for (slot, item) in (0i16..73).zip(received) {
                             self.insert(id, slot, item);
                         }
                         self.cursor = Some(cursor);
@@ -445,10 +445,10 @@ mod tests {
         assert_eq!(inventory.find_player_item("minecraft:diamond", 7), Ok(9));
         assert!(inventory.find_player_item("minecraft:emerald", 7).is_err());
         assert!(!inventory.player.contains_key(&18)); // ordinary last-36 mapping would credit this
-        assert_eq!(inventory.menu.get(&46).unwrap().count, 8);
+        assert_eq!(inventory.menu.get(&46).map(|stack| stack.count), Some(8));
         inventory.cursor = Some(observed(&Item::DIAMOND, None, 1));
         assert!(inventory.close_worn(7));
-        assert_eq!(inventory.cursor.as_ref().unwrap().count, 1);
+        assert_eq!(inventory.cursor.as_ref().map(|stack| stack.count), Some(1));
         assert!(inventory.menu.is_empty());
     }
 }

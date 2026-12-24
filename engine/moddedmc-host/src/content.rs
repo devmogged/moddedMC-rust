@@ -6149,14 +6149,15 @@ fn carried_item_tick(player: &Player, item_id: u16, slot: u8, count: u8) {
 }
 
 #[test]
-fn nested_wearer_children_are_bounded_unique_and_release_ordered() {
+fn nested_wearer_children_are_bounded_unique_and_release_ordered() -> Result<(), &'static str> {
     use pumpkin_data::data_component_impl::ContainerImpl;
     let stone = ItemStack::new(3, &Item::STONE);
     let dirt = ItemStack::new(2, &Item::DIRT);
     let mut container = ContainerImpl {
         items: vec![(5, stone.clone()), (1, dirt)],
     };
-    let children = nested_wearer_children(&container, 27).unwrap();
+    let children = nested_wearer_children(&container, 27).ok_or("valid nested children")?;
+    assert_eq!(children.len(), 2);
     assert_eq!(children[0].item.id, Item::DIRT.id);
     assert_eq!(children[0].item_count, 2);
     assert_eq!(children[1].item.id, Item::STONE.id);
@@ -6165,6 +6166,7 @@ fn nested_wearer_children_are_bounded_unique_and_release_ordered() {
     let _ = container.items.pop();
     container.items.push((27, stone));
     assert!(nested_wearer_children(&container, 27).is_none());
+    Ok(())
 }
 
 pub fn dispenser_callback(item: u16) -> Option<abi::DispenseItemFn> {

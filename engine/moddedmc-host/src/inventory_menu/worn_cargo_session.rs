@@ -24,7 +24,7 @@ use pumpkin_inventory::{inventory::Inventory, screen_handler::SharedScreenHandle
 use pumpkin_protocol::java::client::play::CCustomPayload;
 use uuid::Uuid;
 
-use super::worn_cargo::WornCargoScreen;
+use super::worn_cargo::{WornCargoOpen, WornCargoScreen};
 use crate::{lock, native};
 
 const CHANNEL: &str = "moddedmc:worn_cargo";
@@ -43,7 +43,7 @@ const MAX_CLIENTS: usize = 4096;
 const OFFER_AGE: Duration = Duration::from_secs(10);
 const CHEST: usize = 38;
 
-pub(crate) struct Definition {
+pub struct Definition {
     pub logical: String,
     blocked_tag: String,
 }
@@ -94,7 +94,7 @@ thread_local! {
     static ACTIVE: RefCell<Option<Active>> = const { RefCell::new(None) };
 }
 
-pub(crate) struct Scope(Option<Active>);
+pub struct Scope(Option<Active>);
 
 impl Drop for Scope {
     fn drop(&mut self) {
@@ -104,7 +104,7 @@ impl Drop for Scope {
     }
 }
 
-pub(crate) fn scope(player: &Player, phase: u8, definition: Option<Arc<Definition>>) -> Scope {
+pub fn scope(player: &Player, phase: u8, definition: Option<Arc<Definition>>) -> Scope {
     let next = definition
         .filter(|_| phase == abi::ACTION_PRESSED)
         .map(|definition| Active {
@@ -320,8 +320,8 @@ fn request_offer(
         {
             return None;
         }
-        client.pending = Some(pending);
-    }
+        client.pending = Some(pending)
+    };
     if !send(player, &packet) {
         let _ = take_pending(player, token, sync);
         return None;
@@ -350,12 +350,14 @@ fn accept(player: &Arc<Player>, pending: &Pending) -> Option<()> {
     let blocked = Arc::clone(&pending.blocked);
     let native = Arc::new(Mutex::new(WornCargoScreen::new(
         player,
-        pending.sync,
-        &pending.definition.logical,
-        &pending.expected,
-        &pending.grid,
-        pending.token,
-        pending.generation,
+        WornCargoOpen {
+            sync: pending.sync,
+            logical: &pending.definition.logical,
+            expected: &pending.expected,
+            initial_grid: &pending.grid,
+            token: pending.token,
+            tag_generation: pending.generation,
+        },
         Some(server.recipe_manager.clone()),
         Arc::new(move |stack: &ItemStack| !blocked.contains(stack.item.identifier().as_ref())),
     )?));
@@ -384,7 +386,7 @@ thread_local! {
     static OWNER_TICK: RefCell<Option<OwnerTick>> = const { RefCell::new(None) };
 }
 
-pub(crate) struct OwnerTickScope(Option<OwnerTick>);
+pub struct OwnerTickScope(Option<OwnerTick>);
 impl Drop for OwnerTickScope {
     fn drop(&mut self) {
         OWNER_TICK.with(|scope| {
@@ -397,7 +399,7 @@ impl Drop for OwnerTickScope {
 /// candidate. Native collection already released player inventory locks.
 /// Scope never holds a lock across the port callback and cannot authorize
 /// another actual player, callback, world, physical slot or arbitrary edit.
-pub(crate) fn owner_tick_scope(player: &Player, item: u16, slot: u8, count: u8) -> OwnerTickScope {
+pub fn owner_tick_scope(player: &Player, item: u16, slot: u8, count: u8) -> OwnerTickScope {
     let next = (usize::from(slot) == CHEST && count == 1)
         .then(|| player.inventory().get_stack(CHEST))
         .filter(|before| !before.is_empty() && before.item.id == item && before.item_count == 1)
@@ -410,10 +412,10 @@ pub(crate) fn owner_tick_scope(player: &Player, item: u16, slot: u8, count: u8) 
     OwnerTickScope(OWNER_TICK.with(|scope| scope.replace(next)))
 }
 
-/// Called only after the exact ordinary live single chest compare_equipped
+/// Called only after the exact ordinary live single chest `compare_equipped`
 /// has published its accepted real replacement, with inventory locks gone.
 /// A stale concurrent diff cannot be attributed to the carried-item tick.
-pub(crate) fn accepted_owner_tick_edit(player: &Player, before: &ItemStack, after: &ItemStack) {
+pub fn accepted_owner_tick_edit(player: &Player, before: &ItemStack, after: &ItemStack) {
     let admitted = OWNER_TICK.with(|scope| {
         let mut scope = scope.borrow_mut();
         let Some(tick) = scope.as_mut() else {
@@ -449,7 +451,7 @@ pub(crate) fn accepted_owner_tick_edit(player: &Player, before: &ItemStack, afte
     }
 }
 
-pub(crate) fn notify_owner_exit(player: &Player, token: [u8; 16], sync: u8) {
+pub fn notify_owner_exit(player: &Player, token: [u8; 16], sync: u8) {
     send(player, &control(OWNER_EXIT, token, sync));
 }
 

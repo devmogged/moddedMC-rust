@@ -31,8 +31,8 @@ pub mod openers;
 pub mod paid_control;
 pub mod presentation;
 pub mod recipe_book;
-pub(crate) mod worn_cargo;
-pub(crate) mod worn_cargo_session;
+pub mod worn_cargo;
+pub mod worn_cargo_session;
 pub use presentation::{
     LIVE_TEXT_TABLE as NATIVE_SCREEN_TEXT_PREVIEW, TEXT_TABLE as NATIVE_SCREEN_TEXT,
 };

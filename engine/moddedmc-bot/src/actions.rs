@@ -213,10 +213,11 @@ impl State {
         })
     }
 
-    /// Exercise the actual native RecipeBook packet with a real vanilla
+    /// Exercise the actual native `RecipeBook` packet with a real vanilla
     /// display index from the same protocol catalog as the current server.
     /// The bot does not synthesize a grid/result or credit any inventory.
     fn worn_recipe_book(&self, key: &str) -> Result<SPlaceRecipe, String> {
+        use pumpkin_protocol::java::client::play::vanilla_crafting_displays;
         if self.window == 0
             || !self.inventory.is_worn(self.window)
             || !self.worn.can_click(self.window)
@@ -224,7 +225,6 @@ impl State {
         {
             return Err("no fully observed negotiated worn cargo".into());
         }
-        use pumpkin_protocol::java::client::play::vanilla_crafting_displays;
         let display = vanilla_crafting_displays()
             .position(|(_, id)| id == key)
             .ok_or_else(|| format!("unknown vanilla crafting display {key}"))?;
@@ -299,6 +299,29 @@ impl State {
         Ok(SCloseContainer {
             window_id: VarInt(id),
         })
+    }
+}
+
+async fn worn_test_action(
+    state: &Mutex<State>,
+    writer: &Writer,
+    verb: &str,
+    parts: &[&str],
+) -> Result<(), String> {
+    match (verb, parts) {
+        ("worn-cargo-stale-base-close", []) => {
+            let packet = state.lock().await.stale_worn_base_close()?;
+            send(writer, &packet).await
+        }
+        ("worn-cargo-stale-pickup", [slot]) => {
+            let packet = state.lock().await.stale_worn_pickup(slot)?;
+            send(writer, &packet).await
+        }
+        ("worn-cargo-recipe-book", [key]) => {
+            let packet = state.lock().await.worn_recipe_book(key)?;
+            send(writer, &packet).await
+        }
+        _ => Err(format!("invalid {verb} arguments")),
     }
 }
 
@@ -394,17 +417,8 @@ pub async fn perform(
             let packet = state.lock().await.close()?;
             send(writer, &packet).await
         }
-        ("worn-cargo-stale-base-close", []) => {
-            let packet = state.lock().await.stale_worn_base_close()?;
-            send(writer, &packet).await
-        }
-        ("worn-cargo-stale-pickup", [slot]) => {
-            let packet = state.lock().await.stale_worn_pickup(slot)?;
-            send(writer, &packet).await
-        }
-        ("worn-cargo-recipe-book", [key]) => {
-            let packet = state.lock().await.worn_recipe_book(key)?;
-            send(writer, &packet).await
+        ("worn-cargo-stale-base-close" | "worn-cargo-stale-pickup" | "worn-cargo-recipe-book", _) => {
+            worn_test_action(state, writer, verb, parts.as_slice()).await
         }
         ("respawn", []) => {
             send(

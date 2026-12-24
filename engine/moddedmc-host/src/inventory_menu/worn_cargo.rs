@@ -59,7 +59,7 @@ fn actual_cargo(owner: &ItemStack) -> Option<Vec<ItemStack>> {
     owner_cargo_matches(owner, &slots).then_some(slots)
 }
 
-pub(crate) struct WornCargoScreen {
+pub struct WornCargoScreen {
     actual: Weak<Player>,
     world: Weak<World>,
     active_view: Option<Weak<Mutex<dyn ScreenHandler>>>,
@@ -82,20 +82,33 @@ pub(crate) struct WornCargoScreen {
     pending: Option<MenuAction>,
 }
 
+/// One exact pending offer, borrowed only while preparing its native screen.
+pub struct WornCargoOpen<'a> {
+    pub sync: u8,
+    pub logical: &'a str,
+    pub expected: &'a ItemStack,
+    pub initial_grid: &'a [ItemStack],
+    pub token: [u8; 16],
+    pub tag_generation: u64,
+}
+
 impl WornCargoScreen {
     /// Construct only after the real native player's acknowledged custom
     /// inventory-view handshake. This does not install or open a screen.
     pub(crate) fn new(
         player: &Arc<Player>,
-        sync: u8,
-        logical: &str,
-        expected: &ItemStack,
-        initial_grid: &[ItemStack],
-        token: [u8; 16],
-        tag_generation: u64,
+        open: WornCargoOpen<'_>,
         recipes: Option<Arc<dyn RecipeProvider>>,
         admits: Arc<WornCargoAdmission>,
     ) -> Option<Self> {
+        let WornCargoOpen {
+            sync,
+            logical,
+            expected,
+            initial_grid,
+            token,
+            tag_generation,
+        } = open;
         if sync == 0
             || initial_grid.len() != GRID
             || tag_generation == 0
@@ -225,7 +238,7 @@ impl WornCargoScreen {
         true
     }
 
-    fn next_gesture(&mut self) -> bool {
+    const fn next_gesture(&mut self) -> bool {
         let Some(next) = self.gesture_epoch.checked_add(1) else {
             return false;
         };

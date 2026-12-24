@@ -2901,7 +2901,7 @@ pub fn commit_with_publications(
 /// Only the screen's private native proposal is returned; no separate cargo
 /// archive is saved. The wrapper projects its real ordered grid/cargo/cursor
 /// and publishes deferred effects after this successful durable decision.
-pub(crate) struct WornCargoCommit {
+pub struct WornCargoCommit {
     pub player: pumpkin_inventory::native_menu::PlayerSnapshot,
     pub grid: Vec<ItemStack>,
     pub cargo: Vec<ItemStack>,
@@ -2910,7 +2910,7 @@ pub(crate) struct WornCargoCommit {
     pub exited: bool,
 }
 
-pub(crate) fn commit_worn_cargo_trial(
+pub fn commit_worn_cargo_trial(
     player: &Player,
     save: &MenuSave<'_>,
     before: &menu_checkpoint::WornCargoBefore<'_>,
@@ -7716,6 +7716,29 @@ fn stand_chest_record_after(
     Some(after)
 }
 
+fn stand_chest_exchange_live(
+    world: &World,
+    player: &Player,
+    stand: &pumpkin_core::entity::decoration::armor_stand::ArmorStandEntity,
+    hand: crate::interaction::TransactionHand,
+) -> bool {
+    use pumpkin_data::entity::EntityPose;
+    let actor = stand.get_entity();
+    !player.is_spectator()
+        && player.get_entity().is_alive()
+        && !player.get_entity().is_removed()
+        && player.get_entity().pose.load() != EntityPose::Crouching
+        && std::ptr::eq(world, player.world().as_ref())
+        && std::ptr::eq(world, actor.world.load().as_ref())
+        && actor.is_alive()
+        && !actor.is_removed()
+        && !stand.is_marker()
+        && !actor.has_vehicle()
+        && !actor.has_passengers()
+        && PlayerInventory::is_valid_hotbar_index(hand.slot)
+        && hand.matches(player, hand.slot, ItemStack::EMPTY)
+}
+
 /// Exact registered-owner chest exchange. The actual hand frame and player
 /// selection are checked again inside the same save fence. The two inverse
 /// physical afterimages are derived here, not supplied by mod code.
@@ -7728,7 +7751,7 @@ pub fn armor_stand_chest_swap(
     expected_player: Str,
     expected_stand: Str,
 ) -> bool {
-    use pumpkin_data::{data_component_impl::EquipmentSlot, entity::EntityPose};
+    use pumpkin_data::data_component_impl::EquipmentSlot;
     let (Some(wearer), Some(other), Some(server), Some(living)) = (
         stand_chest_preimage(expected_player),
         stand_chest_preimage(expected_stand),
@@ -7751,20 +7774,7 @@ pub fn armor_stand_chest_swap(
         .with_transfer_save(player, |save| {
             let gate = world.try_entity_checkpoint()?;
             let _mutation = actor.try_checkpoint_mutation()?;
-            if player.is_spectator()
-                || !player.get_entity().is_alive()
-                || player.get_entity().is_removed()
-                || player.get_entity().pose.load() == EntityPose::Crouching
-                || !std::ptr::eq(world, player.world().as_ref())
-                || !std::ptr::eq(world, actor.world.load().as_ref())
-                || !actor.is_alive()
-                || actor.is_removed()
-                || stand.is_marker()
-                || actor.has_vehicle()
-                || actor.has_passengers()
-                || !PlayerInventory::is_valid_hotbar_index(hand.slot)
-                || !hand.matches(player, hand.slot, ItemStack::EMPTY)
-            {
+            if !stand_chest_exchange_live(world, player, stand, hand) {
                 return None;
             }
             let (mut storage, record) = entity::checkpoint_root(&server, world, &gate, actor)?;
@@ -7841,7 +7851,7 @@ pub fn armor_stand_chest_swap(
 }
 
 #[test]
-fn stand_chest_record_replaces_only_exact_native_equipment() {
+fn stand_chest_record_replaces_only_exact_native_equipment() -> Result<(), &'static str> {
     use pumpkin_data::{data_component_impl::EquipmentSlot, item::Item};
     let mut gear = EntityEquipment::new();
     let old = ItemStack::new(1, &Item::IRON_CHESTPLATE);
@@ -7853,12 +7863,12 @@ fn stand_chest_record_replaces_only_exact_native_equipment() {
     record.put_string("id", "minecraft:armor_stand".to_owned());
     record.put_int("DisabledSlots", 31);
     let mut equipped = NbtCompound::new();
-    equipped.put_compound(EquipmentSlot::CHEST.to_name(), old.to_nbt().unwrap());
-    equipped.put_compound(EquipmentSlot::FEET.to_name(), boots.to_nbt().unwrap());
+    equipped.put_compound(EquipmentSlot::CHEST.to_name(), old.to_nbt().ok_or("old chest image")?);
+    equipped.put_compound(EquipmentSlot::FEET.to_name(), boots.to_nbt().ok_or("old boots image")?);
     record.put_compound("equipment", equipped);
-    let after = stand_chest_record_after(&record, &gear, &old, &next).unwrap();
+    let after = stand_chest_record_after(&record, &gear, &old, &next).ok_or("exact stand replacement")?;
     assert_eq!(after.get_int("DisabledSlots"), Some(31));
-    let equipped = after.get_compound("equipment").unwrap();
+    let equipped = after.get_compound("equipment").ok_or("stand equipment image")?;
     assert_eq!(
         equipped.get_compound(EquipmentSlot::CHEST.to_name()),
         next.to_nbt().as_ref()
@@ -7870,6 +7880,7 @@ fn stand_chest_record_replaces_only_exact_native_equipment() {
     assert!(stand_chest_record_after(&record, &gear, &next, &old).is_none());
     gear.put(&EquipmentSlot::FEET, ItemStack::EMPTY.clone());
     assert!(stand_chest_record_after(&record, &gear, &old, &next).is_none());
+    Ok(())
 }
 
 fn mob_hand_edits(

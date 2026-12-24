@@ -49,7 +49,7 @@ fn same_stack(a: &ItemStack, b: &ItemStack) -> bool {
     crate::player_transactions::same(a, b)
 }
 
-pub(crate) fn owner_cargo_matches(stack: &ItemStack, slots: &[ItemStack]) -> bool {
+pub fn owner_cargo_matches(stack: &ItemStack, slots: &[ItemStack]) -> bool {
     if slots.is_empty() || slots.len() > 54 {
         return false;
     }
@@ -79,7 +79,7 @@ pub(crate) fn owner_cargo_matches(stack: &ItemStack, slots: &[ItemStack]) -> boo
 /// The real active owner's ordered live preimages, never a synthetic cargo
 /// archive. The ordered grid is checked in its live screen, while the
 /// existing paid-grid NBT recovery field retains occupied ingredients cold.
-pub(crate) struct WornCargoBefore<'a> {
+pub struct WornCargoBefore<'a> {
     pub owner: &'a str,
     pub tag_generation: u64,
     pub active_view: Option<&'a pumpkin_inventory::screen_handler::SharedScreenHandler>,
@@ -91,7 +91,7 @@ pub(crate) struct WornCargoBefore<'a> {
     pub cursor: &'a ItemStack,
 }
 
-pub(crate) struct WornCargoAfter<'a> {
+pub struct WornCargoAfter<'a> {
     pub player: &'a mut PlayerSnapshot,
     pub grid: &'a [ItemStack],
     pub cargo: &'a [ItemStack],
@@ -100,7 +100,7 @@ pub(crate) struct WornCargoAfter<'a> {
     pub crafts: &'a pumpkin_inventory::screen_handler::CraftReceipts,
 }
 
-pub(crate) struct WornCargoPrepared {
+pub struct WornCargoPrepared {
     pub before: Vec<u8>,
     pub after: Option<(Vec<u8>, NbtCompound)>,
     pub drops: Vec<DropPlan>,
@@ -142,9 +142,45 @@ fn worn_cargo_conserved(
     same_items(left, right)
 }
 
+fn prepare_worn_owner(
+    before: &WornCargoBefore<'_>,
+    player: &mut PlayerSnapshot,
+    grid: &[ItemStack],
+    cargo: &[ItemStack],
+    receipts_empty: bool,
+) -> Option<(bool, bool)> {
+    let old = before.expected_owner;
+    let cargo_changed = !same_ordered_stacks(before.cargo, cargo);
+    let exited = !same_stack(old, &player.equipment().get(&EquipmentSlot::CHEST));
+    if exited {
+        // An actual ordinary chest removal may exit, retaining the original
+        // full owner image in the already-paid physical player/cursor/drop.
+        // It cannot simultaneously edit cargo or leave an unpaid live grid.
+        if cargo_changed || !receipts_empty || grid.iter().any(|stack| !stack.is_empty()) {
+            return None;
+        }
+    } else if cargo_changed {
+        let mut replacement = old.clone();
+        replacement.set_data_component(ContainerImpl {
+            items: cargo
+                .iter()
+                .enumerate()
+                .filter(|(_, stack)| !stack.is_empty())
+                .map(|(index, stack)| (index as u8, stack.clone()))
+                .collect(),
+        });
+        if !owner_cargo_matches(&replacement, cargo)
+            || !player.replace_owner_slot(38, old, replacement)
+        {
+            return None;
+        }
+    }
+    Some((cargo_changed, exited))
+}
+
 /// Validate a native worn-cargo trial and derive the exact physical item
 /// component replacement, never accepting a caller-supplied replacement NBT.
-pub(crate) fn prepare_worn_cargo(
+pub fn prepare_worn_cargo(
     player: &Player,
     save: &pumpkin_inventory::native_menu::MenuSave<'_>,
     before: &WornCargoBefore<'_>,
@@ -187,33 +223,9 @@ pub(crate) fn prepare_worn_cargo(
     {
         return None;
     }
-    let cargo_changed = !same_ordered_stacks(before.cargo, after.cargo);
-    let exited = !same_stack(old, &after.player.equipment().get(&EquipmentSlot::CHEST));
-    if exited {
-        // An actual ordinary chest removal may exit, retaining the original
-        // full owner image in the already-paid physical player/cursor/drop.
-        // It cannot simultaneously edit cargo or leave an unpaid live grid.
-        if cargo_changed || !receipts.is_empty() || after.grid.iter().any(|stack| !stack.is_empty())
-        {
-            return None;
-        }
-    } else if cargo_changed {
-        let mut replacement = old.clone();
-        replacement.set_data_component(ContainerImpl {
-            items: after
-                .cargo
-                .iter()
-                .enumerate()
-                .filter(|(_, stack)| !stack.is_empty())
-                .map(|(index, stack)| (index as u8, stack.clone()))
-                .collect(),
-        });
-        if !owner_cargo_matches(&replacement, after.cargo)
-            || !after.player.replace_owner_slot(38, old, replacement)
-        {
-            return None;
-        }
-    }
+    let (cargo_changed, exited) = prepare_worn_owner(
+        before, after.player, after.grid, after.cargo, receipts.is_empty(),
+    )?;
     let compact_grid = |grid: &[ItemStack]| {
         grid.iter()
             .filter(|stack| !stack.is_empty())
@@ -270,7 +282,7 @@ pub(crate) fn prepare_worn_cargo(
 
 #[cfg(test)]
 #[test]
-fn worn_cargo_requires_a_paid_native_debit_before_owner_replacement() {
+fn worn_cargo_requires_a_paid_native_debit_before_owner_replacement() -> Result<(), &'static str> {
     use pumpkin_data::item::Item;
     use pumpkin_inventory::{
         entity_equipment::EntityEquipment, inventory::Inventory,
@@ -296,7 +308,7 @@ fn worn_cargo_requires_a_paid_native_debit_before_owner_replacement() {
     inventory
         .entity_equipment
         .lock()
-        .unwrap()
+        .map_err(|_| "test equipment lock")?
         .put(&EquipmentSlot::CHEST, old.clone());
     let original = PlayerSnapshot::capture(&inventory);
     let mut cargo = vec![ItemStack::EMPTY.clone(); 27];
@@ -321,10 +333,11 @@ fn worn_cargo_requires_a_paid_native_debit_before_owner_replacement() {
     assert!(!owner_cargo_matches(&old, &remaining));
     let mut duplicate = old.clone();
     duplicate.set_data_component(ContainerImpl {
-        items: vec![(2, stone.clone()), (2, stone.clone())],
+        items: vec![(2, stone.clone()), (2, stone)],
     });
     assert!(!owner_cargo_matches(&duplicate, &cargo));
     let crafts = CraftReceipts::default();
+    let checked = crafts.checked().ok_or("valid empty craft receipts")?;
     let mut after = WornCargoAfter {
         player: &mut trial_player,
         grid: &empty_grid,
@@ -336,16 +349,17 @@ fn worn_cargo_requires_a_paid_native_debit_before_owner_replacement() {
     assert!(worn_cargo_conserved(
         &before,
         &after,
-        crafts.checked().unwrap(),
+        checked,
         &[]
     ));
     after.cargo = &cargo;
     assert!(!worn_cargo_conserved(
         &before,
         &after,
-        crafts.checked().unwrap(),
+        checked,
         &[]
     ));
+    Ok(())
 }
 
 /// The archive callback must see a conservation-checked trial, including the
