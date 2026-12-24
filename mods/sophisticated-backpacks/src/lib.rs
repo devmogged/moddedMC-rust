@@ -5516,15 +5516,18 @@ fn open(
                 };
                 if with_cached_store(world, |live| {
                     live.live_context(world, previous)
-                        && live.bags.get(&live.canonical(bag_id)).is_some_and(|current| {
-                            current
-                                .upgrades
-                                .get(index)
-                                .is_some_and(|raw| same_stack(raw, &bag.upgrades[index]))
-                                && tank_capacity.is_none_or(|expected| {
-                                    tank::capacity(current, &current.upgrades) == expected
-                                })
-                        })
+                        && live
+                            .bags
+                            .get(&live.canonical(bag_id))
+                            .is_some_and(|current| {
+                                current
+                                    .upgrades
+                                    .get(index)
+                                    .is_some_and(|raw| same_stack(raw, &bag.upgrades[index]))
+                                    && tank_capacity.is_none_or(|expected| {
+                                        tank::capacity(current, &current.upgrades) == expected
+                                    })
+                            })
                 }) != Some(true)
                 {
                     return false;
