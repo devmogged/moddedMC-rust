@@ -1049,7 +1049,7 @@ class PersistedModules(JavaFixture):
             with zipfile.ZipFile(jar) as archive:
                 self.assertIsNotNone(release_methods(release, archive).get(method))
             with zipfile.ZipFile(jar, "a") as archive:
-                archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\\nMulti-Release: true\\n\\n")
+                archive.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nMulti-Release: true\r\n\r\n")
                 archive.write(self.root / (self.owner + ".class"),
                               "META-INF/versions/25/" + self.owner + ".class")
             updated = Release(jar, normalize=False)
