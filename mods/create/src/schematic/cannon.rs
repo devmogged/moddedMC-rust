@@ -18,7 +18,7 @@ use moddedmc_api::{
 use std::{
     collections::HashMap,
     sync::{
-        LazyLock, Mutex, PoisonError,
+        Arc, LazyLock, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -28,9 +28,10 @@ pub(crate) const ID: &str = "create:schematicannon";
 const FUEL: &str = "minecraft:gunpowder";
 const BLANK: &str = "create:empty_schematic";
 
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct Watched {
     checklist: i64,
+    paper_series: Option<Arc<checklist::PaperSeries>>,
     flying: bool,
 }
 
@@ -76,11 +77,15 @@ pub(crate) fn player_placed(world: World<'_>, player: Entity<'_>, position: Pos,
 
 pub(super) fn watch_checklist(world: World<'_>, position: Pos, deadline: i64) {
     let mut all = WATCHED.lock().unwrap_or_else(PoisonError::into_inner);
-    all.entry(world.id())
+    let watched = all
+        .entry(world.id())
         .or_default()
         .entry(position)
-        .or_default()
-        .checklist = deadline;
+        .or_default();
+    watched.checklist = deadline;
+    if deadline == 0 {
+        watched.paper_series = None;
+    }
     ACTIVE.store(true, Ordering::Relaxed);
 }
 
@@ -113,7 +118,11 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
                 let feed = saved.as_ref().map(SavedFeed::feed).unwrap_or_default();
                 let flying = !feed.flights.is_empty();
                 visual::loaded(world, event.position, yaw, now, &feed);
-                Some(Watched { checklist, flying })
+                Some(Watched {
+                    checklist,
+                    paper_series: None,
+                    flying,
+                })
             };
             (event.position, watched)
         })
@@ -123,7 +132,12 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         let live = all.entry(world.id()).or_default();
         let mut hidden = Vec::new();
         for (position, watched) in updates {
-            if let Some(watched) = watched {
+            if let Some(mut watched) = watched {
+                if watched.checklist > 0 {
+                    watched.paper_series = live
+                        .get_mut(&position)
+                        .and_then(|old| old.paper_series.take());
+                }
                 live.insert(position, watched);
             } else if let Some(watched) = live.remove(&position) {
                 hidden.push((position, watched.flying));
@@ -131,9 +145,16 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
         }
         let ready = live
             .iter()
-            .filter_map(|(&pos, &watched)| {
+            .filter_map(|(&pos, watched)| {
                 let paper = watched.checklist > 0 && watched.checklist <= now;
-                (printer_step || paper || watched.flying).then_some((pos, paper, watched.flying))
+                (printer_step || paper || watched.flying).then(|| {
+                    let series = if paper {
+                        watched.paper_series.clone()
+                    } else {
+                        None
+                    };
+                    (pos, paper, watched.flying, series)
+                })
             })
             .collect::<Vec<_>>();
         if live.is_empty() {
@@ -148,17 +169,26 @@ pub(crate) fn tick(world: World<'_>, time: u64, events: &[ContentEvent]) {
             flight::draw(world, position, now, &[]);
         }
     }
-    for (position, paper, flying) in due {
+    for (position, paper, flying, series) in due {
         if world.entity_ticking(position) != Some(true) {
             continue;
         }
         if paper && let Some(mut machine) = Machine::read(world, position) {
-            let next = if checklist::finish(world, position, &mut machine) == Some(true) {
-                machine.data.checklist_due
+            if let Some(result) = checklist::finish(world, position, &mut machine, series) {
+                let mut all = WATCHED.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some(watched) = all
+                    .get_mut(&world.id())
+                    .and_then(|live| live.get_mut(&position))
+                {
+                    watched.checklist = machine.data.checklist_due;
+                    watched.paper_series = match result {
+                        checklist::PaperResult::Closed => None,
+                        checklist::PaperResult::Continuing(next) => Some(next),
+                    };
+                }
             } else {
-                now.saturating_add(5)
-            };
-            watch_checklist(world, position, next);
+                watch_checklist(world, position, now.saturating_add(5));
+            }
         }
         if flying && execution::tick_flights(world, position, now) == Some(false) {
             watch_flight(world, position, false);
