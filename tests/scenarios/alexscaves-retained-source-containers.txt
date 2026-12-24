@@ -34,6 +34,41 @@ bot hotbar 2
 bot look-at 1033.50 105.85 1033.50
 bot use-item main
 await-cmd 8 SULFUR_CLUSTER_PAID_ACID$ && execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] if block 1033 106 1033 minecraft:air if data entity terrain Inventory[{Slot:2b,id:"minecraft:bucket",count:1}] run say SULFUR_CLUSTER_PAID_ACID
+# A retained Sulfur Cluster owns acid for normal fluid admission, but
+# original 2.0.2 only AcidBlock.entityInside applies chemical damage.
+# Exact paid wet state remains, and the same living hardware in a free
+# actual Acid block still takes ordinary acid damage.
+# Place the actual small living body in the clear side of the cluster, outside its centered 5/16–11/16 shape.
+cmd summon minecraft:chicken 1033.07 105.3 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:4f,Tags:["retained_acid_contact"]}
+cmd fill 1035 105 1032 1037 106 1034 minecraft:smooth_stone hollow
+cmd fill 1036 105 1033 1036 106 1033 minecraft:air
+cmd setblock 1036 105 1033 alexscaves:acid
+cmd summon minecraft:chicken 1036.5 105.3 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,Health:4f,Tags:["free_acid_contact"]}
+cmd tick step 12
+await 10 Stepping 12 tick
+wait 0.9
+await-cmd 8 RETAINED_ACID_NO_LIQUID_BLOCK_HURT$ && execute if block 1033 105 1033 alexscaves:sulfur_cluster[facing=up,liquid_logged=2] if entity @e[tag=retained_acid_contact,x=1033,y=105,z=1033,dx=0,dy=1,dz=0,nbt={Health:4f}] run say RETAINED_ACID_NO_LIQUID_BLOCK_HURT
+await-cmd 8 following entity data: (?:[1-3](?:\.0+)?)f$ && data get entity @e[tag=free_acid_contact,limit=1] Health
+cmd kill @e[tag=retained_acid_contact]
+cmd kill @e[tag=free_acid_contact]
+cmd fill 1035 105 1032 1037 106 1034 minecraft:air
+# The same two actual paid source-bearing solids do not inherit the
+# standalone LiquidBlock's explicit fall reset. NoAI/NoGravity fixture
+# keeps these held living fall accumulators from ordinary travel/landing.
+cmd fill 1029 105 1034 1031 106 1036 minecraft:smooth_stone hollow
+cmd fill 1030 105 1035 1030 106 1035 minecraft:air
+cmd setblock 1030 105 1035 alexscaves:purple_soda
+cmd summon minecraft:pig 1028.5 105.3 1033.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,fall_distance:20.0d,Tags:["retained_soda_contact"]}
+cmd summon minecraft:pig 1030.5 105.3 1035.5 {NoAI:1b,NoGravity:1b,PersistenceRequired:1b,fall_distance:20.0d,Tags:["free_soda_contact"]}
+cmd tick step 8
+await 10 Stepping 8 tick
+wait 0.7
+await-cmd 8 RETAINED_SODA_ACTUAL_CONTACT$ && execute if block 1028 105 1033 alexscaves:gummy_ring_red[facing=up,floating=false,liquid_logged=2] if entity @e[tag=retained_soda_contact,x=1028,y=105,z=1033,dx=0,dy=1,dz=0] run say RETAINED_SODA_ACTUAL_CONTACT
+await-cmd 8 following entity data: (?:[1-9]\d*(?:\.\d+)?|0\.\d*[1-9]\d*)[df]$ && data get entity @e[tag=retained_soda_contact,limit=1] fall_distance
+await-cmd 8 following entity data: 0(?:\.0+)?[df]$ && data get entity @e[tag=free_soda_contact,limit=1] fall_distance
+cmd kill @e[tag=retained_soda_contact]
+cmd kill @e[tag=free_soda_contact]
+cmd fill 1029 105 1034 1031 106 1036 minecraft:air
 # Exercise scheduled fluid ticks while both retained still states remain exposed.
 cmd tick step 40
 await 10 Stepping 40 tick
