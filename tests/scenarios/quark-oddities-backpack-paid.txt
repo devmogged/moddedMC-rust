@@ -127,7 +127,7 @@ await-cmd 8 entity data: 491$ && data get entity wearer Inventory[{id:"quark:bac
 # Real native RecipeBook placement is not a direct write to the
 # projected crafting shadow. One actual marked log is paid from player.
 cmd item replace entity wearer inventory.1 with minecraft:oak_log[minecraft:custom_data={WornBook:490}]
-bot expect slot 10 minecraft:oak_log 1
+bot expect inventory-within 8 slot 10 minecraft:oak_log 1
 bot worn-cargo-recipe-book minecraft:oak_planks
 wait 0.5
 bot expect slot 10 minecraft:air 0
@@ -144,9 +144,13 @@ await-cmd 8 Found 4 matching item && clear wearer minecraft:oak_planks 0
 cmd clear wearer minecraft:oak_planks
 # Actual native extended player 2x2 grid and recipe-result payment.
 cmd item replace entity wearer inventory.1 with minecraft:oak_log[minecraft:custom_data={WornCraft:490}]
+bot expect inventory-within 8 slot 10 minecraft:oak_log 1
 bot inventory-click 10 left
+bot expect inventory-within 8 cursor minecraft:oak_log 1
 bot inventory-click 1 left
-bot expect slot 0 minecraft:oak_planks 4
+bot expect inventory-within 8 slot 1 minecraft:oak_log 1
+bot expect inventory-within 8 cursor minecraft:air 0
+bot expect inventory-within 8 slot 0 minecraft:oak_planks 4
 bot inventory-click 0 shift-left
 wait 0.5
 bot expect slot 0 minecraft:air 0
@@ -168,8 +172,9 @@ start
 botstart wearer
 await 25 \[bot\] joined as wearer
 bot physics manual
+bot expect inventory-within 8 slot 6 quark:backpack 1
 bot worn-cargo-open quark:backpack quark:backpack_open
-wait 1
+bot expect inventory-within 8 menu 73
 bot expect slot 6 quark:backpack 1
 bot expect slot 46 minecraft:diamond 8
 bot expect slot 47 minecraft:diamond 3
@@ -178,9 +183,13 @@ bot inventory-close
 # the exact same paid item-owned contents. Do not issue a new loaded bag.
 cmd gamemode creative wearer
 wait 0.5
+bot expect inventory-within 8 slot 6 quark:backpack 1
 bot inventory-click 6 left
+bot expect inventory-within 8 cursor quark:backpack 1
+bot expect inventory-within 8 slot 6 minecraft:air 0
 bot inventory-click 40 left
-bot inventory-close
+bot expect inventory-within 8 slot 40 quark:backpack 1
+bot expect inventory-within 8 cursor minecraft:air 0
 await-cmd 8 entity data: 490$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:0}].item.components."minecraft:custom_data".BagMark
 await-cmd 8 entity data: 491$ && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:container"[{slot:1}].item.components."minecraft:custom_data".BagMark
 await-cmd 8 item.quark.backpack.warning.line_1.*item.quark.backpack.warning.line_2 && data get entity wearer Inventory[{id:"quark:backpack"}].components."minecraft:lore"

@@ -78,9 +78,20 @@ client assert_result {"pointer":"/slots/9/pos","equals":[8,84]}
 client assert_result {"pointer":"/slots/36/pos","equals":[8,142]}
 client close_screen
 client hotbar_select {"slot":4}
+# The previous actual pick aimed at the crafting table. Native block use
+# consumes that gesture before ordinary equippable handling. Prove a real
+# clear-air ray before using the same crafted physical backpack.
+client look_at {"pos":[0.5,110,-2.5]}
+client assert_pick {"expected":null}
 client-step 10 use {"ticks":1}
+client read_screen
+client assert_result {"pointer":"/class","equals":null}
+cmd execute if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1}] unless data entity TestClient Inventory[{Slot:4b,id:"quark:backpack"}] run say actual-paid-worn-chest
+expect actual-paid-worn-chest$
 cmd item replace entity TestClient inventory.0 with minecraft:diamond[minecraft:custom_data={BagMark:490}] 8
 cmd item replace entity TestClient hotbar.1 with minecraft:diamond[minecraft:custom_data={BagMark:491}] 3
+cmd execute if data entity TestClient Inventory[{Slot:102b,id:"quark:backpack",count:1}] if data entity TestClient Inventory[{Slot:9b,id:"minecraft:diamond",count:8,components:{"minecraft:custom_data":{BagMark:490}}}] if data entity TestClient Inventory[{Slot:1b,id:"minecraft:diamond",count:3,components:{"minecraft:custom_data":{BagMark:491}}}] run say actual-worn-e-paid-inputs
+expect actual-worn-e-paid-inputs$
 # The real inventory key must open the extended native player menu, not a
 # generic chest or the testkit helper that directly creates InventoryScreen.
 client-step 8 key_press {"mapping":"key.inventory","ticks":1}
