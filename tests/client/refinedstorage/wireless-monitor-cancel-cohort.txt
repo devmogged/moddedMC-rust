@@ -125,9 +125,9 @@ client wait_chunks
 client look_at {"pos":[1.5,150.5,-0.95]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,-1]}
 client-step 12 use {"ticks":1}
-client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":28}
+client camera {"pos":[3.5,150,0.5],"yaw":90,"pitch":28}
 client wait_chunks
-client look_at {"pos":[1.5,150.5,0.05]}
+client look_at {"pos":[1.95,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
 client-step 12 use {"ticks":1}
 cmd execute if data block 1 150 0 refinedstorage_autocrafting.patterns[{card:{id:"refinedstorage:pattern",count:1,components:{"minecraft:custom_data":{MonitorPattern:1504}}}}] unless data entity TestClient Inventory[{id:"refinedstorage:pattern",components:{"minecraft:custom_data":{MonitorPattern:1504}}}] run say RF_MC_PATTERN_1504
@@ -178,9 +178,9 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client close_screen
-client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":28}
+client camera {"pos":[3.5,150,0.5],"yaw":90,"pitch":28}
 client wait_chunks
-client look_at {"pos":[1.5,150.5,0.05]}
+client look_at {"pos":[1.95,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
 client-step 12 use {"ticks":1}
 client read_screen
@@ -274,9 +274,9 @@ client assert_result {"pointer":"/slots/0/item","equals":"minecraft:stone"}
 client assert_result {"pointer":"/slots/0/count","equals":1}
 client-step 12 slot_click {"slot":0,"button":0,"mode":"pickup"}
 client close_screen
-client camera {"pos":[1.5,150,-2.5],"yaw":0,"pitch":28}
+client camera {"pos":[3.5,150,0.5],"yaw":90,"pitch":28}
 client wait_chunks
-client look_at {"pos":[1.5,150.5,0.05]}
+client look_at {"pos":[1.95,150.5,0.5]}
 client assert_result {"pointer":"/target/block_pos","equals":[1,150,0]}
 client-step 12 use {"ticks":1}
 client read_screen
